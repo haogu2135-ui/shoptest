@@ -5338,3 +5338,217 @@ body .shop-mobile-popup-layer.shop-select__popup {
     min-width: 140px !important;
   }
 }
+
+/* 2026-09 Catalog card CTA legibility: on <=390px cards the shared 44px
+   wishlist/compare targets squeezed the primary action until "Agregar" was
+   ellipsized to "A…". Give the label the whole cell, and on <=360px phones
+   move the two icon actions to a second strip so the CTA keeps its word. */
+@media (max-width: 390px) {
+  body.shop-mobile-app .product-list__card .product-list__actionItem--primary,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actionItem--primary {
+    padding-inline: 2px !important;
+  }
+
+  body.shop-mobile-app .product-list__card .product-list__actionItem--primary > .ant-btn,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actionItem--primary > .ant-btn {
+    padding-inline: 2px !important;
+    gap: 2px !important;
+  }
+
+  .product-list__card .product-list__actionItem--primary .product-list__actionLabel {
+    max-width: 100% !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+}
+
+@media (max-width: 360px) {
+  body.shop-mobile-app .product-list__card .product-list__actions,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actions,
+  .product-list__card .product-list__actions {
+    grid-template-columns: minmax(0, 1fr) 44px !important;
+    grid-auto-rows: minmax(44px, auto) !important;
+  }
+
+  body.shop-mobile-app .product-list__card .product-list__actionItem--primary,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actionItem--primary,
+  .product-list__card .product-list__actionItem--primary {
+    grid-column: 1 !important;
+    grid-row: 1 / span 2 !important;
+  }
+
+  body.shop-mobile-app .product-list__card .product-list__actionItem:nth-child(2),
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actionItem:nth-child(2),
+  .product-list__card .product-list__actionItem:nth-child(2) {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+
+  body.shop-mobile-app .product-list__card .product-list__actionItem:nth-child(3),
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__card .product-list__actionItem:nth-child(3),
+  .product-list__card .product-list__actionItem:nth-child(3) {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+  }
+}
+
+/* 2026-09 Catalog next-step actions: "Agregar sin elegir" needs 122px inside a
+   111px label slot, so the primary recovery CTA rendered as "Agregar sin el…".
+   Let the label wrap onto the button's second line instead. */
+@media (max-width: 430px) {
+  .product-list .product-list__mobileNextStepActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word;
+    line-height: 1.15;
+  }
+
+  .product-list .product-list__mobileNextStepActions .ant-btn,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions .ant-btn {
+    height: auto !important;
+    min-height: 44px !important;
+    padding: 5px 6px !important;
+  }
+}
+
+/* 2026-09 ProductList desktop polish: the flex label rows squeezed short
+   Spanish labels into their ellipsis, cutting CTAs ("Agregar rapid...").
+   Reserve the fixed label widths, let the flexible product name use its
+   two-line clamp, and give the quick-add tag room for the full wording.
+   Scoped to desktop widths; the mobile layout already wraps these labels. */
+@media (min-width: 781px) {
+  .product-list__smartPick .shop-button__label > span {
+    flex: 0 0 auto;
+    min-width: 0;
+    white-space: nowrap !important;
+  }
+
+  .product-list--es .product-list__smartPick .shop-button__label > strong {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+}
+
+/* 2026-09 ProductList tablet range (768-1179px): the smart bar's information
+   column reserved its full max-content width (~491px), starving the action
+   column so the pick button collapsed into a 44px circle and its product name
+   was cut to a few characters. Stack the bar until the desktop columns have
+   room for the actions. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .product-list__smartBar {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .product-list__smartBarLeft,
+  .product-list__smartStats,
+  .product-list__smartActions {
+    width: 100%;
+  }
+
+  .product-list__smartActions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+/* 2026-09 The desktop smart pick needs room for its two-line product name;
+   at 320px the clamped name lost its last word. */
+@media (min-width: 781px) {
+  .product-list--es .product-list__smartPick {
+    max-width: 352px;
+  }
+}
+
+/* 2026-09 Catalog pills/CTA keep their wording at every width: the quick-add
+   tag was ellipsized on tablet cards. (The sidebar category labels have their
+   own block below, where the app-shell label net has to be outranked.) */
+.product-list__checkoutPathItem .ant-tag {
+  max-width: 140px;
+}
+
+/* 2026-09 Catalog sidebar categories are block buttons meant to wrap their
+   full wording ("Artículos para mascotas"), but the app-shell `> span` mobile
+   label net (a `!important` nowrap guard at <=780px) outranked the page rule
+   and ellipsized two entries at 768px. Mirror that guard's shape with one more
+   class so the wrapping label wins while the page is still a sidebar layout. */
+.shop-app-shell .product-list__categoryStack .product-list__categoryButton.ant-btn > span.shop-button__label:not(.anticon):not(.ant-btn-icon),
+.product-list__categoryStack .product-list__categoryButton .shop-button__label,
+.product-list__categoryStack .shop-button__label {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal !important;
+}
+
+/* 2026-09 Catalog cards: the primary "Agregar" CTA (cart icon + word) needs
+   ~99px, so on the narrow 156-177px card columns the three-button strip either
+   ellipsized the CTA to "Ag..." or clipped the compare button. Let the desktop
+   strip wrap instead of squeezing, and stack the icon actions beside the CTA
+   while the cards are phone-narrow. */
+.product-list__card .product-list__actionItem--primary {
+  min-width: min-content;
+}
+
+@media (min-width: 768px) {
+  .product-list__card .product-list__actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .product-list__card .product-list__actions,
+  .product-list--es .product-list__card .product-list__actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 44px !important;
+    grid-auto-rows: minmax(44px, auto) !important;
+  }
+
+  .product-list__card .product-list__actionItem--primary {
+    grid-column: 1 !important;
+    grid-row: 1 / span 2 !important;
+  }
+
+  .product-list__card .product-list__actionItem:nth-child(2) {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+
+  .product-list__card .product-list__actionItem:nth-child(3) {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+  }
+
+  .product-list__card .product-list__actionItem--primary .product-list__actionLabel {
+    white-space: nowrap;
+  }
+}
+
+/* 2026-09 Catalog checkout path: the panel kept its two-column split down to
+   768px, where the sidebar leaves the item copy column only 56-84px, so the
+   longest product word ("entrenamiento", 109px at 13px) overflowed its grid
+   track and the two-line clamp cut names mid-word. Stack the panel while the
+   sidebar shares the row and the copy column cannot fit a product word; from
+   900px up the item column clears that budget again. */
+@media (max-width: 899px) {
+  .product-list__checkoutPath {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product-list__checkoutPathItems {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

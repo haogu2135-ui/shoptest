@@ -2107,3 +2107,22 @@ accordance with the repository resource-safety instructions.
 1531. Scan mapped handlers directly when checking for a missing controller route.
 1532. Match request patterns directly without a temporary deduplicating set.
 1533. Scan allowed request methods directly without a stream predicate.
+
+Mobile storefront narrow-viewport closure (verified at 320/360/390 in the
+Android WebView surface and the mobile-web surface):
+
+1534. Keep app-home product-card prices full-width when no stock badge is rendered.
+1535. Let pet-finder signal chips wrap their labels instead of bleeding past the chip.
+1536. Let coupon fallback alert buttons wrap localized labels on narrow phones.
+1537. Keep the catalog card primary action word visible on narrow cards.
+1538. Keep mobile-web Spanish bottom-navigation labels inside their columns.
+1539. Give the coupon hero stat labels their two-line clamp without ellipsis.
+1540. Wrap checkout empty-state action labels on portrait phones.
+1541. Wrap the catalog next-step action label on narrow phones.
+1542. Keep mobile breadcrumb items at their natural width inside the scroll rail.
+
+- Mobile narrow-viewport guards: `frontend/src/pages/MobileNarrowUiClosure.test.ts`
+  locks the nine rules above so a clipped or ellipsized label cannot return; the
+  suite passes 9/9 under `react-scripts test --runInBand`.
+- Mobile narrow-viewport scan: the Android-WebView routes at 320/360/390 report
+  no residual clipped text and no horizontal overflow after the fixes.

@@ -6015,3 +6015,64 @@ body .shopee-home-popconfirm.shop-popconfirm {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   }
 }
+
+/* 2026-09 App home commerce cards: the price slot reserved 48px for the stock
+   badge, but compact and sold-out cards render no badge sibling, so four-digit
+   prices ($129.90) ellipsized on 320-390px phones. Only reserve badge space
+   when the badge is actually present, and let the row wrap when it is tight. */
+@media (max-width: 780px) {
+  body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__meta > .shopee-product__price:only-child {
+    max-width: 100% !important;
+  }
+}
+
+@media (max-width: 390px) {
+  body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__meta {
+    flex-wrap: wrap !important;
+    row-gap: 2px !important;
+  }
+
+  body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__meta > .shopee-product__price {
+    max-width: 100% !important;
+  }
+}
+
+/* 2026-09 Home commerce cards (desktop/web): a stock badge next to the price
+   squeezed the price box down to ~34px, and the atomic-text pass then
+   ellipsized four-digit prices ("$34.90" -> "$3..."). Keep the price at its
+   natural width and let the stock badge wrap onto its own line when tight. */
+.shopee-home .shopee-product__meta {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.shopee-home .shopee-product__meta > .shopee-product__price {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.shopee-home .shopee-product__meta > .shopee-product__stockBadge {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 2026-09 Home conversion band: the body copy inherited a nowrap line, so the
+   card description spilled past its own box instead of wrapping. */
+.shopee-conversion-band__body,
+.shopee-conversion-band__body .home-text {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+/* 2026-09 Home commerce cards: the social-proof sentence is longer than the
+   compact card's single line, so it was cut to "100% de opin...". Let it use
+   two clamped lines instead. */
+.shopee-product__socialProof .shopee-product__reviewCount {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

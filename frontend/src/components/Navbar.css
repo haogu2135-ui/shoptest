@@ -3900,3 +3900,57 @@ body .shop-nav__dropdown-popup.shop-dropdown__popup {
     max-height: 44px !important;
   }
 }
+
+/* 2026-09 Mobile-web bottom nav: with six localized labels (no native five-item
+   bar) the Spanish "Productos"/"Cupones" labels were ellipsized at 390px. Trim
+   the rail gap and item padding so every label fits before any truncation. */
+@media (max-width: 430px) {
+  body:not(.shop-mobile-app) .shop-nav__bottomBar:not(.shop-nav__bottomBar--native) {
+    column-gap: 1px;
+  }
+
+  body:not(.shop-mobile-app) .shop-nav__bottomBar:not(.shop-nav__bottomBar--native) .shop-nav__bottomItem {
+    padding-inline: 0;
+  }
+}
+
+@media (min-width: 381px) and (max-width: 430px) {
+  body:not(.shop-mobile-app) .shop-nav__bottomBar--es:not(.shop-nav__bottomBar--native) {
+    grid-template-columns: 0.9fr 1.2fr 1fr 0.95fr 0.8fr 1.05fr;
+  }
+}
+
+/* 2026-09 Spanish nav pills: the Spanish surface let the auth pills wrap,
+   which stacked "Registrarse" one character per line across the tablet
+   range. The tablet bar has no room for both text pills plus the search
+   field, so the pills degrade to icon-only buttons (matching their sibling
+   actions) while keeping their accessible names. */
+@media (min-width: 781px) and (max-width: 1060px) and (min-height: 431px) {
+  .shop-nav--es .shop-nav__mobile-auth,
+  .shop-nav--es .shop-nav__mobile-profile,
+  .shop-nav--es .shop-nav__mobile-orders,
+  .shop-nav--es .shop-nav__mobile-locale,
+  .shop-nav--es .shop-nav__mobile-logout {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .shop-nav--es .shop-nav__mobile-auth {
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .shop-nav--es .shop-nav__mobile-auth .shop-nav__mobile-authText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

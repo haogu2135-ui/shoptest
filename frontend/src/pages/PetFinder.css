@@ -1417,8 +1417,12 @@
   }
 }
 
-/* F2711: mobile Pet Finder recommendation actions need a full readable row. */
-@media (max-width: 640px) {
+/* F2711: mobile Pet Finder recommendation actions need a full readable row.
+   2026-09: the Android tap-target pass pins these card buttons to a 44px
+   icon box all the way to 780px, but this readable row stopped at 640px, so
+   "Ver detalles" (64px) was cut to 26px on every web viewport from 641-780px.
+   Both rules must cover the same range. */
+@media (max-width: 780px) {
   body:not(.shop-mobile-app) .pet-finder-page__productCard .pet-finder-page__productActions {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
@@ -1730,5 +1734,23 @@ body .pet-finder-page .shop-select {
     margin-inline-end: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+/* 2026-09 Finder signal chips: "Listos para comprar ahora" is wider than the
+   half-width chip and, with `white-space: nowrap`, bled over its neighbour.
+   Let the label wrap inside the chip and keep the chip clipping its content. */
+@media (max-width: 430px) {
+  .pet-finder-page__signal {
+    overflow: hidden;
+    height: 100%;
+  }
+
+  .pet-finder-page__signal > span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    text-align: center;
   }
 }

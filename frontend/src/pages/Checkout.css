@@ -4487,3 +4487,24 @@ body.checkout-page-active:not(.checkout-region-cascader-open) .ant-cascader-drop
 body .checkout-region-cascader-popup.shop-cascader__popup {
   z-index: 2400;
 }
+
+/* 2026-09 Checkout empty-state actions: the portrait phone grid gives each
+   button ~126px, so "Volver al carrito" / "Guía para mascotas" were ellipsized.
+   The existing wrap rule only covered short landscape, so cover portrait too. */
+@media (max-width: 430px) {
+  .checkout-page--empty .checkout-page__emptyActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--checkout-flow .checkout-page--empty .checkout-page__emptyActions .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word;
+    line-height: 1.1;
+  }
+
+  .checkout-page--empty .checkout-page__emptyActions .ant-btn,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--checkout-flow .checkout-page--empty .checkout-page__emptyActions .ant-btn {
+    height: auto !important;
+    min-height: 44px !important;
+    padding: 4px 6px !important;
+  }
+}

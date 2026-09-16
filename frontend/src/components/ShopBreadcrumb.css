@@ -94,3 +94,12 @@
     max-width: min(70vw, 220px);
   }
 }
+
+/* 2026-09 Breadcrumbs stay a scrollable rail on phones, so items must keep
+   their natural width instead of shrinking and ellipsizing "Comprar por
+   categoría" mid-word. */
+@media (max-width: 640px) {
+  .shop-breadcrumb__item {
+    flex: 0 0 auto;
+  }
+}
