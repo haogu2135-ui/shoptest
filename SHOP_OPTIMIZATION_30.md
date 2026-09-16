@@ -2126,3 +2126,34 @@ Android WebView surface and the mobile-web surface):
   suite passes 9/9 under `react-scripts test --runInBand`.
 - Mobile narrow-viewport scan: the Android-WebView routes at 320/360/390 report
   no residual clipped text and no horizontal overflow after the fixes.
+
+Desktop-web and tablet storefront closure (verified at 768/1366 across the web
+routes, and re-checked in the Android WebView surface at 320/390):
+
+1543. Keep desktop home product-card prices at their natural width beside a stock badge.
+1544. Let the home social-proof review count use two clamped lines.
+1545. Wrap the home conversion-band copy instead of spilling it past its card.
+1546. Stack the catalog smart bar while the tablet range shares its column budget.
+1547. Reserve the desktop catalog smart-pick label widths and clamp the product name.
+1548. Give the catalog quick-add tag room for its full wording.
+1549. Let the catalog sidebar category labels wrap over the app-shell mobile label net.
+1550. Let the catalog card action strip wrap instead of squeezing the primary CTA.
+1551. Stack the catalog checkout path while the sidebar shares the row.
+1552. Collapse the Spanish tablet auth pills to accessible icon-only buttons.
+1553. Keep the coupon savings path and its walkthrough copy inside the card on tablet widths.
+1554. Give the web pet-finder card actions a readable row up to the tap-target limit.
+
+- Desktop/tablet guards: `frontend/src/pages/DesktopWebUiClosure.test.ts` locks the
+  twelve rules above. The catalog sidebar and pet-finder guards exist because a
+  `!important` app-shell label net (a `nowrap` guard at <=780px) outranks ordinary
+  page selectors, so both fixes mirror the guard and outrank it deliberately; the
+  pet-finder guard also pins the readable action row and the 44px tap-target pin to
+  the same breakpoint, since a gap between them locked "Ver detalles" into a 44px
+  button. The mobile and desktop guard suites pass 21/21 together.
+- Desktop/tablet scan: the 768/1366 web routes report no residual clipped text and
+  no horizontal overflow. The remaining `covered` entries are fixed bottom-rail
+  overlaps at the initial fold: every one clears to zero overlap once its link is
+  scrolled into view, so they are scroll-position artifacts rather than hidden actions.
+- Mobile regression after the desktop pass: the Android-WebView routes at 320/390
+  and the mobile-web jobs at 320/360/390 still report no clipped text, and the
+  narrow-phone guard suite is unchanged.
