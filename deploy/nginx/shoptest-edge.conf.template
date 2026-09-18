@@ -72,6 +72,49 @@ server {
         try_files $uri =404;
     }
 
+    location ~ ^/api/agents/(heartbeat|poll|stream)$ {
+        auth_basic off;
+        if ($http_x_forwarded_proto != "https") {
+            return 301 https://$host$request_uri;
+        }
+        proxy_pass http://127.0.0.1:${F2B_DASHBOARD_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $dashboard_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
+    }
+
+    location = /api/agents/commands {
+        auth_basic off;
+        limit_except POST {
+            auth_basic "Fail2Ban Monitoring";
+        }
+        if ($http_x_forwarded_proto != "https") {
+            return 301 https://$host$request_uri;
+        }
+        proxy_pass http://127.0.0.1:${F2B_DASHBOARD_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $dashboard_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
+    }
+
     location = /manifest.webmanifest {
         auth_basic off;
         proxy_pass http://127.0.0.1:${F2B_DASHBOARD_PORT}/manifest.webmanifest;
@@ -127,6 +170,43 @@ server {
         add_header Cache-Control "no-store" always;
         root /var/www/certbot;
         try_files $uri =404;
+    }
+
+    location ~ ^/api/agents/(heartbeat|poll|stream)$ {
+        auth_basic off;
+        proxy_pass http://127.0.0.1:${F2B_DASHBOARD_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $dashboard_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
+    }
+
+    location = /api/agents/commands {
+        auth_basic off;
+        limit_except POST {
+            auth_basic "Fail2Ban Monitoring";
+        }
+        proxy_pass http://127.0.0.1:${F2B_DASHBOARD_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $dashboard_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
     }
 
     location = /manifest.webmanifest {
