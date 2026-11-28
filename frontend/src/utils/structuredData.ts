@@ -1,4 +1,4 @@
-import { resolveAbsoluteUrl, resolveSiteOrigin } from './documentMeta';
+import { resolveAbsoluteUrl, resolveDefaultSocialImageUrl, resolveSiteOrigin } from './documentMeta';
 
 export type ProductStructuredDataInput = {
   id: number | string;
@@ -180,10 +180,12 @@ export const buildWebsiteStructuredData = (
   if (url) data.url = url;
   if (description) data.description = description;
   // Mexico-first commercial entity for local SEO / knowledge-panel eligibility.
+  const publisherLogo = resolveDefaultSocialImageUrl(siteOrigin);
   data.publisher = {
     '@type': 'Organization',
     name,
     ...(url ? { url } : {}),
+    ...(publisherLogo ? { logo: publisherLogo } : {}),
     areaServed: {
       '@type': 'Country',
       name: 'MX',
@@ -218,6 +220,7 @@ export type ItemListStructuredDataInput = {
     imageUrl?: string | null;
     price?: number | null;
     currency?: string | null;
+    stock?: number | null;
   }>;
 };
 
