@@ -1314,10 +1314,10 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(firstMobileTrigger).not.toBeNull();
     expect(firstMobileTrigger).toHaveAttribute('tabindex', '0');
 
-    // Horizontal drag should suppress synthetic tap-to-open.
-    fireEvent.pointerDown(mobileGallery, { clientX: 20, clientY: 100 });
-    fireEvent.pointerMove(mobileGallery, { clientX: 90, clientY: 100 });
-    fireEvent.pointerUp(mobileGallery, { clientX: 90, clientY: 100 });
+    // Horizontal touch swipe should suppress synthetic tap-to-open.
+    fireEvent.touchStart(mobileGallery, { touches: createTouchList([{ clientX: 20, clientY: 100 }]) });
+    fireEvent.touchMove(mobileGallery, { touches: createTouchList([{ clientX: 90, clientY: 100 }]) });
+    fireEvent.touchEnd(mobileGallery);
     fireEvent.click(firstMobileTrigger);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 

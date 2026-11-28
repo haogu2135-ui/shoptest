@@ -115,13 +115,20 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
             className="product-mobile-gallery"
             onScroll={handleMobileGalleryScroll}
             onPointerDown={(event) => {
-              slidePointerStartRef.current = { x: event.clientX, y: event.clientY };
+              if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+                slidePointerStartRef.current = { x: event.clientX, y: event.clientY };
+              }
               suppressSlideClickRef.current = false;
               pauseImageRotation();
             }}
             onPointerMove={(event) => {
               const start = slidePointerStartRef.current;
-              if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+              if (
+                start
+                && Number.isFinite(event.clientX)
+                && Number.isFinite(event.clientY)
+                && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10
+              ) {
                 suppressSlideClickRef.current = true;
               }
             }}
@@ -131,17 +138,33 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
             }}
             onPointerCancel={() => {
               slidePointerStartRef.current = null;
-              suppressSlideClickRef.current = false;
               scheduleImageRotationResume();
             }}
             onTouchStart={(event) => {
               if (event.touches.length >= 2) {
                 suppressSlideClickRef.current = true;
+              } else if (event.touches.length === 1) {
+                const firstTouch = event.touches[0];
+                slidePointerStartRef.current = { x: firstTouch.clientX, y: firstTouch.clientY };
+                suppressSlideClickRef.current = false;
               }
               handleGalleryTouchStart(event);
             }}
-            onTouchEnd={resetGalleryPinch}
+            onTouchMove={(event) => {
+              if (event.touches.length === 1) {
+                const firstTouch = event.touches[0];
+                const start = slidePointerStartRef.current;
+                if (start && Math.hypot(firstTouch.clientX - start.x, firstTouch.clientY - start.y) > 10) {
+                  suppressSlideClickRef.current = true;
+                }
+              }
+            }}
+            onTouchEnd={() => {
+              slidePointerStartRef.current = null;
+              resetGalleryPinch();
+            }}
             onTouchCancel={() => {
+              slidePointerStartRef.current = null;
               suppressSlideClickRef.current = false;
               resetGalleryPinch();
             }}

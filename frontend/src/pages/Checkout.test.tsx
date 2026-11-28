@@ -1817,7 +1817,7 @@ describe('Checkout payment availability', () => {
 
     await runCheckoutFormEvent(() => fireEvent.click(deleteTrigger as HTMLButtonElement));
     const confirmDialog = await screen.findByRole('alertdialog');
-    const confirmDelete = within(confirmDialog).getByRole('button', { name: /Delete: Alex/i });
+    const confirmDelete = within(confirmDialog).getByRole('button', { name: /^Delete: Alex/i });
     await runCheckoutFormEvent(() => fireEvent.click(confirmDelete));
 
     await waitFor(() => {
