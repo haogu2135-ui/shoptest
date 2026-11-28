@@ -4205,15 +4205,22 @@ body .cart-page-popconfirm.shop-popconfirm {
   }
 }
 
-/* Round 4 Slice E: Switch Cart to card layout at <=860px (fixes 768px tablet 820px table overflow) and brand desktop table product links */
-.cart-page__table .cart-page__tableCol--product a {
+/* Round 4 Slice E: Switch Cart to card layout at <=860px (fixes 768px tablet 820px table overflow) and brand desktop/mobile product links */
+.cart-page__table .cart-page__tableCol--product a,
+a.cart-page__mobileItemTitle,
+.cart-page__mobileItemTitle,
+.cart-page__mobileItemTitle a {
   color: #124734;
   font-weight: 700;
   text-decoration: none;
 }
 
 .cart-page__table .cart-page__tableCol--product a:hover,
-.cart-page__table .cart-page__tableCol--product a:focus-visible {
+.cart-page__table .cart-page__tableCol--product a:focus-visible,
+a.cart-page__mobileItemTitle:hover,
+a.cart-page__mobileItemTitle:focus-visible,
+.cart-page__mobileItemTitle a:hover,
+.cart-page__mobileItemTitle a:focus-visible {
   color: #ee4d2d;
   text-decoration: underline;
   text-underline-offset: 2px;
