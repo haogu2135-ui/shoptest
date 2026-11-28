@@ -39,7 +39,7 @@ public class User implements Serializable {
     @Size(max = 20)
     private String phone;
 
-    @Column
+    @Column(columnDefinition = "TEXT")
     @Size(max = 500)
     private String address;
 

@@ -214,9 +214,9 @@ const ErrorBoundary: React.FC<Props> = (props) => {
     browseCoupons: t('nav.coupons'),
     trackOrder: t('nav.trackOrder'),
     contactSupport: t('errorBoundary.contactSupport'),
-    adminOrders: t('adminLayout.orders'),
-    adminProducts: t('adminLayout.products'),
-    adminSupport: t('adminLayout.support'),
+    adminOrders: t('errorBoundary.adminOrders'),
+    adminProducts: t('errorBoundary.adminProducts'),
+    adminSupport: t('errorBoundary.adminSupport'),
   };
   return <ErrorBoundaryInner {...props} copy={copy} navigate={navigate} />;
 };

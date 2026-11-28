@@ -1,6 +1,8 @@
 package com.example.shop.config;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.mock.env.MockEnvironment;
 
 class ReferenceDataCacheTtlContractTest {
@@ -66,5 +69,21 @@ class ReferenceDataCacheTtlContractTest {
         assertTrue(source.contains("categoryReferenceData"));
         assertTrue(source.contains("brandReferenceData"));
         assertTrue(source.contains("values.remove(key, value);"));
+    }
+
+    @Test
+    void referenceDataCacheErrorHandlerSwallowsRedisFailuresForDatabaseFallback() {
+        ReferenceDataCacheConfig config = new ReferenceDataCacheConfig();
+        CacheErrorHandler errorHandler = config.errorHandler();
+        assertNotNull(errorHandler);
+
+        Cache cache = config.inMemoryReferenceDataCacheManager(new MockEnvironment())
+                .getCache(ReferenceDataCacheConfig.CATEGORY_REFERENCE_CACHE);
+        RuntimeException redisFailure = new RuntimeException("Unable to connect to Redis");
+
+        assertDoesNotThrow(() -> errorHandler.handleCacheGetError(redisFailure, cache, "top"));
+        assertDoesNotThrow(() -> errorHandler.handleCachePutError(redisFailure, cache, "top", "value"));
+        assertDoesNotThrow(() -> errorHandler.handleCacheEvictError(redisFailure, cache, "top"));
+        assertDoesNotThrow(() -> errorHandler.handleCacheClearError(redisFailure, cache));
     }
 }

@@ -190,8 +190,8 @@ public class UserService {
                 throw new IllegalArgumentException("Email already registered");
             }
             user.setPassword(passwordEncoder.encode(user.getPassword()));
-            user.setRole("ADMIN");
-            user.setRoleCode("ADMIN");
+            user.setRole(AdminRoleService.SUPER_ADMIN);
+            user.setRoleCode(AdminRoleService.SUPER_ADMIN);
             user.setStatus("ACTIVE");
             user.setCreatedAt(LocalDateTime.now());
             user.setUpdatedAt(LocalDateTime.now());

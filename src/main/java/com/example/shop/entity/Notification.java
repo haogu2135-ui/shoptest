@@ -32,7 +32,7 @@ public class Notification implements Serializable {
     @Size(max = 160)
     private String title;
 
-    @Column(name = "message")
+    @Column(name = "message", columnDefinition = "TEXT")
     @Size(max = 4000)
     private String message;
 

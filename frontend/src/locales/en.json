@@ -4612,7 +4612,10 @@
     "backHome": "Back to Home",
     "browseProducts": "Browse products",
     "contactSupport": "Contact support",
-    "hint": "You can retry this page, return home, or keep shopping while we capture the error."
+    "hint": "You can retry this page, return home, or keep shopping while we capture the error.",
+    "adminOrders": "Orders",
+    "adminProducts": "Products",
+    "adminSupport": "Support"
   },
   "cookieConsent": {
     "title": "Cookies & privacy",

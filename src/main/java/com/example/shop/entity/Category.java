@@ -44,6 +44,7 @@ public class Category implements Serializable {
     @Size(max = 2000)
     private String imageUrl;
 
+    @Column(columnDefinition = "TEXT")
     @Size(max = 1000)
     private String description;
 

@@ -2629,7 +2629,10 @@
     "backHome": "Volver al Inicio",
     "browseProducts": "Ver productos",
     "contactSupport": "Contactar soporte",
-    "hint": "Puedes reintentar esta página, volver al inicio o seguir comprando mientras registramos el error."
+    "hint": "Puedes reintentar esta página, volver al inicio o seguir comprando mientras registramos el error.",
+    "adminOrders": "Pedidos",
+    "adminProducts": "Productos",
+    "adminSupport": "Soporte"
   },
   "cookieConsent": {
     "title": "Cookies y privacidad",

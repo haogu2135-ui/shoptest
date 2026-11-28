@@ -4,6 +4,7 @@ import com.example.shop.service.SystemAlertService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -15,12 +16,16 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import javax.validation.ConstraintViolation;
 import javax.validation.ConstraintViolationException;
 import java.util.Map;
@@ -139,7 +144,28 @@ public class GlobalApiExceptionHandler {
             String message,
             HttpServletRequest request
     ) {
-        return errorResponses.buildResponse(status, message, request);
+        HttpServletResponse servletResponse = currentServletResponse();
+        if (servletResponse != null) {
+            if (servletResponse.isCommitted()) {
+                log.warn("Skipping JSON error body because response is already committed: status={} path={} requestId={}",
+                        status.value(), resolvePath(request), resolveRequestId(request));
+                return null;
+            }
+            servletResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        }
+        ResponseEntity<Map<String, Object>> response = errorResponses.buildResponse(status, message, request);
+        return ResponseEntity.status(response.getStatusCode())
+                .headers(response.getHeaders())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(response.getBody());
+    }
+
+    private HttpServletResponse currentServletResponse() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes) {
+            return ((ServletRequestAttributes) attributes).getResponse();
+        }
+        return null;
     }
 
     private String resolvePath(HttpServletRequest request) {

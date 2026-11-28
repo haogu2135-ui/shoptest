@@ -44,7 +44,7 @@ public class UserAddress implements Serializable {
     @Size(max = 260)
     private String detailAddress;
 
-    @Column(name = "address")
+    @Column(name = "address", columnDefinition = "TEXT")
     @NotBlank
     @Size(max = 500)
     private String address;

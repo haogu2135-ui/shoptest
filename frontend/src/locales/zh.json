@@ -4612,7 +4612,10 @@
     "backHome": "返回首页",
     "browseProducts": "去逛商品",
     "contactSupport": "联系客服",
-    "hint": "可重试本页、返回首页，或继续选购；我们会记录这次异常。"
+    "hint": "可重试本页、返回首页，或继续选购；我们会记录这次异常。",
+    "adminOrders": "订单",
+    "adminProducts": "商品",
+    "adminSupport": "客服"
   },
   "cookieConsent": {
     "title": "Cookie 与隐私",

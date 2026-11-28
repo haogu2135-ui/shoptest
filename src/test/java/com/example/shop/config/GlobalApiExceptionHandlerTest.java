@@ -6,12 +6,16 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -409,6 +414,47 @@ class GlobalApiExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals("cartItemIds[0]: must be greater than or equal to 1 control", response.getBody().get("error"));
         assertFalse(String.valueOf(response.getBody().get("error")).contains("<list element>"));
+    }
+
+    @Test
+    void errorResponseExplicitlySetsJsonContentTypeAndOverridesPresetCsvContentType() {
+        MockHttpServletRequest request = request("/admin/orders/export");
+        MockHttpServletResponse servletResponse = new MockHttpServletResponse();
+        servletResponse.setContentType("text/csv;charset=UTF-8");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, servletResponse));
+        try {
+            ResponseEntity<Map<String, Object>> response = handler.handleResponseStatus(
+                    new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized"),
+                    request
+            );
+
+            assertNotNull(response);
+            assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+            assertEquals(MediaType.APPLICATION_JSON, response.getHeaders().getContentType());
+            assertEquals(MediaType.APPLICATION_JSON_VALUE, servletResponse.getContentType());
+            assertNotNull(response.getBody());
+            assertEquals("Unauthorized", response.getBody().get("error"));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void errorResponseReturnsNullWhenServletResponseIsAlreadyCommitted() {
+        MockHttpServletRequest request = request("/admin/orders/export");
+        MockHttpServletResponse servletResponse = new MockHttpServletResponse();
+        servletResponse.setCommitted(true);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, servletResponse));
+        try {
+            ResponseEntity<Map<String, Object>> response = handler.handleUnexpected(
+                    new RuntimeException("stream failed"),
+                    request
+            );
+
+            assertNull(response);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     private MockHttpServletRequest request(String uri) {

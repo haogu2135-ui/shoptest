@@ -9,9 +9,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CachingConfigurerSupport;
+import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -21,11 +25,18 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.lang.Nullable;
 
 @Configuration
-public class ReferenceDataCacheConfig {
+public class ReferenceDataCacheConfig extends CachingConfigurerSupport {
+    private static final Logger log = LoggerFactory.getLogger(ReferenceDataCacheConfig.class);
     static final String CATEGORY_REFERENCE_CACHE = "categoryReferenceData";
     static final String BRAND_REFERENCE_CACHE = "brandReferenceData";
     static final String REFERENCE_DATA_CACHE_TTL_PROPERTY = "shop.cache.reference-data-ttl-ms";
     static final long DEFAULT_REFERENCE_DATA_CACHE_TTL_MS = TimeUnit.HOURS.toMillis(1);
+    private final CacheErrorHandler resilientCacheErrorHandler = new ResilientCacheErrorHandler();
+
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return resilientCacheErrorHandler;
+    }
 
     @Bean
     public CacheManager referenceDataCacheManager(Environment environment,
@@ -218,6 +229,47 @@ public class ReferenceDataCacheConfig {
 
         private boolean isExpired(long now) {
             return now >= expiresAtMillis;
+        }
+    }
+
+    private static class ResilientCacheErrorHandler implements CacheErrorHandler {
+        @Override
+        public void handleCacheGetError(RuntimeException exception, Cache cache, Object key) {
+            log.warn("Reference data cache GET failed (falling back to database): cache={} key={} reason={}",
+                    cacheName(cache), key, safeReason(exception));
+        }
+
+        @Override
+        public void handleCachePutError(RuntimeException exception, Cache cache, Object key, @Nullable Object value) {
+            log.warn("Reference data cache PUT failed (continuing without cache write): cache={} key={} reason={}",
+                    cacheName(cache), key, safeReason(exception));
+        }
+
+        @Override
+        public void handleCacheEvictError(RuntimeException exception, Cache cache, Object key) {
+            log.warn("Reference data cache EVICT failed (continuing): cache={} key={} reason={}",
+                    cacheName(cache), key, safeReason(exception));
+        }
+
+        @Override
+        public void handleCacheClearError(RuntimeException exception, Cache cache) {
+            log.warn("Reference data cache CLEAR failed (continuing): cache={} reason={}",
+                    cacheName(cache), safeReason(exception));
+        }
+
+        private String cacheName(@Nullable Cache cache) {
+            return cache == null ? "unknown" : cache.getName();
+        }
+
+        private String safeReason(@Nullable RuntimeException exception) {
+            if (exception == null) {
+                return "unknown";
+            }
+            String message = exception.getMessage();
+            if (message == null || message.isBlank()) {
+                return exception.getClass().getSimpleName();
+            }
+            return exception.getClass().getSimpleName() + ": " + message;
         }
     }
 }

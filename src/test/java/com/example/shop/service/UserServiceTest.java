@@ -362,6 +362,27 @@ class UserServiceTest {
     }
 
     @Test
+    void registerAdminAssignsSuperAdminRoleAndRoleCodeOnInitialBootstrap() {
+        User admin = new User();
+        admin.setUsername("bootstrapAdmin");
+        admin.setPassword("StrongPass123");
+        admin.setEmail("Bootstrap@Example.com");
+        when(userMapper.countAdminUsers()).thenReturn(0L);
+        when(userMapper.findByUsername("bootstrapAdmin")).thenReturn(null);
+        when(userMapper.findByUsernameOrPhoneOrEmail("bootstrap@example.com")).thenReturn(null);
+
+        service.registerAdmin(admin);
+
+        assertEquals(AdminRoleService.SUPER_ADMIN, admin.getRole());
+        assertEquals(AdminRoleService.SUPER_ADMIN, admin.getRoleCode());
+        assertEquals("ACTIVE", admin.getStatus());
+        assertEquals("bootstrap@example.com", admin.getEmail());
+        assertEquals("encoded-secret", admin.getPassword());
+        verify(userMapper).insert(admin);
+        verify(userMapper).releaseAdminBootstrapLock();
+    }
+
+    @Test
     void registerAdminRejectsWeakPassword() {
         User admin = new User();
         admin.setUsername("admin");
