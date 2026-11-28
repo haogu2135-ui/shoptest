@@ -9,6 +9,7 @@ import ShopSelect, { type ShopSelectOption } from '../ShopSelect';
 import ShopCascader, { type ShopCascaderOption } from '../ShopCascader';
 import ShopTag from '../ShopTag';
 import ShopAlert from '../ShopAlert';
+import ShopPopconfirm from '../ShopPopconfirm';
 import type { CartItem, UserAddress } from '../../types';
 import type { CheckoutTranslationFn } from '../../utils/checkoutHelpers';
 import {
@@ -16,6 +17,7 @@ import {
   getCartItemLowStockCount,
   hasCompleteCheckoutDetailAddress,
   hasCompleteCheckoutRecipientName,
+  isCompleteSavedAddress,
   isLikelyPhone,
   isValidCheckoutPostalCode,
   normalizeCheckoutPostalCode,
@@ -456,6 +458,15 @@ export type CheckoutAddressSectionProps = {
   addresses: UserAddress[];
   addressLoadFailed: boolean;
   selectedAddressId: number | 'new';
+  editingAddressId?: number | null;
+  editingAddressIsDefault?: boolean;
+  savingEditedAddress?: boolean;
+  deletingAddressId?: number | null;
+  onStartEditAddress?: (address: UserAddress) => void;
+  onCancelEditAddress?: () => void;
+  onSaveEditedAddress?: () => void | Promise<void>;
+  onToggleEditingAddressIsDefault?: (checked: boolean) => void;
+  onDeleteAddress?: (addressId: number) => void | Promise<void>;
   saveNewAddressToBook?: boolean;
   setNewAddressAsDefault?: boolean;
   onToggleSaveNewAddressToBook?: (checked: boolean) => void;
@@ -480,6 +491,15 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
   addresses,
   addressLoadFailed,
   selectedAddressId,
+  editingAddressId = null,
+  editingAddressIsDefault = false,
+  savingEditedAddress = false,
+  deletingAddressId = null,
+  onStartEditAddress,
+  onCancelEditAddress,
+  onSaveEditedAddress,
+  onToggleEditingAddressIsDefault,
+  onDeleteAddress,
   saveNewAddressToBook = false,
   setNewAddressAsDefault = false,
   onToggleSaveNewAddressToBook,
@@ -496,10 +516,30 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
   onRegionOpenChange,
   onPhoneBlur,
   onPostalCodeBlur,
-}) => (
+}) => {
+  const selectedSavedAddress = selectedAddressId !== 'new'
+    ? addresses.find((address) => String(address.id) === String(selectedAddressId)) || null
+    : null;
+  const selectedSavedAddressIncomplete = Boolean(
+    selectedSavedAddress && !isCompleteSavedAddress(selectedSavedAddress),
+  );
+  const isEditingSavedAddress = editingAddressId !== null;
+  const showAddressFormFields = selectedAddressId === 'new' || addresses.length === 0 || isEditingSavedAddress;
+  const canManageSavedAddresses = !isGuestCheckout && Boolean(onStartEditAddress || onDeleteAddress);
+
+  return (
   <section className="checkout-page__sectionCard" id="checkout-address-card" aria-label={t('pages.checkout.address')}>
-    <div className="shop-panel__head">
+    <div className="shop-panel__head checkout-page__addressPanelHead">
       <div className="shop-panel__title">{t('pages.checkout.address')}</div>
+      {!isGuestCheckout ? (
+        <Link
+          to="/profile?tab=addresses"
+          className="checkout-page__manageAddressesLink"
+          data-checkout-manage-addresses="true"
+        >
+          {t('pages.checkout.manageAddresses')}
+        </Link>
+      ) : null}
     </div>
     {addressLoadFailed ? (
       <ShopAlert
@@ -511,6 +551,29 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
         action={<ShopButton size="small" onClick={onRetryAddressLoad}>{t('messages.retry')}</ShopButton>}
       />
     ) : null}
+    {selectedSavedAddress && selectedSavedAddressIncomplete && !isEditingSavedAddress ? (
+      <ShopAlert
+        type="warning"
+        showIcon
+        className="checkout-page__incompleteAddressAlert"
+        data-checkout-incomplete-address-alert="true"
+        role="alert"
+        aria-live="polite"
+        message={t('pages.checkout.addressIncompleteAlertTitle')}
+        description={t('pages.checkout.addressIncompleteAlertDescription')}
+        action={onStartEditAddress ? (
+          <ShopButton
+            size="small"
+            type="primary"
+            icon={<ShopIcon path={SI.edit} />}
+            data-checkout-complete-selected-address="true"
+            onClick={() => onStartEditAddress(selectedSavedAddress)}
+          >
+            {t('pages.checkout.completeAddressAction')}
+          </ShopButton>
+        ) : undefined}
+      />
+    ) : null}
     {addresses.length > 0 && (
       <div
         className="checkout-page__addressGroup"
@@ -519,34 +582,97 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
         title={addressGroupLabel}
       >
         {addresses.map((address) => {
+          const incomplete = !isCompleteSavedAddress(address);
           const addressChoiceLabel = [
             normalizeCheckoutText(address.recipientName, 80),
             normalizeLikelyCheckoutPhone(address.phone),
             normalizeCheckoutText(address.address, 260),
             address.isDefault ? t('pages.checkout.defaultAddress') : null,
+            incomplete ? t('pages.checkout.addressIncompleteTag') : null,
           ].filter(Boolean).join(', ');
           const selected = String(selectedAddressId) === String(address.id);
+          const isEditingThis = editingAddressId === address.id;
+          const isDeletingThis = deletingAddressId === address.id;
+          const actionsBusy = Boolean(deletingAddressId) || savingEditedAddress;
+          const editLabel = `${incomplete ? t('pages.checkout.completeAddressAction') : t('pages.checkout.editAddress')}: ${addressChoiceLabel}`;
+          const deleteLabel = `${t('common.delete')}: ${addressChoiceLabel}`;
           return (
-            <button
+            <div
               key={address.id}
-              type="button"
-              role="radio"
-              className={selected ? 'checkout-page__addressChoice checkout-page__addressChoice--selected' : 'checkout-page__addressChoice'}
-              aria-checked={selected}
-              aria-label={addressChoiceLabel}
-              title={addressChoiceLabel}
-              tabIndex={selected ? 0 : -1}
-              data-checkout-address-choice={String(address.id)}
-              onClick={() => onSelectAddress(address.id)}
-              onKeyDown={(event) => onAddressKeyDown(event, address.id)}
+              className={`checkout-page__addressCard${selected ? ' checkout-page__addressCard--selected' : ''}${incomplete ? ' checkout-page__addressCard--incomplete' : ''}`}
+              data-checkout-address-card={String(address.id)}
             >
-              <div className="checkout-page__addressHeader">
-                <span className="checkout-page__text checkout-page__text--strong">{address.recipientName}</span>
-                <span className="checkout-page__text checkout-page__text--secondary">{address.phone}</span>
-                {address.isDefault && <ShopTag color="orange">{t('pages.checkout.defaultAddress')}</ShopTag>}
-              </div>
-              <div className="checkout-page__addressText">{address.address}</div>
-            </button>
+              <button
+                type="button"
+                role="radio"
+                className={selected ? 'checkout-page__addressChoice checkout-page__addressChoice--selected' : 'checkout-page__addressChoice'}
+                aria-checked={selected}
+                aria-label={addressChoiceLabel}
+                title={addressChoiceLabel}
+                tabIndex={selected ? 0 : -1}
+                data-checkout-address-choice={String(address.id)}
+                onClick={() => onSelectAddress(address.id)}
+                onKeyDown={(event) => onAddressKeyDown(event, address.id)}
+              >
+                <div className="checkout-page__addressHeader">
+                  <span className="checkout-page__text checkout-page__text--strong">{address.recipientName}</span>
+                  <span className="checkout-page__text checkout-page__text--secondary">{address.phone}</span>
+                  {address.isDefault && <ShopTag color="orange">{t('pages.checkout.defaultAddress')}</ShopTag>}
+                  {incomplete && <ShopTag color="warning">{t('pages.checkout.addressIncompleteTag')}</ShopTag>}
+                </div>
+                <div className="checkout-page__addressText">{address.address}</div>
+              </button>
+              {canManageSavedAddresses ? (
+                <div className="checkout-page__addressCardActions" data-checkout-address-actions={String(address.id)}>
+                  {onStartEditAddress ? (
+                    <ShopButton
+                      size="small"
+                      type={incomplete && !isEditingThis ? 'primary' : 'default'}
+                      icon={<ShopIcon path={SI.edit} />}
+                      aria-label={editLabel}
+                      title={editLabel}
+                      disabled={actionsBusy}
+                      data-checkout-edit-address={String(address.id)}
+                      onClick={() => onStartEditAddress(address)}
+                    >
+                      {incomplete ? t('pages.checkout.completeAddressAction') : t('pages.checkout.editAddress')}
+                    </ShopButton>
+                  ) : null}
+                  {onDeleteAddress ? (
+                    <ShopPopconfirm
+                      rootClassName="shop-mobile-popup-layer checkout-address-popconfirm"
+                      title={t('pages.checkout.deleteAddressConfirm')}
+                      okText={t('common.confirm')}
+                      cancelText={t('common.cancel')}
+                      okButtonProps={{
+                        danger: true,
+                        'aria-label': deleteLabel,
+                        title: deleteLabel,
+                      }}
+                      cancelButtonProps={{
+                        'aria-label': `${t('common.cancel')}: ${deleteLabel}`,
+                        title: `${t('common.cancel')}: ${deleteLabel}`,
+                      }}
+                      disabled={actionsBusy}
+                      onConfirm={() => onDeleteAddress(address.id)}
+                    >
+                      <ShopButton
+                        size="small"
+                        danger
+                        icon={<ShopIcon path={SI.delete} />}
+                        aria-label={deleteLabel}
+                        title={deleteLabel}
+                        loading={isDeletingThis}
+                        disabled={(Boolean(deletingAddressId) && !isDeletingThis) || savingEditedAddress}
+                        data-checkout-delete-address={String(address.id)}
+                      >
+                        {t('common.delete')}
+                      </ShopButton>
+                    </ShopPopconfirm>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           );
         })}
         <button
@@ -566,8 +692,18 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
       </div>
     )}
 
-    {(selectedAddressId === 'new' || addresses.length === 0) && (
-      <>
+    {showAddressFormFields && (
+      <div
+        className={isEditingSavedAddress ? 'checkout-page__editAddressForm' : undefined}
+        data-checkout-edit-address-form={isEditingSavedAddress ? 'true' : undefined}
+      >
+        {isEditingSavedAddress ? (
+          <div className="checkout-page__editAddressHeader">
+            <span className="checkout-page__text checkout-page__text--strong">
+              {t('pages.checkout.editingAddressTitle')}
+            </span>
+          </div>
+        ) : null}
         <Form.Item
           name="recipientName"
           label={t('pages.checkout.recipient')}
@@ -670,7 +806,36 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
             onBlur={onPostalCodeBlur}
           />
         </Form.Item>
-        {!isGuestCheckout && onToggleSaveNewAddressToBook ? (
+        {isEditingSavedAddress ? (
+          <div className="checkout-page__editAddressFooter">
+            {onToggleEditingAddressIsDefault ? (
+              <ShopCheckbox
+                checked={editingAddressIsDefault}
+                disabled={savingEditedAddress}
+                onChange={(event) => onToggleEditingAddressIsDefault(Boolean(event.target.checked))}
+              >
+                {t('pages.checkout.setAsDefaultAddress')}
+              </ShopCheckbox>
+            ) : null}
+            <div className="checkout-page__editAddressActions">
+              <ShopButton
+                type="primary"
+                loading={savingEditedAddress}
+                data-checkout-save-edited-address="true"
+                onClick={() => { void onSaveEditedAddress?.(); }}
+              >
+                {t('pages.checkout.saveAddressChanges')}
+              </ShopButton>
+              <ShopButton
+                disabled={savingEditedAddress}
+                data-checkout-cancel-edit-address="true"
+                onClick={() => onCancelEditAddress?.()}
+              >
+                {t('pages.checkout.cancelEditAddress')}
+              </ShopButton>
+            </div>
+          </div>
+        ) : !isGuestCheckout && onToggleSaveNewAddressToBook ? (
           <div className="checkout-page__saveAddressBox" data-testid="checkout-save-address-box">
             <ShopCheckbox
               checked={saveNewAddressToBook}
@@ -690,10 +855,11 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
             ) : null}
           </div>
         ) : null}
-      </>
+      </div>
     )}
   </section>
-);
+  );
+};
 
 type CheckoutOrderSummaryLinesProps = {
   t: Translate;

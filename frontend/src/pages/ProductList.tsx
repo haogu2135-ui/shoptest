@@ -165,6 +165,7 @@ const ProductList: React.FC = () => {
           imageUrl: product.imageUrl || product.images?.[0] || '',
           price: rawPrice != null ? convertMxnToMarketAmount(rawPrice, currency) : undefined,
           currency,
+          stock: product.stock,
         };
       }),
     });

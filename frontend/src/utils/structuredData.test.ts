@@ -87,6 +87,7 @@ describe('structuredData', () => {
         '@type': 'Organization',
         name: 'ShopMX Pet Store',
         url: `${origin}/`,
+        logo: `${origin}/logo512.png`,
         areaServed: { '@type': 'Country', name: 'MX' },
       },
     });
@@ -100,8 +101,8 @@ describe('structuredData', () => {
       description: 'Browse pet products',
       path: '/products',
       items: [
-        { id: 1, name: 'Fountain', path: '/products/1', imageUrl: 'https://cdn.example.com/a.jpg', price: 49.9, currency: 'MXN' },
-        { id: 2, name: 'Bed', path: '/products/2', price: 20, currency: 'MXN' },
+        { id: 1, name: 'Fountain', path: '/products/1', imageUrl: 'https://cdn.example.com/a.jpg', price: 49.9, currency: 'MXN', stock: 5 },
+        { id: 2, name: 'Bed', path: '/products/2', price: 20, currency: 'MXN', stock: 0 },
       ],
     }, origin);
 
@@ -122,6 +123,22 @@ describe('structuredData', () => {
           '@type': 'Offer',
           price: '49.90',
           priceCurrency: 'MXN',
+          availability: 'https://schema.org/InStock',
+        },
+      },
+    });
+    expect((data?.itemListElement as Array<Record<string, unknown>>)[1]).toMatchObject({
+      '@type': 'ListItem',
+      position: 2,
+      name: 'Bed',
+      item: {
+        '@type': 'Product',
+        name: 'Bed',
+        offers: {
+          '@type': 'Offer',
+          price: '20.00',
+          priceCurrency: 'MXN',
+          availability: 'https://schema.org/OutOfStock',
         },
       },
     });

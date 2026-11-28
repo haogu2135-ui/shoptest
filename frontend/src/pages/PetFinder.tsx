@@ -8,6 +8,7 @@ import { createApiAbortController, productApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
+import { buildBreadcrumbStructuredData } from '../utils/structuredData';
 import { useMarket } from '../hooks/useMarket';
 import type { ProductPublic as Product } from '../types';
 import { localizeProduct } from '../utils/localizedProduct';
@@ -145,12 +146,21 @@ const PetFinder: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.petFinder.title'));
+  const petFinderJsonLd = useMemo(
+    () => buildBreadcrumbStructuredData([
+      { name: t('nav.ariaHome'), path: '/' },
+      { name: t('pages.petFinder.title'), path: '/pet-finder' },
+    ]),
+    [t],
+  );
   useDocumentMeta({
     title: t('pages.petFinder.title'),
     description: t('pages.petFinder.seoDescription'),
     path: '/pet-finder',
     type: 'website',
     siteName: t('common.siteTitle'),
+    jsonLdId: 'pet-finder-breadcrumb',
+    jsonLd: petFinderJsonLd,
   });
   const { formatMoney } = useMarket();
   const stored = useMemo(() => readPreferences(), []);

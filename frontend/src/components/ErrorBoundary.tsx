@@ -9,6 +9,7 @@ interface Props {
   children: ReactNode;
   homePath?: string;
   homeLabel?: string;
+  isAdmin?: boolean;
 }
 
 type ErrorBoundaryCopy = {
@@ -21,6 +22,9 @@ type ErrorBoundaryCopy = {
   browseCoupons: string;
   trackOrder: string;
   contactSupport: string;
+  adminOrders: string;
+  adminProducts: string;
+  adminSupport: string;
 };
 
 type InnerProps = Props & {
@@ -109,13 +113,30 @@ class ErrorBoundaryInner extends Component<InnerProps, State> {
     }));
   };
 
+  handleAdminNavigate = (path: string, context: string) => {
+    this.reportRecoveryAction(context);
+    this.props.navigate(path, { replace: true });
+    this.setState((prevState) => ({
+      hasError: false,
+      error: null,
+      retryKey: prevState.retryKey + 1,
+    }));
+  };
+
   render() {
     if (this.state.hasError) {
       const { copy } = this.props;
       const homeLabel = this.props.homeLabel || copy.backHome;
+      const adminMode = Boolean(this.props.isAdmin || this.props.homePath?.startsWith('/admin'));
 
       return (
-        <div className="shop-error-boundary" data-error-boundary-recovery="true" role="alert" aria-live="assertive">
+        <div
+          className="shop-error-boundary"
+          data-error-boundary-recovery="true"
+          data-error-boundary-scope={adminMode ? 'admin' : 'storefront'}
+          role="alert"
+          aria-live="assertive"
+        >
           <div className="shop-error-boundary__panel">
             <p className="shop-error-boundary__eyebrow" aria-hidden="true">!</p>
             <h1 className="shop-error-boundary__title">{copy.title}</h1>
@@ -130,18 +151,46 @@ class ErrorBoundaryInner extends Component<InnerProps, State> {
               <button type="button" className="shop-error-boundary__btn" onClick={this.handleGoHome}>
                 {homeLabel}
               </button>
-              <button type="button" className="shop-error-boundary__btn" onClick={this.handleBrowseProducts}>
-                {copy.browseProducts}
-              </button>
-              <button type="button" className="shop-error-boundary__btn" onClick={this.handleBrowseCoupons}>
-                {copy.browseCoupons}
-              </button>
-              <button type="button" className="shop-error-boundary__btn" onClick={this.handleTrackOrder}>
-                {copy.trackOrder}
-              </button>
-              <button type="button" className="shop-error-boundary__btn" onClick={this.handleContactSupport}>
-                {copy.contactSupport}
-              </button>
+              {adminMode ? (
+                <>
+                  <button
+                    type="button"
+                    className="shop-error-boundary__btn"
+                    onClick={() => this.handleAdminNavigate('/admin/orders', 'ErrorBoundary admin orders')}
+                  >
+                    {copy.adminOrders}
+                  </button>
+                  <button
+                    type="button"
+                    className="shop-error-boundary__btn"
+                    onClick={() => this.handleAdminNavigate('/admin/products', 'ErrorBoundary admin products')}
+                  >
+                    {copy.adminProducts}
+                  </button>
+                  <button
+                    type="button"
+                    className="shop-error-boundary__btn"
+                    onClick={() => this.handleAdminNavigate('/admin/support', 'ErrorBoundary admin support')}
+                  >
+                    {copy.adminSupport}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="shop-error-boundary__btn" onClick={this.handleBrowseProducts}>
+                    {copy.browseProducts}
+                  </button>
+                  <button type="button" className="shop-error-boundary__btn" onClick={this.handleBrowseCoupons}>
+                    {copy.browseCoupons}
+                  </button>
+                  <button type="button" className="shop-error-boundary__btn" onClick={this.handleTrackOrder}>
+                    {copy.trackOrder}
+                  </button>
+                  <button type="button" className="shop-error-boundary__btn" onClick={this.handleContactSupport}>
+                    {copy.contactSupport}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -165,6 +214,9 @@ const ErrorBoundary: React.FC<Props> = (props) => {
     browseCoupons: t('nav.coupons'),
     trackOrder: t('nav.trackOrder'),
     contactSupport: t('errorBoundary.contactSupport'),
+    adminOrders: t('adminLayout.orders'),
+    adminProducts: t('adminLayout.products'),
+    adminSupport: t('adminLayout.support'),
   };
   return <ErrorBoundaryInner {...props} copy={copy} navigate={navigate} />;
 };

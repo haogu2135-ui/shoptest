@@ -55,6 +55,16 @@ describe('commercial SEO contracts', () => {
     expect(productDetail).toContain('buildProductStructuredData');
     expect(productDetail).toContain('buildBreadcrumbStructuredData');
     expect(productDetail).toContain("type: product ? 'product' : 'website'");
+    expect(productDetail).toContain('enabled: !loading');
+    expect(productDetail).toContain('noIndex: Boolean(loadError) || !product');
+    expect(productDetail).toContain('sku: selectedVariant?.sku || undefined');
+
+    const petFinder = readFrontend('pages', 'PetFinder.tsx');
+    const petGallery = readFrontend('pages', 'PetGallery.tsx');
+    expect(petFinder).toContain('buildBreadcrumbStructuredData');
+    expect(petFinder).toContain("jsonLdId: 'pet-finder-breadcrumb'");
+    expect(petGallery).toContain('buildBreadcrumbStructuredData');
+    expect(petGallery).toContain("jsonLdId: 'pet-gallery-breadcrumb'");
 
     expect(couponCenter).toContain('pages.coupons.seoDescription');
     expect(couponCenter).toContain('useDocumentMeta');
@@ -81,9 +91,11 @@ describe('commercial SEO contracts', () => {
     const structured = readFrontend('utils', 'structuredData.ts');
     expect(structured).toContain("inLanguage: 'es-MX'");
     expect(structured).toContain("'@type': 'Organization'");
+    expect(structured).toContain('logo: publisherLogo');
     expect(structured).toContain('areaServed');
     expect(structured).toContain("name: 'MX'");
     expect(structured).toContain('publisher');
+    expect(structured).toContain('availability: itemAvailability');
   });
 
   it('keeps JSON-LD serialization XSS-safe', () => {
@@ -125,6 +137,10 @@ describe('commercial SEO contracts', () => {
   it('keeps private commerce routes out of robots.txt and public sitemap', () => {
     const robots = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'robots.txt'), 'utf8');
     const sitemap = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'sitemap.xml'), 'utf8');
+    const sitemapController = fs.readFileSync(
+      path.join(__dirname, '..', '..', '..', 'src', 'main', 'java', 'com', 'example', 'shop', 'controller', 'SitemapController.java'),
+      'utf8',
+    );
 
     [
       '/cart',
@@ -141,6 +157,13 @@ describe('commercial SEO contracts', () => {
     ].forEach((route) => {
       expect(robots).toContain(`Disallow: ${route}`);
       expect(sitemap).not.toContain(route);
+      expect(sitemapController).not.toContain(`"${route}"`);
+    });
+
+    // NoIndex routes must never be submitted in either static or dynamic sitemaps.
+    ['/track-order', '/notifications', '/forgot-password'].forEach((noIndexRoute) => {
+      expect(sitemap).not.toContain(noIndexRoute);
+      expect(sitemapController).not.toContain(`"${noIndexRoute}"`);
     });
 
     expect(robots).toContain('Sitemap:');

@@ -127,18 +127,24 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                   </div>
                 ) : '-'}</dd>
               </div>
-              <div className="profile-page__descRow">
-                <dt className="profile-page__descLabel">{t('pages.profile.returnTracking')}</dt>
-                <dd className="profile-page__descValue">{selectedOrder.returnTrackingNumber || '-'}</dd>
-              </div>
-              <div className="profile-page__descRow">
-                <dt className="profile-page__descLabel">{t('pages.profile.returnDeadline')}</dt>
-                <dd className="profile-page__descValue">{selectedOrder.returnDeadline ? new Date(selectedOrder.returnDeadline).toLocaleString(dateLocale) : '-'}</dd>
-              </div>
-              <div className="profile-page__descRow">
-                <dt className="profile-page__descLabel">{t('pages.profile.returnReason')}</dt>
-                <dd className="profile-page__descValue">{selectedOrder.returnReason || '-'}</dd>
-              </div>
+              {selectedOrder.returnTrackingNumber ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.profile.returnTracking')}</dt>
+                  <dd className="profile-page__descValue">{selectedOrder.returnTrackingNumber}</dd>
+                </div>
+              ) : null}
+              {selectedOrder.returnDeadline ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.profile.returnDeadline')}</dt>
+                  <dd className="profile-page__descValue">{new Date(selectedOrder.returnDeadline).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {selectedOrder.returnReason ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.profile.returnReason')}</dt>
+                  <dd className="profile-page__descValue">{selectedOrder.returnReason}</dd>
+                </div>
+              ) : null}
               {selectedOrder.returnRequestedAt ? (
                 <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.profile.returnRequestedAt')}</dt>

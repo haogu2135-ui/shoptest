@@ -691,6 +691,7 @@ const OrderManagement: React.FC = () => {
     refundPaymentAbortRef.current?.abort();
     setRefundOrder(order);
     setRefundReason(order.returnReason || '');
+    setManualRefundReference('');
     setRefundRestock(isRefundRestockRequired(order.status) && !isRefundRestockBlocked(order.status));
     setRefundConfirmed(false);
     setRefundPayments([]);
@@ -1041,7 +1042,7 @@ const OrderManagement: React.FC = () => {
     {
       key: 'refunding',
       label: t('status.REFUNDING'),
-      value: orderSummary.REFUNDING ?? 0,
+      value: orderSummary.REFUNDING ?? orderFallbackMetrics.returnRefunding,
       color: '#c41d7f',
       filter: 'REFUNDING',
     },
@@ -1501,6 +1502,10 @@ const OrderManagement: React.FC = () => {
                     setShippingOrder(record);
                     setTrackingNumber(record.trackingNumber || '');
                     setTrackingCarrierCode(record.trackingCarrierCode);
+                    return;
+                  }
+                  if (val === 'RETURNED' && canRefundOrder(record)) {
+                    void openRefundModal(record);
                     return;
                   }
                   confirmStatusChange(record, val);

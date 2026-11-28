@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SitemapControllerTest {
@@ -26,6 +27,7 @@ class SitemapControllerTest {
         assertTrue(source.contains("\"/seckill\""));
         assertTrue(source.contains("\"/privacy\""));
         assertTrue(source.contains("\"/terms\""));
+        assertFalse(source.contains("\"/track-order\""), "noIndex /track-order route must not be submitted in sitemap.xml");
         assertTrue(source.contains("MAX_PRODUCT_URLS"));
         assertTrue(security.contains("\"/sitemap.xml\""));
         assertTrue(security.contains("HttpMethod.HEAD"));

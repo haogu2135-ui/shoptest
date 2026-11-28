@@ -19,22 +19,27 @@ export const statusColor: Record<string, string> = {
   PENDING_SHIPMENT: 'blue',
   SHIPPED: 'cyan',
   COMPLETED: 'green',
+  DELIVERED: 'green',
   CANCELLED: 'red',
   RETURN_REQUESTED: 'gold',
   RETURN_APPROVED: 'geekblue',
   RETURN_SHIPPED: 'cyan',
   RETURN_REFUNDING: 'magenta',
   RETURNED: 'purple',
+  REFUNDED: 'purple',
 };
 
 const TRACKING_STEP_BY_STATUS: Record<string, number> = {
   PENDING_SHIPMENT: 1,
-  RETURN_APPROVED: 1,
   SHIPPED: 2,
-  RETURN_SHIPPED: 2,
   COMPLETED: 3,
+  DELIVERED: 3,
+  RETURN_REQUESTED: 3,
+  RETURN_APPROVED: 3,
+  RETURN_SHIPPED: 3,
   RETURN_REFUNDING: 3,
   RETURNED: 3,
+  REFUNDED: 3,
 };
 
 export const ORDER_STATUS_LABEL_KEYS = new Set([
@@ -56,7 +61,7 @@ export const ORDER_STATUS_LABEL_KEYS = new Set([
 export const normalizeStatusCode = (status?: string) => String(status || '').trim().toUpperCase();
 
 export const getTrackingStep = (status?: string) => {
-  return TRACKING_STEP_BY_STATUS[status || ''] || 0;
+  return TRACKING_STEP_BY_STATUS[normalizeStatusCode(status)] || 0;
 };
 
 export const ORDER_TRACKING_AUTO_REFRESH_MS = 30_000;
@@ -170,6 +175,7 @@ export const resolveOrderTrackingNextActionDescriptor = (params: {
   t: OrderTrackingTranslate;
   order?: OrderCustomer | null;
   canOperateTrackedOrder: boolean;
+  dateLocale?: string;
 }): OrderTrackingNextActionDescriptor | null => {
   if (!params.order) return null;
   if (!params.canOperateTrackedOrder) {
@@ -179,21 +185,65 @@ export const resolveOrderTrackingNextActionDescriptor = (params: {
       tone: 'info',
     };
   }
-  if (params.order.status === 'PENDING_PAYMENT') {
+  const status = normalizeStatusCode(params.order.status);
+  if (status === 'PENDING_PAYMENT') {
     return {
       title: params.t('pages.orderTracking.nextPayTitle'),
       text: params.t('pages.orderTracking.nextPayText'),
       tone: 'warning',
     };
   }
-  if (params.order.status === 'PENDING_SHIPMENT') {
+  if (status === 'PENDING_SHIPMENT') {
     return {
       title: params.t('pages.orderTracking.nextPrepareTitle'),
       text: params.t('pages.orderTracking.nextPrepareText'),
       tone: 'info',
     };
   }
-  if (params.order.status === 'COMPLETED') {
+  if (status === 'RETURN_REQUESTED') {
+    return {
+      title: params.t('pages.profile.nextReturnReviewTitle'),
+      text: params.t('pages.profile.nextReturnReviewText'),
+      tone: 'info',
+    };
+  }
+  if (status === 'RETURN_APPROVED') {
+    return {
+      title: params.t('pages.profile.nextReturnShipTitle'),
+      text: params.t('pages.profile.nextReturnShipText'),
+      tone: 'warning',
+    };
+  }
+  if (status === 'RETURN_SHIPPED' || status === 'RETURN_REFUNDING') {
+    return {
+      title: params.t('pages.profile.nextRefundTitle'),
+      text: params.t('pages.profile.nextRefundText'),
+      tone: 'info',
+    };
+  }
+  if (status === 'RETURNED' || status === 'REFUNDED') {
+    const refundedDate = params.order.refundedAt
+      ? (() => {
+        const parsed = new Date(params.order.refundedAt);
+        return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString(params.dateLocale || 'en-US');
+      })()
+      : '';
+    return {
+      title: params.t('pages.profile.nextReturnedTitle'),
+      text: refundedDate
+        ? params.t('pages.profile.nextReturnedWithRefundText', { date: refundedDate })
+        : params.t('pages.profile.nextReturnedText'),
+      tone: 'success',
+    };
+  }
+  if (status === 'CANCELLED') {
+    return {
+      title: params.t('pages.profile.nextCancelledTitle'),
+      text: params.t('pages.profile.nextCancelledText'),
+      tone: 'info',
+    };
+  }
+  if (status === 'COMPLETED' || status === 'DELIVERED') {
     return {
       title: params.t('pages.orderTracking.nextDeliveredTitle'),
       text: params.t('pages.orderTracking.nextDeliveredText'),

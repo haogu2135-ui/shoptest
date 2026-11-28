@@ -38,7 +38,6 @@ public class SitemapController {
             new StaticUrl("/coupons", "daily", "0.7"),
             new StaticUrl("/pet-finder", "weekly", "0.7"),
             new StaticUrl("/pet-gallery", "weekly", "0.6"),
-            new StaticUrl("/track-order", "weekly", "0.5"),
             new StaticUrl("/privacy", "yearly", "0.3"),
             new StaticUrl("/terms", "yearly", "0.3")
     );

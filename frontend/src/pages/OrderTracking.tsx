@@ -148,8 +148,9 @@ const OrderTracking: React.FC = () => {
       t,
       order,
       canOperateTrackedOrder,
+      dateLocale,
     }),
-    [canOperateTrackedOrder, order, t],
+    [canOperateTrackedOrder, dateLocale, order, t],
   );
   const assurancePlanDescriptor = useMemo(
     () => resolveOrderTrackingAssurancePlanDescriptor({

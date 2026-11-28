@@ -218,9 +218,19 @@ const ProductDetail: React.FC = () => {
     productImageUrl: product?.imageUrl,
     productImages: product?.images,
   });
+  const optionGroups = useMemo(() => getProductOptionGroups(product), [product]);
+  const variants = useMemo(() => getProductVariants(product), [product]);
+  const bundleInfo = useMemo(() => getBundleInfo(product), [product]);
+  const selectedVariant = useMemo(
+    () => findSelectedProductVariant(variants, selectedOptions),
+    [selectedOptions, variants],
+  );
+  const currentStock = selectedVariant?.stock ?? product?.stock;
   const productJsonLd = useMemo(() => {
     if (!product) return null;
-    const rawPrice = product.effectivePrice ?? product.price;
+    const rawPrice = selectedVariant?.price ?? product.effectivePrice ?? product.price;
+    const liveAverageRating = averageRating > 0 ? averageRating : product.averageRating;
+    const liveReviewCount = reviewTotal > 0 ? reviewTotal : product.reviewCount;
     const productData = buildProductStructuredData({
       id: product.id,
       name: product.name,
@@ -230,10 +240,11 @@ const ProductDetail: React.FC = () => {
       brand: product.brand,
       price: rawPrice != null ? convertMxnToMarketAmount(rawPrice, currency) : undefined,
       currency,
-      stock: product.stock,
+      stock: currentStock,
       path: `/products/${product.id}`,
-      averageRating: product.averageRating,
-      reviewCount: product.reviewCount,
+      averageRating: liveAverageRating,
+      reviewCount: liveReviewCount,
+      sku: selectedVariant?.sku || undefined,
     });
     const breadcrumbData = buildBreadcrumbStructuredData([
       { name: t('nav.ariaHome'), path: '/' },
@@ -241,15 +252,25 @@ const ProductDetail: React.FC = () => {
       { name: product.name },
     ]);
     return [productData, breadcrumbData].filter(Boolean) as Array<Record<string, unknown>>;
-  }, [currency, product, productSeoImage, t]);
+  }, [
+    averageRating,
+    currency,
+    currentStock,
+    product,
+    productSeoImage,
+    reviewTotal,
+    selectedVariant?.price,
+    selectedVariant?.sku,
+    t,
+  ]);
   useDocumentMeta({
-    enabled: Boolean(product) || Boolean(loadError),
+    enabled: !loading,
     title: pageTitle || t('pages.productDetail.product'),
     description: productSeoDescription,
     imageUrl: product ? productSeoImage : undefined,
     path: product ? `/products/${product.id}` : '/products',
     type: product ? 'product' : 'website',
-    noIndex: Boolean(loadError) || (!product && !loadError),
+    noIndex: Boolean(loadError) || !product,
     siteName: t('common.siteTitle'),
     jsonLdId: product ? `product-${product.id}` : 'product-detail',
     jsonLd: productJsonLd,
@@ -415,14 +436,6 @@ const ProductDetail: React.FC = () => {
     setActiveMobileImageIndex,
     setSelectedImage,
   });
-  const optionGroups = useMemo(() => getProductOptionGroups(product), [product]);
-  const variants = useMemo(() => getProductVariants(product), [product]);
-  const bundleInfo = useMemo(() => getBundleInfo(product), [product]);
-  const selectedVariant = useMemo(
-    () => findSelectedProductVariant(variants, selectedOptions),
-    [selectedOptions, variants],
-  );
-  const currentStock = selectedVariant?.stock ?? product?.stock;
   const selectedSpecsPayload = useMemo(
     () => buildSelectedSpecsPayload(selectedOptions, selectedVariant, purchaseMode, bundleInfo),
     [bundleInfo, purchaseMode, selectedOptions, selectedVariant],

@@ -47,4 +47,29 @@ describe('ErrorBoundary i18n fallback guards', () => {
       expect(messages.errorBoundary.contactSupport).toBeTruthy();
     }
   });
+
+  it('scopes admin route crashes to admin recovery links instead of storefront support overlays', () => {
+    const appSource = fs.readFileSync(path.join(__dirname, '../App.tsx'), 'utf8');
+    const esAdminLocale = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '../locales/es-admin-pages.json'), 'utf8'),
+    );
+
+    expect(appSource).toContain('isAdmin homePath="/admin/dashboard"');
+    expect(componentSource).toContain("const adminMode = Boolean(this.props.isAdmin || this.props.homePath?.startsWith('/admin'));");
+    expect(componentSource).toContain("data-error-boundary-scope={adminMode ? 'admin' : 'storefront'}");
+    expect(componentSource).toContain("this.handleAdminNavigate('/admin/orders', 'ErrorBoundary admin orders')");
+    expect(componentSource).toContain("this.handleAdminNavigate('/admin/products', 'ErrorBoundary admin products')");
+    expect(componentSource).toContain("this.handleAdminNavigate('/admin/support', 'ErrorBoundary admin support')");
+    expect(componentSource).toContain("adminOrders: t('adminLayout.orders')");
+    expect(componentSource).toContain("adminProducts: t('adminLayout.products')");
+    expect(componentSource).toContain("adminSupport: t('adminLayout.support')");
+
+    for (const { locale, messages } of localeData) {
+      const adminLayout = locale === 'es' ? esAdminLocale.adminLayout : messages.adminLayout;
+      expect(adminLayout?.dashboard).toBeTruthy();
+      expect(adminLayout?.orders).toBeTruthy();
+      expect(adminLayout?.products).toBeTruthy();
+      expect(adminLayout?.support).toBeTruthy();
+    }
+  });
 });

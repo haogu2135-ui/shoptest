@@ -537,12 +537,12 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                     </ShopButton>
                   ) : null}
                   {order.returnable ? (
-                    <ShopButton icon={<ShopIcon path={SI.rollback} />} loading={returning} aria-label={returnRequestActionLabel} title={returnRequestActionLabel} onClick={() => setReturnRequestOpen(true)}>
+                    <ShopButton icon={<ShopIcon path={SI.rollback} />} loading={returning} aria-label={returnRequestActionLabel} title={returnRequestActionLabel} onClick={() => { setReturnReason(order.returnReason || ''); setReturnRequestOpen(true); }}>
                       {t('pages.profile.returnOrder')}
                     </ShopButton>
                   ) : null}
                   {order.status === 'RETURN_APPROVED' ? (
-                    <ShopButton type="primary" icon={<ShopIcon path={SI.truck} />} loading={returnShipping} aria-label={returnShipmentActionLabel} title={returnShipmentActionLabel} onClick={() => setReturnShipmentOpen(true)}>
+                    <ShopButton type="primary" icon={<ShopIcon path={SI.truck} />} loading={returnShipping} aria-label={returnShipmentActionLabel} title={returnShipmentActionLabel} onClick={() => { setReturnTrackingNumber(order.returnTrackingNumber || ''); setReturnShipmentOpen(true); }}>
                       {t('pages.orderTracking.submitReturnTracking')}
                     </ShopButton>
                   ) : null}
@@ -668,6 +668,42 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                 <div className="order-tracking-page__descRow">
                   <dt className="order-tracking-page__descLabel">{t('pages.profile.returnTracking')}</dt>
                   <dd className="order-tracking-page__descValue">{order.returnTrackingNumber}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnRequestedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.returnRequestedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.returnRequestedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnApprovedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.returnApprovedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.returnApprovedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnRejectedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.returnRejectedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.returnRejectedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnShippedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.returnShippedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.returnShippedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.returnedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.returnedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.refundedAt ? (
+                <div className="order-tracking-page__descRow">
+                  <dt className="order-tracking-page__descLabel">{t('pages.profile.refundedAt')}</dt>
+                  <dd className="order-tracking-page__descValue">{new Date(order.refundedAt).toLocaleString(dateLocale)}</dd>
                 </div>
               ) : null}
             </dl>

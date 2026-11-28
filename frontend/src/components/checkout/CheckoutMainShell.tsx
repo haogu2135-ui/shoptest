@@ -128,6 +128,15 @@ export type CheckoutMainShellProps = {
   addresses: UserAddress[];
   addressLoadFailed: boolean;
   selectedAddressId: number | 'new';
+  editingAddressId?: number | null;
+  editingAddressIsDefault?: boolean;
+  savingEditedAddress?: boolean;
+  deletingAddressId?: number | null;
+  onStartEditAddress?: (address: UserAddress) => void;
+  onCancelEditAddress?: () => void;
+  onSaveEditedAddress?: () => void | Promise<void>;
+  onToggleEditingAddressIsDefault?: (checked: boolean) => void;
+  onDeleteAddress?: (addressId: number) => void | Promise<void>;
   saveNewAddressToBook?: boolean;
   setNewAddressAsDefault?: boolean;
   onToggleSaveNewAddressToBook?: (checked: boolean) => void;
@@ -261,6 +270,15 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     addresses,
     addressLoadFailed,
     selectedAddressId,
+    editingAddressId = null,
+    editingAddressIsDefault = false,
+    savingEditedAddress = false,
+    deletingAddressId = null,
+    onStartEditAddress,
+    onCancelEditAddress,
+    onSaveEditedAddress,
+    onToggleEditingAddressIsDefault,
+    onDeleteAddress,
     saveNewAddressToBook = false,
     setNewAddressAsDefault = false,
     onToggleSaveNewAddressToBook,
@@ -509,6 +527,15 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
             addresses={addresses}
             addressLoadFailed={addressLoadFailed}
             selectedAddressId={selectedAddressId}
+            editingAddressId={editingAddressId}
+            editingAddressIsDefault={editingAddressIsDefault}
+            savingEditedAddress={savingEditedAddress}
+            deletingAddressId={deletingAddressId}
+            onStartEditAddress={onStartEditAddress}
+            onCancelEditAddress={onCancelEditAddress}
+            onSaveEditedAddress={onSaveEditedAddress}
+            onToggleEditingAddressIsDefault={onToggleEditingAddressIsDefault}
+            onDeleteAddress={onDeleteAddress}
             saveNewAddressToBook={saveNewAddressToBook}
             setNewAddressAsDefault={setNewAddressAsDefault}
             onToggleSaveNewAddressToBook={onToggleSaveNewAddressToBook}

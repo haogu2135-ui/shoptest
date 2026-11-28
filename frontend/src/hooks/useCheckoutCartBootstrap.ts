@@ -13,6 +13,7 @@ import {
   areSameIds,
   clearCheckoutIdempotencyKey,
   clearCheckoutPendingOrder,
+  isCompleteSavedAddress,
   isPurchasable,
   readCheckoutGuestDraftFields,
   type CheckoutFormSnapshot,
@@ -192,8 +193,11 @@ export const useCheckoutCartBootstrap = ({
         setCartItems(purchasableItems);
         setCartLoadError(null);
         setAddresses(addressRes.data);
-        const defaultAddress = addressRes.data.find((address) => address.isDefault) || addressRes.data[0];
-        if (defaultAddress) setSelectedAddressId(defaultAddress.id);
+        const defaultAddress = addressRes.data.find((address) => address.isDefault && isCompleteSavedAddress(address))
+          || addressRes.data.find((address) => isCompleteSavedAddress(address))
+          || addressRes.data.find((address) => address.isDefault)
+          || addressRes.data[0];
+        setSelectedAddressId(defaultAddress ? defaultAddress.id : 'new');
       } catch (error: unknown) {
         if (disposed || !mountedRef.current || abortController.signal.aborted) return;
         if (isAuthExpiredError(error)) {

@@ -145,4 +145,37 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('setInvoiceModalOpen(false)');
   });
 
+  it('resets manualRefundReference on refund modal open, uses returnRefunding fallback metric, and routes RETURNED transitions through openRefundModal', () => {
+    const openRefundStart = pageSource.indexOf('const openRefundModal = async (order: Order) => {');
+    const openRefundEnd = pageSource.indexOf('const closeRefundModal = () => {', openRefundStart);
+    const openRefundSource = pageSource.slice(openRefundStart, openRefundEnd);
+
+    expect(openRefundStart).toBeGreaterThan(-1);
+    expect(openRefundEnd).toBeGreaterThan(openRefundStart);
+    expect(openRefundSource).toContain("setManualRefundReference('');");
+
+    expect(pageSource).toContain('value: orderSummary.REFUNDING ?? orderFallbackMetrics.returnRefunding,');
+    expect(pageSource).not.toContain('value: orderSummary.REFUNDING ?? 0,');
+
+    const transitionSelectStart = pageSource.indexOf('className="order-management-page__transitionSelect"');
+    const transitionSelectEnd = pageSource.indexOf('options={allowedTransitions.map', transitionSelectStart);
+    const transitionSelectSource = pageSource.slice(transitionSelectStart, transitionSelectEnd);
+
+    expect(transitionSelectStart).toBeGreaterThan(-1);
+    expect(transitionSelectEnd).toBeGreaterThan(transitionSelectStart);
+    expect(transitionSelectSource).toContain("if (val === 'RETURNED' && canRefundOrder(record)) {");
+    expect(transitionSelectSource).toContain('void openRefundModal(record);');
+  });
+
+  it('hides empty return tracking, deadline, and reason rows on non-return orders in profileOrderDetailModal', () => {
+    const profileOrderDetailSource = fs.readFileSync(path.join(__dirname, 'profileOrderDetailModal.tsx'), 'utf8');
+
+    expect(profileOrderDetailSource).toContain('{selectedOrder.returnTrackingNumber ? (');
+    expect(profileOrderDetailSource).toContain('{selectedOrder.returnDeadline ? (');
+    expect(profileOrderDetailSource).toContain('{selectedOrder.returnReason ? (');
+    expect(profileOrderDetailSource).not.toContain("{selectedOrder.returnTrackingNumber || '-'}");
+    expect(profileOrderDetailSource).not.toContain("{selectedOrder.returnReason || '-'}");
+    expect(profileOrderDetailSource).not.toContain("selectedOrder.returnDeadline ? new Date(selectedOrder.returnDeadline).toLocaleString(dateLocale) : '-'");
+  });
+
 });

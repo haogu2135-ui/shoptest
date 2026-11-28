@@ -262,11 +262,15 @@ export const buildItemListStructuredData = (
       if (itemUrl) productNode.url = itemUrl;
       if (image) productNode.image = image;
       if (price) {
+        const itemStock = item.stock !== undefined && item.stock !== null ? Number(item.stock) : Number.NaN;
+        const itemAvailability = Number.isFinite(itemStock) && itemStock <= 0
+          ? 'https://schema.org/OutOfStock'
+          : 'https://schema.org/InStock';
         productNode.offers = {
           '@type': 'Offer',
           price,
           priceCurrency: currency,
-          availability: 'https://schema.org/InStock',
+          availability: itemAvailability,
           itemCondition: 'https://schema.org/NewCondition',
         };
         if (itemUrl) (productNode.offers as Record<string, unknown>).url = itemUrl;

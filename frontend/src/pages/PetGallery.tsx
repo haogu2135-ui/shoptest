@@ -8,6 +8,7 @@ import { createApiAbortController, petGalleryApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
+import { buildBreadcrumbStructuredData } from '../utils/structuredData';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import type { PetGalleryPhotoPublic, PetGalleryQuota } from '../types';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
@@ -83,12 +84,21 @@ const PetGallery: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.petGallery.title'));
+  const petGalleryJsonLd = useMemo(
+    () => buildBreadcrumbStructuredData([
+      { name: t('nav.ariaHome'), path: '/' },
+      { name: t('pages.petGallery.title'), path: '/pet-gallery' },
+    ]),
+    [t],
+  );
   useDocumentMeta({
     title: t('pages.petGallery.title'),
     description: t('pages.petGallery.seoDescription'),
     path: '/pet-gallery',
     type: 'website',
     siteName: t('common.siteTitle'),
+    jsonLdId: 'pet-gallery-breadcrumb',
+    jsonLd: petGalleryJsonLd,
   });
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<PetGalleryPhotoPublic[]>([]);

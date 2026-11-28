@@ -126,10 +126,14 @@ const Seckill: React.FC = () => {
       imageUrl?: string;
       price?: number;
       currency?: string;
+      stock?: number;
     }> = [];
     for (const campaign of campaigns) {
       for (const item of campaign.items || []) {
         if (listItems.length >= 24) break;
+        const effectiveStock = item.productStock != null
+          ? Math.min(item.remaining, item.productStock)
+          : item.remaining;
         listItems.push({
           id: item.productId,
           name: item.productName || t('pages.seckill.product'),
@@ -137,6 +141,7 @@ const Seckill: React.FC = () => {
           imageUrl: item.imageUrl,
           price: item.seckillPrice != null ? convertMxnToMarketAmount(item.seckillPrice, currency) : undefined,
           currency,
+          stock: effectiveStock,
         });
       }
       if (listItems.length >= 24) break;

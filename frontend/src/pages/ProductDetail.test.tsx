@@ -1302,4 +1302,85 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(r3Css).toContain('overflow-wrap: break-word !important;');
     expect(r3Css).toContain('word-break: normal !important;');
   });
+
+  it('opens the fullscreen lightbox on mobile slide tap, suppresses accidental swipe clicks, and supports Home/End lightbox keys', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+
+    const { container } = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+
+    const mobileGallery = container.querySelector('.product-mobile-gallery') as HTMLElement;
+    const firstMobileTrigger = container.querySelector('.product-mobile-gallery__trigger') as HTMLButtonElement;
+    expect(firstMobileTrigger).not.toBeNull();
+    expect(firstMobileTrigger).toHaveAttribute('tabindex', '0');
+
+    // Horizontal drag should suppress synthetic tap-to-open.
+    fireEvent.pointerDown(mobileGallery, { clientX: 20, clientY: 100 });
+    fireEvent.pointerMove(mobileGallery, { clientX: 90, clientY: 100 });
+    fireEvent.pointerUp(mobileGallery, { clientX: 90, clientY: 100 });
+    fireEvent.click(firstMobileTrigger);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Clean tap opens the fullscreen lightbox.
+    fireEvent.click(firstMobileTrigger);
+    expect(await screen.findByText('1 / 3')).toBeInTheDocument();
+
+    // Lightbox supports End and Home keys in addition to ArrowLeft/ArrowRight.
+    fireEvent.keyDown(window, { key: 'End' });
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+  });
+
+  it('keeps active thumbnail highlight synced on hero image error and remounts lightbox img cleanly across slides', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+
+    const { container } = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+
+    const heroImg = container.querySelector('.product-detail-main-image__img') as HTMLImageElement;
+    const desktopThumbs = Array.from(container.querySelectorAll('.product-detail-thumbs__button'));
+    expect(desktopThumbs[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(desktopThumbs[0]).toHaveClass('product-detail-thumbs__button--active');
+
+    fireEvent.error(heroImg);
+    expect(desktopThumbs[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(desktopThumbs[0]).toHaveClass('product-detail-thumbs__button--active');
+
+    // Open lightbox, trigger error (which strips srcset), then navigate next and verify fresh img element mounts.
+    fireEvent.click(screen.getByRole('button', { name: /quickPreview/i }));
+    const firstModalImg = document.querySelector('.product-detail__imageModalImg') as HTMLImageElement;
+    expect(firstModalImg).not.toBeNull();
+    fireEvent.error(firstModalImg);
+    expect(firstModalImg.getAttribute('srcset')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.nextPage' }));
+    const secondModalImg = document.querySelector('.product-detail__imageModalImg') as HTMLImageElement;
+    expect(secondModalImg).not.toBe(firstModalImg);
+    expect(secondModalImg.getAttribute('src')).toContain('side.jpg');
+  });
+
+  it('supports ArrowLeft, ArrowRight, Home, and End keyboard navigation on mobile thumbnails', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+
+    const { container } = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+
+    const mobileThumbs = Array.from(container.querySelectorAll('.product-mobile-thumbs__button')) as HTMLButtonElement[];
+    expect(mobileThumbs).toHaveLength(3);
+    expect(mobileThumbs[0]).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.keyDown(mobileThumbs[0], { key: 'ArrowRight' });
+    await waitFor(() => expect(mobileThumbs[1]).toHaveAttribute('aria-pressed', 'true'));
+
+    fireEvent.keyDown(mobileThumbs[1], { key: 'End' });
+    await waitFor(() => expect(mobileThumbs[2]).toHaveAttribute('aria-pressed', 'true'));
+
+    fireEvent.keyDown(mobileThumbs[2], { key: 'Home' });
+    await waitFor(() => expect(mobileThumbs[0]).toHaveAttribute('aria-pressed', 'true'));
+
+    fireEvent.keyDown(mobileThumbs[0], { key: 'ArrowLeft' });
+    await waitFor(() => expect(mobileThumbs[2]).toHaveAttribute('aria-pressed', 'true'));
+  });
 });

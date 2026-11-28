@@ -3,6 +3,8 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import OrderTracking, { ORDER_TRACKING_AUTO_REFRESH_MS, shouldAutoRefreshTrackedOrder } from './OrderTracking';
+import { getTrackingStep, resolveOrderTrackingNextActionDescriptor } from './orderTrackingHelpers';
+import type { OrderCustomer } from '../types';
 import { orderApi } from '../api';
 
 const readOrderTrackingPage = () => fs.readFileSync(path.resolve(__dirname, 'OrderTracking.tsx'), 'utf8');
@@ -44,6 +46,7 @@ jest.mock('../i18n', () => {
   const labels: Record<string, string> = {
     'common.amount': 'Amount',
     'common.cancel': 'Cancel',
+    'common.close': 'Close',
     'common.login': 'Log in',
     'common.status': 'Status',
     'common.unknown': 'Unknown',
@@ -118,16 +121,44 @@ jest.mock('../i18n', () => {
     'pages.profile.contactSupport': 'Contact support',
     'pages.profile.continuePay': 'Continue payment',
     'pages.profile.customerNote': 'Order Note',
+    'pages.profile.nextCancelledText': 'This order is closed. Browse products to place a new order.',
+    'pages.profile.nextCancelledTitle': 'Order cancelled',
+    'pages.profile.nextRefundText': 'We will complete the refund after the returned parcel is received.',
+    'pages.profile.nextRefundTitle': 'Refund in progress',
+    'pages.profile.nextReturnReviewText': 'Customer service is checking your request before approving the return.',
+    'pages.profile.nextReturnReviewTitle': 'Return under review',
+    'pages.profile.nextReturnShipText': 'Ship the item back and submit the return tracking number here.',
+    'pages.profile.nextReturnShipTitle': 'Send the return parcel',
+    'pages.profile.nextReturnedText': 'The return has been received. Refund details will appear when completed.',
+    'pages.profile.nextReturnedTitle': 'After-sales complete',
+    'pages.profile.nextReturnedWithRefundText': 'Refund completed on {date}.',
     'pages.profile.noOrderItems': 'No order items',
     'pages.profile.orderItems': 'Order items',
     'pages.profile.printReceipt': 'Print receipt',
     'pages.profile.productFallback': 'Product #{id}',
+    'pages.profile.refundedAt': 'Refunded at',
+    'pages.profile.returnApprovedAt': 'Return approved at',
     'pages.profile.returnDeadline': 'Return deadline',
     'pages.profile.returnOrder': 'Return order',
     'pages.profile.returnReason': 'Return reason',
+    'pages.profile.returnReasonPlaceholder': 'Tell us why you are returning this item',
+    'pages.profile.returnRejectedAt': 'Return rejected at',
+    'pages.profile.returnRequestedAt': 'Return requested at',
     'pages.profile.returnShipmentSubmitted': 'Return shipment submitted',
+    'pages.profile.returnShippedAt': 'Return shipped at',
     'pages.profile.returnTracking': 'Return tracking',
+    'pages.profile.returnTrackingPlaceholder': 'Enter return tracking number',
+    'pages.profile.returnedAt': 'Return received at',
+    'pages.profile.submitReturnShipment': 'Submit return shipment',
+    'status.CANCELLED': 'Cancelled',
+    'status.COMPLETED': 'Completed',
     'status.PENDING_SHIPMENT': 'Pending shipment',
+    'status.REFUNDED': 'Refunded',
+    'status.RETURN_APPROVED': 'Return approved',
+    'status.RETURN_REFUNDING': 'Refund in progress',
+    'status.RETURN_REQUESTED': 'Return requested',
+    'status.RETURN_SHIPPED': 'Return shipped',
+    'status.RETURNED': 'Returned',
     'status.SHIPPED': 'Shipped',
   };
   const t = (key: string, params?: Record<string, string | number>) => {
@@ -578,5 +609,217 @@ describe('OrderTracking customerNote and OrderInvoiceModal', () => {
     expect(document.querySelector('[data-order-tracking-print-invoice="true"]')).toBeNull();
 
     unmount();
+  });
+});
+
+describe('OrderTracking after-sales return and refund polish', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const translateHelper = (key: string, params?: Record<string, string | number>) => {
+    let text = key;
+    Object.entries(params || {}).forEach(([name, value]) => {
+      text += `|${name}=${String(value)}`;
+    });
+    return text;
+  };
+
+  it('keeps post-delivery return and refund statuses at the delivered milestone instead of regressing', () => {
+    expect(getTrackingStep('PENDING_PAYMENT')).toBe(0);
+    expect(getTrackingStep('PENDING_SHIPMENT')).toBe(1);
+    expect(getTrackingStep('SHIPPED')).toBe(2);
+    expect(getTrackingStep('COMPLETED')).toBe(3);
+    expect(getTrackingStep('DELIVERED')).toBe(3);
+    expect(getTrackingStep('RETURN_REQUESTED')).toBe(3);
+    expect(getTrackingStep('RETURN_APPROVED')).toBe(3);
+    expect(getTrackingStep('RETURN_SHIPPED')).toBe(3);
+    expect(getTrackingStep('RETURN_REFUNDING')).toBe(3);
+    expect(getTrackingStep('RETURNED')).toBe(3);
+    expect(getTrackingStep('REFUNDED')).toBe(3);
+  });
+
+  it('resolves dedicated next-action guidance for every return, refund, and cancelled status even with outbound trackingNumber', () => {
+    const withCarrier = (status: string, extra: Partial<OrderCustomer> = {}): OrderCustomer => ({
+      ...makeTrackedOrder({ status, trackingNumber: 'EST994820112MX' }),
+      ...extra,
+    } as OrderCustomer);
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('RETURN_REQUESTED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextReturnReviewTitle',
+      text: 'pages.profile.nextReturnReviewText',
+      tone: 'info',
+    });
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('RETURN_APPROVED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextReturnShipTitle',
+      text: 'pages.profile.nextReturnShipText',
+      tone: 'warning',
+    });
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('RETURN_SHIPPED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextRefundTitle',
+      text: 'pages.profile.nextRefundText',
+      tone: 'info',
+    });
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('RETURN_REFUNDING'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextRefundTitle',
+      text: 'pages.profile.nextRefundText',
+      tone: 'info',
+    });
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('RETURNED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextReturnedTitle',
+      text: 'pages.profile.nextReturnedText',
+      tone: 'success',
+    });
+
+    const refundedDescriptor = resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('REFUNDED', { refundedAt: '2026-06-12T15:30:00Z' }),
+      canOperateTrackedOrder: true,
+      dateLocale: 'en-US',
+    });
+    expect(refundedDescriptor?.title).toBe('pages.profile.nextReturnedTitle');
+    expect(refundedDescriptor?.text).toContain('pages.profile.nextReturnedWithRefundText|date=');
+    expect(refundedDescriptor?.tone).toBe('success');
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('CANCELLED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.profile.nextCancelledTitle',
+      text: 'pages.profile.nextCancelledText',
+      tone: 'info',
+    });
+
+    expect(resolveOrderTrackingNextActionDescriptor({
+      t: translateHelper,
+      order: withCarrier('SHIPPED'),
+      canOperateTrackedOrder: true,
+    })).toEqual({
+      title: 'pages.orderTracking.nextTrackTitle',
+      text: 'pages.orderTracking.nextTrackText|number=EST994820112MX',
+      tone: 'success',
+    });
+  });
+
+  it('shows return lifecycle timestamps, warning guidance on RETURN_APPROVED, and re-seeds return tracking on modal reopen', async () => {
+    (orderApi.track as jest.Mock).mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({
+      status: 'RETURN_APPROVED',
+      trackingNumber: 'OUTBOUND-7788',
+      returnReason: 'Damaged outer box',
+      returnTrackingNumber: 'RET-TRACK-99',
+      returnRequestedAt: '2026-06-09T10:00:00Z',
+      returnApprovedAt: '2026-06-10T11:00:00Z',
+      returnRejectedAt: '2026-06-10T12:00:00Z',
+      returnShippedAt: '2026-06-11T13:00:00Z',
+      returnedAt: '2026-06-12T14:00:00Z',
+      refundedAt: '2026-06-13T15:00:00Z',
+    })));
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    expect(await screen.findByText('Send the return parcel')).toBeInTheDocument();
+    expect(screen.queryByText('Track the carrier')).not.toBeInTheDocument();
+    expect(container.querySelector('.order-tracking-page__nextAction--warning')).not.toBeNull();
+    expect(screen.getByText('Return requested at')).toBeInTheDocument();
+    expect(screen.getByText('Return approved at')).toBeInTheDocument();
+    expect(screen.getByText('Return rejected at')).toBeInTheDocument();
+    expect(screen.getByText('Return shipped at')).toBeInTheDocument();
+    expect(screen.getByText('Return received at')).toBeInTheDocument();
+    expect(screen.getByText('Refunded at')).toBeInTheDocument();
+
+    const openReturnShipmentButton = screen.getByRole('button', { name: /Submit return shipment: SO202606080001/i });
+    fireEvent.click(openReturnShipmentButton);
+
+    const trackingInput = screen.getByLabelText('Return tracking: SO202606080001') as HTMLInputElement;
+    expect(trackingInput.value).toBe('RET-TRACK-99');
+
+    fireEvent.change(trackingInput, { target: { value: 'TEMP-EDIT' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel: Submit return shipment: SO202606080001/i }));
+
+    fireEvent.click(openReturnShipmentButton);
+    const reopenedTrackingInput = screen.getByLabelText('Return tracking: SO202606080001') as HTMLInputElement;
+    expect(reopenedTrackingInput.value).toBe('RET-TRACK-99');
+
+    unmount();
+  });
+
+  it('re-seeds order.returnReason when reopening the return request modal after close', async () => {
+    (orderApi.track as jest.Mock).mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({
+      status: 'COMPLETED',
+      returnable: true,
+      returnReason: 'Wrong size ordered',
+    })));
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const openReturnRequestButton = await screen.findByRole('button', { name: /Return order: SO202606080001/i });
+    fireEvent.click(openReturnRequestButton);
+
+    const reasonInput = screen.getByLabelText('Return reason: SO202606080001') as HTMLTextAreaElement;
+    expect(reasonInput.value).toBe('Wrong size ordered');
+
+    fireEvent.change(reasonInput, { target: { value: 'Temporary draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel: Return order: SO202606080001/i }));
+
+    fireEvent.click(openReturnRequestButton);
+    const reopenedReasonInput = screen.getByLabelText('Return reason: SO202606080001') as HTMLTextAreaElement;
+    expect(reopenedReasonInput.value).toBe('Wrong size ordered');
+
+    unmount();
+  });
+
+  it('gates all return lifecycle timestamp rows behind canShowFullTrackingDetails', () => {
+    const source = readOrderTrackingSource();
+    [
+      'canShowFullTrackingDetails && order.returnRequestedAt',
+      'canShowFullTrackingDetails && order.returnApprovedAt',
+      'canShowFullTrackingDetails && order.returnRejectedAt',
+      'canShowFullTrackingDetails && order.returnShippedAt',
+      'canShowFullTrackingDetails && order.returnedAt',
+      'canShowFullTrackingDetails && order.refundedAt',
+    ].forEach((gate) => {
+      expect(source).toContain(gate);
+    });
   });
 });

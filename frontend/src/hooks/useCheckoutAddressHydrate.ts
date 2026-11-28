@@ -14,6 +14,7 @@ type CheckoutFormInstance = FormInstance<CheckoutFormValues>;
 
 type UseCheckoutAddressHydrateParams = {
   addresses: UserAddress[];
+  editingAddressId?: number | null;
   form: CheckoutFormInstance;
   hasCheckoutItems: boolean;
   isGuestCheckout: boolean;
@@ -24,12 +25,13 @@ type UseCheckoutAddressHydrateParams = {
 
 /**
  * Commercial checkout address field hydration:
- * - fill form from selected saved address
+ * - fill form from selected saved address (or actively edited saved address)
  * - clear address fields when authenticated shopper chooses "new"
  * - bumps form hydration revision for dependent readiness recomputes
  */
 export const useCheckoutAddressHydrate = ({
   addresses,
+  editingAddressId = null,
   form,
   hasCheckoutItems,
   isGuestCheckout,
@@ -44,8 +46,9 @@ export const useCheckoutAddressHydrate = ({
       lastHydratedKeyRef.current = '';
       return;
     }
-    if (selectedAddressId !== 'new') {
-      const selectedId = String(selectedAddressId);
+    const targetAddressId = editingAddressId ?? (selectedAddressId !== 'new' ? selectedAddressId : null);
+    if (targetAddressId !== null) {
+      const selectedId = String(targetAddressId);
       let address: UserAddress | undefined;
       for (const item of addresses) {
         if (String(item.id) === selectedId) {
@@ -54,7 +57,8 @@ export const useCheckoutAddressHydrate = ({
         }
       }
       if (!address) return;
-      const hydrateKey = `saved:${address.id}:${address.recipientName}:${address.phone}:${address.region}:${address.postalCode}:${address.detailAddress || address.address}`;
+      const modePrefix = editingAddressId !== null ? 'edit' : 'saved';
+      const hydrateKey = `${modePrefix}:${address.id}:${address.recipientName}:${address.phone}:${address.region}:${address.postalCode}:${address.detailAddress || address.address}`;
       if (lastHydratedKeyRef.current === hydrateKey) return;
       lastHydratedKeyRef.current = hydrateKey;
       const savedRegionPath = getSavedAddressRegionPath(address);
@@ -88,5 +92,5 @@ export const useCheckoutAddressHydrate = ({
       mergeCheckoutFormSnapshot(clearedAddressFields);
       setFormHydrationRevision((revision) => revision + 1);
     }
-  }, [addresses, form, hasCheckoutItems, isGuestCheckout, mergeCheckoutFormSnapshot, selectedAddressId, setFormHydrationRevision]);
+  }, [addresses, editingAddressId, form, hasCheckoutItems, isGuestCheckout, mergeCheckoutFormSnapshot, selectedAddressId, setFormHydrationRevision]);
 };

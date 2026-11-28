@@ -230,7 +230,7 @@ type AdminRouteBoundaryProps = {
 const AdminRouteBoundary: React.FC<AdminRouteBoundaryProps> = ({ boundaryKey, children }) => {
   const { t } = useLanguage();
   return (
-    <ErrorBoundary key={boundaryKey} homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
+    <ErrorBoundary key={boundaryKey} isAdmin homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
       {children}
     </ErrorBoundary>
   );

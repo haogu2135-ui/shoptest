@@ -208,7 +208,7 @@ export const useProductDetailGallery = ({
     galleryScrollRafRef.current = window.requestAnimationFrame(() => {
       galleryScrollRafRef.current = null;
       const gallery = mobileGalleryRef.current;
-      if (!gallery || galleryImages.length <= 1) return;
+      if (!gallery || galleryImages.length <= 1 || gallery.clientWidth <= 0) return;
       const index = Math.round(gallery.scrollLeft / gallery.clientWidth);
       const safeIndex = Math.min(Math.max(index, 0), galleryImages.length - 1);
       const image = galleryImages[safeIndex];

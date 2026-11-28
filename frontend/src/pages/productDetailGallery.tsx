@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction, TouchEvent as ReactTouchEvent } from 'react';
 import ShopModal from '../components/ShopModal';
 import ShopTag from '../components/ShopTag';
@@ -84,9 +84,10 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
   selectedImage,
   setImagePaused,
   setIsModalVisible,
-  setSelectedImage,
   t,
 }) => {
+  const slidePointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressSlideClickRef = useRef(false);
   const galleryRegionLabel = `${productName}: ${t('pages.productDetail.product')} ${t('common.image')}`;
   const getGalleryImageLabel = (index: number) => t('pages.productDetail.imageThumb', {
     index: index + 1,
@@ -113,44 +114,91 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
             ref={mobileGalleryRef}
             className="product-mobile-gallery"
             onScroll={handleMobileGalleryScroll}
-            onPointerDown={pauseImageRotation}
-            onPointerUp={() => scheduleImageRotationResume()}
-            onPointerCancel={() => scheduleImageRotationResume()}
-            onTouchStart={handleGalleryTouchStart}
+            onPointerDown={(event) => {
+              slidePointerStartRef.current = { x: event.clientX, y: event.clientY };
+              suppressSlideClickRef.current = false;
+              pauseImageRotation();
+            }}
+            onPointerMove={(event) => {
+              const start = slidePointerStartRef.current;
+              if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+                suppressSlideClickRef.current = true;
+              }
+            }}
+            onPointerUp={() => {
+              slidePointerStartRef.current = null;
+              scheduleImageRotationResume();
+            }}
+            onPointerCancel={() => {
+              slidePointerStartRef.current = null;
+              suppressSlideClickRef.current = false;
+              scheduleImageRotationResume();
+            }}
+            onTouchStart={(event) => {
+              if (event.touches.length >= 2) {
+                suppressSlideClickRef.current = true;
+              }
+              handleGalleryTouchStart(event);
+            }}
             onTouchEnd={resetGalleryPinch}
-            onTouchCancel={resetGalleryPinch}
+            onTouchCancel={() => {
+              suppressSlideClickRef.current = false;
+              resetGalleryPinch();
+            }}
           >
-            {galleryImages.map((image: string, index: number) => (
-              <div
-                key={`${image}-${index}`}
-                className="product-mobile-gallery__slide"
-                role="group"
-                aria-roledescription="slide"
-                aria-label={getGalleryImageLabel(index)}
-                aria-hidden={index === activeMobileImageIndex ? undefined : true}
-              >
-                <img
-                  src={getOptimizedImageUrl(image, index === 0 ? 720 : 540)}
-                  srcSet={buildResponsiveImageSrcSet(image, [360, 540, 720, 900])}
-                  sizes="100vw"
-                  alt={getGalleryImageLabel(index)}
-                  className="product-mobile-gallery__img"
-                  width={900}
-                  height={900}
-                  loading={index === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  {...(index === 0 ? eagerImagePriorityProps : lazyImagePriorityProps)}
-                  style={pinchZoom.active && index === activeMobileImageIndex ? {
-                    transform: `scale(${pinchZoom.scale})`,
-                    transformOrigin: `${pinchZoom.originX}% ${pinchZoom.originY}%`,
-                    transition: 'none',
-                  } : undefined}
-                  onError={(event) => {
-                    applyImageFallback(event, galleryFallback);
-                  }}
-                />
-              </div>
-            ))}
+            {galleryImages.map((image: string, index: number) => {
+              const slideLabel = getGalleryImageLabel(index);
+              const slideTriggerLabel = `${t('common.image')} ${index + 1}/${galleryImages.length}: ${productName}`;
+              return (
+                <div
+                  key={`${image}-${index}`}
+                  className="product-mobile-gallery__slide"
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label={slideLabel}
+                  aria-hidden={index === activeMobileImageIndex ? undefined : true}
+                >
+                  <button
+                    type="button"
+                    className="product-mobile-gallery__trigger"
+                    tabIndex={index === activeMobileImageIndex ? 0 : -1}
+                    aria-label={slideTriggerLabel}
+                    title={slideTriggerLabel}
+                    onClick={() => {
+                      if (pinchZoom.active || suppressSlideClickRef.current) {
+                        suppressSlideClickRef.current = false;
+                        return;
+                      }
+                      if (selectedImage !== image) {
+                        selectGalleryImage(image, index);
+                      }
+                      setIsModalVisible(true);
+                    }}
+                  >
+                    <img
+                      src={getOptimizedImageUrl(image, index === 0 ? 720 : 540)}
+                      srcSet={buildResponsiveImageSrcSet(image, [360, 540, 720, 900])}
+                      sizes="100vw"
+                      alt={slideLabel}
+                      className="product-mobile-gallery__img"
+                      width={900}
+                      height={900}
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      {...(index === 0 ? eagerImagePriorityProps : lazyImagePriorityProps)}
+                      style={pinchZoom.active && index === activeMobileImageIndex ? {
+                        transform: `scale(${pinchZoom.scale})`,
+                        transformOrigin: `${pinchZoom.originX}% ${pinchZoom.originY}%`,
+                        transition: 'none',
+                      } : undefined}
+                      onError={(event) => {
+                        applyImageFallback(event, galleryFallback);
+                      }}
+                    />
+                  </button>
+                </div>
+              );
+            })}
           </div>
           <button
             type="button"
@@ -174,7 +222,6 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
               onMouseLeave={handleGalleryZoomLeave}
               onError={(event) => {
                 applyImageFallback(event, galleryFallback);
-                setSelectedImage(galleryFallback);
               }}
             />
           </button>
@@ -261,7 +308,12 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
                 aria-pressed={activeMobileImageIndex === index}
                 aria-label={getGalleryImageLabel(index)}
                 title={getGalleryImageLabel(index)}
-                onClick={() => selectGalleryImage(image, index)}
+                onClick={() => {
+                  selectGalleryImage(image, index);
+                  pauseImageRotation();
+                  scheduleImageRotationResume(5000);
+                }}
+                onKeyDown={(event) => handleGalleryKeyDown(event, index)}
               >
                 <img
                   src={getOptimizedImageUrl(image, 96)}
@@ -318,13 +370,24 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         selectAdjacentGalleryImage(1, currentIndex);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        if (currentIndex !== 0) {
+          selectAdjacentGalleryImage(1, modalImages.length - 1);
+        }
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        const lastIndex = modalImages.length - 1;
+        if (currentIndex !== lastIndex) {
+          selectAdjacentGalleryImage(-1, 0);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [canNavigate, currentIndex, isModalVisible, selectAdjacentGalleryImage]);
+  }, [canNavigate, currentIndex, isModalVisible, modalImages.length, selectAdjacentGalleryImage]);
 
   const prevLabel = t('common.previousPage', { defaultValue: 'Previous' });
   const nextLabel = t('common.nextPage', { defaultValue: 'Next' });
@@ -355,6 +418,7 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
           </button>
         ) : null}
         <img
+          key={selectedImage}
           className="product-detail__imageModalImg"
           src={getOptimizedImageUrl(selectedImage, 1200)}
           srcSet={buildResponsiveImageSrcSet(selectedImage, [480, 720, 960, 1200, 1600])}
