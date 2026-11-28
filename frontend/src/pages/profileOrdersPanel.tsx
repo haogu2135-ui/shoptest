@@ -35,6 +35,7 @@ type ProfileOrdersPanelProps = {
   formatOrderStatusLabel: (status?: string) => string;
   getOrderActionHint: (order: OrderCustomer) => OrderActionHint;
   getOrderStatusColor: (status?: string) => string;
+  handleBuyAgainOrder?: (order: OrderCustomer, cachedItems?: OrderItemCustomer[]) => void | Promise<void>;
   handleCancelOrder: (orderId: number) => void | Promise<void>;
   handleContinuePayment: (order: OrderCustomer) => void | Promise<void>;
   handleTrackShipment: (trackingNumber?: string, carrierCode?: string, orderId?: number) => void;
@@ -55,12 +56,17 @@ type ProfileOrdersPanelProps = {
   orderStatusFilter: string;
   orderStatusTabs: ProfileOrdersPanelTab[];
   orders: OrderCustomer[];
+  ordersTotal?: number;
+  hasMoreOrders?: boolean;
+  loadingMoreOrders?: boolean;
+  loadMoreOrders?: () => void | Promise<void>;
   ordersLoadFailed: boolean;
   ordersStale: boolean;
   payingOrderId: number | null;
   paymentReturnOrderNo: string;
   paymentReturnStatus: string;
   profileOrderItemName: (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => string;
+  reorderingOrderId?: number | null;
   returnApprovedCount: number;
   returnableOrdersCount: number;
   setOrderSearchText: (value: string) => void;
@@ -86,6 +92,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   formatOrderStatusLabel,
   getOrderActionHint,
   getOrderStatusColor,
+  handleBuyAgainOrder,
   handleCancelOrder,
   handleContinuePayment,
   handleTrackShipment,
@@ -106,12 +113,17 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   orderStatusFilter,
   orderStatusTabs,
   orders,
+  ordersTotal,
+  hasMoreOrders,
+  loadingMoreOrders,
+  loadMoreOrders,
   ordersLoadFailed,
   ordersStale,
   payingOrderId,
   paymentReturnOrderNo,
   paymentReturnStatus,
   profileOrderItemName,
+  reorderingOrderId = null,
   returnApprovedCount,
   returnableOrdersCount,
   setOrderSearchText,
@@ -323,8 +335,9 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
               ) : null}
               <div className="profile-orders__tabs">
                 {orderStatusTabs.map((tab) => {
+                  const effectiveOrdersTotal = Math.max(ordersTotal ?? 0, orders.length);
                   const count = tab.key === 'all'
-                    ? orders.length
+                    ? effectiveOrdersTotal
                     : tab.key === 'RETURNABLE'
                       ? returnableOrdersCount
                       : orders.filter((order) => tab.statuses?.includes(order.status)).length;
@@ -336,7 +349,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                       aria-pressed={orderStatusFilter === tab.key}
                       onClick={() => setOrderStatusFilter(tab.key)}
                     >
-                      {tab.label}{tab.key !== 'all' && count > 0 ? ` ${count}` : ''}
+                      {tab.label}{tab.key !== 'all' && count > 0 ? ` ${count}` : tab.key === 'all' && effectiveOrdersTotal > orders.length ? ` (${orders.length}/${effectiveOrdersTotal})` : ''}
                     </button>
                   );
                 })}
@@ -418,6 +431,10 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                     ? `${t('pages.orderTracking.trackShipment')}: ${orderLabel} / ${order.trackingNumber}`
                     : `${t('pages.orderTracking.trackShipment')}: ${orderLabel}`;
                   const cancelOrderActionLabel = `${t('pages.profile.cancelOrder')}: ${orderLabel}`;
+                  const buyAgainActionLabel = `${t('pages.profile.buyAgain')}: ${orderLabel}`;
+                  const writeReviewActionLabel = t('pages.profile.writeReviewAria', { orderNo: order.orderNo || order.id });
+                  const isBuyingAgainThisOrder = reorderingOrderId === order.id;
+                  const canWriteReview = order.status === 'COMPLETED' && Boolean(primaryItem?.productId);
                   return (
                     <div className="profile-order-card" key={order.id}>
                       <div className="profile-order-card__top">
@@ -514,6 +531,30 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                           {order.status === 'SHIPPED' && (
                             <ShopButton type="primary" aria-label={confirmReceiptActionLabel} title={confirmReceiptActionLabel} disabled={ordersStale} onClick={() => confirmReceiptOrder(order)}>{t('pages.profile.confirmReceipt')}</ShopButton>
                           )}
+                          {canWriteReview && primaryItem ? (
+                            <ShopButton
+                              className="profile-order-card__reviewBtn"
+                              icon={<ShopIcon path={SI.star} />}
+                              aria-label={writeReviewActionLabel}
+                              title={writeReviewActionLabel}
+                              onClick={() => navigate(`/products/${primaryItem.productId}#reviews`)}
+                            >
+                              {t('pages.profile.writeReview')}
+                            </ShopButton>
+                          ) : null}
+                          {handleBuyAgainOrder ? (
+                            <ShopButton
+                              className="profile-order-card__buyAgainBtn"
+                              icon={<ShopIcon path={SI.cart} />}
+                              aria-label={buyAgainActionLabel}
+                              title={buyAgainActionLabel}
+                              loading={isBuyingAgainThisOrder}
+                              disabled={ordersStale || reorderingOrderId !== null}
+                              onClick={() => void handleBuyAgainOrder(order, items)}
+                            >
+                              {isBuyingAgainThisOrder ? t('pages.profile.buyAgainLoading') : t('pages.profile.buyAgain')}
+                            </ShopButton>
+                          ) : null}
                           {isReturnableOrder(order) && (
                             <ShopButton danger aria-label={returnActionLabel} title={returnActionLabel} disabled={ordersStale} onClick={() => openReturnModal(order)}>{t('pages.profile.returnOrder')}</ShopButton>
                           )}
@@ -553,6 +594,20 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                   );
                 })
               )}
+              {hasMoreOrders && loadMoreOrders ? (
+                <div className="profile-orders__loadMore" data-profile-orders-load-more="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 16 }}>
+                  <span className="profile-page__text profile-page__text--secondary">
+                    {orders.length} / {Math.max(ordersTotal ?? 0, orders.length)}
+                  </span>
+                  <ShopButton
+                    loading={Boolean(loadingMoreOrders)}
+                    disabled={Boolean(loadingMoreOrders) || ordersStale}
+                    onClick={() => void loadMoreOrders()}
+                  >
+                    {t('pages.notifications.loadMore', { defaultValue: 'Load more' })}
+                  </ShopButton>
+                </div>
+              ) : null}
             </div>
           )}
   </>

@@ -17,9 +17,16 @@ import java.util.Optional;
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
     Optional<Coupon> findFirstByNameOrderByIdDesc(String name);
 
+    Optional<Coupon> findByCodeIgnoreCase(String code);
+
+    boolean existsByCodeIgnoreCase(String code);
+
+    boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
+
     @Query("select c from Coupon c " +
             "where (:keyword is null " +
             "or lower(c.name) like lower(concat('%', :keyword, '%')) escape '!' " +
+            "or lower(coalesce(c.code, '')) like lower(concat('%', :keyword, '%')) escape '!' " +
             "or lower(coalesce(c.description, '')) like lower(concat('%', :keyword, '%')) escape '!' " +
             "or lower(c.couponType) like lower(concat('%', :keyword, '%')) escape '!' " +
             "or lower(c.scope) like lower(concat('%', :keyword, '%')) escape '!' " +
@@ -45,6 +52,7 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
             + " from Coupon c"
             + " where (:keyword is null"
             + " or lower(c.name) like lower(concat('%', :keyword, '%')) escape '!'"
+            + " or lower(coalesce(c.code, '')) like lower(concat('%', :keyword, '%')) escape '!'"
             + " or lower(coalesce(c.description, '')) like lower(concat('%', :keyword, '%')) escape '!'"
             + " or lower(c.couponType) like lower(concat('%', :keyword, '%')) escape '!'"
             + " or lower(c.scope) like lower(concat('%', :keyword, '%')) escape '!'"

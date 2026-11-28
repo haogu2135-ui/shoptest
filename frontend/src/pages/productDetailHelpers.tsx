@@ -579,6 +579,7 @@ export const buildProductDetailActionLabels = (params: {
     stockAlertActionLabel: `${params.isAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}: ${productName}`,
     favoriteActionLabel: `${params.isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}: ${productName}`,
     compareActionLabel: `${params.isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}: ${productName}`,
+    shareActionLabel: `${t('pages.productDetail.shareTitle')}: ${productName}`,
     homeActionLabel: `${t('nav.ariaHome')}: ${productName}`,
     sizeGuideActionLabel: `${t('pages.productDetail.sizeGuide')}: ${productName}`,
     resetSelectedOptionsActionLabel: `${t('pages.productList.resetFilters')}: ${productName}`,

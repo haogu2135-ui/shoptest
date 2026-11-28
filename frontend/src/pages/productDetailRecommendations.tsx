@@ -201,7 +201,7 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
                           <span className="product-recommendations__price commerce-money">{formatMoney(rec.effectivePrice ?? rec.price)}</span>
                           {recommendationReviewCount > 0 && (
                             <span className="product-recommendations__proof">
-                              {recommendationReviewCount} {t('adminLayout.reviews')}
+                              {recommendationReviewCount} {t('pages.review.title')}
                             </span>
                           )}
                         </div>

@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import { ShopIcon, SI } from './ShopIcon';
 import './ShopSearchField.css';
 
@@ -36,7 +37,7 @@ const ShopSearchField: React.FC<ShopSearchFieldProps> = ({
   className = '',
   inputClassName = '',
   allowClear = true,
-  clearLabel = 'Clear',
+  clearLabel,
   showSubmit = true,
   submitLabel,
   disabled = false,
@@ -47,12 +48,14 @@ const ShopSearchField: React.FC<ShopSearchFieldProps> = ({
   maxLength,
   prefix,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const isControlled = typeof value === 'string';
   const [uncontrolled, setUncontrolled] = useState(defaultValue);
   const resolvedValue = isControlled ? value : uncontrolled;
   const generatedId = useId();
   const inputId = id || generatedId;
-  const label = ariaLabel || placeholder || submitLabel || 'Search';
+  const label = ariaLabel || placeholder || submitLabel || resolveDefaultLabel(lang, 'common.search', 'Search');
 
   const setValue = (next: string) => {
     if (!isControlled) setUncontrolled(next);
@@ -96,8 +99,8 @@ const ShopSearchField: React.FC<ShopSearchFieldProps> = ({
           <button
             type="button"
             className="shop-search-field__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={() => {
               setValue('');
             }}

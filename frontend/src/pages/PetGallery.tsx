@@ -177,12 +177,14 @@ const PetGallery: React.FC = () => {
       existingLabels.add(item.label.toLowerCase());
       return items;
     }, []);
+    const localLikeSet = new Set(localLikes);
     const localItems = fallbackPhotos.reduce<GalleryItem[]>((items, item) => {
       if (existingImages.has(item.image) || existingLabels.has(item.label.toLowerCase())) return items;
+      const liked = localLikeSet.has(item.key);
       items.push({
         ...item,
-        likeCount: 0,
-        likedByMe: false,
+        likeCount: liked ? 1 : 0,
+        likedByMe: liked,
         canDelete: false,
         isSample: true,
       });
@@ -192,7 +194,7 @@ const PetGallery: React.FC = () => {
       return apiItems.sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
     }
     return [...apiItems, ...localItems].sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
-  }, [loadError, photos]);
+  }, [loadError, localLikes, photos]);
 
   const hasLiveGalleryData = !loadError;
   const remainingUploads = quota ? Math.max(0, quota.remaining) : 3;
@@ -428,7 +430,7 @@ const PetGallery: React.FC = () => {
   };
 
   return (
-    <main className={`pet-gallery-page pet-gallery-page--${language}`}>
+    <div className={`pet-gallery-page pet-gallery-page--${language}`}>
       <section className="pet-gallery-hero">
         <div className="pet-gallery-hero__copy">
           <span className="pet-gallery-page__text pet-gallery-hero__eyebrow">{t('pages.petGallery.eyebrow')}</span>
@@ -566,90 +568,6 @@ const PetGallery: React.FC = () => {
         />
       ) : null}
 
-      {!loading && items.length > 0 ? (
-        <section className="pet-gallery-insights" aria-label={t('pages.petGallery.insightTitle')}>
-          <div className="pet-gallery-insights__copy">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.insightEyebrow')}</span>
-            <h4 className="pet-gallery-page__title">{t('pages.petGallery.insightTitle')}</h4>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{galleryInsightSubtitle}</span>
-          </div>
-          <div className="pet-gallery-insights__grid">
-            <div className="pet-gallery-insights__item is-ok">
-              <ShopIcon path={SI.heartFill} />
-              <strong>{galleryInsights.totalLikes}</strong>
-              <span>{t('pages.petGallery.totalLikes')}</span>
-            </div>
-            <div className="pet-gallery-insights__item is-warm">
-              <ShopIcon path={SI.rise} />
-              <strong>{galleryInsights.featuredMoments}</strong>
-              <span>{t('pages.petGallery.savedMoments')}</span>
-            </div>
-            <div className="pet-gallery-insights__item is-ok">
-              <ShopIcon path={SI.camera} />
-              <strong>{displayedRemainingUploads}</strong>
-              <span>{t('pages.petGallery.uploadSlots')}</span>
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {!loading ? (
-        <section className="pet-gallery-actions" aria-label={t('pages.petGallery.actionTitle')}>
-          <div className="pet-gallery-action-card">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.uploadPlanEyebrow')}</span>
-            <h4 className="pet-gallery-page__title">{uploadReadiness.title}</h4>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{uploadReadiness.text}</span>
-            <ShopButton type="primary" icon={uploadReadiness.icon} loading={uploading || (loadError && loading)} aria-label={uploadReadinessActionLabel} title={uploadReadinessActionLabel} onClick={uploadReadiness.onClick}>
-              {uploadReadiness.action}
-            </ShopButton>
-          </div>
-          <div className="pet-gallery-action-card pet-gallery-action-card--shop">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.shopMomentEyebrow')}</span>
-            <h4 className="pet-gallery-page__title">{shopMomentTitle}</h4>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">
-              {isSampleOnlyGallery
-                ? t('pages.petGallery.sampleShopMomentText')
-                : t('pages.petGallery.shopMomentText', { count: galleryInsights.communityMoments })}
-            </span>
-            <div className="pet-gallery-page__actionRow">
-              <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={galleryShopFeedActionLabel} title={galleryShopFeedActionLabel} onClick={() => navigate('/products?keyword=pet')}>
-                {t('home.petUgcShopFeed')}
-              </ShopButton>
-              {galleryInsights.topMoment ? (
-                <ShopButton aria-label={galleryItemPreviewLabel(galleryInsights.topMoment)} title={galleryItemPreviewLabel(galleryInsights.topMoment)} onClick={() => setPreviewItem(galleryInsights.topMoment || null)}>
-                  {t('pages.petGallery.previewTop')}
-                </ShopButton>
-              ) : null}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {!loading && items.length > 0 ? (
-        <section className="pet-gallery-conversion" aria-label={t('pages.petGallery.conversionTitle')}>
-          <div>
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.conversionEyebrow')}</span>
-            <h4 className="pet-gallery-page__title">{t('pages.petGallery.conversionTitle')}</h4>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{conversionSubtitle}</span>
-          </div>
-          <div className="pet-gallery-conversion__signals">
-            <span><ShopIcon path={SI.heartFill} /> {t('pages.petGallery.conversionLikes', { count: galleryInsights.totalLikes })}</span>
-            <span><ShopIcon path={SI.camera} /> {t('pages.petGallery.conversionMoments', { count: galleryInsights.communityMoments })}</span>
-            <span><ShopIcon path={SI.rise} /> {t('pages.petGallery.conversionCommunity', { count: galleryInsights.communityMoments })}</span>
-          </div>
-          <div className="pet-gallery-conversion__actions">
-            <ShopButton type="primary" icon={<ShopIcon path={SI.shop} />} aria-label={shopInspiredActionLabel} title={shopInspiredActionLabel} onClick={() => navigate('/products?keyword=pet')}>
-              {t('pages.petGallery.shopInspired')}
-            </ShopButton>
-            {galleryInsights.topMoment ? (
-              <ShopButton aria-label={galleryItemPreviewLabel(galleryInsights.topMoment)} title={galleryItemPreviewLabel(galleryInsights.topMoment)} onClick={() => setPreviewItem(galleryInsights.topMoment || null)}>
-                {t('pages.petGallery.previewTop')}
-              </ShopButton>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       {loading ? (
         <div className="pet-gallery-grid">
           {Array.from({ length: 12 }).map((_, index) => (
@@ -753,6 +671,90 @@ const PetGallery: React.FC = () => {
         </div>
       )}
 
+      {!loading && items.length > 0 ? (
+        <section className="pet-gallery-insights" aria-label={t('pages.petGallery.insightTitle')}>
+          <div className="pet-gallery-insights__copy">
+            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.insightEyebrow')}</span>
+            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{t('pages.petGallery.insightTitle')}</h2>
+            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{galleryInsightSubtitle}</span>
+          </div>
+          <div className="pet-gallery-insights__grid">
+            <div className="pet-gallery-insights__item is-ok">
+              <ShopIcon path={SI.heartFill} />
+              <strong>{galleryInsights.totalLikes}</strong>
+              <span>{t('pages.petGallery.totalLikes')}</span>
+            </div>
+            <div className="pet-gallery-insights__item is-warm">
+              <ShopIcon path={SI.rise} />
+              <strong>{galleryInsights.featuredMoments}</strong>
+              <span>{t('pages.petGallery.savedMoments')}</span>
+            </div>
+            <div className="pet-gallery-insights__item is-ok">
+              <ShopIcon path={SI.camera} />
+              <strong>{displayedRemainingUploads}</strong>
+              <span>{t('pages.petGallery.uploadSlots')}</span>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {!loading ? (
+        <section className="pet-gallery-actions" aria-label={t('pages.petGallery.actionTitle')}>
+          <div className="pet-gallery-action-card">
+            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.uploadPlanEyebrow')}</span>
+            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{uploadReadiness.title}</h2>
+            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{uploadReadiness.text}</span>
+            <ShopButton type="primary" icon={uploadReadiness.icon} loading={uploading || (loadError && loading)} aria-label={uploadReadinessActionLabel} title={uploadReadinessActionLabel} onClick={uploadReadiness.onClick}>
+              {uploadReadiness.action}
+            </ShopButton>
+          </div>
+          <div className="pet-gallery-action-card pet-gallery-action-card--shop">
+            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.shopMomentEyebrow')}</span>
+            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{shopMomentTitle}</h2>
+            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">
+              {isSampleOnlyGallery
+                ? t('pages.petGallery.sampleShopMomentText')
+                : t('pages.petGallery.shopMomentText', { count: galleryInsights.communityMoments })}
+            </span>
+            <div className="pet-gallery-page__actionRow">
+              <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={galleryShopFeedActionLabel} title={galleryShopFeedActionLabel} onClick={() => navigate('/products?keyword=pet')}>
+                {t('home.petUgcShopFeed')}
+              </ShopButton>
+              {galleryInsights.topMoment ? (
+                <ShopButton aria-label={galleryItemPreviewLabel(galleryInsights.topMoment)} title={galleryItemPreviewLabel(galleryInsights.topMoment)} onClick={() => setPreviewItem(galleryInsights.topMoment || null)}>
+                  {t('pages.petGallery.previewTop')}
+                </ShopButton>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {!loading && items.length > 0 ? (
+        <section className="pet-gallery-conversion" aria-label={t('pages.petGallery.conversionTitle')}>
+          <div>
+            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.conversionEyebrow')}</span>
+            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{t('pages.petGallery.conversionTitle')}</h2>
+            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{conversionSubtitle}</span>
+          </div>
+          <div className="pet-gallery-conversion__signals">
+            <span><ShopIcon path={SI.heartFill} /> {t('pages.petGallery.conversionLikes', { count: galleryInsights.totalLikes })}</span>
+            <span><ShopIcon path={SI.camera} /> {t('pages.petGallery.conversionMoments', { count: galleryInsights.communityMoments })}</span>
+            <span><ShopIcon path={SI.rise} /> {t('pages.petGallery.conversionCommunity', { count: galleryInsights.communityMoments })}</span>
+          </div>
+          <div className="pet-gallery-conversion__actions">
+            <ShopButton type="primary" icon={<ShopIcon path={SI.shop} />} aria-label={shopInspiredActionLabel} title={shopInspiredActionLabel} onClick={() => navigate('/products?keyword=pet')}>
+              {t('pages.petGallery.shopInspired')}
+            </ShopButton>
+            {galleryInsights.topMoment ? (
+              <ShopButton aria-label={galleryItemPreviewLabel(galleryInsights.topMoment)} title={galleryItemPreviewLabel(galleryInsights.topMoment)} onClick={() => setPreviewItem(galleryInsights.topMoment || null)}>
+                {t('pages.petGallery.previewTop')}
+              </ShopButton>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       <ShopModal
         open={Boolean(activePreviewItem)}
         footer={null}
@@ -799,7 +801,7 @@ const PetGallery: React.FC = () => {
           </figure>
         ) : null}
       </ShopModal>
-    </main>
+    </div>
   );
 };
 

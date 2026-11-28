@@ -22,6 +22,7 @@
         <result property="recipientName" column="recipient_name"/>
         <result property="recipientPhone" column="recipient_phone"/>
         <result property="contactEmail" column="contact_email"/>
+        <result property="customerNote" column="customer_note"/>
         <result property="guestOrder" column="guest_order"/>
         <result property="paymentMethod" column="payment_method"/>
         <result property="trackingNumber" column="tracking_number"/>
@@ -439,8 +440,8 @@
     </select>
 
     <insert id="insert" parameterType="com.example.shop.entity.Order" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
-        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
+        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, customer_note, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
+        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, #{customerNote}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
     </insert>
 
     <update id="update" parameterType="com.example.shop.entity.Order">
@@ -459,6 +460,7 @@
             recipient_name = #{recipientName},
             recipient_phone = #{recipientPhone},
             contact_email = #{contactEmail},
+            customer_note = #{customerNote},
             guest_order = COALESCE(#{guestOrder}, FALSE),
             payment_method = #{paymentMethod},
             tracking_number = #{trackingNumber},

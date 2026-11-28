@@ -50,6 +50,7 @@ const Register: React.FC = () => {
   });
   const { config: appConfig, loading: appConfigLoading } = useAppConfig();
   const [form] = Form.useForm<RegisterForm>();
+  const watchedPassword = Form.useWatch('password', form) ?? '';
   const [registering, setRegistering] = useState(false);
   const [authBannerError, setAuthBannerError] = useState<string | null>(null);
   const [authRecoveryKind, setAuthRecoveryKind] = useState<RegisterRecoveryKind>(null);
@@ -241,6 +242,7 @@ const Register: React.FC = () => {
     t,
     navigate,
     form,
+    passwordValue: watchedPassword,
     authBannerError,
     authRecoveryKind,
     setAuthBannerError,

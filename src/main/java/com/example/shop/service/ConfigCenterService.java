@@ -82,9 +82,12 @@ public class ConfigCenterService {
             ".*(password|passwd|pwd|secret|token|credential|private[-._]?key|access[-._]?key|api[-._]?key|auth[-._]?header|[._-]key$).*",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PROTECTED_CONFIG_KEY_PATTERN = Pattern.compile(
-            "^(spring\\.|server\\.|management\\.|mybatis\\.|logging\\.file\\.|logging\\.pattern\\.|stripe\\.|"
-                    + "app\\.jwt|app\\.cors\\.|app\\.websocket\\.|admin\\.bootstrap-token|"
-                    + "security\\.jwt\\.|security\\.cors\\.|security\\.session\\.).*",
+            "^(?:(?:spring|server|management|mybatis|stripe|app\\.cors|app\\.websocket|"
+                    + "security\\.jwt|security\\.cors|security\\.session|logging\\.file|logging\\.pattern|"
+                    + "payment\\.mercado-pago|mercadopago)\\..*"
+                    + "|(?:app\\.jwt|admin\\.bootstrap-token|payment\\.simulation-|"
+                    + "payment\\.callback-secret|payment\\.gateway-allow-local|logistics\\.gateway-allow-local|"
+                    + "security\\.ip-blacklist\\.enabled|security\\.ip-blacklist\\.trusted-ips).*)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ALLOWED_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-\\[\\]]+");
     private static final Pattern ALLOWED_PREFIX_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-]+");
@@ -94,8 +97,6 @@ public class ConfigCenterService {
             "# 修改后点击发布，会同步到 Nacos 并应用到当前后台运行环境。",
             "order.default-shipping-fee=30.00",
             "order.free-shipping-threshold=899.00",
-            "payment.simulation-enabled=false",
-            "payment.simulation-allow-production=false",
             "product-question.public-max-rows=20",
             "review.public-max-rows=20",
             "review.reviewable-order-max-rows=50",
@@ -163,7 +164,6 @@ public class ConfigCenterService {
             "security.ip-blacklist.block-minutes=60",
             "security.ip-blacklist.block-all-paths=false",
             "security.ip-blacklist.path-prefixes=/auth/login,/auth/email-login,/auth/email-code,/auth/password-reset-code,/auth/forgot-password,/auth/register,/auth/refresh,/users/create-admin,/admin,/payment,/payments,/orders/checkout/guest,/orders/track,/orders/guest,/support/guest,/ws/support",
-            "security.ip-blacklist.trusted-ips=127.0.0.1,::1,0:0:0:0:0:0:0:1",
             "security.ip-blacklist.admin.batch-release-max-size=100",
             "security.login.account-failure-threshold=10",
             "security.login.account-lockout-minutes=30",

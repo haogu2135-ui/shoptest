@@ -21,6 +21,7 @@ type UseCheckoutCouponQuoteParams = {
   cartItems: CartItem[];
   cartTotal: number;
   couponManuallyChanged: boolean;
+  couponQuoteRefreshKey?: number;
   selectedUserCouponId: number | null;
   mountedRef: MutableRefObject<boolean>;
   couponAutoSelectedQuoteRef: MutableRefObject<{ cartKey: string; couponId: number } | null>;
@@ -41,6 +42,7 @@ export const useCheckoutCouponQuote = ({
   cartItems,
   cartTotal,
   couponManuallyChanged,
+  couponQuoteRefreshKey = 0,
   selectedUserCouponId,
   mountedRef,
   couponAutoSelectedQuoteRef,
@@ -86,9 +88,11 @@ export const useCheckoutCouponQuote = ({
       setCouponSelectionErrorMessage(null);
     }
     let disposed = false;
+    const autoSelectCoupon = !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;
     couponApi.quote({
       cartItemIds,
       userCouponId: selectedUserCouponId,
+      autoSelectCoupon,
     }, { signal: abortController.signal })
       .then((res) => {
         if (disposed || !mountedRef.current || couponQuoteSeqRef.current !== requestSeq || abortController.signal.aborted) return;
@@ -144,6 +148,7 @@ export const useCheckoutCouponQuote = ({
     checkoutLocalizationRef,
     couponAutoSelectedQuoteRef,
     couponManuallyChanged,
+    couponQuoteRefreshKey,
     mountedRef,
     selectedUserCouponId,
     setCouponQuote,

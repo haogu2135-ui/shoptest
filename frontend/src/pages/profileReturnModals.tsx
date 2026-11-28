@@ -9,7 +9,9 @@ import {
   isReturnTrackingReady,
   normalizeReturnReason,
   normalizeReturnTrackingNumber,
+  RETURN_REASON_MIN_LENGTH,
   RETURN_REASON_PRESET_KEYS,
+  RETURN_TRACKING_MIN_LENGTH,
   returnReasonPresetI18nKey,
   returnFlowStepI18nKeys,
 } from '../utils/returnFlow';
@@ -70,7 +72,13 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
   submittingReturnShipment,
   t,
   trackingVisible,
-}) => (
+}) => {
+  const returnTrackingInvalid = Boolean(returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber));
+  const returnReasonInvalid = Boolean(returnReason && !isReturnReasonReady(returnReason));
+  const returnTrackingErrorId = 'profile-return-tracking-error';
+  const returnReasonErrorId = 'profile-return-reason-error';
+
+  return (
   <>
       <ShopModal
         title={t('pages.profile.submitReturnShipment')}
@@ -78,6 +86,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
         confirmLoading={submittingReturnShipment}
         okText={t('pages.profile.submitReturnShipment')}
         cancelText={t('common.cancel')}
+        closeLabel={t('common.close')}
         okButtonProps={{
           'aria-label': submitReturnShipmentActionLabel,
           title: submitReturnShipmentActionLabel,
@@ -115,11 +124,21 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
             autoComplete="off"
             inputMode="text"
             maxLength={120}
-            status={returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber) ? 'error' : ''}
+            status={returnTrackingInvalid ? 'error' : ''}
             aria-label={returnTrackingInputLabel}
+            aria-invalid={returnTrackingInvalid || undefined}
+            aria-describedby={returnTrackingInvalid ? returnTrackingErrorId : undefined}
             title={returnTrackingInputLabel}
             onBlur={() => setReturnTrackingNumber((value) => normalizeReturnTrackingNumber(value))}
           />
+          {returnTrackingInvalid ? (
+            <div id={returnTrackingErrorId} className="profile-return-modal__fieldError" role="alert">
+              {t('pages.orderTracking.returnTrackingFormatHint', {
+                min: RETURN_TRACKING_MIN_LENGTH,
+                defaultValue: 'Enter a valid tracking number (at least {min} letters, digits, or hyphens).',
+              })}
+            </div>
+          ) : null}
         </div>
       </ShopModal>
 
@@ -129,6 +148,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
         confirmLoading={requestingReturn}
         okText={t('pages.profile.returnOrder')}
         cancelText={t('common.cancel')}
+        closeLabel={t('common.close')}
         okButtonProps={{
           'aria-label': submitReturnRequestActionLabel,
           title: submitReturnRequestActionLabel,
@@ -195,12 +215,22 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
             maxLength={500}
             showCount
             value={returnReason}
-            status={returnReason && !isReturnReasonReady(returnReason) ? 'error' : ''}
+            status={returnReasonInvalid ? 'error' : ''}
             onChange={(event) => setReturnReason(event.target.value)}
             placeholder={t('pages.profile.returnReasonPlaceholder')}
             aria-label={returnReasonInputLabel}
+            aria-invalid={returnReasonInvalid || undefined}
+            aria-describedby={returnReasonInvalid ? returnReasonErrorId : undefined}
             title={returnReasonInputLabel}
           />
+          {returnReasonInvalid ? (
+            <div id={returnReasonErrorId} className="profile-return-modal__fieldError" role="alert">
+              {t('pages.orderTracking.returnReasonMinLengthHint', {
+                min: RETURN_REASON_MIN_LENGTH,
+                defaultValue: 'Please enter at least {min} characters describing the return reason.',
+              })}
+            </div>
+          ) : null}
         </div>
       </ShopModal>
 
@@ -208,6 +238,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
         title={t('pages.adminOrders.logisticsTracking')}
         open={trackingVisible}
         onClose={() => setTrackingVisible(false)}
+        closeLabel={t('common.close')}
         footer={null}
         width={720}
         className="profile-mobile-safe-modal profile-tracking-modal"
@@ -216,6 +247,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
       </ShopModal>
 
   </>
-);
+  );
+};
 
 export default ProfileReturnModals;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { LanguageProvider } from '../i18n';
 import ShopList from './ShopList';
 
 describe('ShopList', () => {
@@ -50,5 +51,19 @@ describe('ShopList', () => {
       <ShopList dataSource={[]} pagination={{ current: 99, pageSize: 0, total: -2 }} locale={{ emptyText: 'Empty' }} />,
     );
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument();
+  });
+
+  it('localizes pagination navigation labels when rendered inside LanguageProvider', () => {
+    window.localStorage.setItem('shop-language', 'es');
+    render(
+      <LanguageProvider>
+        <ShopList dataSource={[{ id: 1 }]} pagination={{ current: 1, pageSize: 1, total: 2 }} renderItem={() => <ShopList.Item>Row</ShopList.Item>} />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Página anterior' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeInTheDocument();
+    window.localStorage.removeItem('shop-language');
   });
 });

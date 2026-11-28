@@ -52,6 +52,9 @@ public class ProductController {
             @RequestParam(required = false) Boolean includeChildren,
             @RequestParam(required = false) Boolean discount,
             @RequestParam(required = false) Boolean featured,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) Boolean inStockOnly,
+            @RequestParam(required = false) BigDecimal minRating,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false, name = "price_min") BigDecimal priceMin,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -72,6 +75,9 @@ public class ProductController {
         query.setIncludeChildren(includeChildren);
         query.setDiscount(discount);
         query.setFeatured(featured);
+        query.setBrand(brand);
+        query.setInStockOnly(inStockOnly);
+        query.setMinRating(minRating);
         query.setMinPrice(minPrice == null ? priceMin : minPrice);
         query.setMaxPrice(maxPrice == null ? priceMax : maxPrice);
         query.setPetSizes(petSize);
@@ -194,6 +200,7 @@ public class ProductController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product payload is required");
         }
         try {
+            product.setId(null);
             Product savedProduct = productService.save(product);
             auditLogService.record("PRODUCT_CREATE", "SUCCESS", authentication, "PRODUCT", savedProduct.getId(), request,
                     "Product created", "name=" + savedProduct.getName() + ",status=" + savedProduct.getStatus());

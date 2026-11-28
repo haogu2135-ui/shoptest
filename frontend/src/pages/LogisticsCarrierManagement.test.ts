@@ -43,5 +43,6 @@ describe('LogisticsCarrierManagement readiness panel guards', () => {
     expect(pageSource).toContain('const carrierActionDisabled = loading || Boolean(carrierLoadError) || !carrierSnapshotLoaded || mutationPending;');
     expect(pageSource).toContain('if (mountedRef.current) await fetchCarriers();');
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
+    expect(pageSource).toContain('scroll={{ x: 920 }}');
   });
 });

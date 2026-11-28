@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
@@ -169,7 +169,7 @@ const LogManagement: React.FC = () => {
       message.warning(loadError || t('pages.logAdmin.loadFailed'));
       return;
     }
-    if (!range[0] || !range[1]) {
+    if (!range[0] || !range[1] || range[0].isAfter(range[1])) {
       message.warning(t('pages.logAdmin.rangeRequired'));
       return;
     }
@@ -373,8 +373,8 @@ const LogManagement: React.FC = () => {
                     }}
                     ariaLabel={logRangePickerLabel}
                     title={logRangePickerLabel}
-                    startAriaLabel={`${logRangePickerLabel} - start`}
-                    endAriaLabel={`${logRangePickerLabel} - end`}
+                    startAriaLabel={`${logRangePickerLabel} - ${t('common.start')}`}
+                    endAriaLabel={`${logRangePickerLabel} - ${t('common.end')}`}
                   />
                   <div role="group" aria-label={logLevelSelectLabel} title={logLevelSelectLabel}>
                     <ShopSpace.Compact block>

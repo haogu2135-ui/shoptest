@@ -174,6 +174,11 @@ public final class CsvUtils {
         if (value.isEmpty()) {
             return value;
         }
+        char leading = value.charAt(0);
+        if (leading == '=' || leading == '+' || leading == '-' || leading == '@'
+                || leading == '\t' || leading == '\r') {
+            return "'" + value;
+        }
         int firstNonWhitespace = 0;
         while (firstNonWhitespace < value.length() && Character.isWhitespace(value.charAt(firstNonWhitespace))) {
             firstNonWhitespace++;

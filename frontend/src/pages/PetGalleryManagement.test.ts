@@ -29,4 +29,9 @@ describe('PetGalleryManagement delete confirmation guards', () => {
     expect(f3523Css).not.toMatch(/width:\s*7\d{2}px/);
     expect(f3523Css).not.toMatch(/white-space:\s*nowrap/);
   });
+
+  it('avoids unused ShopTextArea import and provides adequate horizontal scroll width (>= 1360)', () => {
+    expect(pageSource).not.toContain('ShopTextArea');
+    expect(pageSource).toContain('scroll={{ x: 1380 }}');
+  });
 });

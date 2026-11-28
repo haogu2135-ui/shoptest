@@ -85,6 +85,9 @@ const Profile: React.FC = () => {
   const { config: appConfig } = useAppConfig();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderCustomer[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [hasMoreOrders, setHasMoreOrders] = useState(false);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
   const [ordersInitialLoadComplete, setOrdersInitialLoadComplete] = useState(false);
   const [ordersLoadFailed, setOrdersLoadFailed] = useState(false);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
@@ -105,6 +108,7 @@ const Profile: React.FC = () => {
   const [orderItemsByOrderId, setOrderItemsByOrderId] = useState<Record<number, OrderItemCustomer[]>>({});
   const [orderItemPreviewFailedByOrderId, setOrderItemPreviewFailedByOrderId] = useState<Record<number, boolean>>({});
   const [reordering, setReordering] = useState(false);
+  const [reorderingOrderId, setReorderingOrderId] = useState<number | null>(null);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentCustomer | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('');
@@ -188,6 +192,8 @@ const Profile: React.FC = () => {
     fetchOrders,
     fetchPetProfiles,
     fetchUserInfo,
+    hydrateOrderByOrderNo,
+    loadMoreOrders,
     mountedRef,
     ordersRef,
     paymentReturnSyncSeqRef,
@@ -196,15 +202,27 @@ const Profile: React.FC = () => {
     setAddresses,
     setAddressesLoadFailed,
     setAuthRequired,
+    setHasMoreOrders,
     setLoading,
+    setLoadingMoreOrders,
     setOrderItemPreviewFailedByOrderId,
     setOrderItemsByOrderId,
     setOrders,
     setOrdersInitialLoadComplete,
     setOrdersLoadFailed,
+    setOrdersTotal,
     setPetProfiles,
     setUser,
   });
+
+  const attemptedDeepLinkOrderNoRef = useRef('');
+  useEffect(() => {
+    if (paymentReturnStatus || !ordersInitialLoadComplete || !paymentReturnOrderNo) return;
+    if (ordersRef.current.some((order) => normalizeProfileOrderNo(order.orderNo) === paymentReturnOrderNo)) return;
+    if (attemptedDeepLinkOrderNoRef.current === paymentReturnOrderNo) return;
+    attemptedDeepLinkOrderNoRef.current = paymentReturnOrderNo;
+    void hydrateOrderByOrderNo(paymentReturnOrderNo);
+  }, [hydrateOrderByOrderNo, ordersInitialLoadComplete, ordersRef, paymentReturnOrderNo, paymentReturnStatus]);
 
   useEffect(() => {
     if (!addressModalVisible) return;
@@ -326,6 +344,7 @@ const Profile: React.FC = () => {
 
   const {
     confirmReceiptOrder,
+    handleBuyAgainOrder,
     handleCancelOrder,
     handleConfirmReceipt,
     handleReorder,
@@ -351,6 +370,7 @@ const Profile: React.FC = () => {
     setOrderItems,
     setReceiptConfirmOrder,
     setReordering,
+    setReorderingOrderId,
     setRequestingReturn,
     setReturnReason,
     setReturnRequestOrder,
@@ -368,6 +388,7 @@ const Profile: React.FC = () => {
   useProfilePaymentReturn({
     fetchOrders,
     handleContinuePayment,
+    hydrateOrderByOrderNo,
     isPaymentReturnIncomplete,
     mountedRef,
     ordersInitialLoadComplete,
@@ -600,6 +621,10 @@ const Profile: React.FC = () => {
     openProfileTab,
     openAddressSetup,
     orders,
+    ordersTotal,
+    hasMoreOrders,
+    loadingMoreOrders,
+    loadMoreOrders,
     petProfiles,
     addresses,
     accountHealthScore,
@@ -635,6 +660,7 @@ const Profile: React.FC = () => {
     formatOrderStatusLabel,
     getOrderActionHint,
     getOrderStatusColor,
+    handleBuyAgainOrder,
     handleCancelOrder,
     handleContinuePayment,
     handleTrackShipment,
@@ -728,6 +754,7 @@ const Profile: React.FC = () => {
     orderPayments,
     reorderSelectedOrderActionLabel,
     reordering,
+    reorderingOrderId,
     selectedOrder,
     selectedOrderTrackActionLabel,
     setOrderDetailVisible,

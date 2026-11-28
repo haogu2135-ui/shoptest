@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
-import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
@@ -113,6 +113,15 @@ const actionColors: Record<string, string> = {
   PET_BIRTHDAY_COUPON_CONFIG_UPDATE: 'magenta',
   PET_BIRTHDAY_COUPON_REISSUE: 'magenta',
   PET_GALLERY_PHOTO_DELETE: 'red',
+  SECKILL_ACTIVITY_CREATE: 'green',
+  SECKILL_ACTIVITY_UPDATE: 'blue',
+  SECKILL_ACTIVITY_STATUS_UPDATE: 'gold',
+  PRODUCT_BATCH_STOCK_UPDATE: 'orange',
+  INVENTORY_EXPORT: 'volcano',
+  BUG_CREATE: 'green',
+  BUG_UPDATE: 'blue',
+  BUG_STATUS_UPDATE: 'gold',
+  BUG_SCAN: 'cyan',
 };
 
 export const auditActionOptions = [
@@ -202,6 +211,15 @@ export const auditActionOptions = [
   'PET_BIRTHDAY_COUPON_CONFIG_UPDATE',
   'PET_BIRTHDAY_COUPON_REISSUE',
   'PET_GALLERY_PHOTO_DELETE',
+  'SECKILL_ACTIVITY_CREATE',
+  'SECKILL_ACTIVITY_UPDATE',
+  'SECKILL_ACTIVITY_STATUS_UPDATE',
+  'PRODUCT_BATCH_STOCK_UPDATE',
+  'INVENTORY_EXPORT',
+  'BUG_CREATE',
+  'BUG_UPDATE',
+  'BUG_STATUS_UPDATE',
+  'BUG_SCAN',
 ];
 
 const highRiskActions = new Set([
@@ -803,6 +821,14 @@ const SecurityAuditLogManagement: React.FC = () => {
           </div>
         </div>
       </section>
+      <details className="audit-log-page__analyticsDetails">
+        <summary className="audit-log-page__analyticsSummary">
+          <span>{adminText('summaryTitle')} · {opsText('title')} · {opsText('accountGuideTitle')}</span>
+          <ShopTag color={summaryFailures > 0 ? 'red' : 'green'}>
+            {adminText('total')}: {summaryTotal} / {adminText('failure')}: {summaryFailures}
+          </ShopTag>
+        </summary>
+        <div className="audit-log-page__analyticsBody">
       <section className="audit-log-page__summaryPanel" aria-label={adminText('summaryTitle')}>
         <div className="audit-log-page__summaryCards">
           <div>
@@ -1006,6 +1032,8 @@ const SecurityAuditLogManagement: React.FC = () => {
           </ShopSpace>
         </div>
       </section>
+        </div>
+      </details>
       <ShopCard className="audit-log-page__toolbar">
         <ShopSpace wrap>
           <ShopSelect
@@ -1056,8 +1084,8 @@ const SecurityAuditLogManagement: React.FC = () => {
             onChange={setRange}
             ariaLabel={auditRangeFilterLabel}
             title={auditRangeFilterLabel}
-            startAriaLabel={`${auditRangeFilterLabel} - start`}
-            endAriaLabel={`${auditRangeFilterLabel} - end`}
+            startAriaLabel={`${auditRangeFilterLabel} - ${t('common.start')}`}
+            endAriaLabel={`${auditRangeFilterLabel} - ${t('common.end')}`}
           />
           <ShopButton icon={<SearchOutlined />} type="primary" aria-label={auditToolbarSearchLabel} title={auditToolbarSearchLabel} onClick={fetchLogs}>
             {t('common.search')}

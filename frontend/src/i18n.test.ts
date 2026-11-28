@@ -2,7 +2,7 @@ import en from './locales/en.json';
 import esStorefront from './locales/es.json';
 import esAdminPages from './locales/es-admin-pages.json';
 import zh from './locales/zh.json';
-import { translateForLanguage } from './i18n';
+import { syncDocumentLocale, translateForLanguage } from './i18n';
 import fs from 'fs';
 import path from 'path';
 
@@ -134,5 +134,36 @@ describe('locale coverage', () => {
     expect(fs.existsSync(path.join(__dirname, 'pages', 'CreateCouponModal.tsx'))).toBe(false);
     expect(fs.existsSync(path.join(__dirname, 'pages', 'OrderDetailPage.tsx'))).toBe(false);
     expect(fs.existsSync(path.join(__dirname, 'components', 'CustomerInfoSection.tsx'))).toBe(false);
+  });
+
+  it('syncs html[lang] and og:locale metadata across supported languages', () => {
+    syncDocumentLocale('es');
+    expect(document.documentElement.lang).toBe('es-MX');
+    expect(document.head.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('es_MX');
+
+    syncDocumentLocale('en');
+    expect(document.documentElement.lang).toBe('en-US');
+    expect(document.head.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('en_US');
+
+    syncDocumentLocale('zh');
+    expect(document.documentElement.lang).toBe('zh-CN');
+    expect(document.head.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('zh_CN');
+  });
+
+  it('keeps public crawl metadata covering /seckill and manifest icon purposes split cleanly', () => {
+    const publicDir = path.resolve(__dirname, '..', 'public');
+    const robots = fs.readFileSync(path.join(publicDir, 'robots.txt'), 'utf8');
+    const sitemap = fs.readFileSync(path.join(publicDir, 'sitemap.xml'), 'utf8');
+    const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'manifest.json'), 'utf8')) as {
+      icons: Array<{ src: string; purpose?: string }>;
+    };
+
+    expect(robots).toContain('Allow: /seckill');
+    expect(sitemap).toContain('<loc>https://petsanything.com/seckill</loc>');
+    expect(manifest.icons.some((icon) => icon.purpose === 'any maskable')).toBe(false);
+    expect(manifest.icons.some((icon) => icon.src === 'logo192.png' && icon.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.src === 'logo192.png' && icon.purpose === 'maskable')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.src === 'logo512.png' && icon.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.src === 'logo512.png' && icon.purpose === 'maskable')).toBe(true);
   });
 });

@@ -272,6 +272,7 @@ describe('BugManagement mobile modal guards', () => {
     expect(pageSource).toContain("parsed.origin === browserOrigin");
     expect(pageSource).toContain('<TextLink href={href} target="_blank" rel="noopener noreferrer" className={className}>');
     expect(pageSource).toContain('const isBugAttachmentHref = (value?: string) => {');
+    expect(pageSource).toContain('(?:jpg|jpeg|png|gif|webp)');
     expect(pageSource).toContain('const renderBugAttachmentLink = (value: string, onOpen: (value: string) => void) => {');
     expect(pageSource).toContain('const openBugAttachment = useCallback(async (value: string) => {');
     expect(pageSource).toContain('const response = await adminApi.downloadBugAttachment(value);');

@@ -70,4 +70,22 @@ describe('AddOnAssistant type-safety guards', () => {
     expect(cssSource).not.toMatch(/\.add-on-assistant__item \.ant-btn\s*\{[^}]*?(?:width|min-width):\s*(?:3[0-9]|4[0-3])px/);
     expect(cssSource).not.toMatch(/grid-template-columns:\s*(?:46|42)px minmax\(0,\s*1fr\) (?:3[0-9]|4[0-3])px/);
   });
+
+  it('aborts superseded candidate fetches, filters inactive items, locks concurrent adds, and invalidates cache', () => {
+    expect(source).toContain('createApiAbortController');
+    expect(source).toContain('const fetchSeqRef = useRef(0);');
+    expect(source).toContain('const fetchAbortRef = useRef<AbortController | null>(null);');
+    expect(source).toContain('const addingRef = useRef(false);');
+    expect(source).toContain('{ signal: abortController.signal }');
+    expect(source).toContain("product.status === undefined || product.status === 'ACTIVE'");
+    expect(source).toContain('if (!mountedRef.current || addingRef.current) return;');
+    expect(source).toContain('disabled={addingId !== null}');
+    expect(source).toContain('addOnCandidateCache.clear();');
+    expect(source).toContain("window.addEventListener('shop:cart-updated', clearAddOnCache);");
+  });
+
+  it('stacks header title and subtitle as block text so copy never runs together', () => {
+    expect(cssSource).toMatch(/\.add-on-assistant__header \.add-on-assistant__text\s*\{[^}]*display:\s*block;/);
+    expect(cssSource).toMatch(/\.add-on-assistant__header \.add-on-assistant__text--secondary\s*\{[^}]*margin-top:\s*3px;/);
+  });
 });

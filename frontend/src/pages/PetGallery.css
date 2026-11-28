@@ -1933,3 +1933,72 @@
     display: none !important;
   }
 }
+
+.pet-gallery-page__title--section {
+  margin: 0;
+  color: #173f2b;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+/* Round 2 SF-4: Compact desktop hero with horizontal stats so pet photo grid renders above the 900px fold */
+@media (min-width: 901px) {
+  .pet-gallery-page {
+    padding: 12px 0 28px;
+  }
+
+  .pet-gallery-hero {
+    grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
+    align-items: center;
+    min-height: 0;
+    padding: 18px 22px;
+    gap: 16px;
+    border-radius: 18px;
+  }
+
+  .pet-gallery-hero__eyebrow {
+    margin-bottom: 6px;
+  }
+
+  .pet-gallery-hero h1.pet-gallery-page__title {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .pet-gallery-hero__copy .pet-gallery-page__paragraph {
+    margin: 6px 0 10px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .pet-gallery-hero__stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .pet-gallery-hero__stat {
+    align-content: center;
+    text-align: center;
+  }
+
+  .pet-gallery-toolbar {
+    margin-top: 10px;
+    padding: 10px 14px;
+  }
+
+  .pet-gallery-grid {
+    margin-top: 12px;
+  }
+
+  .pet-gallery-insights,
+  .pet-gallery-conversion {
+    padding: 12px 14px;
+  }
+
+  .pet-gallery-action-card {
+    min-height: 128px;
+    padding: 12px 14px;
+  }
+}

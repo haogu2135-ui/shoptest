@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
-import { ClockCircleOutlined, EditOutlined, FireOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, DeleteOutlined, EditOutlined, FireOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { Product, SeckillCampaign, SeckillCampaignWritePayload, SeckillItemWritePayload } from '../types';
@@ -12,13 +12,24 @@ import ShopDatePicker from '../components/ShopDatePicker';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
+import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopSpace from '../components/ShopSpace';
 import ShopSpin from '../components/ShopSpin';
 import ShopTag from '../components/ShopTag';
 import ShopTypography from '../components/ShopTypography';
 import { useLanguage } from '../i18n';
+import { useMarket } from '../hooks/useMarket';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { productImageFallback, resolveProductImage } from '../utils/productMedia';
+import {
+  getEffectiveRole,
+  hasAdminPermission,
+  SECKILL_STATUS_PERMISSION,
+  SECKILL_WRITE_PERMISSION,
+} from '../utils/roles';
 import message from '../components/ShopMessage';
 import './SeckillManagement.css';
 
@@ -58,9 +69,14 @@ const isValidationError = (error: unknown): error is { errorFields: unknown[] } 
 
 const SeckillManagement: React.FC = () => {
   const { t, language } = useLanguage();
+  const { formatMoney } = useMarket();
+  const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const [form] = Form.useForm<CampaignFormValues>();
   const [campaigns, setCampaigns] = useState<SeckillCampaign[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [currentRole, setCurrentRole] = useState('');
+  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const [permissionsReady, setPermissionsReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -69,10 +85,14 @@ const SeckillManagement: React.FC = () => {
   const [items, setItems] = useState<ItemDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const mountedRef = useRef(true);
   const dataAbortRef = useRef<AbortController | null>(null);
   const savingRef = useRef(false);
   const statusUpdatingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const canWriteSeckill = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_WRITE_PERMISSION);
+  const canUpdateSeckillStatus = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_STATUS_PERMISSION);
 
   const loadData = useCallback(async () => {
     if (!mountedRef.current) return;
@@ -85,13 +105,26 @@ const SeckillManagement: React.FC = () => {
     setLoading(true);
     setProductsLoading(true);
     try {
-      const [campaignResponse, productResponse] = await Promise.all([
+      const [campaignResponse, productResponse, permissionsResponse] = await Promise.all([
         adminApi.getSeckillCampaigns({ signal: abortController.signal }),
-        adminApi.getProducts({ page: 1, size: 500 }, { signal: abortController.signal }),
+        adminApi.getProducts({ page: 0, size: 500 }, { signal: abortController.signal }),
+        adminApi.getMyPermissions({ signal: abortController.signal }).catch((permError: unknown) => {
+          reportNonBlockingError('SeckillManagement.loadPermissions', permError);
+          return null;
+        }),
       ]);
       if (!isCurrentRequest()) return;
       setCampaigns(Array.isArray(campaignResponse.data) ? campaignResponse.data : []);
       setProducts(productResponse.data.items || []);
+      if (permissionsResponse) {
+        setCurrentRole(getEffectiveRole(permissionsResponse.data.role, permissionsResponse.data.roleCode));
+        setAdminPermissions(permissionsResponse.data.permissions || []);
+        setPermissionsReady(true);
+      } else {
+        setCurrentRole('');
+        setAdminPermissions([]);
+        setPermissionsReady(false);
+      }
       setError('');
     } catch (requestError: unknown) {
       if (!isCurrentRequest()) return;
@@ -114,6 +147,7 @@ const SeckillManagement: React.FC = () => {
       dataAbortRef.current = null;
       savingRef.current = false;
       statusUpdatingRef.current = false;
+      deletingRef.current = false;
     };
   }, []);
 
@@ -135,13 +169,13 @@ const SeckillManagement: React.FC = () => {
       for (const product of products) {
         result.push({
           value: String(product.id),
-          label: `${product.name} · ${product.price.toFixed(2)}`,
+          label: `${product.name} · ${formatMoney(product.price)}`,
           disabled: product.status != null && product.status.toUpperCase() !== 'ACTIVE',
         });
       }
       return result;
     },
-    [products],
+    [formatMoney, products],
   );
   const campaignMetrics = useMemo(() => campaigns.reduce((summary, campaign) => {
     if (campaign.state === 'ONGOING') summary.liveCount += 1;
@@ -168,6 +202,10 @@ const SeckillManagement: React.FC = () => {
   };
 
   const openEditor = (campaign?: SeckillCampaign) => {
+    if (!canWriteSeckill) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
     setEditing(campaign || null);
     form.setFieldsValue({
       title: campaign?.title || '',
@@ -228,6 +266,11 @@ const SeckillManagement: React.FC = () => {
 
   const handleSave = async () => {
     if (!mountedRef.current || savingRef.current || statusUpdatingRef.current) return;
+    if (deletingRef.current) return;
+    if (!canWriteSeckill) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -279,6 +322,11 @@ const SeckillManagement: React.FC = () => {
 
   const updateStatus = async (campaign: SeckillCampaign, status: CampaignFormValues['status']) => {
     if (!mountedRef.current || !campaign.id || savingRef.current || statusUpdatingRef.current) return;
+    if (deletingRef.current) return;
+    if (!canUpdateSeckillStatus) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
     statusUpdatingRef.current = true;
     setStatusUpdatingId(campaign.id);
     try {
@@ -295,7 +343,32 @@ const SeckillManagement: React.FC = () => {
     }
   };
 
-  const formatWindow = (value?: string) => value ? new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US') : '-';
+  const deleteCampaign = async (campaign: SeckillCampaign) => {
+    if (!mountedRef.current || !campaign.id || savingRef.current || statusUpdatingRef.current || deletingRef.current) return;
+    if (!canWriteSeckill) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (campaign.status !== 'DRAFT' || campaign.items.some((item) => Number(item.sold || 0) > 0)) {
+      return;
+    }
+    deletingRef.current = true;
+    setDeletingId(campaign.id);
+    try {
+      await adminApi.deleteSeckillCampaign(campaign.id);
+      if (!mountedRef.current) return;
+      message.success(t('messages.deleteSuccess'));
+      if (mountedRef.current) await loadData();
+    } catch (requestError) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(requestError, t('messages.deleteFailed'), language));
+    } finally {
+      deletingRef.current = false;
+      if (mountedRef.current) setDeletingId(null);
+    }
+  };
+
+  const formatWindow = (value?: string) => formatSafeDateTime(value, dateLocale, '-');
   const actionLabel = (action: string, campaign: SeckillCampaign) => `${action}: ${campaign.title}`;
 
   return (
@@ -306,7 +379,14 @@ const SeckillManagement: React.FC = () => {
           <Title level={2}>{t('pages.adminSeckill.title')}</Title>
           <Text type="secondary">{t('pages.adminSeckill.description')}</Text>
         </div>
-        <ShopButton type="primary" icon={<PlusOutlined />} onClick={() => openEditor()} aria-label={t('pages.adminSeckill.add')} title={t('pages.adminSeckill.add')}>
+        <ShopButton
+          type="primary"
+          icon={<PlusOutlined />}
+          disabled={!canWriteSeckill}
+          onClick={() => openEditor()}
+          aria-label={t('pages.adminSeckill.add')}
+          title={canWriteSeckill ? t('pages.adminSeckill.add') : t('adminLayout.noPermission')}
+        >
           {t('pages.adminSeckill.add')}
         </ShopButton>
       </section>
@@ -319,56 +399,169 @@ const SeckillManagement: React.FC = () => {
 
       {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={() => { void loadData(); }}>{t('common.retry')}</ShopButton>} /> : null}
       {loading ? (
-        <div className="admin-seckill__loading"><ShopSpin size="large" tip={t('common.loading')} /></div>
+        <div className="admin-seckill__loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
+          <ShopSpin size="large" tip={t('common.loading')} />
+        </div>
       ) : campaigns.length === 0 ? (
         <ShopCard className="admin-seckill__empty">
           <ThunderboltOutlined />
           <Title level={4}>{t('pages.adminSeckill.emptyTitle')}</Title>
           <Text type="secondary">{t('pages.adminSeckill.emptyText')}</Text>
+          {canWriteSeckill ? (
+            <ShopButton type="primary" icon={<PlusOutlined />} onClick={() => openEditor()}>
+              {t('pages.adminSeckill.add')}
+            </ShopButton>
+          ) : null}
         </ShopCard>
       ) : (
         <div className="admin-seckill__list">
-          {campaigns.map((campaign) => (
-            <ShopCard key={campaign.id} className="admin-seckill__campaign">
-              <div className="admin-seckill__campaignHeader">
-                <div>
-                  <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <FireOutlined /> : <ClockCircleOutlined />}>{statusLabel(campaign)}</ShopTag>
-                  <Title level={4}>{campaign.title}</Title>
-                  {campaign.subtitle ? <Text type="secondary">{campaign.subtitle}</Text> : null}
+          {campaigns.map((campaign) => {
+            const pauseActionLabel = actionLabel(t('pages.adminSeckill.pause'), campaign);
+            const publishActionLabel = actionLabel(t('pages.adminSeckill.publish'), campaign);
+            const editActionLabel = actionLabel(t('common.edit'), campaign);
+            const deleteActionLabel = actionLabel(t('common.delete'), campaign);
+            const canDeleteDraft = campaign.status === 'DRAFT' && !campaign.items.some((item) => Number(item.sold || 0) > 0);
+            return (
+              <ShopCard key={campaign.id} className="admin-seckill__campaign">
+                <div className="admin-seckill__campaignHeader">
+                  <div>
+                    <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <FireOutlined /> : <ClockCircleOutlined />}>{statusLabel(campaign)}</ShopTag>
+                    <Title level={4}>{campaign.title}</Title>
+                    {campaign.subtitle ? <Text type="secondary">{campaign.subtitle}</Text> : null}
+                  </div>
+                  <div className="admin-seckill__window">
+                    <span>{t('pages.adminSeckill.startAt')}</span><strong>{formatWindow(campaign.startAt)}</strong>
+                    <span>{t('pages.adminSeckill.endAt')}</span><strong>{formatWindow(campaign.endAt)}</strong>
+                  </div>
                 </div>
-                <div className="admin-seckill__window">
-                  <span>{t('pages.adminSeckill.startAt')}</span><strong>{formatWindow(campaign.startAt)}</strong>
-                  <span>{t('pages.adminSeckill.endAt')}</span><strong>{formatWindow(campaign.endAt)}</strong>
+                <div className="admin-seckill__items">
+                  {campaign.items.map((item) => {
+                    const soldPercent = item.quota > 0 ? Math.min(100, Math.round((item.sold / item.quota) * 100)) : 0;
+                    const itemProductName = item.productName || `${t('pages.adminSeckill.product')} #${item.productId}`;
+                    return (
+                      <article className="admin-seckill__item" key={item.id}>
+                        <div className="admin-seckill__itemMedia">
+                          {item.imageUrl ? (
+                            <img
+                              src={resolveProductImage(item.imageUrl)}
+                              alt={itemProductName}
+                              width={72}
+                              height={72}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(event) => {
+                                if (event.currentTarget.src !== productImageFallback) {
+                                  event.currentTarget.src = productImageFallback;
+                                }
+                              }}
+                            />
+                          ) : <ThunderboltOutlined />}
+                        </div>
+                        <div className="admin-seckill__itemBody">
+                          <strong>{itemProductName}</strong>
+                          <span className="admin-seckill__price commerce-money">
+                            {formatMoney(item.seckillPrice)}{' '}
+                            {item.originalPrice ? <del className="commerce-money">{formatMoney(item.originalPrice)}</del> : null}
+                          </span>
+                          <div className="admin-seckill__progress"><span style={{ width: `${soldPercent}%` }} /></div>
+                          <span className="admin-seckill__itemMeta">{t('pages.adminSeckill.soldAndQuota', { sold: item.sold, quota: item.quota })} · {t('pages.adminSeckill.perUser', { count: item.limitPerUser })}</span>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
-              </div>
-              <div className="admin-seckill__items">
-                {campaign.items.map((item) => {
-                  const soldPercent = item.quota > 0 ? Math.min(100, Math.round((item.sold / item.quota) * 100)) : 0;
-                  return (
-                    <article className="admin-seckill__item" key={item.id}>
-                      <div className="admin-seckill__itemMedia">
-                        {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <ThunderboltOutlined />}
-                      </div>
-                      <div className="admin-seckill__itemBody">
-                        <strong>{item.productName || `${t('pages.adminSeckill.product')} #${item.productId}`}</strong>
-                        <span className="admin-seckill__price">{item.seckillPrice.toFixed(2)} <del>{item.originalPrice ? item.originalPrice.toFixed(2) : ''}</del></span>
-                        <div className="admin-seckill__progress"><span style={{ width: `${soldPercent}%` }} /></div>
-                        <span className="admin-seckill__itemMeta">{t('pages.adminSeckill.soldAndQuota', { sold: item.sold, quota: item.quota })} · {t('pages.adminSeckill.perUser', { count: item.limitPerUser })}</span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-              <ShopSpace className="admin-seckill__actions" wrap>
-                <ShopButton size="small" icon={<EditOutlined />} onClick={() => openEditor(campaign)} aria-label={actionLabel(t('common.edit'), campaign)} title={actionLabel(t('common.edit'), campaign)}>{t('common.edit')}</ShopButton>
-                {campaign.status === 'PUBLISHED' ? (
-                  <ShopButton size="small" loading={statusUpdatingId === campaign.id} onClick={() => { void updateStatus(campaign, 'PAUSED'); }} aria-label={actionLabel(t('pages.adminSeckill.pause'), campaign)} title={actionLabel(t('pages.adminSeckill.pause'), campaign)}>{t('pages.adminSeckill.pause')}</ShopButton>
-                ) : (
-                  <ShopButton type="primary" size="small" loading={statusUpdatingId === campaign.id} onClick={() => { void updateStatus(campaign, 'PUBLISHED'); }} aria-label={actionLabel(t('pages.adminSeckill.publish'), campaign)} title={actionLabel(t('pages.adminSeckill.publish'), campaign)}>{t('pages.adminSeckill.publish')}</ShopButton>
-                )}
-              </ShopSpace>
-            </ShopCard>
-          ))}
+                <ShopSpace className="admin-seckill__actions" wrap>
+                  <ShopButton
+                    size="small"
+                    icon={<EditOutlined />}
+                    disabled={!canWriteSeckill}
+                    onClick={() => openEditor(campaign)}
+                    aria-label={editActionLabel}
+                    title={canWriteSeckill ? editActionLabel : t('adminLayout.noPermission')}
+                  >
+                    {t('common.edit')}
+                  </ShopButton>
+                  {campaign.status === 'PUBLISHED' ? (
+                    <ShopPopconfirm
+                      rootClassName="shop-mobile-popup-layer"
+                      title={t('pages.adminSeckill.pauseConfirm')}
+                      description={campaign.title}
+                      okText={t('common.confirm')}
+                      cancelText={t('common.cancel')}
+                      disabled={!canUpdateSeckillStatus}
+                      okButtonProps={{
+                        danger: true,
+                        disabled: !canUpdateSeckillStatus,
+                        'aria-label': pauseActionLabel,
+                        title: pauseActionLabel,
+                      }}
+                      cancelButtonProps={{
+                        'aria-label': `${t('common.cancel')}: ${pauseActionLabel}`,
+                        title: `${t('common.cancel')}: ${pauseActionLabel}`,
+                      }}
+                      onConfirm={() => updateStatus(campaign, 'PAUSED')}
+                    >
+                      <ShopButton
+                        size="small"
+                        danger
+                        loading={statusUpdatingId === campaign.id}
+                        disabled={!canUpdateSeckillStatus}
+                        aria-label={pauseActionLabel}
+                        title={canUpdateSeckillStatus ? pauseActionLabel : t('adminLayout.noPermission')}
+                      >
+                        {t('pages.adminSeckill.pause')}
+                      </ShopButton>
+                    </ShopPopconfirm>
+                  ) : (
+                    <ShopButton
+                      type="primary"
+                      size="small"
+                      loading={statusUpdatingId === campaign.id}
+                      disabled={!canUpdateSeckillStatus}
+                      onClick={() => { void updateStatus(campaign, 'PUBLISHED'); }}
+                      aria-label={publishActionLabel}
+                      title={canUpdateSeckillStatus ? publishActionLabel : t('adminLayout.noPermission')}
+                    >
+                      {t('pages.adminSeckill.publish')}
+                    </ShopButton>
+                  )}
+                  {canDeleteDraft ? (
+                    <ShopPopconfirm
+                      rootClassName="shop-mobile-popup-layer"
+                      title={`${t('common.delete')}?`}
+                      description={campaign.title}
+                      okText={t('common.confirm')}
+                      cancelText={t('common.cancel')}
+                      disabled={!canWriteSeckill}
+                      okButtonProps={{
+                        danger: true,
+                        disabled: !canWriteSeckill,
+                        'aria-label': deleteActionLabel,
+                        title: deleteActionLabel,
+                      }}
+                      cancelButtonProps={{
+                        'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`,
+                        title: `${t('common.cancel')}: ${deleteActionLabel}`,
+                      }}
+                      onConfirm={() => deleteCampaign(campaign)}
+                    >
+                      <ShopButton
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        loading={deletingId === campaign.id}
+                        disabled={!canWriteSeckill}
+                        aria-label={deleteActionLabel}
+                        title={canWriteSeckill ? deleteActionLabel : t('adminLayout.noPermission')}
+                      >
+                        {t('common.delete')}
+                      </ShopButton>
+                    </ShopPopconfirm>
+                  ) : null}
+                </ShopSpace>
+              </ShopCard>
+            );
+          })}
         </div>
       )}
 
@@ -441,7 +634,7 @@ const SeckillManagement: React.FC = () => {
                     <label>{t('pages.adminSeckill.limit')}<ShopInputNumber value={item.limitPerUser} min={1} precision={0} onChange={(value) => updateItem(index, { limitPerUser: value || 0 })} aria-label={t('pages.adminSeckill.limit')} /></label>
                   </div>
                   <div className="admin-seckill__draftItemFooter">
-                    <Text type="secondary">{product ? `${product.name} · ${t('pages.adminSeckill.stock')}: ${product.stock}` : t('pages.adminSeckill.productRequired')}</Text>
+                    <Text type="secondary">{product ? `${product.name} · ${formatMoney(product.price)} · ${t('pages.adminSeckill.stock')}: ${product.stock}` : t('pages.adminSeckill.productRequired')}</Text>
                     <ShopButton type="text" danger disabled={items.length <= 1} onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={t('pages.adminSeckill.removeItem')} title={t('pages.adminSeckill.removeItem')}>{t('pages.adminSeckill.removeItem')}</ShopButton>
                   </div>
                 </div>

@@ -1,4 +1,4 @@
-import { getProductOptionGroups, getProductVariants, optionValueIsCompatible } from './productOptions';
+import { getOptionValueStockState, getProductOptionGroups, getProductVariants, optionValueIsCompatible } from './productOptions';
 import type { Product } from '../types';
 
 describe('productOptions', () => {
@@ -62,5 +62,22 @@ describe('productOptions', () => {
 
     expect(optionValueIsCompatible(variants, { Size: 'S' }, 'Color', 'Blue')).toBe(true);
     expect(optionValueIsCompatible(variants, { Size: 'S' }, 'Color', 'Red')).toBe(false);
+  });
+
+  it('distinguishes available, out-of-stock, and unavailable variant options', () => {
+    const variants = getProductVariants({
+      variants: JSON.stringify([
+        { options: { Size: 'S', Color: 'Blue' }, price: 12, stock: 2 },
+        { options: { Size: 'M', Color: 'Blue' }, price: 14, stock: 0 },
+        { options: { Size: 'M', Color: 'Red' }, price: 14, stock: 0 },
+      ]),
+    } as unknown as Partial<Product>);
+
+    expect(getOptionValueStockState(variants, {}, 'Size', 'S')).toBe('available');
+    expect(getOptionValueStockState(variants, {}, 'Size', 'M')).toBe('out-of-stock');
+    expect(getOptionValueStockState(variants, {}, 'Size', 'L')).toBe('unavailable');
+    expect(getOptionValueStockState(variants, { Size: 'S' }, 'Color', 'Blue')).toBe('available');
+    expect(getOptionValueStockState(variants, { Size: 'S' }, 'Color', 'Red')).toBe('unavailable');
+    expect(getOptionValueStockState(variants, { Size: 'M' }, 'Color', 'Blue')).toBe('out-of-stock');
   });
 });

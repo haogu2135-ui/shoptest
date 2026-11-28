@@ -101,6 +101,7 @@ const CouponCenter = lazy(() => import('./pages/CouponCenter'));
 const CouponManagement = lazy(() => import('./pages/CouponManagement'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const Home = lazy(() => import('./pages/Home'));
+const InventoryManagement = lazy(() => import('./pages/InventoryManagement'));
 const Login = lazy(() => import('./pages/Login'));
 const IpBlacklistManagement = lazy(() => import('./pages/IpBlacklistManagement'));
 const LogisticsCarrierManagement = lazy(() => import('./pages/LogisticsCarrierManagement'));
@@ -305,8 +306,22 @@ const LoadingFallback = () => {
     routeTitle = t('pages.stockAlerts.title');
   } else if (path === '/history' || path.startsWith('/history')) {
     routeTitle = t('pages.browsingHistory.title');
+  } else if (path === '/seckill' || path.startsWith('/seckill/')) {
+    routeTitle = t('pages.seckill.title');
+  } else if (path === '/pet-gallery' || path.startsWith('/pet-gallery/')) {
+    routeTitle = t('pages.petGallery.title');
+  } else if (path === '/login' || path.startsWith('/login/')) {
+    routeTitle = t('pages.auth.login');
+  } else if (path === '/register' || path.startsWith('/register/')) {
+    routeTitle = t('pages.auth.register');
   } else if (path === '/forgot-password' || path.startsWith('/forgot-password')) {
     routeTitle = t('pages.auth.resetPasswordTitle');
+  } else if (path === '/privacy' || path.startsWith('/privacy/')) {
+    routeTitle = t('pages.legal.privacyTitle');
+  } else if (path === '/terms' || path.startsWith('/terms/')) {
+    routeTitle = t('pages.legal.termsTitle');
+  } else if (path.startsWith('/payment/')) {
+    routeTitle = t('pages.paymentInstructions.title');
   } else if (/^\/products\/[^/]+/.test(path)) {
     routeTitle = t('pages.productDetail.product');
   }
@@ -1142,6 +1157,47 @@ const ApiErrorBanner: React.FC = () => {
   );
 };
 
+const SHELL_ICON_SHIELD = 'M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z';
+const SHELL_ICON_TRUCK = 'M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z';
+const SHELL_ICON_RETURNS = 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z';
+
+const FooterPaymentBadges: React.FC<{ ariaLabel: string }> = ({ ariaLabel }) => (
+  <div className="shop-footer__paymentBadges" role="list" aria-label={ariaLabel}>
+    <span className="shop-footer__payBadge shop-footer__payBadge--visa" role="listitem" aria-label="Visa">
+      <svg viewBox="0 0 42 14" width="38" height="13" aria-hidden="true" focusable="false">
+        <text x="21" y="11" textAnchor="middle" fill="#1a1f71" fontFamily="system-ui, -apple-system, sans-serif" fontSize="11.5" fontWeight="900" fontStyle="italic" letterSpacing="0.5">VISA</text>
+      </svg>
+    </span>
+    <span className="shop-footer__payBadge shop-footer__payBadge--mastercard" role="listitem" aria-label="Mastercard">
+      <svg viewBox="0 0 32 18" width="26" height="15" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="9" r="6.5" fill="#eb001b" />
+        <circle cx="20" cy="9" r="6.5" fill="#f79e1b" fillOpacity="0.92" />
+      </svg>
+      <span>Mastercard</span>
+    </span>
+    <span className="shop-footer__payBadge shop-footer__payBadge--oxxo" role="listitem" aria-label="OXXO">
+      <svg viewBox="0 0 46 16" width="42" height="14" aria-hidden="true" focusable="false">
+        <rect x="0.5" y="1" width="45" height="14" rx="3" fill="#e11b22" />
+        <rect x="0.5" y="12.5" width="45" height="2.5" fill="#f9c20a" />
+        <text x="23" y="10.5" textAnchor="middle" fill="#ffffff" fontFamily="system-ui, -apple-system, sans-serif" fontSize="9.5" fontWeight="900" letterSpacing="0.6">OXXO</text>
+      </svg>
+    </span>
+    <span className="shop-footer__payBadge shop-footer__payBadge--spei" role="listitem" aria-label="SPEI">
+      <svg viewBox="0 0 44 16" width="40" height="14" aria-hidden="true" focusable="false">
+        <rect x="0.5" y="1" width="43" height="14" rx="3" fill="#0d4f8b" />
+        <text x="22" y="11" textAnchor="middle" fill="#ffffff" fontFamily="system-ui, -apple-system, sans-serif" fontSize="9.5" fontWeight="900" letterSpacing="0.8">SPEI</text>
+      </svg>
+    </span>
+    <span className="shop-footer__payBadge shop-footer__payBadge--mercadopago" role="listitem" aria-label="MercadoPago">
+      <svg viewBox="0 0 20 16" width="18" height="14" aria-hidden="true" focusable="false">
+        <ellipse cx="10" cy="8" rx="9" ry="6.5" fill="#009ee3" />
+        <path d="M5.5 8.5c1.2-1.8 3-2.2 4.5-1 1.5-1.2 3.3-.8 4.5 1-1.3 1.4-2.8 1.8-4.5 1-1.7.8-3.2.4-4.5-1z" fill="#ffffff" />
+      </svg>
+      <span>MercadoPago</span>
+    </span>
+  </div>
+);
+
 const StorefrontLayout: React.FC = () => {
   const { t } = useLanguage();
   const location = useLocation();
@@ -1262,6 +1318,33 @@ const StorefrontLayout: React.FC = () => {
       },
   ];
 
+  const footerGuarantees = [
+    {
+      key: 'secure',
+      icon: <ShellIcon path={SHELL_ICON_SHIELD} />,
+      title: t('footer.guaranteeSecureTitle'),
+      desc: t('footer.guaranteeSecureDesc'),
+    },
+    {
+      key: 'fast',
+      icon: <ShellIcon path={SHELL_ICON_TRUCK} />,
+      title: t('footer.guaranteeFastTitle'),
+      desc: t('footer.guaranteeFastDesc'),
+    },
+    {
+      key: 'returns',
+      icon: <ShellIcon path={SHELL_ICON_RETURNS} />,
+      title: t('footer.guaranteeReturnsTitle'),
+      desc: t('footer.guaranteeReturnsDesc'),
+    },
+    {
+      key: 'support',
+      icon: <ShellIcon path={SHELL_ICON_SUPPORT} />,
+      title: t('footer.guaranteeSupportTitle'),
+      desc: t('footer.guaranteeSupportDesc'),
+    },
+  ];
+
   return (
     <div className={shellClassName} style={{ minHeight: '100vh' }}>
       <SkipToContentLink />
@@ -1280,6 +1363,17 @@ const StorefrontLayout: React.FC = () => {
       </main>
       <footer className="shop-footer">
         <div className="shop-footer__inner">
+          <div className="shop-footer__guarantees" role="list" aria-label={t('footer.guaranteesLabel')}>
+            {footerGuarantees.map((item) => (
+              <div key={item.key} className="shop-footer__guaranteeCard" role="listitem">
+                <span className={`shop-footer__guaranteeIcon shop-footer__guaranteeIcon--${item.key}`}>{item.icon}</span>
+                <span className="shop-footer__guaranteeCopy">
+                  <strong>{item.title}</strong>
+                  <span>{item.desc}</span>
+                </span>
+              </div>
+            ))}
+          </div>
           <div className="shop-footer__ctaStrip">
             {footerActionCards.map((card) => (
               <Link key={card.key} to={card.to} className="shop-footer__ctaCard">
@@ -1300,7 +1394,7 @@ const StorefrontLayout: React.FC = () => {
             </div>
             <div>
               <h3>{t('footer.about')}</h3>
-              <Link to="/products?keyword=deal">{t('footer.dailyDeals')}</Link>
+              <Link to="/products?discount=true">{t('footer.dailyDeals')}</Link>
               <Link to="/privacy">{t('footer.privacy')}</Link>
               <Link to="/terms">{t('footer.terms')}</Link>
               <Link to="/pet-finder">{t('nav.petFinder')}</Link>
@@ -1313,7 +1407,10 @@ const StorefrontLayout: React.FC = () => {
               <Link to="/profile?tab=orders">{t('footer.returns')}</Link>
             </div>
           </div>
-          <div className="shop-footer__copy">{t('footer.rights')}</div>
+          <div className="shop-footer__bottomBar">
+            <div className="shop-footer__copy">{t('footer.rights')}</div>
+            <FooterPaymentBadges ariaLabel={t('footer.paymentBadgesLabel')} />
+          </div>
         </div>
       </footer>
       <LazyCartDrawerHost />
@@ -1369,6 +1466,7 @@ const App: React.FC = () => {
                 <Route index element={<Navigate to="/admin/dashboard" replace />} />
                 <Route path="dashboard" element={adminRouteElement('admin-dashboard', <AdminDashboard />)} />
                 <Route path="products" element={adminRouteElement('admin-products', <ProductManagement />)} />
+                <Route path="inventory" element={adminRouteElement('admin-inventory', <InventoryManagement />)} />
                 <Route path="brands" element={adminRouteElement('admin-brands', <BrandManagement />)} />
                 <Route path="categories" element={adminRouteElement('admin-categories', <CategoryManagement />)} />
                 <Route path="orders" element={adminRouteElement('admin-orders', <OrderManagement />)} />

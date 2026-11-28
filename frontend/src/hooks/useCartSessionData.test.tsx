@@ -22,6 +22,7 @@ jest.mock('../utils/productViewPreferences', () => ({
 
 jest.mock('../utils/guestCart', () => ({
   getGuestCartItems: jest.fn(() => []),
+  reconcileGuestCartWithProducts: jest.fn(async () => []),
 }));
 
 jest.mock('../utils/accessibleMessage', () => ({
@@ -45,7 +46,10 @@ jest.mock('../pages/cartHelpers', () => ({
 const { useCartSessionData } = require('./useCartSessionData') as typeof import('./useCartSessionData');
 const { createApiAbortController: mockCreateApiAbortController, productApi: mockProductApi } = require('../api');
 const { loadProductViewPreferences: mockLoadPreferences } = require('../utils/productViewPreferences');
-const { getGuestCartItems: mockGetGuestCartItems } = require('../utils/guestCart');
+const {
+  getGuestCartItems: mockGetGuestCartItems,
+  reconcileGuestCartWithProducts: mockReconcileGuestCartWithProducts,
+} = require('../utils/guestCart');
 const { hasAuthenticatedCartSession: mockHasAuthenticatedCartSession } = require('../utils/cartSession');
 const {
   getCachedRecentProducts: mockGetCachedRecentProducts,
@@ -114,6 +118,7 @@ describe('useCartSessionData recently-viewed loads', () => {
     // given in the jest.mock factories, so they are restored per test here.
     (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [1, 2], categories: [], brands: [] });
     (mockGetGuestCartItems as jest.Mock).mockReturnValue([]);
+    (mockReconcileGuestCartWithProducts as jest.Mock).mockResolvedValue([]);
     (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(false);
     (mockGetCachedRecentProducts as jest.Mock).mockReturnValue(null);
     (mockGetSavedForLaterItemsSnapshot as jest.Mock).mockReturnValue([]);
@@ -163,5 +168,77 @@ describe('useCartSessionData recently-viewed loads', () => {
 
     view.unmount();
     expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it('reconciles guest cart items asynchronously and ignores stale responses after unmount', async () => {
+    const initialGuestItems = [
+      { id: -1, productId: 10, quantity: 1, productName: 'Leash', imageUrl: '', price: 20, stock: 5, productStatus: 'ACTIVE' },
+      { id: -2, productId: 11, quantity: 1, productName: 'Old Toy', imageUrl: '', price: 15, stock: 5, productStatus: 'ACTIVE' },
+    ];
+    const reconciledGuestItems = [
+      { ...initialGuestItems[0], price: 24, stock: 3 },
+      { ...initialGuestItems[1], productStatus: 'INACTIVE', stock: 0 },
+    ];
+    const deferred = createDeferred<typeof reconciledGuestItems>();
+    let capturedSignal: AbortSignal | undefined;
+    (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [], categories: [], brands: [] });
+    (mockGetGuestCartItems as jest.Mock).mockReturnValue(initialGuestItems);
+    (mockReconcileGuestCartWithProducts as jest.Mock).mockImplementation((opts?: { signal?: AbortSignal }) => {
+      capturedSignal = opts?.signal;
+      return deferred.promise;
+    });
+
+    const setCartItems = jest.fn();
+    const setSelectedIds = jest.fn();
+    const noop = jest.fn();
+    const GuestHarness: React.FC = () => {
+      useCartSessionData({
+        cartItems: initialGuestItems as never,
+        language: 'en',
+        setCartItems: setCartItems as never,
+        setLoadError: noop as never,
+        setLoadErrorMessage: noop as never,
+        setLoading: noop as never,
+        setQuantityDrafts: noop as never,
+        setRecentProducts: noop as never,
+        setSavedItems: noop as never,
+        setSelectedIds: setSelectedIds as never,
+        t: ((key: string) => key) as never,
+      });
+      return null;
+    };
+
+    const view = render(<GuestHarness />);
+    await flushMicrotasks();
+
+    expect(setCartItems).toHaveBeenCalledWith(initialGuestItems);
+    expect(mockReconcileGuestCartWithProducts).toHaveBeenCalledTimes(1);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    deferred.resolve(reconciledGuestItems);
+    await flushMicrotasks();
+
+    expect(setCartItems).toHaveBeenLastCalledWith(reconciledGuestItems);
+    expect(setSelectedIds).toHaveBeenCalledWith([-1]);
+
+    // Unmounting aborts in-flight guest cart reconciliation without further updates.
+    const secondDeferred = createDeferred<typeof reconciledGuestItems>();
+    let secondSignal: AbortSignal | undefined;
+    (mockReconcileGuestCartWithProducts as jest.Mock).mockImplementation((opts?: { signal?: AbortSignal }) => {
+      secondSignal = opts?.signal;
+      return secondDeferred.promise;
+    });
+
+    view.unmount();
+    setCartItems.mockClear();
+    const secondView = render(<GuestHarness />);
+    await flushMicrotasks();
+    setCartItems.mockClear();
+    secondView.unmount();
+    expect(secondSignal?.aborted).toBe(true);
+
+    secondDeferred.resolve(reconciledGuestItems);
+    await flushMicrotasks();
+    expect(setCartItems).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
-import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
@@ -505,7 +505,7 @@ const PetGalleryManagement: React.FC = () => {
             itemRender: galleryPaginationItemRender,
           }}
           onChange={handleTableChange}
-          scroll={{ x: 1230 }}
+          scroll={{ x: 1380 }}
           locale={{
             emptyText: <ShopEmpty description={t('pages.petGalleryAdmin.empty')} />,
           }}

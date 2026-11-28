@@ -46,6 +46,8 @@ public class Order implements Serializable {
     @Email
     @Size(max = 160)
     private String contactEmail;
+    @Size(max = 500)
+    private String customerNote;
     @NotBlank
     @Size(max = 50)
     private String paymentMethod;

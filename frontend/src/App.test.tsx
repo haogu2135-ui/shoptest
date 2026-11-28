@@ -285,6 +285,7 @@ describe('App chunking contracts', () => {
       ['CouponManagement', './pages/CouponManagement'],
       ['ForgotPassword', './pages/ForgotPassword'],
       ['Home', './pages/Home'],
+      ['InventoryManagement', './pages/InventoryManagement'],
       ['Login', './pages/Login'],
       ['IpBlacklistManagement', './pages/IpBlacklistManagement'],
       ['LogisticsCarrierManagement', './pages/LogisticsCarrierManagement'],
@@ -383,6 +384,26 @@ describe('App route error boundary contracts', () => {
       expect(line).toContain('element={adminRouteElement(');
     });
   });
+
+  it('maps remaining storefront routes to localized h1 titles inside LoadingFallback', () => {
+    const source = readAppSource();
+    const fallbackSource = source.slice(
+      source.indexOf('const LoadingFallback = () => {'),
+      source.indexOf('export const AccessibleMessageLiveRegion'),
+    );
+
+    [
+      "t('pages.seckill.title')",
+      "t('pages.petGallery.title')",
+      "t('pages.auth.login')",
+      "t('pages.auth.register')",
+      "t('pages.legal.privacyTitle')",
+      "t('pages.legal.termsTitle')",
+      "t('pages.paymentInstructions.title')",
+    ].forEach((titleExpr) => {
+      expect(fallbackSource).toContain(titleExpr);
+    });
+  });
 });
 
 describe('AccessibleMessageLiveRegion', () => {
@@ -420,5 +441,37 @@ describe('AccessibleMessageLiveRegion', () => {
     });
 
     expect(liveRegion).toHaveTextContent('Saved changes');
+  });
+
+  it('renders commercial footer service guarantees and payment trust badges in App shell', () => {
+    const appSource = fs.readFileSync(path.resolve(__dirname, 'App.tsx'), 'utf8');
+    const appCss = fs.readFileSync(path.resolve(__dirname, 'App.css'), 'utf8');
+
+    expect(appSource).toContain('shop-footer__guarantees');
+    expect(appSource).toContain("t('footer.guaranteeSecureTitle')");
+    expect(appSource).toContain("t('footer.guaranteeFastTitle')");
+    expect(appSource).toContain("t('footer.guaranteeReturnsTitle')");
+    expect(appSource).toContain("t('footer.guaranteeSupportTitle')");
+    expect(appSource).toContain('FooterPaymentBadges');
+    expect(appSource).toContain('aria-label="Visa"');
+    expect(appSource).toContain('aria-label="Mastercard"');
+    expect(appSource).toContain('aria-label="OXXO"');
+    expect(appSource).toContain('aria-label="SPEI"');
+    expect(appSource).toContain('aria-label="MercadoPago"');
+    expect(appCss).toContain('.shop-footer__guarantees');
+    expect(appCss).toContain('.shop-footer__paymentBadges');
+  });
+
+  it('routes footer daily deals to discounted catalog and enforces WCAG AA footer contrast and focus rings', () => {
+    const appSource = readAppSource();
+    const appCss = fs.readFileSync(path.resolve(__dirname, 'App.css'), 'utf8');
+
+    expect(appSource).toContain('<Link to="/products?discount=true">{t(\'footer.dailyDeals\')}</Link>');
+    expect(appSource).not.toContain('/products?keyword=deal');
+    expect(appCss).toContain('--focus-ring-color:');
+    expect(appCss).toContain('--focus-ring-color-dark: #ffb085;');
+    expect(appCss).toContain('.shop-footer a:focus-visible');
+    expect(appCss).toContain('color: rgba(255, 255, 255, 0.82);');
+    expect(appCss).not.toContain('rgba(255, 255, 255, 0.52)');
   });
 });

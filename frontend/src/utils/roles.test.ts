@@ -1,7 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  ADMIN_ACTION_PERMISSIONS,
+  ADMIN_PAGE_PERMISSIONS,
+  ADMIN_PERMISSION_FALLBACK_LABELS,
   ORDER_STATUS_PERMISSION,
+  REGISTRY_STATUS_PERMISSION,
+  SYSTEM_STATUS_PERMISSION,
   adminPermissionLabelKey,
   getEffectiveRole,
   isAdminRole,
@@ -52,7 +57,18 @@ describe('role utilities', () => {
 
   it('maps known page and action permissions to explicit admin layout labels', () => {
     expect(adminPermissionLabelKey('products')).toBe('adminLayout.products');
+    expect(adminPermissionLabelKey('seckill')).toBe('adminLayout.seckill');
+    expect(adminPermissionLabelKey('seckill:write')).toBe('adminLayout.seckillWriteActions');
+    expect(adminPermissionLabelKey('seckill:status')).toBe('adminLayout.seckillStatusActions');
     expect(adminPermissionLabelKey(ORDER_STATUS_PERMISSION)).toBe('adminLayout.orderStatusActions');
+    expect(adminPermissionLabelKey(SYSTEM_STATUS_PERMISSION)).toBe('adminLayout.systemStatusActions');
+    expect(adminPermissionLabelKey(REGISTRY_STATUS_PERMISSION)).toBe('adminLayout.registryStatusActions');
+    expect(ADMIN_ACTION_PERMISSIONS).toContain(SYSTEM_STATUS_PERMISSION);
+    expect(ADMIN_ACTION_PERMISSIONS).toContain(REGISTRY_STATUS_PERMISSION);
+    expect(ADMIN_PAGE_PERMISSIONS).toContain(SYSTEM_STATUS_PERMISSION);
+    expect(ADMIN_PAGE_PERMISSIONS).toContain(REGISTRY_STATUS_PERMISSION);
+    expect(ADMIN_PERMISSION_FALLBACK_LABELS[SYSTEM_STATUS_PERMISSION]).toBe('System status');
+    expect(ADMIN_PERMISSION_FALLBACK_LABELS[REGISTRY_STATUS_PERMISSION]).toBe('Registry status');
   });
 
   it('uses a fixed label for unknown permissions', () => {

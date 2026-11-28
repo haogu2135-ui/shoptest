@@ -2,6 +2,7 @@ package com.example.shop.dto;
 
 import lombok.Data;
 
+import javax.validation.constraints.DecimalMax;
 import javax.validation.constraints.DecimalMin;
 import javax.validation.constraints.Max;
 import javax.validation.constraints.Min;
@@ -18,6 +19,12 @@ public class ProductListQuery {
     private Boolean includeChildren;
     private Boolean discount;
     private Boolean featured;
+    @Size(max = 120)
+    private String brand;
+    private Boolean inStockOnly;
+    @DecimalMin("0.0")
+    @DecimalMax("5.0")
+    private BigDecimal minRating;
     @DecimalMin("0.00")
     private BigDecimal minPrice;
     @DecimalMin("0.00")

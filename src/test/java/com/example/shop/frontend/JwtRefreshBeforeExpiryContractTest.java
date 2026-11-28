@@ -17,7 +17,7 @@ class JwtRefreshBeforeExpiryContractTest {
         assertFalse(Files.exists(Path.of("frontend/src/api/interceptors/authInterceptor.ts")),
                 "Stale authInterceptor.ts must not shadow the active API auth flow");
 
-        String source = read(Path.of("frontend/src/api/index.ts"));
+        String source = read(Path.of("frontend/src/api/core.ts"));
 
         String expiryParser = blockStartingAt(source, "const getJwtExpiryMs = (token: string)");
         assertTrue(expiryParser.contains("token.split('.')[1]"),

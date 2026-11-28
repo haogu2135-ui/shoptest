@@ -30,7 +30,7 @@ class HomeConversionBandResponsiveContractTest {
     @Test
     void guestConversionBandKeepsLabelsReadableAtTabletWidths() throws Exception {
         String css = Files.readString(Path.of("frontend/src/pages/Home.css"), StandardCharsets.UTF_8);
-        String source = Files.readString(Path.of("frontend/src/pages/Home.tsx"), StandardCharsets.UTF_8);
+        String source = Files.readString(Path.of("frontend/src/pages/homeFirstFoldPanels.tsx"), StandardCharsets.UTF_8);
         String fixCss = css.substring(css.indexOf("/* F3404:"));
 
         assertTrue(source.contains("className=\"shopee-conversion-band\"")

@@ -284,6 +284,8 @@ CREATE TABLE IF NOT EXISTS reviews (
     INDEX idx_reviews_user_id (user_id),
     INDEX idx_reviews_order_id (order_id),
     UNIQUE INDEX uk_reviews_product_user_order (product_id, user_id, order_id),
+    INDEX idx_reviews_product_status_created (product_id, status, created_at, id),
+    INDEX idx_reviews_product_status_rating (product_id, status, rating),
     INDEX idx_reviews_status_created (status, created_at),
     INDEX idx_reviews_reported_status (reported_count, status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -310,7 +312,10 @@ CREATE TABLE IF NOT EXISTS payments (
     UNIQUE KEY uk_payment_order_channel (order_id, channel),
     INDEX idx_payments_order_no_channel (order_no, channel),
     INDEX idx_payments_transaction_id (transaction_id),
-    INDEX idx_payments_status_expires (status, expires_at)
+    INDEX idx_payments_provider_reference (provider_reference),
+    INDEX idx_payments_order_status (order_id, status, id),
+    INDEX idx_payments_status_expires (status, expires_at),
+    INDEX idx_payments_status_refunded_at (status, refunded_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS security_audit_logs (

@@ -6,6 +6,7 @@ import type { CartItem, CouponPublic, UserCoupon } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
+import { buildBreadcrumbStructuredData } from '../utils/structuredData';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { useMarket } from '../hooks/useMarket';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -27,6 +28,7 @@ import {
   isCouponInValidWindow,
   getDaysUntilEnd,
   isCouponEndingSoon,
+  resolveEffectiveWalletCouponStatus,
   sortPublicCoupons,
   toFiniteNumber,
   toSafeArray,
@@ -55,18 +57,31 @@ const CouponCenter: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.coupons.title'));
+  const couponBreadcrumbJsonLd = useMemo(
+    () => buildBreadcrumbStructuredData([
+      { name: t('nav.ariaHome'), path: '/' },
+      { name: t('pages.productList.title'), path: '/products' },
+      { name: t('pages.coupons.title'), path: '/coupons' },
+    ]),
+    [t],
+  );
   useDocumentMeta({
     title: t('pages.coupons.title'),
     description: t('pages.coupons.seoDescription'),
     path: '/coupons',
     type: 'website',
     siteName: t('common.siteTitle'),
+    jsonLdId: 'coupons-breadcrumb',
+    jsonLd: couponBreadcrumbJsonLd,
   });
   const token = getLocalStorageItem('token') || '';
   const isAuthenticated = Boolean(token);
   const mountedRef = useRef(true);
   const loadCouponsRequestRef = useRef(0);
   const loadCouponsAbortRef = useRef<AbortController | null>(null);
+  const cartSyncRequestRef = useRef(0);
+  const cartSyncAbortRef = useRef<AbortController | null>(null);
+  const suppressSelfCouponEventRef = useRef(false);
   const priorityDragRef = useRef({
     dragging: false,
     moved: false,
@@ -90,6 +105,10 @@ const CouponCenter: React.FC = () => {
   const [couponSort, setCouponSort] = useState<CouponSort>('recommended');
   const [walletFilter, setWalletFilter] = useState<WalletFilter>('all');
   const [claimBatchSummary, setClaimBatchSummary] = useState<{ claimed: number; total: number } | null>(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [redeemingCode, setRedeemingCode] = useState(false);
+  const [redeemFeedback, setRedeemFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+  const redeemingCodeRef = useRef(false);
   const { formatMoney } = useMarket();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const formatCouponDate = useCallback((value?: string) => {
@@ -107,13 +126,15 @@ const CouponCenter: React.FC = () => {
     return rawStatus;
   }, [t]);
 
-  const loadCoupons = useCallback(async () => {
+  const loadCoupons = useCallback(async (options?: { silent?: boolean }) => {
     loadCouponsAbortRef.current?.abort();
     const abortController = createApiAbortController();
     loadCouponsAbortRef.current = abortController;
     const requestId = loadCouponsRequestRef.current + 1;
     loadCouponsRequestRef.current = requestId;
-    setLoading(true);
+    if (!options?.silent) {
+      setLoading(true);
+    }
     try {
       const cartPromise = isAuthenticated
         ? cartApi.getItems(0, { signal: abortController.signal }).then((res) => res.data || []).catch(() => [] as CartItem[])
@@ -150,12 +171,59 @@ const CouponCenter: React.FC = () => {
     }
   }, [isAuthenticated]);
 
+  const refreshCartSummary = useCallback(async () => {
+    cartSyncAbortRef.current?.abort();
+    const requestId = cartSyncRequestRef.current + 1;
+    cartSyncRequestRef.current = requestId;
+    if (!isAuthenticated) {
+      const safeGuestItems = toSafeArray<CartItem>(getGuestCartItems());
+      if (mountedRef.current && requestId === cartSyncRequestRef.current) {
+        setCartSubtotal(getCartSubtotal(safeGuestItems));
+        setCartItemCount(getCartItemCount(safeGuestItems));
+      }
+      return;
+    }
+    const abortController = createApiAbortController();
+    cartSyncAbortRef.current = abortController;
+    try {
+      const res = await cartApi.getItems(0, { signal: abortController.signal });
+      if (!mountedRef.current || requestId !== cartSyncRequestRef.current || abortController.signal.aborted) return;
+      const safeCartItems = toSafeArray<CartItem>(res.data);
+      setCartSubtotal(getCartSubtotal(safeCartItems));
+      setCartItemCount(getCartItemCount(safeCartItems));
+    } catch (error) {
+      if (abortController.signal.aborted) return;
+      reportNonBlockingError('CouponCenter.refreshCartSummary', error);
+    } finally {
+      if (cartSyncAbortRef.current === abortController) cartSyncAbortRef.current = null;
+    }
+  }, [isAuthenticated]);
+
   useEffect(() => {
     void loadCoupons();
+    const handleCartUpdated = () => {
+      void refreshCartSummary();
+    };
+    const handleCouponsUpdated = () => {
+      if (suppressSelfCouponEventRef.current) return;
+      void loadCoupons({ silent: true });
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'shop-guest-cart') {
+        void refreshCartSummary();
+      }
+    };
+    window.addEventListener('shop:cart-updated', handleCartUpdated);
+    window.addEventListener('shop:coupons-updated', handleCouponsUpdated);
+    window.addEventListener('storage', handleStorage);
     return () => {
       loadCouponsAbortRef.current?.abort();
+      cartSyncAbortRef.current?.abort();
+      window.removeEventListener('shop:cart-updated', handleCartUpdated);
+      window.removeEventListener('shop:coupons-updated', handleCouponsUpdated);
+      window.removeEventListener('storage', handleStorage);
     };
-  }, [loadCoupons]);
+  }, [loadCoupons, refreshCartSummary]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -230,15 +298,16 @@ const CouponCenter: React.FC = () => {
       bestCouponValue: Number.NEGATIVE_INFINITY,
     });
     const walletMetrics = myCoupons.reduce((metrics, coupon) => {
-      if (coupon.status === 'USED') {
+      const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon, now);
+      if (effectiveStatus === 'USED') {
         metrics.usedMine += 1;
         return metrics;
       }
-      if (coupon.status === 'EXPIRED') {
+      if (effectiveStatus === 'EXPIRED') {
         metrics.expiredMine += 1;
         return metrics;
       }
-      if (coupon.status !== 'UNUSED') return metrics;
+      if (effectiveStatus !== 'UNUSED') return metrics;
       metrics.unusedMine += 1;
       const days = getDaysUntilEnd(coupon.endAt);
       const endScore = days == null ? Number.MAX_SAFE_INTEGER : days;
@@ -299,7 +368,12 @@ const CouponCenter: React.FC = () => {
     try {
       await couponApi.claim(couponId, 0);
       announceAccessibleMessage(t('pages.coupons.claimedSuccess'), 'success');
-      dispatchDomEvent('shop:coupons-updated');
+      suppressSelfCouponEventRef.current = true;
+      try {
+        dispatchDomEvent('shop:coupons-updated');
+      } finally {
+        suppressSelfCouponEventRef.current = false;
+      }
       await loadCoupons();
     } catch (error: unknown) {
       announceAccessibleMessage(getApiErrorMessage(error, t('pages.coupons.claimFailed'), language), 'error');
@@ -338,7 +412,12 @@ const CouponCenter: React.FC = () => {
       setClaimBatchSummary({ claimed, total: liveClaimableCoupons.length });
       if (claimed > 0) {
         announceAccessibleMessage(t('pages.coupons.claimedAllSuccess', { count: claimed }), 'success');
-        dispatchDomEvent('shop:coupons-updated');
+        suppressSelfCouponEventRef.current = true;
+        try {
+          dispatchDomEvent('shop:coupons-updated');
+        } finally {
+          suppressSelfCouponEventRef.current = false;
+        }
       } else {
         announceAccessibleMessage(t('pages.coupons.claimFailed'), 'error');
       }
@@ -352,6 +431,52 @@ const CouponCenter: React.FC = () => {
   };
 
   const targetThreshold = Math.max(0, toFiniteNumber(couponInsights.targetCoupon?.thresholdAmount));
+
+  const redeemPromoCode = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (redeemingCodeRef.current) return;
+    const normalizedCode = promoCode.trim().toUpperCase();
+    if (!normalizedCode) {
+      const emptyMessage = t('pages.coupons.redeemCodeEmpty');
+      setRedeemFeedback({ type: 'warning', text: emptyMessage });
+      announceAccessibleMessage(emptyMessage, 'warning');
+      return;
+    }
+    if (!isAuthenticated) {
+      const loginMessage = t('messages.loginRequired');
+      setRedeemFeedback({ type: 'warning', text: t('pages.checkout.promoCodeLoginRequired') });
+      announceAccessibleMessage(loginMessage, 'warning');
+      navigate(buildLoginUrlFromWindow());
+      return;
+    }
+    redeemingCodeRef.current = true;
+    setRedeemingCode(true);
+    setRedeemFeedback(null);
+    try {
+      const response = await couponApi.redeemCode(normalizedCode);
+      if (!mountedRef.current) return;
+      const appliedCode = String(response.data?.code || normalizedCode).trim().toUpperCase() || normalizedCode;
+      setPromoCode('');
+      const successMessage = t('pages.coupons.redeemCodeSuccess', { code: appliedCode });
+      setRedeemFeedback({ type: 'success', text: successMessage });
+      announceAccessibleMessage(successMessage, 'success');
+      suppressSelfCouponEventRef.current = true;
+      try {
+        dispatchDomEvent('shop:coupons-updated');
+      } finally {
+        suppressSelfCouponEventRef.current = false;
+      }
+      await loadCoupons({ silent: true });
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      const errorMessage = getApiErrorMessage(error, t('pages.coupons.redeemCodeFailed'), language);
+      setRedeemFeedback({ type: 'error', text: errorMessage });
+      announceAccessibleMessage(errorMessage, 'error');
+    } finally {
+      redeemingCodeRef.current = false;
+      if (mountedRef.current) setRedeemingCode(false);
+    }
+  };
   const hasCouponTarget = Boolean(couponInsights.targetCoupon);
   const couponCartGap = Math.max(0, targetThreshold - cartSubtotal);
   const bestCouponIsPreview = Boolean(couponInsights.bestCoupon && isFallbackCoupon(couponInsights.bestCoupon.id));
@@ -447,13 +572,16 @@ const CouponCenter: React.FC = () => {
   const bestPublicCouponId = couponInsights.bestCoupon?.id;
   const sortedMyCoupons = useMemo(
     () => myCoupons
-      .map((coupon, index) => ({
-        coupon,
-        index,
-        statusScore: coupon.status === 'UNUSED' ? 0 : coupon.status === 'USED' ? 1 : 2,
-        days: getDaysUntilEnd(coupon.endAt) ?? Number.MAX_SAFE_INTEGER,
-        value: getCouponEstimatedValue(coupon),
-      }))
+      .map((coupon, index) => {
+        const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon);
+        return {
+          coupon,
+          index,
+          statusScore: effectiveStatus === 'UNUSED' ? 0 : effectiveStatus === 'USED' ? 1 : 2,
+          days: getDaysUntilEnd(coupon.endAt) ?? Number.MAX_SAFE_INTEGER,
+          value: getCouponEstimatedValue(coupon),
+        };
+      })
       .sort((a, b) => a.statusScore - b.statusScore || a.days - b.days || b.value - a.value || a.index - b.index)
       .map(({ coupon }) => coupon),
     [myCoupons],
@@ -463,7 +591,7 @@ const CouponCenter: React.FC = () => {
       if (walletFilter === 'all') return sortedMyCoupons;
       const result: UserCoupon[] = [];
       for (const coupon of sortedMyCoupons) {
-        if (coupon.status === walletFilter) result.push(coupon);
+        if (resolveEffectiveWalletCouponStatus(coupon) === walletFilter) result.push(coupon);
       }
       return result;
     },
@@ -474,7 +602,7 @@ const CouponCenter: React.FC = () => {
     let strongestSaved: UserCoupon | undefined;
     let strongestValue = Number.NEGATIVE_INFINITY;
     sortedMyCoupons.forEach((coupon) => {
-      if (coupon.status !== 'UNUSED') return;
+      if (resolveEffectiveWalletCouponStatus(coupon) !== 'UNUSED') return;
       if (!nextExpiring && getDaysUntilEnd(coupon.endAt) != null) nextExpiring = coupon;
       const value = getCouponEstimatedValue(coupon);
       if (!strongestSaved || value > strongestValue) {
@@ -697,6 +825,11 @@ const CouponCenter: React.FC = () => {
           scrollToSection,
           claimCoupon,
           claimAllCoupons,
+          promoCode,
+          setPromoCode,
+          redeemingCode,
+          redeemFeedback,
+          redeemPromoCode,
           beginPriorityDrag,
           movePriorityDrag,
           endPriorityDrag,
@@ -705,9 +838,11 @@ const CouponCenter: React.FC = () => {
         return (
           <>
             <CouponCenterConversionPanels {...panelProps} />
+            <div className="coupon-center-page__mainGrid">
+              <CouponCenterClaimPanel {...panelProps} />
+              <CouponCenterWalletPanel {...panelProps} />
+            </div>
             <CouponCenterOpportunityPanels {...panelProps} />
-            <CouponCenterClaimPanel {...panelProps} />
-            <CouponCenterWalletPanel {...panelProps} />
           </>
         );
       })()}

@@ -63,7 +63,7 @@ const LegalPage: React.FC = () => {
   }
 
   return (
-    <main className="legal-page" aria-label={title}>
+    <div className="legal-page" aria-label={title}>
       <ShopBreadcrumb
         ariaLabel={title}
         items={[
@@ -101,7 +101,7 @@ const LegalPage: React.FC = () => {
           {isTerms ? t('footer.privacy') : t('footer.terms')}
         </Link>
       </section>
-    </main>
+    </div>
   );
 };
 

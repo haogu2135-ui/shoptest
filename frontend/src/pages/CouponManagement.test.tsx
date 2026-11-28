@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import fs from 'fs';
@@ -12,6 +12,7 @@ jest.mock('../api/admin', () => ({
     getUsersPage: jest.fn(),
     getPetBirthdayCouponConfig: jest.fn(),
     getMyPermissions: jest.fn(),
+    updateCoupon: jest.fn(),
   },
 }));
 
@@ -64,6 +65,21 @@ describe('CouponManagement loader cleanup', () => {
     }
     Object.defineProperty(window, 'ResizeObserver', { writable: true, value: ResizeObserverMock });
     Object.defineProperty(global, 'ResizeObserver', { writable: true, value: ResizeObserverMock });
+    if (!window.matchMedia) {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: (query: string) => ({
+          matches: false,
+          media: query,
+          onchange: null,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          dispatchEvent: () => false,
+        }),
+      });
+    }
   });
 
   beforeEach(() => {
@@ -73,32 +89,26 @@ describe('CouponManagement loader cleanup', () => {
     });
   });
 
-  it('ignores initial loader failures after unmount', async () => {
+  it('ignores initial loader failures after unmount and avoids duplicate summary or eager user lookups', async () => {
     const couponsRequest = createDeferred<unknown>();
-    const summaryRequest = createDeferred<unknown>();
-    const usersRequest = createDeferred<unknown>();
     const birthdayConfigRequest = createDeferred<unknown>();
     const errorSpy = jest.spyOn(message, 'error').mockImplementation(jest.fn());
 
     mockAdminApi.getCoupons.mockReturnValue(couponsRequest.promise);
-    mockAdminApi.getCouponSummary.mockReturnValue(summaryRequest.promise);
-    mockAdminApi.getUsersPage.mockReturnValue(usersRequest.promise);
     mockAdminApi.getPetBirthdayCouponConfig.mockReturnValue(birthdayConfigRequest.promise);
 
     const { unmount } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
 
     await waitFor(() => expect(mockAdminApi.getCoupons).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockAdminApi.getCouponSummary).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockAdminApi.getUsersPage).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockAdminApi.getPetBirthdayCouponConfig).toHaveBeenCalledTimes(1));
+    expect(mockAdminApi.getCouponSummary).not.toHaveBeenCalled();
+    expect(mockAdminApi.getUsersPage).not.toHaveBeenCalled();
 
     const abortSignals = [
       mockAdminApi.getCoupons.mock.calls[0][1]?.signal,
-      mockAdminApi.getCouponSummary.mock.calls[0][1]?.signal,
-      mockAdminApi.getUsersPage.mock.calls[0][1]?.signal,
       mockAdminApi.getPetBirthdayCouponConfig.mock.calls[0][0]?.signal,
     ] as AbortSignal[];
-    expect(abortSignals).toHaveLength(4);
+    expect(abortSignals).toHaveLength(2);
     expect(abortSignals.every((signal) => signal instanceof AbortSignal)).toBe(true);
 
     unmount();
@@ -107,8 +117,6 @@ describe('CouponManagement loader cleanup', () => {
 
     await act(async () => {
       couponsRequest.reject(new Error('coupons failed'));
-      summaryRequest.reject(new Error('summary failed'));
-      usersRequest.reject(new Error('users failed'));
       birthdayConfigRequest.reject(new Error('birthday config failed'));
       await Promise.resolve();
     });
@@ -116,6 +124,92 @@ describe('CouponManagement loader cleanup', () => {
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
+
+  it('populates and saves validRange via direct ShopRangePicker Form.Item binding and renders validity badges', async () => {
+    mockAdminApi.getMyPermissions.mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['coupons', 'coupons:write', 'coupons:grant'] },
+    });
+    mockAdminApi.getCoupons.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 7,
+            name: 'Spring Sale',
+            code: 'SPRING10',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 100,
+            reductionAmount: 15,
+            scope: 'PUBLIC',
+            status: 'ACTIVE',
+            startAt: '2025-01-01T09:00:00',
+            endAt: '2025-01-10T23:59:00',
+            claimedQuantity: 3,
+            totalQuantity: 50,
+          },
+        ],
+        page: 1,
+        size: 10,
+        total: 1,
+        totalPages: 1,
+        summary: {
+          activeCoupons: 1,
+          publicActiveCoupons: 1,
+          expiringSoonCoupons: 0,
+          lowRemainingCoupons: 0,
+        },
+      },
+    });
+    mockAdminApi.getPetBirthdayCouponConfig.mockResolvedValue({
+      data: {
+        enabled: true,
+        namePrefix: 'Birthday',
+        couponType: 'FULL_REDUCTION',
+        thresholdAmount: 50,
+        reductionAmount: 10,
+        validDays: 14,
+        maxBenefitsPerUser: 1,
+        totalQuantityPerCoupon: 100,
+      },
+    });
+    mockAdminApi.updateCoupon.mockResolvedValue({ data: { id: 7 } });
+
+    render(<MemoryRouter><CouponManagement /></MemoryRouter>);
+
+    await screen.findByText('Spring Sale');
+    expect(screen.getByText('status.EXPIRED')).toBeInTheDocument();
+
+    const editBtn = await waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>('button[aria-label="common.edit: Spring Sale"]');
+      expect(btn).not.toBeNull();
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(editBtn);
+
+    const startInput = await waitFor(() => {
+      const input = document.getElementById('coupon-management-valid-range-start') as HTMLInputElement | null;
+      expect(input).not.toBeNull();
+      expect(input?.value).toBe('2025-01-01T09:00');
+      return input as HTMLInputElement;
+    });
+    const endInput = document.getElementById('coupon-management-valid-range-end') as HTMLInputElement;
+    expect(startInput.value).toBe('2025-01-01T09:00');
+    expect(endInput.value).toBe('2025-01-10T23:59');
+
+    fireEvent.change(endInput, { target: { value: '2026-12-31T23:59' } });
+    const saveBtn = document.querySelector<HTMLButtonElement>('button[aria-label="common.save: pages.adminCoupons.editCoupon: Spring Sale"]');
+    expect(saveBtn).not.toBeNull();
+    fireEvent.click(saveBtn as HTMLButtonElement);
+
+    await waitFor(() => expect(mockAdminApi.updateCoupon).toHaveBeenCalledTimes(1));
+    expect(mockAdminApi.updateCoupon).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        startAt: '2025-01-01T09:00:00',
+        endAt: '2026-12-31T23:59:00',
+      }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  }, 15000);
 });
 
 describe('CouponManagement mobile popup stacking guards', () => {
@@ -160,12 +254,22 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).not.toMatch(/<Select\b/);
   });
 
-  it('raises shared mobile popups above raised modal wrappers', () => {
+  it('keeps shared mobile popups safe-area bounded without clobbering modal-elevated z-index or ShopPopconfirm scrims', () => {
     const popupGuardStart = appCssSource.indexOf('Body-mounted Ant Design popups');
     const popupGuardCss = appCssSource.slice(popupGuardStart);
 
     expect(popupGuardStart).toBeGreaterThanOrEqual(0);
-    expect(popupGuardCss).toMatch(/@media \(max-width:\s*780px\)\s*\{[\s\S]*?\.shop-mobile-popup-layer,[\s\S]*?\.shop-mobile-popup-layer\.ant-select-dropdown,[\s\S]*?\.shop-mobile-popup-layer\.ant-picker-dropdown\s*\{[\s\S]*?z-index:\s*var\(--shop-z-floating-panel\)\s*!important;/);
+    expect(popupGuardCss).toMatch(/@media \(max-width:\s*780px\)\s*\{[\s\S]*?\.shop-mobile-popup-layer:not\(\.shop-popconfirm\),[\s\S]*?\.shop-mobile-popup-layer\.ant-select-dropdown,[\s\S]*?\.shop-mobile-popup-layer\.ant-picker-dropdown\s*\{/);
+    expect(popupGuardCss).not.toMatch(/\.shop-mobile-popup-layer:not\(\.shop-popconfirm\)[^}]*z-index:\s*var\(--shop-z-floating-panel\)\s*!important;/);
     expect(popupGuardCss).toMatch(/\.shop-mobile-popup-layer\.ant-select-dropdown,[\s\S]*?\.shop-mobile-popup-layer\.ant-cascader-dropdown,[\s\S]*?\.shop-mobile-popup-layer\.ant-picker-dropdown\s*\{[\s\S]*?left:\s*max\(8px,\s*env\(safe-area-inset-left,\s*0px\)\)\s*!important;[\s\S]*?right:\s*max\(8px,\s*env\(safe-area-inset-right,\s*0px\)\)\s*!important;[\s\S]*?width:\s*auto\s*!important;/);
+  });
+
+  it('exposes optional promo code column and create/edit form input normalized uppercase', () => {
+    expect(pageSource).toContain("dataIndex: 'code'");
+    expect(pageSource).toContain("t('pages.adminCoupons.promoCode')");
+    expect(pageSource).toContain("t('pages.adminCoupons.promoCodePlaceholder')");
+    expect(pageSource).toContain('name="code"');
+    expect(pageSource).toContain('values.code.trim().toUpperCase()');
+    expect(pageSource).toContain('coupon-management-page__codeTag');
   });
 });

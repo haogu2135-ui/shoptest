@@ -4,6 +4,8 @@ import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import { ProductDetailRecommendations } from './productDetailRecommendations';
+import { ProductDetailRecentlyViewed } from './productDetailRecentlyViewed';
+import { ProductDetailDesktopStickyBar } from './productDetailBuyBar';
 import { ProductDetailGallery, ProductDetailImagePreviewModal } from './productDetailGallery';
 import { ProductDetailSummary } from './productDetailSummary';
 import { ProductDetailContent } from './productDetailContent';
@@ -252,22 +254,29 @@ export type ProductDetailMainShellProps =
   & React.ComponentProps<typeof ProductDetailSummary>
   & React.ComponentProps<typeof ProductDetailContent>
   & React.ComponentProps<typeof ProductDetailRecommendations>
-  & React.ComponentProps<typeof ProductDetailImagePreviewModal>;
+  & React.ComponentProps<typeof ProductDetailImagePreviewModal>
+  & {
+    desktopStickyBarVisible?: boolean;
+  };
 
 export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (props) => {
   const {
     activeMobileImageIndex,
     addToCartActionLabel,
     addToCartBlocked,
+    availableCoupons,
     bundleInfo,
     bundleSavings,
     buyNowBlocked,
     buyNowBlockedReason,
+    claimedCouponIds,
+    claimingCouponId,
     compareActionLabel,
     completeSetItems,
     decisionChecklist,
     decreaseQuantityLabel,
     deliveryPromise,
+    desktopStickyBarVisible = false,
     detailActiveTab,
     detailContentRef,
     detailProductName,
@@ -284,12 +293,16 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     handleAddToCart,
     handleAskQuestion,
     handleBuyNow,
+    handleClaimCoupon,
     handleCompare,
     handleFavorite,
     handleGalleryKeyDown,
     handleGalleryTouchStart,
     handleMobileGalleryScroll,
     handleQuantityChange,
+    handleReviewFilterChange,
+    handleReviewHelpfulUpdated,
+    handleShare,
     handleStockAlert,
     hasCompleteOptions,
     hasUnavailableSelectedVariant,
@@ -332,6 +345,7 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     productImages,
     productName,
     productShippingText,
+    purchaseActionsRef,
     purchaseMode,
     purchaseModeActionLabel,
     purchaseModeLabel,
@@ -362,9 +376,17 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     resetSelectedOptionsActionLabel,
     resumeImageRotation,
     retryRecommendations,
+    reviewFilters,
+    reviewPage,
+    reviewPageSize,
+    reviewSummary,
+    reviewTotal,
     reviewableOrders,
     reviews,
+    reviewsLoading,
+    handleReviewPageChange,
     scheduleImageRotationResume,
+    selectAdjacentGalleryImage,
     selectGalleryImage,
     selectOptionValue,
     selectedImage,
@@ -381,6 +403,7 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     setSizeCalculatorBreed,
     setSizeCalculatorWeight,
     setSizeGuideOpen,
+    shareActionLabel,
     shouldShowDecisionChecklist,
     sizeBreedInputLabel,
     sizeCalculatorBreed,
@@ -396,8 +419,12 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     variants,
   } = props;
 
+  const selectedVariantSummary = selectedOptionTags
+    .map((tag) => `${tag.label}: ${tag.valueLabel}`)
+    .join(' · ');
+
   return (
-    <div className={`product-detail-page product-detail-page--${language}`}>
+    <div className={`product-detail-page product-detail-page--${language}${desktopStickyBarVisible ? ' product-detail-page--has-sticky-bar' : ''}`}>
       <div className="product-detail-shell">
         <ShopBreadcrumb
           className="product-detail-breadcrumb"
@@ -454,10 +481,13 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           <ProductDetailSummary
             addToCartActionLabel={addToCartActionLabel}
             addToCartBlocked={addToCartBlocked}
+            availableCoupons={availableCoupons}
             bundleInfo={bundleInfo}
             bundleSavings={bundleSavings}
             buyNowBlocked={buyNowBlocked}
             buyNowBlockedReason={buyNowBlockedReason}
+            claimedCouponIds={claimedCouponIds}
+            claimingCouponId={claimingCouponId}
             compareActionLabel={compareActionLabel}
             completeSetItems={completeSetItems}
             decisionChecklist={decisionChecklist}
@@ -473,9 +503,11 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
             handleAddRecommendationToCart={handleAddRecommendationToCart}
             handleAddToCart={handleAddToCart}
             handleBuyNow={handleBuyNow}
+            handleClaimCoupon={handleClaimCoupon}
             handleCompare={handleCompare}
             handleFavorite={handleFavorite}
             handleQuantityChange={handleQuantityChange}
+            handleShare={handleShare}
             handleStockAlert={handleStockAlert}
             hasCompleteOptions={hasCompleteOptions}
             hasUnavailableSelectedVariant={hasUnavailableSelectedVariant}
@@ -505,6 +537,7 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
             productFreeShippingText={productFreeShippingText}
             productName={productName}
             productShippingText={productShippingText}
+            purchaseActionsRef={purchaseActionsRef}
             purchaseMode={purchaseMode}
             purchaseModeActionLabel={purchaseModeActionLabel}
             purchaseModeLabel={purchaseModeLabel}
@@ -534,6 +567,7 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
             setSizeCalculatorBreed={setSizeCalculatorBreed}
             setSizeCalculatorWeight={setSizeCalculatorWeight}
             setSizeGuideOpen={setSizeGuideOpen}
+            shareActionLabel={shareActionLabel}
             shouldShowDecisionChecklist={shouldShowDecisionChecklist}
             sizeBreedInputLabel={sizeBreedInputLabel}
             sizeCalculatorBreed={sizeCalculatorBreed}
@@ -556,6 +590,9 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           detailContentRef={detailContentRef}
           handleAddReview={handleAddReview}
           handleAskQuestion={handleAskQuestion}
+          handleReviewFilterChange={handleReviewFilterChange}
+          handleReviewHelpfulUpdated={handleReviewHelpfulUpdated}
+          handleReviewPageChange={handleReviewPageChange}
           id={id}
           language={language}
           openProductDetailTab={openProductDetailTab}
@@ -568,8 +605,14 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           questionSubmitting={questionSubmitting}
           questionText={questionText}
           questions={questions}
+          reviewFilters={reviewFilters}
+          reviewPage={reviewPage}
+          reviewPageSize={reviewPageSize}
+          reviewSummary={reviewSummary}
+          reviewTotal={reviewTotal}
           reviewableOrders={reviewableOrders}
           reviews={reviews}
+          reviewsLoading={reviewsLoading}
           setQuestionText={setQuestionText}
           t={t}
         />
@@ -586,13 +629,51 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           retryRecommendations={retryRecommendations}
           t={t}
         />
+
+        <ProductDetailRecentlyViewed
+          currentProductId={product.id}
+          detailProductName={detailProductName}
+          formatMoney={formatMoney}
+          handleAddRecommendationToCart={handleAddRecommendationToCart}
+          language={language}
+          navigate={navigate}
+          recommendationAddingId={recommendationAddingId}
+          t={t}
+        />
       </div>
+
+      <ProductDetailDesktopStickyBar
+        addToCartActionLabel={addToCartActionLabel}
+        addToCartBlocked={addToCartBlocked}
+        buyNowBlocked={buyNowBlocked}
+        buyNowBlockedReason={buyNowBlockedReason}
+        displayPrice={displayPrice}
+        formatMoney={formatMoney}
+        handleAddToCart={handleAddToCart}
+        handleBuyNow={handleBuyNow}
+        handleStockAlert={handleStockAlert}
+        imageUrl={selectedImage || heroImage}
+        isAlerted={isAlerted}
+        isLowStock={isLowStock}
+        isOutOfStock={isOutOfStock}
+        lowStockCount={lowStockCount}
+        originalReferencePrice={originalReferencePrice}
+        productName={productName}
+        purchaseSubmitting={purchaseSubmitting}
+        selectedVariantSummary={selectedVariantSummary}
+        stockAlertActionLabel={stockAlertActionLabel}
+        t={t}
+        visible={desktopStickyBarVisible}
+      />
 
       {/* Image preview modal */}
       <ProductDetailImagePreviewModal
+        activeMobileImageIndex={activeMobileImageIndex}
+        galleryImages={galleryImages}
         isModalVisible={isModalVisible}
         productImages={productImages}
         productName={productName}
+        selectAdjacentGalleryImage={selectAdjacentGalleryImage}
         selectedImage={selectedImage}
         setIsModalVisible={setIsModalVisible}
         t={t}

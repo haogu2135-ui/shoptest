@@ -13,8 +13,12 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +35,7 @@ public class TokenBlacklistService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     private static final String REFRESH_TOKEN_PREFIX = "refresh:";
+    private static final String REFRESH_TOKEN_PAYLOAD_DELIMITER = "\n";
     private static final String BLACKLIST_PREFIX = "blacklist:";
     private static final String LOGIN_ATTEMPT_PREFIX = "login:ip:";
     private static final String ACCOUNT_LOCK_PREFIX = "login:account:";
@@ -44,12 +49,16 @@ public class TokenBlacklistService {
     private static final long ACCOUNT_LOCKOUT_MINUTES = 30;
     private static final int DEFAULT_LOGIN_FAILURE_SCAN_COUNT = 500;
     private static final int MAX_LOCAL_REVOCATION_ENTRIES = 10_000;
+    private static final int MAX_LOCAL_FAILURE_COUNTER_ENTRIES = 10_000;
+    private static final int MAX_LOCAL_WINDOW_EVENTS_PER_KEY = 64;
     private static final Pattern ACCOUNT_CONTROL_PATTERN = Pattern.compile("\\p{Cntrl}");
     private static final Pattern ACCOUNT_WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final RedisScript<String> CONSUME_REFRESH_TOKEN_SCRIPT = consumeRefreshTokenScript();
     private static final RedisScript<Long> LOGIN_FAILURE_INCREMENT_SCRIPT = loginFailureIncrementScript();
     private final ConcurrentMap<String, Long> localAccessTokenBlacklist = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> localRefreshTokenRevocations = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, LocalFailureWindow> localIpLoginFailures = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, LocalFailureWindow> localAccountLoginFailures = new ConcurrentHashMap<>();
 
     public TokenBlacklistService(ObjectProvider<StringRedisTemplate> redisTemplateProvider,
                                  RuntimeConfigService runtimeConfig,
@@ -87,7 +96,7 @@ public class TokenBlacklistService {
         try {
             redis.opsForValue().set(
                     REFRESH_TOKEN_PREFIX + refreshToken,
-                    username,
+                    encodeRefreshTokenPayload(username, System.currentTimeMillis()),
                     REFRESH_TOKEN_EXPIRE_DAYS,
                     TimeUnit.DAYS
             );
@@ -98,6 +107,11 @@ public class TokenBlacklistService {
     }
 
     public String consumeRefreshToken(String refreshToken) {
+        RefreshTokenRecord record = consumeRefreshTokenRecord(refreshToken);
+        return record == null ? null : record.getUsername();
+    }
+
+    public RefreshTokenRecord consumeRefreshTokenRecord(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             return null;
         }
@@ -108,10 +122,56 @@ public class TokenBlacklistService {
         if (redis == null) return null;
         String key = REFRESH_TOKEN_PREFIX + refreshToken;
         try {
-            return redis.execute(CONSUME_REFRESH_TOKEN_SCRIPT, List.of(key));
+            return parseRefreshTokenPayload(redis.execute(CONSUME_REFRESH_TOKEN_SCRIPT, List.of(key)));
         } catch (RuntimeException ex) {
             log.warn("Redis refresh token consume failed; refresh is failing closed", ex);
             return null;
+        }
+    }
+
+    private String encodeRefreshTokenPayload(String username, long issuedAtMillis) {
+        return username.trim() + REFRESH_TOKEN_PAYLOAD_DELIMITER + issuedAtMillis;
+    }
+
+    static RefreshTokenRecord parseRefreshTokenPayload(String rawPayload) {
+        if (rawPayload == null || rawPayload.isBlank()) {
+            return null;
+        }
+        int delimiterIndex = rawPayload.indexOf(REFRESH_TOKEN_PAYLOAD_DELIMITER);
+        if (delimiterIndex < 0) {
+            return new RefreshTokenRecord(rawPayload.trim(), null);
+        }
+        String username = rawPayload.substring(0, delimiterIndex).trim();
+        if (username.isEmpty()) {
+            return null;
+        }
+        String issuedAtText = rawPayload.substring(delimiterIndex + REFRESH_TOKEN_PAYLOAD_DELIMITER.length()).trim();
+        Long issuedAtMillis = null;
+        if (!issuedAtText.isEmpty()) {
+            try {
+                issuedAtMillis = Long.parseLong(issuedAtText);
+            } catch (NumberFormatException ignored) {
+                issuedAtMillis = null;
+            }
+        }
+        return new RefreshTokenRecord(username, issuedAtMillis);
+    }
+
+    public static final class RefreshTokenRecord {
+        private final String username;
+        private final Long issuedAtMillis;
+
+        public RefreshTokenRecord(String username, Long issuedAtMillis) {
+            this.username = username;
+            this.issuedAtMillis = issuedAtMillis;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public Long getIssuedAtMillis() {
+            return issuedAtMillis;
         }
     }
 
@@ -169,33 +229,72 @@ public class TokenBlacklistService {
     }
 
     public boolean isLoginRateLimited(String clientIp) {
-        if (isTrustedClientIp(clientIp)) {
+        if (clientIp == null || clientIp.isBlank() || isTrustedClientIp(clientIp)) {
             return false;
         }
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return false;
+        int maxAttempts = maxLoginAttemptsPerIp();
+        long windowMs = TimeUnit.MINUTES.toMillis(ipFailureWindowMinutes());
+        if (countLocalFailures(localIpLoginFailures, clientIp, windowMs) >= maxAttempts) {
+            return true;
+        }
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis == null) {
+            return false;
+        }
         String key = LOGIN_ATTEMPT_PREFIX + clientIp;
-        String count = redis.opsForValue().get(key);
-        if (count == null) return false;
-        return parseCounter(count) >= maxLoginAttemptsPerIp();
+        try {
+            String count = redis.opsForValue().get(key);
+            if (count == null) {
+                return false;
+            }
+            return parseCounter(count) >= maxAttempts;
+        } catch (RuntimeException ex) {
+            log.warn("Redis login rate-limit check failed; falling back to local counter", ex);
+            return countLocalFailures(localIpLoginFailures, clientIp, windowMs) >= maxAttempts;
+        }
     }
 
     public void recordLoginFailure(String clientIp, String username) {
         if (isTrustedClientIp(clientIp)) {
             return;
         }
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return;
+        StringRedisTemplate redis = safeRedisTemplate();
 
         // Per-IP rate limiting
-        String ipKey = LOGIN_ATTEMPT_PREFIX + clientIp;
-        incrementLoginFailureCounter(redis, ipKey, TimeUnit.MINUTES.toSeconds(ipFailureWindowMinutes()));
+        if (clientIp != null && !clientIp.isBlank()) {
+            String ipKey = LOGIN_ATTEMPT_PREFIX + clientIp;
+            boolean ipRecordedInRedis = false;
+            if (redis != null) {
+                try {
+                    incrementLoginFailureCounter(redis, ipKey, TimeUnit.MINUTES.toSeconds(ipFailureWindowMinutes()));
+                    ipRecordedInRedis = true;
+                } catch (RuntimeException ex) {
+                    log.warn("Redis IP login failure increment failed; falling back to local counter", ex);
+                }
+            }
+            if (!ipRecordedInRedis) {
+                recordLocalFailure(localIpLoginFailures, clientIp, TimeUnit.MINUTES.toMillis(ipFailureWindowMinutes()),
+                        maxLoginAttemptsPerIp());
+            }
+        }
 
         // Per-account lockout
         String normalizedUsername = normalizeAccountKey(username);
         if (normalizedUsername != null) {
             String accountKey = ACCOUNT_LOCK_PREFIX + normalizedUsername;
-            incrementLoginFailureCounter(redis, accountKey, TimeUnit.MINUTES.toSeconds(accountLockoutMinutes()));
+            boolean accountRecordedInRedis = false;
+            if (redis != null) {
+                try {
+                    incrementLoginFailureCounter(redis, accountKey, TimeUnit.MINUTES.toSeconds(accountLockoutMinutes()));
+                    accountRecordedInRedis = true;
+                } catch (RuntimeException ex) {
+                    log.warn("Redis account login failure increment failed; falling back to local counter", ex);
+                }
+            }
+            if (!accountRecordedInRedis) {
+                recordLocalFailure(localAccountLoginFailures, normalizedUsername,
+                        TimeUnit.MINUTES.toMillis(accountLockoutMinutes()), maxLoginAttemptsPerAccount());
+            }
         }
     }
 
@@ -203,38 +302,72 @@ public class TokenBlacklistService {
         if (clientIp == null || clientIp.isBlank()) {
             return;
         }
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return;
-        redis.delete(LOGIN_ATTEMPT_PREFIX + clientIp);
+        localIpLoginFailures.remove(clientIp);
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis == null) {
+            return;
+        }
+        try {
+            redis.delete(LOGIN_ATTEMPT_PREFIX + clientIp);
+        } catch (RuntimeException ex) {
+            log.warn("Redis login failure clear failed; local counter cleared", ex);
+        }
     }
 
     public List<LoginIpFailureSnapshot> findLoginIpFailures() {
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return List.of();
-        List<String> keys = scanLoginFailureKeys(redis);
-        if (keys.isEmpty()) return List.of();
         int maxAttempts = maxLoginAttemptsPerIp();
-        List<LoginIpFailureSnapshot> snapshots = new ArrayList<>(keys.size());
-        for (String key : keys) {
-            if (key == null || !key.startsWith(LOGIN_ATTEMPT_PREFIX)) {
-                continue;
+        long windowMs = TimeUnit.MINUTES.toMillis(ipFailureWindowMinutes());
+        Map<String, LoginIpFailureSnapshot> snapshotsByIp = new LinkedHashMap<>();
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis != null) {
+            List<String> keys = scanLoginFailureKeys(redis);
+            for (String key : keys) {
+                if (key == null || !key.startsWith(LOGIN_ATTEMPT_PREFIX)) {
+                    continue;
+                }
+                String ipAddress = key.substring(LOGIN_ATTEMPT_PREFIX.length());
+                if (ipAddress.isBlank() || isTrustedClientIp(ipAddress)) {
+                    continue;
+                }
+                try {
+                    int failureCount = parseCounter(redis.opsForValue().get(key));
+                    if (failureCount <= 0) {
+                        continue;
+                    }
+                    Long ttlSeconds = redis.getExpire(key, TimeUnit.SECONDS);
+                    snapshotsByIp.put(ipAddress, new LoginIpFailureSnapshot(
+                            ipAddress,
+                            failureCount,
+                            ttlSeconds == null ? -1 : ttlSeconds,
+                            failureCount >= maxAttempts));
+                } catch (RuntimeException ex) {
+                    log.warn("Redis login failure snapshot lookup failed for key {}; continuing", key, ex);
+                }
             }
-            String ipAddress = key.substring(LOGIN_ATTEMPT_PREFIX.length());
-            int failureCount = parseCounter(redis.opsForValue().get(key));
-            if (ipAddress.isBlank() || failureCount <= 0) {
-                continue;
-            }
-            if (isTrustedClientIp(ipAddress)) {
-                continue;
-            }
-            Long ttlSeconds = redis.getExpire(key, TimeUnit.SECONDS);
-            snapshots.add(new LoginIpFailureSnapshot(
-                    ipAddress,
-                    failureCount,
-                    ttlSeconds == null ? -1 : ttlSeconds,
-                    failureCount >= maxAttempts));
         }
-        return snapshots;
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, LocalFailureWindow> entry : localIpLoginFailures.entrySet()) {
+            String ipAddress = entry.getKey();
+            LocalFailureWindow window = entry.getValue();
+            if (ipAddress == null || ipAddress.isBlank() || window == null || isTrustedClientIp(ipAddress)) {
+                continue;
+            }
+            int localCount = window.countActive(now, windowMs);
+            if (localCount <= 0) {
+                localIpLoginFailures.remove(ipAddress, window);
+                continue;
+            }
+            LoginIpFailureSnapshot existing = snapshotsByIp.get(ipAddress);
+            if (existing == null || localCount > existing.getFailureCount()) {
+                long ttlSeconds = window.remainingTtlSeconds(now, windowMs);
+                snapshotsByIp.put(ipAddress, new LoginIpFailureSnapshot(
+                        ipAddress,
+                        localCount,
+                        ttlSeconds,
+                        localCount >= maxAttempts));
+            }
+        }
+        return new ArrayList<>(snapshotsByIp.values());
     }
 
     private List<String> scanLoginFailureKeys(StringRedisTemplate redis) {
@@ -291,22 +424,47 @@ public class TokenBlacklistService {
     }
 
     public void clearAccountFailures(String username) {
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return;
         String normalizedUsername = normalizeAccountKey(username);
-        if (normalizedUsername == null) return;
-        redis.delete(ACCOUNT_LOCK_PREFIX + normalizedUsername);
+        if (normalizedUsername == null) {
+            return;
+        }
+        localAccountLoginFailures.remove(normalizedUsername);
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis == null) {
+            return;
+        }
+        try {
+            redis.delete(ACCOUNT_LOCK_PREFIX + normalizedUsername);
+        } catch (RuntimeException ex) {
+            log.warn("Redis account failure clear failed; local counter cleared", ex);
+        }
     }
 
     public boolean isAccountLocked(String username) {
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return false;
         String normalizedUsername = normalizeAccountKey(username);
-        if (normalizedUsername == null) return false;
+        if (normalizedUsername == null) {
+            return false;
+        }
+        int maxAttempts = maxLoginAttemptsPerAccount();
+        long windowMs = TimeUnit.MINUTES.toMillis(accountLockoutMinutes());
+        if (countLocalFailures(localAccountLoginFailures, normalizedUsername, windowMs) >= maxAttempts) {
+            return true;
+        }
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis == null) {
+            return false;
+        }
         String key = ACCOUNT_LOCK_PREFIX + normalizedUsername;
-        String count = redis.opsForValue().get(key);
-        if (count == null) return false;
-        return parseCounter(count) >= maxLoginAttemptsPerAccount();
+        try {
+            String count = redis.opsForValue().get(key);
+            if (count == null) {
+                return false;
+            }
+            return parseCounter(count) >= maxAttempts;
+        } catch (RuntimeException ex) {
+            log.warn("Redis account lockout check failed; falling back to local counter", ex);
+            return countLocalFailures(localAccountLoginFailures, normalizedUsername, windowMs) >= maxAttempts;
+        }
     }
 
     @Scheduled(fixedDelayString = "${security.token-blacklist.cleanup-interval-ms:300000}")
@@ -314,23 +472,41 @@ public class TokenBlacklistService {
         long now = System.currentTimeMillis();
         pruneExpiredEntries(localAccessTokenBlacklist, now);
         pruneExpiredEntries(localRefreshTokenRevocations, now);
+        pruneExpiredFailureWindows(localIpLoginFailures, now, TimeUnit.MINUTES.toMillis(ipFailureWindowMinutes()));
+        pruneExpiredFailureWindows(localAccountLoginFailures, now, TimeUnit.MINUTES.toMillis(accountLockoutMinutes()));
     }
 
     public long getLoginAttemptsRemaining(String clientIp) {
         int maxAttempts = maxLoginAttemptsPerIp();
-        if (isTrustedClientIp(clientIp)) {
+        if (clientIp == null || clientIp.isBlank() || isTrustedClientIp(clientIp)) {
             return maxAttempts;
         }
-        StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return maxAttempts;
-        String key = LOGIN_ATTEMPT_PREFIX + clientIp;
-        String count = redis.opsForValue().get(key);
-        if (count == null) return maxAttempts;
-        return Math.max(0, maxAttempts - parseCounter(count));
+        int localCount = countLocalFailures(localIpLoginFailures, clientIp,
+                TimeUnit.MINUTES.toMillis(ipFailureWindowMinutes()));
+        int redisCount = 0;
+        StringRedisTemplate redis = safeRedisTemplate();
+        if (redis != null) {
+            String key = LOGIN_ATTEMPT_PREFIX + clientIp;
+            try {
+                redisCount = parseCounter(redis.opsForValue().get(key));
+            } catch (RuntimeException ex) {
+                log.warn("Redis login remaining attempts lookup failed; falling back to local counter", ex);
+            }
+        }
+        return Math.max(0, maxAttempts - Math.max(redisCount, localCount));
     }
 
     private StringRedisTemplate redisTemplate() {
         return redisTemplateProvider.getIfAvailable();
+    }
+
+    private StringRedisTemplate safeRedisTemplate() {
+        try {
+            return redisTemplate();
+        } catch (RuntimeException ex) {
+            log.warn("Redis template lookup failed; falling back to local counter", ex);
+            return null;
+        }
     }
 
     private static RedisScript<String> consumeRefreshTokenScript() {
@@ -414,6 +590,105 @@ public class TokenBlacklistService {
             Long expiresAt = entry.getValue();
             if (expiresAt == null || expiresAt <= now) {
                 entries.remove(entry.getKey(), expiresAt);
+            }
+        }
+    }
+
+    private void recordLocalFailure(ConcurrentMap<String, LocalFailureWindow> counters,
+                                    String key,
+                                    long windowMs,
+                                    int threshold) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!counters.containsKey(key) && counters.size() >= MAX_LOCAL_FAILURE_COUNTER_ENTRIES) {
+            pruneExpiredFailureWindows(counters, now, windowMs);
+            if (counters.size() >= MAX_LOCAL_FAILURE_COUNTER_ENTRIES) {
+                evictOldestFailureWindow(counters);
+            }
+        }
+        int maxStoredEvents = Math.max(Math.max(1, threshold), MAX_LOCAL_WINDOW_EVENTS_PER_KEY);
+        counters.compute(key, (ignored, existing) -> {
+            LocalFailureWindow window = existing == null ? new LocalFailureWindow() : existing;
+            window.record(now, windowMs, maxStoredEvents);
+            return window;
+        });
+    }
+
+    private int countLocalFailures(ConcurrentMap<String, LocalFailureWindow> counters, String key, long windowMs) {
+        if (key == null || key.isBlank()) {
+            return 0;
+        }
+        LocalFailureWindow window = counters.get(key);
+        if (window == null) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        int count = window.countActive(now, windowMs);
+        if (count <= 0) {
+            counters.remove(key, window);
+            return 0;
+        }
+        return count;
+    }
+
+    private void pruneExpiredFailureWindows(ConcurrentMap<String, LocalFailureWindow> counters, long now, long windowMs) {
+        for (Map.Entry<String, LocalFailureWindow> entry : counters.entrySet()) {
+            LocalFailureWindow window = entry.getValue();
+            if (window == null || window.isExpired(now, windowMs)) {
+                counters.remove(entry.getKey(), window);
+            }
+        }
+    }
+
+    private void evictOldestFailureWindow(ConcurrentMap<String, LocalFailureWindow> counters) {
+        counters.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue() == null ? Long.MIN_VALUE : entry.getValue().lastAccessAtMs()))
+                .ifPresent(entry -> counters.remove(entry.getKey(), entry.getValue()));
+    }
+
+    private static final class LocalFailureWindow {
+        private final Deque<Long> timestamps = new ArrayDeque<>();
+        private volatile long lastAccessAtMs;
+
+        private synchronized void record(long nowMs, long windowMs, int maxStoredEvents) {
+            evictExpiredLocked(nowMs, windowMs);
+            timestamps.addLast(nowMs);
+            while (timestamps.size() > maxStoredEvents) {
+                timestamps.removeFirst();
+            }
+            lastAccessAtMs = nowMs;
+        }
+
+        private synchronized int countActive(long nowMs, long windowMs) {
+            evictExpiredLocked(nowMs, windowMs);
+            return timestamps.size();
+        }
+
+        private synchronized long remainingTtlSeconds(long nowMs, long windowMs) {
+            evictExpiredLocked(nowMs, windowMs);
+            Long oldest = timestamps.peekFirst();
+            if (oldest == null) {
+                return 0L;
+            }
+            long remainingMs = Math.max(0L, (oldest + windowMs) - nowMs);
+            return Math.max(1L, (remainingMs + 999L) / 1000L);
+        }
+
+        private synchronized boolean isExpired(long nowMs, long windowMs) {
+            evictExpiredLocked(nowMs, windowMs);
+            return timestamps.isEmpty();
+        }
+
+        private long lastAccessAtMs() {
+            return lastAccessAtMs;
+        }
+
+        private void evictExpiredLocked(long nowMs, long windowMs) {
+            long cutoff = nowMs - Math.max(1L, windowMs);
+            while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {
+                timestamps.removeFirst();
             }
         }
     }

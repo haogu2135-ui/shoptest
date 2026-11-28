@@ -97,40 +97,9 @@ export const filterPaymentChannelsForMarket = (
     return filtered;
 };
 
-export const createPaymentMethodOptions = (
-    t: (key: string) => string,
-    channels: PaymentChannel[] = [],
-    options?: PaymentMethodChannelFilterOptions,
-): PaymentMethodOption[] => {
-    const result: PaymentMethodOption[] = [];
-    for (const channel of filterPaymentChannelsForMarket(channels, options)) {
-        result.push({
-            value: channel.code,
-            label: <span>{iconForPaymentMethod(channel.code)} {channel.labelKey ? t(channel.labelKey) : channel.displayName}</span>,
-        });
-    }
-    return result;
-};
-
-export const createPaymentMethodDetails = (
-    channels: PaymentChannel[],
-    options?: PaymentMethodChannelFilterOptions,
-): PaymentMethodDetail[] => {
-    const result: PaymentMethodDetail[] = [];
-    for (const channel of filterPaymentChannelsForMarket(channels, options)) {
-        result.push({
-            value: channel.code,
-            title: channel.displayName,
-            descriptionKey: channel.descriptionKey || 'pages.checkout.paymentGenericDesc',
-            badgeKey: channel.badgeKey || badgeKeyForPaymentMarket(channel.market),
-            market: normalizePaymentMarket(channel.market),
-        });
-    }
-    return result;
-};
-
-export const paymentMethodLabel = (method: string, t: (key: string) => string) => {
-    switch (method) {
+const fallbackLabelForPaymentMethod = (method: string): string => {
+    const normalized = String(method || '').trim().toUpperCase();
+    switch (normalized) {
         case 'STRIPE':
             return 'Stripe';
         case 'VISA':
@@ -144,7 +113,7 @@ export const paymentMethodLabel = (method: string, t: (key: string) => string) =
         case 'GOOGLE_PAY':
             return 'Google Pay';
         case 'MX_LOCAL_CARD':
-            return t('pages.checkout.localCard');
+            return 'Local Card';
         case 'MERCADO_PAGO':
             return 'Mercado Pago';
         case 'CODI':
@@ -154,13 +123,90 @@ export const paymentMethodLabel = (method: string, t: (key: string) => string) =
         case 'OXXO':
             return 'OXXO Pay';
         case 'ALIPAY':
-            return t('pages.checkout.alipay');
+            return 'Alipay';
         case 'WECHAT':
         case 'WECHAT_PAY':
-            return t('pages.checkout.wechat');
+            return 'WeChat Pay';
         case 'UNIONPAY':
             return 'UnionPay';
         default:
-            return method || '-';
+            if (!normalized) return 'Payment';
+            return normalized
+                .split('_')
+                .filter(Boolean)
+                .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
+                .join(' ');
     }
+};
+
+export const paymentMethodLabel = (method: string, t?: (key: string) => string): string => {
+    const normalized = String(method || '').trim().toUpperCase();
+    switch (normalized) {
+        case 'MX_LOCAL_CARD':
+            return t?.('pages.checkout.localCard')?.trim() || 'Local Card';
+        case 'ALIPAY':
+            return t?.('pages.checkout.alipay')?.trim() || 'Alipay';
+        case 'WECHAT':
+        case 'WECHAT_PAY':
+            return t?.('pages.checkout.wechat')?.trim() || 'WeChat Pay';
+        default:
+            return fallbackLabelForPaymentMethod(normalized);
+    }
+};
+
+export const resolvePaymentChannelTitle = (
+    channel: Partial<PaymentChannel>,
+    t?: (key: string) => string,
+): string => {
+    const displayName = typeof channel.displayName === 'string' ? channel.displayName.trim() : '';
+    if (displayName) return displayName;
+
+    const name = typeof channel.name === 'string' ? channel.name.trim() : '';
+    if (name) return name;
+
+    if (channel.labelKey && t) {
+        const translated = t(channel.labelKey)?.trim();
+        if (translated && translated !== channel.labelKey) {
+            return translated;
+        }
+    }
+
+    return paymentMethodLabel(channel.code || '', t);
+};
+
+export const createPaymentMethodOptions = (
+    t: (key: string) => string,
+    channels: PaymentChannel[] = [],
+    options?: PaymentMethodChannelFilterOptions,
+): PaymentMethodOption[] => {
+    const result: PaymentMethodOption[] = [];
+    for (const channel of filterPaymentChannelsForMarket(channels, options)) {
+        const translatedLabel = channel.labelKey ? t(channel.labelKey)?.trim() : '';
+        const labelText = (translatedLabel && translatedLabel !== channel.labelKey)
+            ? translatedLabel
+            : resolvePaymentChannelTitle(channel, t);
+        result.push({
+            value: channel.code,
+            label: <span>{iconForPaymentMethod(channel.code)} {labelText}</span>,
+        });
+    }
+    return result;
+};
+
+export const createPaymentMethodDetails = (
+    channels: PaymentChannel[],
+    options?: PaymentMethodChannelFilterOptions,
+    t?: (key: string) => string,
+): PaymentMethodDetail[] => {
+    const result: PaymentMethodDetail[] = [];
+    for (const channel of filterPaymentChannelsForMarket(channels, options)) {
+        result.push({
+            value: channel.code,
+            title: resolvePaymentChannelTitle(channel, t),
+            descriptionKey: channel.descriptionKey || 'pages.checkout.paymentGenericDesc',
+            badgeKey: channel.badgeKey || badgeKeyForPaymentMarket(channel.market),
+            market: normalizePaymentMarket(channel.market),
+        });
+    }
+    return result;
 };

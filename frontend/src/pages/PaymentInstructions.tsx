@@ -8,16 +8,20 @@ import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import type { OrderCustomer, PaymentChannel, PaymentCustomer } from '../types';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { loadGuestSupportContext, normalizeGuestSupportContext, saveGuestSupportContext } from '../utils/guestSupportContext';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import { paymentMethodLabel } from '../utils/paymentMethods';
 import { getPaymentRecoveryState, navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 import { PaymentInstructionsPanels } from './paymentInstructionsPanels';
 import { PaymentInstructionsStickyBars } from './paymentInstructionsStickyBars';
 import './PaymentInstructions.css';
 
 const PAYMENT_STATUS_POLL_MS = 12000;
+const PAYMENT_ORDER_LOOKUP_PAGE_SIZE = 50;
+const PAYMENT_ORDER_LOOKUP_MAX_PAGES = 10;
 const FULFILLED_ORDER_STATUSES = new Set([
   'PENDING_SHIPMENT',
   'SHIPPED',
@@ -25,6 +29,25 @@ const FULFILLED_ORDER_STATUSES = new Set([
   'RETURN_REQUESTED',
   'RETURN_APPROVED',
   'RETURN_SHIPPED',
+]);
+const KNOWN_PAYMENT_STATUS_KEYS = new Set([
+  'PENDING',
+  'PAID',
+  'FAILED',
+  'EXPIRED',
+  'REFUNDING',
+  'REFUNDED',
+  'RECONCILE_REQUIRED',
+  'PENDING_PAYMENT',
+  'PENDING_SHIPMENT',
+  'SHIPPED',
+  'COMPLETED',
+  'CANCELLED',
+  'RETURN_REQUESTED',
+  'RETURN_APPROVED',
+  'RETURN_SHIPPED',
+  'RETURN_REFUNDING',
+  'RETURNED',
 ]);
 
 const cleanParam = (value: string | null, maxLength = 120) => {
@@ -66,6 +89,20 @@ const formatPaymentAmount = (amount: number, currency: string, language: string)
 
 const normalizePaymentStatus = (value?: string | null) => String(value || '').trim().toUpperCase();
 
+export const formatPaymentCountdown = (remainingMs: number): string => {
+  const safeMs = Number.isFinite(remainingMs) ? Math.max(0, remainingMs) : 0;
+  const totalSeconds = Math.ceil(safeMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${mm}:${ss}`;
+  }
+  return `${mm}:${ss}`;
+};
+
 const findOrderByNumber = (orders: OrderCustomer[], normalizedOrderNo: string) => {
   const target = normalizedOrderNo.toUpperCase();
   for (const item of orders) {
@@ -103,6 +140,9 @@ const PaymentInstructions: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [verifyError, setVerifyError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [orderNoCopied, setOrderNoCopied] = useState(false);
+  const copyResetTimerRef = useRef<number | null>(null);
   const verifyRequestSeqRef = useRef(0);
   const refreshRequestSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -153,12 +193,19 @@ const PaymentInstructions: React.FC = () => {
 
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    channelAbortRef.current?.abort();
-    verifyAbortRef.current?.abort();
-    refreshRequestSeqRef.current += 1;
-    refreshAbortRef.current?.abort();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+        copyResetTimerRef.current = null;
+      }
+      channelAbortRef.current?.abort();
+      verifyAbortRef.current?.abort();
+      refreshRequestSeqRef.current += 1;
+      refreshAbortRef.current?.abort();
+    };
   }, []);
 
   const openTrackOrder = () => {
@@ -250,8 +297,36 @@ const PaymentInstructions: React.FC = () => {
           const response = await orderApi.track(normalizedOrderNo, guestEmail, { signal: abortController.signal });
           nextOrder = response.data.order;
         } else {
-          const response = await orderApi.getMine({ signal: abortController.signal });
-          nextOrder = findOrderByNumber(response.data || [], normalizedOrderNo);
+          let fallbackToPaginatedLookup = false;
+          try {
+            const directResponse = await orderApi.getMineByOrderNo(normalizedOrderNo, { signal: abortController.signal });
+            nextOrder = directResponse.data || null;
+          } catch (directLookupError) {
+            if (abortController.signal.aborted) throw directLookupError;
+            const lookupStatus = Number((directLookupError as { response?: { status?: number } })?.response?.status);
+            if (lookupStatus === 404 || lookupStatus === 405) {
+              fallbackToPaginatedLookup = true;
+            } else {
+              throw directLookupError;
+            }
+          }
+          if (!nextOrder && fallbackToPaginatedLookup) {
+            for (let page = 0; page < PAYMENT_ORDER_LOOKUP_MAX_PAGES; page += 1) {
+              const response = await orderApi.getMinePage(
+                { page, size: PAYMENT_ORDER_LOOKUP_PAGE_SIZE },
+                { signal: abortController.signal },
+              );
+              const pageData = response.data;
+              const matchedOrder = findOrderByNumber(pageData.items || [], normalizedOrderNo);
+              if (matchedOrder) {
+                nextOrder = matchedOrder;
+                break;
+              }
+              if (!pageData.hasNext || (pageData.items || []).length === 0) {
+                break;
+              }
+            }
+          }
           if (!nextOrder) {
             throw new Error('Order not found');
           }
@@ -358,8 +433,10 @@ const PaymentInstructions: React.FC = () => {
   }, [guestEmail, normalizedOrderNo, order, payment?.id, t]);
 
   const rawChannel = payment?.channel || order?.paymentMethod || '';
-  const channel = rawChannel || t('pages.paymentInstructions.manualChannel');
   const normalizedChannel = String(rawChannel).trim().toUpperCase();
+  const channel = normalizedChannel
+    ? paymentMethodLabel(normalizedChannel, t)
+    : t('pages.paymentInstructions.manualChannel');
   const channelCurrency = findChannelCurrency(paymentChannels, normalizedChannel);
   const currency = normalizeCurrencyCode(payment?.currency || order?.currency || channelCurrency);
   const verifiedAmount = Number(payment?.amount ?? order?.totalAmount);
@@ -371,9 +448,10 @@ const PaymentInstructions: React.FC = () => {
   const isRefunded = paymentStatus === 'REFUNDED' || orderStatusCode === 'REFUNDED' || orderStatusCode === 'RETURNED';
   const isRefunding = paymentStatus === 'REFUNDING' || orderStatusCode === 'RETURN_REFUNDING';
   const isReconcileRequired = paymentStatus === 'RECONCILE_REQUIRED';
+  const isCancelled = orderStatusCode === 'CANCELLED' || paymentStatus === 'CANCELLED';
   const isFailed = paymentStatus === 'FAILED';
-  const isExpiredOrFailed = recovery.isExpired || isFailed;
-  const isPaid = !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && (
+  const isExpiredOrFailed = recovery.isExpired || isFailed || isCancelled;
+  const isPaid = !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && !isCancelled && (
     recovery.isPaid
     || paymentStatus === 'PAID'
     || FULFILLED_ORDER_STATUSES.has(orderStatusCode)
@@ -396,6 +474,84 @@ const PaymentInstructions: React.FC = () => {
     return parsed.toLocaleString(dateLocale);
   }, [dateLocale, expiresAt, t]);
 
+  const expiresAtMs = useMemo(() => {
+    if (!expiresAt) return Number.NaN;
+    const parsed = new Date(expiresAt).getTime();
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+  }, [expiresAt]);
+
+  const countdownTerminal = isPaid
+    || isRefunded
+    || isRefunding
+    || isReconcileRequired
+    || isFailed
+    || isCancelled;
+
+  useEffect(() => {
+    if (!Number.isFinite(expiresAtMs) || countdownTerminal) {
+      return;
+    }
+    const initialNow = Date.now();
+    setNowMs(initialNow);
+    if (expiresAtMs <= initialNow) {
+      return;
+    }
+    const timerId = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= expiresAtMs) {
+        window.clearInterval(timerId);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [countdownTerminal, expiresAtMs]);
+
+  const remainingMs = Number.isFinite(expiresAtMs) && !countdownTerminal
+    ? Math.max(0, expiresAtMs - nowMs)
+    : null;
+  const countdownExpired = !countdownTerminal && (
+    recovery.isExpired
+    || paymentStatus === 'EXPIRED'
+    || (remainingMs !== null && remainingMs <= 0)
+  );
+  const countdownText = remainingMs !== null && remainingMs > 0 && !countdownExpired
+    ? formatPaymentCountdown(remainingMs)
+    : '';
+  const isCountdownUrgent = Boolean(remainingMs !== null && remainingMs > 0 && remainingMs <= 10 * 60 * 1000);
+
+  const copyOrderNoLabel = t('pages.paymentInstructions.copyOrderNo');
+  const orderNoCopiedLabel = t('pages.paymentInstructions.orderNoCopied');
+  const copyOrderNoFailedLabel = t('pages.paymentInstructions.copyOrderNoFailed');
+
+  const copyOrderNo = useCallback(async () => {
+    if (!normalizedOrderNo) return;
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
+      await navigator.clipboard.writeText(normalizedOrderNo);
+      if (!mountedRef.current) return;
+      setOrderNoCopied(true);
+      announceAccessibleMessage(`${orderNoCopiedLabel}: ${normalizedOrderNo}`, 'success');
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = window.setTimeout(() => {
+        copyResetTimerRef.current = null;
+        if (mountedRef.current) {
+          setOrderNoCopied(false);
+        }
+      }, 2000);
+    } catch (error) {
+      reportNonBlockingError('PaymentInstructions.copyOrderNo', error);
+      if (mountedRef.current) {
+        announceAccessibleMessage(copyOrderNoFailedLabel, 'error');
+      }
+    }
+  }, [copyOrderNoFailedLabel, normalizedOrderNo, orderNoCopiedLabel]);
+
   useVisiblePolling({
     enabled: process.env.NODE_ENV !== 'test'
       && canVerify
@@ -405,6 +561,7 @@ const PaymentInstructions: React.FC = () => {
       && !isRefunding
       && !isReconcileRequired
       && !isFailed
+      && !isCancelled
       && !recovery.isExpired
       && !verifying,
     intervalMs: PAYMENT_STATUS_POLL_MS,
@@ -413,7 +570,7 @@ const PaymentInstructions: React.FC = () => {
   });
 
   const refundedAtLabel = payment?.refundedAt
-    ? new Date(payment.refundedAt).toLocaleString(dateLocale)
+    ? formatSafeDateTime(payment.refundedAt, dateLocale, '')
     : '';
   const statusTone = isRefunded
     ? 'success'
@@ -436,13 +593,15 @@ const PaymentInstructions: React.FC = () => {
         ? t('pages.checkout.paymentRecoveryReconcileRequired')
         : isPaid
           ? t('pages.paymentInstructions.paidTitle')
-          : isFailed
-            ? t('pages.paymentInstructions.failedTitle')
-            : recovery.isExpired
-              ? t('pages.paymentInstructions.expiredTitle')
-              : recovery.isExpiringSoon
-                ? t('pages.paymentInstructions.expiringSoonTitle')
-                : t('pages.paymentInstructions.pendingTitle');
+          : isCancelled
+            ? t('status.CANCELLED')
+            : isFailed
+              ? t('pages.paymentInstructions.failedTitle')
+              : recovery.isExpired
+                ? t('pages.paymentInstructions.expiredTitle')
+                : recovery.isExpiringSoon
+                  ? t('pages.paymentInstructions.expiringSoonTitle')
+                  : t('pages.paymentInstructions.pendingTitle');
   const statusText = isRefunded
     ? (refundedAtLabel
       ? t('pages.profile.paymentRefundedText', { date: refundedAtLabel })
@@ -453,13 +612,15 @@ const PaymentInstructions: React.FC = () => {
         ? t('pages.checkout.paymentRecoveryNextReconcileRequired')
         : isPaid
           ? t('pages.paymentInstructions.paidText')
-          : isFailed
-            ? t('pages.paymentInstructions.failedText')
-            : recovery.isExpired
-              ? t('pages.paymentInstructions.expiredText')
-              : recovery.isExpiringSoon && recovery.minutesLeft != null
-                ? t('pages.paymentInstructions.expiringSoonText', { minutes: recovery.minutesLeft })
-                : t('pages.paymentInstructions.pendingText');
+          : isCancelled
+            ? t('pages.paymentInstructions.expiredText')
+            : isFailed
+              ? t('pages.paymentInstructions.failedText')
+              : recovery.isExpired
+                ? t('pages.paymentInstructions.expiredText')
+                : recovery.isExpiringSoon && recovery.minutesLeft != null
+                  ? t('pages.paymentInstructions.expiringSoonText', { minutes: recovery.minutesLeft })
+                  : t('pages.paymentInstructions.pendingText');
   const statusTagColor = isRefunded
     ? 'purple'
     : isRefunding
@@ -473,6 +634,12 @@ const PaymentInstructions: React.FC = () => {
             : recovery.isExpiringSoon
               ? 'orange'
               : 'gold';
+  const effectivePaymentStatus = isCancelled ? 'CANCELLED' : paymentStatus;
+  const paymentStatusLabel = paymentStatus && KNOWN_PAYMENT_STATUS_KEYS.has(paymentStatus)
+    ? t(`status.${effectivePaymentStatus}`)
+    : isCancelled
+      ? t('status.CANCELLED')
+      : statusTitle;
 
   const openContinueShopping = () => {
     navigate('/products');
@@ -481,6 +648,10 @@ const PaymentInstructions: React.FC = () => {
   const openPaymentUrl = () => {
     if (isReconcileRequired) {
       announceAccessibleMessage(t('pages.profile.paymentReturnReconcileRequired'), 'warning');
+      return;
+    }
+    if (isCancelled || isExpiredOrFailed) {
+      announceAccessibleMessage(statusTitle, 'warning');
       return;
     }
     if (!payment?.paymentUrl) {
@@ -493,7 +664,7 @@ const PaymentInstructions: React.FC = () => {
   };
 
   return (
-    <main className="payment-instructions-page">
+    <div className="payment-instructions-page">
       <ShopBreadcrumb
         ariaLabel={t('pages.paymentInstructions.title')}
         items={[
@@ -507,10 +678,16 @@ const PaymentInstructions: React.FC = () => {
         applyGuestEmailForVerify={applyGuestEmailForVerify}
         canVerify={canVerify}
         channel={channel}
+        copyOrderNo={copyOrderNo}
+        copyOrderNoLabel={copyOrderNoLabel}
+        countdownExpired={countdownExpired}
+        countdownText={countdownText}
         expiresText={expiresText}
         guestEmail={guestEmail}
         guestEmailInput={guestEmailInput}
         isAuthenticated={isAuthenticated}
+        isCancelled={isCancelled}
+        isCountdownUrgent={isCountdownUrgent}
         isExpiredOrFailed={isExpiredOrFailed}
         isFailed={isFailed}
         isPaid={isPaid}
@@ -525,9 +702,12 @@ const PaymentInstructions: React.FC = () => {
         openPaymentUrl={openPaymentUrl}
         openSupport={openSupport}
         openTrackOrder={openTrackOrder}
+        orderNoCopied={orderNoCopied}
+        orderNoCopiedLabel={orderNoCopiedLabel}
         payment={payment}
         paymentContextLabel={paymentContextLabel}
         paymentStatus={paymentStatus}
+        paymentStatusLabel={paymentStatusLabel}
         paymentSteps={paymentSteps}
         recoveryIsExpired={Boolean(recovery.isExpired)}
         refreshStatusActionLabel={refreshStatusActionLabel}
@@ -550,6 +730,7 @@ const PaymentInstructions: React.FC = () => {
         amountText={amountText}
         canVerify={canVerify}
         channel={channel}
+        isCancelled={isCancelled}
         isExpiredOrFailed={isExpiredOrFailed}
         isFailed={isFailed}
         isPaid={isPaid}
@@ -574,7 +755,7 @@ const PaymentInstructions: React.FC = () => {
         trackOrderActionLabel={trackOrderActionLabel}
         verifying={verifying}
       />
-    </main>
+    </div>
 
   );
 };

@@ -17,8 +17,14 @@ public class PublicReviewResponse {
     private LocalDateTime repliedAt;
     private LocalDateTime createdAt;
     private boolean editableByCurrentUser;
+    private int helpfulCount;
+    private boolean userHasVoted;
 
     public static PublicReviewResponse from(Review review, Long currentUserId) {
+        return from(review, currentUserId, false);
+    }
+
+    public static PublicReviewResponse from(Review review, Long currentUserId, boolean userHasVoted) {
         PublicReviewResponse response = new PublicReviewResponse();
         if (review == null) {
             return response;
@@ -33,6 +39,8 @@ public class PublicReviewResponse {
         response.setRepliedAt(review.getRepliedAt());
         response.setCreatedAt(review.getCreatedAt());
         response.setEditableByCurrentUser(currentUserId != null && currentUserId.equals(review.getUserId()));
+        response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
+        response.setUserHasVoted(userHasVoted);
         return response;
     }
 
@@ -125,5 +133,21 @@ public class PublicReviewResponse {
 
     public void setEditableByCurrentUser(boolean editableByCurrentUser) {
         this.editableByCurrentUser = editableByCurrentUser;
+    }
+
+    public int getHelpfulCount() {
+        return helpfulCount;
+    }
+
+    public void setHelpfulCount(int helpfulCount) {
+        this.helpfulCount = helpfulCount;
+    }
+
+    public boolean isUserHasVoted() {
+        return userHasVoted;
+    }
+
+    public void setUserHasVoted(boolean userHasVoted) {
+        this.userHasVoted = userHasVoted;
     }
 }

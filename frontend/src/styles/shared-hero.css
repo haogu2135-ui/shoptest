@@ -1,4 +1,4 @@
-﻿/* Shared hero banner pattern used across Cart, Checkout, ProductList, ProductDetail */
+/* Shared hero banner pattern used across Cart, Checkout, ProductList, ProductDetail */
 
 .page-hero {
   display: grid;
@@ -92,7 +92,7 @@
   line-height: 1.45;
 }
 
-/* Summary strip 鈥?3-column info cards below hero */
+/* Summary strip —3-column info cards below hero */
 .page-summary-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

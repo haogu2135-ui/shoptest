@@ -71,4 +71,11 @@ describe('NotificationManagement readiness checklist guards', () => {
     expect(pageSource).toContain('disabled={permissionGateActive}');
     expect(pageSource).toContain('if (mountedRef.current) {\n        setSending(false);\n        setBroadcastPending(false);\n      }');
   });
+
+  it('uses dedicated max-length validation copy instead of reusing required-field messages', () => {
+    expect(pageSource).toContain("t('pages.notificationAdmin.titleMaxLength'");
+    expect(pageSource).toContain("t('pages.notificationAdmin.contentMaxLength'");
+    expect(pageSource).not.toContain("{ max: 100, message: t('pages.notificationAdmin.titleRequired') }");
+    expect(pageSource).not.toContain("{ max: 5000, message: t('pages.notificationAdmin.contentRequired') }");
+  });
 });

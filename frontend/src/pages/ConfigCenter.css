@@ -48,6 +48,35 @@
   justify-content: flex-end;
 }
 
+.config-center__summaryDetails {
+  border: 1px solid rgba(28, 85, 91, 0.12);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(28, 72, 91, 0.05);
+}
+
+.config-center__summaryToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  color: #153c46;
+  font-size: 13px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.config-center__summaryToggle::-webkit-details-marker {
+  display: none;
+}
+
+.config-center__summaryDetails > .config-center__stats {
+  padding: 0 14px 14px;
+}
+
 .config-center__stats {
   display: grid;
   grid-template-columns: 1.2fr 0.7fr 0.8fr;

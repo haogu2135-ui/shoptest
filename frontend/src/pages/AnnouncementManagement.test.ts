@@ -45,4 +45,15 @@ describe('AnnouncementManagement scheduling popup guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) await Promise.all([loadAnnouncements(pageState.page, pageState.size), loadSummary()]);');
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
   });
+
+  it('keeps table and editor actions available when only /summary fails transiently', () => {
+    const actionDisabledBlock = pageSource.slice(
+      pageSource.indexOf('const announcementActionDisabled ='),
+      pageSource.indexOf('const loadAnnouncements ='),
+    );
+    expect(actionDisabledBlock).toContain('Boolean(announcementLoadError)');
+    expect(actionDisabledBlock).toContain('!announcementSnapshotLoaded');
+    expect(actionDisabledBlock).not.toContain('summaryLoadError');
+    expect(actionDisabledBlock).not.toContain('summarySnapshotLoaded');
+  });
 });

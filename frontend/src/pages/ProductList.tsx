@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ProductPublic as Product, CategoryPublic } from '../types';
+import type { BrandPublic, ProductPublic as Product, CategoryPublic } from '../types';
 import { flattenCategoryTree, getDisplayCategoryRoots, getLocalizedCategoryValue } from '../utils/categoryTree';
 import type { CategoryTreeNode } from '../utils/categoryTree';
 import { useLanguage } from '../i18n';
@@ -9,6 +9,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { buildItemListStructuredData, buildWebsiteStructuredData } from '../utils/structuredData';
 import { useMarket } from '../hooks/useMarket';
+import { convertMxnToMarketAmount } from '../utils/market';
 import { getBundleInfo } from '../utils/bundle';
 import { isProductCompared } from '../utils/productCompare';
 import { readStockAlerts } from '../utils/stockAlerts';
@@ -24,15 +25,20 @@ import {
   PRODUCT_LIST_FILTER_HINT_KEY,
   PRODUCT_LIST_PAGE_SIZE,
   DEFAULT_PRICE_RANGE,
+  readProductListViewMode,
+  writeProductListViewMode,
   readSearchHistory,
+  normalizeBrandValue,
   normalizeSearchValue,
   normalizeSortValue,
   normalizePetSizeValues,
   normalizeCollectionValue,
+  parseMinRatingParam,
   parsePositiveId,
   getDefaultCatalogTitle,
   normalizeCatalogTitle,
   type ActiveResultContextAction,
+  type ProductListViewMode,
   getPrice,
   buildProductListActionLabels,
   buildProductListActiveRefinementTagData,
@@ -77,12 +83,17 @@ const ProductList: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryPublic[]>([]);
+  const [brands, setBrands] = useState<BrandPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [usingCatalogSnapshot, setUsingCatalogSnapshot] = useState(false);
   const [keyword, setKeyword] = useState(normalizeSearchValue(searchParams.get('keyword') || ''));
   const [categoryId, setCategoryId] = useState<number | undefined>(parsePositiveId(searchParams.get('categoryId')));
   const [discount, setDiscount] = useState(searchParams.get('discount') === 'true');
+  const [brand, setBrand] = useState(normalizeBrandValue(searchParams.get('brand')));
+  const [inStockOnly, setInStockOnly] = useState(searchParams.get('inStockOnly') === 'true');
+  const [minRating, setMinRating] = useState<number | undefined>(parseMinRatingParam(searchParams.get('minRating')));
+  const [viewMode, setViewMode] = useState<ProductListViewMode>(() => readProductListViewMode());
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [sortBy, setSortBy] = useState<string>(normalizeSortValue(searchParams.get('sort')));
   const [priceRange, setPriceRange] = useState<[number, number]>(DEFAULT_PRICE_RANGE);
@@ -145,14 +156,17 @@ const ProductList: React.FC = () => {
       name: t('pages.productList.title'),
       description: productListDescription,
       path: '/products',
-      items: products.slice(0, 24).map((product) => ({
-        id: product.id,
-        name: product.name,
-        path: `/products/${product.id}`,
-        imageUrl: product.imageUrl || product.images?.[0] || '',
-        price: product.effectivePrice ?? product.price,
-        currency,
-      })),
+      items: products.slice(0, 24).map((product) => {
+        const rawPrice = product.effectivePrice ?? product.price;
+        return {
+          id: product.id,
+          name: product.name,
+          path: `/products/${product.id}`,
+          imageUrl: product.imageUrl || product.images?.[0] || '',
+          price: rawPrice != null ? convertMxnToMarketAmount(rawPrice, currency) : undefined,
+          currency,
+        };
+      }),
     });
     return [websiteData, itemListData].filter(Boolean) as Array<Record<string, unknown>>;
   }, [currency, productListDescription, products, t]);
@@ -204,9 +218,31 @@ const ProductList: React.FC = () => {
     }
     dispatchDomEvent('shop:open-support');
   }, []);
+  const handleViewModeChange = useCallback((mode: ProductListViewMode) => {
+    setViewMode(mode);
+    writeProductListViewMode(mode);
+  }, []);
   const petSizeOptions = useMemo(() => buildProductListPetSizeOptions(t), [t]);
   const materialOptions = useMemo(() => buildProductListMaterialOptions(t), [t]);
   const colorOptions = useMemo(() => buildProductListColorOptions(t), [t]);
+  const brandOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: Array<{ value: string; label: string }> = [];
+    const addBrandName = (raw?: string | null) => {
+      const name = normalizeBrandValue(raw);
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      options.push({ value: name, label: name });
+    };
+    brands.forEach((item) => addBrandName(item.name));
+    if (options.length === 0) {
+      products.forEach((product) => addBrandName(product.brand));
+    }
+    if (brand) addBrandName(brand);
+    return options.sort((left, right) => left.label.localeCompare(right.label));
+  }, [brand, brands, products]);
 
   useProductListSessionData({
     language,
@@ -215,6 +251,7 @@ const ProductList: React.FC = () => {
     authSessionVersion,
     setAuthSessionVersion,
     setCategories,
+    setBrands,
     setWishlistedProductIds,
     setPersonalizedProducts,
     setAlertedStockProductIds,
@@ -245,6 +282,9 @@ const ProductList: React.FC = () => {
     keyword,
     priceRange,
     priceFilterTouched,
+    brand,
+    inStockOnly,
+    minRating,
     petSizes,
     materials,
     colors,
@@ -326,6 +366,9 @@ const ProductList: React.FC = () => {
     products,
     priceFilterTouched,
     priceRange,
+    brand,
+    inStockOnly,
+    minRating,
     petSizes,
     materials,
     colors,
@@ -345,6 +388,9 @@ const ProductList: React.FC = () => {
     setCategoryId,
     setDiscount,
     setSortBy,
+    setBrand,
+    setInStockOnly,
+    setMinRating,
     setPetSizes,
     setMaterials,
     setColors,
@@ -386,6 +432,9 @@ const ProductList: React.FC = () => {
     : t('pages.productList.count', { count: productCountForUi });
   const {
     buildProductsUrl,
+    updateBrand,
+    updateInStockOnly,
+    updateMinRating,
     updatePetSizes,
     updateMaterials,
     updateColors,
@@ -405,6 +454,9 @@ const ProductList: React.FC = () => {
     colors,
     discount,
     keyword,
+    brand,
+    inStockOnly,
+    minRating,
     materials,
     petSizes,
     priceFilterTouched,
@@ -417,6 +469,9 @@ const ProductList: React.FC = () => {
     usingServerPagination,
     priceRangeMaxRef,
     setCategoryId,
+    setBrand,
+    setInStockOnly,
+    setMinRating,
     setColors,
     setCurrentPage,
     setFilterDrawerOpen,
@@ -438,6 +493,9 @@ const ProductList: React.FC = () => {
     selectedCategory: selectedCategory
       ? { id: selectedCategory.id, title: normalizeCategoryTitle(selectedCategory) }
       : null,
+    brand,
+    inStockOnly,
+    minRating,
     priceFilterActive,
     displayedPriceRange,
     formatMoney,
@@ -446,10 +504,13 @@ const ProductList: React.FC = () => {
     colors,
     optionLabels,
   }), [
+    brand,
     colors,
     displayedPriceRange,
     formatMoney,
+    inStockOnly,
     materials,
+    minRating,
     normalizeCategoryTitle,
     optionLabels,
     petSizes,
@@ -463,6 +524,18 @@ const ProductList: React.FC = () => {
       setCurrentPage(1);
       navigate(buildProductsUrl({ categoryId: undefined }));
       setFilterDrawerOpen(false);
+      return;
+    }
+    if (tag.kind === 'brand') {
+      updateBrand('');
+      return;
+    }
+    if (tag.kind === 'inStock') {
+      updateInStockOnly(false);
+      return;
+    }
+    if (tag.kind === 'minRating') {
+      updateMinRating(undefined);
       return;
     }
     if (tag.kind === 'price') {
@@ -483,7 +556,7 @@ const ProductList: React.FC = () => {
     if (tag.kind === 'color' && tag.value) {
       updateColors(colors.filter((item) => item !== tag.value));
     }
-  }, [buildProductsUrl, colors, materials, maxCatalogPrice, navigate, petSizes, updateColors, updateMaterials, updatePetSizes]);
+  }, [buildProductsUrl, colors, materials, maxCatalogPrice, navigate, petSizes, updateBrand, updateColors, updateInStockOnly, updateMaterials, updateMinRating, updatePetSizes]);
   const activeRefinementTags = useMemo(
     () => activeRefinementTagData.map((tag) => ({
       key: tag.key,
@@ -569,6 +642,9 @@ const ProductList: React.FC = () => {
         setCategoryId(undefined);
         setDiscount(false);
         setSortBy('default');
+        setBrand('');
+        setInStockOnly(false);
+        setMinRating(undefined);
         setPetSizes([]);
         setMaterials([]);
         setColors([]);
@@ -613,6 +689,9 @@ const ProductList: React.FC = () => {
     setCategoryId(undefined);
     setDiscount(false);
     setSortBy('default');
+    setBrand('');
+    setInStockOnly(false);
+    setMinRating(undefined);
     setPetSizes([]);
     setMaterials([]);
     setColors([]);
@@ -626,6 +705,9 @@ const ProductList: React.FC = () => {
     setCategoryId(undefined);
     navigate(buildProductsUrl({
       categoryId: undefined,
+      brand: '',
+      inStockOnly: false,
+      minRating: undefined,
       petSizes: [],
       materials: [],
       colors: [],
@@ -815,14 +897,18 @@ const ProductList: React.FC = () => {
 
   const filterPanel = (
     <ProductListFilterPanel
+      brand={brand}
+      brandOptions={brandOptions}
       colors={colors}
       colorOptions={colorOptions}
       commitPriceRange={commitPriceRange}
       displayedPriceRange={displayedPriceRange}
       formatMoney={formatMoney}
+      inStockOnly={inStockOnly}
       materials={materials}
       materialOptions={materialOptions}
       maxCatalogPrice={maxCatalogPrice}
+      minRating={minRating}
       petSizeOptions={petSizeOptions}
       petSizes={petSizes}
       priceStep={priceStep}
@@ -830,8 +916,11 @@ const ProductList: React.FC = () => {
       setPriceFilterTouched={setPriceFilterTouched}
       setPriceRange={setPriceRange}
       t={t}
+      updateBrand={updateBrand}
       updateColors={updateColors}
+      updateInStockOnly={updateInStockOnly}
       updateMaterials={updateMaterials}
+      updateMinRating={updateMinRating}
       updatePetSizes={updatePetSizes}
     />
   );
@@ -996,6 +1085,8 @@ const ProductList: React.FC = () => {
     quickAddVariants,
     showMobileFilterHint,
     dismissMobileFilterHint,
+    viewMode,
+    onViewModeChange: handleViewModeChange,
   });
 
   return <ProductListMainShell {...shellProps} />;

@@ -280,6 +280,12 @@
   overflow-wrap: anywhere;
 }
 
+.user-management-page .ant-table-thead > tr > th,
+.user-management-page .user-management-page__phoneCell {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
 .user-management-page .ant-table-wrapper {
   overflow-x: auto;
   overscroll-behavior-x: contain;

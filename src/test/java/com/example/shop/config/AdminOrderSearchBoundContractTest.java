@@ -25,10 +25,10 @@ class AdminOrderSearchBoundContractTest {
         assertTrue(pageBuilder.contains("buildAdminOrdersSummary(safeSearch)"));
 
         String exportOrders = methodBlock(adminController,
-                "public ResponseEntity<byte[]> exportOrders(@RequestParam(required = false) String status,");
+                "public ResponseEntity<StreamingResponseBody> exportOrders(@RequestParam(required = false) String status,");
         assertTrue(exportOrders.contains("String safeSearch = normalizeAdminFilter(search, 120);"));
         assertTrue(exportOrders.contains("orderService.countAdminOrders(safeStatus, safeSearch, safeQuick)"));
-        assertTrue(exportOrders.contains("orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, 1, exportLimit)"));
+        assertTrue(exportOrders.contains("orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE)"));
 
         String normalizeAdminFilter = methodBlock(adminController,
                 "private String normalizeAdminFilter(String value, int maxLength)");

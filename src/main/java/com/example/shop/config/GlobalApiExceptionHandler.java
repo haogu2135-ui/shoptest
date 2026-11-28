@@ -185,12 +185,12 @@ public class GlobalApiExceptionHandler {
         if (fieldError == null) {
             return null;
         }
-        String field = fieldError.getField();
-        String message = fieldError.getDefaultMessage();
+        String field = normalizeValidationField(fieldError.getField());
+        String message = errorResponses.sanitizeMessage(fieldError.getDefaultMessage());
         if (message == null || message.isBlank()) {
-            return field + " is invalid";
+            return field.isBlank() ? "Request validation failed" : field + " is invalid";
         }
-        return field + ": " + message;
+        return field.isBlank() ? message : field + ": " + message;
     }
 
     private String firstConstraintViolationMessage(ConstraintViolationException exception) {
@@ -207,14 +207,26 @@ public class GlobalApiExceptionHandler {
         if (violation == null) {
             return null;
         }
-        String path = violation.getPropertyPath() == null ? "" : violation.getPropertyPath().toString();
-        int separator = path.lastIndexOf('.');
-        String field = separator >= 0 ? path.substring(separator + 1) : path;
-        String message = violation.getMessage();
+        String field = normalizeValidationField(
+                violation.getPropertyPath() == null ? "" : violation.getPropertyPath().toString());
+        String message = errorResponses.sanitizeMessage(violation.getMessage());
         if (message == null || message.isBlank()) {
             return field.isBlank() ? "Request validation failed" : field + " is invalid";
         }
         return field.isBlank() ? message : field + ": " + message;
+    }
+
+    private String normalizeValidationField(String rawPath) {
+        if (rawPath == null || rawPath.isBlank()) {
+            return "";
+        }
+        String cleaned = rawPath.trim()
+                .replaceAll("\\.<(?:list|iterable|set) element>$", "")
+                .replaceAll("\\.<map (?:value|key)>$", "");
+        int separator = cleaned.lastIndexOf('.');
+        String field = separator >= 0 ? cleaned.substring(separator + 1) : cleaned;
+        String sanitized = errorResponses.sanitizeMessage(field);
+        return sanitized == null ? "" : sanitized;
     }
 
     private String resolveRequestId(HttpServletRequest request) {

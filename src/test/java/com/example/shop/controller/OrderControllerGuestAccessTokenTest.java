@@ -19,12 +19,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collections;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -102,7 +104,100 @@ class OrderControllerGuestAccessTokenTest {
                         new MockHttpServletRequest()));
 
         assertEquals(HttpStatus.FORBIDDEN, rejected.getStatus());
-        verify(orderService, org.mockito.Mockito.never()).trackOrder(any(), any());
+        verify(orderService, never()).trackOrder(any(), any());
+    }
+
+    @Test
+    void guestMutationsAcceptBodyGuestAccessTokenConsistently() {
+        String orderNo = "SO202608160010";
+        String token = "signed-body-token";
+        Order order = stubValidGuestOrderWithToken(15L, orderNo, token);
+        order.setStatus("SHIPPED");
+        when(orderService.cancelOrder(15L)).thenReturn(true);
+        when(orderService.updateOrderStatus(15L, "COMPLETED")).thenReturn(true);
+        when(orderService.requestReturn(15L, null, "Damaged")).thenReturn(true);
+        when(orderService.submitReturnShipment(15L, null, "TRK-99")).thenReturn(true);
+
+        ResponseEntity<?> cancelResponse = controller.cancelGuestOrder(
+                15L,
+                Map.of("guestAccessToken", token),
+                new MockHttpServletRequest("POST", "/orders/guest/15/cancel"));
+        assertEquals(HttpStatus.OK, cancelResponse.getStatusCode());
+        verify(orderService).cancelOrder(15L);
+
+        ResponseEntity<?> confirmResponse = controller.confirmGuestReceipt(
+                15L,
+                Map.of("guestAccessToken", token),
+                new MockHttpServletRequest("POST", "/orders/guest/15/confirm"));
+        assertEquals(HttpStatus.OK, confirmResponse.getStatusCode());
+        verify(orderService).updateOrderStatus(15L, "COMPLETED");
+
+        ResponseEntity<?> returnResponse = controller.returnGuestOrder(
+                15L,
+                Map.of("guestAccessToken", token, "reason", "Damaged"),
+                new MockHttpServletRequest("POST", "/orders/guest/15/return"));
+        assertEquals(HttpStatus.OK, returnResponse.getStatusCode());
+        verify(orderService).requestReturn(15L, null, "Damaged");
+
+        ResponseEntity<?> shipmentResponse = controller.submitGuestReturnShipment(
+                15L,
+                Map.of("guestAccessToken", token, "returnTrackingNumber", "TRK-99"),
+                new MockHttpServletRequest("POST", "/orders/guest/15/return-shipment"));
+        assertEquals(HttpStatus.OK, shipmentResponse.getStatusCode());
+        verify(orderService).submitReturnShipment(15L, null, "TRK-99");
+    }
+
+    @Test
+    void nonGuestMutationEndpointsRejectGuestAccessTokenHeaderAndBodyWithoutBypassingRateLimit() {
+        String orderNo = "SO202608160011";
+        String token = "signed-header-token";
+        Order order = stubValidGuestOrderWithToken(16L, orderNo, token);
+        order.setStatus("SHIPPED");
+
+        MockHttpServletRequest cancelReq = new MockHttpServletRequest("POST", "/orders/16/cancel");
+        cancelReq.addHeader(GuestAccessTokenService.HEADER_NAME, token);
+        ResponseStatusException cancelRejected = assertThrows(ResponseStatusException.class,
+                () -> controller.cancelOrder(16L, Map.of("guestAccessToken", token), null, cancelReq));
+        assertEquals(HttpStatus.FORBIDDEN, cancelRejected.getStatus());
+
+        MockHttpServletRequest confirmReq = new MockHttpServletRequest("POST", "/orders/16/confirm");
+        confirmReq.addHeader(GuestAccessTokenService.HEADER_NAME, token);
+        ResponseStatusException confirmRejected = assertThrows(ResponseStatusException.class,
+                () -> controller.confirmReceipt(16L, Map.of("guestAccessToken", token), null, confirmReq));
+        assertEquals(HttpStatus.FORBIDDEN, confirmRejected.getStatus());
+
+        MockHttpServletRequest returnReq = new MockHttpServletRequest("POST", "/orders/16/return");
+        returnReq.addHeader(GuestAccessTokenService.HEADER_NAME, token);
+        ResponseStatusException returnRejected = assertThrows(ResponseStatusException.class,
+                () -> controller.returnOrder(16L, Map.of("guestAccessToken", token, "reason", "Damaged"), null, returnReq));
+        assertEquals(HttpStatus.FORBIDDEN, returnRejected.getStatus());
+
+        MockHttpServletRequest shipReq = new MockHttpServletRequest("POST", "/orders/16/return-shipment");
+        shipReq.addHeader(GuestAccessTokenService.HEADER_NAME, token);
+        ResponseStatusException shipRejected = assertThrows(ResponseStatusException.class,
+                () -> controller.submitReturnShipment(16L, Map.of("guestAccessToken", token, "returnTrackingNumber", "TRK-99"), null, shipReq));
+        assertEquals(HttpStatus.FORBIDDEN, shipRejected.getStatus());
+
+        verify(tokenService, never()).matchesFingerprint(any(), any(), any());
+        verify(orderService, never()).cancelOrder(16L);
+        verify(orderService, never()).updateOrderStatus(16L, "COMPLETED");
+        verify(orderService, never()).requestReturn(any(), any(), any());
+        verify(orderService, never()).submitReturnShipment(any(), any(), any());
+    }
+
+    private Order stubValidGuestOrderWithToken(Long id, String orderNo, String token) {
+        Order order = new Order();
+        order.setId(id);
+        order.setOrderNo(orderNo);
+        order.setUserId(7001L);
+        order.setGuestOrder(true);
+        order.setContactEmail("guest@example.com");
+        when(orderService.getOrderById(id)).thenReturn(order);
+        when(orderService.isGuestOrder(order)).thenReturn(true);
+        when(orderService.guestOrderEmailFingerprintValue(order)).thenReturn("guest@example.com");
+        when(tokenService.fingerprint("guest@example.com")).thenReturn("fingerprint");
+        when(tokenService.matchesFingerprint(token, orderNo, "fingerprint")).thenReturn(true);
+        return order;
     }
 
     private OrderTrackRequest trackRequest(String orderNo, String email, String token) {

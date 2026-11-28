@@ -885,9 +885,50 @@
 }
 
 .product-option-radio__option--disabled {
-  opacity: 0.48;
+  border-style: dashed;
+  border-color: #cbd5d0;
+  background: #f4f6f5;
+  color: #64746b;
+  text-decoration: line-through;
+  opacity: 0.62;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.product-option-radio__option--out-of-stock {
+  border-style: dashed;
+  border-color: #d6c9c4;
+  background: #faf7f6;
+  color: #5c6f64;
+  box-shadow: none;
+}
+
+.product-option-radio__option--out-of-stock.product-option-radio__option--selected {
+  border-style: solid;
+  border-color: #b42318;
+  background: #fef3f2;
+  color: #7a271a;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.2), 0 6px 14px rgba(180, 35, 24, 0.1);
+}
+
+.product-option-radio__label--soldOut {
+  text-decoration: line-through;
+}
+
+.product-option-radio__stockTag {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #b42318;
+}
+
+.product-quantity__stockCapHint {
+  display: inline-block;
+  margin-top: 6px;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .product-option-radio {
@@ -1563,7 +1604,17 @@
 
 .product-summary-card .product-summary-space, .product-summary-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.product-summary-card .product-summary-space > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .product-summary-card .ant-space,
@@ -3102,12 +3153,18 @@
   object-fit: contain;
 }
 
-.product-detail-thumbs__button:hover,
-.product-detail-thumbs__button:focus-visible {
+.product-detail-thumbs__button:hover {
   transform: translateY(-2px);
   border-color: rgba(238, 77, 45, 0.36);
   box-shadow: 0 10px 20px rgba(18, 71, 52, 0.1);
-  outline: none;
+}
+
+.product-detail-thumbs__button:focus-visible {
+  transform: translateY(-2px);
+  border-color: #124734;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+  box-shadow: 0 10px 20px rgba(18, 71, 52, 0.14);
 }
 
 .product-detail-thumbs__button--active {
@@ -7003,4 +7060,807 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 
 .product-detail-page__title--qa {
   margin-bottom: 16px !important;
+}
+
+.product-specs-empty {
+  padding: 12px 0;
+}
+
+.product-detail__imageModalStage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.product-detail__imageModalNav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(18, 71, 52, 0.22);
+  background: rgba(255, 255, 255, 0.92);
+  color: #124734;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+
+.product-detail__imageModalNav:hover,
+.product-detail__imageModalNav:focus-visible {
+  background: #124734;
+  color: #ffffff;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.product-detail__imageModalNav--prev {
+  left: 12px;
+}
+
+.product-detail__imageModalNav--next {
+  right: 12px;
+}
+
+.product-detail__imageModalCounter {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Commercial PDP: Share button & inline claimable coupons strip */
+.product-title-block {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.product-title-block__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.product-title-block__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.product-title-block__main .product-detail-page__title {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.product-share-btn.ant-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  border-radius: 999px;
+  border-color: #cfe0d4;
+  color: #124734;
+  background: #ffffff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.product-share-btn.ant-btn:hover,
+.product-share-btn.ant-btn:focus-visible {
+  border-color: #124734;
+  background: #f2f8f4;
+  color: #124734;
+}
+
+.product-coupons-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #ffd8bf;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffaf5 0%, #fff4ec 100%);
+}
+
+.product-coupons-strip__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.product-coupons-strip__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #a83318;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.product-coupons-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.product-coupons-strip__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px dashed #f3a683;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.product-coupons-strip__item--claimed {
+  border-color: #b7d9c6;
+  background: #f5fbf7;
+}
+
+.product-coupons-strip__info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.product-coupons-strip__badge {
+  color: #ee4d2d;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.product-coupons-strip__item--claimed .product-coupons-strip__badge {
+  color: #124734;
+}
+
+.product-coupons-strip__meta {
+  color: #56685e;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.product-coupons-strip__code {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fff2eb;
+  color: #b83b1d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.product-coupons-strip__action.ant-btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .product-title-block__row {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .product-share-btn.ant-btn {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  .product-coupons-strip__item {
+    flex: 1 1 100%;
+  }
+
+  .product-coupons-strip__action.ant-btn {
+    min-height: 40px;
+  }
+}
+
+/* Wave-2 P0: PDP discount badges WCAG AA contrast (>= 4.5:1 on desktop, mobile Web, and mobile App) */
+.product-detail-page .product-gallery-discount.ant-tag,
+.product-detail-page .product-gallery-card .product-gallery-discount.ant-tag,
+.product-detail-page .product-price-line__discount.ant-tag,
+body.shop-mobile-app .shop-app-shell .product-detail-page .product-gallery-discount.ant-tag,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-gallery-discount.ant-tag,
+body.shop-mobile-app .shop-app-shell .product-detail-page .product-price-line__discount.ant-tag,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-price-line__discount.ant-tag {
+  background: #b91c1c !important;
+  border-color: #991b1b !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 18px rgba(153, 27, 27, 0.24) !important;
+}
+
+.product-detail-page .product-gallery-discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+.product-detail-page .product-gallery-card .product-gallery-discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+.product-detail-page .product-price-line__discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+body.shop-mobile-app .shop-app-shell .product-detail-page .product-gallery-discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-gallery-discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+body.shop-mobile-app .shop-app-shell .product-detail-page .product-price-line__discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon),
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-price-line__discount.ant-tag :where(.shop-tag__text, span, strong, small, .anticon) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* Wave-2 P1: Desktop sticky Add-to-Cart bar on scroll (>= 960px only) */
+.product-desktop-sticky-bar {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .product-detail-page--has-sticky-bar {
+    padding-bottom: 104px;
+  }
+
+  .product-desktop-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 640;
+    display: flex;
+    justify-content: center;
+    padding: 12px 24px;
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid #d9e6dd;
+    box-shadow: 0 -10px 28px rgba(18, 71, 52, 0.12);
+    backdrop-filter: blur(10px);
+    animation: product-desktop-sticky-bar-in 0.2s ease-out both;
+  }
+
+  @keyframes product-desktop-sticky-bar-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .product-desktop-sticky-bar__inner {
+    width: 100%;
+    max-width: 1200px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .product-desktop-sticky-bar__product {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .product-desktop-sticky-bar__thumb {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    border-radius: 10px;
+    object-fit: cover;
+    border: 1px solid #e4ebe4;
+    background: #f6faf7;
+  }
+
+  .product-desktop-sticky-bar__info {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .product-desktop-sticky-bar__title {
+    margin: 0;
+    color: #173f2b;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .product-desktop-sticky-bar__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    color: #4f6458;
+  }
+
+  .product-desktop-sticky-bar__variant {
+    max-width: 260px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: #244b37;
+  }
+
+  .product-desktop-sticky-bar__stock {
+    font-weight: 700;
+    color: #146c43;
+  }
+
+  .product-desktop-sticky-bar__stock--attention {
+    color: #b42318;
+  }
+
+  .product-desktop-sticky-bar__cta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+  }
+
+  .product-desktop-sticky-bar__priceGroup {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .product-desktop-sticky-bar__price {
+    font-size: 20px;
+    font-weight: 900;
+    color: #8f2d17;
+  }
+
+  .product-desktop-sticky-bar__originalPrice {
+    font-size: 13px;
+    color: #627064;
+    text-decoration: line-through;
+  }
+
+  .product-desktop-sticky-bar__buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .product-desktop-sticky-bar__buttons .ant-btn {
+    min-height: 44px;
+    padding-inline: 18px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+}
+
+/* Wave-2 P1: Mexico 5-digit CP Delivery ETA Estimator */
+.product-cp-estimator {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d9e6dd;
+  border-radius: 12px;
+  background: #f8fcf9;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.product-cp-estimator__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.product-cp-estimator__form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.product-cp-estimator__input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.product-cp-estimator__button.ant-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.product-cp-estimator__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eaf5ee;
+  color: #124734;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.product-cp-estimator__zone {
+  font-weight: 800;
+  color: #124734;
+}
+
+.product-cp-estimator__eta {
+  color: #244b37;
+  font-weight: 600;
+}
+
+.product-cp-estimator__error {
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@media (max-width: 560px) {
+  .product-cp-estimator__form {
+    flex-direction: column;
+  }
+
+  .product-cp-estimator__button.ant-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+/* Wave-2 P1: Storefront Q&A search filter + answered count */
+.product-qa-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.product-qa-header .product-detail-page__title--qa {
+  margin-bottom: 0 !important;
+}
+
+.product-qa-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  margin-bottom: 12px;
+}
+
+.product-qa-search__field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.product-qa-search__empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed #cfe0d4;
+  border-radius: 10px;
+  background: #f8fcf9;
+  color: #4f6458;
+  font-size: 13px;
+}
+
+/* Wave-2 P1: PDP Recently Viewed horizontal quick-add shelf */
+.product-recently-viewed {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.product-recently-viewed__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.product-recently-viewed__track {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 10px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.product-recently-viewed__slide {
+  flex: 0 0 210px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.product-recently-viewed__card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e4ebe4;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(18, 71, 52, 0.06);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.product-recently-viewed__card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(18, 71, 52, 0.1);
+}
+
+.product-recently-viewed__link {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.product-recently-viewed__image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+  background: #f5f9f6;
+}
+
+.product-recently-viewed__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+
+.product-recently-viewed__name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #173f2b;
+  margin-bottom: 4px;
+}
+
+.product-recently-viewed__price {
+  font-size: 15px;
+  font-weight: 800;
+  color: #8f2d17;
+}
+
+.product-recently-viewed__action.ant-btn {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .product-recently-viewed__slide {
+    flex: 0 0 176px;
+  }
+}
+
+/* Track F2: Desktop above-the-fold PDP buy-box compaction */
+.product-quantity-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.product-quantity-block .product-quantity-row {
+  margin-top: 0;
+}
+
+@media (min-width: 960px) {
+  .product-detail-page {
+    padding: 12px 24px 28px;
+  }
+
+  .product-detail-breadcrumb {
+    margin-bottom: 12px;
+    padding: 8px 14px;
+  }
+
+  .product-detail-main-image {
+    max-height: 440px;
+    aspect-ratio: 4 / 3;
+  }
+
+  .product-summary-card {
+    top: 76px;
+    max-height: calc(100vh - 88px);
+    padding: 16px 18px;
+  }
+
+  .product-summary-card .product-summary-space {
+    gap: 10px;
+  }
+
+  .product-title-block h1.product-detail-page__title {
+    font-size: 24px;
+    line-height: 1.22;
+    margin-bottom: 4px;
+  }
+
+  .product-brand-text {
+    font-size: 13px;
+  }
+
+  .product-price-panel {
+    padding: 12px 14px;
+  }
+
+  .product-rating-row {
+    margin-bottom: 4px;
+  }
+
+  .product-price-line {
+    font-size: 30px;
+  }
+
+  .product-price-delivery {
+    margin-top: 8px;
+    gap: 6px;
+  }
+
+  .product-options-anchor {
+    gap: 8px;
+  }
+
+  .product-quantity-block .product-quantity-row {
+    gap: 10px;
+  }
+
+  .product-actions {
+    margin-top: 2px;
+  }
+}
+
+/* Round 3 P0 #3: Mobile buybar compact meta/status + desktop multi-variant PDP fold tightening */
+@media (max-width: 780px) {
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__meta,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__meta,
+  .product-detail-page .product-summary-card .product-mobile-buybar__meta {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__status--attention,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__status--attention,
+  .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  .product-detail-page .product-summary-card .product-mobile-buybar__status--attention {
+    border-radius: 10px !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
+
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__statusText,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__statusText,
+  .product-detail-page .product-summary-card .product-mobile-buybar__statusText {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
+}
+
+@media (min-width: 960px) {
+  .product-summary-card {
+    padding: 14px 16px;
+  }
+
+  .product-summary-card .product-summary-space {
+    gap: 8px;
+  }
+
+  .product-price-panel {
+    padding: 10px 12px;
+  }
+
+  .product-price-delivery {
+    margin-top: 6px;
+    gap: 4px;
+  }
+
+  .product-mobile-promo {
+    margin-top: 6px;
+    padding: 6px 10px;
+  }
+
+  .product-compact-signals {
+    margin-top: 6px;
+  }
+
+  .product-options-anchor {
+    gap: 6px;
+  }
+
+  .product-option-radio {
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .product-selected-summary {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .product-detail-disclosure {
+    padding: 6px 10px;
+  }
 }

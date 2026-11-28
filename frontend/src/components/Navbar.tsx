@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
@@ -8,9 +8,11 @@ import ShopDropdown from './ShopDropdown';
 import ShopSelect from './ShopSelect';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { announcementApi, cartApi, couponApi, createApiAbortController, notificationApi, productApi, userApi, wishlistApi } from '../api';
+import { searchApi } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { LANGUAGE_LABELS, type Language, SUPPORTED_LANGUAGES, useLanguage } from '../i18n';
 import type { CartItem, SiteAnnouncementPublic } from '../types';
+import type { SearchSuggestCategory, SearchSuggestProduct, SearchSuggestResponse } from '../types';
 import { CurrencyCode, markets } from '../utils/market';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { useMarket } from '../hooks/useMarket';
@@ -41,9 +43,52 @@ import {
 } from '../utils/mobileUpdate';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { isCommercialAnnouncement } from '../utils/commercialAnnouncement';
+import {
+  readSearchHistory,
+  recordSearchHistoryTerm,
+  SEARCH_HISTORY_KEY,
+  SEARCH_HISTORY_UPDATED_EVENT,
+  writeSearchHistory,
+} from '../utils/searchHistory';
+import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import './Navbar.css';
 
 const NAV_SEARCH_MAX_LENGTH = 80;
+const NAV_SEARCH_SUGGEST_DEBOUNCE_MS = 250;
+const NAV_SEARCH_SUGGEST_LIMIT = 8;
+const POPULAR_SUGGESTION_KEYS = [
+  'nav.suggestions.dogToys',
+  'nav.suggestions.catLitter',
+  'nav.suggestions.petBeds',
+  'nav.suggestions.leashes',
+] as const;
+
+type NavSuggestOption =
+  | { id: string; kind: 'recent'; value: string }
+  | { id: string; kind: 'popular'; value: string }
+  | { id: string; kind: 'keyword'; value: string }
+  | { id: string; kind: 'category'; category: SearchSuggestCategory }
+  | { id: string; kind: 'product'; product: SearchSuggestProduct }
+  | { id: string; kind: 'view-all'; value: string };
+
+const renderHighlightedMatch = (text: string, query: string): React.ReactNode => {
+  const trimmed = query.trim();
+  if (!trimmed) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = trimmed.toLowerCase();
+  const matchIndex = lowerText.indexOf(lowerQuery);
+  if (matchIndex < 0) return text;
+  const before = text.slice(0, matchIndex);
+  const matched = text.slice(matchIndex, matchIndex + trimmed.length);
+  const after = text.slice(matchIndex + trimmed.length);
+  return (
+    <>
+      {before}
+      <mark className="shop-nav__suggestHighlight">{matched}</mark>
+      {after}
+    </>
+  );
+};
 const NAV_BADGE_REFRESH_DEBOUNCE_MS = 350;
 const NAV_POPUP_Z_INDEX = 2400;
 const languageOptions = SUPPORTED_LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }));
@@ -81,9 +126,40 @@ const Navbar: React.FC = () => {
   const isSeckillActive = isPathActive(['/seckill']);
   const isAccountActive = isPathActive(['/profile', '/login', '/register']);
   const navSearchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const urlSearchKeyword = location.pathname === '/products'
+    ? normalizeNavKeyword(navSearchParams.get('keyword') || '')
+    : '';
   const activeProductKeyword = (navSearchParams.get('keyword') || '').toLowerCase();
+  const [searchQuery, setSearchQuery] = useState(urlSearchKeyword);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readSearchHistory());
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [suggestError, setSuggestError] = useState(false);
+  const [suggestData, setSuggestData] = useState<SearchSuggestResponse | null>(null);
+  const [activeSuggestIndex, setActiveSuggestIndex] = useState(-1);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const suggestListboxId = useId();
+  const suggestSeqRef = useRef(0);
+  const suggestAbortRef = useRef<AbortController | null>(null);
   const isDealsActive = isProductsActive && navSearchParams.get('discount') === 'true';
   const isSmartDevicesActive = isProductsActive && navSearchParams.get('collection') === 'smart-devices';
+
+  useEffect(() => {
+    setSearchQuery(urlSearchKeyword);
+  }, [urlSearchKeyword]);
+
+  useEffect(() => {
+    const syncHistory = (event?: Event) => {
+      if (event instanceof StorageEvent && event.key && event.key !== SEARCH_HISTORY_KEY) return;
+      setRecentSearches(readSearchHistory());
+    };
+    window.addEventListener(SEARCH_HISTORY_UPDATED_EVENT, syncHistory);
+    window.addEventListener('storage', syncHistory);
+    return () => {
+      window.removeEventListener(SEARCH_HISTORY_UPDATED_EVENT, syncHistory);
+      window.removeEventListener('storage', syncHistory);
+    };
+  }, []);
   const isProductKeywordActive = useCallback(
     (...terms: string[]) => isProductsActive && terms.some((term) => activeProductKeyword.includes(term)),
     [activeProductKeyword, isProductsActive],
@@ -102,6 +178,7 @@ const Navbar: React.FC = () => {
   const [alertCount, setAlertCount] = useState(0);
   const [announcements, setAnnouncements] = useState<SiteAnnouncementPublic[]>([]);
   const [announcementPaused, setAnnouncementPaused] = useState(false);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [mobileRelease, setMobileRelease] = useState<MobileReleaseManifest | null>(null);
   const [openingAndroidApk, setOpeningAndroidApk] = useState(false);
   const [nativeBottomNav, setNativeBottomNav] = useState(() => isNativeMobileApp());
@@ -255,14 +332,18 @@ const Navbar: React.FC = () => {
       </span>
     );
   };
-  const freeShippingThresholdText = renderNavAmountText(
-    t('nav.freeShippingOver', { amount: formatMoney(market.freeShippingThreshold) }),
-    formatMoney(market.freeShippingThreshold),
-  );
-  const trustFreeShippingText = renderNavAmountText(
-    t('home.trust.freeShipping', { amount: formatMoney(market.freeShippingThreshold) }),
-    formatMoney(market.freeShippingThreshold),
-  );
+  const freeShippingThresholdText = market.freeShippingThreshold > 0
+    ? renderNavAmountText(
+      t('nav.freeShippingOver', { amount: formatMoney(market.freeShippingThreshold) }),
+      formatMoney(market.freeShippingThreshold),
+    )
+    : t('pages.cart.freeShippingUnlocked');
+  const trustFreeShippingText = market.freeShippingThreshold > 0
+    ? renderNavAmountText(
+      t('home.trust.freeShipping', { amount: formatMoney(market.freeShippingThreshold) }),
+      formatMoney(market.freeShippingThreshold),
+    )
+    : t('pages.cart.freeShippingUnlocked');
   const navHighlights = [
     freeShippingThresholdText,
     t('nav.followDeals'),
@@ -646,6 +727,9 @@ const Navbar: React.FC = () => {
     }
     const keyword = trimmedKeyword.slice(0, NAV_SEARCH_MAX_LENGTH);
     if (keyword) {
+      setSuggestOpen(false);
+      setActiveSuggestIndex(-1);
+      setRecentSearches(recordSearchHistoryTerm(keyword));
       navigate(`/products?keyword=${encodeURIComponent(keyword)}`);
     }
   };
@@ -659,6 +743,237 @@ const Navbar: React.FC = () => {
     const normalizedKeyword = normalizeNavKeyword(keyword);
     if (normalizedKeyword) navigate(`/products?keyword=${encodeURIComponent(normalizedKeyword)}`);
   };
+
+  const trimmedSearchQuery = normalizeNavKeyword(searchQuery);
+  const popularSuggestionTerms = useMemo(
+    () => POPULAR_SUGGESTION_KEYS.map((key) => ({ key, label: normalizeNavKeyword(t(key)) })).filter((item) => Boolean(item.label)),
+    [t],
+  );
+
+  useEffect(() => {
+    setSuggestOpen(false);
+    setActiveSuggestIndex(-1);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
+        setSuggestOpen(false);
+        setActiveSuggestIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [suggestOpen]);
+
+  useEffect(() => {
+    if (!suggestOpen || !trimmedSearchQuery) {
+      suggestAbortRef.current?.abort();
+      suggestAbortRef.current = null;
+      suggestSeqRef.current += 1;
+      setSuggestLoading(false);
+      setSuggestError(false);
+      setSuggestData(null);
+      setActiveSuggestIndex(-1);
+      return;
+    }
+
+    let disposed = false;
+    setSuggestLoading(true);
+    setSuggestError(false);
+    const debounceTimer = window.setTimeout(() => {
+      if (disposed) return;
+      if (typeof searchApi?.suggest !== 'function') {
+        setSuggestLoading(false);
+        setSuggestError(true);
+        setSuggestData(null);
+        return;
+      }
+      suggestAbortRef.current?.abort();
+      const abortController = createApiAbortController();
+      suggestAbortRef.current = abortController;
+      const requestSeq = suggestSeqRef.current + 1;
+      suggestSeqRef.current = requestSeq;
+      const isCurrentSuggest = () => (
+        !disposed
+        && suggestSeqRef.current === requestSeq
+        && suggestAbortRef.current === abortController
+        && !abortController.signal.aborted
+      );
+      searchApi.suggest(trimmedSearchQuery, NAV_SEARCH_SUGGEST_LIMIT, { signal: abortController.signal })
+        .then((response) => {
+          if (!isCurrentSuggest()) return;
+          const payload = response?.data;
+          setSuggestData({
+            keywords: Array.isArray(payload?.keywords) ? payload.keywords : [],
+            categories: Array.isArray(payload?.categories) ? payload.categories : [],
+            products: Array.isArray(payload?.products) ? payload.products : [],
+          });
+          setSuggestLoading(false);
+          setSuggestError(false);
+          setActiveSuggestIndex(-1);
+        })
+        .catch((error) => {
+          if (!isCurrentSuggest()) return;
+          reportNonBlockingError('Navbar.fetchSearchSuggestions', error);
+          setSuggestData(null);
+          setSuggestLoading(false);
+          setSuggestError(true);
+          setActiveSuggestIndex(-1);
+        })
+        .finally(() => {
+          if (suggestAbortRef.current === abortController) {
+            suggestAbortRef.current = null;
+          }
+        });
+    }, NAV_SEARCH_SUGGEST_DEBOUNCE_MS);
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(debounceTimer);
+      suggestAbortRef.current?.abort();
+      suggestAbortRef.current = null;
+    };
+  }, [suggestOpen, trimmedSearchQuery]);
+
+  const suggestOptions = useMemo<NavSuggestOption[]>(() => {
+    const options: NavSuggestOption[] = [];
+    if (!trimmedSearchQuery) {
+      recentSearches.slice(0, 5).forEach((term, index) => {
+        options.push({ id: `${suggestListboxId}-recent-${index}`, kind: 'recent', value: term });
+      });
+      popularSuggestionTerms.forEach((item, index) => {
+        options.push({ id: `${suggestListboxId}-popular-${index}`, kind: 'popular', value: item.label });
+      });
+      return options;
+    }
+
+    if (suggestData) {
+      suggestData.keywords.forEach((value, index) => {
+        options.push({ id: `${suggestListboxId}-kw-${index}`, kind: 'keyword', value });
+      });
+      suggestData.categories.forEach((category) => {
+        options.push({ id: `${suggestListboxId}-cat-${category.id}`, kind: 'category', category });
+      });
+      suggestData.products.forEach((product) => {
+        options.push({ id: `${suggestListboxId}-prod-${product.id}`, kind: 'product', product });
+      });
+    } else if (suggestError) {
+      recentSearches.slice(0, 3).forEach((term, index) => {
+        options.push({ id: `${suggestListboxId}-fallback-recent-${index}`, kind: 'recent', value: term });
+      });
+      popularSuggestionTerms.forEach((item, index) => {
+        options.push({ id: `${suggestListboxId}-fallback-popular-${index}`, kind: 'popular', value: item.label });
+      });
+    }
+
+    options.push({ id: `${suggestListboxId}-view-all`, kind: 'view-all', value: trimmedSearchQuery });
+    return options;
+  }, [popularSuggestionTerms, recentSearches, suggestData, suggestError, suggestListboxId, trimmedSearchQuery]);
+
+  const showSuggestDropdown = suggestOpen && (Boolean(trimmedSearchQuery) || suggestOptions.length > 0);
+  const activeSuggestOption = activeSuggestIndex >= 0 && activeSuggestIndex < suggestOptions.length
+    ? suggestOptions[activeSuggestIndex]
+    : null;
+  const activeSuggestOptionId = showSuggestDropdown && activeSuggestOption ? activeSuggestOption.id : undefined;
+
+  useLayoutEffect(() => {
+    const input = searchBoxRef.current?.querySelector('input');
+    if (!input) return;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-haspopup', 'listbox');
+    input.setAttribute('aria-expanded', String(showSuggestDropdown));
+    input.setAttribute('aria-controls', suggestListboxId);
+    if (activeSuggestOptionId) {
+      input.setAttribute('aria-activedescendant', activeSuggestOptionId);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
+  }, [activeSuggestOptionId, showSuggestDropdown, suggestListboxId]);
+
+  const selectSuggestOption = (option: NavSuggestOption) => {
+    setSuggestOpen(false);
+    setActiveSuggestIndex(-1);
+    if (option.kind === 'category') {
+      navigate(`/products?categoryId=${option.category.id}`);
+      return;
+    }
+    if (option.kind === 'product') {
+      navigate(`/products/${option.product.id}`);
+      return;
+    }
+    setSearchQuery(option.value);
+    handleSearch(option.value);
+  };
+
+  const clearRecentSearchHistory = () => {
+    setRecentSearches([]);
+    writeSearchHistory([]);
+    setActiveSuggestIndex(-1);
+  };
+
+  const handleSearchKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!suggestOpen) {
+        setSuggestOpen(true);
+        setActiveSuggestIndex(suggestOptions.length > 0 ? 0 : -1);
+        return;
+      }
+      if (suggestOptions.length === 0) return;
+      setActiveSuggestIndex((current) => (current + 1) % suggestOptions.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!suggestOpen) {
+        setSuggestOpen(true);
+        setActiveSuggestIndex(suggestOptions.length > 0 ? suggestOptions.length - 1 : -1);
+        return;
+      }
+      if (suggestOptions.length === 0) return;
+      setActiveSuggestIndex((current) => (current <= 0 ? suggestOptions.length - 1 : current - 1));
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (suggestOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSuggestOpen(false);
+        setActiveSuggestIndex(-1);
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (showSuggestDropdown && activeSuggestOption) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectSuggestOption(activeSuggestOption);
+        return;
+      }
+      setSuggestOpen(false);
+      setActiveSuggestIndex(-1);
+    }
+  };
+
+  const optionIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    suggestOptions.forEach((option, index) => map.set(option.id, index));
+    return map;
+  }, [suggestOptions]);
+
+  const hasSuggestResults = Boolean(
+    suggestData && (
+      suggestData.keywords.length > 0
+      || suggestData.categories.length > 0
+      || suggestData.products.length > 0
+    ),
+  );
 
   const guestActionItems = [
     { key: 'register', label: t('nav.register'), to: '/register', primary: true },
@@ -744,7 +1059,7 @@ const Navbar: React.FC = () => {
   const announcementToggleLabel = announcementPaused ? t('nav.resumeAnnouncements') : t('nav.pauseAnnouncements');
 
   const bottomBar = (
-    <nav className={bottomBarClassName} aria-label={t('home.categories')}>
+    <nav className={bottomBarClassName} aria-label={t('nav.mobileBottomNav')}>
       <Link to="/" className={location.pathname === '/' ? 'shop-nav__bottomItem shop-nav__bottomItem--home shop-nav__bottomItem--active' : 'shop-nav__bottomItem shop-nav__bottomItem--home'} aria-current={location.pathname === '/' ? 'page' : undefined}>
         <ShopIcon path={SI.home} />
         <span>{t('nav.ariaHome')}</span>
@@ -794,6 +1109,7 @@ const Navbar: React.FC = () => {
   return (
     <>
       <header className={`shop-nav shop-nav--${language}`}>
+      {!announcementDismissed ? (
       <div
         className={announcementClassName}
         role="status"
@@ -803,16 +1119,27 @@ const Navbar: React.FC = () => {
         aria-relevant="additions text"
         aria-roledescription={t('nav.announcementTicker')}
       >
-        <button
-          type="button"
-          className="shop-nav__announcementToggle"
-          aria-label={announcementToggleLabel}
-          title={announcementToggleLabel}
-          aria-pressed={announcementPaused}
-          onClick={() => setAnnouncementPaused((current) => !current)}
-        >
-          {announcementPaused ? <ShopIcon path={SI.play} /> : <ShopIcon path={SI.pause} />}
-        </button>
+        <div className="shop-nav__announcementControls">
+          <button
+            type="button"
+            className="shop-nav__announcementToggle"
+            aria-label={announcementToggleLabel}
+            title={announcementToggleLabel}
+            aria-pressed={announcementPaused}
+            onClick={() => setAnnouncementPaused((current) => !current)}
+          >
+            {announcementPaused ? <ShopIcon path={SI.play} /> : <ShopIcon path={SI.pause} />}
+          </button>
+          <button
+            type="button"
+            className="shop-nav__announcementDismiss"
+            aria-label={t('common.close', { defaultValue: 'Close' })}
+            title={t('common.close', { defaultValue: 'Close' })}
+            onClick={() => setAnnouncementDismissed(true)}
+          >
+            <ShopIcon path={SI.close} />
+          </button>
+        </div>
         <div className="shop-nav__ticker">
           {tickerAnnouncements.length > 0 ? tickerAnnouncements.map((announcement, index) => (
             <React.Fragment key={`${announcement.id || announcement.title}-${index}`}>
@@ -828,12 +1155,11 @@ const Navbar: React.FC = () => {
           )}
         </div>
       </div>
+      ) : null}
       <div className="shop-nav__top">
         <div className="shop-nav__inner">
           <div className="shop-nav__links">
             <Link className={!canAccessAdmin && isProductsActive ? 'shop-nav__linkActive' : undefined} to={canAccessAdmin ? adminPath : '/products'} aria-current={!canAccessAdmin && isProductsActive ? 'page' : undefined}>{t('nav.sell')}</Link>
-            <Link className={isPathActive(['/pet-finder']) ? 'shop-nav__linkActive' : undefined} to="/pet-finder" aria-current={isPathActive(['/pet-finder']) ? 'page' : undefined}>{t('nav.petFinder')}</Link>
-            <Link className={isPathActive(['/pet-gallery']) ? 'shop-nav__linkActive' : undefined} to="/pet-gallery" aria-current={isPathActive(['/pet-gallery']) ? 'page' : undefined}>{t('nav.petGallery')}</Link>
             <Link className={isPathActive(['/coupons']) ? 'shop-nav__linkActive' : undefined} to="/coupons" aria-current={isPathActive(['/coupons']) ? 'page' : undefined}>{t('nav.download')}</Link>
             {showAndroidDownloadLink ? (
               nativeBottomNav ? (
@@ -905,12 +1231,7 @@ const Navbar: React.FC = () => {
                 </Link>
                 <button type="button" onClick={handleLogout}>{t('nav.logout')}</button>
               </>
-            ) : (
-              <>
-                <Link to="/register">{t('nav.register')}</Link>
-                <Link to="/login">{t('nav.login')}</Link>
-              </>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -938,21 +1259,330 @@ const Navbar: React.FC = () => {
                   ))}
                 </span>
               </div>
-              <div className="shop-nav__searchBar">
+              <div
+                ref={searchBoxRef}
+                className="shop-nav__searchBar"
+                onFocusCapture={(event) => {
+                  if (event.target instanceof HTMLInputElement) {
+                    setSuggestOpen(true);
+                  }
+                }}
+                onBlurCapture={(event) => {
+                  const nextFocused = event.relatedTarget as Node | null;
+                  if (!nextFocused || !searchBoxRef.current?.contains(nextFocused)) {
+                    setSuggestOpen(false);
+                    setActiveSuggestIndex(-1);
+                  }
+                }}
+                onKeyDownCapture={handleSearchKeyDownCapture}
+              >
                 <ShopSearchField
                   className="shop-nav__searchField"
                   size="large"
+                  value={searchQuery}
+                  onChange={(nextValue) => {
+                    setSearchQuery(nextValue);
+                    setSuggestOpen(true);
+                  }}
                   placeholder={t('nav.searchPlaceholder')}
                   ariaLabel={navSearchActionLabel}
                   title={navSearchActionLabel}
                   submitLabel={navSearchActionLabel}
+                  clearLabel={t('common.clear', { defaultValue: 'Clear' })}
                   onSearch={handleSearch}
                   allowClear
                   showSubmit
                 />
+                {showSuggestDropdown ? (
+                  <div
+                    id={suggestListboxId}
+                    role="listbox"
+                    aria-label={t('nav.searchSuggestKeywords')}
+                    className="shop-nav__suggestDropdown"
+                    data-nav-search-suggest="true"
+                  >
+                    {!trimmedSearchQuery ? (
+                      <>
+                        {recentSearches.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('pages.productList.recentSearches')}</span>
+                              <button
+                                type="button"
+                                className="shop-nav__suggestClearBtn"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={clearRecentSearchHistory}
+                              >
+                                {t('pages.productList.clearSearches')}
+                              </button>
+                            </div>
+                            <div className="shop-nav__suggestChips">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'recent' }> => option.kind === 'recent').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestChip${isActive ? ' shop-nav__suggestChip--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <ShopIcon path={SI.history} />
+                                    <span>{option.value}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                        {popularSuggestionTerms.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestKeywords')}</span>
+                            </div>
+                            <div className="shop-nav__suggestChips">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'popular' }> => option.kind === 'popular').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestChip${isActive ? ' shop-nav__suggestChip--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <ShopIcon path={SI.search} />
+                                    <span>{option.value}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        {suggestLoading && !hasSuggestResults ? (
+                          <div className="shop-nav__suggestStatus" role="status" aria-live="polite">
+                            {t('nav.searchSuggestLoading')}
+                          </div>
+                        ) : null}
+
+                        {suggestData && suggestData.keywords.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestKeywords')}</span>
+                            </div>
+                            <div className="shop-nav__suggestList">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'keyword' }> => option.kind === 'keyword').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestOption${isActive ? ' shop-nav__suggestOption--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <span className="shop-nav__suggestOptionIcon"><ShopIcon path={SI.search} /></span>
+                                    <span className="shop-nav__suggestOptionText">
+                                      {renderHighlightedMatch(option.value, trimmedSearchQuery)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {suggestData && suggestData.categories.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestCategories')}</span>
+                            </div>
+                            <div className="shop-nav__suggestList">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'category' }> => option.kind === 'category').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestOption${isActive ? ' shop-nav__suggestOption--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <span className="shop-nav__suggestOptionIcon"><ShopIcon path={SI.filter} /></span>
+                                    <span className="shop-nav__suggestOptionText">
+                                      {renderHighlightedMatch(option.category.name, trimmedSearchQuery)}
+                                    </span>
+                                    {option.category.productCount > 0 ? (
+                                      <span className="shop-nav__suggestCategoryCount">
+                                        {t('nav.searchSuggestCategoryCount', { count: option.category.productCount })}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {suggestData && suggestData.products.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestProducts')}</span>
+                            </div>
+                            <div className="shop-nav__suggestList">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'product' }> => option.kind === 'product').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                const { product } = option;
+                                const inStock = Number(product.stock ?? 0) > 0;
+                                const displayPrice = product.effectivePrice ?? product.price;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestOption shop-nav__suggestProduct${isActive ? ' shop-nav__suggestOption--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <img
+                                      className="shop-nav__suggestProductThumb"
+                                      src={resolveProductImage(product.imageUrl || '') || productImageFallback}
+                                      alt=""
+                                      width={48}
+                                      height={48}
+                                      loading="lazy"
+                                      decoding="async"
+                                      onError={(event) => {
+                                        if (event.currentTarget.src !== productImageFallback) {
+                                          event.currentTarget.src = productImageFallback;
+                                        }
+                                      }}
+                                    />
+                                    <span className="shop-nav__suggestProductBody">
+                                      <span className="shop-nav__suggestProductTitle">
+                                        {renderHighlightedMatch(product.name, trimmedSearchQuery)}
+                                      </span>
+                                      <span className="shop-nav__suggestProductMeta">
+                                        <span className="shop-nav__suggestProductPrice commerce-money">
+                                          {formatMoney(displayPrice)}
+                                        </span>
+                                        <span className={`shop-nav__suggestProductStock ${inStock ? 'shop-nav__suggestProductStock--in' : 'shop-nav__suggestProductStock--out'}`}>
+                                          {inStock ? t('nav.searchSuggestInStock') : t('nav.searchSuggestOutOfStock')}
+                                        </span>
+                                      </span>
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {!suggestLoading && !suggestError && suggestData && !hasSuggestResults ? (
+                          <div className="shop-nav__suggestStatus">
+                            {t('nav.searchSuggestEmpty')}
+                          </div>
+                        ) : null}
+
+                        {suggestError ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestKeywords')}</span>
+                            </div>
+                            <div className="shop-nav__suggestChips">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'recent' | 'popular' }> => option.kind === 'recent' || option.kind === 'popular').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestChip${isActive ? ' shop-nav__suggestChip--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <ShopIcon path={option.kind === 'recent' ? SI.history : SI.search} />
+                                    <span>{option.value}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'view-all' }> => option.kind === 'view-all').map((option) => {
+                          const optionIndex = optionIndexById.get(option.id) ?? -1;
+                          const isActive = optionIndex === activeSuggestIndex;
+                          return (
+                            <div key={option.id} className="shop-nav__suggestSection shop-nav__suggestSection--footer">
+                              <button
+                                id={option.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isActive}
+                                className={`shop-nav__suggestOption${isActive ? ' shop-nav__suggestOption--active' : ''}`}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                onClick={() => selectSuggestOption(option)}
+                              >
+                                <span className="shop-nav__suggestOptionIcon"><ShopIcon path={SI.search} /></span>
+                                <span className="shop-nav__suggestOptionText">
+                                  {t('nav.searchSuggestViewAll', { query: option.value })}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="shop-nav__suggestions">
+              {recentSearches.slice(0, 3).map((term) => (
+                <button
+                  key={`recent-${term}`}
+                  type="button"
+                  className="shop-nav__recentSuggestion"
+                  aria-label={`${t('pages.productList.recentSearches')}: ${term}`}
+                  title={term}
+                  onClick={() => handleSearch(term)}
+                >
+                  {term}
+                </button>
+              ))}
               <button type="button" onClick={() => searchBySuggestion('nav.suggestions.dogToys')}>{t('nav.suggestions.dogToys')}</button>
               <button type="button" onClick={() => searchBySuggestion('nav.suggestions.catLitter')}>{t('nav.suggestions.catLitter')}</button>
               <button type="button" onClick={() => searchBySuggestion('nav.suggestions.petBeds')}>{t('nav.suggestions.petBeds')}</button>

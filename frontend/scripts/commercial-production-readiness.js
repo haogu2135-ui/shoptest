@@ -17,7 +17,7 @@ const requireDependency = createRequire(__filename);
  * commercial-http-smoke; this script is the production ship-bar probe.
  *
  * Env:
- *   SHOPTEST_PRODUCTION_BASE   default https://pet.686888666.xyz
+ *   SHOPTEST_PRODUCTION_BASE   default https://petsanything.com
  *   SHOPTEST_PRODUCTION_HOST   optional Host header (origin-edge probes)
  *   SHOPTEST_PRODUCTION_TLS_INSECURE=1  allow self-signed origin certs
  *   SHOPTEST_REQUIRE_PRODUCTION=1  exit non-zero when production is unreachable
@@ -40,7 +40,7 @@ const net = require('net');
 const { URL } = require('url');
 const { verifyMobileWebBundle } = require('./verify-mobile-web-bundle');
 
-const productionBase = (process.env.SHOPTEST_PRODUCTION_BASE || 'https://pet.686888666.xyz').replace(/\/$/, '');
+const productionBase = (process.env.SHOPTEST_PRODUCTION_BASE || 'https://petsanything.com').replace(/\/$/, '');
 const canonicalBase = (process.env.SHOPTEST_CANONICAL_BASE || 'https://petsanything.com').replace(/\/$/, '');
 const productionHostHeader = String(process.env.SHOPTEST_PRODUCTION_HOST || '').trim();
 const productionTlsInsecure = String(process.env.SHOPTEST_PRODUCTION_TLS_INSECURE || '').trim() === '1';
@@ -90,7 +90,7 @@ function getOriginEdgeBase() {
 function getOriginEdgeHost() {
   return process.env.SHOPTEST_ORIGIN_EDGE_HOST
     || productionHostHeader
-    || 'pet.686888666.xyz';
+    || 'petsanything.com';
 }
 
 function originEdgeUrl(pathname = '/') {
@@ -324,7 +324,7 @@ async function diagnoseCloudflareOriginGap(publicHome) {
   const originIp = String(process.env.SHOPTEST_ORIGIN_PUBLIC_IP || '161.153.37.250').trim();
   const originHost = productionHostHeader
     || process.env.SHOPTEST_ORIGIN_EDGE_HOST
-    || 'pet.686888666.xyz';
+    || 'petsanything.com';
   if (!originIp) {
     soft('cloudflare origin gap diagnosis', false, 'SHOPTEST_ORIGIN_PUBLIC_IP empty');
     return;
@@ -489,7 +489,7 @@ async function probePublicCdnShipBar() {
   const publicDomain = process.env.SHOPTEST_PUBLIC_CDN_HOST
     || process.env.SHOPTEST_ORIGIN_EDGE_HOST
     || productionHostHeader
-    || 'pet.686888666.xyz';
+    || 'petsanything.com';
   const publicBase = (process.env.SHOPTEST_PUBLIC_CDN_BASE || `https://${publicDomain}`).replace(/\/$/, '');
   let publicHost;
   try {
@@ -612,7 +612,7 @@ async function probePublicCdnShipBar() {
 
 async function probeOriginEdgeDual() {
   // When public CDN returns 522/timeout, still measure the local origin edge so ship-prep
-  // is not blind. Defaults to https://127.0.0.1 with Host pet.686888666.xyz.
+  // is not blind. Defaults to https://127.0.0.1 with Host petsanything.com.
   const originBase = getOriginEdgeBase();
   const originHost = getOriginEdgeHost();
   const home = await requestOriginEdge('/', { timeout: 8000 });

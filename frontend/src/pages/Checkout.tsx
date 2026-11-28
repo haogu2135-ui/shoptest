@@ -5,6 +5,7 @@ import { Form } from 'antd';
 import ShopButton from '../components/ShopButton';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
+import { couponApi } from '../api';
 import type { CartItem, CouponQuote, OrderCustomer, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
 import { useLanguage, type Language } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -61,12 +62,14 @@ import {
   firstFilledCheckoutText,
   getRecommendedPaymentMethod,
   getCheckoutAddressChoiceIds,
+  getCheckoutCouponErrorMessage,
   getNextCheckoutAddressChoiceId,
   getSavedAddressDetail,
   getSavedAddressPostalCode,
   getSavedAddressRegionPath,
   hasHydratableCheckoutValue,
   isCompleteSavedAddress,
+  isLikelyCheckoutEmail,
   isLikelyPhone,
   isPurchasable,
   isValidCheckoutPostalCode,
@@ -75,6 +78,7 @@ import {
   normalizeCheckoutPostalCode,
   normalizeCheckoutText,
   normalizeLikelyCheckoutPhone,
+  resolveCheckoutDeliveryLocale,
   resolveCheckoutNewAddressReady,
   resolveCheckoutSelectedAddressReady,
   resolveCheckoutSubmitState,
@@ -155,6 +159,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [cartLoadError, setCartLoadError] = useState<string | null>(null);
   const [checkoutReloadKey, setCheckoutReloadKey] = useState(0);
   const [selectedAddressId, setSelectedAddressId] = useState<number | 'new'>('new');
+  const [saveNewAddressToBook, setSaveNewAddressToBook] = useState(false);
+  const [setNewAddressAsDefault, setSetNewAddressAsDefault] = useState(false);
   const initialPendingOrderRef = React.useRef<CheckoutPendingOrderSnapshot | null>(null);
   if (initialPendingOrderRef.current === null) {
     initialPendingOrderRef.current = readCheckoutPendingOrder();
@@ -181,12 +187,18 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const paymentChannelsRequestSeqRef = React.useRef(0);
   const [giftCelebrationOpen, setGiftCelebrationOpen] = useState(false);
   const [giftCelebrated, setGiftCelebrated] = useState(false);
+  const [giftBannerDismissed, setGiftBannerDismissed] = useState(false);
   const [couponQuote, setCouponQuote] = useState<CouponQuote | null>(null);
   const [couponQuoteStatus, setCouponQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [couponQuoteErrorMessage, setCouponQuoteErrorMessage] = useState<string | null>(null);
   const [couponSelectionErrorMessage, setCouponSelectionErrorMessage] = useState<string | null>(null);
   const [selectedUserCouponId, setSelectedUserCouponId] = useState<number | null>(null);
   const [couponManuallyChanged, setCouponManuallyChanged] = useState(false);
+  const [couponQuoteRefreshKey, setCouponQuoteRefreshKey] = useState(0);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoCodeApplying, setPromoCodeApplying] = useState(false);
+  const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+  const [customerNote, setCustomerNote] = useState('');
   const [supportPanelOpen, setSupportPanelOpen] = useState(false);
   const [checkoutValidationAnnouncement, setCheckoutValidationAnnouncementState] = useState('');
   const [checkoutFieldErrors, setCheckoutFieldErrorsState] = useState<Record<string, string>>({});
@@ -261,7 +273,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const checkoutCartItemName = (item: Pick<CartItem, 'productId' | 'productName'>) => (
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
   );
-  const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
+  const dateLocale = resolveCheckoutDeliveryLocale(language);
   useEffect(() => {
     checkoutLocalizationRef.current = { t, language };
   }, [language, t]);
@@ -296,6 +308,10 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const watchedShippingAddress = Form.useWatch('shippingAddress', form);
   const watchedPostalCode = Form.useWatch('postalCode', form);
   const { currency, market, formatMoney } = useMarket();
+  const checkoutMarket = useMemo(
+    () => ({ ...market, locale: dateLocale }),
+    [dateLocale, market],
+  );
   const paymentMethodDetails = useMemo(
     () => createPaymentMethodDetails(paymentChannels, { currency }),
     [currency, paymentChannels],
@@ -430,9 +446,12 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     t,
   });
 
+  const isCheckoutRegionCascaderTarget = (target: HTMLElement | null) => Boolean(
+    target?.closest('.ant-cascader, .shop-cascader-wrap, .shop-cascader, .shop-cascader__popup'),
+  );
   const handleCheckoutFormFocusCapture = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
-    if (!target?.closest('.ant-cascader')) {
+    if (!isCheckoutRegionCascaderTarget(target)) {
       closeCheckoutRegionCascader();
     }
     // Commercial mobile: keep focused checkout controls visible above the soft keyboard.
@@ -440,7 +459,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   }, [closeCheckoutRegionCascader]);
   const handleCheckoutFormPointerDownCapture = useCallback((event: React.PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
-    if (!target?.closest('.ant-cascader')) {
+    if (!isCheckoutRegionCascaderTarget(target)) {
       closeCheckoutRegionCascader();
     }
   }, [closeCheckoutRegionCascader]);
@@ -549,6 +568,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     cartItems,
     cartTotal,
     couponManuallyChanged,
+    couponQuoteRefreshKey,
     selectedUserCouponId,
     mountedRef,
     couponAutoSelectedQuoteRef,
@@ -560,6 +580,69 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setSelectedUserCouponId,
     showCheckoutMessage,
   });
+
+  const handleChangePromoCode = useCallback((value: string) => {
+    setPromoCode(value);
+    setPromoCodeFeedback(null);
+  }, []);
+
+  const handleApplyPromoCode = useCallback(async () => {
+    if (promoCodeApplying) return;
+    const trimmed = normalizeCheckoutText(promoCode, 64).toUpperCase();
+    if (!trimmed) {
+      const msg = t('pages.checkout.promoCodeEmpty');
+      setPromoCodeFeedback({ type: 'warning', text: msg });
+      showCheckoutMessage('warning', msg);
+      return;
+    }
+    if (isGuestCheckout) {
+      const msg = t('pages.checkout.promoCodeLoginRequired');
+      setPromoCodeFeedback({ type: 'warning', text: msg });
+      showCheckoutMessage('warning', msg);
+      return;
+    }
+    if (typeof couponApi?.redeemCode !== 'function') {
+      const msg = t('pages.checkout.promoCodeError');
+      setPromoCodeFeedback({ type: 'error', text: msg });
+      showCheckoutMessage('error', msg);
+      return;
+    }
+    setPromoCodeApplying(true);
+    setPromoCodeFeedback(null);
+    try {
+      const res = await couponApi.redeemCode(trimmed);
+      if (!mountedRef.current) return;
+      const redeemed = res.data;
+      const appliedCode = (redeemed?.code || trimmed).toUpperCase();
+      couponAutoSelectedQuoteRef.current = null;
+      setCouponManuallyChanged(true);
+      setCouponQuoteErrorMessage(null);
+      setCouponSelectionErrorMessage(null);
+      if (redeemed?.id) {
+        setSelectedUserCouponId(redeemed.id);
+      }
+      setCouponQuoteRefreshKey((key) => key + 1);
+      setPromoCode('');
+      const successMsg = t('pages.checkout.promoCodeApplied', { code: appliedCode });
+      setPromoCodeFeedback({ type: 'success', text: successMsg });
+      showCheckoutMessage('success', successMsg);
+      dispatchDomEvent('shop:coupons-updated');
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      const errorMsg = getCheckoutCouponErrorMessage(
+        error,
+        t('pages.checkout.promoCodeError'),
+        t,
+        language,
+      );
+      setPromoCodeFeedback({ type: 'error', text: errorMsg });
+      showCheckoutMessage('error', errorMsg);
+    } finally {
+      if (mountedRef.current) {
+        setPromoCodeApplying(false);
+      }
+    }
+  }, [isGuestCheckout, language, promoCode, promoCodeApplying, showCheckoutMessage, t]);
 
   const {
     requiresBackendShippingQuote,
@@ -577,6 +660,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     shippingFeeText,
     payableAmountText,
     selectedCoupon,
+    bestCouponCandidate,
     selectedIsBestCoupon,
     deliveryPromise,
     giftEligible,
@@ -591,7 +675,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   } = useCheckoutDerivedTotals({
     cartItems,
     cartTotal,
-    market,
+    market: checkoutMarket,
     currency,
     isGuestCheckout,
     couponQuote,
@@ -601,6 +685,31 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     formatMoney,
     t,
   });
+
+  const bestCouponSuggestion = useMemo(() => {
+    if (isGuestCheckout || !bestCouponCandidate) return null;
+    if (bestCouponCandidate.coupon.id === selectedUserCouponId) return null;
+    if (bestCouponCandidate.discount <= discountAmount) return null;
+    return {
+      id: bestCouponCandidate.coupon.id,
+      name: bestCouponCandidate.coupon.couponName,
+      discount: bestCouponCandidate.discount,
+    };
+  }, [bestCouponCandidate, discountAmount, isGuestCheckout, selectedUserCouponId]);
+
+  const handleApplyBestCoupon = useCallback(() => {
+    if (!bestCouponCandidate) return;
+    couponAutoSelectedQuoteRef.current = null;
+    setCouponManuallyChanged(true);
+    setCouponQuoteErrorMessage(null);
+    setCouponSelectionErrorMessage(null);
+    setSelectedUserCouponId(bestCouponCandidate.coupon.id);
+  }, [bestCouponCandidate]);
+
+  const handleRetryCouponQuote = useCallback(() => {
+    setCouponQuoteErrorMessage(null);
+    setCouponQuoteRefreshKey((key) => key + 1);
+  }, []);
 
   const selectedSavedAddress = selectedAddressId === 'new'
     ? null
@@ -631,6 +740,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     checkoutFormSnapshotRef.current.region,
     initialCheckoutDraftRef.current?.region,
   );
+  const currentGuestEmail = getCheckoutTextValue('guestEmail');
   const currentRecipientName = getCheckoutTextValue('recipientName');
   const currentPhone = getCheckoutTextValue('phone');
   const currentRegion = getCheckoutRegionValue();
@@ -648,6 +758,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     newAddressReady,
     selectedSavedAddress,
   });
+  const shippingStepDone = selectedAddressReady && (!isGuestCheckout || isLikelyCheckoutEmail(currentGuestEmail));
+  const paymentStepDone = Boolean(watchedPaymentMethod && paymentMethodsAvailable);
 
   const {
     checkoutBlockingAction,
@@ -692,6 +804,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     selectedAddressReady,
     selectedCoupon,
     selectedIsBestCoupon,
+    hasBetterCouponAvailable: Boolean(bestCouponSuggestion),
+    onApplyBestCoupon: handleApplyBestCoupon,
     setSupportPanelOpen,
     supportPanelOpen,
     t,
@@ -778,6 +892,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     getCheckoutTextValue,
     closeCheckoutRegionCascader,
     createdOrder,
+    customerNote,
     guestPaymentEmail,
     language,
     mountedRef,
@@ -790,6 +905,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     paymentSimulatingRef,
     pendingPaymentMethod,
     requiresBackendShippingQuote,
+    saveNewAddressToBook,
+    setNewAddressAsDefault,
     selectedAddressId,
     selectedSavedAddress,
     selectedSavedAddressDetail,
@@ -999,6 +1116,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     giftCelebrationOpen,
     setGiftCelebrationOpen,
     giftConfirmActionLabel,
+    giftBannerDismissed,
+    onDismissGiftBanner: () => setGiftBannerDismissed(true),
     rollbackConfirmOpen,
     cancelingPayment,
     createdOrder,
@@ -1035,6 +1154,15 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     addresses,
     addressLoadFailed,
     selectedAddressId,
+    saveNewAddressToBook,
+    setNewAddressAsDefault,
+    onToggleSaveNewAddressToBook: (checked: boolean) => {
+      setSaveNewAddressToBook(checked);
+      if (!checked) {
+        setSetNewAddressAsDefault(false);
+      }
+    },
+    onToggleSetNewAddressAsDefault: setSetNewAddressAsDefault,
     checkoutAddressGroupLabel,
     regionOptions,
     regionOptionsLoading,
@@ -1052,6 +1180,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     checkoutCouponSelectOptions,
     selectedUserCouponId,
     couponSelectionErrorMessage,
+    couponQuoteErrorMessage,
+    couponQuoteLoading: couponQuoteStatus === 'loading',
+    onRetryCouponQuote: handleRetryCouponQuote,
+    bestCouponSuggestion,
+    onApplyBestCoupon: handleApplyBestCoupon,
     selectedCoupon,
     selectedIsBestCoupon,
     couponQuote,
@@ -1070,6 +1203,16 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     paymentChannelsLoading,
     reloadPaymentChannels,
     openSupport,
+    shippingStepDone,
+    paymentStepDone,
+    confirmStepReady: !checkoutSubmitDisabled,
+    customerNote,
+    onChangeCustomerNote: setCustomerNote,
+    promoCode,
+    promoCodeApplying,
+    promoCodeFeedback,
+    onChangePromoCode: handleChangePromoCode,
+    onApplyPromoCode: handleApplyPromoCode,
   });
 
   return <CheckoutMainShell {...shellProps} />;

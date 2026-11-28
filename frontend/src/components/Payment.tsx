@@ -12,6 +12,7 @@ import type { PaymentChannel } from '../types';
 import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 import ShopTag from './ShopTag';
 import ShopAlert from './ShopAlert';
+import ShopSpin from './ShopSpin';
 import './Payment.css';
 
 const getDefaultPaymentMethod = (channels: PaymentChannel[], currency: string) => {
@@ -58,9 +59,6 @@ export const Payment: React.FC<PaymentProps> = ({
         () => marketPaymentChannels.find((channel) => channel.code === paymentMethod),
         [marketPaymentChannels, paymentMethod],
     );
-    const activeMarkets = useMemo(() => Array.from(new Set(marketPaymentChannels
-        .map((channel) => String(channel.market || '').toUpperCase())
-        .filter(Boolean))), [marketPaymentChannels]);
     const formattedAmount = formatMoney(amount);
     const paymentTargetLabel = orderNo
         ? `${t('pages.paymentInstructions.orderNo')}: ${orderNo}`
@@ -186,9 +184,7 @@ export const Payment: React.FC<PaymentProps> = ({
                     <div className="payment-modal__badges">
                         <ShopTag icon={<ShopIcon path={SI.safety} />} color="green">{t('pages.payment.encrypted')}</ShopTag>
                         <ShopTag icon={<ShopIcon path={SI.thunder} />} color="orange">{t('pages.payment.localMethods')}</ShopTag>
-                        {activeMarkets.slice(0, 3).map((market) => (
-                            <ShopTag key={market}>{market}</ShopTag>
-                        ))}
+                        {currency ? <ShopTag>{`${t('nav.currency')}: ${currency}`}</ShopTag> : null}
                     </div>
                 </div>
                 <div
@@ -197,7 +193,11 @@ export const Payment: React.FC<PaymentProps> = ({
                     aria-label={paymentMethodGroupLabel}
                 >
                     <div className="payment-modal__methodList payment-modal__stack">
-                        {paymentOptions.length === 0 ? (
+                        {paymentChannelsLoading && paymentOptions.length === 0 ? (
+                            <div className="payment-modal__loading">
+                                <ShopSpin tip={t('common.loading')} />
+                            </div>
+                        ) : !paymentChannelsLoading && paymentOptions.length === 0 ? (
                             <ShopAlert
                                 type="warning"
                                 showIcon
@@ -237,7 +237,7 @@ export const Payment: React.FC<PaymentProps> = ({
                 </div>
                 {selectedChannel ? (
                     <div className="payment-modal__channelNote" role="status" aria-label={`${t('pages.checkout.paymentConfidenceTitle')}: ${selectedPaymentLabel}`}>
-                        <span className="payment-modal__text payment-modal__text--strong">{selectedChannel.displayName}</span>
+                        <span className="payment-modal__text payment-modal__text--strong">{selectedPaymentLabel}</span>
                         <span className="payment-modal__text payment-modal__text--secondary">
                             {selectedChannel.descriptionKey ? t(selectedChannel.descriptionKey) : t('pages.payment.channelFallback')}
                         </span>

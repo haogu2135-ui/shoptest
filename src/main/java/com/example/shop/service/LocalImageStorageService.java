@@ -31,6 +31,7 @@ import java.util.UUID;
 @Service
 @Slf4j
 public class LocalImageStorageService implements ImageStorageService {
+    private static final long MAX_TOTAL_PIXELS = 25_000_000L;
     private static final Map<String, String> EXTENSIONS_BY_CONTENT_TYPE = Map.of(
             "image/jpeg", ".jpg",
             "image/png", ".png"
@@ -237,11 +238,14 @@ public class LocalImageStorageService implements ImageStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, options.getMessages().getReadFailedMessage());
         }
         int[] dimensions = imageDimensions(bytes, contentType);
-        if (dimensions == null) {
+        if (dimensions == null || dimensions[0] <= 0 || dimensions[1] <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     options.getMessages().getDimensionsUnavailableMessage());
         }
-        if (dimensions[0] > options.getMaxImageWidth() || dimensions[1] > options.getMaxImageHeight()) {
+        long totalPixels = (long) dimensions[0] * (long) dimensions[1];
+        if (dimensions[0] > options.getMaxImageWidth()
+                || dimensions[1] > options.getMaxImageHeight()
+                || totalPixels > MAX_TOTAL_PIXELS) {
             String message = String.format(Locale.ROOT,
                     options.getMessages().getDimensionsTooLargeMessageFormat(),
                     options.getMaxImageWidth(),

@@ -55,3 +55,9 @@
     line-height: 1.35;
   }
 }
+
+
+.shop-search-bar .shop-search-field:focus-within .shop-search-field__control {
+  border-color: #124734;
+  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.14), 0 0 0 3px rgba(18, 71, 52, 0.14);
+}

@@ -18,6 +18,7 @@ public class OrderCustomerResponse {
     private String recipientName;
     private String recipientPhone;
     private String contactEmail;
+    private String customerNote;
     private String paymentMethod;
     private String currency;
     private String trackingNumber;
@@ -59,6 +60,7 @@ public class OrderCustomerResponse {
         response.setRecipientName(order.getRecipientName());
         response.setRecipientPhone(order.getRecipientPhone());
         response.setContactEmail(order.getContactEmail());
+        response.setCustomerNote(order.getCustomerNote());
         response.setPaymentMethod(order.getPaymentMethod());
         response.setCurrency(currency);
         response.setTrackingNumber(order.getTrackingNumber());
@@ -219,6 +221,14 @@ public class OrderCustomerResponse {
 
     public void setContactEmail(String contactEmail) {
         this.contactEmail = contactEmail;
+    }
+
+    public String getCustomerNote() {
+        return customerNote;
+    }
+
+    public void setCustomerNote(String customerNote) {
+        this.customerNote = customerNote;
     }
 
     public String getPaymentMethod() {

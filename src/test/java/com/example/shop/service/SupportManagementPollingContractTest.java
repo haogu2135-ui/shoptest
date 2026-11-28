@@ -17,10 +17,11 @@ class SupportManagementPollingContractTest {
         String source = Files.readString(Path.of("frontend/src/pages/SupportManagement.tsx"), StandardCharsets.UTF_8);
         String loadSessions = sliceBetween(source,
                 "const loadSessions = useCallback",
-                "const loadMessages = async");
+                "const handoffConversationOnMobile = useCallback");
 
         assertTrue(loadSessions.contains("isActive?: () => boolean"));
-        assertTrue(loadSessions.contains("const shouldApply = () => options?.isActive?.() !== false;"));
+        assertTrue(loadSessions.contains("const shouldApply = () => mountedRef.current"));
+        assertTrue(loadSessions.contains("options?.isActive?.() !== false"));
         assertTrue(loadSessions.contains("if (!shouldApply()) return;"));
         assertTrue(loadSessions.indexOf("if (!shouldApply()) return;") < loadSessions.indexOf("sortSupportSessions(sessionsRes.data.items)"));
         assertTrue(loadSessions.contains("if (shouldApply()) {"));
@@ -33,21 +34,21 @@ class SupportManagementPollingContractTest {
     void supportManagementPollingChecksDisposedBetweenAsyncSteps() throws Exception {
         String source = Files.readString(Path.of("frontend/src/pages/SupportManagement.tsx"), StandardCharsets.UTF_8);
         String pollingEffect = sliceBetween(source,
-                "const timer = window.setInterval(async () => {",
-                "}, [canUpdateSupportReadState, loadSessions]);");
+                "const pollSupportMessages = useCallback(async () => {",
+                "const send = async () => {");
 
-        assertTrue(pollingEffect.contains("if (disposed || polling) return;"));
-        assertTrue(pollingEffect.contains("await loadSessions({ isActive: () => !disposed });"));
-        assertTrue(pollingEffect.contains("if (disposed) return;"));
-        assertTrue(pollingEffect.contains("adminSupportApi.getMessages(activeSession.id, { afterId, limit: SUPPORT_MESSAGE_WINDOW })"));
-        assertTrue(pollingEffect.contains("if (disposed || selectedSessionRef.current?.id !== activeSession.id) return;"));
-        assertTrue(pollingEffect.indexOf("adminSupportApi.getMessages(activeSession.id, { afterId, limit: SUPPORT_MESSAGE_WINDOW })")
-                < pollingEffect.indexOf("if (disposed || selectedSessionRef.current?.id !== activeSession.id) return;"));
-        assertTrue(pollingEffect.indexOf("if (disposed || selectedSessionRef.current?.id !== activeSession.id) return;")
+        assertTrue(pollingEffect.contains("if (!mountedRef.current) return;"));
+        assertTrue(pollingEffect.contains("pollAbortRef.current?.abort();"));
+        assertTrue(pollingEffect.contains("await loadSessions({ isActive: () => mountedRef.current });"));
+        assertTrue(pollingEffect.contains("if (!mountedRef.current || abortController.signal.aborted) return;"));
+        assertTrue(pollingEffect.contains("adminSupportApi.getMessages(activeSession.id, { afterId, limit: SUPPORT_MESSAGE_WINDOW }"));
+        assertTrue(pollingEffect.contains("if (!mountedRef.current || abortController.signal.aborted || selectedSessionRef.current?.id !== activeSession.id) return;"));
+        assertTrue(pollingEffect.indexOf("adminSupportApi.getMessages(activeSession.id, { afterId, limit: SUPPORT_MESSAGE_WINDOW }")
+                < pollingEffect.indexOf("if (!mountedRef.current || abortController.signal.aborted || selectedSessionRef.current?.id !== activeSession.id) return;"));
+        assertTrue(pollingEffect.indexOf("if (!mountedRef.current || abortController.signal.aborted || selectedSessionRef.current?.id !== activeSession.id) return;")
                 < pollingEffect.indexOf("setMessages((items) => mergeSupportMessages(items, res.data));"));
-        assertTrue(pollingEffect.contains("} finally {\n        polling = false;\n      }"));
-        assertTrue(pollingEffect.contains("disposed = true;"));
-        assertTrue(pollingEffect.contains("window.clearInterval(timer);"));
+        assertTrue(pollingEffect.contains("useVisiblePolling({"));
+        assertTrue(pollingEffect.contains("run: pollSupportMessages,"));
     }
 
     private static String trackedSource(String path) throws IOException, InterruptedException {

@@ -1,5 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LanguageProvider } from '../i18n';
+import ShopModal from './ShopModal';
 import ShopSelect from './ShopSelect';
 
 describe('ShopSelect', () => {
@@ -172,6 +174,36 @@ describe('ShopSelect', () => {
       <ShopSelect ariaLabel="Status" value="ready" allowClear clearLabel="Reset status" options={[{ value: 'ready', label: 'Ready' }]} />,
     );
     expect(screen.getByRole('button', { name: 'Reset status' })).toBeInTheDocument();
+  });
+
+  it('localizes default loading text inside LanguageProvider', () => {
+    window.localStorage.setItem('language', 'es');
+    try {
+      render(
+        <LanguageProvider>
+          <ShopSelect ariaLabel="Estado" open loading options={[]} />
+        </LanguageProvider>,
+      );
+      expect(screen.getByText('Cargando...')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('language');
+    }
+  });
+
+  it('elevates popup z-index above ShopModal when rendered inside a modal', async () => {
+    render(
+      <ShopModal open title="Edit order" onClose={jest.fn()}>
+        <ShopSelect
+          ariaLabel="Carrier"
+          open
+          options={[{ value: 'dhl', label: 'DHL' }]}
+        />
+      </ShopModal>,
+    );
+    const listbox = screen.getByRole('listbox', { name: 'Carrier' });
+    await waitFor(() => {
+      expect(Number(listbox.style.zIndex)).toBeGreaterThanOrEqual(9600);
+    });
   });
 
 });

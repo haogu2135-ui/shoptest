@@ -54,7 +54,16 @@
     "apiErrorRetryHint": "请稍后再试上一次操作。",
     "apiErrorRateLimitedTitle": "请求过于频繁",
     "apiErrorServerTitle": "服务繁忙",
-    "apiErrorNetworkTitle": "网络连接异常"
+    "apiErrorNetworkTitle": "网络连接异常",
+    "clear": "清除",
+    "retry": "重试",
+    "loadFailed": "加载失败",
+    "loadFailedRetry": "无法加载数据，请检查网络连接后重试。",
+    "prev": "上一页",
+    "next": "下一页",
+    "collapse": "收起",
+    "expand": "展开",
+    "more": "更多"
   },
   "app": {
     "loading": "App 加载中…",
@@ -260,7 +269,16 @@
     "reviewDeleteActions": "评价删除",
     "questionAnswerActions": "商品问答回复",
     "questionDeleteActions": "商品问答删除",
-    "unknownPermission": "未知权限"
+    "seckillWriteActions": "秒杀活动管理",
+    "seckillStatusActions": "秒杀活动发布/暂停",
+    "unknownPermission": "未知权限",
+    "groupDashboard": "数据概览",
+    "groupCatalog": "商品与库存",
+    "groupOrders": "订单与营销",
+    "groupCustomers": "客户与服务",
+    "groupSystem": "系统与安全",
+    "systemStatusActions": "系统状态",
+    "registryStatusActions": "注册中心状态"
   },
   "nav": {
     "sell": "卖家中心",
@@ -325,7 +343,17 @@
       "smartDevices": "智能设备"
     },
     "freeShippingOver": "订单满 {amount} 包邮",
-    "coupons": "优惠券"
+    "coupons": "优惠券",
+    "searchSuggestKeywords": "搜索建议",
+    "searchSuggestCategories": "相关分类",
+    "searchSuggestProducts": "热门商品",
+    "searchSuggestLoading": "搜索中...",
+    "searchSuggestEmpty": "暂无快速匹配结果",
+    "searchSuggestInStock": "有货",
+    "searchSuggestOutOfStock": "已售罄",
+    "searchSuggestViewAll": "查看“{query}”的全部结果",
+    "searchSuggestCategoryCount": "{count} 件商品",
+    "mobileBottomNav": "快捷导航"
   },
   "home": {
     "quick": {
@@ -346,7 +374,7 @@
     },
     "heroEyebrow": "宠物好物限时优惠",
     "heroTitle": "宠物用品低至5折",
-    "heroText": "全场包邮，新用户专享立减优惠。",
+    "heroText": "满额享免邮配送，新客专享欢迎优惠券与每日好价。",
     "shopBestSellers": "立即购买",
     "findWalkingGear": "领取优惠券",
     "claimCoupons": "领取优惠券",
@@ -437,7 +465,17 @@
     "emptyProductsHint": "新品即将上架，可先浏览分类或使用搜索。",
     "discoveryShowing": "已显示 {shown} / {total} 个推荐",
     "discoveryLoadMore": "加载更多推荐",
-    "discoveryAllLoaded": "推荐商品已全部加载"
+    "discoveryAllLoaded": "推荐商品已全部加载",
+    "seckillEyebrow": "限时秒杀",
+    "seckillTitle": "限时秒杀专场",
+    "seckillSubtitle": "精选人气宠品限量直降，先到先得。",
+    "seckillEndsIn": "距结束",
+    "seckillStartsIn": "距开始",
+    "seckillViewAll": "查看全部秒杀",
+    "seckillShopNow": "立即抢购",
+    "seckillSoldPercent": "已抢 {percent}%",
+    "seckillRemaining": "仅剩 {count} 件",
+    "seckillSoldOut": "已抢光"
   },
   "footer": {
     "customerCare": "客户服务",
@@ -454,7 +492,17 @@
     "tracking": "订单追踪",
     "rights": "2026 ShopMX. 保留所有权利。",
     "terms": "服务条款",
-    "privacy": "隐私政策"
+    "privacy": "隐私政策",
+    "guaranteesLabel": "服务保障",
+    "guaranteeSecureTitle": "安全支付",
+    "guaranteeSecureDesc": "全链路加密保障交易安全",
+    "guaranteeFastTitle": "极速发货",
+    "guaranteeFastDesc": "全国物流全程可追踪",
+    "guaranteeReturnsTitle": "30天无忧退换",
+    "guaranteeReturnsDesc": "宠品退换流程省心快捷",
+    "guaranteeSupportTitle": "7×24 宠护客服",
+    "guaranteeSupportDesc": "专属顾问随时为您解答",
+    "paymentBadgesLabel": "支持的支付方式"
   },
   "pages": {
     "keywords": {
@@ -501,7 +549,13 @@
       "paymentRequired": "请选择支付方式后继续",
       "orderCreated": "订单已创建，请完成支付。",
       "purchaseFailed": "秒杀购买失败",
-      "confirmPurchase": "确认购买"
+      "confirmPurchase": "确认购买",
+      "countdownDayOne": "1天",
+      "countdownDays": "{count}天",
+      "discountBadge": "省{percent}%",
+      "estimatedShipping": "预计运费",
+      "shippingCalculated": "支付时计算",
+      "totalPayable": "应付总额"
     },
     "adminSeckill": {
       "eyebrow": "运营活动",
@@ -525,6 +579,7 @@
       "soldAndQuota": "已售 {sold}/{quota}",
       "perUser": "每人限购 {count}",
       "pause": "暂停活动",
+      "pauseConfirm": "确认暂停当前进行中的秒杀活动吗？",
       "publish": "发布活动",
       "emptyTitle": "还没有秒杀活动",
       "emptyText": "创建活动并添加商品后，用户即可在商城和 App 端看到秒杀入口。",
@@ -769,7 +824,14 @@
       "emptyWalletCart": "打开购物车",
       "emptyWalletHint": "可先领取公开优惠，或去选购、打开宠物匹配路径来组成可用购物车。",
       "walletFilteredEmptyHint": "可查看全部已领券，继续逛商品、打开购物车，或用宠物找货推荐。",
-      "loginToClaim": "登录后领取"
+      "loginToClaim": "登录后领取",
+      "daysLeftOne": "剩 1 天",
+      "redeemCodeLabel": "兑换优惠码",
+      "redeemCodePlaceholder": "输入优惠码（如 PET10）",
+      "redeemCodeSubmit": "立即兑换",
+      "redeemCodeEmpty": "请输入优惠码后再兑换",
+      "redeemCodeSuccess": "优惠码“{code}”已添加到我的优惠券！",
+      "redeemCodeFailed": "优惠码兑换失败，请检查后重试"
     },
     "adminCoupons": {
       "title": "优惠券",
@@ -845,7 +907,11 @@
       "birthdayMaxPerUser": "每用户每年最大权益次数",
       "birthdayMaxPerUserRequired": "请输入每年用户上限",
       "birthdayQuantityPerCoupon": "每张优惠券发放数量",
-      "birthdayConfigHint": "每日定时任务和手动补发均使用此配置。每只宠物每个生日年度最多领取一张生日优惠券。"
+      "birthdayConfigHint": "每日定时任务和手动补发均使用此配置。每只宠物每个生日年度最多领取一张生日优惠券。",
+      "promoCode": "优惠码",
+      "promoCodePlaceholder": "选填（如 PET10，自动转大写）",
+      "promoCodeMaxLength": "优惠码不能超过 {count} 个字符",
+      "noPromoCode": "无优惠码"
     },
     "cart": {
       "title": "购物车",
@@ -914,6 +980,7 @@
       "quantityUnavailable": "暂不可买",
       "unavailableSelected": "部分已选商品库存不足或不可购买",
       "lowStockLeft": "仅剩 {count} 件",
+      "maxStockReached": "最多可购 {max} 件",
       "yourCart": "您的购物车",
       "freeShippingRemaining": "再买 {amount} 即可享受包邮",
       "freeShippingUnlocked": "已满足包邮条件",
@@ -972,7 +1039,16 @@
       "trustSupportText": "尺码、物流与支付问题随时咨询。",
       "saveForLaterEmptyHint": "可将购物车商品稍后购买，也可继续选购或从心愿单添加收藏。",
       "saveForLaterBrowse": "去逛商品",
-      "saveForLaterWishlist": "打开心愿单"
+      "saveForLaterWishlist": "打开心愿单",
+      "orderSummary": "订单汇总",
+      "moveToWishlist": "移入心愿单",
+      "movedToWishlist": "已移入心愿单",
+      "moveToWishlistFailed": "移入心愿单失败",
+      "moveToWishlistLogin": "请先登录后再移入心愿单",
+      "savingsBreakdownTitle": "优惠与省钱明细",
+      "originalSubtotal": "原价小计",
+      "estimatedSavings": "预计立省",
+      "promoEligibleHint": "结账时可使用优惠码或优惠券再享折扣。"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -985,7 +1061,8 @@
       "coversGap": "可补齐差额",
       "shippingBadge": "包邮凑单",
       "giftBadge": "赠品门槛",
-      "quickAddBadge": "无需选规格"
+      "quickAddBadge": "无需选规格",
+      "loadFailed": "凑单推荐加载失败"
     },
     "wishlist": {
       "title": "我的收藏（{count}）",
@@ -1214,7 +1291,25 @@
       "loginRecoveryNextLocked": "可重置密码、追踪最近订单，或联系客服协助找回账号。",
       "loginRecoveryNextUnavailable": "登录恢复期间可先追踪订单或联系客服；稍后再重置密码。",
       "registerRateLimited": "注册尝试过于频繁，请稍后再试。",
-      "registerRecoveryNextRateLimited": "请稍后再试；若已有账号可直接登录，也可追踪游客订单或联系客服。"
+      "registerRecoveryNextRateLimited": "请稍后再试；若已有账号可直接登录，也可追踪游客订单或联系客服。",
+      "passwordStrength": {
+        "title": "密码强度",
+        "empty": "请输入密码",
+        "weak": "弱",
+        "fair": "一般",
+        "good": "良好",
+        "strong": "强",
+        "commonWarning": "请勿使用常见弱密码",
+        "ruleLength": "至少 12 个字符",
+        "ruleLowercase": "包含小写字母 (a-z)",
+        "ruleUppercase": "包含大写字母 (A-Z)",
+        "ruleDigit": "包含数字 (0-9)",
+        "ruleSymbol": "包含符号 (!@#$...)",
+        "ruleMaxLength": "最多 128 个字符"
+      },
+      "cartMergePartialWithReason": "已合并 {count} 件商品，另有 {failed} 件未能合并（{reason}）",
+      "cartMergeFailed": "游客购物车中的 {count} 件商品未能合并，已为您保留以便确认",
+      "cartMergeFailedWithReason": "游客购物车中的 {count} 件商品未能合并（{reason}），已为您保留以便确认"
     },
     "productList": {
       "title": "分类",
@@ -1341,7 +1436,20 @@
       "seoDescription": "选购宠物食品、玩具、宠物床、外出装备与智能照护用品，支持墨西哥本地化结账体验。",
       "searchSeoDescription": "“{keyword}” 的搜索结果 — 查看库存、优惠与一键加购的匹配商品。",
       "mobileFilterHint": "点“筛选”可按尺码、材质、颜色或价格缩小结果。",
-      "mobileFilterHintDismiss": "知道了"
+      "mobileFilterHintDismiss": "知道了",
+      "filterBrand": "品牌",
+      "allBrands": "全部品牌",
+      "inStockOnly": "仅看有货",
+      "filterMinRating": "最低评分",
+      "ratingAll": "全部评分",
+      "ratingAndUp": "{rating}星及以上",
+      "clearAllFilters": "清除全部筛选",
+      "removeFilter": "移除筛选：{label}",
+      "viewModeLabel": "视图模式",
+      "viewGrid": "网格视图",
+      "viewList": "列表视图",
+      "inStockBadge": "现货",
+      "outOfStockBadge": "缺货"
     },
     "compare": {
       "title": "商品对比",
@@ -1410,18 +1518,42 @@
       "noReviewableOrderHint": "请先完成购买再评价，也可从这里查看订单、领券或查询物流。",
       "emptyCoupons": "去领券",
       "imageUpload": "购买晒单",
-      "imageHint": "支持 JPG、PNG 或 GIF，最多 {count} 张",
+      "imageHint": "支持 JPG、PNG、GIF 或 WebP，最多 {count} 张",
       "imageAdd": "添加图片",
       "imageAlt": "评价图片 {index}",
       "imageRemove": "移除评价图片 {index}",
-      "imageInvalidType": "仅支持 JPG、PNG 或 GIF 图片",
+      "imageInvalidType": "仅支持 JPG、PNG、GIF 或 WebP 格式的图片",
       "imageInvalid": "请使用本表单上传的评价图片",
       "imageTooLarge": "单张评价图片不能超过 5 MB",
       "imageLimit": "最多可上传 {count} 张评价图片",
       "imageUploadSuccess": "评价图片已上传",
       "imageUploadFailed": "评价图片上传失败",
       "firstReviewTitle": "成为首位评价用户",
-      "firstReviewText": "购买后晒单返积分，帮助其他养宠用户做决定。"
+      "firstReviewText": "购买后晒单返积分，帮助其他养宠用户做决定。",
+      "summaryTitle": "买家评分",
+      "outOfFive": "满分 5 分",
+      "totalReviewsCount": "{count} 条评价",
+      "filterAll": "全部",
+      "filterWithPhotos": "有图 ({count})",
+      "filterStar": "{star}星",
+      "filterStarRowLabel": "按 {star} 星评价筛选（{count} 条）",
+      "sortLabel": "评价排序",
+      "sortNewest": "最新评价",
+      "sortHighest": "评分最高",
+      "sortLowest": "评分最低",
+      "sortHelpful": "最有帮助",
+      "helpful": "有帮助",
+      "helpfulCount": "有帮助 ({count})",
+      "helpfulLoginRequired": "请先登录后再点赞评价",
+      "helpfulFailed": "更新点赞状态失败",
+      "emptyFiltered": "当前筛选条件下暂无评价。",
+      "clearFilter": "查看全部评价",
+      "lightboxTitle": "评价图片 {current} / {total}",
+      "lightboxClose": "关闭图片预览",
+      "lightboxPrev": "上一张",
+      "lightboxNext": "下一张",
+      "writeReview": "写评价",
+      "hideComposer": "收起评价表单"
     },
     "ask": {
       "title": "向大家提问",
@@ -1439,7 +1571,13 @@
       "answerFailed": "回答失败",
       "answerLabel": "回答",
       "answerPlaceholder": "输入回答...",
-      "answerAction": "回答"
+      "answerAction": "回答",
+      "searchPlaceholder": "搜索商品问答...",
+      "searchAriaLabel": "搜索商品问答",
+      "answeredCount": "已回复 {answered}/{total} 条",
+      "filteredCount": "显示 {shown}/{total} 条问答",
+      "noSearchResults": "未找到与“{query}”相关的问答，试试其他关键词或在下方提问。",
+      "clearSearch": "清空搜索"
     },
     "payment": {
       "title": "选择支付方式",
@@ -1506,7 +1644,10 @@
       "guestEmailSubmit": "用邮箱核验",
       "failedTitle": "支付失败",
       "failedText": "本次支付未完成。可追踪订单、联系客服，或继续购物重新下单。",
-      "stickyRecovery": "支付恢复操作"
+      "stickyRecovery": "支付恢复操作",
+      "copyOrderNo": "复制订单号",
+      "orderNoCopied": "已复制",
+      "copyOrderNoFailed": "无法复制订单号"
     },
     "checkout": {
       "loadFailed": "结算信息加载失败",
@@ -1737,7 +1878,31 @@
       "mobilePayBarTrustDefault": "安全结账已保护",
       "orderAgreementPrefix": "提交订单即表示你同意我们的",
       "orderAgreementAnd": "与",
-      "orderAgreementSuffix": "。"
+      "orderAgreementSuffix": "。",
+      "stepsLabel": "结账进度",
+      "stepShipping": "收货信息",
+      "stepPaymentPromo": "支付与优惠",
+      "stepConfirm": "确认下单",
+      "promoCodeLabel": "优惠码 / 兑换码",
+      "promoCodePlaceholder": "输入优惠码（如 PET10）",
+      "promoCodeApply": "应用",
+      "promoCodeApplying": "兑换中...",
+      "promoCodeApplied": "优惠码“{code}”已成功应用！",
+      "promoCodeEmpty": "请输入优惠码",
+      "promoCodeLoginRequired": "请先登录后使用优惠码",
+      "promoCodeError": "无法应用此优惠码",
+      "orderNoteLabel": "订单备注 / 配送说明",
+      "orderNotePlaceholder": "门禁密码、期望配送时间、前台代收或礼品留言（选填）",
+      "orderNoteCounter": "{count}/{max} 字",
+      "saveToAddressBook": "保存该地址到我的地址簿",
+      "setAsDefaultAddress": "设为默认收货地址",
+      "addressSavedSuccess": "收货地址已保存到地址簿。",
+      "addressSaveNonBlockingWarning": "订单已提交，但该地址未能自动保存到地址簿。",
+      "mexicoPostalCodeHint": "墨西哥 5 位邮编（如 06600）",
+      "mexicoPhoneHint": "墨西哥 10 位手机号（如 5512345678）",
+      "bestCouponAvailableTitle": "有更优惠的可用优惠券：{name}",
+      "bestCouponAvailableDesc": "使用此优惠券本单可省 {amount}。",
+      "applyBestCoupon": "一键用最优券（省 {amount}）"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -1815,7 +1980,9 @@
       "emptyCoupons": "查看优惠券",
       "emptyProfileOrders": "查看我的订单",
       "paymentReturnEmailRequiredTitle": "请确认结账邮箱以继续支付",
-      "paymentReturnEmailRequiredText": "检测到该订单的支付回跳。请输入下单时使用的邮箱，再查询订单以核对状态或继续支付。"
+      "paymentReturnEmailRequiredText": "检测到该订单的支付回跳。请输入下单时使用的邮箱，再查询订单以核对状态或继续支付。",
+      "returnReasonMinLengthHint": "请至少输入 {min} 个字符以说明退货原因。",
+      "returnTrackingFormatHint": "请输入有效的退货物流单号（至少 {min} 位字母、数字或连字符）。"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -1913,7 +2080,18 @@
         "delayedShipmentText": "已支付订单超过 24 小时未发货，请优先履约。",
         "returnAwaitingShipmentText": "退货已同意超过 3 天仍未回寄，请提醒客户。",
         "refundDueText": "退货已回寄超过 24 小时未退款，请尽快确认。"
-      }
+      },
+      "rangeLabel": "趋势周期",
+      "range7d": "近7天",
+      "range14d": "近14天",
+      "range30d": "近30天",
+      "rangeDaysLabel": "近 {days} 天",
+      "exportCsv": "导出 CSV",
+      "exportSuccess": "看板报表已导出",
+      "exportMetric": "指标",
+      "exportValue": "数值",
+      "exportDate": "日期",
+      "donutShare": "{percent}%"
     },
     "adminUsers": {
       "title": "用户",
@@ -1930,7 +2108,8 @@
         "USER": "客户",
         "ADMIN": "管理员",
         "SUPER_ADMIN": "超级管理员",
-        "UNKNOWN": "未知角色"
+        "UNKNOWN": "未知角色",
+        "CUSTOMER_SERVICE": "客服"
       },
       "createdAt": "注册时间",
       "normal": "正常",
@@ -2353,11 +2532,17 @@
       "channelReady": "可用",
       "channelBlocked": "不可用",
       "channelRefundMode": "退款模式",
+      "refundModeManual": "人工退款",
+      "refundModeApi": "API 自动退款",
       "paymentWebhooks": "支付提供商 Webhook",
       "channelWebhookReady": "Webhook 已就绪",
       "channelWebhookMissing": "Webhook 未配置",
       "channelWebhookInvalid": "Webhook 无效",
-      "channelWebhookNotRequired": "无需 Webhook"
+      "channelWebhookNotRequired": "无需 Webhook",
+      "degraded": "降级",
+      "down": "离线",
+      "notReady": "未就绪",
+      "refresh": "刷新状态"
     },
     "logAdmin": {
       "title": "日志管理",
@@ -2586,7 +2771,9 @@
       "nextActionReviewCta": "审核退货",
       "nextActionRefundCta": "发起退款",
       "nextActionRefundFollowCta": "查看退款详情",
-      "nextActionInspectCta": "查看订单"
+      "nextActionInspectCta": "查看订单",
+      "customerNote": "买家备注",
+      "noCustomerNote": "无备注"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -2742,7 +2929,9 @@
       "total": "共 {count} 个问题",
       "noAnswer": "暂未回答",
       "deleteConfirm": "删除这个商品问题？",
-      "deleteConfirmDescription": "该商品问题会从前台展示和后台队列中移除。"
+      "deleteConfirmDescription": "该商品问题会从前台展示和后台队列中移除。",
+      "empty": "暂无商品问答",
+      "showAllQuestions": "显示全部提问"
     },
     "categoryAdmin": {
       "title": "分类",
@@ -2821,7 +3010,33 @@
       "amount": "数量",
       "amountRequired": "请输入调整数量",
       "resultingStock": "调整后库存",
-      "auditHint": "系统将记录本次库存变更；如商品已被其他管理员更新，请刷新后重试。"
+      "auditHint": "系统将记录本次库存变更；如商品已被其他管理员更新，请刷新后重试。",
+      "selectedCount": "已选择 {count} 项",
+      "clearSelection": "清空选择",
+      "selectAllPage": "全选当前页",
+      "selectProductRow": "选择 {name}",
+      "batchAdjust": "批量调整库存",
+      "batchAdjustTitle": "批量调整商品库存",
+      "batchAdjustSubtitle": "将同一库存调整规则应用于已选择的 {count} 件商品。",
+      "batchModeSetLabel": "设为指定库存",
+      "batchModeIncreaseLabel": "批量增加",
+      "batchModeDecreaseLabel": "批量减少",
+      "batchAmountLabel": "调整数量",
+      "batchAmountPlaceholder": "请输入非负整数",
+      "batchAmountInvalid": "请输入 0 到 1,000,000 之间的整数。",
+      "batchPreviewSet": "已选 {count} 件商品的库存将统一设为 {amount} 件。",
+      "batchPreviewIncrease": "已选 {count} 件商品的库存将各自增加 {amount} 件。",
+      "batchPreviewDecrease": "已选 {count} 件商品的库存将各自减少 {amount} 件（最低为 0）。",
+      "batchConfirm": "应用到 {count} 件商品",
+      "batchSuccess": "已成功更新 {success}/{requested} 件商品的库存。",
+      "batchPartialFailure": "成功更新 {success} 件商品，{failed} 件失败。",
+      "batchFailed": "批量调整库存失败。",
+      "batchEmptySelection": "请先至少选择一件商品。",
+      "batchMaxLimitExceeded": "单次最多批量调整 {max} 件商品。",
+      "exportCsv": "导出 CSV",
+      "exportingCsv": "正在导出...",
+      "exportSuccess": "库存 CSV 已开始下载。",
+      "exportFailed": "导出库存 CSV 失败。"
     },
     "productAdmin": {
       "title": "商品",
@@ -3168,7 +3383,8 @@
         "stock": "库存",
         "localized": "多语言",
         "commercialHook": "钩子"
-      }
+      },
+      "currentPageFilterScope": "仅筛选当前页（已加载 {count} 条）"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -3325,9 +3541,45 @@
       "notFoundHint": "该商品可能已下架或缺货。可浏览相似商品、优惠券或宠物匹配推荐。",
       "notFoundCoupons": "查看优惠券",
       "notFoundWishlist": "打开心愿单",
-      "notFoundPetFinder": "找适合的宝贝"
+      "notFoundPetFinder": "找适合的宝贝",
+      "share": "分享",
+      "shareTitle": "分享此商品",
+      "shareCopied": "商品链接已复制到剪贴板",
+      "shareSuccess": "分享成功",
+      "shareFailed": "无法分享商品链接",
+      "couponsStripTitle": "本店可领优惠券",
+      "claimCoupon": "领取",
+      "claimingCoupon": "领取中...",
+      "couponClaimed": "已领取",
+      "couponClaimSuccess": "优惠券已领取并放入卡包",
+      "couponClaimFailed": "领取优惠券失败",
+      "couponLoginToClaim": "请先登录后领取优惠券",
+      "couponMinSpend": "满 {amount} 可用",
+      "viewAllCoupons": "全部优惠券",
+      "stickyBarAriaLabel": "快捷购买栏",
+      "stickyInStock": "现货供应",
+      "stickyLowStock": "仅剩 {count} 件",
+      "stickyOutOfStock": "暂时缺货",
+      "recentlyViewedTitle": "最近浏览",
+      "recentlyViewedSubtitle": "快速回到你刚看过的商品",
+      "recentlyViewedQuickAdd": "快速加购",
+      "recentlyViewedViewDetails": "查看详情",
+      "recentlyViewedAdded": "已将 {name} 加入购物车",
+      "deliveryEtaTitle": "查询预计送达时间",
+      "deliveryEtaLabel": "墨西哥 5 位邮编 (CP)",
+      "deliveryEtaPlaceholder": "例如 06600",
+      "deliveryEtaButton": "查询时效",
+      "deliveryEtaInvalid": "请输入有效的墨西哥 5 位邮编（01000–99999）。",
+      "deliveryEtaResult": "配送至邮编 {postalCode}（{zone}）：预计 {min}–{max} 个工作日送达",
+      "deliveryEtaWindow": "{min}–{max} 个工作日",
+      "deliveryEtaZoneCdmxMetro": "墨西哥城及墨西哥州都市圈",
+      "deliveryEtaZoneMajorHub": "墨西哥主要中心城市",
+      "deliveryEtaZoneNationwide": "墨西哥全国配送",
+      "deliveryEtaHelper": "输入墨西哥 5 位邮编即可预览区域配送时效。",
+      "deliveryEtaClear": "清除邮编"
     },
     "profile": {
+      "printReceipt": "打印购物凭证",
       "fetchUserFailed": "用户信息加载失败",
       "fetchOrdersFailed": "订单加载失败",
       "updated": "资料已更新",
@@ -3605,7 +3857,12 @@
       "authGateHint": "登录可查看订单、地址与宠物资料，也可先查询游客订单或继续购物。",
       "authGateLogin": "登录",
       "authGateRegister": "注册账号",
-      "authGateTrackOrder": "查询订单"
+      "authGateTrackOrder": "查询订单",
+      "customerNote": "订单备注",
+      "buyAgain": "再次购买",
+      "buyAgainLoading": "正在检查库存...",
+      "writeReview": "去评价",
+      "writeReviewAria": "评价订单 {orderNo}"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -3688,7 +3945,9 @@
       "staleDataWarning": "暂时无法刷新浏览历史中的商品详情。请先重试，再使用库存、优惠或加购操作。",
       "dealWatchCount": "{count} 件关注优惠",
       "lowStockWatchCount": "{count} 件低库存",
-      "unavailable": "该商品暂不可购买"
+      "unavailable": "该商品暂不可购买",
+      "assistantSubtitleStale": "当前显示上次保存的浏览记录，商品实时信息正在重试同步。",
+      "emptyLoadFailed": "浏览记录加载失败，请重试。"
     },
     "notificationAdmin": {
       "title": "通知群发",
@@ -3727,7 +3986,9 @@
       "checkHook": "转化钩子",
       "sendAllConfirmDescription": "会向所有符合条件的用户发送通知，发送后不可撤回。",
       "templateTitle": "ShopMX 限时优惠",
-      "templateHtml": "<p><strong>限时优惠</strong>：指定订单满额即可免运费。</p><p>使用优惠券 <strong>SHOPMX20</strong> 可享额外折扣。</p><p><a href=\"/coupons\">立即领取优惠券</a></p>"
+      "templateHtml": "<p><strong>限时优惠</strong>：指定订单满额即可免运费。</p><p>使用优惠券 <strong>SHOPMX20</strong> 可享额外折扣。</p><p><a href=\"/coupons\">立即领取优惠券</a></p>",
+      "titleMaxLength": "标题不能超过 {count} 个字符",
+      "contentMaxLength": "内容不能超过 {count} 个字符"
     },
     "petFinder": {
       "title": "宠物选品助手",
@@ -4276,7 +4537,8 @@
       "permissionPages": "可访问页面",
       "editRole": "编辑角色",
       "systemRole": "系统角色",
-      "reservedRoleReadonly": "内置系统角色为只读。"
+      "reservedRoleReadonly": "内置系统角色为只读。",
+      "permissionSummary": "{pages} 个页面 · {actions} 项操作"
     },
     "legal": {
       "eyebrow": "ShopMX 政策",
@@ -4304,6 +4566,20 @@
       "privacySection3Body": "我们仅在履约或保障平台安全所需范围内与支付、物流和基础设施服务商共享数据。订单记录按会计、争议处理与合规要求保存，到期后删除或匿名化。",
       "privacySection4Title": "4. 你的选择",
       "privacySection4Body": "你可以更新资料、申请查询订单历史，并在法律允许时请求更正或删除。安全或隐私问题可通过店内客服提交。"
+    },
+    "orderInvoice": {
+      "title": "商业发票 / 购物凭证",
+      "modalTitle": "订单发票 / 凭证 #{id}",
+      "viewInvoice": "查看发票 / 凭证",
+      "printAction": "打印 / 保存 PDF",
+      "billShipTo": "收件与配送信息",
+      "paymentDelivery": "支付与履约信息",
+      "sku": "SKU",
+      "lineTotal": "小计",
+      "grandTotal": "应付总额",
+      "freeShipping": "免运费",
+      "policyFooter": "感谢您在 ShopMX 购物。符合条件的商品支持 30 天无忧退换货与 7×24 宠物客服支持。请妥善保存本商业购物凭证。",
+      "printFallbackBlocked": "无法自动打开打印窗口，请使用浏览器的打印菜单（Ctrl/Cmd + P）。"
     }
   },
   "notFound": {

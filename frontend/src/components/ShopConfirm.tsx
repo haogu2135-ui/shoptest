@@ -23,8 +23,8 @@ const ShopConfirm: React.FC<ShopConfirmProps> = ({
   open,
   title,
   description,
-  okText = 'OK',
-  cancelText = 'Cancel',
+  okText,
+  cancelText,
   onOk,
   onCancel,
   confirmLoading = false,
@@ -32,7 +32,7 @@ const ShopConfirm: React.FC<ShopConfirmProps> = ({
   cancelButtonProps,
   className = '',
   rootClassName = '',
-  closeLabel = 'Close',
+  closeLabel,
   width = 420,
 }) => (
   <ShopModal

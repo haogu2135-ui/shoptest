@@ -35,6 +35,14 @@ describe('SecurityAuditLogManagement i18n labels', () => {
   it('centralizes audit labels in locale files while keeping query option values stable', () => {
     expect(auditActionOptions).toContain('PAYMENT_CALLBACK');
     expect(auditActionOptions).toContain('REFUND_COMPLETE');
+    expect(auditActionOptions).toContain('SECKILL_ACTIVITY_CREATE');
+    expect(auditActionOptions).toContain('PRODUCT_BATCH_STOCK_UPDATE');
+    expect(auditActionOptions).toContain('INVENTORY_EXPORT');
+    expect(auditActionOptions).toContain('BUG_SCAN');
+    expect(pageSource).not.toContain('ShopTextArea');
+    expect(pageSource).not.toContain(' - start`');
+    expect(pageSource).not.toContain(' - end`');
+    expect(pageSource).toContain('className="audit-log-page__analyticsDetails"');
 
     expect(localeString(zhLocale, ['pages', 'auditLogs', 'actionLabels', 'PAYMENT_CALLBACK'])).toBe('支付回调');
     expect(localeString(esLocale, ['pages', 'auditLogs', 'actionLabels', 'REFUND_COMPLETE'])).toBe('Reembolso completado');

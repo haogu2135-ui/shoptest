@@ -11,6 +11,7 @@ import {
   getCouponRemaining,
   getDaysUntilEnd,
   isCouponEndingSoon,
+  resolveEffectiveWalletCouponStatus,
   toFiniteNumber,
   type CouponFilter,
   type CouponSort,
@@ -108,6 +109,11 @@ export type CouponCenterPanelsProps = {
   scrollToSection: (id: string) => void;
   claimCoupon: (couponId: number) => void | Promise<void>;
   claimAllCoupons: () => void | Promise<void>;
+  promoCode: string;
+  setPromoCode: React.Dispatch<React.SetStateAction<string>>;
+  redeemingCode: boolean;
+  redeemFeedback: { type: 'success' | 'error' | 'warning'; text: string } | null;
+  redeemPromoCode: (event?: React.FormEvent) => void | Promise<void>;
   beginPriorityDrag: (event: React.PointerEvent<HTMLElement>) => void;
   movePriorityDrag: (event: React.PointerEvent<HTMLElement>) => void;
   endPriorityDrag: (event: React.PointerEvent<HTMLElement>) => void;
@@ -178,6 +184,11 @@ export const CouponCenterConversionPanels: React.FC<CouponCenterPanelsProps> = (
     scrollToSection,
     claimCoupon,
     claimAllCoupons,
+    promoCode,
+    setPromoCode,
+    redeemingCode,
+    redeemFeedback,
+    redeemPromoCode,
     beginPriorityDrag,
     movePriorityDrag,
     endPriorityDrag,
@@ -248,21 +259,44 @@ export const CouponCenterConversionPanels: React.FC<CouponCenterPanelsProps> = (
               <span>{t('pages.coupons.currentCartValue')}</span>
             </div>
           </div>
-          <div className={`coupon-center-page__heroPlan coupon-center-page__heroPlan--${couponNextAction.tone}`}>
-            <span className="coupon-center-page__text coupon-center-page__text--secondary">{t('pages.coupons.nextActionEyebrow')}</span>
-            <strong>{couponNextAction.title}</strong>
-            <span>{couponNextAction.text}</span>
-            <ShopButton
-              size="small"
-              type="primary"
-              aria-label={couponNextActionLabel}
-              title={couponNextActionLabel}
-              onClick={couponNextAction.action}
-              disabled={claimingAll || claimingId != null || (isAuthenticated && bestCouponIsPreview)}
-            >
-              {couponNextAction.label}
-            </ShopButton>
-          </div>
+          <form
+            className="coupon-center-page__redeemBar"
+            data-coupon-redeem-bar="true"
+            onSubmit={redeemPromoCode}
+          >
+            <div className="coupon-center-page__redeemRow">
+              <ShopInput
+                className="coupon-center-page__redeemInput"
+                value={promoCode}
+                onChange={(event) => setPromoCode(event.target.value)}
+                placeholder={t('pages.coupons.redeemCodePlaceholder')}
+                aria-label={t('pages.coupons.redeemCodeLabel')}
+                maxLength={64}
+                disabled={redeemingCode}
+              />
+              <ShopButton
+                type="primary"
+                htmlType="submit"
+                className="coupon-center-page__redeemSubmit"
+                loading={redeemingCode}
+                disabled={redeemingCode}
+                aria-label={t('pages.coupons.redeemCodeLabel')}
+                title={t('pages.coupons.redeemCodeLabel')}
+              >
+                {t('pages.coupons.redeemCodeSubmit')}
+              </ShopButton>
+            </div>
+            {redeemFeedback ? (
+              <div
+                className={`coupon-center-page__redeemFeedback coupon-center-page__redeemFeedback--${redeemFeedback.type}`}
+                role={redeemFeedback.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+                data-coupon-redeem-feedback={redeemFeedback.type}
+              >
+                {redeemFeedback.text}
+              </div>
+            ) : null}
+          </form>
         </div>
       </section>
 
@@ -339,14 +373,6 @@ export const CouponCenterConversionPanels: React.FC<CouponCenterPanelsProps> = (
           {t('pages.coupons.goShopping')}
         </ShopButton>
       </div>
-
-      <div className={hasAnyCouponAction ? 'coupon-section-header' : 'coupon-section-header coupon-section-header--quiet'}>
-        <div>
-          <span className="coupon-center-page__text coupon-center-page__text--secondary">{t('pages.coupons.opportunityEyebrow')}</span>
-          <h2>{t('pages.coupons.opportunitySummaryTitle')}</h2>
-        </div>
-        <span>{t('pages.coupons.opportunitySummaryText')}</span>
-      </div>
     </>
   );
 };
@@ -415,6 +441,11 @@ export const CouponCenterOpportunityPanels: React.FC<CouponCenterPanelsProps> = 
     scrollToSection,
     claimCoupon,
     claimAllCoupons,
+    promoCode,
+    setPromoCode,
+    redeemingCode,
+    redeemFeedback,
+    redeemPromoCode,
     beginPriorityDrag,
     movePriorityDrag,
     endPriorityDrag,
@@ -422,6 +453,14 @@ export const CouponCenterOpportunityPanels: React.FC<CouponCenterPanelsProps> = 
   } = p;
   return (
     <>
+      <div className={hasAnyCouponAction ? 'coupon-section-header' : 'coupon-section-header coupon-section-header--quiet'}>
+        <div>
+          <span className="coupon-center-page__text coupon-center-page__text--secondary">{t('pages.coupons.opportunityEyebrow')}</span>
+          <h2>{t('pages.coupons.opportunitySummaryTitle')}</h2>
+        </div>
+        <span>{t('pages.coupons.opportunitySummaryText')}</span>
+      </div>
+
       <section
         className={!couponInsights.bestCoupon && !couponInsights.nextToUse ? 'coupon-priority-grid coupon-priority-grid--empty' : 'coupon-priority-grid'}
         onClickCapture={cancelPriorityClickAfterDrag}
@@ -475,11 +514,16 @@ export const CouponCenterOpportunityPanels: React.FC<CouponCenterPanelsProps> = 
               : t('pages.coupons.noNextUseHint')}
           </p>
           <div className="coupon-center-page__actionRow">
-            {couponInsights.nextToUse?.endAt ? (
-              <ShopTag color={(getDaysUntilEnd(couponInsights.nextToUse.endAt) ?? 99) <= 3 ? 'volcano' : 'blue'}>
-                {t('pages.coupons.daysLeft', { count: Math.max(0, getDaysUntilEnd(couponInsights.nextToUse.endAt) || 0) })}
-              </ShopTag>
-            ) : null}
+            {couponInsights.nextToUse?.endAt ? (() => {
+              const nextToUseDays = Math.max(0, getDaysUntilEnd(couponInsights.nextToUse.endAt) || 0);
+              return (
+                <ShopTag color={nextToUseDays <= 3 ? 'volcano' : 'blue'}>
+                  {nextToUseDays === 1
+                    ? t('pages.coupons.daysLeftOne')
+                    : t('pages.coupons.daysLeft', { count: nextToUseDays })}
+                </ShopTag>
+              );
+            })() : null}
             <ShopButton icon={<ShopIcon path={SI.shopping} />} aria-label={nextUseActionLabel} title={nextUseActionLabel} onClick={() => navigate(couponInsights.nextToUse ? '/cart' : '/products')}>
               {couponInsights.nextToUse ? t('pages.coupons.useNext') : t('pages.coupons.goShopping')}
             </ShopButton>
@@ -634,6 +678,11 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
     scrollToSection,
     claimCoupon,
     claimAllCoupons,
+    promoCode,
+    setPromoCode,
+    redeemingCode,
+    redeemFeedback,
+    redeemPromoCode,
     beginPriorityDrag,
     movePriorityDrag,
     endPriorityDrag,
@@ -648,19 +697,7 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
             </span>
             <ShopTag color={claimableCoupons.length > 0 ? 'green' : 'default'}>{claimableCoupons.length}</ShopTag>
           </span>
-        )}</div><div className="shop-panel__extra">{
-          showClaimCta ? (
-            <ShopButton
-              loading={claimingAll}
-              disabled={claimAllActionDisabled}
-              aria-label={primaryClaimActionLabel}
-              title={primaryClaimActionLabel}
-              onClick={claimAllCoupons}
-            >
-              {primaryClaimLabel}
-            </ShopButton>
-          ) : null
-        }</div></div>
+        )}</div></div>
         {publicCoupons.length === 0 || sortedClaimablePublicCoupons.length === 0 ? (
           <div className={publicCoupons.length === 0 ? 'coupon-claim-section__empty' : 'coupon-claim-section__empty coupon-claim-section__empty--resolved'}>
             <span className="coupon-claim-section__emptyIcon"><ShopIcon path={SI.gift} /></span>
@@ -706,18 +743,6 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                 <span>{t('pages.coupons.limitedStock')}</span>
                 <strong>{couponInsights.limitedStock}</strong>
               </div>
-              {showClaimCta ? (
-                <ShopButton
-                  type="primary"
-                  loading={claimingAll}
-                  disabled={claimAllActionDisabled}
-                  aria-label={primaryClaimActionLabel}
-                  title={primaryClaimActionLabel}
-                  onClick={claimAllCoupons}
-                >
-                  {primaryClaimLabel}
-                </ShopButton>
-              ) : null}
             </div>
             {claimableCoupons.length === 0 ? (
               <div className="coupon-claim-section__notice" role="status">
@@ -753,7 +778,7 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                 title={couponUiText.sortRecommended}
                 onChange={(value) => setCouponSort((value as CouponSort) || 'recommended')}
                 popupClassName="shop-mobile-popup-layer"
-                popupZIndex={2400}
+                popupZIndex={2700}
                 options={[
                   { value: 'recommended', label: couponUiText.sortRecommended },
                   { value: 'value', label: couponUiText.sortValue },
@@ -1041,6 +1066,11 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
     scrollToSection,
     claimCoupon,
     claimAllCoupons,
+    promoCode,
+    setPromoCode,
+    redeemingCode,
+    redeemFeedback,
+    redeemPromoCode,
     beginPriorityDrag,
     movePriorityDrag,
     endPriorityDrag,
@@ -1194,8 +1224,9 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
           ) : (
             <ul className="coupon-wallet__list coupon-wallet__itemList" role="list">
               {filteredWalletCoupons.map((coupon) => {
+              const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon);
               const expiryText = formatCouponDate(coupon.endAt);
-              const statusLabel = formatWalletStatusLabel(coupon.status);
+              const statusLabel = formatWalletStatusLabel(effectiveStatus);
               const daysLeft = getDaysUntilEnd(coupon.endAt);
               const walletCouponValue = getCouponEstimatedValue(coupon);
               const walletThreshold = Math.max(0, toFiniteNumber(coupon.thresholdAmount));
@@ -1203,24 +1234,24 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
               const walletProgress = walletThreshold > 0 ? Math.min(100, Math.round((cartSubtotal / walletThreshold) * 100)) : 100;
               const isNextWalletCoupon = couponInsights.nextToUse?.id === coupon.id;
               const walletUseActionLabel = `${t('pages.coupons.use')}: ${coupon.couponName}`;
-              const expiryTone = coupon.status !== 'UNUSED'
+              const expiryTone = effectiveStatus !== 'UNUSED'
                 ? 'muted'
                 : daysLeft != null && daysLeft <= 3
                   ? 'urgent'
                   : 'normal';
               return (
               <li key={String(coupon.id ?? coupon.couponName)} className="coupon-wallet__item">
-                <div className={`coupon-wallet__coupon coupon-wallet__coupon--${(coupon.status || 'unknown').toLowerCase()} ${isNextWalletCoupon ? 'coupon-wallet__coupon--next' : ''}`}>
+                <div className={`coupon-wallet__coupon coupon-wallet__coupon--${(effectiveStatus || 'unknown').toLowerCase()} ${isNextWalletCoupon ? 'coupon-wallet__coupon--next' : ''}`}>
                   <span className="coupon-wallet__couponIcon"><ShopIcon path={SI.gift} /></span>
                   <div className="coupon-wallet__main">
                     <div className="coupon-wallet__titleRow">
                       <span className="coupon-center-page__text coupon-center-page__text--strong coupon-wallet__name">{coupon.couponName}</span>
                       {isNextWalletCoupon ? <ShopTag className="coupon-wallet__nextTag" color="volcano">{couponUiText.walletNext}</ShopTag> : null}
-                      <ShopTag className="coupon-wallet__status" color={couponStatusColor[coupon.status] || 'default'}>
+                      <ShopTag className="coupon-wallet__status" color={couponStatusColor[effectiveStatus] || 'default'}>
                         {statusLabel}
                       </ShopTag>
                     </div>
-                    <div className={coupon.status === 'UNUSED' ? 'coupon-wallet__valueRow' : 'coupon-wallet__valueRow coupon-wallet__valueRow--closed'}>
+                    <div className={effectiveStatus === 'UNUSED' ? 'coupon-wallet__valueRow' : 'coupon-wallet__valueRow coupon-wallet__valueRow--closed'}>
                       <span className="coupon-center-page__text coupon-wallet__value">{describeCoupon(coupon)}</span>
                       {walletCouponValue > 0 ? <span className="commerce-money">{formatMoney(walletCouponValue)}</span> : null}
                     </div>
@@ -1231,10 +1262,10 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
                       </span>
                     ) : null}
                     <div className="coupon-wallet__quickFacts">
-                      <span className={coupon.status === 'UNUSED' ? 'coupon-wallet__quickFact coupon-wallet__quickFact--time' : 'coupon-wallet__quickFact coupon-wallet__quickFact--closed'}>{coupon.status === 'UNUSED' ? formatDaysBadge(daysLeft) : statusLabel}</span>
+                      <span className={effectiveStatus === 'UNUSED' ? 'coupon-wallet__quickFact coupon-wallet__quickFact--time' : 'coupon-wallet__quickFact coupon-wallet__quickFact--closed'}>{effectiveStatus === 'UNUSED' ? formatDaysBadge(daysLeft) : statusLabel}</span>
                       <span className={walletThreshold > 0 ? 'coupon-wallet__quickFact coupon-wallet__quickFact--threshold' : 'coupon-wallet__quickFact coupon-wallet__quickFact--empty'}>{couponUiText.walletThreshold}: <span className="commerce-money">{formatMoney(walletThreshold)}</span></span>
                     </div>
-                    {coupon.status === 'UNUSED' && walletThreshold > 0 ? (
+                    {effectiveStatus === 'UNUSED' && walletThreshold > 0 ? (
                       <div className={walletGap > 0 ? 'coupon-wallet__fit' : 'coupon-wallet__fit coupon-wallet__fit--ready'}>
                         <span>{walletGap > 0 ? t('pages.coupons.couponThresholdGap') : couponUiText.cartReady}</span>
                         <strong className="commerce-money">{walletGap > 0 ? formatMoney(walletGap) : formatMoney(0)}</strong>
@@ -1243,7 +1274,7 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
                     ) : null}
                   </div>
                   <div className="coupon-wallet__actions">
-                    {coupon.status === 'UNUSED' ? (
+                    {effectiveStatus === 'UNUSED' ? (
                       <ShopButton
                         type="primary"
                         icon={<ShopIcon path={SI.shopping} />}
@@ -1255,7 +1286,7 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
                         {t('pages.coupons.use')}
                       </ShopButton>
                     ) : (
-                      <span className={`coupon-wallet__closedAction coupon-wallet__closedAction--${(coupon.status || 'unknown').toLowerCase()}`}>{statusLabel}</span>
+                      <span className={`coupon-wallet__closedAction coupon-wallet__closedAction--${(effectiveStatus || 'unknown').toLowerCase()}`}>{statusLabel}</span>
                     )}
                   </div>
                 </div>

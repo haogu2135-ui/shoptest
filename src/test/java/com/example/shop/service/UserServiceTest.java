@@ -108,6 +108,15 @@ class UserServiceTest {
     }
 
     @Test
+    void searchPageCapsSizeAndPreventsIntegerOffsetOverflow() {
+        when(userMapper.searchPage(null, null, null, 500, Integer.MAX_VALUE)).thenReturn(List.of());
+
+        service.searchPage(null, null, null, Integer.MAX_VALUE, 10_000);
+
+        verify(userMapper).searchPage(null, null, null, 500, Integer.MAX_VALUE);
+    }
+
+    @Test
     void adminKeywordSearchEscapesLikeWildcardsBeforeMapper() {
         String escapedKeyword = "50!% off!_!!";
         when(userMapper.countSearch(escapedKeyword, null, null)).thenReturn(3L);

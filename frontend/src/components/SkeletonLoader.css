@@ -1,8 +1,8 @@
-﻿/* ========================================
-   SkeletonLoader 鈥?animated skeleton UI
+/* ========================================
+   SkeletonLoader —animated skeleton UI
    ======================================== */
 
-/* 鈹€鈹€ Base shimmer keyframe 鈹€鈹€ */
+/* -- Base shimmer keyframe -- */
 @keyframes shimmer {
   0%   { background-position: -600px 0; }
   100% { background-position: 600px 0; }
@@ -18,7 +18,7 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* 鈹€鈹€ Shimmer gradient (shared) 鈹€鈹€ */
+/* -- Shimmer gradient (shared) -- */
 .shimmer {
   background: linear-gradient(
     90deg,
@@ -30,7 +30,7 @@
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
-/* 鈹€鈹€ Stagger wrapper 鈹€鈹€ */
+/* -- Stagger wrapper -- */
 .skeleton--card > *,
 .skeleton--list > * {
   animation: slide-up 0.35s ease-out both;
@@ -53,7 +53,7 @@
 .skeleton--card > *:nth-child(8),
 .skeleton--list > *:nth-child(8) { animation-delay: 350ms; }
 
-/* 鈹€鈹€ Row layout 鈹€鈹€ */
+/* -- Row layout -- */
 .skeleton__row {
   display: flex;
   align-items: center;
@@ -61,7 +61,7 @@
   padding: 12px 0;
 }
 
-/* 鈹€鈹€ Avatar circle 鈹€鈹€ */
+/* -- Avatar circle -- */
 .skeleton__avatar {
   width: 44px;
   height: 44px;
@@ -69,7 +69,7 @@
   flex: 0 0 auto;
 }
 
-/* 鈹€鈹€ Lines block 鈹€鈹€ */
+/* -- Lines block -- */
 .skeleton__lines {
   display: flex;
   flex-direction: column;
@@ -84,13 +84,13 @@
 .skeleton__line--title { height: 14px; }
 .skeleton__line--meta  { height: 11px; }
 
-/* 鈹€鈹€ Image block (optional) 鈹€鈹€ */
+/* -- Image block (optional) -- */
 .skeleton__image {
   border-radius: 8px;
   flex: 0 0 auto;
 }
 
-/* 鈹€鈹€ Hero skeleton 鈹€鈹€ */
+/* -- Hero skeleton -- */
 .hero-skeleton {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(220px, 360px);
@@ -148,7 +148,7 @@
   width: 120px;
 }
 
-/* 鈹€鈹€ Product card skeleton 鈹€鈹€ */
+/* -- Product card skeleton -- */
 .product-skeleton {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -194,14 +194,14 @@
   margin-top: 8px;
 }
 
-/* 鈹€鈹€ Stats strip skeleton 鈹€鈹€ */
+/* -- Stats strip skeleton -- */
 .stats-strip-skeleton {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
-/* 鈹€鈹€ Detail skeleton 鈹€鈹€ */
+/* -- Detail skeleton -- */
 .skeleton--detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
@@ -242,7 +242,7 @@
   border-radius: 6px;
 }
 
-/* 鈹€鈹€ Responsive 鈹€鈹€ */
+/* -- Responsive -- */
 @media (max-width: 600px) {
   .hero-skeleton {
     grid-template-columns: 1fr;
@@ -351,7 +351,7 @@
   }
 }
 
-/* 鈹€鈹€ Reduced motion 鈹€鈹€ */
+/* -- Reduced motion -- */
 @media (prefers-reduced-motion: reduce) {
   .shimmer {
     animation: none;
@@ -517,4 +517,37 @@
   .product-skeleton__body {
     min-height: 124px;
   }
+}
+
+.skeleton__lines {
+  flex: 1;
+}
+
+.skeleton__image {
+  width: var(--skeleton-image-size, 80px);
+  height: var(--skeleton-image-size, 80px);
+}
+
+.skeleton__line--w36 { width: 36%; }
+.skeleton__line--w42 { width: 42%; }
+.skeleton__line--w48 { width: 48%; }
+.skeleton__line--w54 { width: 54%; }
+.skeleton__line--w58 { width: 58%; }
+.skeleton__line--w64 { width: 64%; }
+.skeleton__line--w66 { width: 66%; }
+.skeleton__line--w70 { width: 70%; }
+.skeleton__line--w72 { width: 72%; }
+.skeleton__line--w78 { width: 78%; }
+.skeleton__line--w84 { width: 84%; }
+.skeleton__line--w88 { width: 88%; }
+
+.hero-skeleton__media {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+}
+
+.stats-strip-skeleton__tile {
+  height: 92px;
+  border-radius: 16px;
 }

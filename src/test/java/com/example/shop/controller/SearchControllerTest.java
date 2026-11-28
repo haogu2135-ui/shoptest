@@ -205,4 +205,22 @@ class SearchControllerTest {
 
         verify(productService, never()).findPublicProductPage(any(ProductListQuery.class));
     }
+
+    @Test
+    void forwardsCollectionFilterAndAllowsBlankSearchWithCollection() throws Exception {
+        when(productService.findPublicProductPage(any(ProductListQuery.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
+
+        mockMvc.perform(get("/search")
+                        .param("q", "")
+                        .param("collection", "smart-devices"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+
+        ArgumentCaptor<ProductListQuery> queryCaptor = ArgumentCaptor.forClass(ProductListQuery.class);
+        verify(productService).findPublicProductPage(queryCaptor.capture());
+        ProductListQuery query = queryCaptor.getValue();
+        assertThat(query.getKeyword()).isNull();
+        assertThat(query.getCollection()).isEqualTo("smart-devices");
+    }
 }

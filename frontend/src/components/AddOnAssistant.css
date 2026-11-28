@@ -16,12 +16,18 @@
   gap: 10px;
 }
 
-.add-on-assistant__header .ant-typography {
+.add-on-assistant__header > div {
+  min-width: 0;
+}
+
+.add-on-assistant__header .ant-typography,
+.add-on-assistant__header .add-on-assistant__text {
   display: block;
 }
 
-.add-on-assistant__header .ant-typography-secondary {
-  margin-top: 2px;
+.add-on-assistant__header .ant-typography-secondary,
+.add-on-assistant__header .add-on-assistant__text--secondary {
+  margin-top: 3px;
   font-size: 12px;
   line-height: 17px;
 }
@@ -181,12 +187,15 @@
     gap: 7px;
   }
 
-  .add-on-assistant__header .ant-typography {
+  .add-on-assistant__header .ant-typography,
+  .add-on-assistant__header .add-on-assistant__text {
+    display: block;
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  .add-on-assistant__header .ant-typography-secondary {
+  .add-on-assistant__header .ant-typography-secondary,
+  .add-on-assistant__header .add-on-assistant__text--secondary {
     display: -webkit-box;
     overflow: hidden;
     font-size: 12px;

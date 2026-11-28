@@ -6,6 +6,8 @@ import com.example.shop.entity.CartItem;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.CartService;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +16,7 @@ import javax.validation.Valid;
 import javax.validation.constraints.Max;
 import javax.validation.constraints.Min;
 import javax.validation.constraints.Size;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
@@ -78,6 +81,27 @@ public class CartController {
         try {
             cartService.addToCart(SecurityUtils.requireUser(authentication).getId(), productId, quantity, selectedSpecs);
             return ResponseEntity.ok().build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/me/merge")
+    public ResponseEntity<?> mergeMyCart(@RequestBody(required = false) CartMergeRequest request,
+                                         Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        if (request == null || request.getItems() == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Cart merge items are required"));
+        }
+        try {
+            CartService.CartMergeResult result = cartService.mergeGuestCart(userId, request.getItems());
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("requested", result.getRequested());
+            body.put("merged", result.getMerged());
+            body.put("failed", result.getFailed());
+            body.put("failures", result.getFailures());
+            body.put("items", toResponses(cartService.getCartItems(userId)));
+            return ResponseEntity.ok(body);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -172,5 +196,69 @@ public class CartController {
             responses.add(CartItemResponse.from(item));
         }
         return responses;
+    }
+
+    public static class CartMergeRequest {
+        private List<CartService.MergeItem> items;
+
+        public CartMergeRequest() {
+        }
+
+        public CartMergeRequest(List<CartService.MergeItem> items) {
+            this.items = items;
+        }
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static CartMergeRequest fromJson(JsonNode node) {
+            if (node == null || node.isNull()) {
+                return new CartMergeRequest(null);
+            }
+            if (node.isArray()) {
+                return new CartMergeRequest(parseMergeItems(node));
+            }
+            if (node.isObject() && node.has("items") && node.get("items").isArray()) {
+                return new CartMergeRequest(parseMergeItems(node.get("items")));
+            }
+            return new CartMergeRequest(null);
+        }
+
+        private static List<CartService.MergeItem> parseMergeItems(JsonNode arrayNode) {
+            List<CartService.MergeItem> parsed = new ArrayList<>(arrayNode.size());
+            for (JsonNode element : arrayNode) {
+                if (element == null || element.isNull() || !element.isObject()) {
+                    parsed.add(null);
+                    continue;
+                }
+                CartService.MergeItem item = new CartService.MergeItem();
+                if (element.hasNonNull("productId") && element.get("productId").canConvertToLong()) {
+                    item.setProductId(element.get("productId").asLong());
+                }
+                if (element.hasNonNull("quantity") && element.get("quantity").canConvertToInt()) {
+                    item.setQuantity(element.get("quantity").asInt());
+                }
+                JsonNode specsNode = element.get("selectedSpecs");
+                if (specsNode != null && !specsNode.isNull()) {
+                    item.setSelectedSpecs(specsNode.isTextual() ? specsNode.asText() : specsNode.toString());
+                }
+                JsonNode variantKeyNode = element.get("variantKey");
+                if (variantKeyNode != null && !variantKeyNode.isNull()) {
+                    item.setVariantKey(variantKeyNode.isTextual() ? variantKeyNode.asText() : variantKeyNode.toString());
+                }
+                JsonNode skuNode = element.get("sku");
+                if (skuNode != null && !skuNode.isNull()) {
+                    item.setSku(skuNode.asText());
+                }
+                parsed.add(item);
+            }
+            return parsed;
+        }
+
+        public List<CartService.MergeItem> getItems() {
+            return items;
+        }
+
+        public void setItems(List<CartService.MergeItem> items) {
+            this.items = items;
+        }
     }
 }

@@ -5,11 +5,15 @@ import com.example.shop.config.GlobalApiExceptionHandler;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.entity.Product;
 import com.example.shop.security.UserDetailsImpl;
+import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.ProductService;
+import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.service.SystemAlertService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -216,6 +222,43 @@ class ProductControllerPaginationTest {
         assertListPayloadHasNoDetailFields(mockMvc.perform(get("/products/finder-candidates").param("keywords", "feeder")));
         assertListPayloadHasNoDetailFields(mockMvc.perform(get("/products/by-ids").param("ids", "9")));
         assertListPayloadHasNoDetailFields(mockMvc.perform(get("/products/9/recommendations")));
+    }
+
+    @Test
+    void createProductStripsClientSuppliedIdBeforeSaving() throws Exception {
+        ProductService writeService = mock(ProductService.class);
+        AdminRoleService adminRoleService = mock(AdminRoleService.class);
+        SecurityAuditLogService auditLogService = mock(SecurityAuditLogService.class);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.PRODUCTS_WRITE_PERMISSION)).thenReturn(true);
+        Product saved = new Product();
+        saved.setId(55L);
+        saved.setName("Harness");
+        saved.setStatus("ACTIVE");
+        when(writeService.save(any(Product.class))).thenReturn(saved);
+
+        ProductController writeController = new ProductController();
+        ReflectionTestUtils.setField(writeController, "productService", writeService);
+        ReflectionTestUtils.setField(writeController, "adminRoleService", adminRoleService);
+        ReflectionTestUtils.setField(writeController, "auditLogService", auditLogService);
+        MockMvc writeMvc = MockMvcBuilders.standaloneSetup(writeController)
+                .setControllerAdvice(new GlobalApiExceptionHandler(
+                        new ApiErrorResponseFactory(),
+                        mock(SystemAlertService.class)))
+                .build();
+
+        UserDetailsImpl admin = new UserDetailsImpl(
+                1L, "admin", "admin@example.com", "ACTIVE", "encoded",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        writeMvc.perform(post("/products")
+                        .principal(new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":999,\"name\":\"Harness\",\"price\":19.99,\"stock\":10,\"categoryId\":3,\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(55));
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(writeService).save(captor.capture());
+        assertNull(captor.getValue().getId());
     }
 
     private Product productWithDetailOnlyFields() {

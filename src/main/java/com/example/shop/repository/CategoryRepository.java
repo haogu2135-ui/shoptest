@@ -19,5 +19,9 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     @Query("select c.id from Category c where lower(coalesce(c.name, '')) like concat('%', :keyword, '%') escape '!'"
             + " or lower(coalesce(c.description, '')) like concat('%', :keyword, '%') escape '!'")
     List<Long> findIdsByKeyword(@Param("keyword") String keyword, Pageable pageable);
+    @Query("select c from Category c where lower(coalesce(c.name, '')) like concat('%', :keyword, '%') escape '!'"
+            + " or lower(coalesce(c.description, '')) like concat('%', :keyword, '%') escape '!'"
+            + " order by case when lower(coalesce(c.name, '')) like concat(:keyword, '%') escape '!' then 0 else 1 end, c.level asc, c.name asc, c.id asc")
+    List<Category> findByKeyword(@Param("keyword") String keyword, Pageable pageable);
     boolean existsByParentId(Long parentId);
 } 

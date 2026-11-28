@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layout, Menu } from 'antd';
+import { Layout, Menu, type MenuProps } from 'antd';
 import {
-  DashboardOutlined, ShopOutlined, AppstoreOutlined,
+  DashboardOutlined, ShopOutlined, AppstoreOutlined, DatabaseOutlined,
   ShoppingOutlined, TeamOutlined, StarOutlined, QuestionCircleOutlined,
   ArrowLeftOutlined, LogoutOutlined, CustomerServiceOutlined, GiftOutlined,
   NotificationOutlined, TagsOutlined, TruckOutlined, SoundOutlined,
@@ -23,6 +23,7 @@ import {
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { isAuthExpiredError } from '../utils/apiError';
+import { useNativeBackHandler } from '../utils/nativeBack';
 import ErrorBoundary from './ErrorBoundary';
 import SkipToContentLink, { MAIN_CONTENT_ID } from './SkipToContentLink';
 import ShopButton from './ShopButton';
@@ -49,6 +50,42 @@ type AdminMenuItem = {
   key: string;
   icon: React.ReactNode;
   label: React.ReactNode;
+};
+
+type AdminMenuGroupKey =
+  | 'group:dashboard'
+  | 'group:catalog'
+  | 'group:orders'
+  | 'group:customers'
+  | 'group:system';
+
+const ADMIN_ROUTE_GROUP_MAP: Record<string, AdminMenuGroupKey> = {
+  '/admin/dashboard': 'group:dashboard',
+  '/admin/products': 'group:catalog',
+  '/admin/inventory': 'group:catalog',
+  '/admin/brands': 'group:catalog',
+  '/admin/categories': 'group:catalog',
+  '/admin/pet-gallery': 'group:catalog',
+  '/admin/orders': 'group:orders',
+  '/admin/logistics-carriers': 'group:orders',
+  '/admin/coupons': 'group:orders',
+  '/admin/seckill': 'group:orders',
+  '/admin/announcements': 'group:orders',
+  '/admin/users': 'group:customers',
+  '/admin/support': 'group:customers',
+  '/admin/reviews': 'group:customers',
+  '/admin/questions': 'group:customers',
+  '/admin/notifications': 'group:customers',
+  '/admin/permissions': 'group:system',
+  '/admin/audit-logs': 'group:system',
+  '/admin/alerts': 'group:system',
+  '/admin/bugs': 'group:system',
+  '/admin/ip-blacklist': 'group:system',
+  '/admin/logs': 'group:system',
+  '/admin/registry': 'group:system',
+  '/admin/config-center': 'group:system',
+  '/admin/traffic-control': 'group:system',
+  '/admin/system': 'group:system',
 };
 
 const isAdminMenuItem = (item: AdminMenuItem | null): item is AdminMenuItem => item !== null;
@@ -88,6 +125,7 @@ const AdminLayout: React.FC = () => {
     const items: Array<AdminMenuItem | null> = [
       canSee('dashboard') ? { key: '/admin/dashboard', icon: <DashboardOutlined />, label: t('adminLayout.dashboard') } : null,
       canSee('products') ? { key: '/admin/products', icon: <ShopOutlined />, label: t('adminLayout.products') } : null,
+      canSee('products') ? { key: '/admin/inventory', icon: <DatabaseOutlined />, label: t('pages.productAdmin.inventory') } : null,
       canSee('brands') ? { key: '/admin/brands', icon: <TagsOutlined />, label: t('adminLayout.brands') } : null,
       canSee('categories') ? { key: '/admin/categories', icon: <AppstoreOutlined />, label: t('adminLayout.categories') } : null,
       canSee('orders') ? { key: '/admin/orders', icon: <ShoppingOutlined />, label: t('adminLayout.orders') } : null,
@@ -114,15 +152,58 @@ const AdminLayout: React.FC = () => {
         key: '/admin/support',
         icon: <CustomerServiceOutlined />,
         label: (
-          <span>
+          <span className="admin-layout__supportMenuLabel">
             {t('adminLayout.support')}
-            {supportUnread > 0 ? <ShopBadge count={supportUnread} size="small" style={{ marginLeft: 8 }} /> : null}
+            {supportUnread > 0 ? <ShopBadge count={supportUnread} size="small" className="admin-layout__supportBadge" /> : null}
           </span>
         ),
       } : null,
     ];
     return items.filter(isAdminMenuItem);
   }, [canSee, canSeeBugs, supportUnread, t]);
+  const groupedMenuItems = useMemo<NonNullable<MenuProps['items']>>(() => {
+    const byGroup: Record<AdminMenuGroupKey, AdminMenuItem[]> = {
+      'group:dashboard': [],
+      'group:catalog': [],
+      'group:orders': [],
+      'group:customers': [],
+      'group:system': [],
+    };
+    menuItems.forEach((item) => {
+      const groupKey = ADMIN_ROUTE_GROUP_MAP[item.key] || 'group:system';
+      byGroup[groupKey].push(item);
+    });
+    const result: NonNullable<MenuProps['items']> = [];
+    if (byGroup['group:dashboard'].length > 0) {
+      result.push({
+        type: 'group',
+        key: 'group:dashboard',
+        label: t('adminLayout.groupDashboard'),
+        children: byGroup['group:dashboard'],
+      });
+    }
+    const collapsibleGroups: Array<{
+      key: Exclude<AdminMenuGroupKey, 'group:dashboard'>;
+      label: string;
+      icon: React.ReactNode;
+    }> = [
+      { key: 'group:catalog', label: t('adminLayout.groupCatalog'), icon: <ShopOutlined /> },
+      { key: 'group:orders', label: t('adminLayout.groupOrders'), icon: <ShoppingOutlined /> },
+      { key: 'group:customers', label: t('adminLayout.groupCustomers'), icon: <TeamOutlined /> },
+      { key: 'group:system', label: t('adminLayout.groupSystem'), icon: <SettingOutlined /> },
+    ];
+    collapsibleGroups.forEach((group) => {
+      const children = byGroup[group.key];
+      if (children.length === 0) return;
+      result.push({
+        key: group.key,
+        icon: group.icon,
+        label: group.label,
+        children,
+      });
+    });
+    return result;
+  }, [menuItems, t]);
   const defaultAdminPath = menuItems[0]?.key;
   const selectedAdminPath = useMemo(() => {
     const matches = menuItems
@@ -131,6 +212,33 @@ const AdminLayout: React.FC = () => {
       .sort((left, right) => right.length - left.length);
     return matches[0] || '';
   }, [location.pathname, menuItems]);
+  const activeMenuGroupKey = useMemo<AdminMenuGroupKey | null>(() => {
+    if (!selectedAdminPath) return null;
+    const groupKey = ADMIN_ROUTE_GROUP_MAP[selectedAdminPath];
+    return groupKey && groupKey !== 'group:dashboard' ? groupKey : null;
+  }, [selectedAdminPath]);
+  const [openMenuGroups, setOpenMenuGroups] = useState<string[]>(() => {
+    const initialGroup = ADMIN_ROUTE_GROUP_MAP[location.pathname];
+    return initialGroup && initialGroup !== 'group:dashboard'
+      ? [initialGroup]
+      : ['group:catalog', 'group:orders'];
+  });
+  useEffect(() => {
+    if (!activeMenuGroupKey) return;
+    setOpenMenuGroups((previous) => (
+      previous.includes(activeMenuGroupKey) ? previous : [...previous, activeMenuGroupKey]
+    ));
+  }, [activeMenuGroupKey]);
+  const activeAdminHeading = useMemo(() => {
+    if (selectedAdminPath === '/admin/support') {
+      return t('adminLayout.support');
+    }
+    const activeItem = menuItems.find((item) => item.key === selectedAdminPath);
+    if (activeItem && typeof activeItem.label === 'string') {
+      return activeItem.label;
+    }
+    return t('adminLayout.title');
+  }, [menuItems, selectedAdminPath, t]);
   const currentAdminRouteAllowed = location.pathname === '/admin' || Boolean(selectedAdminPath);
   const canSeeSupport = canSee('support');
   const supportRouteActive = isAdminMenuRouteMatch(location.pathname, '/admin/support');
@@ -244,6 +352,11 @@ const AdminLayout: React.FC = () => {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
+  useNativeBackHandler(mobileNavOpen, () => {
+    setMobileNavOpen(false);
+    return true;
+  });
+
   useEffect(() => {
     if (checking) return;
     if (verifyUnavailable) return;
@@ -311,8 +424,9 @@ const AdminLayout: React.FC = () => {
   });
 
   const handleLogout = () => {
+    const accessToken = getLocalStorageItem('token');
     const refreshToken = getLocalStorageItem('refreshToken');
-    void userApi.logout(refreshToken).catch((error) => {
+    void userApi.logout(refreshToken, accessToken).catch((error) => {
       reportNonBlockingError('Admin logout token revoke failed', error);
       message.warning(t('messages.logoutPartialFailure'));
     });
@@ -383,7 +497,7 @@ const AdminLayout: React.FC = () => {
         breakpoint="lg"
         collapsedWidth={72}
         theme="dark"
-        width={200}
+        width={268}
         className="admin-layout__sider"
       >
         <div className="admin-layout__brand">
@@ -397,8 +511,14 @@ const AdminLayout: React.FC = () => {
               theme="dark"
               mode="inline"
               selectedKeys={selectedAdminPath ? [selectedAdminPath] : []}
-              items={menuItems}
-              onClick={({ key }) => navigate(key)}
+              openKeys={collapsed ? undefined : openMenuGroups}
+              onOpenChange={(keys) => setOpenMenuGroups(keys)}
+              items={groupedMenuItems}
+              onClick={({ key }) => {
+                if (key.startsWith('/admin/')) {
+                  navigate(key);
+                }
+              }}
               className="admin-layout__menu"
             />
           </nav>
@@ -408,7 +528,7 @@ const AdminLayout: React.FC = () => {
         placement="left"
         open={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
-        width={288}
+        width={296}
         rootClassName="admin-layout__mobileDrawer"
         bodyClassName="admin-layout__mobileDrawerBody"
         title={t('adminLayout.title')}
@@ -420,10 +540,14 @@ const AdminLayout: React.FC = () => {
             <Menu
               mode="inline"
               selectedKeys={selectedAdminPath ? [selectedAdminPath] : []}
-              items={menuItems}
+              openKeys={openMenuGroups}
+              onOpenChange={(keys) => setOpenMenuGroups(keys)}
+              items={groupedMenuItems}
               onClick={({ key }) => {
-                setMobileNavOpen(false);
-                navigate(key);
+                if (key.startsWith('/admin/')) {
+                  setMobileNavOpen(false);
+                  navigate(key);
+                }
               }}
               className="admin-layout__drawerMenu"
             />
@@ -452,7 +576,7 @@ const AdminLayout: React.FC = () => {
                     <ShopButton
                       icon={<BugOutlined />}
                       onClick={() => navigate('/admin/bugs?new=1')}
-                      type="primary"
+                      type="default"
                       className="admin-layout__submitBug"
                       disabled={!canSubmitBugs}
                     >
@@ -468,6 +592,7 @@ const AdminLayout: React.FC = () => {
           </Header>
         </ErrorBoundary>
         <Content id={MAIN_CONTENT_ID} tabIndex={-1} className="admin-layout__content">
+          <h1 className="admin-layout__srOnly">{activeAdminHeading}</h1>
           <ErrorBoundary key={location.pathname} homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
             <Outlet />
           </ErrorBoundary>

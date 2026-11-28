@@ -3,7 +3,7 @@ import type { FormInstance } from 'antd/es/form';
 import type { NavigateFunction } from 'react-router-dom';
 import { addressApi, cartApi, clearStoredAuthSession, createApiAbortController } from '../api';
 import type { CartItem, CouponQuote, UserAddress } from '../types';
-import { getGuestCartItems } from '../utils/guestCart';
+import { getGuestCartItems, reconcileGuestCartWithProducts } from '../utils/guestCart';
 import {
   hasAuthenticatedCartSession,
   readCheckoutCartItemIds,
@@ -109,7 +109,9 @@ export const useCheckoutCartBootstrap = ({
     if (!hasToken) {
       const guestSnapshot = readGuestCartSnapshot();
       const { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(guestSnapshot, selectedCartItemIds);
-      if (purchasableItems.length !== selectedItemCount || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds))) {
+      const initialHasUnavailable = purchasableItems.length !== selectedItemCount
+        || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds));
+      if (initialHasUnavailable) {
         showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
         syncCheckoutCartItemIds(purchasableItems);
       }
@@ -124,7 +126,33 @@ export const useCheckoutCartBootstrap = ({
         setFormHydrationRevision((revision) => revision + 1);
       }
       setLoading(false);
-      return;
+      if (guestSnapshot.length === 0 || typeof reconcileGuestCartWithProducts !== 'function') {
+        return;
+      }
+      const guestAbortController = createApiAbortController();
+      void reconcileGuestCartWithProducts({ signal: guestAbortController.signal })
+        .then((reconciled) => {
+          if (disposed || !mountedRef.current || guestAbortController.signal.aborted || !Array.isArray(reconciled)) return;
+          const reconciledSelection = collectCheckoutItems(reconciled, selectedCartItemIds);
+          const reconciledHasUnavailable = reconciledSelection.purchasableItems.length !== reconciledSelection.selectedItemCount
+            || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, reconciledSelection.purchasableIds));
+          if (
+            reconciledHasUnavailable
+            && (!initialHasUnavailable || !areSameIds(purchasableIds, reconciledSelection.purchasableIds))
+          ) {
+            showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
+            syncCheckoutCartItemIds(reconciledSelection.purchasableItems);
+          }
+          setCartItems(reconciledSelection.purchasableItems);
+        })
+        .catch((error: unknown) => {
+          if (disposed || guestAbortController.signal.aborted) return;
+          reportNonBlockingError('Checkout.reconcileGuestCart', error);
+        });
+      return () => {
+        disposed = true;
+        guestAbortController.abort();
+      };
     }
 
     const abortController = createApiAbortController();
@@ -145,8 +173,19 @@ export const useCheckoutCartBootstrap = ({
           }),
         ]);
         if (disposed || !mountedRef.current || abortController.signal.aborted) return;
-        const { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(cartRes.data, selectedCartItemIds);
-        if (purchasableItems.length !== selectedItemCount || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds))) {
+        let { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(cartRes.data, selectedCartItemIds);
+        let usedStaleSelectionFallback = false;
+        if (selectedCartItemIds.length > 0 && selectedItemCount === 0 && cartRes.data.length > 0) {
+          const fallbackSelection = collectCheckoutItems(cartRes.data, []);
+          if (fallbackSelection.purchasableItems.length > 0) {
+            purchasableItems = fallbackSelection.purchasableItems;
+            purchasableIds = fallbackSelection.purchasableIds;
+            selectedItemCount = fallbackSelection.selectedItemCount;
+            usedStaleSelectionFallback = true;
+            syncCheckoutCartItemIds(purchasableItems);
+          }
+        }
+        if (!usedStaleSelectionFallback && (purchasableItems.length !== selectedItemCount || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds)))) {
           showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
           syncCheckoutCartItemIds(purchasableItems);
         }

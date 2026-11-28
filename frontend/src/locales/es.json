@@ -54,7 +54,16 @@
     "apiErrorRetryHint": "Puedes reintentar la última acción en un momento.",
     "apiErrorRateLimitedTitle": "Demasiadas solicitudes",
     "apiErrorServerTitle": "El servicio está ocupado",
-    "apiErrorNetworkTitle": "Problema de conexión"
+    "apiErrorNetworkTitle": "Problema de conexión",
+    "clear": "Limpiar",
+    "retry": "Reintentar",
+    "loadFailed": "Error al cargar",
+    "loadFailedRetry": "No se pudieron cargar los datos. Verifica tu conexión e inténtalo de nuevo.",
+    "prev": "Anterior",
+    "next": "Siguiente",
+    "collapse": "Contraer",
+    "expand": "Expandir",
+    "more": "más"
   },
   "app": {
     "loading": "Cargando app…",
@@ -227,7 +236,17 @@
       "walking": "Paseos",
       "sleeping": "Descanso",
       "smartDevices": "Tecnología para mascotas"
-    }
+    },
+    "searchSuggestKeywords": "Sugerencias",
+    "searchSuggestCategories": "Categorías",
+    "searchSuggestProducts": "Productos",
+    "searchSuggestLoading": "Buscando...",
+    "searchSuggestEmpty": "Sin coincidencias rápidas",
+    "searchSuggestInStock": "En stock",
+    "searchSuggestOutOfStock": "Agotado",
+    "searchSuggestViewAll": "Ver todos los resultados para \"{query}\"",
+    "searchSuggestCategoryCount": "{count} artículos",
+    "mobileBottomNav": "Navegación rápida"
   },
   "home": {
     "quick": {
@@ -247,8 +266,8 @@
       "history": "Historial"
     },
     "heroEyebrow": "Ofertas para mascotas",
-    "heroTitle": "Accesorios para mascotas hasta 50% off",
-    "heroText": "Envío gratis y $20 de descuento para nuevos clientes.",
+    "heroTitle": "Accesorios para mascotas hasta 50% de desc.",
+    "heroText": "Envío gratis en pedidos elegibles y cupones de bienvenida para nuevos clientes.",
     "shopBestSellers": "Comprar ahora",
     "findWalkingGear": "Tomar cupón",
     "claimCoupons": "Tomar cupón",
@@ -339,7 +358,17 @@
     "emptyProductsHint": "Pronto habrá más productos. Explora categorías o usa la búsqueda.",
     "discoveryShowing": "Mostrando {shown} de {total} recomendaciones",
     "discoveryLoadMore": "Cargar más recomendaciones",
-    "discoveryAllLoaded": "Todas las recomendaciones están cargadas"
+    "discoveryAllLoaded": "Todas las recomendaciones están cargadas",
+    "seckillEyebrow": "VENTA RELÁMPAGO",
+    "seckillTitle": "Ofertas Relámpago Activas",
+    "seckillSubtitle": "Favoritos para mascotas con stock limitado a precios relámpago.",
+    "seckillEndsIn": "Termina en",
+    "seckillStartsIn": "Comienza en",
+    "seckillViewAll": "Ver todas las ofertas",
+    "seckillShopNow": "Comprar ahora",
+    "seckillSoldPercent": "{percent}% reclamado",
+    "seckillRemaining": "Quedan {count}",
+    "seckillSoldOut": "Agotado"
   },
   "footer": {
     "customerCare": "Atención al cliente",
@@ -356,7 +385,17 @@
     "tracking": "Seguimiento de pedidos",
     "rights": "2026 ShopMX. Todos los derechos reservados.",
     "terms": "Términos del servicio",
-    "privacy": "Aviso de privacidad"
+    "privacy": "Aviso de privacidad",
+    "guaranteesLabel": "Garantías de la tienda",
+    "guaranteeSecureTitle": "Pago seguro",
+    "guaranteeSecureDesc": "Pago cifrado SSL de 256 bits",
+    "guaranteeFastTitle": "Envío rápido",
+    "guaranteeFastDesc": "Entrega nacional con rastreo",
+    "guaranteeReturnsTitle": "Devoluciones 30 días",
+    "guaranteeReturnsDesc": "Devoluciones sin complicaciones",
+    "guaranteeSupportTitle": "Soporte 24/7 para mascotas",
+    "guaranteeSupportDesc": "Atención dedicada todo el día",
+    "paymentBadgesLabel": "Métodos de pago aceptados"
   },
   "pages": {
     "keywords": {
@@ -403,7 +442,13 @@
       "paymentRequired": "Elige un método de pago para continuar",
       "orderCreated": "Pedido creado. Completa el pago.",
       "purchaseFailed": "No se pudo completar la compra",
-      "confirmPurchase": "Confirmar compra"
+      "confirmPurchase": "Confirmar compra",
+      "countdownDayOne": "1 día",
+      "countdownDays": "{count} días",
+      "discountBadge": "-{percent}% DTO.",
+      "estimatedShipping": "Envío estimado",
+      "shippingCalculated": "Calculado al pagar",
+      "totalPayable": "Total a pagar"
     },
     "adminSeckill": {
       "eyebrow": "Operación de campañas",
@@ -427,6 +472,7 @@
       "soldAndQuota": "Vendidas {sold}/{quota}",
       "perUser": "Límite {count} por usuario",
       "pause": "Pausar campaña",
+      "pauseConfirm": "¿Pausar esta campaña relámpago activa?",
       "publish": "Publicar campaña",
       "emptyTitle": "No hay campañas relámpago",
       "emptyText": "Crea una campaña y agrega productos para mostrarla en la tienda y la app.",
@@ -562,7 +608,7 @@
       "nextUseHint": "{value} es el siguiente cupón que conviene revisar al pagar.",
       "noNextUse": "Aún no tienes cupón sin usar",
       "noNextUseHint": "No hay cupones sin usar ahora. Sigue explorando o vuelve por nuevas ofertas.",
-      "daysLeft": "Quedan {count} día(s)",
+      "daysLeft": "Quedan {count} días",
       "useNext": "Usar en carrito",
       "savingsPathEyebrow": "Ruta de ahorro",
       "savingsPathTitle": "Usa este cupón",
@@ -626,7 +672,14 @@
       "emptyWalletCart": "Abrir carrito",
       "emptyWalletHint": "Reclama una oferta pública, compra esenciales o abre un ajuste para mascota y arma un carrito útil.",
       "walletFilteredEmptyHint": "Muestra todos los cupones guardados, compra esenciales, abre el carrito o busca un ajuste para mascota.",
-      "loginToClaim": "Inicia sesión para tomar"
+      "loginToClaim": "Inicia sesión para tomar",
+      "daysLeftOne": "Queda 1 día",
+      "redeemCodeLabel": "Canjear código promocional",
+      "redeemCodePlaceholder": "Ingresa un código (ej. PET10)",
+      "redeemCodeSubmit": "Canjear",
+      "redeemCodeEmpty": "Ingresa un código promocional para canjear",
+      "redeemCodeSuccess": "¡Código \"{code}\" agregado a tu cartera!",
+      "redeemCodeFailed": "No se pudo canjear el código promocional"
     },
     "cart": {
       "title": "Carrito",
@@ -697,6 +750,7 @@
       "quantityUnavailable": "No disponible",
       "unavailableSelected": "Algunos artículos seleccionados no tienen inventario o no están disponibles",
       "lowStockLeft": "Solo quedan {count}",
+      "maxStockReached": "Máximo disponible: {max}",
       "yourCart": "Tu carrito",
       "freeShippingRemaining": "Agrega {amount} para envío gratis",
       "freeShippingUnlocked": "Ya tienes envío gratis",
@@ -753,7 +807,16 @@
       "trustSupportText": "Pregunta por talla, envío o pago.",
       "saveForLaterEmptyHint": "Guarda artículos del carrito para después, o sigue comprando y agrega favoritos de la lista de deseos.",
       "saveForLaterBrowse": "Ver productos",
-      "saveForLaterWishlist": "Abrir lista de deseos"
+      "saveForLaterWishlist": "Abrir lista de deseos",
+      "orderSummary": "Resumen del pedido",
+      "moveToWishlist": "Mover a favoritos",
+      "movedToWishlist": "Movido a tu lista de favoritos",
+      "moveToWishlistFailed": "No se pudo mover a favoritos",
+      "moveToWishlistLogin": "Inicia sesión para guardar en favoritos",
+      "savingsBreakdownTitle": "Resumen de ahorros y promociones",
+      "originalSubtotal": "Subtotal original",
+      "estimatedSavings": "Ahorro estimado",
+      "promoEligibleHint": "Aplica un código promocional o cupón al finalizar para ahorrar más."
     },
     "addOnAssistant": {
       "title": "Sugerencias para completar",
@@ -766,7 +829,8 @@
       "coversGap": "Cubre la diferencia",
       "shippingBadge": "Ayuda al envío gratis",
       "giftBadge": "Ayuda al regalo",
-      "quickAddBadge": "Sin elegir opciones"
+      "quickAddBadge": "Sin elegir opciones",
+      "loadFailed": "No se pudieron cargar las sugerencias"
     },
     "wishlist": {
       "title": "Mis favoritos ({count})",
@@ -995,7 +1059,25 @@
       "loginRecoveryNextLocked": "Restablece tu contraseña, rastrea un pedido reciente o contacta soporte para recuperar la cuenta.",
       "loginRecoveryNextUnavailable": "Rastrea un pedido reciente o contacta soporte mientras se recupera el acceso. También puedes restablecer la contraseña más tarde.",
       "registerRateLimited": "Demasiados intentos de registro. Intenta de nuevo más tarde.",
-      "registerRecoveryNextRateLimited": "Espera un momento, inicia sesión si ya tienes cuenta, rastrea un pedido de invitado o contacta soporte."
+      "registerRecoveryNextRateLimited": "Espera un momento, inicia sesión si ya tienes cuenta, rastrea un pedido de invitado o contacta soporte.",
+      "passwordStrength": {
+        "title": "Seguridad de la contraseña",
+        "empty": "Ingresa una contraseña",
+        "weak": "Débil",
+        "fair": "Regular",
+        "good": "Buena",
+        "strong": "Fuerte",
+        "commonWarning": "Evita contraseñas comunes",
+        "ruleLength": "12+ caracteres",
+        "ruleLowercase": "Minúscula (a-z)",
+        "ruleUppercase": "Mayúscula (A-Z)",
+        "ruleDigit": "Número (0-9)",
+        "ruleSymbol": "Símbolo (!@#$...)",
+        "ruleMaxLength": "Máximo 128 caracteres"
+      },
+      "cartMergePartialWithReason": "Se movieron {count} productos de tu carrito de invitado; {failed} no se pudieron combinar ({reason})",
+      "cartMergeFailed": "No se pudieron combinar {count} productos del carrito de invitado. Se conservaron para revisión.",
+      "cartMergeFailedWithReason": "No se pudieron combinar {count} productos del carrito de invitado ({reason}). Se conservaron para revisión."
     },
     "productList": {
       "title": "Comprar por categoría",
@@ -1122,7 +1204,20 @@
       "seoDescription": "Compra alimento, juguetes, camas, accesorios de paseo y cuidado inteligente con checkout listo para México.",
       "searchSeoDescription": "Resultados para \"{keyword}\" — encuentra productos para mascotas con stock, ofertas y compra rápida.",
       "mobileFilterHint": "Toca Filtros para acotar por talla, material, color o precio.",
-      "mobileFilterHintDismiss": "Entendido"
+      "mobileFilterHintDismiss": "Entendido",
+      "filterBrand": "Marca",
+      "allBrands": "Todas las marcas",
+      "inStockOnly": "Solo en stock",
+      "filterMinRating": "Calificación mínima",
+      "ratingAll": "Todas las calificaciones",
+      "ratingAndUp": "{rating}★ o más",
+      "clearAllFilters": "Limpiar todos los filtros",
+      "removeFilter": "Quitar filtro {label}",
+      "viewModeLabel": "Modo de vista",
+      "viewGrid": "Vista cuadrícula",
+      "viewList": "Vista lista",
+      "inStockBadge": "En stock",
+      "outOfStockBadge": "Agotado"
     },
     "compare": {
       "title": "Comparación de productos",
@@ -1396,7 +1491,9 @@
       "staleDataWarning": "No pudimos actualizar los detalles de los productos guardados en tu historial. Reintenta antes de usar inventario, ofertas o carrito.",
       "dealWatchCount": "{count} ofertas vistas",
       "lowStockWatchCount": "{count} bajo inventario",
-      "unavailable": "Este producto no está disponible"
+      "unavailable": "Este producto no está disponible",
+      "assistantSubtitleStale": "Mostrando tu último historial guardado mientras se actualizan los datos del catálogo.",
+      "emptyLoadFailed": "No se pudieron cargar los productos vistos recientemente. Inténtalo de nuevo."
     },
     "review": {
       "title": "Reseñas de producto",
@@ -1412,18 +1509,42 @@
       "noReviewableOrderHint": "Compra y completa un pedido primero, o abre pedidos, cupones y seguimiento desde aquí.",
       "emptyCoupons": "Ver cupones",
       "imageUpload": "Fotos de compra",
-      "imageHint": "JPG, PNG o GIF, hasta {count} fotos",
+      "imageHint": "JPG, PNG, GIF o WebP, hasta {count} fotos",
       "imageAdd": "Agregar foto",
       "imageAlt": "Foto de reseña {index}",
       "imageRemove": "Eliminar foto de reseña {index}",
-      "imageInvalidType": "Solo se admiten fotos JPG, PNG o GIF",
+      "imageInvalidType": "Solo se admiten fotos JPG, PNG, GIF o WebP",
       "imageInvalid": "Usa fotos de reseña subidas desde este formulario",
       "imageTooLarge": "Cada foto de reseña debe pesar 5 MB o menos",
       "imageLimit": "Puedes subir hasta {count} fotos de reseña",
       "imageUploadSuccess": "Foto de reseña subida",
       "imageUploadFailed": "No se pudo subir la foto de reseña",
       "firstReviewTitle": "Sé la primera persona en reseñar",
-      "firstReviewText": "Comparte una foto después de comprar y gana puntos de recompensa."
+      "firstReviewText": "Comparte una foto después de comprar y gana puntos de recompensa.",
+      "summaryTitle": "Calificaciones de clientes",
+      "outOfFive": "de 5",
+      "totalReviewsCount": "{count} reseñas",
+      "filterAll": "Todas",
+      "filterWithPhotos": "Con fotos ({count})",
+      "filterStar": "{star}★",
+      "filterStarRowLabel": "Filtrar por reseñas de {star} estrellas ({count})",
+      "sortLabel": "Ordenar reseñas",
+      "sortNewest": "Más recientes",
+      "sortHighest": "Mayor calificación",
+      "sortLowest": "Menor calificación",
+      "sortHelpful": "Más útiles",
+      "helpful": "Útil",
+      "helpfulCount": "Útil ({count})",
+      "helpfulLoginRequired": "Inicia sesión para marcar reseñas como útiles",
+      "helpfulFailed": "No se pudo actualizar el voto",
+      "emptyFiltered": "No hay reseñas que coincidan con el filtro.",
+      "clearFilter": "Ver todas las reseñas",
+      "lightboxTitle": "Foto de reseña {current} de {total}",
+      "lightboxClose": "Cerrar vista previa",
+      "lightboxPrev": "Foto anterior",
+      "lightboxNext": "Foto siguiente",
+      "writeReview": "Escribir reseña",
+      "hideComposer": "Cerrar formulario"
     },
     "ask": {
       "title": "Preguntar a la comunidad",
@@ -1441,7 +1562,13 @@
       "answerFailed": "No se pudo responder",
       "answerLabel": "Respuesta",
       "answerPlaceholder": "Escribe una respuesta...",
-      "answerAction": "Responder"
+      "answerAction": "Responder",
+      "searchPlaceholder": "Buscar en preguntas y respuestas...",
+      "searchAriaLabel": "Buscar preguntas del producto",
+      "answeredCount": "{answered} de {total} respondidas",
+      "filteredCount": "Mostrando {shown} de {total} preguntas",
+      "noSearchResults": "No hay preguntas que coincidan con \"{query}\". Prueba otra palabra o pregunta abajo.",
+      "clearSearch": "Limpiar búsqueda"
     },
     "payment": {
       "title": "Seleccionar método de pago",
@@ -1508,7 +1635,10 @@
       "guestEmailSubmit": "Verificar con correo",
       "failedTitle": "Pago fallido",
       "failedText": "Este pago no se completó. Rastrea el pedido, contacta soporte o sigue comprando con un nuevo checkout.",
-      "stickyRecovery": "Acciones de recuperación de pago"
+      "stickyRecovery": "Acciones de recuperación de pago",
+      "copyOrderNo": "Copiar pedido",
+      "orderNoCopied": "Copiado",
+      "copyOrderNoFailed": "No se pudo copiar el número de pedido"
     },
     "checkout": {
       "loadFailed": "No se pudo cargar la información de pago",
@@ -1739,7 +1869,31 @@
       "mobilePayBarTrustDefault": "Pago seguro protegido",
       "orderAgreementPrefix": "Al confirmar este pedido aceptas nuestros",
       "orderAgreementAnd": "y el",
-      "orderAgreementSuffix": "."
+      "orderAgreementSuffix": ".",
+      "stepsLabel": "Progreso de compra",
+      "stepShipping": "Envío",
+      "stepPaymentPromo": "Pago y promo",
+      "stepConfirm": "Confirmar pedido",
+      "promoCodeLabel": "Código promocional",
+      "promoCodePlaceholder": "Ingresa tu código (ej. PET10)",
+      "promoCodeApply": "Aplicar",
+      "promoCodeApplying": "Aplicando...",
+      "promoCodeApplied": "¡Código \"{code}\" aplicado!",
+      "promoCodeEmpty": "Por favor ingresa un código promocional",
+      "promoCodeLoginRequired": "Inicia sesión para canjear códigos promocionales",
+      "promoCodeError": "No se pudo aplicar el código promocional",
+      "orderNoteLabel": "Nota del pedido / Instrucciones de entrega",
+      "orderNotePlaceholder": "Código de acceso, horario de entrega, dejar en recepción o nota de regalo (opcional)",
+      "orderNoteCounter": "{count}/{max} caracteres",
+      "saveToAddressBook": "Guardar esta dirección en mi libreta de direcciones",
+      "setAsDefaultAddress": "Establecer como dirección predeterminada",
+      "addressSavedSuccess": "La dirección de envío se guardó en tu libreta.",
+      "addressSaveNonBlockingWarning": "Tu pedido se realizó, pero no pudimos guardar esta dirección en tu libreta.",
+      "mexicoPostalCodeHint": "CP de 5 dígitos en México (ej. 06600)",
+      "mexicoPhoneHint": "Teléfono celular de 10 dígitos en México (ej. 5512345678)",
+      "bestCouponAvailableTitle": "Mejor cupón disponible: {name}",
+      "bestCouponAvailableDesc": "Aplica este cupón para ahorrar {amount} en este pedido.",
+      "applyBestCoupon": "Aplicar mejor cupón (ahorra {amount})"
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -1817,7 +1971,9 @@
       "emptyCoupons": "Ver cupones",
       "emptyProfileOrders": "Ver mis pedidos",
       "paymentReturnEmailRequiredTitle": "Confirma el correo de compra para reanudar el pago",
-      "paymentReturnEmailRequiredText": "Encontramos un retorno de pago para este pedido. Ingresa el mismo correo del checkout y rastrea el pedido para verificar el estado o continuar el pago."
+      "paymentReturnEmailRequiredText": "Encontramos un retorno de pago para este pedido. Ingresa el mismo correo del checkout y rastrea el pedido para verificar el estado o continuar el pago.",
+      "returnReasonMinLengthHint": "Ingresa al menos {min} caracteres para describir el motivo de la devolución.",
+      "returnTrackingFormatHint": "Ingresa un número de guía válido (al menos {min} letras, dígitos o guiones)."
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -1974,9 +2130,45 @@
       "notFoundHint": "Este producto puede estar agotado o retirado. Explora opciones similares, cupones o un ajuste para tu mascota.",
       "notFoundCoupons": "Ver cupones",
       "notFoundWishlist": "Abrir lista de deseos",
-      "notFoundPetFinder": "Encontrar ajuste"
+      "notFoundPetFinder": "Encontrar ajuste",
+      "share": "Compartir",
+      "shareTitle": "Compartir este producto",
+      "shareCopied": "Enlace del producto copiado",
+      "shareSuccess": "Compartido con éxito",
+      "shareFailed": "No se pudo compartir el enlace",
+      "couponsStripTitle": "Cupones disponibles de la tienda",
+      "claimCoupon": "Reclamar",
+      "claimingCoupon": "Reclamando...",
+      "couponClaimed": "Reclamado",
+      "couponClaimSuccess": "Cupón reclamado y guardado en tu cartera",
+      "couponClaimFailed": "No se pudo reclamar el cupón",
+      "couponLoginToClaim": "Inicia sesión para reclamar cupones",
+      "couponMinSpend": "Mín. {amount}",
+      "viewAllCoupons": "Todos los cupones",
+      "stickyBarAriaLabel": "Barra de compra rápida",
+      "stickyInStock": "En stock",
+      "stickyLowStock": "Solo quedan {count}",
+      "stickyOutOfStock": "Agotado",
+      "recentlyViewedTitle": "Vistos recientemente",
+      "recentlyViewedSubtitle": "Retoma donde lo dejaste",
+      "recentlyViewedQuickAdd": "Agregar rápido",
+      "recentlyViewedViewDetails": "Ver detalles",
+      "recentlyViewedAdded": "Se agregó {name} al carrito",
+      "deliveryEtaTitle": "Calcula la entrega a tu código postal",
+      "deliveryEtaLabel": "Código postal en México (CP)",
+      "deliveryEtaPlaceholder": "Ej. 06600",
+      "deliveryEtaButton": "Calcular",
+      "deliveryEtaInvalid": "Ingresa un código postal válido de 5 dígitos en México (01000–99999).",
+      "deliveryEtaResult": "Entrega estimada al CP {postalCode} ({zone}): {min}–{max} días hábiles",
+      "deliveryEtaWindow": "{min}–{max} días hábiles",
+      "deliveryEtaZoneCdmxMetro": "CDMX y Zona Metropolitana del EdoMex",
+      "deliveryEtaZoneMajorHub": "Ciudades principales de México",
+      "deliveryEtaZoneNationwide": "Todo México",
+      "deliveryEtaHelper": "Ingresa un CP de 5 dígitos en México para ver el tiempo estimado de entrega.",
+      "deliveryEtaClear": "Borrar código postal"
     },
     "profile": {
+      "printReceipt": "Imprimir recibo",
       "fetchUserFailed": "No se pudo cargar la información del usuario",
       "fetchOrdersFailed": "No se pudieron cargar pedidos",
       "updated": "Perfil actualizado",
@@ -2254,7 +2446,12 @@
       "authGateHint": "Inicia sesión para pedidos, direcciones y mascotas, o rastrea un pedido de invitado y sigue comprando.",
       "authGateLogin": "Iniciar sesión",
       "authGateRegister": "Crear cuenta",
-      "authGateTrackOrder": "Rastrear pedido"
+      "authGateTrackOrder": "Rastrear pedido",
+      "customerNote": "Nota del pedido",
+      "buyAgain": "Comprar de nuevo",
+      "buyAgainLoading": "Verificando stock...",
+      "writeReview": "Escribir reseña",
+      "writeReviewAria": "Escribir una reseña para el pedido {orderNo}"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",
@@ -2371,6 +2568,35 @@
       "channelRefundMode": "Refund mode",
       "channelWebhookInvalid": "Webhook invalid",
       "channelWebhookNotRequired": "Webhook N/A"
+    },
+    "adminOrders": {
+      "orderLabel": "Pedido",
+      "createdAt": "Creado el",
+      "logisticsTracking": "Rastreo logístico",
+      "noTrackingNumber": "Sin número de guía",
+      "track": "Rastrear",
+      "tracking": "Guía"
+    },
+    "adminReviews": {
+      "reply": "Respuesta"
+    },
+    "adminCoupons": {
+      "minimumSpend": "Compra mínima",
+      "reductionAmount": "Importe de descuento"
+    },
+    "orderInvoice": {
+      "title": "Factura comercial / Recibo",
+      "modalTitle": "Factura / Recibo #{id}",
+      "viewInvoice": "Factura / Recibo",
+      "printAction": "Imprimir / Guardar PDF",
+      "billShipTo": "Destinatario y envío",
+      "paymentDelivery": "Pago y envío",
+      "sku": "SKU",
+      "lineTotal": "Total línea",
+      "grandTotal": "Total general",
+      "freeShipping": "Gratis",
+      "policyFooter": "Gracias por comprar en ShopMX. Aplican devoluciones sin complicaciones por 30 días y soporte 24/7 para mascotas en artículos elegibles. Conserva este recibo comercial como comprobante.",
+      "printFallbackBlocked": "No se pudo abrir el diálogo de impresión automáticamente. Usa el menú de impresión de tu navegador (Ctrl/Cmd + P)."
     }
   },
   "notFound": {

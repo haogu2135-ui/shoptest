@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { OrderCustomer, OrderItemCustomer } from '../types';
 import ShopButton from '../components/ShopButton';
@@ -10,6 +10,10 @@ import {
   resolveOrderImage,
   useImageFallback,
 } from '../utils/profileHelpers';
+
+const LazyOrderInvoiceModal = lazy(
+  () => import(/* webpackChunkName: "order-invoice-modal" */ '../components/OrderInvoiceModal'),
+);
 
 type ProfileOrderDetailModalProps = {
   dateLocale: string;
@@ -53,11 +57,20 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
   selectedOrderTrackActionLabel,
   setOrderDetailVisible,
   t,
-}) => (
+}) => {
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+
+  const handleCloseDetailModal = () => {
+    setInvoiceModalOpen(false);
+    setOrderDetailVisible(false);
+  };
+
+  return (
+    <>
       <ShopModal
         title={t('pages.profile.orderDetail', { id: selectedOrder?.orderNo || selectedOrder?.id || '' })}
         open={orderDetailVisible}
-        onClose={() => setOrderDetailVisible(false)}
+        onClose={handleCloseDetailModal}
         footer={null}
         width={640}
         className="profile-mobile-safe-modal profile-order-detail-modal"
@@ -80,6 +93,10 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                 <dt className="profile-page__descLabel">{t('common.subtotal')}</dt>
                 <dd className="profile-page__descValue"><span className="commerce-money">{formatMoney(selectedOrder.originalAmount)}</span></dd>
               </div> : null}
+              {selectedOrder.shippingFee !== undefined && selectedOrder.shippingFee !== null ? <div className="profile-page__descRow">
+                <dt className="profile-page__descLabel">{t('pages.checkout.shippingFee')}</dt>
+                <dd className="profile-page__descValue"><span className="commerce-money">{formatMoney(selectedOrder.shippingFee)}</span></dd>
+              </div> : null}
               {selectedOrder.discountAmount && selectedOrder.discountAmount > 0 ? (
                 <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.checkout.coupon')}</dt>
@@ -90,6 +107,12 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                 <dt className="profile-page__descLabel">{t('pages.checkout.address')}</dt>
                 <dd className="profile-page__descValue">{selectedOrder.shippingAddress || '-'}</dd>
               </div>
+              {selectedOrder.customerNote && selectedOrder.customerNote.trim() ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.profile.customerNote')}</dt>
+                  <dd className="profile-page__descValue">{selectedOrder.customerNote}</dd>
+                </div>
+              ) : null}
               <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.checkout.paymentMethod')}</dt>
                 <dd className="profile-page__descValue">{selectedOrder.paymentMethod ? paymentMethodLabel(selectedOrder.paymentMethod, t) : '-'}</dd>
@@ -167,9 +190,20 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
             </dl>
             <div className="profile-order-detail__itemsHeader">
               <h5 className="profile-page__title profile-order-detail__itemsTitle">{t('pages.profile.orderItems')}</h5>
-              <ShopButton icon={<ShopIcon path={SI.cart} />} loading={reordering} disabled={orderItems.length === 0} aria-label={reorderSelectedOrderActionLabel} title={reorderSelectedOrderActionLabel} onClick={handleReorder}>
-                {t('pages.profile.reorder')}
-              </ShopButton>
+              <div className="profile-page__inlineRow">
+                <ShopButton
+                  icon={<ShopIcon path={SI.fileSearch} />}
+                  data-profile-print-receipt="true"
+                  aria-label={`${t('pages.profile.printReceipt', { defaultValue: 'Print receipt' })}: ${selectedOrder.orderNo || selectedOrder.id}`}
+                  title={t('pages.profile.printReceipt', { defaultValue: 'Print receipt' })}
+                  onClick={() => setInvoiceModalOpen(true)}
+                >
+                  {t('pages.profile.printReceipt', { defaultValue: 'Print receipt' })}
+                </ShopButton>
+                <ShopButton icon={<ShopIcon path={SI.cart} />} loading={reordering} disabled={orderItems.length === 0} aria-label={reorderSelectedOrderActionLabel} title={reorderSelectedOrderActionLabel} onClick={handleReorder}>
+                  {t('pages.profile.reorder')}
+                </ShopButton>
+              </div>
             </div>
             {orderItems.length > 0 ? (
               <ul className="profile-page__itemList profile-order-detail__itemList" role="list">
@@ -225,7 +259,25 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
           </div>
         )}
       </ShopModal>
-
-);
+      {invoiceModalOpen && orderDetailVisible && selectedOrder ? (
+        <Suspense fallback={null}>
+          <LazyOrderInvoiceModal
+            open={invoiceModalOpen && orderDetailVisible}
+            onClose={() => setInvoiceModalOpen(false)}
+            order={selectedOrder}
+            items={orderItems}
+            dateLocale={dateLocale}
+            language={language}
+            formatMoney={formatMoney}
+            formatOrderStatusLabel={formatOrderStatusLabel}
+            getOrderStatusColor={getOrderStatusColor}
+            formatItemName={profileOrderItemName}
+            t={t}
+          />
+        </Suspense>
+      ) : null}
+    </>
+  );
+};
 
 export default ProfileOrderDetailModal;

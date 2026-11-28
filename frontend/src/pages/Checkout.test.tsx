@@ -62,10 +62,10 @@ const expectDescribedByText = (field: HTMLElement, expectedText: string) => {
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
-  addressApi: { getByUser: jest.fn() },
+  addressApi: { getByUser: jest.fn(), create: jest.fn() },
   appConfigApi: { get: jest.fn() },
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
-  couponApi: { quote: jest.fn() },
+  couponApi: { quote: jest.fn(), redeemCode: jest.fn() },
   orderApi: { checkout: jest.fn(), guestCheckout: jest.fn(), getById: jest.fn(), cancel: jest.fn() },
   paymentApi: { getChannels: jest.fn(), create: jest.fn(), simulateCallback: jest.fn(), getLatestByOrder: jest.fn() },
   productApi: { getAddOnCandidates: jest.fn(), getByIds: jest.fn() },
@@ -144,6 +144,25 @@ jest.mock('../i18n', () => {
     'pages.checkout.defaultAddress': 'Default',
     'pages.checkout.useNewAddress': 'Use new address',
     'pages.checkout.selectCoupon': 'Select coupon',
+    'pages.checkout.stepsLabel': 'Checkout progress',
+    'pages.checkout.stepShipping': 'Shipping',
+    'pages.checkout.stepPaymentPromo': 'Payment & Promo',
+    'pages.checkout.stepConfirm': 'Confirm Order',
+    'pages.checkout.promoCodeLabel': 'Promo / Coupon Code',
+    'pages.checkout.promoCodePlaceholder': 'Enter promo code',
+    'pages.checkout.promoCodeApply': 'Apply',
+    'pages.checkout.promoCodeApplying': 'Applying...',
+    'pages.checkout.promoCodeApplied': 'Promo code "{code}" applied!',
+    'pages.checkout.promoCodeEmpty': 'Please enter a promo code',
+    'pages.checkout.promoCodeLoginRequired': 'Sign in to redeem promo codes',
+    'pages.checkout.promoCodeError': 'Could not apply promo code',
+    'pages.checkout.orderNoteLabel': 'Order Note / Delivery Instructions',
+    'pages.checkout.orderNotePlaceholder': 'Gate code or delivery window',
+    'pages.checkout.orderNoteCounter': '{count}/{max} characters',
+    'pages.checkout.saveToAddressBook': 'Save this address to my address book',
+    'pages.checkout.setAsDefaultAddress': 'Set as default shipping address',
+    'pages.checkout.mexicoPostalCodeHint': '5-digit Mexico postal code (CP), e.g. 06600',
+    'pages.checkout.mexicoPhoneHint': '10-digit Mexico phone number, e.g. 55 1234 5678',
     'pages.checkout.shippingFeeCalculating': 'Calculating shipping with the server',
     'pages.checkout.shippingFeeCalculatingDescription': 'Checkout will unlock after server confirmation.',
     'pages.checkout.shippingFeeCalculatingShort': 'Calculating shipping',
@@ -892,6 +911,8 @@ describe('Checkout payment availability', () => {
     expect(source).toContain('React.useRef<CheckoutFormSnapshot>');
     expect(readCheckoutMainShellSource()).toContain('export type CheckoutMainShellProps = {');
     expect(readCheckoutMainShellSource()).not.toContain('CheckoutMainShellProps = Record<string, any>');
+    expect(readCheckoutMainShellSource()).toContain("validateTrigger={['onChange', 'onBlur']}");
+    expect(readCheckoutMainShellSource()).toContain('requiredMark');
     expect(orderActions).not.toContain('buildAddress = (values: any)');
     expect(orderActions).not.toContain('buildRecipientPayload = (values: any)');
     expect(orderActions).not.toContain('handleSubmit = async (values: any)');
@@ -1445,5 +1466,244 @@ describe('Checkout payment availability', () => {
       expectDescribedByText(screen.getByLabelText('Recipient'), 'Enter recipient');
       expectDescribedByText(screen.getByLabelText('Postal code'), 'Enter postal code');
     });
+  });
+
+  it('sends autoSelectCoupon opt-out to quote and checkout when the shopper declines coupons', () => {
+    const quoteHookSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../hooks/useCheckoutCouponQuote.ts'),
+      'utf8',
+    ) as string;
+    const orderActionsSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../hooks/useCheckoutOrderActions.ts'),
+      'utf8',
+    ) as string;
+
+    expect(quoteHookSource).toContain('const autoSelectCoupon = !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;');
+    expect(quoteHookSource).toContain('autoSelectCoupon,');
+    expect(orderActionsSource).toContain('selectedUserCouponId == null ? { autoSelectCoupon: false } : {}');
+  });
+
+  it('elevates checkout region and coupon popups above sticky header and mobile navigation chrome', () => {
+    const formSectionsSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../components/checkout/CheckoutFormSections.tsx'),
+      'utf8',
+    ) as string;
+    const checkoutCssSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, 'Checkout.css'),
+      'utf8',
+    ) as string;
+
+    expect(formSectionsSource.match(/popupZIndex=\{2700\}/g)?.length).toBe(2);
+    expect(formSectionsSource).not.toContain('popupZIndex={2400}');
+    expect(checkoutCssSource).toMatch(/body \.checkout-region-cascader-popup\.shop-cascader__popup\s*\{\s*z-index:\s*2700;/);
+  });
+
+  it('renders checkout step progress, redeems promo code, and submits customerNote', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'user-jwt' : null));
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [501]);
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 501,
+        productId: 101,
+        quantity: 1,
+        productName: 'Smart Feeder',
+        imageUrl: 'https://cdn.example.com/feeder.jpg',
+        price: 120,
+        stock: 5,
+        productStatus: 'ACTIVE',
+      }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 12,
+        recipientName: 'Maria Lopez',
+        phone: '5512345678',
+        region: ['MX', 'CDMX', 'Roma Norte'],
+        postalCode: '06700',
+        detailAddress: 'Av Alvaro Obregon 120',
+        address: 'MX CDMX Roma Norte 06700 Av Alvaro Obregon 120',
+        isDefault: true,
+      }],
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: {
+        subtotal: 120,
+        discountAmount: 0,
+        shippingFee: 0,
+        payableAmount: 120,
+        availableCoupons: [],
+      },
+    });
+    (couponApi.redeemCode as jest.Mock).mockResolvedValue({
+      data: {
+        id: 88,
+        couponId: 15,
+        code: 'PET10',
+        status: 'UNUSED',
+        couponName: 'Pet10 Promo',
+        couponType: 'FULL_REDUCTION',
+        thresholdAmount: 50,
+        reductionAmount: 10,
+      },
+    });
+    (orderApi.checkout as jest.Mock).mockResolvedValue({
+      data: { id: 901, orderNo: 'SO-901', totalAmount: 110, status: 'PENDING_PAYMENT', customerNote: 'Gate code 4321' },
+    });
+    (paymentApi.create as jest.Mock).mockResolvedValue({
+      data: { id: 701, orderId: 901, orderNo: 'SO-901', amount: 110, channel: 'STRIPE', status: 'PENDING' },
+    });
+
+    renderCheckout();
+
+    const stepNav = await screen.findByRole('navigation', { name: 'Checkout progress' });
+    expect(stepNav).toHaveTextContent('1. Shipping');
+    expect(stepNav).toHaveTextContent('2. Payment & Promo');
+    expect(stepNav).toHaveTextContent('3. Confirm Order');
+
+    const promoInput = screen.getByLabelText('Promo / Coupon Code');
+    fireEvent.change(promoInput, { target: { value: 'pet10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => {
+      expect(couponApi.redeemCode).toHaveBeenCalledWith('PET10');
+      expect(screen.getAllByText('Promo code "PET10" applied!').length).toBeGreaterThan(0);
+    });
+
+    const noteTextarea = screen.getByRole('textbox', { name: 'Order Note / Delivery Instructions' });
+    fireEvent.change(noteTextarea, { target: { value: 'Gate code 4321' } });
+    expect(screen.getByText('14/500 characters')).toBeInTheDocument();
+
+    await waitFor(() => {
+      const submitBtn = document.querySelector('.checkout-page__submitButton') as HTMLButtonElement | null;
+      expect(submitBtn).toBeTruthy();
+      expect(submitBtn).not.toBeDisabled();
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(orderApi.checkout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userCouponId: 88,
+          customerNote: 'Gate code 4321',
+        }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it('saves a new shipping address to address book on signed-in checkout without blocking order placement on save failure', async () => {
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (addressApi.create as jest.Mock).mockRejectedValueOnce(new Error('Address service temporarily unavailable'));
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (orderApi.checkout as jest.Mock).mockResolvedValue({
+      data: { id: 902, orderNo: 'SO-902', totalAmount: 150, status: 'PENDING_PAYMENT' },
+    });
+    (paymentApi.create as jest.Mock).mockResolvedValue({
+      data: { id: 702, orderId: 902, orderNo: 'SO-902', amount: 150, channel: 'STRIPE', status: 'PENDING' },
+    });
+
+    renderCheckout();
+
+    const saveBox = await screen.findByTestId('checkout-save-address-box');
+    expect(saveBox).toBeInTheDocument();
+    expect(screen.getByText('5-digit Mexico postal code (CP), e.g. 06600')).toBeInTheDocument();
+    expect(screen.getByText('10-digit Mexico phone number, e.g. 55 1234 5678')).toBeInTheDocument();
+
+    const saveCheckbox = screen.getByRole('checkbox', { name: 'Save this address to my address book' });
+    fireEvent.click(saveCheckbox);
+    const defaultCheckbox = await screen.findByRole('checkbox', { name: 'Set as default shipping address' });
+    fireEvent.click(defaultCheckbox);
+
+    fireEvent.change(screen.getByPlaceholderText('Enter recipient'), { target: { value: 'Maria Lopez' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter phone'), { target: { value: '5512345678' } });
+    fireEvent.change(screen.getByPlaceholderText('Street address'), { target: { value: 'Av Reforma 222 Int 5' } });
+    fireEvent.change(screen.getByPlaceholderText('Postal code'), { target: { value: '06600' } });
+
+    const regionTrigger = screen.getByRole('button', { name: /Region/i });
+    await runCheckoutFormEvent(() => fireEvent.click(regionTrigger));
+    const mexicoOption = await screen.findByRole('option', { name: /Mexico/i });
+    await runCheckoutFormEvent(() => fireEvent.click(mexicoOption));
+    const cdmxOption = await screen.findByRole('option', { name: /Mexico City|CDMX|Ciudad de/i });
+    await runCheckoutFormEvent(() => fireEvent.click(cdmxOption));
+    const cuauhtemocOption = await screen.findByRole('option', { name: /Cuauhtémoc/i });
+    await runCheckoutFormEvent(() => fireEvent.click(cuauhtemocOption));
+    const centroOption = await screen.findByRole('option', { name: 'Centro' });
+    await runCheckoutFormEvent(() => fireEvent.click(centroOption));
+
+    await waitFor(() => {
+      const submitBtn = document.querySelector('.checkout-page__submitButton') as HTMLButtonElement | null;
+      expect(submitBtn).toBeTruthy();
+      expect(submitBtn).toHaveAttribute('type', 'submit');
+      expect(submitBtn).not.toBeDisabled();
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(orderApi.checkout).toHaveBeenCalled();
+      expect(addressApi.create).toHaveBeenCalledWith(expect.objectContaining({
+        recipientName: 'Maria Lopez',
+        postalCode: '06600',
+        isDefault: true,
+      }));
+      expect(paymentApi.create).toHaveBeenCalledWith(902, 'STRIPE', undefined, undefined);
+    });
+  });
+
+  it('replaces the auto-opening gift modal with a non-blocking inline reward banner inside the order summary', () => {
+    const mainShellSource = readCheckoutMainShellSource();
+    const formSectionsSource = readCheckoutFormSectionsSource();
+    const hookSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../hooks/useCheckoutGiftCelebration.ts'),
+      'utf8',
+    ) as string;
+
+    expect(hookSource).not.toContain('setGiftCelebrationOpen(true)');
+    expect(mainShellSource).not.toContain('checkout-page__giftCelebrationModal');
+    expect(mainShellSource).toContain('onDismissGiftBanner={onDismissGiftBanner}');
+    expect(formSectionsSource).toContain('data-checkout-gift-reward-banner="true"');
+    expect(formSectionsSource).toContain('data-checkout-gift-banner-dismiss="true"');
+    expect(formSectionsSource).toContain("t('pages.checkout.giftModalTitle')");
+    expect(formSectionsSource).toContain("t('pages.checkout.giftUnlocked'");
+  });
+
+  it('passes active UI language locale into checkout derived totals and keeps desktop 2-column layout', () => {
+    const checkoutSource = readCheckoutPageSource();
+    const checkoutCss = readCheckoutCssSource();
+
+    expect(checkoutSource).toContain('const dateLocale = resolveCheckoutDeliveryLocale(language);');
+    expect(checkoutSource).toContain('locale: dateLocale');
+    expect(checkoutSource).toContain('market: checkoutMarket');
+    expect(checkoutCss).toContain('.checkout-page__giftBanner');
+    expect(checkoutCss).toContain('.checkout-page__formPrimary');
+    expect(checkoutCss).toContain('.checkout-page__formSummaryAside');
+    expect(checkoutCss).toMatch(/@media \(min-width:\s*1024px\)[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*400px/);
+    expect(checkoutCss).toMatch(/\.checkout-page__formSummaryAside[\s\S]*?position:\s*sticky;[\s\S]*?top:\s*96px;/);
+  });
+
+  it('echoes customerNote in checkout summary and confirmation shells, surfaces coupon quote retry, and offers one-click best coupon apply', () => {
+    const formSectionsSource = readCheckoutFormSectionsSource();
+    const shellSource = readCheckoutShellSource();
+    const mainShellSource = readCheckoutMainShellSource();
+    const checkoutSource = readCheckoutPageSource();
+
+    expect(formSectionsSource).toContain('data-testid="checkout-summary-customer-note"');
+    expect(shellSource).toContain('data-testid="checkout-pending-customer-note"');
+    expect(shellSource).toContain('data-testid="checkout-active-customer-note"');
+    expect(formSectionsSource).toContain('data-checkout-coupon-quote-error="true"');
+    expect(formSectionsSource).toContain('onRetryCouponQuote');
+    expect(formSectionsSource).toContain('data-checkout-best-coupon-suggestion="true"');
+    expect(formSectionsSource).toContain('data-checkout-apply-best-coupon="true"');
+    expect(mainShellSource).toContain('customerNote={customerNote}');
+    expect(mainShellSource).toContain('bestCouponSuggestion={bestCouponSuggestion}');
+    expect(checkoutSource).toContain('handleApplyBestCoupon');
+    expect(checkoutSource).toContain('handleRetryCouponQuote');
   });
 });

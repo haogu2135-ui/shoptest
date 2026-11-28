@@ -24,6 +24,7 @@ public class AdminReviewResponse {
     private Long orderId;
     private String adminReply;
     private LocalDateTime repliedAt;
+    private int helpfulCount;
     private LocalDateTime createdAt;
 
     public static AdminReviewResponse from(Review review) {
@@ -46,6 +47,7 @@ public class AdminReviewResponse {
         response.setOrderId(review.getOrderId());
         response.setAdminReply(review.getAdminReply());
         response.setRepliedAt(review.getRepliedAt());
+        response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
         response.setCreatedAt(review.getCreatedAt());
         return response;
     }

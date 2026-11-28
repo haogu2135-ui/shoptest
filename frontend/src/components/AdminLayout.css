@@ -122,8 +122,19 @@
 }
 
 .admin-layout__submitBug.ant-btn {
-  min-width: 116px;
-  font-weight: 900;
+  min-width: 112px;
+  border-color: #d3e1d7;
+  background: #ffffff;
+  color: #244b37;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.admin-layout__submitBug.ant-btn:not(:disabled):hover,
+.admin-layout__submitBug.ant-btn:not(:disabled):focus-visible {
+  border-color: #173f2b;
+  background: #f2f8f4;
+  color: #123f2d;
 }
 
 .admin-layout__submitBugWrap {
@@ -167,8 +178,8 @@
 
 .admin-layout__content.ant-layout-content {
   min-height: 280px;
-  margin: 24px;
-  padding: 24px;
+  margin: 16px 20px;
+  padding: 20px;
   border: 1px solid #e4ebe4;
   border-radius: 8px;
   background:
@@ -184,6 +195,19 @@
   overflow: hidden;
 }
 
+.admin-layout__srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (max-width: 760px) {
   .admin-layout__header.ant-layout-header {
     height: auto;
@@ -195,11 +219,18 @@
   }
 
   .admin-layout__header .ant-btn {
+    min-height: 44px;
     justify-content: center;
+  }
+
+  .admin-layout__mobileMenuButton.ant-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .admin-layout__storeLink {
     flex: 1 1 auto;
+    min-height: 44px;
   }
 
   .admin-layout__headerActions {
@@ -517,7 +548,7 @@
 .admin-layout__content .ant-typography,
 .admin-layout__content .ant-table-cell {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-layout__content .ant-table-wrapper {
@@ -1008,5 +1039,161 @@ body.shop-mobile-app .admin-layout__menu.ant-menu-dark {
     max-width: calc(100vw - 16px) !important;
     margin: 8px !important;
     overflow-x: clip !important;
+  }
+}
+
+/* Grouped admin navigation hierarchy & support badge */
+.admin-layout__supportMenuLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-layout__supportBadge {
+  margin-left: 4px;
+}
+
+.admin-layout__menu.ant-menu-dark .ant-menu-item-group-title {
+  padding: 10px 12px 4px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-layout__menu.ant-menu-dark .ant-menu-submenu-title {
+  min-height: 44px;
+  margin-inline: 0;
+  margin-block: 4px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-item {
+  padding-inline: 12px !important;
+  font-size: 13.5px;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-submenu-title {
+  padding-inline: 12px 28px !important;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-submenu-arrow {
+  inset-inline-end: 12px;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-item .anticon,
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-submenu-title .anticon {
+  font-size: 15px;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-title-content {
+  margin-inline-start: 8px;
+}
+
+.admin-layout__menu.ant-menu-dark .ant-menu-submenu-title:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.admin-layout__menu.ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #ffd8bf;
+}
+
+.admin-layout__menu.ant-menu-dark .ant-menu-sub.ant-menu-inline {
+  background: rgba(0, 0, 0, 0.14);
+  border-radius: 8px;
+  padding: 2px 4px;
+  margin-bottom: 4px;
+}
+
+.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-sub .ant-menu-item {
+  min-height: 44px;
+  padding-left: 22px !important;
+  padding-right: 10px !important;
+  font-size: 13px;
+}
+
+.admin-layout__drawerMenu.ant-menu .ant-menu-item-group-title {
+  padding: 8px 12px 4px;
+  color: #54695c;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-layout__drawerMenu.ant-menu .ant-menu-submenu-title {
+  min-height: 44px;
+  padding-inline: 12px 28px !important;
+  border-radius: 8px;
+  color: #173f2b;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.admin-layout__drawerMenu.ant-menu .ant-menu-sub .ant-menu-item {
+  padding-left: 22px !important;
+  padding-right: 10px !important;
+  font-size: 13px;
+}
+
+.admin-layout__drawerMenu.ant-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #c2410c;
+}
+
+/* Round 3 R3-M3: Keep mobile Admin header compact on a single row at 390px */
+@media (max-width: 760px) {
+  .admin-layout__header.ant-layout-header {
+    height: auto;
+    min-height: 56px;
+    line-height: 1.25 !important;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .admin-layout__storeLink {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    line-height: 1.25 !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+
+  .admin-layout__storeLink span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+  }
+
+  .admin-layout__headerActions {
+    flex: 0 0 auto;
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .admin-layout__submitBug.ant-btn,
+  .admin-layout__headerActions .ant-btn {
+    min-width: auto;
+    min-height: 44px;
+    padding-inline: 10px;
+    line-height: 1.2 !important;
+    font-size: 12.5px;
+    white-space: nowrap !important;
+  }
+
+  .admin-layout__headerActions .ant-btn span:not(.anticon) {
+    white-space: nowrap !important;
   }
 }

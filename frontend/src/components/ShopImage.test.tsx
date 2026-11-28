@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { consumeNativeBack } from '../utils/nativeBack';
 import ShopImage from './ShopImage';
 
 const cssSource = fs.readFileSync(path.resolve(__dirname, 'ShopImage.css'), 'utf8');
@@ -33,16 +34,40 @@ describe('ShopImage', () => {
     fireEvent.keyDown(image, { key: 'Enter' });
 
     const dialog = await screen.findByRole('dialog', { name: 'Product preview' });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container.querySelector('.shop-image-preview')).toBeNull();
     const close = screen.getByRole('button', { name: 'Close' });
     await waitFor(() => expect(close).toHaveFocus());
 
-    const previewImage = container.querySelector('.shop-image-preview__img') as HTMLImageElement;
+    const previewImage = document.body.querySelector('.shop-image-preview__img') as HTMLImageElement;
     fireEvent.click(previewImage);
     expect(dialog).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Product preview' })).not.toBeInTheDocument());
     expect(image).toHaveFocus();
+  });
+
+  it('closes portaled preview on native back and falls back if preview image fails', async () => {
+    render(
+      <ShopImage
+        src="https://example.com/preview-fail.png"
+        fallback="https://example.com/fallback.png"
+        alt="Preview fallback"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Preview fallback' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Preview fallback' });
+    const previewImg = dialog.querySelector('.shop-image-preview__img') as HTMLImageElement;
+    fireEvent.error(previewImg);
+    expect(previewImg.getAttribute('src')).toContain('fallback.png');
+
+    let handled = false;
+    act(() => {
+      handled = consumeNativeBack();
+    });
+    expect(handled).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Preview fallback' })).not.toBeInTheDocument());
   });
 
   it('keeps the preview close control on a commercial touch target', () => {

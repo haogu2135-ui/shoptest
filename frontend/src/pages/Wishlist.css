@@ -1727,3 +1727,121 @@
     line-height: 1.35;
   }
 }
+
+/* Round 2 SF-4: Compact single-header wishlist layout so product grid renders above the 900px fold */
+.wishlist-page__headerIntro {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wishlist-page__headerIntro .wishlist-page__insightStats {
+  justify-content: flex-start;
+}
+
+.wishlist-page__headerCtas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.wishlist-page__bestPickTag.wishlist-page__bestPick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.wishlist-page__bestPickTag.wishlist-page__bestPick::after {
+  display: none;
+}
+
+@media (min-width: 641px) {
+  .wishlist-page {
+    padding: 14px 0 32px;
+  }
+
+  .wishlist-page__header {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    gap: 10px 16px;
+  }
+
+  .wishlist-page__actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+.wishlist-page__coverButton {
+  width: 100%;
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: #f8fcf9;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.wishlist-page__coverButton .wishlist-page__cover {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: cover;
+}
+
+.wishlist-page__name {
+  width: 100%;
+  min-height: 42px;
+  display: -webkit-box;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: #173f2b;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.wishlist-page__name:hover,
+.wishlist-page__name:focus-visible {
+  color: #ee4d2d;
+}
+
+.wishlist-page__actions .shop-button,
+.wishlist-page__actions .ant-btn {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 12px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+
+@media (max-width: 640px) {
+  .wishlist-page__headerCtas {
+    width: 100%;
+  }
+}

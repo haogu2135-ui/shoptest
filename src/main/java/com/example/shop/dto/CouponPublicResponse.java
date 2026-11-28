@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 public class CouponPublicResponse {
     private Long id;
     private String name;
+    private String code;
     private String couponType;
     private BigDecimal thresholdAmount;
     private BigDecimal reductionAmount;
@@ -25,6 +26,7 @@ public class CouponPublicResponse {
         CouponPublicResponse response = new CouponPublicResponse();
         response.setId(coupon.getId());
         response.setName(coupon.getName());
+        response.setCode(coupon.getCode());
         response.setCouponType(coupon.getCouponType());
         response.setThresholdAmount(coupon.getThresholdAmount());
         response.setReductionAmount(coupon.getReductionAmount());
@@ -60,6 +62,14 @@ public class CouponPublicResponse {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
     }
 
     public String getCouponType() {

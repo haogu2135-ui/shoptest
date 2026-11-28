@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import ShopModal from './ShopModal';
 import ShopTreeSelect from './ShopTreeSelect';
 
 const treeData = [
@@ -103,5 +104,17 @@ describe('ShopTreeSelect', () => {
     fireEvent.keyDown(listbox, { key: 'ArrowUp' });
     fireEvent.keyDown(listbox, { key: 'Enter' });
     expect(onChange).toHaveBeenCalledWith(2);
+  });
+
+  it('elevates popup z-index above ShopModal when rendered inside a modal', async () => {
+    render(
+      <ShopModal open title="Edit category" onClose={jest.fn()}>
+        <ShopTreeSelect ariaLabel="Category" treeData={treeData} open treeDefaultExpandAll />
+      </ShopModal>,
+    );
+    const listbox = screen.getByRole('listbox', { name: 'Category' });
+    await waitFor(() => {
+      expect(Number(listbox.style.zIndex)).toBeGreaterThanOrEqual(9600);
+    });
   });
 });

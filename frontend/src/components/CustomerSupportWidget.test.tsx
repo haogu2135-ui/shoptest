@@ -240,4 +240,50 @@ describe('CustomerSupportWidget reconnect cleanup source contracts', () => {
     expect(scrollEffect).toContain("listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });");
     expect(source).not.toContain('}, [messages, open]);');
   });
+
+  it('keeps guest login CTA clickable, closes overlays on navigation, and formats payment methods', () => {
+    const source = readWidgetSource();
+
+    expect(source).toContain("import { buildLoginUrlFromWindow } from '../utils/authRedirect';");
+    expect(source).toContain("import { paymentMethodLabel } from '../utils/paymentMethods';");
+    expect(source).toContain('const routerNavigate = useNavigate();');
+    expect(source).toContain('const navigate = useCallback((path: string) => {');
+    expect(source).toContain('closeOrderDetail();');
+    expect(source).toContain('setOrderSelectOpen(false);');
+    expect(source).toContain('setOpen(false);');
+    expect(source).toContain('routerNavigate(path);');
+    expect(source).toContain('if (!canSendSupportMessage) {\n      navigate(buildLoginUrlFromWindow());');
+    expect(source).toContain('disabled={conversationUnavailable || mutationPending || sending || (canSendSupportMessage && (messageTooLong || messageLength === 0))}');
+    expect(source).toContain("onClick={() => navigate('/track-order')}");
+    expect(source).toContain("onClick={() => navigate('/products')}");
+    expect(source).toContain("onClick={() => navigate('/coupons')}");
+    expect(source).toContain('paymentMethodLabel(order.paymentMethod, t)');
+    expect(source).toContain('paymentMethodLabel(detailOrder.paymentMethod, t)');
+    expect(source).not.toContain('<ShopTag>{order.paymentMethod}</ShopTag>');
+    expect(source).not.toContain('<ShopTag>{detailOrder.paymentMethod}</ShopTag>');
+  });
+
+  it('runs catch-up polling on WebSocket reconnect and falls back to REST if socket.send throws', () => {
+    const source = readWidgetSource();
+
+    expect(source).toContain('const hasOpenedSocketRef = useRef(false);');
+    expect(source).toContain('const shouldSyncOnSocketOpenRef = useRef(false);');
+    expect(source).toContain('const pollSupportMessagesRef = useRef<() => Promise<void>>(async () => undefined);');
+    expect(source).toContain('pollSupportMessagesRef.current = pollSupportMessages;');
+    expect(source).toContain('if (shouldCatchUp && sessionRef.current?.id) {');
+    expect(source).toContain('void pollSupportMessagesRef.current();');
+    expect(source.match(/catch \(_wsError\) \{\s*setConnected\(false\);/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps message history spacious, pins textarea + Send below collapsible assist tools, and prevents label clipping', () => {
+    const source = readWidgetSource();
+    const css = readWidgetCss();
+
+    expect(source).toContain('data-support-assist-drawer="true"');
+    expect(source).toContain('data-support-input-dock="true"');
+    expect(source.indexOf('data-support-assist-drawer="true"')).toBeLessThan(source.indexOf('data-support-input-dock="true"'));
+    expect(css).toMatch(/@media \(min-width:\s*781px\)\s*\{[\s\S]*?\.customer-support-widget__messages\s*\{[\s\S]*?min-height:\s*200px;/);
+    expect(css).toMatch(/\.customer-support-widget__assistStatus[\s\S]*?white-space:\s*normal\s*!important;[\s\S]*?overflow:\s*visible\s*!important;/);
+    expect(css).toMatch(/\.customer-support-widget__welcomeQuickReplies button[\s\S]*?white-space:\s*normal\s*!important;[\s\S]*?overflow-wrap:\s*anywhere;/);
+  });
 });

@@ -334,15 +334,26 @@ public class LoginController {
         if (refreshToken == null || refreshToken.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "refreshToken is required"));
         }
-        String username = normalizeLogin(tokenBlacklistService.consumeRefreshToken(refreshToken));
+        TokenBlacklistService.RefreshTokenRecord tokenRecord = tokenBlacklistService.consumeRefreshTokenRecord(refreshToken);
+        String username = tokenRecord == null ? null : normalizeLogin(tokenRecord.getUsername());
         if (username == null || username.isBlank()) {
+            auditLogService.record("TOKEN_REFRESH", "FAILURE",
+                    null, null, null,
+                    "USER", null, request,
+                    "Invalid or expired refresh token", null);
+            ipBlacklistService.recordLoginFailure(request, "Invalid or expired refresh token");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "Invalid or expired refresh token"));
         }
         User user = userService.findByUsernameOrPhoneOrEmail(username);
         if (user == null) {
+            auditLogService.record("TOKEN_REFRESH", "FAILURE",
+                    null, username, null,
+                    "USER", null, request,
+                    "Refresh token user not found", null);
+            ipBlacklistService.recordLoginFailure(request, "Invalid or expired refresh token");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "User not found"));
+                    .body(Map.of("error", "Invalid or expired refresh token"));
         }
         if (!isActiveUser(user)) {
             tokenBlacklistService.revokeRefreshToken(refreshToken);
@@ -351,6 +362,15 @@ public class LoginController {
                     "USER", user.getId(), request, "Token refresh blocked for inactive account",
                     "status=" + safe(user.getStatus()));
             return disabledAccountResponse();
+        }
+        if (isRefreshTokenInvalidatedByPasswordChange(tokenRecord, user)) {
+            tokenBlacklistService.revokeRefreshToken(refreshToken);
+            auditLogService.record("TOKEN_REFRESH", "BLOCKED",
+                    user.getId(), user.getUsername(), user.getRole(),
+                    "USER", user.getId(), request, "Token refresh blocked after password change",
+                    null);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Invalid or expired refresh token"));
         }
         UserDetailsImpl userDetails = UserDetailsImpl.build(user);
         String newAccessToken = jwtService.generateToken(userDetails);
@@ -488,5 +508,20 @@ public class LoginController {
         }
         String role = user.getRole().trim();
         return "ADMIN".equalsIgnoreCase(role) || "SUPER_ADMIN".equalsIgnoreCase(role);
+    }
+
+    private static boolean isRefreshTokenInvalidatedByPasswordChange(TokenBlacklistService.RefreshTokenRecord tokenRecord,
+                                                                     User user) {
+        if (user == null || user.getPasswordChangedAt() == null) {
+            return false;
+        }
+        if (tokenRecord == null || tokenRecord.getIssuedAtMillis() == null) {
+            return true;
+        }
+        long passwordChangedAtMillis = user.getPasswordChangedAt()
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
+        return tokenRecord.getIssuedAtMillis() < passwordChangedAtMillis;
     }
 }

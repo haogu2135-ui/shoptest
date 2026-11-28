@@ -56,6 +56,15 @@ const Wishlist: React.FC = () => {
   const addingAllToCartRef = useRef(false);
   const addingProductIdsRef = useRef(new Set<number>());
   const clearingUnavailableRef = useRef(false);
+  const suppressSelfWishlistEventRef = useRef(false);
+  const dispatchWishlistUpdated = useCallback(() => {
+    suppressSelfWishlistEventRef.current = true;
+    try {
+      dispatchDomEvent('shop:wishlist-updated');
+    } finally {
+      suppressSelfWishlistEventRef.current = false;
+    }
+  }, []);
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.wishlist.pageTitle'));
@@ -121,16 +130,30 @@ const Wishlist: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const syncFromExternalUpdate = () => {
+      if (suppressSelfWishlistEventRef.current || !mountedRef.current) return;
+      if (!hasStoredValue('token')) {
+        setAuthRequired(true);
+        setLoading(false);
+        setItems([]);
+        setLoadError(null);
+        return;
+      }
+      setAuthRequired(false);
+      void fetchWishlist();
+    };
     if (!hasStoredValue('token')) {
       setAuthRequired(true);
       setLoading(false);
       setItems([]);
       setLoadError(null);
-      return;
+    } else {
+      setAuthRequired(false);
+      setLoading(true);
+      fetchWishlist();
     }
-    setAuthRequired(false);
-    setLoading(true);
-    fetchWishlist();
+    window.addEventListener('shop:wishlist-updated', syncFromExternalUpdate);
+    return () => window.removeEventListener('shop:wishlist-updated', syncFromExternalUpdate);
   }, [fetchWishlist]);
 
   const handleRemove = async (productId: number) => {
@@ -147,7 +170,7 @@ const Wishlist: React.FC = () => {
       await wishlistApi.remove(0, productId);
       if (!mountedRef.current) return;
       setItems((current) => current.filter(item => item.productId !== productId));
-      dispatchDomEvent('shop:wishlist-updated');
+      dispatchWishlistUpdated();
       announceAccessibleMessage(t('pages.wishlist.removed'), 'success');
     } catch (error) {
       reportNonBlockingError('Wishlist.handleRemove', error);
@@ -247,7 +270,7 @@ const Wishlist: React.FC = () => {
       });
       if (removedProductIds.size > 0) {
         setItems((current) => current.filter((item) => !removedProductIds.has(item.productId)));
-        dispatchDomEvent('shop:wishlist-updated');
+        dispatchWishlistUpdated();
         announceAccessibleMessage(t('pages.cart.clearedUnavailable', { count: removedProductIds.size }), 'success');
         return;
       }

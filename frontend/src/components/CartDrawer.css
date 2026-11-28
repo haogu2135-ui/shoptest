@@ -1,4 +1,4 @@
-﻿.cart-drawer .shop-drawer__body {
+.cart-drawer .shop-drawer__body {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -232,7 +232,7 @@
   flex: 0 0 auto;
 }
 
-/* 鈹€鈹€ Boost panel 鈹€鈹€ */
+/* -- Boost panel -- */
 .cart-drawer__boostPanel {
   flex: 0 0 auto;
   margin-bottom: 10px;
@@ -317,7 +317,7 @@
   margin-bottom: 0;
 }
 
-/* 鈹€鈹€ Item list 鈹€鈹€ */
+/* -- Item list -- */
 .cart-drawer__list {
   flex: 1 1 auto;
   min-height: 0;
@@ -477,7 +477,7 @@
   line-height: 1.25;
 }
 
-/* 鈹€鈹€ Footer 鈹€鈹€ */
+/* -- Footer -- */
 .cart-drawer__footer {
   position: sticky;
   bottom: 0;
@@ -2598,19 +2598,45 @@
 
 /* Gate100: native cart drawer shell (ShopDrawer densify) */
 .cart-drawer__root.shop-drawer {
-  z-index: 1100;
+  z-index: var(--shop-z-modal, 9400);
 }
 
 .cart-drawer.shop-drawer__panel {
   display: flex;
   flex-direction: column;
   height: 100%;
-  width: 100% !important;
-  max-width: 100%;
+  width: min(420px, 100%) !important;
+  max-width: min(420px, 100%);
+}
+
+@media (max-width: 520px) {
+  .cart-drawer.shop-drawer__panel {
+    width: 100% !important;
+    max-width: 100%;
+  }
 }
 
 .cart-drawer .shop-drawer__body {
-  padding: 16px;
+  padding: 14px 16px;
+}
+
+.cart-drawer__content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cart-drawer__shipping {
+  margin-bottom: 0;
+  padding: 10px 12px;
+}
+
+.cart-drawer__hero {
+  margin-bottom: 0;
+}
+
+.cart-drawer__listWrap {
+  margin-bottom: 0;
 }
 
 
@@ -2639,4 +2665,124 @@ body .cart-drawer-popconfirm.shop-popconfirm {
 .cart-drawer__emptyIconGlyph {
   font-size: 54px;
   color: #ccc;
+}
+
+/* Round 2 visual QA: keep scrollable drawer sections non-overlapping and wrapping cleanly at 420px and mobile. */
+.cart-drawer__content > * {
+  flex-shrink: 0;
+}
+
+.cart-drawer__listWrap {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.cart-drawer__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  padding: 10px 8px;
+  box-sizing: border-box;
+}
+
+.cart-drawer__itemMeta {
+  width: 100%;
+  min-width: 0;
+}
+
+.cart-drawer__itemBody,
+.cart-drawer__itemDetails {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cart-drawer__itemCommerce {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (min-width: 421px) {
+  .cart-drawer .cart-drawer__itemCommerceTop {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+}
+
+.cart-drawer__itemActions {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.cart-drawer__itemActions .shop-button {
+  min-height: 36px;
+  padding-inline: 8px;
+}
+
+@media (max-width: 520px) {
+  .cart-drawer__itemActions .shop-button {
+    min-height: 44px;
+  }
+}
+
+.cart-drawer__boostPanel > summary > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cart-drawer__shippingText .cart-drawer__text,
+.cart-drawer__nextActionCopy .cart-drawer__text,
+.cart-drawer__boostPanel > summary .cart-drawer__text {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.cart-drawer .cart-drawer__shippingText .cart-drawer__amountPhrase,
+.cart-drawer .cart-drawer__nextActionCopy .cart-drawer__amountPhrase,
+.cart-drawer .cart-drawer__boostPanel > summary .cart-drawer__amountPhrase {
+  display: inline !important;
+  white-space: normal !important;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+}
+
+.cart-drawer .cart-drawer__amountPhrase .commerce-money {
+  display: inline-block;
+  white-space: nowrap !important;
+}
+
+.cart-drawer__boostPanel > summary {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.cart-drawer__boostPanel > summary .shop-tag {
+  justify-self: end;
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-inline-end: 0;
+}
+
+.cart-drawer__nextAction .shop-button {
+  min-width: 0;
+  max-width: 112px;
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-weight: 800;
+  white-space: normal;
+  line-height: 1.15;
 }

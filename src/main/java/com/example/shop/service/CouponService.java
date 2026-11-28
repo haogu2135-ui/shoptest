@@ -18,9 +18,11 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -166,7 +168,8 @@ public class CouponService {
     public List<UserCoupon> findAvailableUserCoupons(Long userId) {
         requirePositiveId(userId, "User");
         int limit = resolveLimit("coupon.available-max-rows", 100, HARD_MAX_PUBLIC_COUPON_ROWS);
-        return userCouponMapper.findUnusedByUserIdLimited(userId, limit);
+        List<UserCoupon> coupons = userCouponMapper.findUnusedByUserIdLimited(userId, limit);
+        return coupons == null ? List.of() : coupons;
     }
 
     public List<UserCouponResponse> findAvailableUserCouponResponses(Long userId) {
@@ -189,6 +192,16 @@ public class CouponService {
         Coupon coupon = id == null ? new Coupon() : couponRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
         coupon.setName(normalizeText(request.getName(), "Coupon name", resolveLimit("admin.coupons.name-max-chars", 120, HARD_MAX_TEXT_LENGTH)));
+        String normalizedCode = normalizeCouponCode(request.getCode());
+        if (normalizedCode != null) {
+            boolean duplicate = id == null
+                    ? couponRepository.existsByCodeIgnoreCase(normalizedCode)
+                    : couponRepository.existsByCodeIgnoreCaseAndIdNot(normalizedCode, id);
+            if (duplicate) {
+                throw new IllegalArgumentException("Coupon code already exists");
+            }
+        }
+        coupon.setCode(normalizedCode);
         String couponType = normalizeType(request.getCouponType());
         coupon.setCouponType(couponType);
         coupon.setScope(normalizeScope(request.getScope()));
@@ -266,6 +279,86 @@ public class CouponService {
         return userCouponMapper.findById(userCoupon.getId());
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public UserCoupon redeemByCode(String rawCode, Long userId) {
+        requirePositiveId(userId, "User");
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        if (code.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon code is required");
+        }
+        if (code.length() > 64) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon code is too long");
+        }
+        Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
+        if (!"ACTIVE".equals(coupon.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon is inactive");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (coupon.getStartAt() != null && now.isBefore(coupon.getStartAt())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon is not active yet");
+        }
+        if (coupon.getEndAt() != null && now.isAfter(coupon.getEndAt())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon has expired");
+        }
+        UserCoupon existing = userCouponMapper.findByCouponIdAndUserId(coupon.getId(), userId);
+        if (existing != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Coupon has already been claimed");
+        }
+        if (coupon.getTotalQuantity() != null
+                && (coupon.getTotalQuantity() <= 0 || Math.max(0, coupon.getClaimedQuantity() == null ? 0 : coupon.getClaimedQuantity()) >= coupon.getTotalQuantity())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon is out of stock");
+        }
+        if (couponRepository.incrementClaimedQuantity(coupon.getId()) == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon is out of stock");
+        }
+        UserCoupon userCoupon = new UserCoupon();
+        userCoupon.setUserId(userId);
+        userCoupon.setCouponId(coupon.getId());
+        userCoupon.setStatus(UNUSED);
+        userCoupon.setClaimedAt(now);
+        try {
+            userCouponMapper.insert(userCoupon);
+        } catch (DuplicateKeyException e) {
+            couponRepository.decrementClaimedQuantity(coupon.getId(), 1);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Coupon has already been claimed");
+        }
+        UserCoupon loaded = userCoupon.getId() == null ? null : userCouponMapper.findById(userCoupon.getId());
+        if (loaded != null) {
+            return loaded;
+        }
+        userCoupon.setCouponName(coupon.getName());
+        userCoupon.setCode(coupon.getCode());
+        userCoupon.setCouponType(coupon.getCouponType());
+        userCoupon.setCouponScope(coupon.getScope());
+        userCoupon.setCouponStatus(coupon.getStatus());
+        userCoupon.setThresholdAmount(coupon.getThresholdAmount());
+        userCoupon.setReductionAmount(coupon.getReductionAmount());
+        userCoupon.setDiscountPercent(coupon.getDiscountPercent());
+        userCoupon.setMaxDiscountAmount(coupon.getMaxDiscountAmount());
+        userCoupon.setStartAt(coupon.getStartAt());
+        userCoupon.setEndAt(coupon.getEndAt());
+        userCoupon.setDescription(coupon.getDescription());
+        return userCoupon;
+    }
+
+    private String normalizeCouponCode(String rawCode) {
+        if (rawCode == null) {
+            return null;
+        }
+        String normalized = rawCode.trim().toUpperCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        if (normalized.length() > 64) {
+            throw new IllegalArgumentException("Coupon code must be 64 characters or fewer");
+        }
+        if (!normalized.matches("^[A-Z0-9_-]+$")) {
+            throw new IllegalArgumentException("Coupon code may only contain letters, numbers, hyphens, and underscores");
+        }
+        return normalized;
+    }
+
     public int grant(Long couponId, List<Long> userIds) {
         requirePositiveId(couponId, "Coupon");
         List<Long> normalizedUserIds = normalizeGrantUserIds(userIds);
@@ -324,16 +417,29 @@ public class CouponService {
 
     public CouponQuoteResponse quote(Long userId, List<CartItem> cartItems, Long userCouponId) {
         requirePositiveId(userId, "User");
+        List<UserCoupon> available = findAvailableUserCoupons(userId).stream()
+                .collect(Collectors.toCollection(ArrayList::new));
+        return quoteWithAvailable(userId, cartItems, userCouponId, true, available);
+    }
+
+    public CouponQuoteResponse quote(Long userId, List<CartItem> cartItems, Long userCouponId, boolean autoSelectCoupon) {
+        requirePositiveId(userId, "User");
+        List<UserCoupon> available = findAvailableUserCoupons(userId).stream()
+                .collect(Collectors.toCollection(ArrayList::new));
+        return quoteWithAvailable(userId, cartItems, userCouponId, autoSelectCoupon, available);
+    }
+
+    private CouponQuoteResponse quoteWithAvailable(Long userId,
+                                                   List<CartItem> cartItems,
+                                                   Long userCouponId,
+                                                   boolean autoSelectCoupon,
+                                                   List<UserCoupon> available) {
         List<CartItem> safeItems = cartItems == null ? List.of() : cartItems;
         BigDecimal subtotal = BigDecimal.ZERO;
         for (CartItem item : safeItems) {
             subtotal = subtotal.add(calculateLineAmount(item));
         }
         BigDecimal quoteSubtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
-        List<UserCoupon> availableCoupons = findAvailableUserCoupons(userId);
-        List<UserCoupon> available = availableCoupons == null
-                ? new ArrayList<>()
-                : new ArrayList<>(availableCoupons);
         available.sort(Comparator
                 .comparing((UserCoupon userCoupon) -> calculateDiscount(userCoupon, quoteSubtotal)).reversed()
                 .thenComparing(UserCoupon::getEndAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -344,7 +450,7 @@ public class CouponService {
             UserCoupon selected = userCouponMapper.findByIdAndUserId(userCouponId, userId);
             validateUsable(selected, quoteSubtotal);
             discount = calculateDiscount(selected, quoteSubtotal);
-        } else if (!available.isEmpty()) {
+        } else if (autoSelectCoupon && !available.isEmpty()) {
             UserCoupon bestCoupon = null;
             for (UserCoupon candidate : available) {
                 BigDecimal candidateDiscount = calculateDiscount(candidate, quoteSubtotal);
@@ -386,11 +492,13 @@ public class CouponService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void releaseUsedCoupon(Long userCouponId) {
-        if (userCouponId != null) {
+    public void releaseUsedCoupon(Long userCouponId, Long orderId) {
+        if (userCouponId != null && orderId != null) {
             UserCoupon userCoupon = userCouponMapper.findById(userCouponId);
-            if (userCoupon != null && "USED".equals(userCoupon.getStatus())
-                    && userCouponMapper.releaseUsed(userCouponId) > 0) {
+            if (userCoupon != null
+                    && "USED".equals(userCoupon.getStatus())
+                    && orderId.equals(userCoupon.getOrderId())
+                    && userCouponMapper.releaseUsed(userCouponId, orderId) > 0) {
                 couponRepository.decrementUsedCount(userCoupon.getCouponId());
             }
         }

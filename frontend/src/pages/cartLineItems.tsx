@@ -58,6 +58,9 @@ export const CartQuantityControl: React.FC<CartQuantityControlProps> = ({
   const disabled = hasStaleCartData || !isAvailable(item) || removingItemIds.includes(item.id) || checkoutSubmitting;
   const quantity = getCartLineQuantity(item.quantity);
   const quantityValue = quantityDraft ?? quantity;
+  const atStockLimit = Number.isFinite(limit) && limit > 0 && quantity >= limit;
+  const maxStockHint = atStockLimit ? t('pages.cart.maxStockReached', { max: limit }) : '';
+  const increaseButtonLabel = maxStockHint ? `${increaseLabel} (${maxStockHint})` : increaseLabel;
   if (!isAvailable(item)) {
     const unavailableLabel = isCartItemStockOut(item.stock) ? t('pages.cart.outOfStock') : t('pages.cart.quantityUnavailable');
     return (
@@ -73,53 +76,60 @@ export const CartQuantityControl: React.FC<CartQuantityControlProps> = ({
   }
 
   return (
-    <div className="cart-page__quantityStepper" role="group" aria-label={quantityLabel} title={quantityLabel} aria-busy={syncing}>
-      <ShopButton
-        size="small"
-        icon={<ShopIcon path={SI.minus} />}
-        aria-label={decreaseLabel}
-        title={decreaseLabel}
-        disabled={disabled || quantity <= 1}
-        onClick={() => updateQuantity(item, quantity - 1)}
-      />
-      <input
-        className="cart-page__quantityInput"
-        type="number"
-        min={1}
-        max={limit}
-        step={1}
-        inputMode="numeric"
-        disabled={disabled}
-        aria-label={quantityLabel}
-        title={quantityLabel}
-        value={quantityValue}
-        onChange={(event) => {
-          const nextValue = event.currentTarget.value;
-          if (nextValue === '') {
-            setQuantityDrafts((drafts) => ({ ...drafts, [item.id]: '' }));
-            return;
-          }
-          updateQuantity(item, Math.floor(Number(nextValue) || 1));
-        }}
-        onBlur={() => {
-          if (quantityDraft === '') {
-            updateQuantity(item, 1);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && quantityDraft === '') {
-            event.currentTarget.blur();
-          }
-        }}
-      />
-      <ShopButton
-        size="small"
-        icon={<ShopIcon path={SI.plus} />}
-        aria-label={increaseLabel}
-        title={increaseLabel}
-        disabled={disabled || quantity >= limit}
-        onClick={() => updateQuantity(item, quantity + 1)}
-      />
+    <div className="cart-page__quantityControlWrap">
+      <div className="cart-page__quantityStepper" role="group" aria-label={quantityLabel} title={quantityLabel} aria-busy={syncing}>
+        <ShopButton
+          size="small"
+          icon={<ShopIcon path={SI.minus} />}
+          aria-label={decreaseLabel}
+          title={decreaseLabel}
+          disabled={disabled || quantity <= 1}
+          onClick={() => updateQuantity(item, quantity - 1)}
+        />
+        <input
+          className="cart-page__quantityInput"
+          type="number"
+          min={1}
+          max={limit}
+          step={1}
+          inputMode="numeric"
+          disabled={disabled}
+          aria-label={quantityLabel}
+          title={quantityLabel}
+          value={quantityValue}
+          onChange={(event) => {
+            const nextValue = event.currentTarget.value;
+            if (nextValue === '') {
+              setQuantityDrafts((drafts) => ({ ...drafts, [item.id]: '' }));
+              return;
+            }
+            updateQuantity(item, Math.floor(Number(nextValue) || 1));
+          }}
+          onBlur={() => {
+            if (quantityDraft === '') {
+              updateQuantity(item, 1);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && quantityDraft === '') {
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <ShopButton
+          size="small"
+          icon={<ShopIcon path={SI.plus} />}
+          aria-label={increaseButtonLabel}
+          title={increaseButtonLabel}
+          disabled={disabled || quantity >= limit}
+          onClick={() => updateQuantity(item, quantity + 1)}
+        />
+      </div>
+      {atStockLimit ? (
+        <span className="cart-page__stockCapHint" role="status" aria-live="polite">
+          {maxStockHint}
+        </span>
+      ) : null}
     </div>
   );
 };
@@ -145,6 +155,7 @@ export type CartLineItemsProps = {
   hasStaleCartData: boolean;
   language: string;
   loading: boolean;
+  moveToWishlist?: (item: CartItem) => void;
   quantityDrafts: Record<number, string>;
   removingItemIds: number[];
   saveForLater: (item: CartItem) => void;
@@ -169,6 +180,7 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
   hasStaleCartData,
   language,
   loading,
+  moveToWishlist,
   quantityDrafts,
   removingItemIds,
   saveForLater,
@@ -223,6 +235,7 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
           const itemName = getCartItemName(record);
           const selectItemLabel = `${t('pages.cart.selectAll')}: ${itemName}`;
           const saveActionLabel = `${t('pages.cart.saveForLater')}: ${itemName}`;
+          const wishlistActionLabel = `${t('pages.cart.moveToWishlist')}: ${itemName}`;
           const deleteActionLabel = `${t('common.delete')}: ${itemName}`;
           return (
             <div key={record.id} className="cart-page__tableRow" role="row">
@@ -240,6 +253,8 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
                   <img
                     src={resolveCartImage(record.imageUrl)}
                     alt={itemName}
+                    width={72}
+                    height={72}
                     className="cart-page__tableImage"
                     loading="lazy"
                     decoding="async"
@@ -252,7 +267,16 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
                   <div>
                     <Link to={`/products/${record.productId}`}><span className="cart-page__text">{itemName}</span></Link>
                     {record.selectedSpecs ? <div><span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(record.selectedSpecs, t, language)}</span></div> : null}
-                    {!canCheckout(record) && <div><span className="cart-page__text cart-page__text--danger">{t('pages.cart.unavailable')}</span></div>}
+                    {!canCheckout(record) && (
+                      <div>
+                        <span
+                          className="cart-page__text cart-page__text--danger"
+                          data-cart-item-stock-status={isCartItemStockOut(record.stock) ? 'out-of-stock' : 'unavailable'}
+                        >
+                          {isCartItemStockOut(record.stock) ? t('pages.cart.outOfStock') : t('pages.cart.unavailable')}
+                        </span>
+                      </div>
+                    )}
                     {canCheckout(record) && getCartItemLowStockCount(record) !== null ? (
                       <div>
                         <span className="cart-page__text cart-page__text--warning cart-page__urgency">
@@ -288,6 +312,20 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
                   <ShopButton type="text" icon={<ShopIcon path={SI.clock} />} size="small" aria-label={saveActionLabel} title={saveActionLabel} onClick={() => saveForLater(record)} disabled={hasStaleCartData || removingItemIds.includes(record.id)}>
                     {t('pages.cart.saveForLater')}
                   </ShopButton>
+                  {moveToWishlist ? (
+                    <ShopButton
+                      type="text"
+                      className="cart-page__wishlistBtn"
+                      icon={<ShopIcon path={SI.heart} />}
+                      size="small"
+                      aria-label={wishlistActionLabel}
+                      title={wishlistActionLabel}
+                      onClick={() => moveToWishlist(record)}
+                      disabled={hasStaleCartData || removingItemIds.includes(record.id)}
+                    >
+                      {t('pages.cart.moveToWishlist')}
+                    </ShopButton>
+                  ) : null}
                   <ShopPopconfirm
                     rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
                     title={t('pages.cart.deleteConfirm')}
@@ -310,6 +348,7 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
       {cartItems.map((item) => {
         const itemName = getCartItemName(item);
         const saveActionLabel = `${t('pages.cart.saveForLaterShort')}: ${itemName}`;
+        const wishlistActionLabel = `${t('pages.cart.moveToWishlist')}: ${itemName}`;
         const deleteActionLabel = `${t('common.delete')}: ${itemName}`;
         const selectItemLabel = `${t('pages.cart.selectAll')}: ${itemName}`;
         return (
@@ -325,6 +364,8 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
               <img
                 src={resolveCartImage(item.imageUrl)}
                 alt={itemName}
+                width={80}
+                height={80}
                 className="cart-page__mobileItemImage"
                 loading="lazy"
                 decoding="async"
@@ -337,7 +378,16 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
               <div className="cart-page__mobileItemInfo">
                 <Link className="cart-page__mobileItemTitle" to={`/products/${item.productId}`}><span className="cart-page__text cart-page__text--strong">{itemName}</span></Link>
                 {item.selectedSpecs ? <div className="cart-page__mobileItemMeta"><span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(item.selectedSpecs, t, language)}</span></div> : null}
-                {!canCheckout(item) && <div><span className="cart-page__text cart-page__text--danger">{t('pages.cart.unavailable')}</span></div>}
+                {!canCheckout(item) && (
+                  <div>
+                    <span
+                      className="cart-page__text cart-page__text--danger"
+                      data-cart-item-stock-status={isCartItemStockOut(item.stock) ? 'out-of-stock' : 'unavailable'}
+                    >
+                      {isCartItemStockOut(item.stock) ? t('pages.cart.outOfStock') : t('pages.cart.unavailable')}
+                    </span>
+                  </div>
+                )}
                 {canCheckout(item) && getCartItemLowStockCount(item) !== null ? (
                   <div>
                     <span className="cart-page__text cart-page__text--warning cart-page__urgency">
@@ -371,6 +421,20 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
                 <ShopButton type="text" icon={<ShopIcon path={SI.clock} />} size="small" aria-label={saveActionLabel} title={saveActionLabel} onClick={() => saveForLater(item)} disabled={hasStaleCartData || removingItemIds.includes(item.id)}>
                   {t('pages.cart.saveForLaterShort')}
                 </ShopButton>
+                {moveToWishlist ? (
+                  <ShopButton
+                    type="text"
+                    className="cart-page__wishlistBtn"
+                    icon={<ShopIcon path={SI.heart} />}
+                    size="small"
+                    aria-label={wishlistActionLabel}
+                    title={wishlistActionLabel}
+                    onClick={() => moveToWishlist(item)}
+                    disabled={hasStaleCartData || removingItemIds.includes(item.id)}
+                  >
+                    {t('pages.cart.moveToWishlist')}
+                  </ShopButton>
+                ) : null}
                 <ShopPopconfirm
                   rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
                   title={t('pages.cart.deleteConfirm')}

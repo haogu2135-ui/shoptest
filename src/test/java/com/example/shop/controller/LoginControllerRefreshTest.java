@@ -18,12 +18,15 @@ import org.springframework.security.authentication.AuthenticationManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,6 +37,8 @@ import static org.mockito.Mockito.when;
 class LoginControllerRefreshTest {
     private UserService userService;
     private JwtService jwtService;
+    private SecurityAuditLogService auditLogService;
+    private IpBlacklistService ipBlacklistService;
     private TokenBlacklistService tokenBlacklistService;
     private LoginController controller;
 
@@ -41,14 +46,16 @@ class LoginControllerRefreshTest {
     void setUp() {
         userService = mock(UserService.class);
         jwtService = mock(JwtService.class);
+        auditLogService = mock(SecurityAuditLogService.class);
+        ipBlacklistService = mock(IpBlacklistService.class);
         tokenBlacklistService = mock(TokenBlacklistService.class);
         controller = new LoginController(
                 mock(AuthenticationManager.class),
                 userService,
                 jwtService,
-                mock(SecurityAuditLogService.class),
+                auditLogService,
                 mock(EmailLoginService.class),
-                mock(IpBlacklistService.class),
+                ipBlacklistService,
                 tokenBlacklistService,
                 mock(ClientIpResolver.class));
     }
@@ -70,7 +77,8 @@ class LoginControllerRefreshTest {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
         User user = user();
 
-        when(tokenBlacklistService.consumeRefreshToken("refresh-old")).thenReturn("mia");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
         when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
         when(jwtService.generateToken(any(UserDetailsImpl.class))).thenReturn("access-new");
         when(tokenBlacklistService.generateRefreshToken()).thenReturn("refresh-new");
@@ -87,7 +95,7 @@ class LoginControllerRefreshTest {
         assertFalse(body.containsKey("phone"));
         assertEquals("ADMIN", body.get("role"));
         assertEquals("SUPER_ADMIN", body.get("roleCode"));
-        verify(tokenBlacklistService).consumeRefreshToken("refresh-old");
+        verify(tokenBlacklistService).consumeRefreshTokenRecord("refresh-old");
         verify(tokenBlacklistService).storeRefreshToken("refresh-new", "mia");
     }
 
@@ -98,7 +106,8 @@ class LoginControllerRefreshTest {
         user.setRole("USER");
         user.setRoleCode("SUPER_ADMIN");
 
-        when(tokenBlacklistService.consumeRefreshToken("refresh-old")).thenReturn("mia");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
         when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
         when(jwtService.generateToken(any(UserDetailsImpl.class))).thenReturn("access-new");
         when(tokenBlacklistService.generateRefreshToken()).thenReturn("refresh-new");
@@ -117,7 +126,8 @@ class LoginControllerRefreshTest {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
         User user = user();
 
-        when(tokenBlacklistService.consumeRefreshToken("refresh-old")).thenReturn("mia");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
         when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
         when(jwtService.generateToken(any(UserDetailsImpl.class))).thenReturn("access-new");
         when(tokenBlacklistService.generateRefreshToken()).thenReturn("refresh-new");
@@ -134,7 +144,7 @@ class LoginControllerRefreshTest {
     @Test
     void refreshTokenRejectsInvalidOrConsumedToken() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
-        when(tokenBlacklistService.consumeRefreshToken("missing-token")).thenReturn(null);
+        when(tokenBlacklistService.consumeRefreshTokenRecord("missing-token")).thenReturn(null);
 
         ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "missing-token"), request);
 
@@ -142,6 +152,70 @@ class LoginControllerRefreshTest {
         assertEquals("Invalid or expired refresh token", ((Map<?, ?>) response.getBody()).get("error"));
         verifyNoInteractions(userService);
         verify(tokenBlacklistService, never()).generateRefreshToken();
+        verify(auditLogService).record(eq("TOKEN_REFRESH"), eq("FAILURE"),
+                isNull(), isNull(), isNull(), eq("USER"), isNull(), eq(request),
+                eq("Invalid or expired refresh token"), isNull());
+        verify(ipBlacklistService).recordLoginFailure(request, "Invalid or expired refresh token");
+    }
+
+    @Test
+    void refreshTokenRejectsMissingUserWithUnifiedErrorAndFailureTracking() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-ghost"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("ghost", System.currentTimeMillis()));
+        when(userService.findByUsernameOrPhoneOrEmail("ghost")).thenReturn(null);
+
+        ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "refresh-ghost"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("Invalid or expired refresh token", ((Map<?, ?>) response.getBody()).get("error"));
+        verify(tokenBlacklistService, never()).generateRefreshToken();
+        verify(auditLogService).record(eq("TOKEN_REFRESH"), eq("FAILURE"),
+                isNull(), eq("ghost"), isNull(), eq("USER"), isNull(), eq(request),
+                eq("Refresh token user not found"), isNull());
+        verify(ipBlacklistService).recordLoginFailure(request, "Invalid or expired refresh token");
+    }
+
+    @Test
+    void refreshTokenRejectsTokenIssuedBeforePasswordChange() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
+        User user = user();
+        user.setPasswordChangedAt(LocalDateTime.now());
+        long beforePasswordChange = System.currentTimeMillis() - 60_000L;
+
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", beforePasswordChange));
+        when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
+
+        ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "refresh-old"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("Invalid or expired refresh token", ((Map<?, ?>) response.getBody()).get("error"));
+        verify(tokenBlacklistService).revokeRefreshToken("refresh-old");
+        verify(auditLogService).record(eq("TOKEN_REFRESH"), eq("BLOCKED"),
+                eq(7L), eq("mia"), eq("ADMIN"), eq("USER"), eq(7L), eq(request),
+                eq("Token refresh blocked after password change"), isNull());
+        verify(jwtService, never()).generateToken(any(UserDetailsImpl.class));
+        verify(tokenBlacklistService, never()).generateRefreshToken();
+        verify(tokenBlacklistService, never()).storeRefreshToken(any(), any());
+    }
+
+    @Test
+    void refreshTokenAllowsTokenIssuedAfterPasswordChange() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/refresh");
+        User user = user();
+        user.setPasswordChangedAt(LocalDateTime.now().minusMinutes(5));
+
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-fresh"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
+        when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
+        when(jwtService.generateToken(any(UserDetailsImpl.class))).thenReturn("access-new");
+        when(tokenBlacklistService.generateRefreshToken()).thenReturn("refresh-new");
+
+        ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "refresh-fresh"), request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(tokenBlacklistService).storeRefreshToken("refresh-new", "mia");
     }
 
     @Test
@@ -150,7 +224,8 @@ class LoginControllerRefreshTest {
         User user = user();
         user.setStatus("BANNED");
 
-        when(tokenBlacklistService.consumeRefreshToken("refresh-old")).thenReturn("mia");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
         when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
 
         ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "refresh-old"), request);
@@ -171,7 +246,8 @@ class LoginControllerRefreshTest {
         User user = user();
         user.setStatus(null);
 
-        when(tokenBlacklistService.consumeRefreshToken("refresh-old")).thenReturn("mia");
+        when(tokenBlacklistService.consumeRefreshTokenRecord("refresh-old"))
+                .thenReturn(new TokenBlacklistService.RefreshTokenRecord("mia", System.currentTimeMillis()));
         when(userService.findByUsernameOrPhoneOrEmail("mia")).thenReturn(user);
 
         ResponseEntity<?> response = controller.refreshToken(Map.of("refreshToken", "refresh-old"), request);

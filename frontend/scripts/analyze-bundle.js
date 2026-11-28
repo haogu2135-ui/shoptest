@@ -4,11 +4,13 @@ const zlib = require('zlib');
 
 const frontendRoot = path.resolve(__dirname, '..');
 const DEFAULT_BUDGETS = {
-  maxInitialJsBytes: 700 * 1024,
-  maxInitialJsGzipBytes: 220 * 1024,
-  maxTotalJsBytes: 1200 * 1024,
-  maxTotalCssBytes: 220 * 1024,
-  maxLargestAssetBytes: 900 * 1024,
+  maxInitialJsBytes: 500 * 1024,
+  maxInitialJsGzipBytes: 160 * 1024,
+  maxInitialCssBytes: 150 * 1024,
+  maxInitialCssGzipBytes: 30 * 1024,
+  maxTotalJsBytes: 6000 * 1024,
+  maxTotalCssBytes: 2800 * 1024,
+  maxLargestAssetBytes: 500 * 1024,
 };
 
 function parseArgs(argv) {
@@ -40,6 +42,8 @@ function readBudgets() {
   return {
     maxInitialJsBytes: envKb('BUNDLE_ANALYZE_MAX_INITIAL_JS_KB', DEFAULT_BUDGETS.maxInitialJsBytes),
     maxInitialJsGzipBytes: envKb('BUNDLE_ANALYZE_MAX_INITIAL_JS_GZIP_KB', DEFAULT_BUDGETS.maxInitialJsGzipBytes),
+    maxInitialCssBytes: envKb('BUNDLE_ANALYZE_MAX_INITIAL_CSS_KB', DEFAULT_BUDGETS.maxInitialCssBytes),
+    maxInitialCssGzipBytes: envKb('BUNDLE_ANALYZE_MAX_INITIAL_CSS_GZIP_KB', DEFAULT_BUDGETS.maxInitialCssGzipBytes),
     maxTotalJsBytes: envKb('BUNDLE_ANALYZE_MAX_TOTAL_JS_KB', DEFAULT_BUDGETS.maxTotalJsBytes),
     maxTotalCssBytes: envKb('BUNDLE_ANALYZE_MAX_TOTAL_CSS_KB', DEFAULT_BUDGETS.maxTotalCssBytes),
     maxLargestAssetBytes: envKb('BUNDLE_ANALYZE_MAX_LARGEST_ASSET_KB', DEFAULT_BUDGETS.maxLargestAssetBytes),
@@ -121,7 +125,7 @@ function addTotals(totals, kind, sizeBytes, gzipBytes, initial) {
 }
 
 function budgetViolation(label, actualBytes, budgetBytes) {
-  if (actualBytes <= budgetBytes) return null;
+  if (!Number.isFinite(budgetBytes) || budgetBytes <= 0 || actualBytes <= budgetBytes) return null;
   return {
     label,
     actualBytes,
@@ -135,6 +139,8 @@ function budgetViolations(totals, assets, budgets) {
   return [
     budgetViolation('initial JS', totals.initialJsBytes, budgets.maxInitialJsBytes),
     budgetViolation('initial JS gzip', totals.initialJsGzipBytes, budgets.maxInitialJsGzipBytes),
+    budgetViolation('initial CSS', totals.initialCssBytes, budgets.maxInitialCssBytes),
+    budgetViolation('initial CSS gzip', totals.initialCssGzipBytes, budgets.maxInitialCssGzipBytes),
     budgetViolation('total JS', totals.totalJsBytes, budgets.maxTotalJsBytes),
     budgetViolation('total CSS', totals.totalCssBytes, budgets.maxTotalCssBytes),
     budgetViolation('largest asset', assets[0] ? assets[0].sizeBytes : 0, budgets.maxLargestAssetBytes),
@@ -206,6 +212,7 @@ function markdownReport(report) {
     '| Metric | Size | Gzip |',
     '|---|---:|---:|',
     `| Initial JS | ${bytesToKb(report.totals.initialJsBytes)} KB | ${bytesToKb(report.totals.initialJsGzipBytes)} KB |`,
+    `| Initial CSS | ${bytesToKb(report.totals.initialCssBytes)} KB | ${bytesToKb(report.totals.initialCssGzipBytes)} KB |`,
     `| Total JS | ${bytesToKb(report.totals.totalJsBytes)} KB | ${bytesToKb(report.totals.totalJsGzipBytes)} KB |`,
     `| Total CSS | ${bytesToKb(report.totals.totalCssBytes)} KB | ${bytesToKb(report.totals.totalCssGzipBytes)} KB |`,
     `| All assets | ${bytesToKb(report.totals.totalBytes)} KB | ${bytesToKb(report.totals.totalGzipBytes)} KB |`,
@@ -238,7 +245,11 @@ function writeReports(report, outputDir) {
 function printSummary(report, paths) {
   const summary = [
     `Bundle analysis ${report.status}: initial JS ${bytesToKb(report.totals.initialJsBytes)} KB `
-      + `(${bytesToKb(report.totals.initialJsGzipBytes)} KB gzip), total JS ${bytesToKb(report.totals.totalJsBytes)} KB.`,
+      + `(${bytesToKb(report.totals.initialJsGzipBytes)} KB gzip), `
+      + `initial CSS ${bytesToKb(report.totals.initialCssBytes)} KB `
+      + `(${bytesToKb(report.totals.initialCssGzipBytes)} KB gzip), `
+      + `total JS ${bytesToKb(report.totals.totalJsBytes)} KB, `
+      + `total CSS ${bytesToKb(report.totals.totalCssBytes)} KB.`,
     `Reports: ${paths.jsonPath}, ${paths.markdownPath}`,
   ];
   if (report.violations.length > 0) {

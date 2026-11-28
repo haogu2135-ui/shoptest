@@ -2,6 +2,7 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponPublicResponse;
+import com.example.shop.dto.CouponRedeemCodeRequest;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.CouponService;
@@ -46,6 +47,16 @@ public class CouponController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    @PostMapping("/me/redeem-code")
+    public ResponseEntity<UserCouponResponse> redeemCode(@Valid @RequestBody(required = false) CouponRedeemCodeRequest request,
+                                                         Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        if (request == null || request.getCode() == null || request.getCode().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon code is required");
+        }
+        return ResponseEntity.ok(UserCouponResponse.from(couponService.redeemByCode(request.getCode(), userId)));
     }
 
     @GetMapping("/user/{userId}")

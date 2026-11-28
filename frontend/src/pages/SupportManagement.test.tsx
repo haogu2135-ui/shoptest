@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import fs from 'fs';
 import path from 'path';
 import { MemoryRouter } from 'react-router-dom';
-import { LanguageProvider } from '../i18n';
+import { ensureAdminSpanishPack, ensureLanguagePack, LanguageProvider } from '../i18n';
 
 const mockGetSessions = jest.fn();
 const mockGetSummary = jest.fn();
@@ -61,8 +61,13 @@ const createDeferred = <T,>(): Deferred<T> => {
 };
 
 describe('SupportManagement', () => {
+  beforeAll(async () => {
+    await Promise.all([ensureLanguagePack('en'), ensureAdminSpanishPack()]);
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem('shop-language', 'en');
     jest.clearAllMocks();
     mockGetSessions.mockResolvedValue({
       data: {
@@ -132,7 +137,7 @@ describe('SupportManagement', () => {
     const replyInput = await screen.findByRole('textbox', { name: /Customer A/i }, { timeout: 6000 });
     expect(replyInput).toBeInTheDocument();
     expect(replyInput).toBeDisabled();
-    expect(screen.getAllByText(/^(No admin permission|Sin permiso de administración)$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^(No admin permission|Sin permiso de administrador)$/).length).toBeGreaterThan(0);
 
     await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(42, { limit: 80 }, { signal: expect.any(AbortSignal) }));
   });
@@ -332,5 +337,38 @@ describe('SupportManagement', () => {
     expect(css).toContain('.support-management__orderModal .shop-list__itemMain,');
     expect(css).toMatch(/\.support-management__orderModal \.shop-list__metaContent\s*\{[\s\S]*?width:\s*100%;[\s\S]*?min-width:\s*0;[\s\S]*?max-width:\s*100%;/);
     expect(css).toMatch(/\.support-management__orderModal \.support-management__orderItemTotal\s*\{[\s\S]*?flex:\s*0 1 auto;[\s\S]*?min-width:\s*0;/);
+  });
+
+  it('formats payment method tags through paymentMethodLabel in order cards and detail modal', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.tsx'), 'utf8');
+
+    expect(source).toContain("import { paymentMethodLabel } from '../utils/paymentMethods';");
+    expect(source).toContain('{order.paymentMethod ? <ShopTag>{paymentMethodLabel(order.paymentMethod, t)}</ShopTag> : null}');
+    expect(source).toContain('{detailOrder.paymentMethod ? <ShopTag>{paymentMethodLabel(detailOrder.paymentMethod, t)}</ShopTag> : null}');
+  });
+
+  it('runs catch-up sync on WebSocket reconnect and falls back to REST if socket.send throws', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.tsx'), 'utf8');
+
+    expect(source).toContain('const hasOpenedSocketRef = useRef(false);');
+    expect(source).toContain('const shouldSyncOnSocketOpenRef = useRef(false);');
+    expect(source).toContain('const pollSupportMessagesRef = useRef<() => Promise<void>>(async () => undefined);');
+    expect(source).toContain('pollSupportMessagesRef.current = pollSupportMessages;');
+    expect(source).toContain('if (shouldCatchUp) {');
+    expect(source).toContain('void pollSupportMessagesRef.current();');
+    expect(source).toMatch(/catch \(_wsError\) \{\s*setConnected\(false\);/);
+  });
+
+  it('keeps conversation header unclipped on desktop, controls queue search, and offers general canned replies', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.tsx'), 'utf8');
+    const css = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.css'), 'utf8');
+
+    expect(source).toContain('className="support-management__conversationIdentity"');
+    expect(source).toContain('className="support-management__conversationActions"');
+    expect(source).toContain('value={queueSearchInput}');
+    expect(source).not.toContain('defaultValue={queueSearch}');
+    expect(source).toContain('generalCannedReplies');
+    expect(css).toContain('.support-management .support-management__conversationHeader');
+    expect(css).toContain('.support-management .support-management__conversationActions .ant-btn');
   });
 });

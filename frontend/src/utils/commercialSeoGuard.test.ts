@@ -151,6 +151,15 @@ describe('commercial SEO contracts', () => {
     expect(robots).toContain('Allow: /products/');
     expect(robots).toContain('Allow: /privacy');
     expect(robots).toContain('Allow: /terms');
+
+    const securityTxt = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'public', '.well-known', 'security.txt'),
+      'utf8',
+    );
+    expect(securityTxt).toContain('Canonical: https://petsanything.com/.well-known/security.txt');
+    expect(securityTxt).toContain('Contact: https://petsanything.com/');
+    expect(securityTxt).toContain('Policy: https://petsanything.com/privacy');
+    expect(securityTxt).not.toContain('686888666.xyz');
   });
 
   it('keeps product detail and profile tabs URL-synced for shareable commercial deep links', () => {

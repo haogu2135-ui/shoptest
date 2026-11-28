@@ -94,4 +94,11 @@ describe('CookieConsentBanner short-screen layout contract', () => {
     expect(homeCss).toMatch(/shop-cookie-consent-visible[\s\S]*?shopee-hero__authActions[\s\S]*?display:\s*none\s*!important/);
     expect(homeCss).toContain('transform: translateY(-12px);');
   });
+
+  it('docks desktop cookie consent as a compact bottom-left card to keep primary CTAs unobstructed', () => {
+    const css = readLocal('CookieConsentBanner.css');
+
+    expect(css).toContain('@media (min-width: 1025px)');
+    expect(css).toMatch(/@media \(min-width: 1025px\)[\s\S]*?\.cookie-consent-banner\s*\{[\s\S]*?left:\s*20px;[\s\S]*?right:\s*auto;[\s\S]*?max-width:\s*448px;/);
+  });
 });

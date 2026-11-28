@@ -1,5 +1,5 @@
 import React, { forwardRef, useId, useState } from 'react';
-import { useLanguage } from '../i18n';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 
 const normalizeRows = (value: number | undefined, fallback: number) => (
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -76,7 +76,7 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
   suffix,
   addonAfter,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   showCount = false,
   status = '',
   'aria-label': ariaLabel,
@@ -85,6 +85,8 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
   'aria-required': ariaRequired,
   title,
   } = props;
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const generatedId = useId();
   const inputId = id || generatedId;
   const normalizedMaxLength = typeof maxLength === 'number' && Number.isSafeInteger(maxLength) && maxLength >= 0 ? maxLength : undefined;
@@ -149,8 +151,8 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
           <button
             type="button"
             className="shop-input__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               if (!isControlled) setUncontrolled('');
@@ -187,9 +189,9 @@ export const ShopPasswordInput = forwardRef<HTMLInputElement, ShopPasswordInputP
   ...rest
 }, ref) => {
   const [visible, setVisible] = React.useState(false);
-  const { t } = useLanguage();
-  const showPasswordLabel = t('pages.auth.showPassword', { defaultValue: 'Show password' });
-  const hidePasswordLabel = t('pages.auth.hidePassword', { defaultValue: 'Hide password' });
+  const lang = useSafeOptionalLanguage();
+  const showPasswordLabel = resolveDefaultLabel(lang, 'pages.auth.showPassword', 'Show password');
+  const hidePasswordLabel = resolveDefaultLabel(lang, 'pages.auth.hidePassword', 'Hide password');
   const visibilityActionLabel = typeof rest['aria-label'] === 'string'
     ? `${rest['aria-label']}: ${visible ? hidePasswordLabel : showPasswordLabel}`
     : (visible ? hidePasswordLabel : showPasswordLabel);
@@ -296,7 +298,7 @@ export const ShopTextArea = forwardRef<HTMLTextAreaElement, ShopTextAreaProps>((
   minLength,
   showCount = false,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   autoSize,
   spellCheck,
   status = '',
@@ -308,6 +310,8 @@ export const ShopTextArea = forwardRef<HTMLTextAreaElement, ShopTextAreaProps>((
   'aria-required': ariaRequired,
   title,
   } = props;
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const generatedId = useId();
   const inputId = id || generatedId;
   const normalizedMaxLength = typeof maxLength === 'number' && Number.isSafeInteger(maxLength) && maxLength >= 0 ? maxLength : undefined;
@@ -371,8 +375,8 @@ export const ShopTextArea = forwardRef<HTMLTextAreaElement, ShopTextAreaProps>((
           <button
             type="button"
             className="shop-input__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               if (!isControlled) setUncontrolled('');

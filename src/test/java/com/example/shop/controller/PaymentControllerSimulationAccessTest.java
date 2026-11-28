@@ -70,7 +70,11 @@ class PaymentControllerSimulationAccessTest {
 
         assertTrue(controllerSource.contains("@PostMapping(\"/callback\")"));
         assertTrue(controllerSource.contains("paymentService.handleCallback(request)"));
-        assertTrue(requestSource.contains("@NotBlank\n    private String signature;"));
+        assertTrue(requestSource.contains("@NotBlank")
+                && requestSource.contains("@Pattern(regexp = \"(?i)^[0-9a-f]{64}$\")")
+                && requestSource.contains("private String signature;"));
+        assertTrue(securitySource.contains(".antMatchers(HttpMethod.GET, \"/payment/webhook-evidence\", \"/payments/webhook-evidence\").hasRole(\"ADMIN\")"));
+        assertTrue(controllerSource.contains("@GetMapping(\"/webhook-evidence\")\n    @PreAuthorize(\"hasRole('ADMIN')\")"));
         assertTrue(serviceSource.contains("assertProductionCallbackSecretConfigured();"));
         assertTrue(serviceSource.contains("if (!verifySignature(request))"));
         assertTrue(serviceSource.contains("MessageDigest.isEqual(expected, actual)"));

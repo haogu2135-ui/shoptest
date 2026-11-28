@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { cartApi, createApiAbortController, orderApi, paymentApi } from '../api';
-import type { OrderCustomer, OrderItemCustomer, PaymentCustomer } from '../types';
+import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
+import type { OrderCustomer, OrderItemCustomer, PaymentCustomer, ProductPublic } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -15,6 +15,8 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { addGuestCartItem } from '../utils/guestCart';
+import { buildGuestRestoreCartLine } from '../utils/checkoutHelpers';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem, hasStoredValue } from '../utils/safeStorage';
 import { loadGuestSupportContext, normalizeGuestSupportContext, saveGuestSupportContext } from '../utils/guestSupportContext';
@@ -57,10 +59,12 @@ const OrderTracking: React.FC = () => {
   const [rollbackConfirmOpen, setRollbackConfirmOpen] = useState(false);
   const [receiptConfirmOpen, setReceiptConfirmOpen] = useState(false);
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const [returning, setReturning] = useState(false);
   const [returnShipping, setReturnShipping] = useState(false);
   const [returnRequestOpen, setReturnRequestOpen] = useState(false);
   const [returnShipmentOpen, setReturnShipmentOpen] = useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [returnTrackingNumber, setReturnTrackingNumber] = useState('');
   const [lookupError, setLookupError] = useState('');
@@ -79,6 +83,7 @@ const OrderTracking: React.FC = () => {
   const paymentAbortRef = useRef<AbortController | null>(null);
   const paymentRequestSeqRef = useRef(0);
   const payingRef = useRef(false);
+  const reorderingRef = useRef(false);
   const { t, language } = useLanguage();
   usePageTitle(t('pages.orderTracking.title'));
   useDocumentMeta({
@@ -193,6 +198,7 @@ const OrderTracking: React.FC = () => {
     setLookupError('');
     setReturnRequestOpen(false);
     setReturnShipmentOpen(false);
+    setInvoiceModalOpen(false);
     setReturnReason('');
     setReturnTrackingNumber('');
     const normalizedEmail = values.email.trim().toLowerCase();
@@ -459,16 +465,59 @@ const OrderTracking: React.FC = () => {
       }
       return { restored, failed };
     }
+    const latestProducts = new Map<number, ProductPublic>();
+    let liveCatalogLoaded = false;
+    const uniqueProductIds = Array.from(new Set(
+      items
+        .map((item) => Number(item.productId))
+        .filter((productId) => Number.isFinite(productId) && productId > 0),
+    ));
+    if (uniqueProductIds.length > 0 && typeof productApi?.getByIds === 'function') {
+      try {
+        const res = await productApi.getByIds(uniqueProductIds, { bypassCache: true });
+        const fetched = Array.isArray(res?.data) ? res.data : [];
+        for (const product of fetched) {
+          const productId = Number(product?.id);
+          if (Number.isFinite(productId) && productId > 0) {
+            latestProducts.set(productId, product);
+          }
+        }
+        liveCatalogLoaded = true;
+      } catch (error) {
+        reportNonBlockingError('OrderTracking.restoreTrackedItemsToCart product refresh failed', error);
+      }
+    }
     let restored = 0;
     let failed = 0;
     items.forEach((item) => {
-      const added = addGuestCartItem({
-        id: item.productId,
-        name: orderTrackingItemName(item),
-        imageUrl: item.imageUrl,
-        price: item.price,
-        status: 'ACTIVE',
-      }, item.quantity, item.selectedSpecs, item.price);
+      const latestProduct = latestProducts.get(item.productId);
+      if (liveCatalogLoaded) {
+        const liveStatus = String(latestProduct?.status || '').trim().toUpperCase();
+        const liveStock = latestProduct?.stock;
+        if (!latestProduct || (liveStatus && liveStatus !== 'ACTIVE') || (liveStock !== undefined && liveStock <= 0)) {
+          failed += 1;
+          return;
+        }
+      }
+      const restoreLine = buildGuestRestoreCartLine(
+        {
+          id: item.id || item.productId,
+          productId: item.productId,
+          productName: orderTrackingItemName(item),
+          imageUrl: item.imageUrl,
+          price: item.price,
+          quantity: item.quantity,
+          selectedSpecs: item.selectedSpecs,
+        },
+        latestProduct,
+        orderTrackingItemName(item),
+      );
+      const added = addGuestCartItem(
+        restoreLine.product,
+        restoreLine.quantity,
+        restoreLine.selectedSpecs,
+        restoreLine.restorePrice,
+      );
       if (added) {
         restored += 1;
       } else {
@@ -476,6 +525,36 @@ const OrderTracking: React.FC = () => {
       }
     });
     return { restored, failed };
+  };
+
+  const handleReorderTrackedItems = async () => {
+    if (!mountedRef.current || reorderingRef.current || items.length === 0) return;
+    reorderingRef.current = true;
+    setReordering(true);
+    try {
+      const result = await restoreTrackedItemsToCart();
+      if (!mountedRef.current) return;
+      if (result.restored === 0) {
+        announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
+        return;
+      }
+      announceAccessibleMessage(
+        result.failed === 0
+          ? t('pages.profile.reordered', { count: result.restored })
+          : t('pages.profile.reorderPartial', { count: result.restored }),
+        'success',
+      );
+      dispatchDomEvent('shop:open-cart');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.reorderFailed'), language), 'error');
+      }
+    } finally {
+      reorderingRef.current = false;
+      if (mountedRef.current) {
+        setReordering(false);
+      }
+    }
   };
 
   const cancelPendingPayment = () => {
@@ -488,6 +567,9 @@ const OrderTracking: React.FC = () => {
     setCanceling(true);
     try {
       await orderApi.cancel(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:coupons-updated');
+      }
       const restoreResult = await restoreTrackedItemsToCart();
       setOrder({ ...order, status: 'CANCELLED' });
       setRollbackConfirmOpen(false);
@@ -582,6 +664,7 @@ const OrderTracking: React.FC = () => {
           paying,
           canceling,
           confirmingReceipt,
+          reordering,
           returning,
           returnShipping,
           order,
@@ -608,6 +691,8 @@ const OrderTracking: React.FC = () => {
           setReturnRequestOpen,
           returnShipmentOpen,
           setReturnShipmentOpen,
+          invoiceModalOpen,
+          setInvoiceModalOpen,
           returnReason,
           setReturnReason,
           returnTrackingNumber,
@@ -629,6 +714,7 @@ const OrderTracking: React.FC = () => {
           submitReturnRequest,
           submitReturnTracking,
           restoreTrackedItemsToCart,
+          onReorderTrackedItems: handleReorderTrackedItems,
           signInForOrder,
           supportOpen,
         });

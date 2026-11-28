@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './ShopDropdown.css';
 import { cancelScheduledAnimationFrame, scheduleAnimationFrame } from '../utils/animationFrame';
+import { resolveOverlayPopupZIndex } from '../utils/optionalLanguage';
 
 export type ShopDropdownItem = {
   key: string;
@@ -101,7 +102,7 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
           minWidth: Math.min(width, window.innerWidth - 16),
           maxWidth: 'calc(100vw - 16px)',
           maxHeight: estimatedHeight,
-          zIndex: safePopupZIndex,
+          zIndex: resolveOverlayPopupZIndex(safePopupZIndex, triggerRef.current || wrapRef.current),
         });
       });
     };

@@ -68,6 +68,7 @@ export const useProductDetailGallery = ({
     }, delay);
   }, [clearImageResumeTimer]);
 
+  // Avoid background carousel timers in tests
   const documentVisible = useVisiblePolling({
     enabled: process.env.NODE_ENV !== 'test'
       && !loading

@@ -130,6 +130,92 @@ class RateLimitServiceTest {
     }
 
     @Test
+    void guestOrderPostLookupsShareDedicatedGuestLookupRateLimit() {
+        when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.guest-order-lookup-per-minute", 20)).thenReturn(2);
+
+        assertTrue(service.check(request("POST", "/orders/guest/100"), null).isAllowed());
+        assertTrue(service.check(request("POST", "/orders/guest/200/items"), null).isAllowed());
+
+        RateLimitService.Decision third = service.check(request("POST", "/orders/guest/300"), null);
+
+        assertFalse(third.isAllowed());
+        assertEquals(2, third.getLimit());
+        assertEquals(0, third.getRemaining());
+        assertHotBucketPath("orders:guest-lookup");
+    }
+
+    @Test
+    void seckillPurchaseCouponRedeemAndMemberCheckoutHaveDedicatedLimits() {
+        when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.seckill-purchase-per-minute", 10)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.coupon-redeem-per-minute", 10)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.member-checkout-per-minute", 10)).thenReturn(2);
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "member-1", null, List.of());
+
+        assertTrue(service.check(request("POST", "/seckill/campaigns/42/purchase"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/seckill/campaigns/99/purchase"), auth).isAllowed());
+        RateLimitService.Decision thirdSeckill = service.check(request("POST", "/seckill/campaigns/100/purchase"), auth);
+        assertFalse(thirdSeckill.isAllowed());
+        assertEquals(2, thirdSeckill.getLimit());
+        assertHotBucketPath("seckill:purchase");
+
+        assertTrue(service.check(request("POST", "/coupons/me/redeem-code"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/coupons/me/redeem-code"), auth).isAllowed());
+        RateLimitService.Decision thirdCoupon = service.check(request("POST", "/coupons/me/redeem-code"), auth);
+        assertFalse(thirdCoupon.isAllowed());
+        assertEquals(2, thirdCoupon.getLimit());
+        assertHotBucketPath("coupons:redeem-code");
+
+        assertTrue(service.check(request("POST", "/orders/checkout/me"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/orders/checkout/me"), auth).isAllowed());
+        RateLimitService.Decision thirdCheckout = service.check(request("POST", "/orders/checkout/me"), auth);
+        assertFalse(thirdCheckout.isAllowed());
+        assertEquals(2, thirdCheckout.getLimit());
+        assertHotBucketPath("checkout:me");
+    }
+
+    @Test
+    void reviewImageAndPetGalleryUploadsHaveDedicatedLimits() {
+        when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.review-image-upload-per-minute", 15)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.pet-gallery-upload-per-minute", 10)).thenReturn(2);
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "member-2", null, List.of());
+
+        assertTrue(service.check(request("POST", "/reviews/images"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/reviews/images"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/reviews/images"), auth).isAllowed());
+        assertHotBucketPath("reviews:images");
+
+        assertTrue(service.check(request("POST", "/pet-gallery"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/pet-gallery"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/pet-gallery"), auth).isAllowed());
+        assertHotBucketPath("pet-gallery:upload");
+    }
+
+    @Test
+    void unauthenticatedClientErrorReportsUseDedicatedRateLimit() {
+        when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.client-error-report-per-minute", 20)).thenReturn(2);
+
+        assertTrue(service.check(request("POST", "/errors"), null).isAllowed());
+        assertTrue(service.check(request("POST", "/errors"), null).isAllowed());
+        RateLimitService.Decision thirdPublic = service.check(request("POST", "/errors"), null);
+        assertFalse(thirdPublic.isAllowed());
+        assertEquals(2, thirdPublic.getLimit());
+        assertHotBucketPath("errors:report");
+
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "member-3", null, List.of());
+        assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
+    }
+
+    @Test
     void skippedUploadPathStillBypassesRateLimitAfterNormalization() {
         for (int i = 0; i < 5; i++) {
             assertTrue(service.check(request("GET", "/uploads/products/" + i + ".jpg"), null).isAllowed());

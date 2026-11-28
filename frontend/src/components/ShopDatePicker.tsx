@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopDatePicker.css';
 
 export type ShopDatePickerProps = {
@@ -33,11 +34,13 @@ const ShopDatePicker: React.FC<ShopDatePickerProps> = ({
   title,
   placeholder = '',
   allowClear = true,
-  clearLabel = 'Clear',
+  clearLabel,
   showTime = false,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const inputValue = toInputValue(value, showTime);
-  const label = ariaLabel || placeholder || (showTime ? 'Date time' : 'Date');
+  const label = ariaLabel || placeholder || resolveDefaultLabel(lang, 'common.date', showTime ? 'Date time' : 'Date');
 
   return (
     <div className={`shop-date-picker ${className}`.trim()}>
@@ -64,8 +67,8 @@ const ShopDatePicker: React.FC<ShopDatePickerProps> = ({
         <button
           type="button"
           className="shop-date-picker__clear"
-          aria-label={clearLabel}
-          title={clearLabel}
+          aria-label={resolvedClearLabel}
+          title={resolvedClearLabel}
           onClick={() => onChange?.(null)}
         >
           ×

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Temporary public commercial probe tunnel for ShopMX (trycloudflare.com).
-# Does not replace pet.686888666.xyz Cloudflare DNS/origin configuration.
+# Does not replace petsanything.com Cloudflare DNS/origin configuration.
 set -euo pipefail
 TARGET="${SHOPTEST_TUNNEL_TARGET:-http://127.0.0.1:4187}"
 LOG="${SHOPTEST_TUNNEL_LOG:-/tmp/cloudflared-quick.log}"

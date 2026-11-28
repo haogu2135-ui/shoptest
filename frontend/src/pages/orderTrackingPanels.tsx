@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { FormInstance } from 'antd';
 import { Form } from 'antd';
@@ -16,7 +16,9 @@ import {
   isReturnTrackingReady,
   normalizeReturnReason,
   normalizeReturnTrackingNumber,
+  RETURN_REASON_MIN_LENGTH,
   RETURN_REASON_PRESET_KEYS,
+  RETURN_TRACKING_MIN_LENGTH,
   returnReasonPresetI18nKey,
   returnFlowStepI18nKeys,
 } from '../utils/returnFlow';
@@ -31,6 +33,10 @@ import {
   resolveOrderTrackingImage,
 } from './orderTrackingHelpers';
 
+const LazyOrderInvoiceModal = lazy(
+  () => import(/* webpackChunkName: "order-invoice-modal" */ '../components/OrderInvoiceModal'),
+);
+
 export type OrderTrackingTranslate = (key: string, params?: Record<string, string | number>) => string;
 
 export type OrderTrackingPanelsProps = {
@@ -41,11 +47,12 @@ t: OrderTrackingTranslate;
   formatMoney: (value?: number | null) => string;
   formatOrderStatusLabel: (status?: string) => string;
   getOrderStatusColor: (status?: string) => string;
-  orderTrackingItemName: (item: OrderItemCustomer) => string;
+  orderTrackingItemName: (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => string;
   loading: boolean;
   paying: boolean;
   canceling: boolean;
   confirmingReceipt: boolean;
+  reordering?: boolean;
   returning: boolean;
   returnShipping: boolean;
   order: OrderCustomer | null;
@@ -78,6 +85,8 @@ t: OrderTrackingTranslate;
   setReturnRequestOpen: React.Dispatch<React.SetStateAction<boolean>>;
   returnShipmentOpen: boolean;
   setReturnShipmentOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  invoiceModalOpen?: boolean;
+  setInvoiceModalOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   returnReason: string;
   setReturnReason: React.Dispatch<React.SetStateAction<string>>;
   returnTrackingNumber: string;
@@ -99,6 +108,7 @@ t: OrderTrackingTranslate;
   submitReturnRequest: () => void;
   submitReturnTracking: () => void;
   restoreTrackedItemsToCart: () => void;
+  onReorderTrackedItems?: () => void;
   signInForOrder: () => void;
   supportOpen: () => void;
 };
@@ -117,6 +127,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   paying,
   canceling,
   confirmingReceipt,
+  reordering,
   returning,
   returnShipping,
   order,
@@ -143,6 +154,8 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   setReturnRequestOpen,
   returnShipmentOpen,
   setReturnShipmentOpen,
+  invoiceModalOpen,
+  setInvoiceModalOpen,
   returnReason,
   setReturnReason,
   returnTrackingNumber,
@@ -164,6 +177,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   submitReturnRequest,
   submitReturnTracking,
   restoreTrackedItemsToCart,
+  onReorderTrackedItems,
   signInForOrder,
   supportOpen
 }) => (
@@ -299,7 +313,11 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
           )}
         />
       ) : null}
-      <section className="order-tracking-page__lookupCard" aria-label={t('pages.orderTracking.title')}>
+      <section
+        className={order ? 'order-tracking-page__lookupCard order-tracking-page__lookupCard--loaded' : 'order-tracking-page__lookupCard'}
+        data-order-tracking-lookup-compact={order ? 'true' : 'false'}
+        aria-label={t('pages.orderTracking.title')}
+      >
         <div className="order-tracking-page__lookupHeader">
           <span className="order-tracking-page__lookupIcon"><ShopIcon path={SI.search} /></span>
           <span>
@@ -446,7 +464,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
           <section className="order-tracking-page__journey" aria-label={t('pages.orderTracking.journeyTitle')}>
             <div className="order-tracking-page__journeyCopy">
               <span className="order-tracking-page__text order-tracking-page__eyebrow">{t('pages.orderTracking.journeyEyebrow')}</span>
-              <h4 className="order-tracking-page__title">{t('pages.orderTracking.journeyTitle')}</h4>
+              <h2 className="order-tracking-page__title">{t('pages.orderTracking.journeyTitle')}</h2>
               <span className="order-tracking-page__text order-tracking-page__text--secondary">
                 {detailsRestricted
                   ? t('pages.orderTracking.accountDetailsText')
@@ -475,28 +493,6 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
               ))}
             </div>
           </section>
-          {!detailsRestricted ? (
-            <section className="order-tracking-page__confidence">
-              <div className="order-tracking-page__confidenceCard">
-                <ShopIcon path={SI.truck} />
-                <span>
-                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceDeliveryTitle')}</span>
-                  <span className="order-tracking-page__text order-tracking-page__text--secondary">
-                    {order.trackingNumber
-                      ? t('pages.orderTracking.confidenceDeliveryTracked')
-                      : t('pages.orderTracking.confidenceDeliveryPreparing')}
-                  </span>
-                </span>
-              </div>
-              <div className="order-tracking-page__confidenceCard">
-                <ShopIcon path={SI.support} />
-                <span>
-                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceSupportTitle')}</span>
-                  <span className="order-tracking-page__text order-tracking-page__text--secondary">{t('pages.orderTracking.confidenceSupportText')}</span>
-                </span>
-              </div>
-            </section>
-          ) : null}
           {nextAction ? (
             <section className={`order-tracking-page__nextAction order-tracking-page__nextAction--${nextAction.tone}`}>
               <div>
@@ -571,32 +567,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
               )}
             />
           ) : null}
-          {assurancePlan ? (
-            <section className="order-tracking-page__assurance" aria-label={t('pages.orderTracking.assuranceTitle')}>
-              <div>
-                <span className="order-tracking-page__text order-tracking-page__eyebrow">{t('pages.orderTracking.assuranceEyebrow')}</span>
-                <h4 className="order-tracking-page__title">{assurancePlan.title}</h4>
-                <span className="order-tracking-page__text order-tracking-page__text--secondary">{assurancePlan.text}</span>
-              </div>
-              {!detailsRestricted ? (
-                <div className="order-tracking-page__assuranceSignals">
-                  <span><ShopIcon path={SI.checkCircle} /> {t('pages.orderTracking.assuranceItems', { count: assurancePlan.itemCount })}</span>
-                  <span><ShopIcon path={SI.truck} /> {order.trackingNumber ? t('pages.orderTracking.assuranceTrackingReady') : t('pages.orderTracking.assuranceTrackingPending')}</span>
-                  <span><ShopIcon path={SI.support} /> {t('pages.orderTracking.assuranceSupportReady')}</span>
-                </div>
-              ) : null}
-              <div className="order-tracking-page__assuranceActions">
-                <ShopButton type="primary" aria-label={trackActionLabel(assurancePlan.primaryLabel)} title={trackActionLabel(assurancePlan.primaryLabel)} onClick={assurancePlan.primaryAction}>
-                  {assurancePlan.primaryLabel}
-                </ShopButton>
-                {order.status === 'COMPLETED' ? (
-                  <ShopButton aria-label={trackActionLabel(t('pages.profile.contactSupport'))} title={trackActionLabel(t('pages.profile.contactSupport'))} onClick={supportOpen} icon={<ShopIcon path={SI.support} />}>
-                    {t('pages.profile.contactSupport')}
-                  </ShopButton>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
+          <div className={canShowFullTrackingDetails ? 'order-tracking-page__detailsGrid' : 'order-tracking-page__detailsGrid order-tracking-page__detailsGrid--single'}>
           <section className="order-tracking-page__summaryCard" aria-label={t('pages.orderTracking.summary')}>
             <dl className="order-tracking-page__descList">
               <div className="order-tracking-page__descRow">
@@ -617,6 +588,30 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                       <span className="order-tracking-page__text order-tracking-page__text--strong order-tracking-page__amount commerce-money">{formatMoney(order.totalAmount)}</span>
                     </dd>
                   </div>
+                  {order.originalAmount && order.originalAmount > 0 ? (
+                    <div className="order-tracking-page__descRow">
+                      <dt className="order-tracking-page__descLabel">{t('common.subtotal')}</dt>
+                      <dd className="order-tracking-page__descValue">
+                        <span className="commerce-money">{formatMoney(order.originalAmount)}</span>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {order.shippingFee !== undefined && order.shippingFee !== null ? (
+                    <div className="order-tracking-page__descRow">
+                      <dt className="order-tracking-page__descLabel">{t('pages.checkout.shippingFee')}</dt>
+                      <dd className="order-tracking-page__descValue">
+                        <span className="commerce-money">{formatMoney(order.shippingFee)}</span>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {order.discountAmount && order.discountAmount > 0 ? (
+                    <div className="order-tracking-page__descRow">
+                      <dt className="order-tracking-page__descLabel">{t('pages.checkout.coupon')}</dt>
+                      <dd className="order-tracking-page__descValue">
+                        {order.couponName ? `${order.couponName} / ` : ''}<span className="commerce-money">-{formatMoney(order.discountAmount)}</span>
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="order-tracking-page__descRow">
                     <dt className="order-tracking-page__descLabel">{t('pages.checkout.paymentMethod')}</dt>
                     <dd className="order-tracking-page__descValue">
@@ -627,6 +622,12 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                     <dt className="order-tracking-page__descLabel">{t('pages.checkout.address')}</dt>
                     <dd className="order-tracking-page__descValue">{order.shippingAddress || '-'}</dd>
                   </div>
+                  {order.customerNote && order.customerNote.trim() ? (
+                    <div className="order-tracking-page__descRow" data-order-tracking-customer-note="true">
+                      <dt className="order-tracking-page__descLabel">{t('pages.profile.customerNote')}</dt>
+                      <dd className="order-tracking-page__descValue">{order.customerNote.trim()}</dd>
+                    </div>
+                  ) : null}
                 </>
               ) : null}
               {canShowFullTrackingDetails ? (
@@ -670,10 +671,27 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                 </div>
               ) : null}
             </dl>
+            {canShowFullTrackingDetails && !detailsRestricted && setInvoiceModalOpen ? (
+              <div
+                className="order-tracking-page__summaryActions"
+                data-order-tracking-invoice-actions="true"
+                style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}
+              >
+                <ShopButton
+                  icon={<ShopIcon path={SI.fileSearch} />}
+                  data-order-tracking-print-invoice="true"
+                  aria-label={trackActionLabel(t('pages.profile.printReceipt', { defaultValue: 'Print receipt' }))}
+                  title={trackActionLabel(t('pages.profile.printReceipt', { defaultValue: 'Print receipt' }))}
+                  onClick={() => setInvoiceModalOpen(true)}
+                >
+                  {t('pages.profile.printReceipt', { defaultValue: 'Print receipt' })}
+                </ShopButton>
+              </div>
+            ) : null}
           </section>
 
           {canShowFullTrackingDetails ? (
-            <>
+            <div className="order-tracking-page__detailsAside">
               <section className="order-tracking-page__itemsCard" aria-label={t('pages.profile.orderItems')}>
                 {(!items || items.length === 0) ? (
                       <div className="order-tracking-page__itemsEmpty" data-order-tracking-items-empty="true">
@@ -797,7 +815,67 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                   </div>
                 )}
               </section>
-            </>
+            </div>
+          ) : null}
+          </div>
+          {!detailsRestricted ? (
+            <section className="order-tracking-page__confidence">
+              <div className="order-tracking-page__confidenceCard">
+                <ShopIcon path={SI.truck} />
+                <span>
+                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceDeliveryTitle')}</span>
+                  <span className="order-tracking-page__text order-tracking-page__text--secondary">
+                    {order.trackingNumber
+                      ? t('pages.orderTracking.confidenceDeliveryTracked')
+                      : t('pages.orderTracking.confidenceDeliveryPreparing')}
+                  </span>
+                </span>
+              </div>
+              <div className="order-tracking-page__confidenceCard">
+                <ShopIcon path={SI.support} />
+                <span>
+                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceSupportTitle')}</span>
+                  <span className="order-tracking-page__text order-tracking-page__text--secondary">{t('pages.orderTracking.confidenceSupportText')}</span>
+                </span>
+              </div>
+            </section>
+          ) : null}
+          {assurancePlan ? (
+            <section className="order-tracking-page__assurance" aria-label={t('pages.orderTracking.assuranceTitle')}>
+              <div>
+                <span className="order-tracking-page__text order-tracking-page__eyebrow">{t('pages.orderTracking.assuranceEyebrow')}</span>
+                <h2 className="order-tracking-page__title">{assurancePlan.title}</h2>
+                <span className="order-tracking-page__text order-tracking-page__text--secondary">{assurancePlan.text}</span>
+              </div>
+              {!detailsRestricted ? (
+                <div className="order-tracking-page__assuranceSignals">
+                  <span><ShopIcon path={SI.checkCircle} /> {t('pages.orderTracking.assuranceItems', { count: assurancePlan.itemCount })}</span>
+                  <span><ShopIcon path={SI.truck} /> {order.trackingNumber ? t('pages.orderTracking.assuranceTrackingReady') : t('pages.orderTracking.assuranceTrackingPending')}</span>
+                  <span><ShopIcon path={SI.support} /> {t('pages.orderTracking.assuranceSupportReady')}</span>
+                </div>
+              ) : null}
+              <div className="order-tracking-page__assuranceActions">
+                <ShopButton type="primary" aria-label={trackActionLabel(assurancePlan.primaryLabel)} title={trackActionLabel(assurancePlan.primaryLabel)} onClick={assurancePlan.primaryAction}>
+                  {assurancePlan.primaryLabel}
+                </ShopButton>
+                {(order.status === 'COMPLETED' || order.status === 'DELIVERED') && items.length > 0 && onReorderTrackedItems ? (
+                  <ShopButton
+                    icon={<ShopIcon path={SI.cart} />}
+                    loading={reordering}
+                    aria-label={trackActionLabel(t('pages.profile.reorder'))}
+                    title={trackActionLabel(t('pages.profile.reorder'))}
+                    onClick={onReorderTrackedItems}
+                  >
+                    {t('pages.profile.reorder')}
+                  </ShopButton>
+                ) : null}
+                {order.status === 'COMPLETED' ? (
+                  <ShopButton aria-label={trackActionLabel(t('pages.profile.contactSupport'))} title={trackActionLabel(t('pages.profile.contactSupport'))} onClick={supportOpen} icon={<ShopIcon path={SI.support} />}>
+                    {t('pages.profile.contactSupport')}
+                  </ShopButton>
+                ) : null}
+              </div>
+            </section>
           ) : null}
         </div>
       )}
@@ -819,6 +897,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   paying,
   canceling,
   confirmingReceipt,
+  reordering,
   returning,
   returnShipping,
   order,
@@ -845,6 +924,8 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   setReturnRequestOpen,
   returnShipmentOpen,
   setReturnShipmentOpen,
+  invoiceModalOpen,
+  setInvoiceModalOpen,
   returnReason,
   setReturnReason,
   returnTrackingNumber,
@@ -866,6 +947,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   submitReturnRequest,
   submitReturnTracking,
   restoreTrackedItemsToCart,
+  onReorderTrackedItems,
   signInForOrder,
   supportOpen
 }) => (
@@ -950,8 +1032,18 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
             showCount
             placeholder={t('pages.profile.returnReasonPlaceholder')}
             aria-label={returnReasonInputLabel}
+            aria-invalid={Boolean(returnReason && !isReturnReasonReady(returnReason)) || undefined}
+            aria-describedby={returnReason && !isReturnReasonReady(returnReason) ? 'order-tracking-return-reason-error' : undefined}
             title={returnReasonInputLabel}
           />
+          {returnReason && !isReturnReasonReady(returnReason) ? (
+            <div id="order-tracking-return-reason-error" className="order-tracking-page__returnFieldError" role="alert">
+              {t('pages.orderTracking.returnReasonMinLengthHint', {
+                min: RETURN_REASON_MIN_LENGTH,
+                defaultValue: 'Please enter at least {min} characters describing the return reason.',
+              })}
+            </div>
+          ) : null}
         </div>
       </ShopModal>
       <ShopModal
@@ -1000,9 +1092,19 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
             status={returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber) ? 'error' : ''}
             placeholder={t('pages.profile.returnTrackingPlaceholder')}
             aria-label={returnTrackingInputLabel}
+            aria-invalid={Boolean(returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber)) || undefined}
+            aria-describedby={returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber) ? 'order-tracking-return-tracking-error' : undefined}
             title={returnTrackingInputLabel}
             onBlur={() => setReturnTrackingNumber((value) => normalizeReturnTrackingNumber(value))}
           />
+          {returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber) ? (
+            <div id="order-tracking-return-tracking-error" className="order-tracking-page__returnFieldError" role="alert">
+              {t('pages.orderTracking.returnTrackingFormatHint', {
+                min: RETURN_TRACKING_MIN_LENGTH,
+                defaultValue: 'Enter a valid tracking number (at least {min} letters, digits, or hyphens).',
+              })}
+            </div>
+          ) : null}
         </div>
       </ShopModal>
 
@@ -1047,5 +1149,23 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         onOk={confirmReceipt}
         onCancel={() => { if (!confirmingReceipt) setReceiptConfirmOpen(false); }}
       />
+      {invoiceModalOpen && canShowFullTrackingDetails && !detailsRestricted && order && setInvoiceModalOpen ? (
+        <Suspense fallback={null}>
+          <LazyOrderInvoiceModal
+            open={invoiceModalOpen}
+            onClose={() => setInvoiceModalOpen(false)}
+            order={order}
+            items={items}
+            contactEmail={order.contactEmail || trackedEmail || undefined}
+            dateLocale={dateLocale}
+            language={language}
+            formatMoney={formatMoney}
+            formatOrderStatusLabel={formatOrderStatusLabel}
+            getOrderStatusColor={getOrderStatusColor}
+            formatItemName={orderTrackingItemName}
+            t={t}
+          />
+        </Suspense>
+      ) : null}
   </>
 );

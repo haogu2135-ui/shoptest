@@ -1,22 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createApiAbortController, seckillApi, paymentApi } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
+import { addressApi, createApiAbortController, paymentApi, seckillApi, userApi } from '../api';
+import PageEmpty from '../components/PageEmpty';
+import PageError from '../components/PageError';
 import ShopAlert from '../components/ShopAlert';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import ShopButton from '../components/ShopButton';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopInput from '../components/ShopInput';
+import { ProductCardSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useDocumentVisibility } from '../hooks/useDocumentVisibility';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { convertMxnToMarketAmount } from '../utils/market';
 import { usePageTitle } from '../hooks/usePageTitle';
-import type { PaymentChannel, SeckillCampaign, SeckillItem } from '../types';
+import type { PaymentChannel, SeckillCampaign, SeckillItem, UserAddress, UserProfile } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { getApiErrorMessage } from '../utils/apiError';
 import { resolveApiAssetUrl } from '../utils/mediaAssets';
+import { useNativeBackHandler } from '../utils/nativeBack';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { filterPaymentChannelsForMarket, resolvePaymentChannelTitle } from '../utils/paymentMethods';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
+import { buildBreadcrumbStructuredData, buildItemListStructuredData } from '../utils/structuredData';
 import './Seckill.css';
 
 type PurchaseForm = {
@@ -45,26 +54,33 @@ const remainingMs = (target?: string, now = Date.now()) => {
   return Number.isFinite(timestamp) ? Math.max(0, timestamp - now) : 0;
 };
 
-const formatCountdown = (milliseconds: number) => {
+const formatCountdown = (milliseconds: number, formatDays?: (days: number) => string) => {
   const totalSeconds = Math.floor(milliseconds / 1000);
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  return `${days > 0 ? `${days}d ` : ''}${[hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':')}`;
+  const dayPrefix = days > 0 ? `${formatDays ? formatDays(days) : `${days}d`} ` : '';
+  return `${dayPrefix}${[hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':')}`;
 };
 
 const Seckill: React.FC = () => {
+  const navigate = useNavigate();
   const { t, language } = useLanguage();
   const { token, loading: authLoading } = useAuth();
-  const { formatMoney } = useMarket();
+  const { currency, market, formatMoney } = useMarket();
   const [campaigns, setCampaigns] = useState<SeckillCampaign[]>([]);
+  const [campaignsReloadKey, setCampaignsReloadKey] = useState(0);
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
   const [paymentChannelsLoading, setPaymentChannelsLoading] = useState(false);
   const [paymentChannelsError, setPaymentChannelsError] = useState('');
   const [paymentChannelsReloadKey, setPaymentChannelsReloadKey] = useState(0);
+  const [savedAddresses, setSavedAddresses] = useState<UserAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('custom');
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [purchaseError, setPurchaseError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<{ campaign: SeckillCampaign; item: SeckillItem } | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
@@ -74,13 +90,66 @@ const Seckill: React.FC = () => {
   const submitLoadingRef = useRef(false);
   const mountedRef = useRef(true);
   const paymentChannelsRequestSeqRef = useRef(0);
+  const accountPrefillRequestSeqRef = useRef(0);
   const campaignsAbortRef = useRef<AbortController | null>(null);
   const paymentChannelsAbortRef = useRef<AbortController | null>(null);
+  const accountPrefillAbortRef = useRef<AbortController | null>(null);
   const purchaseAbortRef = useRef<AbortController | null>(null);
   const purchaseCloseRef = useRef<HTMLButtonElement>(null);
   const purchaseDialogRef = useRef<HTMLElement>(null);
 
   submitLoadingRef.current = submitLoading;
+
+  const closePurchase = useCallback(() => {
+    if (submitLoadingRef.current) return;
+    setPurchaseError('');
+    setSelected(null);
+  }, []);
+
+  useNativeBackHandler(Boolean(selected), () => {
+    if (submitLoadingRef.current) return true;
+    closePurchase();
+    return true;
+  });
+
+  const seckillJsonLd = useMemo(() => {
+    const nodes: Array<Record<string, unknown>> = [];
+    const breadcrumb = buildBreadcrumbStructuredData([
+      { name: t('nav.ariaHome'), path: '/' },
+      { name: t('pages.seckill.title'), path: '/seckill' },
+    ]);
+    if (breadcrumb) nodes.push(breadcrumb);
+    const listItems: Array<{
+      id: number;
+      name: string;
+      path: string;
+      imageUrl?: string;
+      price?: number;
+      currency?: string;
+    }> = [];
+    for (const campaign of campaigns) {
+      for (const item of campaign.items || []) {
+        if (listItems.length >= 24) break;
+        listItems.push({
+          id: item.productId,
+          name: item.productName || t('pages.seckill.product'),
+          path: `/products/${item.productId}`,
+          imageUrl: item.imageUrl,
+          price: item.seckillPrice != null ? convertMxnToMarketAmount(item.seckillPrice, currency) : undefined,
+          currency,
+        });
+      }
+      if (listItems.length >= 24) break;
+    }
+    const itemList = buildItemListStructuredData({
+      name: t('pages.seckill.title'),
+      description: t('pages.seckill.seoDescription'),
+      path: '/seckill',
+      items: listItems,
+    });
+    if (itemList) nodes.push(itemList);
+    return nodes.length > 0 ? nodes : null;
+  }, [campaigns, currency, t]);
 
   usePageTitle(t('pages.seckill.title'));
   useDocumentMeta({
@@ -89,6 +158,8 @@ const Seckill: React.FC = () => {
     path: '/seckill',
     type: 'website',
     siteName: t('common.siteTitle'),
+    jsonLdId: 'seckill-structured-data',
+    jsonLd: seckillJsonLd,
   });
 
   useEffect(() => {
@@ -97,6 +168,7 @@ const Seckill: React.FC = () => {
       mountedRef.current = false;
       campaignsAbortRef.current?.abort();
       paymentChannelsAbortRef.current?.abort();
+      accountPrefillAbortRef.current?.abort();
       purchaseAbortRef.current?.abort();
     };
   }, []);
@@ -136,7 +208,97 @@ const Seckill: React.FC = () => {
       abortController.abort();
       if (campaignsAbortRef.current === abortController) campaignsAbortRef.current = null;
     };
-  }, [language, t]);
+  }, [campaignsReloadKey, language, t]);
+
+  useEffect(() => {
+    if (!token) {
+      accountPrefillRequestSeqRef.current += 1;
+      accountPrefillAbortRef.current?.abort();
+      setSavedAddresses([]);
+      setSelectedAddressId('custom');
+      setProfile(null);
+      setForm((current) => ({
+        ...current,
+        shippingAddress: '',
+        recipientName: '',
+        recipientPhone: '',
+        contactEmail: '',
+      }));
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    accountPrefillAbortRef.current?.abort();
+    accountPrefillAbortRef.current = abortController;
+    const requestSeq = accountPrefillRequestSeqRef.current + 1;
+    accountPrefillRequestSeqRef.current = requestSeq;
+    const isCurrentRequest = () => !disposed
+      && mountedRef.current
+      && accountPrefillRequestSeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+
+    const loadAddresses = typeof addressApi?.getByUser === 'function'
+      ? addressApi.getByUser(0, { signal: abortController.signal })
+        .then((response) => (Array.isArray(response?.data) ? response.data : []))
+        .catch((requestError: unknown) => {
+          if (!abortController.signal.aborted) {
+            reportNonBlockingError('Seckill.loadAddresses', requestError);
+          }
+          return [] as UserAddress[];
+        })
+      : Promise.resolve([] as UserAddress[]);
+
+    const loadProfile = typeof userApi?.getProfile === 'function'
+      ? userApi.getProfile({ signal: abortController.signal })
+        .then((response) => response?.data || null)
+        .catch((requestError: unknown) => {
+          if (!abortController.signal.aborted) {
+            reportNonBlockingError('Seckill.loadProfile', requestError);
+          }
+          return null as UserProfile | null;
+        })
+      : Promise.resolve(null as UserProfile | null);
+
+    void Promise.all([loadAddresses, loadProfile]).then(([addresses, userProfile]) => {
+      if (!isCurrentRequest()) return;
+      setSavedAddresses(addresses);
+      setProfile(userProfile);
+      const defaultAddress = addresses.find((address) => address.isDefault) || addresses[0] || null;
+      if (defaultAddress) {
+        setSelectedAddressId((current) => (current === 'custom' ? String(defaultAddress.id) : current));
+      } else {
+        setSelectedAddressId('custom');
+      }
+      setForm((current) => {
+        const hasAddressInput = Boolean(
+          current.recipientName.trim()
+          || current.recipientPhone.trim()
+          || current.shippingAddress.trim(),
+        );
+        return {
+          ...current,
+          recipientName: hasAddressInput
+            ? current.recipientName
+            : (defaultAddress?.recipientName || current.recipientName),
+          recipientPhone: hasAddressInput
+            ? current.recipientPhone
+            : (defaultAddress?.phone || userProfile?.phone || current.recipientPhone),
+          shippingAddress: hasAddressInput
+            ? current.shippingAddress
+            : (defaultAddress?.address || current.shippingAddress),
+          contactEmail: current.contactEmail.trim()
+            ? current.contactEmail
+            : (userProfile?.email || current.contactEmail),
+        };
+      });
+    });
+
+    return () => {
+      disposed = true;
+      abortController.abort();
+      if (accountPrefillAbortRef.current === abortController) accountPrefillAbortRef.current = null;
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!token) {
@@ -164,13 +326,14 @@ const Seckill: React.FC = () => {
       .then((response) => {
         if (!isCurrentRequest()) return;
         const channels = Array.isArray(response.data) ? response.data : [];
+        const marketChannels = filterPaymentChannelsForMarket(channels, { currency });
         setPaymentChannels(channels);
         setPaymentChannelsError('');
         setForm((current) => ({
           ...current,
-          paymentMethod: channels.some((channel) => channel.code === current.paymentMethod)
+          paymentMethod: marketChannels.some((channel) => channel.code === current.paymentMethod)
             ? current.paymentMethod
-            : channels[0]?.code || '',
+            : marketChannels[0]?.code || '',
         }));
         setPaymentChannelsLoading(false);
       })
@@ -194,10 +357,35 @@ const Seckill: React.FC = () => {
       abortController.abort();
       if (paymentChannelsAbortRef.current === abortController) paymentChannelsAbortRef.current = null;
     };
-  }, [language, paymentChannelsReloadKey, t, token]);
+  }, [currency, language, paymentChannelsReloadKey, t, token]);
+
+  const marketPaymentChannels = useMemo(
+    () => filterPaymentChannelsForMarket(paymentChannels, { currency }),
+    [currency, paymentChannels],
+  );
 
   useEffect(() => {
-    if (!selected) return;
+    if (!marketPaymentChannels.length) {
+      setForm((current) => (current.paymentMethod ? { ...current, paymentMethod: '' } : current));
+      return;
+    }
+    setForm((current) => (
+      marketPaymentChannels.some((channel) => channel.code === current.paymentMethod)
+        ? current
+        : { ...current, paymentMethod: marketPaymentChannels[0].code }
+    ));
+  }, [marketPaymentChannels]);
+
+  const resolveSeckillPaymentLabel = useCallback((channel: PaymentChannel) => {
+    const translatedLabel = channel.labelKey ? t(channel.labelKey)?.trim() : '';
+    if (translatedLabel && translatedLabel !== channel.labelKey) return translatedLabel;
+    return resolvePaymentChannelTitle(channel, t);
+  }, [t]);
+
+  const selectedModalActive = Boolean(selected);
+
+  useEffect(() => {
+    if (!selectedModalActive) return;
     const previousBodyOverflow = document.body.style.overflow;
     const previousBodyPaddingRight = document.body.style.paddingRight;
     const previouslyFocused = document.activeElement instanceof HTMLElement
@@ -255,7 +443,7 @@ const Seckill: React.FC = () => {
       }
       previouslyFocused?.focus({ preventScroll: true });
     };
-  }, [selected]);
+  }, [closePurchase, selectedModalActive]);
 
   const resolveCampaignState = useCallback((campaign: SeckillCampaign) => {
     if (campaign.state === 'UPCOMING' && remainingMs(campaign.startAt, now) === 0) return 'ONGOING';
@@ -277,41 +465,130 @@ const Seckill: React.FC = () => {
     }
   }, [t]);
 
+  const formatCountdownDays = useCallback((days: number) => {
+    const key = days === 1 ? 'pages.seckill.countdownDayOne' : 'pages.seckill.countdownDays';
+    const translated = t(key, { count: days });
+    if (translated && translated !== key) return translated;
+    if (language === 'zh') return `${days}天`;
+    if (language === 'es') return days === 1 ? '1 día' : `${days} días`;
+    return `${days}d`;
+  }, [language, t]);
+
   const countdownLabel = useCallback((campaign: SeckillCampaign) => {
     const state = resolveCampaignState(campaign);
     if (state === 'UPCOMING') {
-      return t('pages.seckill.startsIn', { time: formatCountdown(remainingMs(campaign.startAt, now)) });
+      return t('pages.seckill.startsIn', { time: formatCountdown(remainingMs(campaign.startAt, now), formatCountdownDays) });
     }
     if (state === 'ONGOING') {
-      return t('pages.seckill.endsIn', { time: formatCountdown(remainingMs(campaign.endAt, now)) });
+      return t('pages.seckill.endsIn', { time: formatCountdown(remainingMs(campaign.endAt, now), formatCountdownDays) });
     }
     return t('pages.seckill.windowClosed');
-  }, [now, resolveCampaignState, t]);
+  }, [formatCountdownDays, now, resolveCampaignState, t]);
 
   const maxPurchaseQuantity = selected
     ? Math.max(1, Math.min(selected.item.limitPerUser, selected.item.remaining))
     : 1;
 
+  const reloadCampaigns = useCallback(() => {
+    setError('');
+    setCampaignsReloadKey((key) => key + 1);
+  }, []);
+
+  const refreshCampaignStockAfterFailure = useCallback(async (campaignId: number, itemId: number) => {
+    const abortController = createApiAbortController();
+    campaignsAbortRef.current?.abort();
+    campaignsAbortRef.current = abortController;
+    try {
+      const response = await seckillApi.getCampaigns({ signal: abortController.signal });
+      if (abortController.signal.aborted || !mountedRef.current) return;
+      const nextCampaigns = Array.isArray(response.data) ? response.data : [];
+      setCampaigns(nextCampaigns);
+      const refreshedCampaign = nextCampaigns.find((campaign) => campaign.id === campaignId);
+      const refreshedItem = refreshedCampaign?.items.find((item) => item.id === itemId);
+      if (refreshedCampaign && refreshedItem) {
+        setSelected((current) => (
+          current && current.campaign.id === campaignId && current.item.id === itemId
+            ? { campaign: refreshedCampaign, item: refreshedItem }
+            : current
+        ));
+        const refreshedMax = Math.max(1, Math.min(refreshedItem.limitPerUser, Math.max(1, refreshedItem.remaining)));
+        setForm((current) => ({
+          ...current,
+          quantity: Math.min(refreshedMax, Math.max(1, current.quantity)),
+        }));
+      }
+    } catch (refreshError: unknown) {
+      if (!abortController.signal.aborted) {
+        reportNonBlockingError('Seckill.refreshCampaignStock', refreshError);
+      }
+    } finally {
+      if (campaignsAbortRef.current === abortController) campaignsAbortRef.current = null;
+    }
+  }, []);
+
   const openPurchase = (campaign: SeckillCampaign, item: SeckillItem) => {
     if (!token) {
-      window.location.assign(buildLoginUrlFromWindow());
+      navigate(buildLoginUrlFromWindow());
       return;
     }
     if (resolveCampaignState(campaign) !== 'ONGOING' || item.remaining <= 0) return;
+    setPurchaseError('');
     setSelected({ campaign, item });
     setSelectedOptions({});
+    const defaultAddress = savedAddresses.find((address) => address.isDefault) || savedAddresses[0] || null;
+    const hasAddressInput = Boolean(
+      form.recipientName.trim()
+      || form.recipientPhone.trim()
+      || form.shippingAddress.trim(),
+    );
+    if (!hasAddressInput && defaultAddress) {
+      setSelectedAddressId(String(defaultAddress.id));
+    }
     setForm((current) => ({
       ...current,
       quantity: Math.max(1, Math.min(Math.max(1, current.quantity), item.limitPerUser, item.remaining)),
+      recipientName: hasAddressInput
+        ? current.recipientName
+        : (defaultAddress?.recipientName || current.recipientName),
+      recipientPhone: hasAddressInput
+        ? current.recipientPhone
+        : (defaultAddress?.phone || profile?.phone || current.recipientPhone),
+      shippingAddress: hasAddressInput
+        ? current.shippingAddress
+        : (defaultAddress?.address || current.shippingAddress),
+      contactEmail: current.contactEmail.trim()
+        ? current.contactEmail
+        : (profile?.email || current.contactEmail),
     }));
   };
 
-  const closePurchase = () => {
-    if (submitLoadingRef.current) return;
-    setSelected(null);
+  const handleSavedAddressChange = (value: string) => {
+    setPurchaseError('');
+    setSelectedAddressId(value);
+    if (value === 'custom') {
+      setForm((current) => ({
+        ...current,
+        recipientName: '',
+        recipientPhone: profile?.phone || '',
+        shippingAddress: '',
+      }));
+      return;
+    }
+    const matched = savedAddresses.find((address) => String(address.id) === value);
+    if (!matched) return;
+    setForm((current) => ({
+      ...current,
+      recipientName: matched.recipientName || '',
+      recipientPhone: matched.phone || '',
+      shippingAddress: matched.address || '',
+    }));
   };
 
   const updateForm = (field: keyof PurchaseForm, value: string) => {
+    setPurchaseError('');
+    if (field === 'recipientName' || field === 'recipientPhone' || field === 'shippingAddress') {
+      setSelectedAddressId('custom');
+    }
     setForm((current) => ({
       ...current,
       [field]: field === 'quantity'
@@ -326,28 +603,96 @@ const Seckill: React.FC = () => {
 
   const paymentMethodsAvailable = !paymentChannelsLoading
     && !paymentChannelsError
-    && paymentChannels.length > 0;
+    && marketPaymentChannels.length > 0;
+
+  const purchaseQuantity = selected ? Math.min(form.quantity, maxPurchaseQuantity) : 1;
+  const purchaseSubtotal = selected ? selected.item.seckillPrice * purchaseQuantity : 0;
+
+  const estimatedShipping = useMemo(() => {
+    const rawShippingFee = market?.defaultShippingFee;
+    const rawThreshold = market?.freeShippingThreshold;
+    if (rawShippingFee === undefined && rawThreshold === undefined) return null;
+    const defaultShippingFee = Math.max(0, Number(rawShippingFee ?? 0));
+    const freeShippingThreshold = Number(rawThreshold ?? 0);
+    if (!Number.isFinite(defaultShippingFee)) return null;
+    if (defaultShippingFee <= 0) return 0;
+    if (Number.isFinite(freeShippingThreshold) && freeShippingThreshold <= 0) return 0;
+    if (Number.isFinite(freeShippingThreshold) && freeShippingThreshold > 0 && purchaseSubtotal >= freeShippingThreshold) {
+      return 0;
+    }
+    return defaultShippingFee;
+  }, [market?.defaultShippingFee, market?.freeShippingThreshold, purchaseSubtotal]);
+
+  const estimatedTotal = purchaseSubtotal + (estimatedShipping ?? 0);
+
+  const shippingFeeNote = useMemo(() => {
+    const rawShippingFee = market?.defaultShippingFee;
+    const rawThreshold = market?.freeShippingThreshold;
+    if (rawShippingFee === undefined && rawThreshold === undefined) {
+      return t('pages.cart.shippingCalculatedAtCheckout');
+    }
+    const defaultShippingFee = Number(rawShippingFee ?? 0);
+    const freeShippingThreshold = Number(rawThreshold ?? 0);
+    if ((Number.isFinite(freeShippingThreshold) && freeShippingThreshold <= 0) || defaultShippingFee <= 0) {
+      return t('pages.checkout.shippingPolicyFreeApplied');
+    }
+    if (defaultShippingFee > 0 && freeShippingThreshold > 0) {
+      return t('pages.checkout.shippingPolicyStandardWithThreshold', {
+        fee: formatMoney(defaultShippingFee),
+        threshold: formatMoney(freeShippingThreshold),
+      });
+    }
+    if (defaultShippingFee > 0) {
+      return t('pages.checkout.shippingPolicyStandardOnly', {
+        fee: formatMoney(defaultShippingFee),
+      });
+    }
+    return t('pages.cart.shippingCalculatedAtCheckout');
+  }, [formatMoney, market?.defaultShippingFee, market?.freeShippingThreshold, t]);
 
   const submitPurchase = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || submitLoading || submitLoadingRef.current) return;
-    if (!paymentMethodsAvailable) {
-      announceAccessibleMessage(
-        paymentChannelsError || t('pages.seckill.paymentUnavailable'),
-        'error',
-      );
+    setPurchaseError('');
+    const optionGroups = Array.isArray(selected.item.optionGroups) ? selected.item.optionGroups : [];
+    const missingOptionGroup = optionGroups.find((group) => {
+      const values = group.values || group.options || [];
+      if (values.length === 0) return false;
+      const chosen = String(selectedOptions[group.name] || '').trim();
+      return !chosen || !values.includes(chosen);
+    });
+    if (missingOptionGroup) {
+      const message = `${missingOptionGroup.name}: ${t('pages.seckill.chooseOption')}`;
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
       return;
     }
-    if (!paymentChannels.some((channel) => channel.code === form.paymentMethod)) {
-      announceAccessibleMessage(t('pages.seckill.paymentRequired'), 'error');
+    if (!paymentMethodsAvailable) {
+      const message = paymentChannelsError || t('pages.seckill.paymentUnavailable');
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
+      return;
+    }
+    if (!paymentChannels.some((channel) => channel.code === form.paymentMethod)
+      || !marketPaymentChannels.some((channel) => channel.code === form.paymentMethod)) {
+      const message = t('pages.seckill.paymentRequired');
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
       return;
     }
     if (!form.paymentMethod) {
-      announceAccessibleMessage(t('pages.seckill.paymentRequired'), 'error');
+      const message = t('pages.seckill.paymentRequired');
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
       return;
     }
     const quantity = Math.min(form.quantity, selected.item.limitPerUser, selected.item.remaining);
-    if (quantity < 1) return;
+    if (quantity < 1) {
+      const message = t('pages.seckill.soldOut');
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
+      return;
+    }
     submitLoadingRef.current = true;
     setSubmitLoading(true);
     purchaseAbortRef.current?.abort();
@@ -367,13 +712,15 @@ const Seckill: React.FC = () => {
       const message = t('pages.seckill.orderCreated');
       announceAccessibleMessage(message, 'success');
       if (response.data.orderNo) {
-        window.location.assign(`/payment/${encodeURIComponent(response.data.orderNo)}`);
+        setSelected(null);
+        navigate(`/payment/${encodeURIComponent(response.data.orderNo)}`);
       }
     } catch (requestError) {
       if (abortController.signal.aborted || !mountedRef.current) return;
       const message = getApiErrorMessage(requestError, t('pages.seckill.purchaseFailed'), language);
       announceAccessibleMessage(message, 'error');
-      setError(message);
+      setPurchaseError(message);
+      void refreshCampaignStockAfterFailure(selected.campaign.id, selected.item.id);
     } finally {
       submitLoadingRef.current = false;
       if (purchaseAbortRef.current === abortController) purchaseAbortRef.current = null;
@@ -382,7 +729,14 @@ const Seckill: React.FC = () => {
   };
 
   return (
-    <main className="seckill-page" id="main-content">
+    <div className="seckill-page">
+      <ShopBreadcrumb
+        ariaLabel={t('pages.seckill.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'seckill', label: t('pages.seckill.title') },
+        ]}
+      />
       <section className="seckill-page__hero" aria-labelledby="seckill-title">
         <div>
           <p className="seckill-page__eyebrow"><ShopIcon path={SI.thunder} /> {t('pages.seckill.eyebrow')}</p>
@@ -395,15 +749,96 @@ const Seckill: React.FC = () => {
         </div>
       </section>
 
-      {error ? <div className="seckill-page__error" role="alert">{error}</div> : null}
+      {error && campaigns.length > 0 ? (
+        <ShopAlert
+          className="seckill-page__errorAlert"
+          type="error"
+          showIcon
+          role="alert"
+          message={t('pages.seckill.loadFailed')}
+          description={error}
+          action={(
+            <ShopButton
+              size="small"
+              type="primary"
+              icon={<ShopIcon path={SI.reload} />}
+              aria-label={t('messages.retry')}
+              title={t('messages.retry')}
+              onClick={reloadCampaigns}
+            >
+              {t('messages.retry')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
+
       {loading || authLoading ? (
-        <div className="seckill-page__state" role="status">{t('common.loading')}</div>
-      ) : campaigns.length === 0 ? (
-        <section className="seckill-page__empty" aria-live="polite">
-          <ShopIcon path={SI.clock} />
-          <h2>{t('pages.seckill.emptyTitle')}</h2>
-          <p>{t('pages.seckill.emptyText')}</p>
+        <section className="seckill-page__loading" role="status" aria-live="polite" aria-label={t('common.loading')}>
+          <ProductCardSkeleton count={6} />
         </section>
+      ) : error && campaigns.length === 0 ? (
+        <PageError
+          className="seckill-page__errorState"
+          title={t('pages.seckill.loadFailed')}
+          description={error}
+          actions={[
+            {
+              key: 'retry',
+              label: t('messages.retry'),
+              onClick: reloadCampaigns,
+              type: 'primary',
+              icon: <ShopIcon path={SI.reload} />,
+            },
+            {
+              key: 'products',
+              label: t('pages.cart.browse'),
+              onClick: () => navigate('/products'),
+              type: 'default',
+              icon: <ShopIcon path={SI.shopping} />,
+            },
+            {
+              key: 'coupons',
+              label: t('nav.coupons'),
+              onClick: () => navigate('/coupons'),
+              type: 'default',
+              icon: <ShopIcon path={SI.gift} />,
+            },
+          ]}
+        />
+      ) : campaigns.length === 0 ? (
+        <PageEmpty
+          className="seckill-page__emptyState"
+          image={<ShopIcon path={SI.clock} className="seckill-page__emptyIcon" />}
+          description={(
+            <div className="seckill-page__emptyCopy">
+              <h2>{t('pages.seckill.emptyTitle')}</h2>
+              <p>{t('pages.seckill.emptyText')}</p>
+            </div>
+          )}
+          actions={[
+            {
+              key: 'products',
+              label: t('pages.cart.browse'),
+              onClick: () => navigate('/products'),
+              type: 'primary',
+              icon: <ShopIcon path={SI.shopping} />,
+            },
+            {
+              key: 'coupons',
+              label: t('nav.coupons'),
+              onClick: () => navigate('/coupons'),
+              type: 'default',
+              icon: <ShopIcon path={SI.gift} />,
+            },
+            {
+              key: 'home',
+              label: t('nav.ariaHome'),
+              onClick: () => navigate('/'),
+              type: 'default',
+              icon: <ShopIcon path={SI.home} />,
+            },
+          ]}
+        />
       ) : (
         <div className="seckill-page__campaigns">
           {campaigns.map((campaign) => {
@@ -432,16 +867,27 @@ const Seckill: React.FC = () => {
                 </div>
                 <div className="seckill-campaign__countdown">
                   <span>{countdownLabel(campaign)}</span>
-                  <strong>{state === 'ONGOING' ? formatCountdown(remainingMs(campaign.endAt, now)) : formatCountdown(remainingMs(campaign.startAt, now))}</strong>
+                  <strong>{state === 'ONGOING' ? formatCountdown(remainingMs(campaign.endAt, now), formatCountdownDays) : formatCountdown(remainingMs(campaign.startAt, now), formatCountdownDays)}</strong>
                 </div>
               </div>
               <div className="seckill-campaign__items">
                 {campaign.items.map((item) => {
                   const soldOut = item.remaining <= 0;
                   const progress = item.quota > 0 ? Math.min(100, Math.round((item.sold / item.quota) * 100)) : 100;
+                  const discountPercent = item.originalPrice && item.originalPrice > item.seckillPrice
+                    ? Math.round(((item.originalPrice - item.seckillPrice) / item.originalPrice) * 100)
+                    : 0;
+                  const rawDiscountBadge = discountPercent > 0
+                    ? t('pages.seckill.discountBadge', { percent: discountPercent })
+                    : '';
+                  const discountBadgeText = rawDiscountBadge && rawDiscountBadge !== 'pages.seckill.discountBadge'
+                    ? rawDiscountBadge
+                    : discountPercent > 0
+                      ? `-${discountPercent}% OFF`
+                      : '';
                   return (
                     <article className={`seckill-item${soldOut ? ' seckill-item--soldOut' : ''}`} key={item.id}>
-                      <a className="seckill-item__media" href={`/products/${item.productId}`} aria-label={item.productName || t('pages.seckill.product')}>
+                      <Link className="seckill-item__media" to={`/products/${item.productId}`} aria-label={item.productName || t('pages.seckill.product')}>
                         <img
                           src={resolveProductImage(item.imageUrl)}
                           alt=""
@@ -451,12 +897,17 @@ const Seckill: React.FC = () => {
                             if (event.currentTarget.src !== productImageFallback) event.currentTarget.src = productImageFallback;
                           }}
                         />
-                      </a>
+                      </Link>
                       <div className="seckill-item__body">
-                        <a className="seckill-item__name" href={`/products/${item.productId}`}>{item.productName || t('pages.seckill.product')}</a>
+                        <Link className="seckill-item__name" to={`/products/${item.productId}`}>{item.productName || t('pages.seckill.product')}</Link>
                         <div className="seckill-item__priceRow">
                           <strong>{formatMoney(item.seckillPrice)}</strong>
                           {item.originalPrice && item.originalPrice > item.seckillPrice ? <del>{formatMoney(item.originalPrice)}</del> : null}
+                          {discountBadgeText ? (
+                            <span className="seckill-item__discountBadge" data-seckill-discount-badge="true">
+                              {discountBadgeText}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="seckill-item__progress" aria-label={t('pages.seckill.soldProgress', { sold: item.sold, quota: item.quota })}>
                           <span style={{ width: `${progress}%` }} />
@@ -501,8 +952,17 @@ const Seckill: React.FC = () => {
             </div>
             <div className="seckill-purchase__summary">
               <strong>{formatMoney(selected.item.seckillPrice)}</strong>
-              <span>{t('pages.seckill.limit', { count: selected.item.limitPerUser })}</span>
+              <span>{t('pages.seckill.remaining', { count: selected.item.remaining })} · {t('pages.seckill.limit', { count: selected.item.limitPerUser })}</span>
             </div>
+            {purchaseError ? (
+              <ShopAlert
+                className="seckill-purchase__error"
+                type="error"
+                showIcon
+                role="alert"
+                message={purchaseError}
+              />
+            ) : null}
             <form onSubmit={submitPurchase} className="seckill-purchase__form">
               <label>{t('pages.seckill.quantity')}
                 <ShopInput type="number" min={1} max={maxPurchaseQuantity} value={String(form.quantity)} onChange={(event) => updateForm('quantity', event.target.value)} inputMode="numeric" aria-label={t('pages.seckill.quantity')} aria-required="true" required />
@@ -513,7 +973,10 @@ const Seckill: React.FC = () => {
                   <label key={group.name}>{group.name}
                     <select
                       value={selectedOptions[group.name] || ''}
-                      onChange={(event) => setSelectedOptions((current) => ({ ...current, [group.name]: event.target.value }))}
+                      onChange={(event) => {
+                        setPurchaseError('');
+                        setSelectedOptions((current) => ({ ...current, [group.name]: event.target.value }));
+                      }}
                       aria-label={group.name}
                       required
                     >
@@ -523,6 +986,22 @@ const Seckill: React.FC = () => {
                   </label>
                 );
               })}
+              {savedAddresses.length > 0 ? (
+                <label>{t('pages.profile.addresses', { count: savedAddresses.length })}
+                  <select
+                    value={selectedAddressId}
+                    onChange={(event) => handleSavedAddressChange(event.target.value)}
+                    aria-label={t('pages.profile.addresses', { count: savedAddresses.length })}
+                  >
+                    {savedAddresses.map((address) => (
+                      <option value={String(address.id)} key={address.id}>
+                        {`${address.recipientName} · ${address.phone} — ${address.address}${address.isDefault ? ` (${t('pages.checkout.defaultAddress')})` : ''}`}
+                      </option>
+                    ))}
+                    <option value="custom">{t('pages.checkout.useNewAddress')}</option>
+                  </select>
+                </label>
+              ) : null}
               <label>{t('pages.seckill.recipientName')}
                 <ShopInput value={form.recipientName} onChange={(event) => updateForm('recipientName', event.target.value)} autoComplete="name" aria-label={t('pages.seckill.recipientName')} aria-required="true" required maxLength={120} />
               </label>
@@ -589,22 +1068,49 @@ const Seckill: React.FC = () => {
                 <label>{t('pages.seckill.paymentMethod')}
                   <select value={form.paymentMethod} onChange={(event) => updateForm('paymentMethod', event.target.value)} aria-label={t('pages.seckill.paymentMethod')} required>
                     <option value="">{t('pages.seckill.choosePayment')}</option>
-                    {paymentChannels.map((channel) => <option value={channel.code} key={channel.code}>{channel.displayName || channel.code}</option>)}
+                    {marketPaymentChannels.map((channel) => (
+                      <option value={channel.code} key={channel.code}>
+                        {resolveSeckillPaymentLabel(channel)}
+                      </option>
+                    ))}
                   </select>
                 </label>
               )}
-              <div className="seckill-purchase__total">
-                <span>{t('common.subtotal')}</span>
-                <strong>{formatMoney(selected.item.seckillPrice * Math.min(form.quantity, maxPurchaseQuantity))}</strong>
+              <div className="seckill-purchase__costBreakdown" data-seckill-cost-breakdown="true">
+                <div className="seckill-purchase__total">
+                  <span>{t('common.subtotal')}</span>
+                  <strong>{formatMoney(purchaseSubtotal)}</strong>
+                </div>
+                <div className="seckill-purchase__costRow">
+                  <span>{t('pages.seckill.estimatedShipping')}</span>
+                  <strong>
+                    {estimatedShipping === null
+                      ? t('pages.seckill.shippingCalculated')
+                      : estimatedShipping === 0
+                        ? t('pages.productDetail.freeShipping')
+                        : formatMoney(estimatedShipping)}
+                  </strong>
+                </div>
+                <div className="seckill-purchase__total seckill-purchase__total--payable">
+                  <span>{t('pages.seckill.totalPayable')}</span>
+                  <strong>{formatMoney(estimatedTotal)}</strong>
+                </div>
               </div>
-              <ShopButton type="primary" htmlType="submit" block loading={submitLoading} disabled={!paymentMethodsAvailable} icon={<ShopIcon path={SI.thunder} />} aria-label={t('pages.seckill.confirmPurchase')}>
-                {t('pages.seckill.confirmPurchase')}
-              </ShopButton>
+              <p className="seckill-purchase__shippingNote">{shippingFeeNote}</p>
+              {selected.item.remaining <= 0 ? (
+                <ShopButton type="primary" block disabled icon={<ShopIcon path={SI.thunder} />} aria-label={t('pages.seckill.soldOut')}>
+                  {t('pages.seckill.soldOut')}
+                </ShopButton>
+              ) : (
+                <ShopButton type="primary" htmlType="submit" block loading={submitLoading} disabled={!paymentMethodsAvailable} icon={<ShopIcon path={SI.thunder} />} aria-label={t('pages.seckill.confirmPurchase')}>
+                  {t('pages.seckill.confirmPurchase')}
+                </ShopButton>
+              )}
             </form>
           </section>
         </div>
       ) : null}
-    </main>
+    </div>
   );
 };
 

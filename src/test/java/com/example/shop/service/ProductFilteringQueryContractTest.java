@@ -48,7 +48,7 @@ class ProductFilteringQueryContractTest {
                 "private Predicate publicKeywordPredicate(CriteriaBuilder criteriaBuilder,");
 
         assertTrue(scope.contains("filter(token -> !isPetContextToken(token))"));
-        assertTrue(scope.contains("findKeywordCategoryIdsForTerms(expandSearchToken(token))"));
+        assertTrue(scope.contains("findKeywordCategoryIdsForTerms(expandSearchToken(token), categoryIdsByTerm)"));
         assertTrue(predicate.contains("keywordSearchScope.requireAllTokens"));
         assertTrue(predicate.contains("criteriaBuilder.and(tokenMatches.toArray(new Predicate[0]))"));
         assertTrue(predicate.contains("criteriaBuilder.or(tokenMatches.toArray(new Predicate[0]))"));

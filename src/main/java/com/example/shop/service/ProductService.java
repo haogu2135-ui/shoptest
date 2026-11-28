@@ -5,8 +5,10 @@ import com.example.shop.dto.ProductListQuery;
 import org.springframework.data.domain.Page;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
+import com.example.shop.dto.SearchSuggestResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -27,11 +29,21 @@ public interface ProductService {
     Product mergeProduct(Product existingProduct, Product product);
     Product save(Product product);
     int updateStatusByIds(List<Long> ids, String status);
+    AdminProductBatchStockResponse batchAdjustStock(List<Long> ids, String mode, Integer amount, int maxBatchSize);
+    long countAdminInventoryProducts(String keyword, Long categoryId, String level);
+    List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int limit);
+    default List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int page, int size) {
+        if (page > 0) {
+            return List.of();
+        }
+        return findAdminInventoryProducts(keyword, categoryId, level, size);
+    }
     void deleteById(Long id);
     List<Product> findByIsFeaturedTrueOrderByIdAsc();
     List<Product> findPublicFeaturedProducts();
     List<Product> findPublicFeaturedProducts(int limit);
     List<Product> search(String keyword, Long categoryId);
+    SearchSuggestResponse suggest(String query, int limit);
     List<Product> findFinderCandidates(List<String> keywords, int limit);
     List<Product> findRelatedProducts(Long productId, Long categoryId);
     List<Product> findPersonalizedRecommendations(Long userId);

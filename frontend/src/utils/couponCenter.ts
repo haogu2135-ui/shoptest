@@ -69,6 +69,20 @@ export const isCouponInValidWindow = (coupon: Pick<CouponPublic, 'startAt' | 'en
   return true;
 };
 
+export const resolveEffectiveWalletCouponStatus = (
+  coupon: Pick<UserCoupon, 'status' | 'endAt'>,
+  now = Date.now(),
+) => {
+  const normalizedStatus = String(coupon.status || '').trim().toUpperCase();
+  if (normalizedStatus === 'UNUSED' && coupon.endAt) {
+    const endTime = new Date(coupon.endAt).getTime();
+    if (Number.isFinite(endTime) && endTime < now) {
+      return 'EXPIRED';
+    }
+  }
+  return normalizedStatus || coupon.status;
+};
+
 export const getFallbackPublicCoupons = (now = Date.now()): CouponPublic[] => {
   const startAt = new Date(now - 60 * 60 * 1000).toISOString();
   const inDays = (days: number) => new Date(now + days * 24 * 60 * 60 * 1000).toISOString();

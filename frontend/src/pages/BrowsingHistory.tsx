@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
 import { cartApi, createApiAbortController, productApi } from '../api';
@@ -48,13 +48,15 @@ const BrowsingHistory: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const [quickFilter, setQuickFilter] = useState<HistoryQuickFilter>('all');
   const [preferences, setPreferences] = useState(() => loadProductViewPreferences());
+  const mountedRef = useRef(true);
+  const inFlightCartProductIds = useRef(new Set<number>());
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.browsingHistory.title'));
   useDocumentMeta({
     title: t('pages.browsingHistory.title'),
     description: t('common.siteDescription'),
-    path: '/browsing-history',
+    path: '/history',
     type: 'website',
     noIndex: true,
     siteName: t('common.siteTitle'),
@@ -63,6 +65,14 @@ const BrowsingHistory: React.FC = () => {
   const hasHistory = preferences.recent.length > 0;
   const historyProductName = (product: Pick<Product, 'id' | 'name'>) =>
     resolveHistoryProductName(product, t);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      inFlightCartProductIds.current.clear();
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -146,6 +156,11 @@ const BrowsingHistory: React.FC = () => {
   };
 
   const addHistoryProductToCart = async (product: Product) => {
+    if (!mountedRef.current || inFlightCartProductIds.current.has(product.id)) return;
+    if (hasStaleHistoryData) {
+      announceAccessibleMessage(t('pages.browsingHistory.staleDataWarning'), 'warning');
+      return;
+    }
     if (!isPurchasable(product)) {
       announceAccessibleMessage(t('pages.browsingHistory.unavailable'), 'warning');
       return;
@@ -154,18 +169,25 @@ const BrowsingHistory: React.FC = () => {
       navigate(`/products/${product.id}`);
       return;
     }
+    inFlightCartProductIds.current.add(product.id);
     const token = getLocalStorageItem('token');
     try {
       if (token) {
         await cartApi.addItem(0, product.id, 1);
+        if (!mountedRef.current) return;
+        dispatchDomEvent('shop:cart-updated');
       } else {
         addGuestCartItem(product, 1, undefined, product.effectivePrice ?? product.price);
       }
+      if (!mountedRef.current) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
-      dispatchDomEvent('shop:cart-updated');
       dispatchDomEvent('shop:open-cart');
     } catch (err: unknown) {
-      announceAccessibleMessage(getApiErrorMessage(err, t('messages.addFailed'), language), 'error');
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(err, t('messages.addFailed'), language), 'error');
+      }
+    } finally {
+      inFlightCartProductIds.current.delete(product.id);
     }
   };
 

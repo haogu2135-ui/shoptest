@@ -1700,8 +1700,8 @@
     top: 10px;
     right: 10px;
     z-index: 2;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1827,7 +1827,7 @@
     position: relative;
     z-index: 2;
     display: block;
-    margin-top: -12px;
+    margin-top: 8px;
   }
 
   .shopee-section__header--accent {
@@ -4071,7 +4071,7 @@
   }
 
   .shopee-mobile-priority {
-    margin-top: -2px;
+    margin-top: 8px;
   }
 
   .shopee-mobile-quick-panel {
@@ -5457,11 +5457,16 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-hom
   cursor: pointer;
 }
 
-.shopee-load-more__button:hover,
-.shopee-load-more__button:focus-visible {
+.shopee-load-more__button:hover {
   border-color: #124734;
   box-shadow: 0 0 0 2px rgba(18, 71, 52, 0.14);
-  outline: none;
+}
+
+.shopee-load-more__button:focus-visible {
+  border-color: #124734;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(18, 71, 52, 0.2);
 }
 
 
@@ -6075,4 +6080,607 @@ body .shopee-home-popconfirm.shop-popconfirm {
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+
+/* Commercial Homepage Live Seckill Flash-Sale Showcase & section hierarchy polish */
+.shopee-home .shopee-seckill-shelf {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid rgba(238, 77, 45, 0.22);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(255, 247, 240, 0.98) 0%, #ffffff 48%, rgba(242, 249, 245, 0.96) 100%);
+  box-shadow: 0 14px 32px rgba(18, 71, 52, 0.08);
+  overflow: hidden;
+}
+
+.shopee-seckill-shelf__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(18, 71, 52, 0.1);
+}
+
+.shopee-seckill-shelf__intro {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.shopee-seckill-shelf__eyebrowRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.shopee-seckill-shelf__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff6d46, #ee4d2d);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.shopee-seckill-shelf__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.shopee-seckill-shelf__status--ongoing {
+  background: rgba(18, 71, 52, 0.1);
+  color: #124734;
+}
+
+.shopee-seckill-shelf__status--upcoming {
+  background: rgba(217, 119, 6, 0.14);
+  color: #92400e;
+}
+
+.shopee-seckill-shelf__statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.shopee-seckill-shelf__title {
+  margin: 0;
+  color: #173f2b;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.shopee-seckill-shelf__subtitle {
+  margin: 0;
+  color: #53655a;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.shopee-seckill-shelf__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.shopee-seckill-shelf__timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #124734;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(18, 71, 52, 0.18);
+}
+
+.shopee-seckill-shelf__timerLabel {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shopee-seckill-shelf__clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shopee-seckill-shelf__clockDay,
+.shopee-seckill-shelf__clockSegment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #ee4d2d;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.shopee-seckill-shelf__clockSep {
+  color: #fff7f0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.shopee-seckill-shelf__viewAll {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.shopee-seckill-shelf__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shopee-seckill-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid #e4ebe4;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.shopee-seckill-card:hover,
+.shopee-seckill-card:focus-within {
+  transform: translateY(-3px);
+  border-color: rgba(238, 77, 45, 0.36);
+  box-shadow: 0 14px 28px rgba(18, 71, 52, 0.11);
+}
+
+.shopee-seckill-card--soldOut {
+  opacity: 0.84;
+}
+
+.shopee-seckill-card__media {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: #f4f8f5;
+  overflow: hidden;
+}
+
+.shopee-seckill-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.shopee-seckill-card:hover .shopee-seckill-card__media img {
+  transform: scale(1.04);
+}
+
+.shopee-seckill-card__discount {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ee4d2d;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 4px 10px rgba(238, 77, 45, 0.3);
+}
+
+.shopee-seckill-card__soldOutBadge {
+  position: absolute;
+  inset: auto 10px 10px 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(23, 63, 43, 0.86);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.shopee-seckill-card__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.shopee-seckill-card__name {
+  display: -webkit-box;
+  min-height: 38px;
+  color: #173f2b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-decoration: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shopee-seckill-card__name:hover,
+.shopee-seckill-card__name:focus-visible {
+  color: #ee4d2d;
+}
+
+.shopee-seckill-card__priceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.shopee-seckill-card__salePrice {
+  color: #ee4d2d;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.shopee-seckill-card__origPrice {
+  color: #718176;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.shopee-seckill-card__progressWrap {
+  display: grid;
+  gap: 4px;
+}
+
+.shopee-seckill-card__progress {
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: #fde8e2;
+  accent-color: #ee4d2d;
+}
+
+.shopee-seckill-card__progress::-webkit-progress-bar {
+  background: #fde8e2;
+  border-radius: 999px;
+}
+
+.shopee-seckill-card__progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ff7a45, #ee4d2d);
+  border-radius: 999px;
+}
+
+.shopee-seckill-card__progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #ff7a45, #ee4d2d);
+  border-radius: 999px;
+}
+
+.shopee-seckill-card__stockMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #53655a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.shopee-seckill-card__actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.shopee-seckill-card__cta {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* Subtle section elevation & visual rhythm polish on Home sections */
+.shopee-home .shopee-section {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.shopee-home .shopee-story-card,
+.shopee-home .shopee-coupon-entry {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.shopee-home .shopee-story-card:hover,
+.shopee-home .shopee-coupon-entry:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(18, 71, 52, 0.1);
+}
+
+@media (max-width: 1024px) {
+  .shopee-seckill-shelf__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .shopee-home .shopee-seckill-shelf {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .shopee-seckill-shelf__header {
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+
+  .shopee-seckill-shelf__controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .shopee-seckill-shelf__timer {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    padding: 6px 10px;
+  }
+
+  .shopee-seckill-shelf__timerLabel {
+    display: none;
+  }
+
+  .shopee-seckill-shelf__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .shopee-seckill-card__body {
+    padding: 10px;
+    gap: 6px;
+  }
+
+  .shopee-seckill-card__salePrice {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .shopee-seckill-shelf__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shopee-seckill-card,
+  .shopee-seckill-card__media img,
+  .shopee-home .shopee-story-card,
+  .shopee-home .shopee-coupon-entry {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Wave-2 P0 fix: keep mobile quick-action rail clear of hero icons (no negative margin overlap) */
+@media (max-width: 600px) {
+  body:not(.shop-mobile-app) .shop-app-shell--home .shopee-home .shopee-mobile-priority {
+    position: relative;
+    z-index: 2;
+    margin-top: 10px !important;
+  }
+}
+
+/* Track F2: Streamlined commercial desktop Hero + Featured Pick thumbnail card */
+.shopee-hero__featuredTop {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.shopee-hero__featuredThumbBtn {
+  display: block;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.shopee-hero__featuredThumbBtn:hover,
+.shopee-hero__featuredThumbBtn:focus-visible {
+  transform: scale(1.03);
+  border-color: rgba(238, 77, 45, 0.72);
+}
+
+.shopee-hero__featuredThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shopee-hero__featuredInfo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shopee-hero__featuredInfo strong {
+  display: -webkit-box;
+  font-size: 17px;
+  line-height: 1.25;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shopee-hero__featuredInfo .shopee-hero__featuredMeta span {
+  font-size: 20px;
+}
+
+.shopee-hero__featuredInfo .shopee-hero__featuredMeta small {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 960px) {
+  .shopee-hero {
+    padding: 14px 0 18px;
+  }
+
+  .shopee-hero__grid {
+    grid-template-columns: minmax(0, 1.38fr) minmax(320px, 390px);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .shopee-hero__main {
+    min-height: 256px;
+    padding: 22px 28px;
+  }
+
+  .shopee-hero__eyebrow {
+    margin-bottom: 8px;
+  }
+
+  .shopee-hero h1 {
+    font-size: 36px;
+    line-height: 1.1;
+  }
+
+  .shopee-hero p {
+    margin: 8px 0 14px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .shopee-hero__trustPills {
+    margin-top: 12px;
+    gap: 6px;
+  }
+
+  .shopee-hero__trustPills span {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .shopee-hero__aside {
+    align-content: stretch;
+  }
+
+  .shopee-hero__featuredCard {
+    height: 100%;
+    align-content: space-between;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .shopee-hero__featuredActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shopee-hero__featuredActions .home-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .pet-trust-strip {
+    margin-top: 12px;
+    gap: 10px;
+  }
+
+  .pet-trust-strip > div {
+    min-height: 58px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 14px;
+    gap: 4px 10px;
+  }
+
+  .pet-trust-strip strong {
+    font-size: 13px;
+  }
+
+  .shopee-section {
+    margin-top: 12px;
+    padding: 16px;
+  }
+
+  .shopee-section__header {
+    min-height: 36px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+  }
+}
+
+/* Round 3 R3-M2: Prevent Home coupon-entry 24px clip in es/zh & keep mobile quick-entry 4-col readable */
+.shopee-coupon-entry {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.shopee-coupon-entry > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+@media (max-width: 600px) {
+  body.shop-cookie-consent-visible:has(.shopee-home) .shopee-home .shopee-mobile-quick-panel {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .shopee-home .shopee-mobile-quick-panel button {
+    padding-inline: 4px !important;
+  }
+
+  .shopee-home .shopee-mobile-quick-panel__label {
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
 }

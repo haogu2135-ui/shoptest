@@ -55,5 +55,9 @@ describe('LogManagement mobile RangePicker guards', () => {
     expect(pageSource).toContain('if (!mountedRef.current) return;');
     expect(pageSource).toContain('actionRef.current = false;');
     expect(pageSource).toContain('const logActionDisabled = loading || Boolean(loadError) || !status || actionPending;');
+    expect(pageSource).toContain('range[0].isAfter(range[1])');
+    expect(pageSource).not.toContain('ShopTextArea');
+    expect(pageSource).not.toContain(' - start`');
+    expect(pageSource).not.toContain(' - end`');
   });
 });

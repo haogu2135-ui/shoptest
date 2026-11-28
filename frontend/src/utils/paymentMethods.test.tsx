@@ -1,9 +1,12 @@
+import { render } from '@testing-library/react';
 import {
   badgeKeyForPaymentMarket,
   createPaymentMethodDetails,
   createPaymentMethodOptions,
   filterPaymentChannelsForMarket,
+  paymentMethodLabel,
   paymentMethodOrder,
+  resolvePaymentChannelTitle,
 } from './paymentMethods';
 import type { PaymentChannel } from '../types';
 
@@ -80,5 +83,39 @@ describe('paymentMethods geo ranking', () => {
     expect(createPaymentMethodDetails(cnRecommended, { currency: 'MXN' }).map((d) => d.value)).toEqual(allowed);
     // remembered CN method must not survive MXN filter
     expect(allowed.includes('ALIPAY' as never)).toBe(false);
+  });
+
+  it('always resolves non-empty titles when displayName is missing or blank', () => {
+    const partialChannels = [
+      { code: 'MERCADO_PAGO', displayName: '', name: 'Mercado Pago MX', market: 'MX' },
+      { code: 'SPEI', displayName: '   ', market: 'MX' },
+      { code: 'OXXO', market: 'MX' },
+      { code: 'MX_LOCAL_CARD', market: 'MX' },
+      { code: 'CUSTOM_WIRE', market: 'GLOBAL' },
+    ] as PaymentChannel[];
+
+    const details = createPaymentMethodDetails(partialChannels, { hideForeignRails: false });
+    expect(details.map((d) => d.title)).toEqual([
+      'Mercado Pago MX',
+      'SPEI',
+      'OXXO Pay',
+      'Local Card',
+      'Custom Wire',
+    ]);
+    for (const detail of details) {
+      expect(detail.title).toBeTruthy();
+      expect(detail.title).not.toBe('undefined');
+    }
+
+    expect(resolvePaymentChannelTitle({ code: 'MX_LOCAL_CARD', displayName: '' }, (key) => (
+      key === 'pages.checkout.localCard' ? 'Tarjeta local' : key
+    ))).toBe('Tarjeta local');
+    expect(paymentMethodLabel('PAYPAL')).toBe('PayPal');
+
+    const options = createPaymentMethodOptions((key) => key, partialChannels, { hideForeignRails: false });
+    const rendered = render(<>{options.map((opt) => <div key={opt.value}>{opt.label}</div>)}</>);
+    expect(rendered.container.textContent).toContain('Mercado Pago MX');
+    expect(rendered.container.textContent).toContain('OXXO Pay');
+    expect(rendered.container.textContent).not.toContain('undefined');
   });
 });

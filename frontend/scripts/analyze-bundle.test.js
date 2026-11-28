@@ -34,6 +34,8 @@ try {
     budgets: {
       maxInitialJsBytes: 1024,
       maxInitialJsGzipBytes: 1024,
+      maxInitialCssBytes: 128,
+      maxInitialCssGzipBytes: 1024,
       maxTotalJsBytes: 4096,
       maxTotalCssBytes: 4096,
       maxLargestAssetBytes: 4096,
@@ -43,15 +45,35 @@ try {
   assert.strictEqual(report.status, 'warn');
   assert.strictEqual(report.assets.length, 3);
   assert.strictEqual(report.totals.initialJsBytes, 2048);
+  assert.strictEqual(report.totals.initialCssBytes, 380);
   assert.strictEqual(report.totals.totalJsBytes, 2560);
   assert.ok(report.violations.some((violation) => violation.label === 'initial JS'));
+  assert.ok(report.violations.some((violation) => violation.label === 'initial CSS'));
   assert.ok(report.assets.every((asset) => !asset.path.endsWith('.map')));
+
+  const passingReport = analyzeBundle({
+    buildPath: tempRoot,
+    enforce: true,
+    budgets: {
+      maxInitialJsBytes: 4096,
+      maxInitialJsGzipBytes: 1024,
+      maxInitialCssBytes: 1024,
+      maxInitialCssGzipBytes: 1024,
+      maxTotalJsBytes: 4096,
+      maxTotalCssBytes: 4096,
+      maxLargestAssetBytes: 4096,
+    },
+  });
+  assert.strictEqual(passingReport.status, 'pass');
+  assert.deepStrictEqual(passingReport.violations, []);
 
   const outputDir = path.join(tempRoot, 'reports');
   const paths = writeReports(report, outputDir);
   assert.ok(fs.existsSync(paths.jsonPath));
   assert.ok(fs.existsSync(paths.markdownPath));
-  assert.ok(fs.readFileSync(paths.markdownPath, 'utf8').includes('Bundle Size Report'));
+  const markdown = fs.readFileSync(paths.markdownPath, 'utf8');
+  assert.ok(markdown.includes('Bundle Size Report'));
+  assert.ok(markdown.includes('| Initial CSS |'));
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }

@@ -1,16 +1,20 @@
 package com.example.shop.service.impl;
 
 import com.example.shop.dto.AdminReviewResponse;
+import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.PublicReviewResponse;
+import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Review;
+import com.example.shop.entity.ReviewHelpfulVote;
 import com.example.shop.entity.User;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.ProductRepository;
+import com.example.shop.repository.ReviewHelpfulVoteRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.service.ReviewService;
@@ -18,22 +22,28 @@ import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.util.ReviewImageUrlCodec;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -63,6 +73,8 @@ public class ReviewServiceImpl implements ReviewService {
     private OrderItemRepository orderItemRepository;
     @Autowired
     private RuntimeConfigService runtimeConfig;
+    @Autowired(required = false)
+    private ReviewHelpfulVoteRepository reviewHelpfulVoteRepository;
 
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
@@ -81,9 +93,33 @@ public class ReviewServiceImpl implements ReviewService {
         } else {
             reviews = reviewRepository.findApprovedPublicByProductId(productId, PageRequest.of(safePage, limit));
         }
-        List<PublicReviewResponse> result = new ArrayList<>(reviews.size());
-        for (Review review : reviews) result.add(PublicReviewResponse.from(review, currentUserId));
-        return result;
+        return toPublicReviewResponses(reviews, currentUserId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<PublicReviewResponse> getPublicReviewsByProductId(Long productId,
+                                                                  Long currentUserId,
+                                                                  int page,
+                                                                  int size,
+                                                                  Integer rating,
+                                                                  Boolean withPhotos,
+                                                                  String sort) {
+        validateRatingFilter(rating);
+        Sort resolvedSort = resolveReviewSort(sort);
+        boolean withPhotosOnly = Boolean.TRUE.equals(withPhotos);
+        int safePage = Math.max(0, page);
+        int limit = normalizedPublicPageSize(size);
+        PageRequest pageable = PageRequest.of(safePage, limit, resolvedSort);
+        List<Review> reviews;
+        if (currentUserId != null) {
+            reviews = reviewRepository.findPublicFilteredByProductIdIncludingUserPending(
+                    productId, currentUserId, rating, withPhotosOnly, pageable);
+        } else {
+            reviews = reviewRepository.findApprovedPublicFilteredByProductId(
+                    productId, rating, withPhotosOnly, pageable);
+        }
+        return toPublicReviewResponses(reviews, currentUserId);
     }
 
     @Override
@@ -93,6 +129,161 @@ public class ReviewServiceImpl implements ReviewService {
             return reviewRepository.countPublicByProductIdIncludingUserPending(productId, currentUserId);
         }
         return reviewRepository.countApprovedPublicByProductId(productId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public long countPublicReviewsByProductId(Long productId, Long currentUserId, Integer rating, Boolean withPhotos) {
+        validateRatingFilter(rating);
+        boolean withPhotosOnly = Boolean.TRUE.equals(withPhotos);
+        if (currentUserId != null) {
+            return reviewRepository.countPublicFilteredByProductIdIncludingUserPending(
+                    productId, currentUserId, rating, withPhotosOnly);
+        }
+        return reviewRepository.countApprovedPublicFilteredByProductId(productId, rating, withPhotosOnly);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public ProductReviewSummaryResponse getProductReviewSummary(Long productId) {
+        Map<String, Long> distribution = new LinkedHashMap<>();
+        for (int star = 5; star >= 1; star--) {
+            distribution.put(String.valueOf(star), 0L);
+        }
+        List<Object[]> rows = reviewRepository.countApprovedRatingDistributionByProductId(productId);
+        long totalCount = 0L;
+        long weightedSum = 0L;
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row == null || row.length < 2 || !(row[0] instanceof Number) || !(row[1] instanceof Number)) {
+                    continue;
+                }
+                int star = ((Number) row[0]).intValue();
+                long count = Math.max(0L, ((Number) row[1]).longValue());
+                if (star >= 1 && star <= 5) {
+                    distribution.put(String.valueOf(star), count);
+                    totalCount += count;
+                    weightedSum += (long) star * count;
+                }
+            }
+        }
+        BigDecimal averageRating = totalCount == 0L
+                ? ZERO_REVIEW_STAT
+                : BigDecimal.valueOf(weightedSum).divide(BigDecimal.valueOf(totalCount), 1, RoundingMode.HALF_UP);
+        long withPhotosCount = reviewRepository.countApprovedWithPhotosByProductId(productId);
+        return new ProductReviewSummaryResponse(productId, totalCount, averageRating, withPhotosCount, distribution);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ReviewHelpfulResponse toggleHelpful(Long reviewId, Long userId) {
+        if (reviewId == null || reviewId <= 0) {
+            throw new IllegalArgumentException("Review ID must be positive");
+        }
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
+        boolean visible = "APPROVED".equalsIgnoreCase(review.getStatus())
+                || ("PENDING".equalsIgnoreCase(review.getStatus()) && userId.equals(review.getUserId()));
+        if (!visible) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found");
+        }
+        if (reviewHelpfulVoteRepository == null) {
+            int updated = reviewRepository.incrementHelpfulCount(reviewId);
+            int next = resolveUpdatedHelpfulCount(reviewId, updated, Math.max(0, review.getHelpfulCount()) + 1);
+            return new ReviewHelpfulResponse(reviewId, next, true);
+        }
+        Optional<ReviewHelpfulVote> existing = reviewHelpfulVoteRepository.findByReviewIdAndUserId(reviewId, userId);
+        if (existing.isPresent()) {
+            int deleted = reviewHelpfulVoteRepository.deleteByReviewIdAndUserId(reviewId, userId);
+            reviewHelpfulVoteRepository.flush();
+            if (deleted > 0) {
+                int updated = reviewRepository.decrementHelpfulCount(reviewId);
+                int next = resolveUpdatedHelpfulCount(reviewId, updated, 0);
+                return new ReviewHelpfulResponse(reviewId, next, false);
+            }
+            int current = reviewRepository.findById(reviewId)
+                    .map(r -> Math.max(0, r.getHelpfulCount()))
+                    .orElse(Math.max(0, review.getHelpfulCount()));
+            return new ReviewHelpfulResponse(reviewId, current, false);
+        }
+        ReviewHelpfulVote vote = new ReviewHelpfulVote();
+        vote.setReviewId(reviewId);
+        vote.setUserId(userId);
+        try {
+            reviewHelpfulVoteRepository.saveAndFlush(vote);
+        } catch (DataIntegrityViolationException ex) {
+            return new ReviewHelpfulResponse(reviewId, Math.max(0, review.getHelpfulCount()), true);
+        }
+        int updated = reviewRepository.incrementHelpfulCount(reviewId);
+        int next = resolveUpdatedHelpfulCount(reviewId, updated, Math.max(0, review.getHelpfulCount()) + 1);
+        return new ReviewHelpfulResponse(reviewId, next, true);
+    }
+
+    private int resolveUpdatedHelpfulCount(Long reviewId, int updatedRows, int fallbackCount) {
+        if (updatedRows > 0) {
+            return reviewRepository.findById(reviewId)
+                    .map(updated -> Math.max(0, updated.getHelpfulCount()))
+                    .orElse(Math.max(0, fallbackCount));
+        }
+        return Math.max(0, fallbackCount);
+    }
+
+    private List<PublicReviewResponse> toPublicReviewResponses(List<Review> reviews, Long currentUserId) {
+        if (reviews == null || reviews.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> votedIds = Collections.emptySet();
+        if (currentUserId != null && reviewHelpfulVoteRepository != null) {
+            List<Long> reviewIds = new ArrayList<>(reviews.size());
+            for (Review review : reviews) {
+                if (review != null && review.getId() != null) {
+                    reviewIds.add(review.getId());
+                }
+            }
+            if (!reviewIds.isEmpty()) {
+                List<ReviewHelpfulVote> votes = reviewHelpfulVoteRepository.findByUserIdAndReviewIdIn(currentUserId, reviewIds);
+                if (votes != null && !votes.isEmpty()) {
+                    votedIds = new HashSet<>(votes.size());
+                    for (ReviewHelpfulVote vote : votes) {
+                        if (vote != null && vote.getReviewId() != null) {
+                            votedIds.add(vote.getReviewId());
+                        }
+                    }
+                }
+            }
+        }
+        List<PublicReviewResponse> result = new ArrayList<>(reviews.size());
+        for (Review review : reviews) {
+            boolean hasVoted = review != null && review.getId() != null && votedIds.contains(review.getId());
+            result.add(PublicReviewResponse.from(review, currentUserId, hasVoted));
+        }
+        return result;
+    }
+
+    private void validateRatingFilter(Integer rating) {
+        if (rating != null && (rating < 1 || rating > 5)) {
+            throw new IllegalArgumentException("rating must be between 1 and 5");
+        }
+    }
+
+    private Sort resolveReviewSort(String sort) {
+        String normalized = sort == null ? "" : sort.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty() || "newest".equals(normalized)) {
+            return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        }
+        if ("highest".equals(normalized)) {
+            return Sort.by(Sort.Order.desc("rating"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        }
+        if ("lowest".equals(normalized)) {
+            return Sort.by(Sort.Order.asc("rating"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        }
+        if ("helpful".equals(normalized)) {
+            return Sort.by(Sort.Order.desc("helpfulCount"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        }
+        throw new IllegalArgumentException("Unsupported review sort");
     }
 
     @Override
@@ -150,6 +341,9 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteReview(Long id) {
+        if (reviewHelpfulVoteRepository != null) {
+            reviewHelpfulVoteRepository.deleteByReviewId(id);
+        }
         reviewRepository.deleteById(id);
     }
 

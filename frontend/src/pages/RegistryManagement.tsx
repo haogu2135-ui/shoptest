@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
-import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInput from '../components/ShopInput';
 import { ApiOutlined, CloudServerOutlined, LinkOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -231,6 +231,14 @@ const RegistryManagement: React.FC = () => {
                 : t('pages.registryAdmin.notReadyDescription')}
             />
 
+            <details className="registry-management__configDetails">
+              <summary className="registry-management__configSummary">
+                <span>{t('pages.registryAdmin.registryConfig')} · {t('pages.registryAdmin.currentInstanceConfig')} · {t('pages.registryAdmin.frontendGateway')}</span>
+                <ShopTag color={frontendGatewayReady ? 'green' : 'orange'}>
+                  {status.nacosServerAddr || '-'}
+                </ShopTag>
+              </summary>
+              <div className="registry-management__configBody">
             <div className="registry-management__grid">
               <ShopCard title={t('pages.registryAdmin.registryConfig')} className="registry-management__card">
                 <ShopDescriptions column={1} bordered size="small">
@@ -249,7 +257,7 @@ const RegistryManagement: React.FC = () => {
                   <ShopDescriptions.Item label={t('pages.registryAdmin.applicationPort')}>{status.serverPort || '-'}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.registryAdmin.registryIp')}>{status.configuredIp || 'auto'}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.registryAdmin.registryPort')}>{status.configuredPort || status.serverPort || '-'}</ShopDescriptions.Item>
-                  <ShopDescriptions.Item label="DiscoveryClient">{status.discoveryClientDescription || '-'}</ShopDescriptions.Item>
+                  <ShopDescriptions.Item label={t('pages.registryAdmin.eyebrow')}>{status.discoveryClientDescription || '-'}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.registryAdmin.profiles')}>
                     {renderProfileTags(status.profiles)}
                   </ShopDescriptions.Item>
@@ -275,6 +283,8 @@ const RegistryManagement: React.FC = () => {
                 </ShopTag>
               </div>
             </ShopCard>
+              </div>
+            </details>
 
             <ShopCard
               title={t('pages.registryAdmin.discoveredServiceList')}

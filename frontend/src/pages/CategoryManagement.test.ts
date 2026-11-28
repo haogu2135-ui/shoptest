@@ -67,4 +67,8 @@ describe('CategoryManagement readiness panel guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
     expect(pageSource).toContain("if (!mountedRef.current) return;\n      message.success(editingCategory ? t('pages.categoryAdmin.updated') : t('pages.categoryAdmin.created'));");
   });
+
+  it('provides explicit horizontal table scroll width to prevent column clipping', () => {
+    expect(pageSource).toContain('scroll={{ x: 1240 }}');
+  });
 });

@@ -185,7 +185,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
       <section className="notifications-page__assistant" aria-label={t('pages.notifications.assistantTitle')}>
         <div className="notifications-page__assistantCopy">
           <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.assistantEyebrow')}</span>
-          <h4 className="notifications-page__title">{t('pages.notifications.assistantTitle')}</h4>
+          <h2 className="notifications-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0, color: '#173f2b' }}>{t('pages.notifications.assistantTitle')}</h2>
           <span className="notifications-page__text notifications-page__text--secondary">{t('pages.notifications.assistantSubtitle')}</span>
         </div>
         <div className="notifications-page__signalGrid">
@@ -247,7 +247,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
       <section className="notifications-page__actionPlan" aria-label={t('pages.notifications.actionPlanTitle')}>
         <div>
           <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.actionPlanEyebrow')}</span>
-          <h4 className="notifications-page__title">{actionPlan.title}</h4>
+          <h2 className="notifications-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0, color: '#173f2b' }}>{actionPlan.title}</h2>
           <span className="notifications-page__text notifications-page__text--secondary">{actionPlan.text}</span>
         </div>
         <div className="notifications-page__actionSignals">
@@ -303,7 +303,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
         className="notifications-page__emptyPanel"
         description={(
           <div className="notifications-page__emptyCopy">
-            <h1 className="notifications-page__title">{t('pages.notifications.empty')}</h1>
+            <h2 className="notifications-page__title">{t('pages.notifications.empty')}</h2>
             <div className="notifications-page__emptyHint">{t('pages.notifications.emptyHint')}</div>
           </div>
         )}

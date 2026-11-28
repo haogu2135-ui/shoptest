@@ -47,6 +47,74 @@ export type CheckoutHeroSectionProps = {
   highlights: CheckoutHighlightCard[];
 };
 
+export type CheckoutStepProgressProps = {
+  t: Translate;
+  shippingDone: boolean;
+  paymentDone: boolean;
+  confirmReady: boolean;
+};
+
+export const CheckoutStepProgress: React.FC<CheckoutStepProgressProps> = ({
+  t,
+  shippingDone,
+  paymentDone,
+  confirmReady,
+}) => {
+  const steps = [
+    {
+      key: 'shipping',
+      number: 1,
+      title: t('pages.checkout.stepShipping'),
+      done: shippingDone,
+      active: !shippingDone,
+    },
+    {
+      key: 'payment',
+      number: 2,
+      title: t('pages.checkout.stepPaymentPromo'),
+      done: shippingDone && paymentDone,
+      active: shippingDone && !paymentDone,
+    },
+    {
+      key: 'confirm',
+      number: 3,
+      title: t('pages.checkout.stepConfirm'),
+      done: false,
+      active: shippingDone && paymentDone && confirmReady,
+    },
+  ];
+
+  return (
+    <nav aria-label={t('pages.checkout.stepsLabel')}>
+      <ol className="checkout-page__steps">
+        {steps.map((step) => {
+          const stateClass = step.done
+            ? 'checkout-page__step checkout-page__step--done'
+            : step.active
+              ? 'checkout-page__step checkout-page__step--active'
+              : 'checkout-page__step';
+          return (
+            <li
+              key={step.key}
+              className={stateClass}
+              aria-current={step.active ? 'step' : undefined}
+              data-checkout-step={step.key}
+              data-checkout-step-state={step.done ? 'done' : step.active ? 'active' : 'pending'}
+            >
+              <span className="checkout-page__stepBadge" aria-hidden="true">
+                {step.done ? <ShopIcon path={SI.check} /> : step.number}
+              </span>
+              <span className="checkout-page__stepBody">
+                <span className="checkout-page__stepTitle">{step.number}. {step.title}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+};
+
 export const CheckoutHeroSection: React.FC<CheckoutHeroSectionProps> = ({ t, highlights }) => (
   <section className="checkout-page__hero">
     <div className="checkout-page__heroContent">

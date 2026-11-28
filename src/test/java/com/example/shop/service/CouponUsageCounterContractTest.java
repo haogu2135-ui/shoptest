@@ -57,6 +57,8 @@ class CouponUsageCounterContractTest {
                 "markUsed must only affect currently UNUSED user coupons");
         assertTrue(releaseUsed.contains("WHERE id = #{id} AND status = 'USED'"),
                 "releaseUsed must only affect currently USED user coupons");
+        assertTrue(releaseUsed.contains("AND order_id = #{orderId}"),
+                "releaseUsed must bind release to the owning order_id");
     }
 
     @Test

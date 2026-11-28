@@ -10,6 +10,7 @@
         <result property="claimedAt" column="claimed_at"/>
         <result property="usedAt" column="used_at"/>
         <result property="couponName" column="coupon_name"/>
+        <result property="code" column="coupon_code"/>
         <result property="couponType" column="coupon_type"/>
         <result property="couponScope" column="coupon_scope"/>
         <result property="couponStatus" column="coupon_status"/>
@@ -24,7 +25,7 @@
 
     <sql id="userCouponColumns">
         uc.id, uc.user_id, uc.coupon_id, uc.status, uc.order_id, uc.claimed_at, uc.used_at,
-        c.name AS coupon_name, c.coupon_type, c.scope AS coupon_scope, c.status AS coupon_status, c.threshold_amount,
+        c.name AS coupon_name, c.code AS coupon_code, c.coupon_type, c.scope AS coupon_scope, c.status AS coupon_status, c.threshold_amount,
         c.reduction_amount, c.discount_percent, c.max_discount_amount, c.start_at, c.end_at,
         c.description
     </sql>
@@ -101,7 +102,7 @@
         SET status = 'UNUSED',
             order_id = NULL,
             used_at = NULL
-        WHERE id = #{id} AND status = 'USED'
+        WHERE id = #{id} AND status = 'USED' AND order_id = #{orderId}
     </update>
 
     <select id="countUsedByCouponId" resultType="int">

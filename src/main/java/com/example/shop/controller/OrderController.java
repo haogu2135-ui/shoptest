@@ -148,6 +148,17 @@ public class OrderController {
         return customerOrderPageResponse(userDetails.getId(), safeCustomerOrderPage(page), safeCustomerOrderPageSize(size));
     }
 
+    @GetMapping("/me/by-number/{orderNo}")
+    public ResponseEntity<OrderCustomerResponse> getMyOrderByOrderNo(@PathVariable String orderNo,
+                                                                     Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        Order order = orderService.getOrderByOrderNoForUser(userDetails.getId(), orderNo);
+        if (order == null || !isSelf(userDetails, order.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        return ResponseEntity.ok(toCustomerOrder(order));
+    }
+
     @GetMapping("/user/{userId}")
     public ResponseEntity<?> getUserOrders(@PathVariable Long userId,
                                            @RequestParam(required = false) Integer page,
@@ -179,7 +190,9 @@ public class OrderController {
                                       Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         Order order = requireVisibleOrder(id, authentication);
-        return ResponseEntity.ok(canReadOrdersAsAdmin(userDetails) ? order : toCustomerOrder(order));
+        return ResponseEntity.ok(canReadOrdersAsAdmin(userDetails)
+                ? AdminOrderResponse.from(order)
+                : toCustomerOrder(order));
     }
 
     @PostMapping("/guest/{id}")
@@ -285,6 +298,8 @@ public class OrderController {
             assertCanCancelOrder(order, authentication,
                     guestBodyValue(body, "guestEmail", allowGuestCredentials),
                     guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
                     request);
             if (!orderService.cancelOrder(id)) {
                 throw new IllegalStateException("Order cancellation failed");
@@ -382,6 +397,8 @@ public class OrderController {
             resolveCustomerUserId(order, authentication,
                     guestBodyValue(body, "guestEmail", allowGuestCredentials),
                     guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
                     "Order confirmation is not available for this order",
                     request,
                     permissionForLegacyOrderStatusAction(order.getStatus(), "COMPLETED"),
@@ -431,6 +448,8 @@ public class OrderController {
             Long userId = resolveCustomerUserId(order, authentication,
                     guestBodyValue(body, "guestEmail", allowGuestCredentials),
                     guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
                     "Return request is not available for this order",
                     request,
                     null,
@@ -482,6 +501,8 @@ public class OrderController {
             Long userId = resolveCustomerUserId(order, authentication,
                     guestBodyValue(body, "guestEmail", allowGuestCredentials),
                     guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
                     "Return shipment is not available for this order",
                     request,
                     null,
@@ -578,8 +599,15 @@ public class OrderController {
         return value != null && !value.trim().isEmpty();
     }
 
-    private void assertCanCancelOrder(Order order, Authentication authentication, String guestEmail, String orderNo, HttpServletRequest request) {
-        resolveCustomerUserId(order, authentication, guestEmail, orderNo,
+    private void assertCanCancelOrder(Order order,
+                                      Authentication authentication,
+                                      String guestEmail,
+                                      String orderNo,
+                                      String guestAccessToken,
+                                      boolean allowGuestCredentials,
+                                      HttpServletRequest request) {
+        resolveCustomerUserId(order, authentication, guestEmail, orderNo, guestAccessToken,
+                allowGuestCredentials,
                 "Order cancellation is not available for this order", request,
                 AdminRoleService.ORDER_STATUS_PERMISSION, true);
     }
@@ -592,11 +620,14 @@ public class OrderController {
                                        Authentication authentication,
                                        String guestEmail,
                                        String orderNo,
+                                       String guestAccessToken,
+                                       boolean allowGuestCredentials,
                                        String forbiddenMessage,
                                        HttpServletRequest request,
                                        String adminPermission,
                                        boolean allowLegacyAdminAction) {
-        if (guestOrderAccessMatches(order, guestEmail, orderNo, null, request)) {
+        if (allowGuestCredentials
+                && guestOrderAccessMatches(order, guestEmail, orderNo, guestAccessToken, request)) {
             return null;
         }
         if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
@@ -610,10 +641,10 @@ public class OrderController {
             }
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
         }
-        if (hasGuestCredentials(guestEmail, orderNo)) {
+        if (allowGuestCredentials && hasGuestCredentials(guestEmail, orderNo)) {
             recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
         }
-        recordGuestOrderOperationFailure(true, request, "guest-order operation credentials failed");
+        recordGuestOrderOperationFailure(allowGuestCredentials, request, "guest-order operation credentials failed");
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
     }
 

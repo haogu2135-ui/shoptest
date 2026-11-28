@@ -67,8 +67,17 @@ const StockAlerts: React.FC = () => {
     const refresh = () => {
       if (mountedRef.current) setAlerts(readStockAlerts());
     };
+    const refreshFromStorage = (event: StorageEvent) => {
+      if (event.key === 'shop-stock-alerts') {
+        refresh();
+      }
+    };
     window.addEventListener('shop:stock-alerts-updated', refresh);
-    return () => window.removeEventListener('shop:stock-alerts-updated', refresh);
+    window.addEventListener('storage', refreshFromStorage);
+    return () => {
+      window.removeEventListener('shop:stock-alerts-updated', refresh);
+      window.removeEventListener('storage', refreshFromStorage);
+    };
   }, []);
 
   useEffect(() => () => {

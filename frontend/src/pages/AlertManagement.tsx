@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
-import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
@@ -822,7 +822,7 @@ const AlertManagement: React.FC = () => {
                 },
               } : undefined}
               pagination={{ pageSize: 10 }}
-              scroll={{ x: 1180 }}
+              scroll={{ x: 1280 }}
               expandable={{
                 expandedRowRender: (record) => (
                   <div className="alert-management__expanded">

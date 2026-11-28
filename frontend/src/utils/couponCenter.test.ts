@@ -5,6 +5,7 @@ import {
   getCouponEstimatedValue,
   getCouponPayablePercent,
   getCouponRemaining,
+  resolveEffectiveWalletCouponStatus,
   sortPublicCoupons,
   toSafeArray,
 } from './couponCenter';
@@ -78,5 +79,28 @@ describe('coupon center helpers', () => {
     expect(coupons.map((coupon) => coupon.id)).toEqual([1, 2, 3]);
     expect(filterPublicCoupons(sorted, new Set([1]), 'claimable').map((coupon) => coupon.id)).toEqual([2]);
     expect(sortPublicCoupons(coupons, new Set(), 'grooming', 'value').map((coupon) => coupon.id)).toEqual([2]);
+  });
+
+  it('classifies time-expired UNUSED wallet coupons as EXPIRED while preserving active and used statuses', () => {
+    const now = Date.parse('2026-11-25T12:00:00Z');
+    expect(resolveEffectiveWalletCouponStatus({
+      status: 'UNUSED',
+      endAt: '2026-11-20T00:00:00Z',
+    }, now)).toBe('EXPIRED');
+    expect(resolveEffectiveWalletCouponStatus({
+      status: 'UNUSED',
+      endAt: '2026-11-30T00:00:00Z',
+    }, now)).toBe('UNUSED');
+    expect(resolveEffectiveWalletCouponStatus({
+      status: 'UNUSED',
+    }, now)).toBe('UNUSED');
+    expect(resolveEffectiveWalletCouponStatus({
+      status: 'USED',
+      endAt: '2026-11-20T00:00:00Z',
+    }, now)).toBe('USED');
+    expect(resolveEffectiveWalletCouponStatus({
+      status: 'EXPIRED',
+      endAt: '2026-11-30T00:00:00Z',
+    }, now)).toBe('EXPIRED');
   });
 });

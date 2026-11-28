@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -31,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 @Service
@@ -56,6 +59,7 @@ public class EmailLoginService {
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final Pattern CLIENT_KEY_UNSAFE_PATTERN = Pattern.compile("[^a-z0-9:._-]");
     private static final Pattern REDIS_PREFIX_UNSAFE_PATTERN = Pattern.compile("[^a-zA-Z0-9:._-]");
+    private static final RedisScript<Long> CONSUME_VERIFICATION_CODE_SCRIPT = consumeVerificationCodeScript();
 
     public void sendLoginCode(String email) {
         sendLoginCode(email, "unknown");
@@ -357,18 +361,21 @@ public class EmailLoginService {
         }
         VerificationCode verificationCode = codes.get(normalizedEmail);
         if (verificationCode == null || verificationCode.expiresAt.isBefore(now)) {
-            codes.remove(normalizedEmail);
+            if (verificationCode != null) {
+                codes.remove(normalizedEmail, verificationCode);
+            }
             throw invalidCode();
         }
         if (!matchesCodeHash(verificationCode.codeHash, normalizedEmail, normalizedCode)) {
-            verificationCode.failedAttempts++;
-            if (verificationCode.failedAttempts >= maxCodeAttempts) {
-                codes.remove(normalizedEmail);
+            if (verificationCode.failedAttempts.incrementAndGet() >= maxCodeAttempts) {
+                codes.remove(normalizedEmail, verificationCode);
                 throw tooManyAttempts(now);
             }
             throw invalidCode();
         }
-        codes.remove(normalizedEmail);
+        if (!codes.remove(normalizedEmail, verificationCode)) {
+            throw invalidCode();
+        }
         clearVerifyBuckets(normalizedEmail, clientKey);
 
         User user = userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
@@ -391,21 +398,7 @@ public class EmailLoginService {
         }
 
         String codeKey = redisKey("code", normalizedEmail);
-        Object storedHash = redisTemplate.opsForHash().get(codeKey, "hash");
-        if (storedHash == null) {
-            redisTemplate.delete(codeKey);
-            throw invalidCode();
-        }
-        if (!matchesCodeHash(storedHash.toString(), normalizedEmail, normalizedCode)) {
-            Long failedAttempts = redisTemplate.opsForHash().increment(codeKey, "failedAttempts", 1);
-            if (failedAttempts != null && failedAttempts >= maxCodeAttempts) {
-                redisTemplate.delete(codeKey);
-                throw tooManyAttempts(now);
-            }
-            throw invalidCode();
-        }
-
-        redisTemplate.delete(codeKey);
+        consumeRedisVerificationCode(redisTemplate, codeKey, normalizedEmail, normalizedCode, maxCodeAttempts, now);
         redisTemplate.delete(redisRateKey("verify-email", normalizedEmail));
         redisTemplate.delete(redisRateKey("verify-client", normalizeClientKey(clientKey)));
 
@@ -428,18 +421,21 @@ public class EmailLoginService {
         }
         VerificationCode verificationCode = codes.get(purposeKey);
         if (verificationCode == null || verificationCode.expiresAt.isBefore(now)) {
-            codes.remove(purposeKey);
+            if (verificationCode != null) {
+                codes.remove(purposeKey, verificationCode);
+            }
             throw invalidCode();
         }
         if (!matchesCodeHash(verificationCode.codeHash, purposeKey, normalizedCode)) {
-            verificationCode.failedAttempts++;
-            if (verificationCode.failedAttempts >= maxCodeAttempts) {
-                codes.remove(purposeKey);
+            if (verificationCode.failedAttempts.incrementAndGet() >= maxCodeAttempts) {
+                codes.remove(purposeKey, verificationCode);
                 throw tooManyAttempts(now);
             }
             throw invalidCode();
         }
-        codes.remove(purposeKey);
+        if (!codes.remove(purposeKey, verificationCode)) {
+            throw invalidCode();
+        }
         clearPurposeVerifyBuckets(purposeKey, clientKey);
         assertProfileEmailStillAvailable(purposeKey, normalizedEmail);
     }
@@ -457,24 +453,47 @@ public class EmailLoginService {
         }
 
         String codeKey = redisKey("code", purposeKey);
-        Object storedHash = redisTemplate.opsForHash().get(codeKey, "hash");
-        if (storedHash == null) {
-            redisTemplate.delete(codeKey);
-            throw invalidCode();
-        }
-        if (!matchesCodeHash(storedHash.toString(), purposeKey, normalizedCode)) {
-            Long failedAttempts = redisTemplate.opsForHash().increment(codeKey, "failedAttempts", 1);
-            if (failedAttempts != null && failedAttempts >= maxCodeAttempts) {
-                redisTemplate.delete(codeKey);
-                throw tooManyAttempts(now);
-            }
-            throw invalidCode();
-        }
-
-        redisTemplate.delete(codeKey);
+        consumeRedisVerificationCode(redisTemplate, codeKey, purposeKey, normalizedCode, maxCodeAttempts, now);
         redisTemplate.delete(redisRateKey("verify-purpose", purposeKey));
         redisTemplate.delete(redisRateKey("verify-client", normalizeClientKey(clientKey)));
         assertProfileEmailStillAvailable(purposeKey, normalizedEmail);
+    }
+
+    private void consumeRedisVerificationCode(StringRedisTemplate redisTemplate,
+                                              String codeKey,
+                                              String hashKey,
+                                              String normalizedCode,
+                                              int maxCodeAttempts,
+                                              Instant now) {
+        String expectedSha512 = digestCode("SHA-512", hashKey, normalizedCode);
+        String expectedSha256 = digestCode("SHA-256", hashKey, normalizedCode);
+        Long result = redisTemplate.execute(
+                CONSUME_VERIFICATION_CODE_SCRIPT,
+                List.of(codeKey),
+                expectedSha512,
+                expectedSha256,
+                String.valueOf(maxCodeAttempts));
+        if (result != null && result == 1L) {
+            return;
+        }
+        if (result != null && result == -1L) {
+            throw tooManyAttempts(now);
+        }
+        throw invalidCode();
+    }
+
+    private static RedisScript<Long> consumeVerificationCodeScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setScriptText(
+                "local stored = redis.call('HGET', KEYS[1], 'hash'); "
+                        + "if not stored then redis.call('DEL', KEYS[1]); return 0; end; "
+                        + "if stored == ARGV[1] or (string.len(stored) == 64 and stored == ARGV[2]) then "
+                        + "redis.call('DEL', KEYS[1]); return 1; end; "
+                        + "local attempts = redis.call('HINCRBY', KEYS[1], 'failedAttempts', 1); "
+                        + "if attempts >= tonumber(ARGV[3]) then redis.call('DEL', KEYS[1]); return -1; end; "
+                        + "return 0");
+        script.setResultType(Long.class);
+        return script;
     }
 
     public int codeTtlMinutes() {
@@ -1016,7 +1035,7 @@ public class EmailLoginService {
         private final String codeHash;
         private final Instant expiresAt;
         private final Instant sentAt;
-        private int failedAttempts;
+        private final AtomicInteger failedAttempts = new AtomicInteger();
 
         private VerificationCode(String codeHash, Instant expiresAt, Instant sentAt) {
             this.codeHash = codeHash;

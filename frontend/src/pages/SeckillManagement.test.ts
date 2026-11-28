@@ -16,8 +16,15 @@ describe('SeckillManagement', () => {
   it('cancels campaign and product option reads on refresh or unmount', () => {
     expect(pageSource).toContain('const dataAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('dataAbortRef.current?.abort();');
-    expect(pageSource).toContain('adminApi.getProducts({ page: 1, size: 500 }, { signal: abortController.signal })');
+    expect(pageSource).toContain('adminApi.getProducts({ page: 0, size: 500 }, { signal: abortController.signal })');
+    expect(pageSource).not.toContain('adminApi.getProducts({ page: 1, size: 500 }');
     expect(pageSource).toContain('mountedRef.current = false;');
+  });
+
+  it('wires RBAC-gated delete for unused DRAFT campaigns', () => {
+    expect(pageSource).toContain('adminApi.deleteSeckillCampaign(campaign.id)');
+    expect(pageSource).toContain("campaign.status === 'DRAFT' && !campaign.items.some((item) => Number(item.sold || 0) > 0)");
+    expect(pageSource).toContain('const deletingRef = useRef(false);');
   });
 
   it('latches campaign writes and suppresses post-unmount feedback and loading cleanup', () => {
@@ -38,5 +45,20 @@ describe('SeckillManagement', () => {
     expect(styleSource).toContain('.admin-seckill__items {\n    grid-template-columns: 1fr;');
     expect(styleSource).toContain('.admin-seckill__formGrid,\n  .admin-seckill__draftNumbers {\n    grid-template-columns: 1fr;');
     expect(styleSource).toContain('max-height: calc(100dvh - 150px);');
+    expect(styleSource).toContain('.admin-seckill .ant-btn {\n    min-height: 44px;');
+  });
+
+  it('gates seckill mutations by RBAC permissions, guards live pause with ShopPopconfirm, and uses safe formatters and image fallbacks', () => {
+    expect(pageSource).toContain('SECKILL_WRITE_PERMISSION');
+    expect(pageSource).toContain('SECKILL_STATUS_PERMISSION');
+    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(pageSource).toContain('<ShopPopconfirm');
+    expect(pageSource).toContain("title={t('pages.adminSeckill.pauseConfirm')}");
+    expect(pageSource).toContain('danger: true');
+    expect(pageSource).toContain('formatMoney(item.seckillPrice)');
+    expect(pageSource).toContain('formatSafeDateTime(value, dateLocale, \'-\')');
+    expect(pageSource).toContain('resolveProductImage(item.imageUrl)');
+    expect(pageSource).toContain('productImageFallback');
+    expect(pageSource).toContain('role="status" aria-live="polite" aria-busy="true"');
   });
 });

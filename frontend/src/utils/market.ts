@@ -70,10 +70,15 @@ export const withShippingConfig = (
   };
 };
 
-export const formatMarketMoney = (value?: number | null, currency: CurrencyCode = getCurrency()) => {
+export const convertMxnToMarketAmount = (value?: number | null, currency: CurrencyCode = getCurrency()) => {
   const market = getMarket(currency);
   const amount = Number(value);
-  const displayValue = (Number.isFinite(amount) ? amount : 0) * market.rateFromMxn;
+  return (Number.isFinite(amount) ? amount : 0) * market.rateFromMxn;
+};
+
+export const formatMarketMoney = (value?: number | null, currency: CurrencyCode = getCurrency()) => {
+  const market = getMarket(currency);
+  const displayValue = convertMxnToMarketAmount(value, currency);
   return new Intl.NumberFormat(market.locale, {
     style: 'currency',
     currency: market.currency,

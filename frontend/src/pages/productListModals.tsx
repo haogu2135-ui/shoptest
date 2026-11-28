@@ -108,7 +108,7 @@ const ProductListQuickAddOptions: React.FC<{
           }))}
           className="product-list__quickAddSelect"
           popupClassName="shop-mobile-popup-layer product-list__quickAddPopup"
-          popupZIndex={1100}
+          popupZIndex={10020}
         />
       );
     })}

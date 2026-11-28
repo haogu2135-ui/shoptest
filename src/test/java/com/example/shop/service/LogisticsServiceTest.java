@@ -159,6 +159,116 @@ class LogisticsServiceTest {
         assertEquals(403, exception.getStatus().value());
     }
 
+    @Test
+    void returnsUnavailableTrackingCleanlyInProductionWhenProviderIsUnconfigured() {
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("production");
+        when(runtimeConfig.getBoolean("logistics.mock-enabled", false)).thenReturn(false);
+        when(runtimeConfig.getString("logistics.api-url", "")).thenReturn("");
+
+        LogisticsTrackResponse response = service.track("TN123", "DHL");
+
+        assertEquals("TRACKING_UNAVAILABLE", response.getStatus());
+        assertEquals("TN123", response.getTrackingNumber());
+        assertEquals("DHL", response.getCarrier());
+    }
+
+    @Test
+    void resolvesTrackingNumberAndCarrierFromAuthorizedOrderWhenOmitted() {
+        Order order = new Order();
+        order.setId(55L);
+        order.setUserId(10L);
+        order.setTrackingNumber("TN-ORDER-55");
+        order.setTrackingCarrierCode("ESTAFETA");
+        when(orderRepository.findById(55L)).thenReturn(order);
+
+        LogisticsTrackResponse response = service.track(null, null, 55L, null, null, userAuthentication(10L));
+
+        assertEquals("TN-ORDER-55", response.getTrackingNumber());
+        assertEquals("ESTAFETA", response.getCarrier());
+        assertEquals("TRACKING_UNAVAILABLE", response.getStatus());
+    }
+
+    @Test
+    void rejectsOrderOnlyTrackingWhenOrderHasNoTrackingNumberOrUserUnauthorized() {
+        Order order = new Order();
+        order.setId(56L);
+        order.setUserId(10L);
+        order.setTrackingNumber("  ");
+        when(orderRepository.findById(56L)).thenReturn(order);
+
+        IllegalArgumentException missingTracking = assertThrows(IllegalArgumentException.class,
+                () -> service.track(null, null, 56L, null, null, userAuthentication(10L)));
+        assertEquals("Order does not have a tracking number yet", missingTracking.getMessage());
+
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+                () -> service.track(null, null, 56L, null, null, userAuthentication(99L)));
+        assertEquals(403, forbidden.getStatus().value());
+    }
+
+    @Test
+    void blocksLocalAndPrivateLogisticsProviderUrlsViaGatewayUrlValidator() {
+        org.springframework.web.client.RestTemplate restTemplate = mock(org.springframework.web.client.RestTemplate.class);
+        service.setRestTemplate(restTemplate);
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("production");
+        when(runtimeConfig.getString("logistics.api-url", "")).thenReturn("http://169.254.169.254/latest/meta-data/");
+
+        assertThrows(IllegalStateException.class, () -> service.track("TN123", "DHL"));
+        org.mockito.Mockito.verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void blocksPrivateKuaidi100QueryUrlViaGatewayUrlValidator() {
+        org.springframework.web.client.RestTemplate restTemplate = mock(org.springframework.web.client.RestTemplate.class);
+        service.setRestTemplate(restTemplate);
+        Order chinaOrder = new Order();
+        chinaOrder.setId(88L);
+        chinaOrder.setUserId(10L);
+        chinaOrder.setShippingAddress("中国 北京市朝阳区 13800138000");
+        when(orderRepository.findById(88L)).thenReturn(chinaOrder);
+        when(runtimeConfig.getBoolean("kuaidi100.enabled", true)).thenReturn(true);
+        when(runtimeConfig.getString("kuaidi100.customer", "")).thenReturn("cust-1");
+        when(runtimeConfig.getString("kuaidi100.key", "")).thenReturn("key-1");
+        when(runtimeConfig.getString("kuaidi100.query-url", "https://poll.kuaidi100.com/poll/query.do"))
+                .thenReturn("http://127.0.0.1:8080/internal");
+
+        assertThrows(IllegalStateException.class, () -> service.track("TN123", "sf", 88L, null, null, userAuthentication(10L)));
+        org.mockito.Mockito.verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void sanitizesDownstreamProviderFailureWithoutLeakingProviderUrlOrKey() {
+        org.springframework.web.client.RestTemplate restTemplate = mock(org.springframework.web.client.RestTemplate.class);
+        CircuitBreakerService circuitBreaker = new CircuitBreakerService(runtimeConfig);
+        ReflectionTestUtils.setField(service, "circuitBreakerService", circuitBreaker);
+        service.setRestTemplate(restTemplate);
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
+        when(runtimeConfig.getBoolean("logistics.gateway-allow-local", false)).thenReturn(true);
+        when(runtimeConfig.getString("logistics.api-url", "")).thenReturn("http://127.0.0.1:9999/track");
+        when(runtimeConfig.getString("logistics.api-key", "")).thenReturn("super-secret-logistics-key");
+        when(restTemplate.exchange(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(org.springframework.http.HttpMethod.GET),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.<org.springframework.core.ParameterizedTypeReference<java.util.Map<String, Object>>>any()))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException(
+                        "I/O error on GET request for \"http://127.0.0.1:9999/track?apiKey=super-secret-logistics-key\""));
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> service.track("TN123", "DHL"));
+
+        assertEquals("Logistics tracking provider is temporarily unavailable", error.getMessage());
+    }
+
+    private Authentication userAuthentication(Long userId) {
+        UserDetailsImpl principal = new UserDetailsImpl(
+                userId,
+                "user-" + userId,
+                "user" + userId + "@example.com",
+                "ACTIVE",
+                "encoded-password",
+                List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+    }
+
     private Order guestOrder() {
         Order order = new Order();
         order.setId(42L);

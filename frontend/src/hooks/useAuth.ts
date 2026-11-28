@@ -8,6 +8,8 @@ import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { isAuthExpiredError } from '../utils/apiError';
 const loadAuthCore = () => import(/* webpackChunkName: "api-core" */ '../api/core');
+const loadGuestCartMerge = () => import(/* webpackChunkName: "guest-cart-merge" */ '../utils/guestCartMerge');
+const GUEST_CART_STORAGE_KEY = 'shop-guest-cart';
 
 
 interface AuthContextType {
@@ -159,6 +161,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
                         setToken(persistedToken);
                         setLocalStorageItem('role', effectiveRole);
                         setUser({ id: id as number, username: displayName, role: effectiveRole, roleCode: roleCode || undefined, email: '' });
+                        const rawGuestCart = getLocalStorageItem(GUEST_CART_STORAGE_KEY);
+                        if (rawGuestCart && rawGuestCart.trim() && rawGuestCart.trim() !== '[]') {
+                            try {
+                                const { mergeGuestCartOnSignIn } = await loadGuestCartMerge();
+                                if (mountedRef.current) {
+                                    await mergeGuestCartOnSignIn({
+                                        t: tRef.current,
+                                        shouldAnnounce: () => mountedRef.current,
+                                        reportContext: 'useAuth.mergeGuestCart',
+                                    });
+                                }
+                            } catch (mergeError) {
+                                reportNonBlockingError('useAuth.mergeGuestCart', mergeError);
+                            }
+                        }
+                        if (!mountedRef.current) {
+                            resolve();
+                            return;
+                        }
                         announceAccessibleMessage(tRef.current('pages.auth.loginSuccess'), 'success');
                         resolve();
                     } catch (error) {
@@ -179,6 +200,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
     }, []);
 
     const logout = useCallback(() => {
+        const accessToken = getLocalStorageItem('token');
         const refreshToken = getLocalStorageItem('refreshToken');
         if (mountedRef.current) {
             setToken('');
@@ -186,8 +208,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         }
         void loadAuthCore()
             .then(({ userApi, clearStoredAuthSession }) => {
+                const revokeRequest = userApi.logout(refreshToken, accessToken);
                 clearStoredAuthSession();
-                return userApi.logout(refreshToken)
+                return revokeRequest
                     .then(() => {
                         if (mountedRef.current) {
                             announceAccessibleMessage(tRef.current('pages.auth.logoutSuccess'), 'success');

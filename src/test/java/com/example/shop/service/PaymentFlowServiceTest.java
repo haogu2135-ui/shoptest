@@ -22,6 +22,7 @@ import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.UserRepository;
 import com.stripe.Stripe;
+import com.stripe.param.checkout.SessionCreateParams;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,6 +33,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestTemplate;
@@ -194,7 +198,7 @@ class PaymentFlowServiceTest {
         PaymentChannelConfig.Channel channel = new PaymentChannelConfig.Channel();
         channel.setCode("SPEI");
         channel.setProvider("GENERIC_API");
-        channel.setCreateUrl("https://payments.example.com/create");
+        channel.setCreateUrl("https://93.184.216.34/create");
         channel.setEnabled(true);
         channelConfig.setChannels(List.of(channel));
 
@@ -221,12 +225,12 @@ class PaymentFlowServiceTest {
         ReflectionTestUtils.setField(service, "circuitBreakerService", new CircuitBreakerService(runtimeConfig));
         RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
         MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
-        server.expect(requestTo("https://payments.example.com/create"))
+        server.expect(requestTo("https://93.184.216.34/create"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "payment-create-42-SPEI"))
                 .andExpect(jsonPath("$.idempotencyKey").value("payment-create-42-SPEI"))
                 .andRespond(withSuccess(
-                        "{\"status\":\"CREATED\",\"paymentUrl\":\"https://payments.example.com/pay/abc\",\"transactionId\":\"gw-txn-42\"}",
+                        "{\"status\":\"CREATED\",\"paymentUrl\":\"https://93.184.216.34/pay/abc\",\"transactionId\":\"gw-txn-42\"}",
                         MediaType.APPLICATION_JSON));
 
         PaymentCreateRequest request = new PaymentCreateRequest();
@@ -249,7 +253,7 @@ class PaymentFlowServiceTest {
         PaymentChannelConfig.Channel channel = new PaymentChannelConfig.Channel();
         channel.setCode("SPEI");
         channel.setProvider("GENERIC_API");
-        channel.setCreateUrl("https://payments.example.com/create");
+        channel.setCreateUrl("https://93.184.216.34/create");
         channel.setEnabled(true);
         channelConfig.setChannels(List.of(channel));
 
@@ -279,17 +283,17 @@ class PaymentFlowServiceTest {
         ReflectionTestUtils.setField(service, "circuitBreakerService", new CircuitBreakerService(runtimeConfig));
         RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
         MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
-        server.expect(requestTo("https://payments.example.com/create"))
+        server.expect(requestTo("https://93.184.216.34/create"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "payment-create-42-SPEI"))
                 .andExpect(jsonPath("$.idempotencyKey").value("payment-create-42-SPEI"))
                 .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
-        server.expect(requestTo("https://payments.example.com/create"))
+        server.expect(requestTo("https://93.184.216.34/create"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "payment-create-42-SPEI"))
                 .andExpect(jsonPath("$.idempotencyKey").value("payment-create-42-SPEI"))
                 .andRespond(withSuccess(
-                        "{\"status\":\"CREATED\",\"paymentUrl\":\"https://payments.example.com/pay/retry\",\"transactionId\":\"gw-txn-retry\"}",
+                        "{\"status\":\"CREATED\",\"paymentUrl\":\"https://93.184.216.34/pay/retry\",\"transactionId\":\"gw-txn-retry\"}",
                         MediaType.APPLICATION_JSON));
 
         PaymentCreateRequest request = new PaymentCreateRequest();
@@ -312,7 +316,7 @@ class PaymentFlowServiceTest {
         PaymentChannelConfig.Channel channel = new PaymentChannelConfig.Channel();
         channel.setCode("SPEI");
         channel.setProvider("GENERIC_API");
-        channel.setCreateUrl("https://payments.example.com/create");
+        channel.setCreateUrl("https://93.184.216.34/create");
         channel.setEnabled(true);
         channelConfig.setChannels(List.of(channel));
 
@@ -342,7 +346,7 @@ class PaymentFlowServiceTest {
         ReflectionTestUtils.setField(service, "circuitBreakerService", new CircuitBreakerService(runtimeConfig));
         RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
         MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
-        server.expect(requestTo("https://payments.example.com/create"))
+        server.expect(requestTo("https://93.184.216.34/create"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "payment-create-42-SPEI"))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST)
@@ -356,7 +360,7 @@ class PaymentFlowServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> service.createPayment(request));
 
         assertEquals("Gateway create payment request failed: HTTP 400", ex.getMessage());
-        assertFalse(ex.getMessage().contains("payments.example.com"));
+        assertFalse(ex.getMessage().contains("93.184.216.34"));
         assertFalse(ex.getMessage().contains("raw-provider-detail"));
         server.verify();
         verify(paymentRepository, never()).insert(any(Payment.class));
@@ -373,7 +377,7 @@ class PaymentFlowServiceTest {
         channel.setProvider("REDIRECT");
         channel.setEnabled(true);
         channelConfig.setChannels(List.of(channel));
-        channelConfig.setCheckoutBaseUrl("https://payments.example.com/checkout");
+        channelConfig.setCheckoutBaseUrl("https://93.184.216.34/checkout");
         Order order = new Order();
         order.setId(42L);
         order.setOrderNo("SO202605270001");
@@ -461,7 +465,7 @@ class PaymentFlowServiceTest {
 
         service.cancelOrder(42L);
 
-        verify(couponService).releaseUsedCoupon(6L);
+        verify(couponService).releaseUsedCoupon(6L, 42L);
     }
 
     @Test
@@ -615,6 +619,7 @@ class PaymentFlowServiceTest {
 
         when(paymentRepository.findById(9L)).thenReturn(payment);
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(0L);
+        when(paymentRepository.markExpired(9L)).thenReturn(1);
         doThrow(new IllegalStateException("Order is not pending payment"))
                 .when(orderService).cancelOrderForPaymentExpiry(42L);
 
@@ -624,7 +629,8 @@ class PaymentFlowServiceTest {
 
         service.expireSinglePendingPayment(9L);
 
-        verify(paymentRepository, never()).markExpired(9L);
+        verify(paymentRepository).markExpired(9L);
+        verify(paymentRepository, never()).markPendingCancelledByOrderId(42L);
         String logs = capturedLogs(output);
         assertTrue(logs.contains("Payment expiry skipped order cancellation because order state changed"));
         assertTrue(logs.contains("paymentId=9"));
@@ -2162,7 +2168,7 @@ class PaymentFlowServiceTest {
         assertEquals(9L, result.getId());
         verify(orderRepository, never()).markRefunded(eq(42L), any(), any());
         verifyNoInteractions(refundService);
-        verify(couponService).releaseUsedCoupon(6L);
+        verify(couponService).releaseUsedCoupon(6L, 42L);
     }
 
     @Test
@@ -2748,6 +2754,362 @@ class PaymentFlowServiceTest {
 
         verify(notificationService).tryCreateNotification(eq(7L), eq("DELIVERY"), eq("Order shipped"), contains("TRACK123"));
         verify(orderEmailNotificationService).trySendOrderStatusEmail(eq("mia@example.com"), eq("Order shipped"), contains("TRACK123"));
+    }
+
+    @Test
+    void expirePendingPaymentsExecutesEachRowInRequiresNewTransaction() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        SimpleTransactionStatus tx1 = new SimpleTransactionStatus();
+        SimpleTransactionStatus tx2 = new SimpleTransactionStatus();
+
+        Payment first = expiredPendingPayment(21L, 301L, "SO202611270301");
+        Payment second = expiredPendingPayment(22L, 302L, "SO202611270302");
+
+        when(paymentRepository.findExpiredPending(isNull(), eq(500))).thenReturn(List.of(first, second));
+        when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(tx1, tx2);
+        when(paymentRepository.findById(21L)).thenReturn(first);
+        when(paymentRepository.findById(22L)).thenReturn(second);
+        when(paymentRepository.countActivePendingByOrderId(301L)).thenThrow(new IllegalStateException("transient row lock"));
+        when(paymentRepository.countActivePendingByOrderId(302L)).thenReturn(1L);
+        when(paymentRepository.markExpired(22L)).thenReturn(1);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "transactionManager", txManager);
+
+        service.expirePendingPayments();
+
+        ArgumentCaptor<TransactionDefinition> defCaptor = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(txManager, org.mockito.Mockito.times(2)).getTransaction(defCaptor.capture());
+        for (TransactionDefinition def : defCaptor.getAllValues()) {
+            assertEquals(TransactionDefinition.PROPAGATION_REQUIRES_NEW, def.getPropagationBehavior());
+        }
+        verify(txManager).rollback(tx1);
+        verify(txManager).commit(tx2);
+        verify(paymentRepository).markExpired(22L);
+    }
+
+    @Test
+    void successfulCallbackCancelsSiblingPendingPaymentsForOrder() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
+        when(runtimeConfig.getString("payment.callback-secret", "")).thenReturn("local-callback-secret-1234567890");
+        when(runtimeConfig.getLong("payment.callback-max-skew-seconds", 300)).thenReturn(300L);
+
+        Payment payment = new Payment();
+        payment.setId(31L);
+        payment.setOrderId(310L);
+        payment.setOrderNo("SO202611270310");
+        payment.setChannel("OXXO");
+        payment.setStatus("PENDING");
+        payment.setAmount(new BigDecimal("120.00"));
+        Payment paid = new Payment();
+        paid.setId(31L);
+        paid.setOrderId(310L);
+        paid.setOrderNo("SO202611270310");
+        paid.setChannel("OXXO");
+        paid.setStatus("PAID");
+        paid.setAmount(new BigDecimal("120.00"));
+        Order order = new Order();
+        order.setId(310L);
+        order.setOrderNo("SO202611270310");
+        order.setStatus("PENDING_PAYMENT");
+        order.setTotalAmount(new BigDecimal("120.00"));
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        PaymentCallbackRequest request = new PaymentCallbackRequest();
+        request.setOrderNo(payment.getOrderNo());
+        request.setChannel(payment.getChannel());
+        request.setTransactionId("txn-sibling-1");
+        request.setProviderReference("ref-sibling-1");
+        request.setStatus("SUCCESS");
+        request.setAmount(payment.getAmount());
+        request.setCallbackTimestamp(Instant.now().getEpochSecond());
+        request.setSignature(service.expectedSignature(request));
+
+        when(paymentRepository.findByOrderNoAndChannel(payment.getOrderNo(), payment.getChannel())).thenReturn(payment);
+        when(orderService.getOrderById(310L)).thenReturn(order);
+        when(orderService.updateOrderStatus(310L, "PENDING_SHIPMENT")).thenReturn(true);
+        when(paymentRepository.markPaidDetailed(eq(31L), eq("txn-sibling-1"), eq("ref-sibling-1"), any())).thenReturn(1);
+        when(paymentRepository.findById(31L)).thenReturn(paid);
+
+        Payment result = service.handleCallback(request);
+
+        assertEquals("PAID", result.getStatus());
+        verify(paymentRepository).markPendingCancelledByOrderId(310L);
+    }
+
+    @Test
+    void staleFailedCallbackPredatingRefreshDoesNotCancelRefreshedPendingPayment() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
+        when(runtimeConfig.getString("payment.callback-secret", "")).thenReturn("local-callback-secret-1234567890");
+        when(runtimeConfig.getLong("payment.callback-max-skew-seconds", 300)).thenReturn(300L);
+
+        Payment payment = new Payment();
+        payment.setId(32L);
+        payment.setOrderId(312L);
+        payment.setOrderNo("SO202611270312");
+        payment.setChannel("OXXO");
+        payment.setStatus("PENDING");
+        payment.setAmount(new BigDecimal("95.00"));
+        payment.setCreatedAt(LocalDateTime.now().minusMinutes(5));
+        payment.setUpdatedAt(LocalDateTime.now().minusSeconds(10));
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        PaymentCallbackRequest request = new PaymentCallbackRequest();
+        request.setOrderNo(payment.getOrderNo());
+        request.setChannel(payment.getChannel());
+        request.setTransactionId("old-failed-txn");
+        request.setProviderReference("old-failed-ref");
+        request.setStatus("FAILED");
+        request.setAmount(payment.getAmount());
+        request.setCallbackTimestamp(Instant.now().minusSeconds(90).getEpochSecond());
+        request.setSignature(service.expectedSignature(request));
+
+        when(paymentRepository.findByOrderNoAndChannel(payment.getOrderNo(), payment.getChannel())).thenReturn(payment);
+
+        Payment result = service.handleCallback(request);
+
+        assertEquals("PENDING", result.getStatus());
+        verify(paymentRepository, never()).markFailed(32L);
+    }
+
+    @Test
+    void mercadoPagoWebhookIgnoresMerchantOrderTopicWithoutCallingPaymentsApi() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getString("payment.mercado-pago.webhook-secret", "")).thenReturn("mp-webhook-secret-32chars-min-ok");
+        when(runtimeConfig.getString("payment.mercado-pago.access-token", "")).thenReturn("TEST-MP-ACCESS-TOKEN");
+        when(runtimeConfig.getString("mercadopago.webhook-secret", "")).thenReturn("");
+        when(runtimeConfig.getString("mercadopago.access-token", "")).thenReturn("");
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        Payment result = service.handleMercadoPagoWebhook(
+                "{\"topic\":\"merchant_order\",\"resource\":\"999999\"}",
+                "ts=1,v1=unused",
+                "req-mo",
+                "merchant_order",
+                "999999");
+
+        assertTrue(result == null);
+        verifyNoInteractions(paymentRepository, orderService);
+    }
+
+    @Test
+    void mercadoPagoWebhookLowercasesAlphanumericDataIdUsesConfigurableBaseUrlAndCancelsSiblings() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        CircuitBreakerService circuitBreakerService = new CircuitBreakerService(runtimeConfig);
+        String webhookSecret = "mp-webhook-secret-32chars-min-ok";
+
+        Payment payment = new Payment();
+        payment.setId(33L);
+        payment.setOrderId(313L);
+        payment.setOrderNo("SO202611270313");
+        payment.setChannel("MERCADO_PAGO");
+        payment.setStatus("PENDING");
+        payment.setAmount(new BigDecimal("60.00"));
+        Payment paid = new Payment();
+        paid.setId(33L);
+        paid.setOrderId(313L);
+        paid.setOrderNo("SO202611270313");
+        paid.setChannel("MERCADO_PAGO");
+        paid.setStatus("PAID");
+        paid.setAmount(new BigDecimal("60.00"));
+        Order order = new Order();
+        order.setId(313L);
+        order.setOrderNo("SO202611270313");
+        order.setStatus("PENDING_PAYMENT");
+        order.setTotalAmount(new BigDecimal("60.00"));
+
+        when(runtimeConfig.getString("payment.mercado-pago.webhook-secret", "")).thenReturn(webhookSecret);
+        when(runtimeConfig.getString("payment.mercado-pago.access-token", "")).thenReturn("TEST-MP-ACCESS-TOKEN");
+        when(runtimeConfig.getString("mercadopago.webhook-secret", "")).thenReturn("");
+        when(runtimeConfig.getString("mercadopago.access-token", "")).thenReturn("");
+        when(runtimeConfig.getString("payment.mercado-pago.api-base-url", "https://api.mercadopago.com"))
+                .thenReturn("http://127.0.0.1:9999");
+        when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(true);
+        when(runtimeConfig.getBoolean("traffic.circuit-breaker.enabled", true)).thenReturn(true);
+        when(runtimeConfig.getInt("traffic.circuit-breaker.failure-threshold", 5)).thenReturn(5);
+        when(runtimeConfig.getInt("traffic.circuit-breaker.open-seconds", 30)).thenReturn(30);
+        when(runtimeConfig.getInt("traffic.circuit-breaker.half-open-success-threshold", 2)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.circuit-breaker.max-circuits", 200)).thenReturn(200);
+        when(paymentRepository.findByOrderNoAndChannel("SO202611270313", "MERCADO_PAGO")).thenReturn(payment);
+        when(orderService.getOrderById(313L)).thenReturn(order);
+        when(orderService.updateOrderStatus(313L, "PENDING_SHIPMENT")).thenReturn(true);
+        when(paymentRepository.markPaidDetailed(eq(33L), any(), eq("MP_PAY_ABC123"), any())).thenReturn(1);
+        when(paymentRepository.findById(33L)).thenReturn(paid);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+        ReflectionTestUtils.setField(service, "circuitBreakerService", circuitBreakerService);
+
+        RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
+        server.expect(requestTo("http://127.0.0.1:9999/v1/payments/MP_PAY_ABC123"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"id\":\"MP_PAY_ABC123\",\"status\":\"approved\",\"transaction_amount\":60.00,\"currency_id\":\"MXN\",\"external_reference\":\"SO202611270313\"}",
+                        MediaType.APPLICATION_JSON));
+
+        String payload = "{\"type\":\"payment\",\"data\":{\"id\":\"MP_PAY_ABC123\"}}";
+        String signature = mercadoPagoSignatureHeader("mp_pay_abc123", "req-upper", webhookSecret);
+        Payment result = service.handleMercadoPagoWebhook(payload, signature, "req-upper", null, null);
+
+        assertEquals("PAID", result.getStatus());
+        verify(paymentRepository).markPendingCancelledByOrderId(313L);
+        server.verify();
+    }
+
+    @Test
+    void mercadoPagoWebhookIgnoresStaleRejectedAttemptForRefreshedPendingPayment() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        String webhookSecret = "mp-webhook-secret-32chars-min-ok";
+
+        Payment payment = new Payment();
+        payment.setId(34L);
+        payment.setOrderId(314L);
+        payment.setOrderNo("SO202611270314");
+        payment.setChannel("MERCADO_PAGO");
+        payment.setStatus("PENDING");
+        payment.setProviderReference("mp_pay_new_attempt");
+        payment.setAmount(new BigDecimal("60.00"));
+
+        when(runtimeConfig.getString("payment.mercado-pago.webhook-secret", "")).thenReturn(webhookSecret);
+        when(runtimeConfig.getString("payment.mercado-pago.access-token", "")).thenReturn("TEST-MP-ACCESS-TOKEN");
+        when(runtimeConfig.getString("mercadopago.webhook-secret", "")).thenReturn("");
+        when(runtimeConfig.getString("mercadopago.access-token", "")).thenReturn("");
+        when(runtimeConfig.getString("payment.mercado-pago.api-base-url", "https://api.mercadopago.com"))
+                .thenReturn("http://127.0.0.1:9999");
+        when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(true);
+        when(paymentRepository.findByOrderNoAndChannel("SO202611270314", "MERCADO_PAGO")).thenReturn(payment);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
+        server.expect(requestTo("http://127.0.0.1:9999/v1/payments/mp_pay_old_attempt"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"id\":\"mp_pay_old_attempt\",\"status\":\"rejected\",\"transaction_amount\":60.00,\"currency_id\":\"MXN\",\"external_reference\":\"SO202611270314\"}",
+                        MediaType.APPLICATION_JSON));
+
+        String payload = "{\"type\":\"payment\",\"data\":{\"id\":\"mp_pay_old_attempt\"}}";
+        String signature = mercadoPagoSignatureHeader("mp_pay_old_attempt", "req-stale", webhookSecret);
+        Payment result = service.handleMercadoPagoWebhook(payload, signature, "req-stale", null, null);
+
+        assertEquals("PENDING", result.getStatus());
+        verify(paymentRepository, never()).markFailed(34L);
+        server.verify();
+    }
+
+    @Test
+    void mercadoPagoWebhookBlocksPrivateApiBaseUrlViaGatewayUrlValidator() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        String webhookSecret = "mp-webhook-secret-32chars-min-ok";
+
+        when(runtimeConfig.getString("payment.mercado-pago.webhook-secret", "")).thenReturn(webhookSecret);
+        when(runtimeConfig.getString("payment.mercado-pago.access-token", "")).thenReturn("TEST-MP-ACCESS-TOKEN");
+        when(runtimeConfig.getString("mercadopago.webhook-secret", "")).thenReturn("");
+        when(runtimeConfig.getString("mercadopago.access-token", "")).thenReturn("");
+        when(runtimeConfig.getString("payment.mercado-pago.api-base-url", "https://api.mercadopago.com"))
+                .thenReturn("http://169.254.169.254");
+        when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(false);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        String payload = "{\"type\":\"payment\",\"data\":{\"id\":\"mp_pay_ssrf\"}}";
+        String signature = mercadoPagoSignatureHeader("mp_pay_ssrf", "req-ssrf", webhookSecret);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.handleMercadoPagoWebhook(payload, signature, "req-ssrf", null, null));
+        verifyNoInteractions(paymentRepository, orderService);
+    }
+
+    @Test
+    void stripeCheckoutSessionSetsClampedExpiresAtWithinStripeLimits() {
+        PaymentService service = new PaymentService();
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getString("app.storefront-base-url", "https://petsanything.com"))
+                .thenReturn("https://petsanything.com");
+        when(runtimeConfig.getString("stripe.checkout-success-url", "")).thenReturn("");
+        when(runtimeConfig.getString("stripe.checkout-cancel-url", "")).thenReturn("");
+        when(runtimeConfig.getString("shop.brand.name", "")).thenReturn("ShopMX");
+        when(runtimeConfig.getLong("stripe.checkout-expire-minutes", 1440)).thenReturn(1440L);
+        ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
+        ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
+
+        Order order = new Order();
+        order.setId(501L);
+        order.setOrderNo("SO202611270501");
+        order.setTotalAmount(new BigDecimal("149.00"));
+
+        PaymentChannelConfig.Channel shortChannel = new PaymentChannelConfig.Channel();
+        shortChannel.setCode("STRIPE");
+        shortChannel.setProvider("STRIPE");
+        shortChannel.setCurrency("MXN");
+        shortChannel.setExpiresMinutes(10L);
+
+        long before = Instant.now().getEpochSecond();
+        SessionCreateParams shortParams = ReflectionTestUtils.invokeMethod(service, "buildStripeCheckoutSession", order, shortChannel);
+        assertNotNull(shortParams);
+        assertNotNull(shortParams.getExpiresAt());
+        assertTrue(shortParams.getExpiresAt() >= before + 29L * 60L);
+        assertTrue(shortParams.getExpiresAt() <= before + 31L * 60L);
+
+        PaymentChannelConfig.Channel longChannel = new PaymentChannelConfig.Channel();
+        longChannel.setCode("STRIPE");
+        longChannel.setProvider("STRIPE");
+        longChannel.setCurrency("MXN");
+        longChannel.setExpiresMinutes(5000L);
+
+        SessionCreateParams longParams = ReflectionTestUtils.invokeMethod(service, "buildStripeCheckoutSession", order, longChannel);
+        assertNotNull(longParams);
+        assertNotNull(longParams.getExpiresAt());
+        assertTrue(longParams.getExpiresAt() <= Instant.now().getEpochSecond() + 1441L * 60L);
     }
 
     private String capturedLogs(CapturedOutput output) {

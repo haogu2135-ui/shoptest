@@ -27,6 +27,8 @@ public class UserCoupon implements Serializable {
 
     @Size(max = 100)
     private String couponName;
+    @Size(max = 64)
+    private String code;
     @Size(max = 30)
     private String couponType;
     @Size(max = 30)

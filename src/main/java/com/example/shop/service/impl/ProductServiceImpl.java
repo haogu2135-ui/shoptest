@@ -1,11 +1,15 @@
 package com.example.shop.service.impl;
 
+import com.example.shop.dto.AdminProductBatchStockRequest;
+import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.ProductListQuery;
+import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.entity.Category;
 import com.example.shop.entity.PetProfile;
 import com.example.shop.entity.Product;
+import com.example.shop.entity.Review;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.ProductRepository;
@@ -27,6 +31,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -41,6 +46,7 @@ import javax.persistence.criteria.Expression;
 import javax.persistence.criteria.Order;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -84,6 +90,10 @@ public class ProductServiceImpl implements ProductService {
     private static final int MAX_FEATURED_PRODUCT_LIMIT = 36;
     private static final int HARD_PUBLIC_PRODUCT_PAGE_SIZE_LIMIT = 100;
     private static final int HARD_ADMIN_PRODUCT_PAGE_SIZE_LIMIT = 500;
+    private static final int HARD_ADMIN_INVENTORY_EXPORT_LIMIT = 50_000;
+    private static final int HARD_ADMIN_BATCH_STOCK_LIMIT = 1_000;
+    private static final Set<String> BATCH_STOCK_MODES = Set.of("SET", "INCREASE", "DECREASE");
+    private static final Set<String> INVENTORY_LEVELS = Set.of("out", "critical", "low", "healthy");
     private static final int HARD_LEGACY_PRODUCT_LIST_LIMIT = 500;
     private static final int HARD_PRODUCT_IMPORT_CATEGORY_PAGE_SIZE = 1_000;
     private static final int MAX_CATEGORY_TREE_DEPTH = 10;
@@ -247,7 +257,8 @@ public class ProductServiceImpl implements ProductService {
     public Page<Product> findPublicProductPage(ProductListQuery query) {
         ProductListQuery normalizedQuery = query == null ? new ProductListQuery() : query;
         String normalizedKeyword = normalizeSearchText(normalizedQuery.getKeyword());
-        return findPublicProductPageUncached(normalizedQuery, normalizedKeyword);
+        String cacheKey = productPageCacheKey(normalizedQuery, normalizedKeyword);
+        return getCachedProductPage(cacheKey, () -> findPublicProductPageUncached(normalizedQuery, normalizedKeyword));
     }
 
     private Page<Product> findPublicProductPageUncached(ProductListQuery normalizedQuery, String normalizedKeyword) {
@@ -308,6 +319,20 @@ public class ProductServiceImpl implements ProductService {
             if (Boolean.TRUE.equals(query.getDiscount())) {
                 predicates.add(activeDiscountPredicate(criteriaBuilder, root));
             }
+            if (query.getBrand() != null && !query.getBrand().isBlank()) {
+                predicates.add(criteriaBuilder.equal(
+                        criteriaBuilder.lower(criteriaBuilder.trim(criteriaBuilder.coalesce(root.<String>get("brand"), ""))),
+                        query.getBrand().trim().toLowerCase(Locale.ROOT)));
+            }
+            if (Boolean.TRUE.equals(query.getInStockOnly())) {
+                predicates.add(criteriaBuilder.and(
+                        criteriaBuilder.isNotNull(root.get("stock")),
+                        criteriaBuilder.greaterThan(root.<Integer>get("stock"), 0)));
+            }
+            if (query.getMinRating() != null && query.getMinRating().compareTo(BigDecimal.ZERO) > 0) {
+                Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating().doubleValue()));
+            }
             Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root);
             if (minPrice != null) {
                 predicates.add(criteriaBuilder.greaterThanOrEqualTo(effectivePrice, minPrice));
@@ -335,6 +360,42 @@ public class ProductServiceImpl implements ProductService {
             return;
         }
         List<Order> orders = new ArrayList<>();
+        if ("price".equals(sortSpec.field)) {
+            Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root);
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(effectivePrice) : criteriaBuilder.asc(effectivePrice));
+            orders.add(criteriaBuilder.asc(root.<Long>get("id")));
+            criteriaQuery.orderBy(orders);
+            return;
+        }
+        if ("positiverate".equals(sortSpec.field)) {
+            Expression<Double> positiveRate = approvedPositiveRateExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(positiveRate) : criteriaBuilder.asc(positiveRate));
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
+            orders.add(criteriaBuilder.asc(root.<Long>get("id")));
+            criteriaQuery.orderBy(orders);
+            return;
+        }
+        if ("rating".equals(sortSpec.field) || "averagerating".equals(sortSpec.field)) {
+            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
+            orders.add(criteriaBuilder.asc(root.<Long>get("id")));
+            criteriaQuery.orderBy(orders);
+            return;
+        }
+        if ("reviews".equals(sortSpec.field) || "reviewcount".equals(sortSpec.field)) {
+            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
+            orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
+            orders.add(criteriaBuilder.asc(root.<Long>get("id")));
+            criteriaQuery.orderBy(orders);
+            return;
+        }
         Expression<Integer> sellableRank = sellableRank(criteriaBuilder, root);
         Expression<Integer> quickAddRank = quickAddRank(criteriaBuilder, root);
         Expression<Integer> featuredRank = booleanRank(criteriaBuilder, root, "isFeatured");
@@ -467,7 +528,47 @@ public class ProductServiceImpl implements ProductService {
 
     private Expression<BigDecimal> savingsValue(CriteriaBuilder criteriaBuilder, Root<Product> root) {
         Expression<BigDecimal> basePrice = criteriaBuilder.coalesce(root.<BigDecimal>get("originalPrice"), root.<BigDecimal>get("price"));
-        return criteriaBuilder.diff(basePrice, root.<BigDecimal>get("price"));
+        return criteriaBuilder.diff(basePrice, effectivePriceExpression(criteriaBuilder, root));
+    }
+
+    private Expression<Double> approvedPositiveRateExpression(CriteriaQuery<?> criteriaQuery,
+                                                              CriteriaBuilder criteriaBuilder,
+                                                              Root<Product> root) {
+        Subquery<Double> subquery = criteriaQuery.subquery(Double.class);
+        Root<Review> reviewRoot = subquery.from(Review.class);
+        Expression<Double> positiveScore = criteriaBuilder.<Double>selectCase()
+                .when(criteriaBuilder.greaterThanOrEqualTo(reviewRoot.<Integer>get("rating"), 4), 100.0d)
+                .otherwise(0.0d);
+        subquery.select(criteriaBuilder.avg(positiveScore));
+        subquery.where(
+                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
+                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
+        return criteriaBuilder.coalesce(subquery, 0.0d);
+    }
+
+    private Expression<Double> approvedAverageRatingExpression(CriteriaQuery<?> criteriaQuery,
+                                                               CriteriaBuilder criteriaBuilder,
+                                                               Root<Product> root) {
+        Subquery<Double> subquery = criteriaQuery.subquery(Double.class);
+        Root<Review> reviewRoot = subquery.from(Review.class);
+        Expression<Number> ratingAsNumber = criteriaBuilder.prod(reviewRoot.<Number>get("rating"), 1.0d);
+        subquery.select(criteriaBuilder.avg(ratingAsNumber));
+        subquery.where(
+                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
+                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
+        return criteriaBuilder.coalesce(subquery, 0.0d);
+    }
+
+    private Expression<Long> approvedReviewCountExpression(CriteriaQuery<?> criteriaQuery,
+                                                           CriteriaBuilder criteriaBuilder,
+                                                           Root<Product> root) {
+        Subquery<Long> subquery = criteriaQuery.subquery(Long.class);
+        Root<Review> reviewRoot = subquery.from(Review.class);
+        subquery.select(criteriaBuilder.count(reviewRoot));
+        subquery.where(
+                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
+                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
+        return criteriaBuilder.coalesce(subquery, 0L);
     }
 
     private void addCollectionPredicates(List<Predicate> predicates,
@@ -738,6 +839,20 @@ public class ProductServiceImpl implements ProductService {
             if (Boolean.TRUE.equals(query.getDiscount())) {
                 predicates.add(activeDiscountPredicate(criteriaBuilder, root));
             }
+            if (query.getBrand() != null && !query.getBrand().isBlank()) {
+                predicates.add(criteriaBuilder.equal(
+                        criteriaBuilder.lower(criteriaBuilder.trim(criteriaBuilder.coalesce(root.<String>get("brand"), ""))),
+                        query.getBrand().trim().toLowerCase(Locale.ROOT)));
+            }
+            if (Boolean.TRUE.equals(query.getInStockOnly())) {
+                predicates.add(criteriaBuilder.and(
+                        criteriaBuilder.isNotNull(root.get("stock")),
+                        criteriaBuilder.greaterThan(root.<Integer>get("stock"), 0)));
+            }
+            if (query.getMinRating() != null && query.getMinRating().compareTo(BigDecimal.ZERO) > 0) {
+                Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating().doubleValue()));
+            }
             Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root);
             if (minPrice != null) {
                 predicates.add(criteriaBuilder.greaterThanOrEqualTo(effectivePrice, minPrice));
@@ -801,7 +916,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public ProductInventorySummaryResponse getInventorySummary() {
         ProductRepository.ProductInventorySummary summary = productRepository.getInventorySummary();
         return ProductInventorySummaryResponse.of(
@@ -895,6 +1010,7 @@ public class ProductServiceImpl implements ProductService {
         if (product.getFreeShipping() != null) existingProduct.setFreeShipping(product.getFreeShipping());
         if (product.getFreeShippingThreshold() != null) existingProduct.setFreeShippingThreshold(product.getFreeShippingThreshold());
         if (product.getBestSellerRank() != null) existingProduct.setBestSellerRank(product.getBestSellerRank());
+        reconcileVariantStock(existingProduct);
         applyOutOfStockFeaturedHygiene(existingProduct);
         return existingProduct;
     }
@@ -938,6 +1054,239 @@ public class ProductServiceImpl implements ProductService {
         clearProductSearchCache();
         evictCategoryReferenceCache();
         return updated;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public AdminProductBatchStockResponse batchAdjustStock(List<Long> ids, String mode, Integer amount, int maxBatchSize) {
+        int safeMax = Math.max(1, Math.min(maxBatchSize, HARD_ADMIN_BATCH_STOCK_LIMIT));
+        String normalizedMode = normalizeBatchStockMode(mode);
+        if (normalizedMode == null) {
+            throw new IllegalArgumentException("mode must be one of SET, INCREASE, DECREASE");
+        }
+        if (amount == null || amount < 0 || amount > AdminProductBatchStockRequest.MAX_AMOUNT) {
+            throw new IllegalArgumentException("amount must be between 0 and " + AdminProductBatchStockRequest.MAX_AMOUNT);
+        }
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("productIds must not be empty");
+        }
+        if (ids.size() > safeMax) {
+            throw new IllegalArgumentException("too many productIds");
+        }
+        LinkedHashSet<Long> uniqueIdSet = new LinkedHashSet<>(ids.size());
+        for (Long id : ids) {
+            if (id == null || id <= 0) {
+                throw new IllegalArgumentException("productIds must contain positive IDs");
+            }
+            uniqueIdSet.add(id);
+        }
+        List<Long> uniqueIds = new ArrayList<>(uniqueIdSet);
+        List<Long> lockOrderIds = new ArrayList<>(uniqueIds);
+        lockOrderIds.sort(Long::compareTo);
+        List<Product> lockedProducts = productRepository.findAllByIdForUpdate(lockOrderIds);
+        Map<Long, Product> productById = new LinkedHashMap<>();
+        if (lockedProducts != null) {
+            for (Product product : lockedProducts) {
+                if (product != null && product.getId() != null) {
+                    productById.put(product.getId(), product);
+                }
+            }
+        }
+        List<Long> updatedIds = new ArrayList<>(uniqueIds.size());
+        List<Long> failedIds = new ArrayList<>();
+        List<Product> updatedProducts = new ArrayList<>(uniqueIds.size());
+        LocalDateTime now = LocalDateTime.now();
+        for (Long id : uniqueIds) {
+            Product product = productById.get(id);
+            if (product == null) {
+                failedIds.add(id);
+                continue;
+            }
+            applyBatchStockAdjustment(product, normalizedMode, amount);
+            product.setUpdatedAt(now);
+            applyOutOfStockFeaturedHygiene(product);
+            updatedProducts.add(product);
+            updatedIds.add(id);
+        }
+        if (!updatedProducts.isEmpty()) {
+            productRepository.saveAll(updatedProducts);
+            clearProductSearchCache();
+            evictCategoryReferenceCache();
+        }
+        return AdminProductBatchStockResponse.of(updatedIds, failedIds, safeMax);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public long countAdminInventoryProducts(String keyword, Long categoryId, String level) {
+        if (categoryId != null && categoryId < 1) {
+            throw new IllegalArgumentException("categoryId must be greater than 0");
+        }
+        String normalizedLevel = validateInventoryLevelFilter(level);
+        Specification<Product> specification = buildAdminInventorySpecification(keyword, categoryId, normalizedLevel, false);
+        return productRepository.count(specification);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int limit) {
+        return findAdminInventoryProducts(keyword, categoryId, level, 0, limit);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int page, int size) {
+        if (categoryId != null && categoryId < 1) {
+            throw new IllegalArgumentException("categoryId must be greater than 0");
+        }
+        String normalizedLevel = validateInventoryLevelFilter(level);
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, HARD_ADMIN_INVENTORY_EXPORT_LIMIT));
+        Specification<Product> specification = buildAdminInventorySpecification(keyword, categoryId, normalizedLevel, true);
+        Page<Product> result = productRepository.findAll(specification, PageRequest.of(safePage, safeSize));
+        return result == null ? List.of() : result.getContent();
+    }
+
+    private Specification<Product> buildAdminInventorySpecification(String keyword,
+                                                                    Long categoryId,
+                                                                    String normalizedLevel,
+                                                                    boolean applyOrder) {
+        String normalizedKeyword = normalizeSearchText(keyword);
+        Set<Long> categoryIds = resolveInventoryCategoryIds(categoryId);
+        Set<Long> keywordCategoryIds = categoryRepository == null ? Set.of() : findKeywordCategoryIds(normalizedKeyword);
+        return (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (categoryIds != null && !categoryIds.isEmpty()) {
+                predicates.add(root.get("categoryId").in(categoryIds));
+            }
+            if (normalizedLevel != null) {
+                predicates.add(inventoryLevelPredicate(criteriaBuilder, root, normalizedLevel));
+            }
+            if (normalizedKeyword != null && !normalizedKeyword.isEmpty()) {
+                List<Predicate> keywordPredicates = new ArrayList<>();
+                recommendationSearchTerms(List.of(normalizedKeyword)).forEach(term -> keywordPredicates.add(criteriaBuilder.or(
+                        containsLike(criteriaBuilder, root.get("name"), term),
+                        containsLike(criteriaBuilder, root.get("description"), term),
+                        containsLike(criteriaBuilder, root.get("brand"), term),
+                        containsLike(criteriaBuilder, root.get("tag"), term),
+                        containsLike(criteriaBuilder, root.get("specifications"), term))));
+                if (keywordCategoryIds != null && !keywordCategoryIds.isEmpty()) {
+                    keywordPredicates.add(root.get("categoryId").in(keywordCategoryIds));
+                }
+                predicates.add(keywordPredicates.isEmpty()
+                        ? criteriaBuilder.disjunction()
+                        : criteriaBuilder.or(keywordPredicates.toArray(new Predicate[0])));
+            }
+            if (applyOrder && !isCountQuery(criteriaQuery)) {
+                criteriaQuery.orderBy(
+                        criteriaBuilder.asc(criteriaBuilder.coalesce(root.<Integer>get("stock"), 0)),
+                        criteriaBuilder.asc(root.get("id")));
+            }
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private Set<Long> resolveInventoryCategoryIds(Long categoryId) {
+        if (categoryId == null) {
+            return Set.of();
+        }
+        if (categoryRepository == null) {
+            return Set.of(categoryId);
+        }
+        ProductListQuery query = new ProductListQuery();
+        query.setCategoryId(categoryId);
+        return selectedCategoryIds(query);
+    }
+
+    private Predicate inventoryLevelPredicate(CriteriaBuilder criteriaBuilder, Root<Product> root, String level) {
+        if ("out".equals(level)) {
+            return criteriaBuilder.or(
+                    criteriaBuilder.isNull(root.get("stock")),
+                    criteriaBuilder.lessThanOrEqualTo(root.<Integer>get("stock"), 0));
+        }
+        if ("critical".equals(level)) {
+            return criteriaBuilder.and(
+                    criteriaBuilder.isNotNull(root.get("stock")),
+                    criteriaBuilder.between(root.<Integer>get("stock"), 1, 5));
+        }
+        if ("low".equals(level)) {
+            return criteriaBuilder.and(
+                    criteriaBuilder.isNotNull(root.get("stock")),
+                    criteriaBuilder.between(root.<Integer>get("stock"), 6, 9));
+        }
+        return criteriaBuilder.and(
+                criteriaBuilder.isNotNull(root.get("stock")),
+                criteriaBuilder.greaterThanOrEqualTo(root.<Integer>get("stock"), 10));
+    }
+
+    private String normalizeBatchStockMode(String mode) {
+        if (mode == null) {
+            return null;
+        }
+        String normalized = mode.trim().toUpperCase(Locale.ROOT);
+        return BATCH_STOCK_MODES.contains(normalized) ? normalized : null;
+    }
+
+    private void applyBatchStockAdjustment(Product product, String normalizedMode, int amount) {
+        List<Map<String, Object>> variants = product.getVariantsList();
+        if (variants == null || variants.isEmpty()) {
+            int currentStock = product.getStock() == null ? 0 : Math.max(0, product.getStock());
+            product.setStock(resolveBatchAdjustedStock(currentStock, normalizedMode, amount));
+            return;
+        }
+        long totalVariantStock = 0L;
+        List<Map<String, Object>> updatedVariants = new ArrayList<>(variants.size());
+        for (Map<String, Object> variant : variants) {
+            if (variant == null) {
+                continue;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>(variant);
+            int currentVariantStock = parseNonNegativeVariantStock(copy.get("stock"), product.getStock());
+            int nextVariantStock = resolveBatchAdjustedStock(currentVariantStock, normalizedMode, amount);
+            copy.put("stock", nextVariantStock);
+            totalVariantStock = Math.min(totalVariantStock + nextVariantStock, (long) Integer.MAX_VALUE);
+            updatedVariants.add(copy);
+        }
+        product.setVariantsList(updatedVariants);
+        product.setStock((int) totalVariantStock);
+    }
+
+    private int parseNonNegativeVariantStock(Object rawVariantStock, Integer fallbackProductStock) {
+        if (rawVariantStock instanceof Number) {
+            return Math.max(0, ((Number) rawVariantStock).intValue());
+        }
+        if (rawVariantStock != null) {
+            String text = String.valueOf(rawVariantStock).trim();
+            if (!text.isEmpty()) {
+                try {
+                    return Math.max(0, Integer.parseInt(text));
+                } catch (NumberFormatException ex) {
+                    return fallbackProductStock == null ? 0 : Math.max(0, fallbackProductStock);
+                }
+            }
+        }
+        return fallbackProductStock == null ? 0 : Math.max(0, fallbackProductStock);
+    }
+
+    private int resolveBatchAdjustedStock(int currentStock, String normalizedMode, int amount) {
+        if ("SET".equals(normalizedMode)) {
+            return amount;
+        }
+        if ("INCREASE".equals(normalizedMode)) {
+            return (int) Math.min((long) currentStock + amount, (long) Integer.MAX_VALUE);
+        }
+        return Math.max(0, currentStock - amount);
+    }
+
+    private String validateInventoryLevelFilter(String level) {
+        if (level == null || level.isBlank()) {
+            return null;
+        }
+        String normalized = level.trim().toLowerCase(Locale.ROOT);
+        if (!INVENTORY_LEVELS.contains(normalized)) {
+            throw new IllegalArgumentException("level must be one of out, critical, low, healthy");
+        }
+        return normalized;
     }
 
     @Override
@@ -1167,7 +1516,7 @@ public class ProductServiceImpl implements ProductService {
             return new SortSpec("createdat", false);
         }
         if ("positiverate".equals(field)) {
-            return new SortSpec("rating", descending);
+            return new SortSpec("positiverate", descending);
         }
         if ("lowstock".equals(field)) {
             return new SortSpec("lowstock", true);
@@ -1248,6 +1597,10 @@ public class ProductServiceImpl implements ProductService {
         return normalized;
     }
 
+    private String productPageCacheKey(ProductListQuery query, String normalizedKeyword) {
+        return "public:page:" + productListCacheKey(query, normalizedKeyword).substring("public:list:".length());
+    }
+
     private String productListCacheKey(ProductListQuery query, String normalizedKeyword) {
         return "public:list:"
                 + "kw=" + normalizedKeyword
@@ -1255,6 +1608,9 @@ public class ProductServiceImpl implements ProductService {
                 + ":includeChildren=" + stringValue(query.getIncludeChildren())
                 + ":discount=" + query.getDiscount()
                 + ":featured=" + query.getFeatured()
+                + ":brand=" + normalizeCacheText(query.getBrand())
+                + ":inStockOnly=" + query.getInStockOnly()
+                + ":minRating=" + moneyKey(query.getMinRating())
                 + ":min=" + moneyKey(query.getMinPrice())
                 + ":max=" + moneyKey(query.getMaxPrice())
                 + ":petSizes=" + listKey(query.getPetSizes())
@@ -1342,6 +1698,118 @@ public class ProductServiceImpl implements ProductService {
                 .limit(normalizedLimit)
                 .map(candidate -> candidate.product)
                 .collect(Collectors.toList()));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public SearchSuggestResponse suggest(String query, int limit) {
+        String normalized = normalizeSearchText(query);
+        if (normalized.isEmpty()) {
+            return SearchSuggestResponse.empty();
+        }
+        if (normalized.length() > 120) {
+            normalized = normalized.substring(0, 120).trim();
+        }
+        int safeLimit = Math.max(1, Math.min(limit <= 0 ? 8 : limit, 20));
+        ProductListQuery productQuery = new ProductListQuery();
+        productQuery.setKeyword(normalized);
+        productQuery.setPage(0);
+        productQuery.setSize(safeLimit);
+        List<Product> matchedProducts = findPublicProductPage(productQuery).getContent();
+        List<SearchSuggestResponse.ProductSuggestion> productSuggestions = matchedProducts.stream()
+                .map(SearchSuggestResponse.ProductSuggestion::from)
+                .collect(Collectors.toList());
+
+        int categoryLimit = Math.min(5, safeLimit);
+        List<Category> matchedCategories = categoryRepository.findByKeyword(
+                escapeLikeTerm(normalized), PageRequest.of(0, categoryLimit));
+        Map<Long, Long> categoryProductCounts = new LinkedHashMap<>();
+        if (matchedCategories != null && !matchedCategories.isEmpty()) {
+            List<Long> categoryIds = matchedCategories.stream()
+                    .map(Category::getId)
+                    .filter(id -> id != null && id > 0)
+                    .distinct()
+                    .collect(Collectors.toList());
+            if (!categoryIds.isEmpty()) {
+                List<Object[]> countRows = productRepository.countPublicProductsByCategoryIds(categoryIds);
+                if (countRows != null) {
+                    for (Object[] row : countRows) {
+                        if (row != null && row.length >= 2 && row[0] instanceof Number && row[1] instanceof Number) {
+                            categoryProductCounts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+                        }
+                    }
+                }
+            }
+        }
+        List<SearchSuggestResponse.CategorySuggestion> categorySuggestions = matchedCategories == null
+                ? List.of()
+                : matchedCategories.stream()
+                        .map(cat -> SearchSuggestResponse.CategorySuggestion.from(
+                                cat, categoryProductCounts.getOrDefault(cat.getId(), 0L)))
+                        .collect(Collectors.toList());
+
+        List<String> keywords = buildSuggestedKeywords(normalized, matchedCategories, matchedProducts, safeLimit);
+        return new SearchSuggestResponse(keywords, categorySuggestions, productSuggestions);
+    }
+
+    private List<String> buildSuggestedKeywords(String normalizedQuery,
+                                                List<Category> matchedCategories,
+                                                List<Product> matchedProducts,
+                                                int limit) {
+        List<String> prefixMatches = new ArrayList<>();
+        List<String> containsMatches = new ArrayList<>();
+        Set<String> seenLower = new HashSet<>();
+
+        if (matchedCategories != null) {
+            for (Category category : matchedCategories) {
+                collectKeywordCandidate(category.getName(), normalizedQuery, seenLower, prefixMatches, containsMatches);
+            }
+        }
+        if (matchedProducts != null) {
+            for (Product product : matchedProducts) {
+                collectKeywordCandidate(product.getBrand(), normalizedQuery, seenLower, prefixMatches, containsMatches);
+                collectKeywordCandidate(product.getTag(), normalizedQuery, seenLower, prefixMatches, containsMatches);
+                collectKeywordCandidate(product.getName(), normalizedQuery, seenLower, prefixMatches, containsMatches);
+            }
+        }
+
+        List<String> combined = new ArrayList<>(limit);
+        for (String item : prefixMatches) {
+            if (combined.size() >= limit) {
+                break;
+            }
+            combined.add(item);
+        }
+        for (String item : containsMatches) {
+            if (combined.size() >= limit) {
+                break;
+            }
+            combined.add(item);
+        }
+        return combined;
+    }
+
+    private void collectKeywordCandidate(String rawCandidate,
+                                         String normalizedQuery,
+                                         Set<String> seenLower,
+                                         List<String> prefixMatches,
+                                         List<String> containsMatches) {
+        if (rawCandidate == null) {
+            return;
+        }
+        String candidate = rawCandidate.trim();
+        if (candidate.isEmpty()) {
+            return;
+        }
+        String lower = candidate.toLowerCase(Locale.ROOT);
+        if (!lower.contains(normalizedQuery) || !seenLower.add(lower)) {
+            return;
+        }
+        if (lower.startsWith(normalizedQuery)) {
+            prefixMatches.add(candidate);
+        } else {
+            containsMatches.add(candidate);
+        }
     }
 
     @Override
@@ -1739,7 +2207,7 @@ public class ProductServiceImpl implements ProductService {
                     ids.add(id);
                 }
             } catch (NumberFormatException ignored) {
-                // The main row parser reports the field-specific invalid-id error.
+                log.debug("Skipping non-numeric product import ID '{}'; row parser will report field error", rawId);
             }
         }
         if (ids.isEmpty()) {
@@ -1956,6 +2424,8 @@ public class ProductServiceImpl implements ProductService {
             return productRepository.save(row.existingProduct);
         }
         row.importedProduct.setId(null);
+        reconcileVariantStock(row.importedProduct);
+        applyOutOfStockFeaturedHygiene(row.importedProduct);
         return productRepository.save(row.importedProduct);
     }
 
@@ -2258,6 +2728,7 @@ public class ProductServiceImpl implements ProductService {
         validateImportSpecifications(product.getSpecifications());
         product.setDetailContent(normalizeImportDetailContent(product.getDetailContent()));
         product.setVariants(normalizeImportVariants(product.getVariants()));
+        reconcileVariantStock(product);
     }
 
     private void validateImportTargetIdentity(Product existing, Product imported, Set<String> importedTargetIdentities, Set<String> updateFields) {
@@ -2357,6 +2828,68 @@ public class ProductServiceImpl implements ProductService {
                 || (message.contains("duplicate") && message.contains("category") && message.contains("name"));
     }
 
+    private void reconcileVariantStock(Product product) {
+        if (product == null) {
+            return;
+        }
+        String variantsJson = product.getVariants();
+        if (variantsJson == null || variantsJson.isBlank()) {
+            return;
+        }
+        try {
+            JsonNode variants = OBJECT_MAPPER.readTree(variantsJson);
+            if (variants == null || !variants.isArray() || variants.size() == 0) {
+                return;
+            }
+            long totalVariantStock = 0L;
+            boolean hasNumericVariantStock = false;
+            for (JsonNode variant : variants) {
+                if (variant == null || !variant.isObject()) {
+                    continue;
+                }
+                Integer variantStock = parseOptionalNonNegativeVariantStock(variant.get("stock"));
+                if (variantStock != null) {
+                    hasNumericVariantStock = true;
+                    totalVariantStock = Math.min(totalVariantStock + variantStock, (long) Integer.MAX_VALUE);
+                }
+            }
+            if (hasNumericVariantStock) {
+                product.setStock((int) totalVariantStock);
+            }
+        } catch (Exception ex) {
+            log.debug("Skipping variant stock reconciliation for malformed variants JSON: {}", ex.getMessage());
+        }
+    }
+
+    private Integer parseOptionalNonNegativeVariantStock(JsonNode stockNode) {
+        if (stockNode == null || stockNode.isNull()) {
+            return null;
+        }
+        if (stockNode.isIntegralNumber()) {
+            long value = stockNode.longValue();
+            if (value <= 0L) {
+                return 0;
+            }
+            return (int) Math.min(value, (long) Integer.MAX_VALUE);
+        }
+        if (stockNode.isTextual()) {
+            String text = stockNode.asText().trim();
+            if (text.isEmpty()) {
+                return null;
+            }
+            try {
+                long value = Long.parseLong(text);
+                if (value <= 0L) {
+                    return 0;
+                }
+                return (int) Math.min(value, (long) Integer.MAX_VALUE);
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private void applyOutOfStockFeaturedHygiene(Product product) {
         if (product == null) {
             return;
@@ -2404,6 +2937,7 @@ public class ProductServiceImpl implements ProductService {
         validateImportSpecifications(product.getSpecifications());
         product.setDetailContent(normalizeImportDetailContent(product.getDetailContent()));
         product.setVariants(normalizeImportVariants(product.getVariants()));
+        reconcileVariantStock(product);
     }
 
     private String normalizeDirectText(String value, String field, int maxLength, boolean required) {
@@ -2915,6 +3449,8 @@ public class ProductServiceImpl implements ProductService {
         if (updateFields.contains("bestSellerRank")) {
             existing.setBestSellerRank(imported.getBestSellerRank());
         }
+        reconcileVariantStock(existing);
+        applyOutOfStockFeaturedHygiene(existing);
     }
 
     private String value(List<String> values, int index) {
@@ -3400,7 +3936,13 @@ public class ProductServiceImpl implements ProductService {
                     || "quickadd".equals(field)
                     || "bestvalue".equals(field)
                     || "lowstock".equals(field)
-                    || "personalized".equals(field);
+                    || "personalized".equals(field)
+                    || "price".equals(field)
+                    || "positiverate".equals(field)
+                    || "rating".equals(field)
+                    || "averagerating".equals(field)
+                    || "reviews".equals(field)
+                    || "reviewcount".equals(field);
         }
     }
 
@@ -3533,6 +4075,30 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    private Page<Product> getCachedProductPage(String cacheKey, ProductPageLoader loader) {
+        long searchCacheTtlMs = runtimeConfig == null ? 0L : runtimeConfig.getLong("product.search-cache-ttl-ms", 30000);
+        long normalizedTtlMs = Math.max(0, searchCacheTtlMs);
+        if (normalizedTtlMs <= 0) {
+            return loader.load();
+        }
+        synchronized (productSearchCacheLock) {
+            long now = System.currentTimeMillis();
+            ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+            if (cached != null && cached.isPageEntry() && now - cached.createdAt <= normalizedTtlMs) {
+                return new PageImpl<>(new ArrayList<>(cached.products), cached.pageable, cached.totalElements);
+            }
+            Page<Product> page = loader.load();
+            if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                evictOldestProductSearchCacheEntry();
+            }
+            List<Product> content = page == null ? List.of() : new ArrayList<>(page.getContent());
+            Pageable pageable = page == null ? PageRequest.of(0, 1) : page.getPageable();
+            long totalElements = page == null ? 0L : page.getTotalElements();
+            productSearchCache.put(cacheKey, new ProductSearchCacheEntry(now, content, totalElements, pageable));
+            return page;
+        }
+    }
+
     private void invalidateProductSearchCacheForProduct(Product product) {
         if (product == null) {
             return;
@@ -3579,6 +4145,9 @@ public class ProductServiceImpl implements ProductService {
         if (discountCandidate && (cacheKey.startsWith("discount:") || cacheKey.contains(":discount=true"))) {
             return true;
         }
+        if (publicCandidate && cacheKey.startsWith("public:page:")) {
+            return true;
+        }
         return publicCandidate && cacheKey.startsWith("add-on:");
     }
 
@@ -3609,13 +4178,30 @@ public class ProductServiceImpl implements ProductService {
         List<Product> load();
     }
 
+    @FunctionalInterface
+    private interface ProductPageLoader {
+        Page<Product> load();
+    }
+
     private static class ProductSearchCacheEntry {
         private final long createdAt;
         private final List<Product> products;
+        private final Long totalElements;
+        private final Pageable pageable;
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products) {
+            this(createdAt, products, null, null);
+        }
+
+        private ProductSearchCacheEntry(long createdAt, List<Product> products, Long totalElements, Pageable pageable) {
             this.createdAt = createdAt;
             this.products = products;
+            this.totalElements = totalElements;
+            this.pageable = pageable;
+        }
+
+        private boolean isPageEntry() {
+            return totalElements != null && pageable != null;
         }
 
         private boolean containsProductId(Long productId) {

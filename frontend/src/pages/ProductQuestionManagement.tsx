@@ -13,6 +13,7 @@ import type { ProductQuestion, ProductQuestionAdminSummary } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import {
   getEffectiveRole,
   hasAdminPermission,
@@ -20,6 +21,7 @@ import {
   QUESTIONS_DELETE_PERMISSION,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
+import ShopEmpty from '../components/ShopEmpty';
 import message from '../components/ShopMessage';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
@@ -30,6 +32,7 @@ import './ProductQuestionManagement.css';
 
 const Title = ShopTypography.Title;
 const Paragraph = ShopTypography.Paragraph;
+const QUESTION_ANSWER_MAX_LENGTH = 1000;
 
 type QuestionStatus = 'UNANSWERED' | 'ANSWERED' | 'ALL';
 
@@ -260,7 +263,7 @@ const ProductQuestionManagement: React.FC = () => {
     }
   };
 
-  const formatTime = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '-');
+  const formatTime = (value?: string) => formatSafeDateTime(value, locale, '-');
 
   const renderQuestionActions = (record: ProductQuestion, variant: 'table' | 'card' = 'table') => {
     const productName = adminQuestionProductName(record);
@@ -506,7 +509,19 @@ const ProductQuestionManagement: React.FC = () => {
             </ShopButton>
           </div>
         ) : (
-          <div className="product-question-mobile-list__state">{t('pages.adminQuestions.empty', { defaultValue: 'No questions' })}</div>
+          <div className="product-question-mobile-list__state">
+            <span>{t('pages.adminQuestions.empty', { defaultValue: 'No questions' })}</span>
+            {statusFilter === 'UNANSWERED' ? (
+              <ShopButton
+                size="small"
+                type="primary"
+                className="product-question-management-page__showAllBtn"
+                onClick={() => setStatusFilter('ALL')}
+              >
+                {t('pages.adminQuestions.showAllQuestions')}
+              </ShopButton>
+            ) : null}
+          </div>
         )}
       </div>
       <Table
@@ -516,9 +531,24 @@ const ProductQuestionManagement: React.FC = () => {
         rowKey="id"
         loading={loading}
         pagination={{ pageSize: 10, showTotal: (total) => t('pages.adminQuestions.total', { count: total }) }}
+        locale={{
+          emptyText: !loading && !loadError && statusFilter === 'UNANSWERED' ? (
+            <div className="product-question-management-page__emptyState">
+              <ShopEmpty description={t('pages.adminQuestions.empty', { defaultValue: 'No questions' })} />
+              <ShopButton
+                size="small"
+                type="primary"
+                className="product-question-management-page__showAllBtn"
+                onClick={() => setStatusFilter('ALL')}
+              >
+                {t('pages.adminQuestions.showAllQuestions')}
+              </ShopButton>
+            </div>
+          ) : undefined,
+        }}
         bordered
         size="middle"
-        scroll={{ x: 1370 }}
+        scroll={{ x: 1460 }}
       />
       <ShopModal
         className="profile-mobile-safe-modal product-question-management-page__answerModal"
@@ -537,7 +567,7 @@ const ProductQuestionManagement: React.FC = () => {
           value={answerText}
           onChange={(event) => setAnswerText(event.target.value)}
           placeholder={t('pages.adminQuestions.answerPlaceholder')}
-          maxLength={2000}
+          maxLength={QUESTION_ANSWER_MAX_LENGTH}
           showCount
           aria-label={answerInputLabel}
           title={answerInputLabel}

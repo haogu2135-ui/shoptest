@@ -77,6 +77,9 @@ describe('ProductCompare modularization', () => {
     expect(panels).toContain('product-compare__decisionGrid');
     expect(panels).toContain('data-compare-empty-actions');
     expect(panels).toContain('data-compare-load-recovery');
+    expect(panels).toContain('data-compare-decision-strip="true"');
+    expect(panels).not.toContain('className="product-compare__checkoutPath"');
+    expect(panels).not.toContain('<h4 className="product-compare-page__title">');
   });
 });
 
@@ -140,5 +143,14 @@ describe('ProductCompare action lifecycle guards', () => {
     expect(page).toMatch(/const results = await allSettledWithConcurrency\([\s\S]*?\);\s*if \(!mountedRef\.current\) return;\s*const added/);
     expect(page).toMatch(/if \(!mountedRef\.current\) return;\s*dispatchDomEvent\('shop:open-cart'\);/);
     expect(page).toMatch(/productsToAdd\.forEach\(\(product\) => inFlightCartProductIds\.current\.delete\(product\.id\)\);\s*addingDirectReadyRef\.current = false;/);
+  });
+
+  it('guards addToCart and directReadyProducts against inactive products and required option selection', () => {
+    const page = readProductComparePage();
+
+    expect(page).toContain("(product.status === undefined || product.status === 'ACTIVE')");
+    expect(page).toContain("if (product.status !== undefined && product.status !== 'ACTIVE') {");
+    expect(page).toContain("announceAccessibleMessage(t('pages.cart.unavailable'), 'warning');");
+    expect(page).toMatch(/if \(needsOptionSelection\(product\)\) \{\s*navigate\(`\/products\/\$\{product\.id\}`\);\s*return;\s*\}/);
   });
 });

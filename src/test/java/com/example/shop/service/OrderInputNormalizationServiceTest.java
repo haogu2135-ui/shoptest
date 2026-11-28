@@ -270,7 +270,10 @@ class OrderInputNormalizationServiceTest {
         Set<ConstraintViolation<CheckoutRequest>> violations = validator.validate(request);
 
         assertTrue(violations.stream()
-                .anyMatch(violation -> "cartItemIds[0]".contentEquals(violation.getPropertyPath().toString())));
+                .anyMatch(violation -> {
+                    String path = violation.getPropertyPath().toString();
+                    return "cartItemIds[0]".equals(path) || "cartItemIds[0].<list element>".equals(path);
+                }));
     }
 
     @Test

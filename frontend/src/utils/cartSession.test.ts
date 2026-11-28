@@ -117,4 +117,12 @@ describe('cartSession', () => {
 
     removeItemSpy.mockRestore();
   });
+
+  it('handles empty and deduplicated checkout selections cleanly across guest and member sessions', () => {
+    syncCheckoutCartItemIds([]);
+    expect(readCheckoutCartItemIds()).toEqual([]);
+
+    syncCheckoutCartItemIds([{ id: 10 }, { id: 10 }, { id: 12 }, { id: -1 }]);
+    expect(readCheckoutCartItemIds()).toEqual([10, 12]);
+  });
 });

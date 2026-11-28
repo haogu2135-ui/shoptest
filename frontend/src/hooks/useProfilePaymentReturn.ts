@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { SetURLSearchParams } from 'react-router-dom';
 import { createApiAbortController, paymentApi } from '../api';
 import type { Language } from '../i18n';
@@ -19,6 +19,7 @@ type ProfileLocalization = {
 type UseProfilePaymentReturnParams = {
   fetchOrders: () => void | Promise<void>;
   handleContinuePayment: (order: OrderCustomer) => void | Promise<void>;
+  hydrateOrderByOrderNo?: (orderNo: string) => Promise<OrderCustomer | null>;
   isPaymentReturnIncomplete: boolean;
   mountedRef: MutableRefObject<boolean>;
   ordersInitialLoadComplete: boolean;
@@ -47,6 +48,7 @@ type UseProfilePaymentReturnParams = {
 export const useProfilePaymentReturn = ({
   fetchOrders,
   handleContinuePayment,
+  hydrateOrderByOrderNo,
   isPaymentReturnIncomplete,
   mountedRef,
   ordersInitialLoadComplete,
@@ -69,7 +71,9 @@ export const useProfilePaymentReturn = ({
 }: UseProfilePaymentReturnParams) => {
   const handledPaymentReturnRef = useRef('');
   const autoResumePaymentReturnRef = useRef('');
+  const attemptedPaymentReturnHydrationRef = useRef('');
   const paymentReturnAbortRef = useRef<AbortController | null>(null);
+  const [hydratedOrderTick, setHydratedOrderTick] = useState(0);
 
   useEffect(() => () => {
     paymentReturnAbortRef.current?.abort();
@@ -125,7 +129,17 @@ export const useProfilePaymentReturn = ({
     const targetOrderId = Number.isFinite(paymentReturnOrderId) && paymentReturnOrderId > 0 ? paymentReturnOrderId : null;
     const targetOrder = ordersRef.current.find((order) => paymentReturnOrderNo && normalizeProfileOrderNo(order.orderNo) === paymentReturnOrderNo)
       || ordersRef.current.find((order) => targetOrderId !== null && order.id === targetOrderId);
-    if (!targetOrder) return;
+    if (!targetOrder) {
+      if (paymentReturnOrderNo && hydrateOrderByOrderNo && attemptedPaymentReturnHydrationRef.current !== paymentReturnOrderNo) {
+        attemptedPaymentReturnHydrationRef.current = paymentReturnOrderNo;
+        void hydrateOrderByOrderNo(paymentReturnOrderNo).then((hydrated) => {
+          if (hydrated && mountedRef.current) {
+            setHydratedOrderTick((current) => current + 1);
+          }
+        });
+      }
+      return;
+    }
     const returnKey = `${paymentReturnStatus}:${targetOrder.id}:${paymentReturnOrderNo || targetOrder.orderNo || ''}`;
     if (handledPaymentReturnRef.current === returnKey) return;
     handledPaymentReturnRef.current = returnKey;
@@ -145,6 +159,8 @@ export const useProfilePaymentReturn = ({
     });
   }, [
     fetchOrders,
+    hydrateOrderByOrderNo,
+    hydratedOrderTick,
     mountedRef,
     ordersInitialLoadComplete,
     ordersRef,
@@ -211,7 +227,18 @@ export const useProfilePaymentReturn = ({
     const targetOrderId = Number.isFinite(paymentReturnOrderId) && paymentReturnOrderId > 0 ? paymentReturnOrderId : null;
     const targetOrder = ordersRef.current.find((order) => paymentReturnOrderNo && normalizeProfileOrderNo(order.orderNo) === paymentReturnOrderNo)
       || ordersRef.current.find((order) => targetOrderId !== null && order.id === targetOrderId);
-    if (!targetOrder || normalizeStatusCode(targetOrder.status) !== 'PENDING_PAYMENT') return;
+    if (!targetOrder) {
+      if (paymentReturnOrderNo && hydrateOrderByOrderNo && attemptedPaymentReturnHydrationRef.current !== paymentReturnOrderNo) {
+        attemptedPaymentReturnHydrationRef.current = paymentReturnOrderNo;
+        void hydrateOrderByOrderNo(paymentReturnOrderNo).then((hydrated) => {
+          if (hydrated && mountedRef.current) {
+            setHydratedOrderTick((current) => current + 1);
+          }
+        });
+      }
+      return;
+    }
+    if (normalizeStatusCode(targetOrder.status) !== 'PENDING_PAYMENT') return;
 
     const resumeKey = `resume:${handledKey}:${targetOrder.id}`;
     if (autoResumePaymentReturnRef.current === resumeKey) return;
@@ -219,6 +246,9 @@ export const useProfilePaymentReturn = ({
     void handleContinuePayment(targetOrder);
   }, [
     handleContinuePayment,
+    hydrateOrderByOrderNo,
+    hydratedOrderTick,
+    mountedRef,
     ordersInitialLoadComplete,
     ordersRef,
     paymentChannelsLoaded,

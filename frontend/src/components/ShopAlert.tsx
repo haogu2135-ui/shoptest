@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 
 export type ShopAlertType = 'success' | 'info' | 'warning' | 'error';
 
@@ -34,7 +35,7 @@ const ShopAlert: React.FC<ShopAlertProps> = ({
   showIcon = false,
   icon,
   closable = false,
-  closeLabel = 'Close',
+  closeLabel,
   onClose,
   action,
   className = '',
@@ -46,6 +47,8 @@ const ShopAlert: React.FC<ShopAlertProps> = ({
   children,
   ...rest
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedCloseLabel = closeLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const [closed, setClosed] = React.useState(false);
   if (closed) return null;
 
@@ -91,8 +94,8 @@ const ShopAlert: React.FC<ShopAlertProps> = ({
         <button
           type="button"
           className="shop-alert__close ant-alert-close-icon"
-          aria-label={closeLabel}
-          title={closeLabel}
+          aria-label={resolvedCloseLabel}
+          title={resolvedCloseLabel}
           onClick={(event) => {
             setClosed(true);
             onClose?.(event);

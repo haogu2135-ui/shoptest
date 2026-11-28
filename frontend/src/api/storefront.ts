@@ -6,6 +6,8 @@ import type {
   Brand,
   BrandPublic,
   CartItem,
+  CartMergeItemPayload,
+  CartMergeResponse,
   Category,
   CategoryPublic,
   CouponPublic,
@@ -26,7 +28,11 @@ import type {
   ProductPublicPage,
   ProductQuestionPublic,
   PublicReview,
+  ReviewHelpfulToggleResponse,
+  ReviewSortOption,
+  ReviewStatsSummary,
   ReviewableOrder,
+  SearchSuggestResponse,
   SeckillCampaign,
   SupportMessageCustomer,
   SupportSessionCustomer,
@@ -42,6 +48,8 @@ import {
   COUPON_CACHE_MS,
   LOGISTICS_CARRIER_CACHE_MS,
   LOGISTICS_TRACK_CACHE_MS,
+  MAX_COUPON_CODE_LENGTH,
+  MAX_CUSTOMER_NOTE_LENGTH,
   MAX_PRODUCT_QUESTION_LENGTH,
   MAX_REVIEW_COMMENT_LENGTH,
   MAX_SELECTED_SPECS_LENGTH,
@@ -98,6 +106,7 @@ import {
   normalizeBoundedPositiveInt,
   normalizeBrandPayload,
   normalizeCategoryPayload,
+  normalizeCustomerOrderPageResponse,
   normalizeEmailParam,
   normalizeGuestCheckoutItems,
   normalizeImageListParam,
@@ -161,6 +170,7 @@ import type {
   ApiRequestOptions,
   AuthRetryConfig,
   CheckoutRequestOptions,
+  CustomerOrderPage,
   LogisticsCarrierWritePayload,
   ProductListFilters,
   ProductReviewSummary,
@@ -168,31 +178,47 @@ import type {
   SupportSessionQuery,
 } from './core';
 
+const appendProductListFilterParams = (
+    params: URLSearchParams,
+    filters?: ProductListFilters,
+) => {
+    const normalizedBrand = normalizeTextParam(filters?.brand, 120);
+    const normalizedInStockOnly = filters?.inStockOnly === true ? true : undefined;
+    const rawMinRating = filters?.minRating == null ? undefined : Number(filters.minRating);
+    const normalizedMinRating = rawMinRating !== undefined && Number.isFinite(rawMinRating) && rawMinRating > 0
+        ? Math.min(5, Math.max(0, rawMinRating))
+        : undefined;
+    const normalizedPetSizes = normalizeStringListParam(filters?.petSizes, 12, 40);
+    const normalizedMaterials = normalizeStringListParam(filters?.materials, 12, 40);
+    const normalizedColors = normalizeStringListParam(filters?.colors, 12, 40);
+    const normalizedCollection = normalizeTextParam(filters?.collection, 40);
+    const normalizedIncludeChildren = typeof filters?.includeChildren === 'boolean' ? filters.includeChildren : undefined;
+    const { minPrice: normalizedMinPrice, maxPrice: normalizedMaxPrice } = normalizePriceRange(filters?.minPrice, filters?.maxPrice);
+    const normalizedSort = normalizeTextParam(filters?.sort, 80);
+    if (normalizedIncludeChildren !== undefined) params.append('includeChildren', String(normalizedIncludeChildren));
+    if (normalizedBrand) params.append('brand', normalizedBrand);
+    if (normalizedInStockOnly) params.append('inStockOnly', 'true');
+    if (normalizedMinRating !== undefined) params.append('minRating', String(normalizedMinRating));
+    if (normalizedMinPrice !== undefined) params.append('minPrice', String(normalizedMinPrice));
+    if (normalizedMaxPrice !== undefined) params.append('maxPrice', String(normalizedMaxPrice));
+    normalizedPetSizes.forEach((value) => params.append('petSize', value));
+    normalizedMaterials.forEach((value) => params.append('material', value));
+    normalizedColors.forEach((value) => params.append('color', value));
+    if (normalizedCollection) params.append('collection', normalizedCollection);
+    if (normalizedSort) params.append('sort', normalizedSort);
+};
+
 export const productApi = {
     getAll: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
-        const normalizedPetSizes = normalizeStringListParam(filters?.petSizes, 12, 40);
-        const normalizedMaterials = normalizeStringListParam(filters?.materials, 12, 40);
-        const normalizedColors = normalizeStringListParam(filters?.colors, 12, 40);
-        const normalizedCollection = normalizeTextParam(filters?.collection, 40);
-        const normalizedIncludeChildren = typeof filters?.includeChildren === 'boolean' ? filters.includeChildren : undefined;
-        const { minPrice: normalizedMinPrice, maxPrice: normalizedMaxPrice } = normalizePriceRange(filters?.minPrice, filters?.maxPrice);
-        const normalizedSort = normalizeTextParam(filters?.sort, 80);
         const normalizedPage = filters?.page == null ? undefined : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
         const normalizedSize = filters?.size == null ? undefined : normalizeBoundedPositiveInt(filters.size, 50, 500);
         const params = new URLSearchParams();
         if (normalizedKeyword) params.append('keyword', normalizedKeyword);
         if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
-        if (normalizedIncludeChildren !== undefined) params.append('includeChildren', String(normalizedIncludeChildren));
         if (discount) params.append('discount', 'true');
-        if (normalizedMinPrice !== undefined) params.append('minPrice', String(normalizedMinPrice));
-        if (normalizedMaxPrice !== undefined) params.append('maxPrice', String(normalizedMaxPrice));
-        normalizedPetSizes.forEach((value) => params.append('petSize', value));
-        normalizedMaterials.forEach((value) => params.append('material', value));
-        normalizedColors.forEach((value) => params.append('color', value));
-        if (normalizedCollection) params.append('collection', normalizedCollection);
-        if (normalizedSort) params.append('sort', normalizedSort);
+        appendProductListFilterParams(params, filters);
         if (normalizedPage !== undefined) params.append('page', String(normalizedPage));
         if (normalizedSize !== undefined) params.append('size', String(normalizedSize));
         const query = params.toString();
@@ -210,27 +236,13 @@ export const productApi = {
     getPage: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
-        const normalizedPetSizes = normalizeStringListParam(filters?.petSizes, 12, 40);
-        const normalizedMaterials = normalizeStringListParam(filters?.materials, 12, 40);
-        const normalizedColors = normalizeStringListParam(filters?.colors, 12, 40);
-        const normalizedCollection = normalizeTextParam(filters?.collection, 40);
-        const normalizedIncludeChildren = typeof filters?.includeChildren === 'boolean' ? filters.includeChildren : undefined;
-        const { minPrice: normalizedMinPrice, maxPrice: normalizedMaxPrice } = normalizePriceRange(filters?.minPrice, filters?.maxPrice);
-        const normalizedSort = normalizeTextParam(filters?.sort, 80);
         const normalizedPage = filters?.page == null ? 0 : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
         const normalizedSize = filters?.size == null ? 12 : normalizeBoundedPositiveInt(filters.size, 12, 500);
         const params = new URLSearchParams();
         if (normalizedKeyword) params.append('keyword', normalizedKeyword);
         if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
-        if (normalizedIncludeChildren !== undefined) params.append('includeChildren', String(normalizedIncludeChildren));
         if (discount) params.append('discount', 'true');
-        if (normalizedMinPrice !== undefined) params.append('minPrice', String(normalizedMinPrice));
-        if (normalizedMaxPrice !== undefined) params.append('maxPrice', String(normalizedMaxPrice));
-        normalizedPetSizes.forEach((value) => params.append('petSize', value));
-        normalizedMaterials.forEach((value) => params.append('material', value));
-        normalizedColors.forEach((value) => params.append('color', value));
-        if (normalizedCollection) params.append('collection', normalizedCollection);
-        if (normalizedSort) params.append('sort', normalizedSort);
+        appendProductListFilterParams(params, filters);
         params.append('page', String(normalizedPage));
         params.append('size', String(normalizedSize));
         const cacheKey = params.toString();
@@ -389,6 +401,45 @@ export const productApi = {
     }
 };
 
+export const searchApi = {
+    suggest: (q: string, limit = 8, options?: ApiRequestOptions) => {
+        const normalizedQuery = normalizeTextParam(q, 120);
+        const normalizedLimit = normalizeBoundedPositiveInt(limit, 8, 20);
+        if (!normalizedQuery) {
+            return withAbortSignal(Promise.resolve({
+                data: {
+                    keywords: [],
+                    categories: [],
+                    products: [],
+                },
+            } as unknown as AxiosResponse<SearchSuggestResponse>), options?.signal);
+        }
+        return api.get<SearchSuggestResponse>('/search/suggest', anonymousGetConfig({
+            params: {
+                q: normalizedQuery,
+                limit: normalizedLimit,
+            },
+        }, options));
+    },
+    search: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+        const normalizedKeyword = normalizeTextParam(keyword, 120);
+        const normalizedCategoryId = normalizePositiveInt(categoryId);
+        const normalizedPage = filters?.page == null ? 0 : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
+        const normalizedSize = filters?.size == null ? 12 : normalizeBoundedPositiveInt(filters.size, 12, 100);
+        const params = new URLSearchParams();
+        if (normalizedKeyword) params.append('q', normalizedKeyword);
+        if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
+        if (discount) params.append('discount', 'true');
+        appendProductListFilterParams(params, filters);
+        params.append('page', String(normalizedPage));
+        params.append('size', String(normalizedSize));
+        return api.get<ProductPublicPage | ProductPublic[]>('/search', anonymousGetConfig({ params }, options))
+            .then((response) => normalizeProductPublicPageResponse(response));
+    },
+};
+
+export const suggestSearch = searchApi.suggest;
+
 export const seckillApi = {
     getCampaigns: (options?: ApiRequestOptions) => api.get<SeckillCampaign[]>('/seckill/campaigns', anonymousGetConfig(undefined, options)),
     getCampaign: (campaignId: number, options?: ApiRequestOptions) => api.get<SeckillCampaign>(`/seckill/campaigns/${toPathId(campaignId)}`, anonymousGetConfig(undefined, options)),
@@ -421,6 +472,33 @@ export const seckillApi = {
     ),
 };
 
+const MAX_CART_MERGE_ITEMS = 50;
+
+const normalizeCartMergeItems = (items: CartMergeItemPayload[] = []): CartMergeItemPayload[] => {
+    if (!Array.isArray(items)) return [];
+    const normalized: CartMergeItemPayload[] = [];
+    for (const item of items) {
+        const productId = normalizePositiveInt(item?.productId);
+        if (productId === null) continue;
+        const selectedSpecs = item?.selectedSpecs
+            ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+            : '';
+        const variantKey = item?.variantKey
+            ? normalizeTextParam(item.variantKey, MAX_SELECTED_SPECS_LENGTH)
+            : '';
+        const sku = item?.sku ? normalizeTextParam(item.sku, 120) : '';
+        normalized.push({
+            productId,
+            quantity: normalizeQuantityParam(item?.quantity),
+            ...(selectedSpecs ? { selectedSpecs } : {}),
+            ...(variantKey ? { variantKey } : {}),
+            ...(sku ? { sku } : {}),
+        });
+        if (normalized.length >= MAX_CART_MERGE_ITEMS) break;
+    }
+    return normalized;
+};
+
 // 购物车相关 API
 export const cartApi = {
     getItems: (_userId: number, options?: ApiRequestOptions) => api.get<CartItem[]>('/cart/me', withRequestOptions({}, options)).then(withArrayData),
@@ -432,6 +510,25 @@ export const cartApi = {
                 selectedSpecs: selectedSpecs ? normalizeTextParam(selectedSpecs, MAX_SELECTED_SPECS_LENGTH) : undefined,
             },
         }, options)),
+    merge: (items: CartMergeItemPayload[], options?: ApiRequestOptions) => {
+        const normalizedItems = normalizeCartMergeItems(items);
+        if (normalizedItems.length === 0) {
+            return withAbortSignal(Promise.resolve({
+                data: {
+                    requested: 0,
+                    merged: 0,
+                    failed: 0,
+                    failures: [],
+                    items: [],
+                },
+            } as unknown as AxiosResponse<CartMergeResponse>), options?.signal);
+        }
+        return api.post<CartMergeResponse>(
+            '/cart/me/merge',
+            { items: normalizedItems },
+            withRequestOptions({}, options),
+        );
+    },
     updateQuantity: (cartItemId: number, quantity: number, options?: ApiRequestOptions) =>
         api.put('/cart/update', null, withRequestOptions({ params: { cartItemId: toPathId(cartItemId), quantity: normalizeQuantityParam(quantity) } }, options)),
     removeItem: (cartItemId: number, options?: ApiRequestOptions) => options
@@ -483,6 +580,24 @@ export const orderApi = {
     },
     getByUser: (_userId: number, options?: ApiRequestOptions) => api.get<OrderCustomer[]>('/orders/me', withRequestOptions({}, options)).then(withArrayData),
     getMine: (options?: ApiRequestOptions) => api.get<OrderCustomer[]>('/orders/me', withRequestOptions({}, options)).then(withArrayData),
+    getMinePage: (params?: { page?: number; size?: number }, options?: ApiRequestOptions) => {
+        const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
+        const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
+        return api.get<CustomerOrderPage | OrderCustomer[]>(
+            '/orders/me',
+            withRequestOptions({ params: { page, size } }, options),
+        ).then((response) => normalizeCustomerOrderPageResponse(response, page, size));
+    },
+    getMineByOrderNo: (orderNo: string, options?: ApiRequestOptions) => {
+        const normalizedOrderNo = normalizeOrderTrackingNumber(orderNo);
+        if (!normalizedOrderNo) {
+            return Promise.reject(new Error('Order number is required'));
+        }
+        return api.get<OrderCustomer>(
+            `/orders/me/by-number/${encodeURIComponent(normalizedOrderNo)}`,
+            withRequestOptions({}, options),
+        );
+    },
     track: (orderNo: string, email = '', options?: ApiRequestOptions) => {
         const normalizedOrderNo = normalizeOrderTrackingNumber(orderNo);
         const normalizedEmail = normalizeEmailParam(email) || '';
@@ -521,8 +636,9 @@ export const orderApi = {
         }
         return request;
     },
-    checkout: (payload: { cartItemIds: number[]; shippingAddress: string; paymentMethod: string; userCouponId?: number | null; recipientName?: string; recipientPhone?: string; contactEmail?: string }, options?: CheckoutRequestOptions) =>
-        api.post<OrderCustomer>('/orders/checkout/me', {
+    checkout: (payload: { cartItemIds: number[]; shippingAddress: string; paymentMethod: string; userCouponId?: number | null; autoSelectCoupon?: boolean; recipientName?: string; recipientPhone?: string; contactEmail?: string; customerNote?: string | null }, options?: CheckoutRequestOptions) => {
+        const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
+        return api.post<OrderCustomer>('/orders/checkout/me', {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
             shippingAddress: normalizeTextParam(payload.shippingAddress, 1000),
             recipientName: normalizeTextParam(payload.recipientName, 120),
@@ -530,31 +646,40 @@ export const orderApi = {
             contactEmail: normalizeEmailParam(payload.contactEmail),
             paymentMethod: normalizeTextParam(payload.paymentMethod, 40),
             userCouponId: normalizePositiveInt(payload.userCouponId) || null,
-        }, checkoutIdempotencyConfig(options)),
+            ...(payload.autoSelectCoupon !== undefined ? { autoSelectCoupon: Boolean(payload.autoSelectCoupon) } : {}),
+            ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
+        }, checkoutIdempotencyConfig(options)).finally(clearCouponCache);
+    },
     guestCheckout: (payload: {
         guestEmail: string;
         guestName: string;
         guestPhone: string;
         shippingAddress: string;
         paymentMethod: string;
+        customerNote?: string | null;
         items: Array<{ productId: number; quantity: number; selectedSpecs?: string }>;
     }, options?: CheckoutRequestOptions) => {
         const guestEmail = normalizeEmailParam(payload.guestEmail);
         if (!guestEmail) {
             return Promise.reject(new Error('Guest email is required'));
         }
+        const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
         return api.post<OrderCustomer>('/orders/checkout/guest', {
             guestEmail,
             guestName: normalizeTextParam(payload.guestName, 120),
             guestPhone: normalizeTextParam(payload.guestPhone, 60),
             shippingAddress: normalizeTextParam(payload.shippingAddress, 1000),
             paymentMethod: normalizeTextParam(payload.paymentMethod, 40),
+            ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             items: normalizeGuestCheckoutItems(payload.items),
         }, checkoutIdempotencyConfig(options));
     },
     cancel: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
         api.post(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
-            .finally(clearOrderTrackCache),
+            .finally(() => {
+                clearOrderTrackCache();
+                clearCouponCache();
+            }),
     confirm: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
         api.post(`${guestOrderPath(id, guestEmail, orderNo)}/confirm`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
             .finally(clearOrderTrackCache),
@@ -616,18 +741,31 @@ export const couponApi = {
     claim: (couponId: number, _userId: number, options?: ApiRequestOptions) => (options
         ? api.post<UserCoupon>(`/coupons/me/${toPathId(couponId)}/claim`, null, withRequestOptions({}, options))
         : api.post<UserCoupon>(`/coupons/me/${toPathId(couponId)}/claim`)).finally(clearCouponCache),
+    redeemCode: (code: string, options?: ApiRequestOptions) => {
+        const normalizedCode = normalizeTextParam(code, MAX_COUPON_CODE_LENGTH).toUpperCase();
+        if (!normalizedCode) {
+            return Promise.reject(new Error('Coupon code is required'));
+        }
+        return (options
+            ? api.post<UserCoupon>('/coupons/me/redeem-code', { code: normalizedCode }, withRequestOptions({}, options))
+            : api.post<UserCoupon>('/coupons/me/redeem-code', { code: normalizedCode })
+        ).finally(clearCouponCache);
+    },
     getByUser: (_userId: number, options?: ApiRequestOptions) => cachedGet(userCouponCache, userCouponRequests, `mine:${currentUserCacheKey()}`, COUPON_CACHE_MS, () => api.get<UserCoupon[]>('/coupons/me', withRequestOptions({}, cacheLoaderOptions(options))).then(withArrayData), options),
     getAvailableByUser: (_userId: number, options?: ApiRequestOptions) => cachedGet(userCouponCache, userCouponRequests, `available:${currentUserCacheKey()}`, COUPON_CACHE_MS, () => api.get<UserCoupon[]>('/coupons/me/available', withRequestOptions({}, cacheLoaderOptions(options))).then(withArrayData), options),
-    quote: (payload: { cartItemIds: number[]; userCouponId?: number | null }, options?: ApiRequestOptions) => {
+    quote: (payload: { cartItemIds: number[]; userCouponId?: number | null; autoSelectCoupon?: boolean }, options?: ApiRequestOptions) => {
         const body = {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
             userCouponId: normalizePositiveInt(payload.userCouponId) || null,
+            ...(payload.autoSelectCoupon !== undefined ? { autoSelectCoupon: Boolean(payload.autoSelectCoupon) } : {}),
         };
         return options
             ? api.post<CouponQuote>('/coupons/me/quote', body, withRequestOptions({}, options))
             : api.post<CouponQuote>('/coupons/me/quote', body);
     },
 };
+
+export const redeemCouponCode = couponApi.redeemCode;
 
 export const paymentApi = {
     getInfo: (options?: ApiRequestOptions) => api.get<{ status: string; channels: PaymentChannel[]; endpoints: Record<string, string> }>('/payments', anonymousGetConfig(undefined, options)),
@@ -690,38 +828,104 @@ export const paymentApi = {
     },
 };
 
+const ALLOWED_REVIEW_SORTS = new Set<ReviewSortOption>(['newest', 'highest', 'lowest', 'helpful']);
+
 // 评价相关 API
 export const reviewApi = {
-    getAll: (productId: number, options?: ApiRequestOptions) => {
+    getAll: (
+        productId: number,
+        options?: ApiRequestOptions & {
+            page?: number;
+            size?: number;
+            rating?: number;
+            withPhotos?: boolean;
+            sort?: ReviewSortOption;
+        },
+    ) => {
         const normalizedProductId = normalizePositiveInt(productId);
-        if (!normalizedProductId) return withAbortSignal(Promise.resolve({ data: { reviews: [], averageRating: 0 } } as unknown as AxiosResponse<ProductReviewSummary>), options?.signal);
+        const hasPaginationParams = options?.page !== undefined || options?.size !== undefined;
+        const normalizedPage = hasPaginationParams ? normalizeNonNegativeIntParam(options?.page, 0, 100_000) : undefined;
+        const normalizedSize = hasPaginationParams ? normalizeBoundedPositiveInt(options?.size, 20, 100) : undefined;
+        const rawRating = options?.rating == null ? undefined : Math.floor(Number(options.rating));
+        const normalizedRating = rawRating !== undefined && rawRating >= 1 && rawRating <= 5 ? rawRating : undefined;
+        const normalizedWithPhotos = options?.withPhotos === true ? true : undefined;
+        const rawSort = normalizeTextParam(options?.sort, 20).toLowerCase() as ReviewSortOption;
+        const normalizedSort = rawSort && ALLOWED_REVIEW_SORTS.has(rawSort) ? rawSort : undefined;
+        const hasFilterParams = normalizedRating !== undefined || normalizedWithPhotos !== undefined || normalizedSort !== undefined;
+        if (!normalizedProductId) {
+            return withAbortSignal(Promise.resolve({
+                data: {
+                    reviews: [],
+                    averageRating: 0,
+                    total: 0,
+                    ...(normalizedPage !== undefined ? { page: normalizedPage } : {}),
+                    ...(normalizedSize !== undefined ? { size: normalizedSize } : {}),
+                },
+            } as unknown as AxiosResponse<ProductReviewSummary>), options?.signal);
+        }
+        const requestParams = (hasPaginationParams || hasFilterParams)
+            ? {
+                params: {
+                    ...(normalizedPage !== undefined ? { page: normalizedPage } : {}),
+                    ...(normalizedSize !== undefined ? { size: normalizedSize } : {}),
+                    ...(normalizedRating !== undefined ? { rating: normalizedRating } : {}),
+                    ...(normalizedWithPhotos !== undefined ? { withPhotos: normalizedWithPhotos } : {}),
+                    ...(normalizedSort !== undefined ? { sort: normalizedSort } : {}),
+                },
+            }
+            : undefined;
         const hasToken = Boolean(getStoredItem('token'));
         const canCache = !hasToken && !options?.bypassCache;
+        const cacheKey = (hasPaginationParams || hasFilterParams)
+            ? `${normalizedProductId}:${normalizedPage ?? 0}:${normalizedSize ?? 20}:${normalizedRating ?? 'all'}:${normalizedWithPhotos ? 'photos' : 'all'}:${normalizedSort ?? 'newest'}`
+            : `${normalizedProductId}:default`;
         if (hasToken) {
-            return api.get<ProductReviewSummary>(`/reviews/product/${normalizedProductId}`, optionalAnonymousGetConfig(undefined, options));
+            return api.get<ProductReviewSummary>(`/reviews/product/${normalizedProductId}`, optionalAnonymousGetConfig(requestParams, options));
         }
         if (canCache) {
-            const cached = reviewCache.get(normalizedProductId);
+            const cached = reviewCache.get(cacheKey);
             if (cached && cached.expiresAt > Date.now()) return withAbortSignal(Promise.resolve(cached.response), options?.signal);
-            const pending = reviewRequests.get(normalizedProductId);
+            const pending = reviewRequests.get(cacheKey);
             if (pending) return withAbortSignal(pending, options?.signal);
         }
         const request = api.get<ProductReviewSummary>(
             `/reviews/product/${normalizedProductId}`,
-            anonymousGetConfig(undefined, cacheLoaderOptions(options)),
+            anonymousGetConfig(requestParams, cacheLoaderOptions(options)),
         )
             .then((response) => {
                 if (canCache) {
-                    setTimedCacheEntry(reviewCache, normalizedProductId, { response, expiresAt: Date.now() + REVIEW_CACHE_MS });
+                    setTimedCacheEntry(reviewCache, cacheKey, { response, expiresAt: Date.now() + REVIEW_CACHE_MS });
                 }
                 return response;
             })
             .finally(() => {
-                if (reviewRequests.get(normalizedProductId) === request) reviewRequests.delete(normalizedProductId);
+                if (reviewRequests.get(cacheKey) === request) reviewRequests.delete(cacheKey);
             });
-        if (canCache) setBoundedMapEntry(reviewRequests, normalizedProductId, request);
+        if (canCache) setBoundedMapEntry(reviewRequests, cacheKey, request);
         return withAbortSignal(request, options?.signal);
     },
+    getSummary: (productId: number, options?: ApiRequestOptions) => {
+        const normalizedProductId = normalizePositiveInt(productId);
+        if (!normalizedProductId) {
+            return withAbortSignal(Promise.resolve({
+                data: {
+                    productId: 0,
+                    totalCount: 0,
+                    averageRating: 0,
+                    withPhotosCount: 0,
+                    distribution: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
+                },
+            } as unknown as AxiosResponse<ReviewStatsSummary>), options?.signal);
+        }
+        return api.get<ReviewStatsSummary>(
+            `/reviews/product/${normalizedProductId}/summary`,
+            anonymousGetConfig(undefined, options),
+        );
+    },
+    toggleHelpful: (reviewId: number, options?: ApiRequestOptions) => (options
+        ? api.post<ReviewHelpfulToggleResponse>(`/reviews/${toPathId(reviewId)}/helpful`, null, withRequestOptions({}, options))
+        : api.post<ReviewHelpfulToggleResponse>(`/reviews/${toPathId(reviewId)}/helpful`, null)
+    ).finally(() => clearReviewCache()),
     getReviewableOrders: (productId: number, options?: ApiRequestOptions) => api.get<ReviewableOrder[]>(
         `/reviews/product/${toPathId(productId)}/reviewable-orders`,
         withRequestOptions({}, options),
@@ -820,7 +1024,7 @@ export const logisticsCarrierApi = {
     getAll: (activeOnly?: boolean, options?: ApiRequestOptions) => {
         const cacheKey = activeOnly ? 'active' : 'all';
         return cachedGet(logisticsCarrierCache, logisticsCarrierRequests, cacheKey, LOGISTICS_CARRIER_CACHE_MS, () =>
-            api.get<LogisticsCarrier[]>('/admin/logistics-carriers', anonymousGetConfig({ params: activeOnly ? { activeOnly: true } : undefined }, cacheLoaderOptions(options))).then(withArrayData), options);
+            api.get<LogisticsCarrier[]>('/admin/logistics-carriers', withRequestOptions({ params: activeOnly ? { activeOnly: true } : undefined }, cacheLoaderOptions(options))).then(withArrayData), options);
     },
     create: (carrier: LogisticsCarrierWritePayload, options?: ApiRequestOptions) => api.post<LogisticsCarrier>('/admin/logistics-carriers', normalizeLogisticsCarrierPayload(carrier), withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),
     update: (id: number, carrier: LogisticsCarrierWritePayload, options?: ApiRequestOptions) => api.put<LogisticsCarrier>(`/admin/logistics-carriers/${toPathId(id)}`, normalizeLogisticsCarrierPayload(carrier), withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),

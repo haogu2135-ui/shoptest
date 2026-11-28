@@ -3,15 +3,18 @@ package com.example.shop.service;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicResponse;
 import com.example.shop.dto.ProductReviewsResponse;
+import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.Review;
+import com.example.shop.entity.ReviewHelpfulVote;
 import com.example.shop.entity.User;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.ProductRepository;
+import com.example.shop.repository.ReviewHelpfulVoteRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.service.impl.ReviewServiceImpl;
@@ -302,6 +305,63 @@ class ReviewServiceTest {
         verify(orderItemRepository, never()).findByOrderIds(any());
         verify(orderItemRepository, never()).findByOrderIdAndProductId(any(), any());
         verify(reviewRepository, never()).existsByProduct_IdAndUser_IdAndOrderId(any(), any(), any());
+    }
+
+    @Test
+    void toggleHelpfulUsesAtomicIncrementDecrementAndSaveAndFlush() {
+        ReviewHelpfulVoteRepository voteRepository = mock(ReviewHelpfulVoteRepository.class);
+        ReflectionTestUtils.setField(service, "reviewHelpfulVoteRepository", voteRepository);
+
+        Review initial = new Review();
+        initial.setId(55L);
+        initial.setStatus("APPROVED");
+        initial.setHelpfulCount(3);
+        Review incremented = new Review();
+        incremented.setId(55L);
+        incremented.setStatus("APPROVED");
+        incremented.setHelpfulCount(4);
+
+        when(reviewRepository.findById(55L)).thenReturn(Optional.of(initial), Optional.of(incremented));
+        when(voteRepository.findByReviewIdAndUserId(55L, 9L)).thenReturn(Optional.empty());
+        when(reviewRepository.incrementHelpfulCount(55L)).thenReturn(1);
+
+        ReviewHelpfulResponse voted = service.toggleHelpful(55L, 9L);
+        assertTrue(voted.isVoted());
+        assertEquals(4, voted.getHelpfulCount());
+        verify(voteRepository).saveAndFlush(any(ReviewHelpfulVote.class));
+        verify(reviewRepository).incrementHelpfulCount(55L);
+        verify(reviewRepository, never()).save(any(Review.class));
+
+        // Duplicate insert race must not increment helpful_count
+        ReviewHelpfulVoteRepository racedVoteRepo = mock(ReviewHelpfulVoteRepository.class);
+        ReflectionTestUtils.setField(service, "reviewHelpfulVoteRepository", racedVoteRepo);
+        when(reviewRepository.findById(56L)).thenReturn(Optional.of(initial));
+        when(racedVoteRepo.findByReviewIdAndUserId(56L, 9L)).thenReturn(Optional.empty());
+        when(racedVoteRepo.saveAndFlush(any(ReviewHelpfulVote.class)))
+                .thenThrow(new DataIntegrityViolationException("uk_review_helpful_votes_review_user"));
+
+        ReviewHelpfulResponse raced = service.toggleHelpful(56L, 9L);
+        assertTrue(raced.isVoted());
+        assertEquals(3, raced.getHelpfulCount());
+        verify(reviewRepository, never()).incrementHelpfulCount(56L);
+
+        // Unvote deletes atomically and decrements via atomic SQL query
+        ReviewHelpfulVote existingVote = new ReviewHelpfulVote();
+        existingVote.setReviewId(55L);
+        existingVote.setUserId(9L);
+        ReflectionTestUtils.setField(service, "reviewHelpfulVoteRepository", voteRepository);
+        when(reviewRepository.findById(55L)).thenReturn(Optional.of(incremented), Optional.of(initial));
+        when(voteRepository.findByReviewIdAndUserId(55L, 9L)).thenReturn(Optional.of(existingVote));
+        when(voteRepository.deleteByReviewIdAndUserId(55L, 9L)).thenReturn(1);
+        when(reviewRepository.decrementHelpfulCount(55L)).thenReturn(1);
+
+        ReviewHelpfulResponse unvoted = service.toggleHelpful(55L, 9L);
+        assertFalse(unvoted.isVoted());
+        assertEquals(3, unvoted.getHelpfulCount());
+        verify(voteRepository).deleteByReviewIdAndUserId(55L, 9L);
+        verify(voteRepository).flush();
+        verify(reviewRepository).decrementHelpfulCount(55L);
+        verify(reviewRepository, never()).save(any(Review.class));
     }
 
     private Order completedOrder(Long id) {

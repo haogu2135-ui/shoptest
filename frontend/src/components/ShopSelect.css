@@ -37,8 +37,8 @@
 }
 
 .shop-select:focus-visible {
-  outline: 3px solid rgba(18, 71, 52, 0.28);
-  outline-offset: 1px;
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  outline-offset: 2px;
 }
 
 .shop-select:disabled {
@@ -46,9 +46,15 @@
   cursor: not-allowed;
 }
 
+.shop-select__trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .shop-select__value {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -101,6 +107,11 @@
   background: #f3faf5;
 }
 
+.shop-select__option:focus-visible {
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  outline-offset: -2px;
+}
+
 .shop-select__option--selected,
 .shop-select__option.shop-nav__select-option-current {
   background: #e7f5ec;
@@ -136,6 +147,9 @@
 
 .shop-select-wrap .shop-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .shop-select__value--placeholder {
@@ -167,6 +181,11 @@
 .shop-select__clear:focus-visible {
   background: #eef5f0;
   color: #124734;
+}
+
+.shop-select__clear:focus-visible {
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  outline-offset: 1px;
 }
 
 .shop-select__popup {
@@ -219,8 +238,9 @@
   box-sizing: border-box;
 }
 
-.shop-select__searchInput:focus {
-  outline: 3px solid rgba(18, 71, 52, 0.22);
+.shop-select__searchInput:focus,
+.shop-select__searchInput:focus-visible {
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
   outline-offset: 1px;
   border-color: #124734;
   background: #fff;

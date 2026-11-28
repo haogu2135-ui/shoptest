@@ -16,11 +16,18 @@ describe('PermissionManagement role editor layout guards', () => {
     expect(pageSource).not.toContain('err?.errorFields');
   });
 
-  it('renders the long permission checklist inside the role editor modal', () => {
+  it('renders grouped module permission checklists with select-all, status selector, collapsible summary, API auth check, and safe CSV export', () => {
     expect(pageSource).toContain('className="profile-mobile-safe-modal permission-management-page__modal"');
     expect(pageSource).toContain('width={720}');
-    expect(pageSource).toContain('ADMIN_PAGE_PERMISSIONS.map');
+    expect(pageSource).toContain('PERMISSION_GROUPS.map');
+    expect(pageSource).toContain('toggleGroupPermissions');
     expect(pageSource).toContain('className="permission-management-page__permissionGrid"');
+    expect(pageSource).toContain('name="status"');
+    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(pageSource).not.toContain("getLocalStorageItem('role')");
+    expect(pageSource).toContain('csvRow(row)');
+    expect(pageSource).toContain('COLLAPSED_PERMISSION_TAG_LIMIT = 8');
+    expect(cssSource).toContain('vertical-align: top;');
     expect(pageSource).toContain('okButtonProps');
     expect(pageSource).toContain('cancelButtonProps');
   });

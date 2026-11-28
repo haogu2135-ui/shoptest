@@ -5,8 +5,11 @@ import com.example.shop.entity.Product;
 import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.security.SecurityUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,16 +18,21 @@ import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class CartService {
+    public static final int MAX_MERGE_ITEMS = 50;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final int DEFAULT_MAX_QUANTITY_PER_LINE = 99;
     private static final int HARD_MAX_QUANTITY_PER_LINE = 999;
     private static final int DEFAULT_MAX_LINES_PER_USER = 200;
@@ -52,7 +60,7 @@ public class CartService {
     @Transactional(rollbackFor = Exception.class)
     public void addToCart(Long userId, Long productId, Integer quantity, String selectedSpecs) {
         int normalizedQuantity = normalizeQuantity(quantity);
-        Product product = requirePurchasableProductForUpdate(productId, normalizedQuantity);
+        Product product = requirePurchasableProduct(productId, normalizedQuantity);
         String normalizedSpecs = normalizeSelectedSpecs(selectedSpecs);
         productVariantService.validateSelection(product, normalizedSpecs);
         BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
@@ -84,7 +92,185 @@ public class CartService {
         LocalDateTime now = LocalDateTime.now();
         cartItem.setCreatedAt(now);
         cartItem.setUpdatedAt(now);
-        cartItemMapper.insert(cartItem);
+        try {
+            cartItemMapper.insert(cartItem);
+        } catch (DuplicateKeyException duplicateKeyException) {
+            CartItem racedItem = cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(
+                    userId, productId, normalizedSpecs);
+            if (racedItem == null) {
+                throw duplicateKeyException;
+            }
+            int racedExistingQuantity = racedItem.getQuantity() == null ? 0 : racedItem.getQuantity();
+            int combinedQuantity = normalizeQuantity(racedExistingQuantity + normalizedQuantity);
+            if (availableStock < combinedQuantity) {
+                throw new IllegalStateException("Insufficient stock for product: " + product.getName());
+            }
+            racedItem.setQuantity(combinedQuantity);
+            racedItem.setPrice(resolvedPrice);
+            racedItem.setUpdatedAt(LocalDateTime.now());
+            cartItemMapper.update(racedItem);
+            log.debug("Recovered concurrent duplicate cart insert for user={}, product={}, quantity={}",
+                    userId, productId, combinedQuantity);
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public CartMergeResult mergeGuestCart(Long userId, List<MergeItem> items) {
+        if (items == null) {
+            throw new IllegalArgumentException("Cart merge items are required");
+        }
+        if (items.size() > MAX_MERGE_ITEMS) {
+            throw new IllegalArgumentException("Cannot merge more than " + MAX_MERGE_ITEMS + " cart items at once");
+        }
+        if (items.isEmpty()) {
+            return new CartMergeResult(0, 0, 0, List.of());
+        }
+        int mergedCount = 0;
+        List<CartMergeFailure> failures = new ArrayList<>();
+        for (int index = 0; index < items.size(); index++) {
+            MergeItem item = items.get(index);
+            if (item == null || item.getProductId() == null || item.getProductId() < 1) {
+                failures.add(new CartMergeFailure(
+                        index,
+                        item == null ? null : item.getProductId(),
+                        item == null ? null : item.getSelectedSpecs(),
+                        "Invalid productId"));
+                continue;
+            }
+            String resolvedSpecs = item.getSelectedSpecs();
+            try {
+                resolvedSpecs = resolveMergeSelectedSpecs(item);
+                addToCart(userId, item.getProductId(), item.getQuantity(), resolvedSpecs);
+                mergedCount++;
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                failures.add(new CartMergeFailure(
+                        index,
+                        item.getProductId(),
+                        resolvedSpecs,
+                        ex.getMessage() == null || ex.getMessage().isBlank() ? "Failed to merge cart item" : ex.getMessage()));
+            }
+        }
+        return new CartMergeResult(items.size(), mergedCount, failures.size(), Collections.unmodifiableList(failures));
+    }
+
+    private String resolveMergeSelectedSpecs(MergeItem item) {
+        if (item.getSelectedSpecs() != null && !item.getSelectedSpecs().isBlank()) {
+            return item.getSelectedSpecs();
+        }
+        String variantKey = item.getVariantKey() == null ? null : item.getVariantKey().trim();
+        if (variantKey != null && !variantKey.isEmpty() && variantKey.startsWith("{")) {
+            return variantKey;
+        }
+        String sku = item.getSku() == null ? null : item.getSku().trim();
+        String lookupSku = sku != null && !sku.isEmpty() ? sku : variantKey;
+        if (lookupSku == null || lookupSku.isEmpty()) {
+            return item.getSelectedSpecs();
+        }
+        Product product = productRepository.findById(item.getProductId()).orElse(null);
+        if (product == null) {
+            throw new IllegalArgumentException("Product not found");
+        }
+        List<Map<String, Object>> variants = product.getVariantsList();
+        if (variants != null) {
+            for (Map<String, Object> variant : variants) {
+                if (variant == null) {
+                    continue;
+                }
+                Object rawSku = variant.get("sku");
+                if (rawSku == null || !lookupSku.equalsIgnoreCase(String.valueOf(rawSku).trim())) {
+                    continue;
+                }
+                Map<String, String> specs = new LinkedHashMap<>();
+                Object rawOptions = variant.get("options");
+                if (rawOptions instanceof Map<?, ?>) {
+                    for (Map.Entry<?, ?> entry : ((Map<?, ?>) rawOptions).entrySet()) {
+                        if (entry.getKey() != null && entry.getValue() != null) {
+                            String key = String.valueOf(entry.getKey()).trim();
+                            String value = String.valueOf(entry.getValue()).trim();
+                            if (!key.isEmpty() && !value.isEmpty()) {
+                                specs.put(key, value);
+                            }
+                        }
+                    }
+                }
+                specs.put("_variantSku", String.valueOf(rawSku).trim());
+                try {
+                    return OBJECT_MAPPER.writeValueAsString(specs);
+                } catch (Exception ex) {
+                    throw new IllegalArgumentException("Selected product variant is unavailable");
+                }
+            }
+        }
+        throw new IllegalArgumentException("Selected product variant is unavailable");
+    }
+
+    @Data
+    public static class MergeItem {
+        private Long productId;
+        private Integer quantity;
+        private String selectedSpecs;
+        private String variantKey;
+        private String sku;
+    }
+
+    public static final class CartMergeFailure {
+        private final int index;
+        private final Long productId;
+        private final String selectedSpecs;
+        private final String error;
+
+        public CartMergeFailure(int index, Long productId, String selectedSpecs, String error) {
+            this.index = index;
+            this.productId = productId;
+            this.selectedSpecs = selectedSpecs;
+            this.error = error;
+        }
+
+        public int getIndex() {
+            return index;
+        }
+
+        public Long getProductId() {
+            return productId;
+        }
+
+        public String getSelectedSpecs() {
+            return selectedSpecs;
+        }
+
+        public String getError() {
+            return error;
+        }
+    }
+
+    public static final class CartMergeResult {
+        private final int requested;
+        private final int merged;
+        private final int failed;
+        private final List<CartMergeFailure> failures;
+
+        public CartMergeResult(int requested, int merged, int failed, List<CartMergeFailure> failures) {
+            this.requested = requested;
+            this.merged = merged;
+            this.failed = failed;
+            this.failures = failures == null ? List.of() : failures;
+        }
+
+        public int getRequested() {
+            return requested;
+        }
+
+        public int getMerged() {
+            return merged;
+        }
+
+        public int getFailed() {
+            return failed;
+        }
+
+        public List<CartMergeFailure> getFailures() {
+            return failures;
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -93,7 +279,7 @@ public class CartService {
         if (cartItemSnapshot == null) {
             return false;
         }
-        Product product = requirePurchasableProductForUpdate(cartItemSnapshot.getProductId(), quantity);
+        Product product = requirePurchasableProduct(cartItemSnapshot.getProductId(), quantity);
         CartItem cartItem = cartItemMapper.findByIdForUpdate(cartItemId);
         if (cartItem == null) {
             return false;
@@ -211,7 +397,7 @@ public class CartService {
             return;
         }
         item.setProductName(product.getName());
-        item.setImageUrl(resolveProductImageUrl(product));
+        item.setImageUrl(resolveProductImageUrl(product, item.getSelectedSpecs()));
         item.setProductStatus(product.getStatus());
         try {
             productVariantService.validateSelection(product, item.getSelectedSpecs());
@@ -221,6 +407,23 @@ public class CartService {
             item.setProductStatus("INACTIVE");
             item.setStock(0);
         }
+    }
+
+    private String resolveProductImageUrl(Product product, String selectedSpecs) {
+        if (product == null) {
+            return null;
+        }
+        Optional<Map<String, Object>> selectedVariant = productVariantService.findSelectedVariant(product, selectedSpecs);
+        if (selectedVariant != null && selectedVariant.isPresent()) {
+            Object variantImage = selectedVariant.get().get("imageUrl");
+            if (variantImage != null) {
+                String normalizedVariantImage = String.valueOf(variantImage).trim();
+                if (!normalizedVariantImage.isEmpty()) {
+                    return normalizedVariantImage;
+                }
+            }
+        }
+        return resolveProductImageUrl(product);
     }
 
     private String resolveProductImageUrl(Product product) {
@@ -245,9 +448,9 @@ public class CartService {
         return null;
     }
 
-    private Product requirePurchasableProductForUpdate(Long productId, Integer quantity) {
+    private Product requirePurchasableProduct(Long productId, Integer quantity) {
         normalizeQuantity(quantity);
-        Product product = productRepository.findByIdForUpdate(productId);
+        Product product = productRepository.findById(productId).orElse(null);
         if (product == null) {
             throw new IllegalArgumentException("Product not found");
         }

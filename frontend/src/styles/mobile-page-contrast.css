@@ -71,7 +71,7 @@ body.shop-mobile-app :where(
     .ant-select-dropdown,
     .ant-cascader-dropdown,
     .ant-picker-dropdown,
-    .shop-mobile-popup-layer
+    .shop-mobile-popup-layer:not(.shop-popconfirm)
   ) {
     max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
     max-height: min(70dvh, 520px) !important;

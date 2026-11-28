@@ -392,6 +392,25 @@ class GlobalApiExceptionHandlerTest {
         assertEquals(ApiErrorResponseFactory.FALLBACK_REQUEST_ID, body.get("requestId"));
     }
 
+    @Test
+    void constraintViolationStripsContainerElementSuffixAndSanitizesMessage() {
+        @SuppressWarnings("unchecked")
+        ConstraintViolation<Object> violation = mock(ConstraintViolation.class);
+        Path propertyPath = mock(Path.class);
+        when(propertyPath.toString()).thenReturn("checkout.request.cartItemIds[0].<list element>");
+        when(violation.getPropertyPath()).thenReturn(propertyPath);
+        when(violation.getMessage()).thenReturn("must be greater than or equal to 1\n\tcontrol");
+
+        ResponseEntity<Map<String, Object>> response = handler.handleBadRequest(
+                new ConstraintViolationException(Set.of(violation)),
+                request("/orders/checkout"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("cartItemIds[0]: must be greater than or equal to 1 control", response.getBody().get("error"));
+        assertFalse(String.valueOf(response.getBody().get("error")).contains("<list element>"));
+    }
+
     private MockHttpServletRequest request(String uri) {
         return new MockHttpServletRequest("GET", uri);
     }

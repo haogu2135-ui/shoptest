@@ -159,32 +159,41 @@ export type CartOrderSummaryProps = {
   checkoutActionLabel: string;
   checkoutBlocked: boolean;
   checkoutSubmitting: boolean;
+  estimatedSavings?: number;
   formatMoney: (amount?: number | null) => string;
   freeShippingPercent: number;
   freeShippingStatusTitle: React.ReactNode;
   freeShippingUnlocked: boolean;
   goCheckout: () => void;
   hasStaleCartData: boolean;
+  originalSubtotal?: number;
   selectedTotal: number;
   selectedUnitCount: number;
   t: Translate;
 };
 
-/** Commercial cart order summary: free-shipping progress, total, checkout CTA, trust bar. */
+/** Commercial cart order summary: free-shipping progress, savings breakdown, total, checkout CTA, trust bar. */
 export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   checkoutActionLabel,
   checkoutBlocked,
   checkoutSubmitting,
+  estimatedSavings = 0,
   formatMoney,
   freeShippingPercent,
   freeShippingStatusTitle,
   freeShippingUnlocked,
   goCheckout,
   hasStaleCartData,
+  originalSubtotal,
   selectedTotal,
   selectedUnitCount,
   t,
-}) => (
+}) => {
+  const displayOriginalSubtotal = typeof originalSubtotal === 'number' && originalSubtotal > 0
+    ? originalSubtotal
+    : selectedTotal;
+
+  return (
   <section className="cart-page__summary" aria-label={t('pages.cart.orderSummary')}>
     <div
       className="cart-page__summaryProgress"
@@ -206,6 +215,29 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
           ? t('pages.cart.freeShippingUnlocked')
           : t('pages.cart.freeShippingProgressValue', { percent: freeShippingPercent })}
       </span>
+    </div>
+    <div className="cart-page__summaryBreakdown" aria-label={t('pages.cart.savingsBreakdownTitle')}>
+      <div className="cart-page__summaryBreakdownRow">
+        <span>{t('pages.cart.originalSubtotal')}</span>
+        <span className="commerce-money">{formatMoney(displayOriginalSubtotal)}</span>
+      </div>
+      {estimatedSavings > 0 ? (
+        <div className="cart-page__summaryBreakdownRow cart-page__summaryBreakdownRow--saving">
+          <span>{t('pages.cart.estimatedSavings')}</span>
+          <span className="commerce-money">-{formatMoney(estimatedSavings)}</span>
+        </div>
+      ) : null}
+      <div className="cart-page__summaryBreakdownRow">
+        <span>{t('pages.checkout.shippingFee')}</span>
+        <span>
+          {freeShippingUnlocked
+            ? t('pages.cart.freeShippingUnlocked')
+            : t('pages.cart.shippingCalculatedAtCheckout')}
+        </span>
+      </div>
+      <div className="cart-page__summaryBreakdownRow cart-page__summaryBreakdownRow--promo">
+        <span>{t('pages.cart.promoEligibleHint')}</span>
+      </div>
     </div>
     <div className="cart-page__summaryFooter">
       <div>
@@ -242,4 +274,5 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
       </div>
     </div>
   </section>
-);
+  );
+};

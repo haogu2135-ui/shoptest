@@ -80,4 +80,18 @@ describe('Seckill mobile purchase surface', () => {
     expect(css).toContain('.seckill-purchase__paymentState');
     expect(css).toContain('.seckill-purchase__paymentState--alert');
   });
+
+  it('uses SPA navigation, breadcrumb, native back handling, skeletons, and structured error/empty states without nested main', () => {
+    const source = pageSource();
+
+    expect(source).not.toContain('<main ');
+    expect(source).not.toContain('window.location.assign');
+    expect(source).toContain('ShopBreadcrumb');
+    expect(source).toContain('ProductCardSkeleton');
+    expect(source).toContain('PageError');
+    expect(source).toContain('PageEmpty');
+    expect(source).toContain('useNativeBackHandler(Boolean(selected)');
+    expect(source).toContain('seckill-purchase__error');
+    expect(source).toContain('seckill-purchase__shippingNote');
+  });
 });

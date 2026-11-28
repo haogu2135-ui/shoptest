@@ -3,6 +3,7 @@ package com.example.shop.repository;
 import com.example.shop.entity.Review;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -95,4 +96,78 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
             "AND r.status = 'APPROVED'")
     long countApprovedPublicByProductId(@Param("productId") Long productId);
+
+    @Query("SELECT r FROM Review r " +
+            "JOIN FETCH r.product p " +
+            "JOIN FETCH r.user u " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND r.status = 'APPROVED' " +
+            "AND (:rating IS NULL OR r.rating = :rating) " +
+            "AND (:withPhotosOnly = false OR (r.imageUrls IS NOT NULL AND TRIM(r.imageUrls) <> '' AND TRIM(r.imageUrls) <> '[]'))")
+    List<Review> findApprovedPublicFilteredByProductId(@Param("productId") Long productId,
+                                                       @Param("rating") Integer rating,
+                                                       @Param("withPhotosOnly") boolean withPhotosOnly,
+                                                       Pageable pageable);
+
+    @Query("SELECT r FROM Review r " +
+            "JOIN FETCH r.product p " +
+            "JOIN FETCH r.user u " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND (r.status = 'APPROVED' OR (r.status = 'PENDING' AND u.id = :userId)) " +
+            "AND (:rating IS NULL OR r.rating = :rating) " +
+            "AND (:withPhotosOnly = false OR (r.imageUrls IS NOT NULL AND TRIM(r.imageUrls) <> '' AND TRIM(r.imageUrls) <> '[]'))")
+    List<Review> findPublicFilteredByProductIdIncludingUserPending(@Param("productId") Long productId,
+                                                                   @Param("userId") Long userId,
+                                                                   @Param("rating") Integer rating,
+                                                                   @Param("withPhotosOnly") boolean withPhotosOnly,
+                                                                   Pageable pageable);
+
+    @Query("SELECT COUNT(r) FROM Review r " +
+            "JOIN r.product p " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND r.status = 'APPROVED' " +
+            "AND (:rating IS NULL OR r.rating = :rating) " +
+            "AND (:withPhotosOnly = false OR (r.imageUrls IS NOT NULL AND TRIM(r.imageUrls) <> '' AND TRIM(r.imageUrls) <> '[]'))")
+    long countApprovedPublicFilteredByProductId(@Param("productId") Long productId,
+                                                @Param("rating") Integer rating,
+                                                @Param("withPhotosOnly") boolean withPhotosOnly);
+
+    @Query("SELECT COUNT(r) FROM Review r " +
+            "JOIN r.product p " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND (r.status = 'APPROVED' OR (r.status = 'PENDING' AND r.user.id = :userId)) " +
+            "AND (:rating IS NULL OR r.rating = :rating) " +
+            "AND (:withPhotosOnly = false OR (r.imageUrls IS NOT NULL AND TRIM(r.imageUrls) <> '' AND TRIM(r.imageUrls) <> '[]'))")
+    long countPublicFilteredByProductIdIncludingUserPending(@Param("productId") Long productId,
+                                                            @Param("userId") Long userId,
+                                                            @Param("rating") Integer rating,
+                                                            @Param("withPhotosOnly") boolean withPhotosOnly);
+
+    @Query("SELECT r.rating, COUNT(r) FROM Review r " +
+            "JOIN r.product p " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND r.status = 'APPROVED' " +
+            "GROUP BY r.rating")
+    List<Object[]> countApprovedRatingDistributionByProductId(@Param("productId") Long productId);
+
+    @Query("SELECT COUNT(r) FROM Review r " +
+            "JOIN r.product p " +
+            "WHERE p.id = :productId " +
+            "AND (p.status IS NULL OR UPPER(p.status) = 'ACTIVE') " +
+            "AND r.status = 'APPROVED' " +
+            "AND r.imageUrls IS NOT NULL AND TRIM(r.imageUrls) <> '' AND TRIM(r.imageUrls) <> '[]'")
+    long countApprovedWithPhotosByProductId(@Param("productId") Long productId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Review r SET r.helpfulCount = r.helpfulCount + 1 WHERE r.id = :reviewId")
+    int incrementHelpfulCount(@Param("reviewId") Long reviewId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Review r SET r.helpfulCount = r.helpfulCount - 1 WHERE r.id = :reviewId AND r.helpfulCount > 0")
+    int decrementHelpfulCount(@Param("reviewId") Long reviewId);
 }

@@ -26,5 +26,7 @@ describe('HomePetGallery storefront UGC contract', () => {
     expect(source).toContain('rootClassName="pet-ugc-preview-root"');
     expect(source).not.toMatch(/<Modal\b/);
     expect(source).toContain('onError={applyPetGalleryImageFallback}');
+    expect(source).toContain('resolveHomePetGallerySrc');
+    expect(source).toContain('LOCAL_PET_GALLERY_ASSET_PATTERN');
   });
 });

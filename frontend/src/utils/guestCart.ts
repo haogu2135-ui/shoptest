@@ -1,12 +1,16 @@
-import type { CartItem } from '../types';
+import type { CartItem, ProductPublic, ProductVariant } from '../types';
+import { productApi } from '../api';
 import { createLocalId } from './localIds';
 import { dispatchDomEvent } from './domEvents';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
 import { reportNonBlockingError } from './nonBlockingError';
 import { normalizePositiveProductId } from './cartUi';
+import { getProductOptionGroups, getProductVariants } from './productOptions';
+import { parseSelectedSpecs } from './selectedSpecs';
 
 const GUEST_CART_KEY = 'shop-guest-cart';
 const MAX_GUEST_CART_QUANTITY = 99;
+const PRODUCT_RECONCILE_BATCH_SIZE = 40;
 
 const normalizeStockLimit = (stock: unknown) => {
   const numeric = Number(stock);
@@ -253,4 +257,227 @@ export const removeGuestCartItems = (itemIds: number[]) => {
   }
   writeGuestCart(items);
   return items;
+};
+
+export type ReconcileGuestCartOptions = {
+  signal?: AbortSignal;
+  bypassCache?: boolean;
+};
+
+const extractSelectedOptionEntries = (selectedSpecs?: string): Record<string, string> => {
+  const parsed = parseSelectedSpecs(selectedSpecs);
+  const options: Record<string, string> = {};
+  for (const key of Object.keys(parsed)) {
+    if (key.startsWith('_')) continue;
+    const value = parsed[key];
+    if (value) options[key] = value;
+  }
+  return options;
+};
+
+const findMatchingProductVariant = (
+  variants: ProductVariant[],
+  selectedOptions: Record<string, string>,
+): ProductVariant | null => {
+  const selectedKeys = Object.keys(selectedOptions);
+  if (selectedKeys.length === 0) return null;
+  for (const variant of variants) {
+    const variantOptions = variant.options || {};
+    const variantKeys = Object.keys(variantOptions);
+    if (variantKeys.length !== selectedKeys.length) continue;
+    let matches = true;
+    for (const key of variantKeys) {
+      if (variantOptions[key] !== selectedOptions[key]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return variant;
+  }
+  return null;
+};
+
+const reconcileSingleGuestCartItem = (
+  item: NormalizedGuestCartItem,
+  product: ProductPublic | undefined,
+): NormalizedGuestCartItem => {
+  if (!product) {
+    return {
+      ...item,
+      productStatus: 'INACTIVE',
+      stock: 0,
+    };
+  }
+
+  const rawStatus = normalizeProductStatus(product.status);
+  const productName = String(product.name || item.productName || '').trim();
+  const baseImageUrl = resolveProductSnapshotImage(product) || item.imageUrl;
+  const freeShipping = Boolean(product.freeShipping);
+  const freeShippingThreshold = normalizeOptionalNonNegativeMoney(product.freeShippingThreshold);
+  const basePrice = normalizePrice(product.effectivePrice ?? product.price);
+  const baseStock = normalizeOptionalStock(product.stock);
+
+  if (rawStatus !== 'ACTIVE') {
+    return {
+      ...item,
+      productName,
+      imageUrl: baseImageUrl,
+      price: basePrice,
+      stock: 0,
+      productStatus: 'INACTIVE',
+      freeShipping,
+      freeShippingThreshold,
+    };
+  }
+
+  const parsedSpecs = parseSelectedSpecs(item.selectedSpecs);
+  const selectedOptions = extractSelectedOptionEntries(item.selectedSpecs);
+  const variants = getProductVariants(product);
+  const optionGroups = getProductOptionGroups(product);
+  const purchaseMode = parsedSpecs._purchaseMode;
+
+  let resolvedPrice = basePrice;
+  let resolvedStock = baseStock;
+  let resolvedImageUrl = baseImageUrl;
+  let resolvedStatus = 'ACTIVE';
+
+  if (purchaseMode === 'bundle') {
+    const bundlePrice = product.bundle?.enabled ? normalizePrice(product.bundle.price) : 0;
+    if (bundlePrice > 0) {
+      resolvedPrice = bundlePrice;
+    } else {
+      resolvedStatus = 'INACTIVE';
+      resolvedStock = 0;
+    }
+  }
+
+  if (resolvedStatus === 'ACTIVE') {
+    for (const group of optionGroups) {
+      const chosenValue = selectedOptions[group.name];
+      if (!chosenValue || (group.values.length > 0 && !group.values.includes(chosenValue))) {
+        resolvedStatus = 'INACTIVE';
+        resolvedStock = 0;
+        break;
+      }
+    }
+  }
+
+  if (resolvedStatus === 'ACTIVE' && variants.length > 0) {
+    const matchedVariant = findMatchingProductVariant(variants, selectedOptions);
+    if (!matchedVariant) {
+      resolvedStatus = 'INACTIVE';
+      resolvedStock = 0;
+    } else {
+      if (purchaseMode !== 'bundle') {
+        const variantPrice = normalizePrice(matchedVariant.price);
+        if (variantPrice > 0) resolvedPrice = variantPrice;
+      }
+      if (matchedVariant.stock !== undefined) {
+        resolvedStock = normalizeStockLimit(matchedVariant.stock);
+      }
+      if (matchedVariant.imageUrl) {
+        resolvedImageUrl = matchedVariant.imageUrl;
+      }
+    }
+  }
+
+  const nextQuantity = resolvedStatus === 'ACTIVE'
+    ? normalizeGuestCartQuantity(item.quantity, resolvedStock)
+    : item.quantity;
+
+  return {
+    ...item,
+    quantity: nextQuantity,
+    productName,
+    imageUrl: resolvedImageUrl,
+    price: resolvedPrice,
+    stock: resolvedStock,
+    productStatus: resolvedStatus,
+    freeShipping,
+    freeShippingThreshold,
+  };
+};
+
+const areGuestCartItemsEqual = (left: NormalizedGuestCartItem, right: NormalizedGuestCartItem) => (
+  left.id === right.id
+  && left.productId === right.productId
+  && left.quantity === right.quantity
+  && left.productName === right.productName
+  && left.imageUrl === right.imageUrl
+  && left.price === right.price
+  && left.stock === right.stock
+  && left.productStatus === right.productStatus
+  && left.freeShipping === right.freeShipping
+  && left.freeShippingThreshold === right.freeShippingThreshold
+  && left.selectedSpecs === right.selectedSpecs
+);
+
+export const reconcileGuestCartWithProducts = async (
+  options?: ReconcileGuestCartOptions,
+): Promise<NormalizedGuestCartItem[]> => {
+  const initialItems = readGuestCart();
+  if (initialItems.length === 0 || options?.signal?.aborted) {
+    return initialItems;
+  }
+
+  const requestedIds = new Set<number>();
+  for (const item of initialItems) {
+    const productId = normalizePositiveProductId(item.productId);
+    if (productId !== null) requestedIds.add(productId);
+  }
+  const uniqueProductIds = Array.from(requestedIds);
+  if (uniqueProductIds.length === 0) {
+    return initialItems;
+  }
+
+  const productById = new Map<number, ProductPublic>();
+  for (let start = 0; start < uniqueProductIds.length; start += PRODUCT_RECONCILE_BATCH_SIZE) {
+    if (options?.signal?.aborted) {
+      return readGuestCart();
+    }
+    const batch = uniqueProductIds.slice(start, start + PRODUCT_RECONCILE_BATCH_SIZE);
+    const response = await productApi.getByIds(batch, {
+      signal: options?.signal,
+      bypassCache: options?.bypassCache,
+    });
+    if (options?.signal?.aborted) {
+      return readGuestCart();
+    }
+    const fetchedProducts = Array.isArray(response?.data) ? response.data : [];
+    for (const product of fetchedProducts) {
+      const productId = normalizePositiveProductId(product?.id);
+      if (productId !== null) {
+        productById.set(productId, product);
+      }
+    }
+  }
+
+  const latestItems = readGuestCart();
+  if (latestItems.length === 0 || options?.signal?.aborted) {
+    return latestItems;
+  }
+
+  let changed = false;
+  const reconciledItems: NormalizedGuestCartItem[] = [];
+  for (const item of latestItems) {
+    if (!requestedIds.has(item.productId)) {
+      reconciledItems.push(item);
+      continue;
+    }
+    const nextItem = reconcileSingleGuestCartItem(item, productById.get(item.productId));
+    if (!areGuestCartItemsEqual(item, nextItem)) {
+      changed = true;
+    }
+    reconciledItems.push(nextItem);
+  }
+
+  if (changed) {
+    const persisted = setLocalStorageItem(GUEST_CART_KEY, JSON.stringify(reconciledItems));
+    if (!persisted && hasLocalStorage()) {
+      reportNonBlockingError('guestCart.reconcileGuestCartWithProducts persistence failed', new Error('Unable to persist guest cart'));
+    }
+    dispatchDomEvent('shop:cart-updated', { items: reconciledItems });
+  }
+
+  return reconciledItems;
 };

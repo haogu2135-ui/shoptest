@@ -3,6 +3,7 @@ package com.example.shop.service;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +25,7 @@ import java.util.regex.Pattern;
  * the guest's contact address.
  */
 @Service
+@Slf4j
 public class GuestAccessTokenService {
     public static final String HEADER_NAME = "X-Guest-Access-Token";
     private static final String TOKEN_TYPE = "guest-access";
@@ -95,6 +97,7 @@ public class GuestAccessTokenService {
             }
             return new Access(orderNo, emailFingerprint, claims.getId());
         } catch (RuntimeException ex) {
+            log.debug("Guest access token validation failed: {}", ex.getClass().getSimpleName());
             return null;
         }
     }
@@ -105,7 +108,7 @@ public class GuestAccessTokenService {
         String normalizedEmail = normalizeEmail(email);
         return access != null && normalizedOrderNo != null && normalizedEmail != null
                 && access.getOrderNo().equalsIgnoreCase(normalizedOrderNo)
-                && access.getEmailFingerprint().equals(fingerprintNormalized(normalizedEmail));
+                && constantTimeEquals(access.getEmailFingerprint(), fingerprintNormalized(normalizedEmail));
     }
 
     public boolean matchesFingerprint(String token, String orderNo, String emailFingerprint) {
@@ -115,7 +118,16 @@ public class GuestAccessTokenService {
         return access != null && normalizedOrderNo != null
                 && normalizedFingerprint != null
                 && access.getOrderNo().equalsIgnoreCase(normalizedOrderNo)
-                && access.getEmailFingerprint().equals(normalizedFingerprint);
+                && constantTimeEquals(access.getEmailFingerprint(), normalizedFingerprint);
+    }
+
+    private static boolean constantTimeEquals(String left, String right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                left.getBytes(StandardCharsets.UTF_8),
+                right.getBytes(StandardCharsets.UTF_8));
     }
 
     public long ttlMinutes() {

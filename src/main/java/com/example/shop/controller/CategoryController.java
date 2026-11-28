@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
+import javax.validation.Valid;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,7 +55,7 @@ public class CategoryController {
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Category> create(@RequestBody(required = false) Category category,
+    public ResponseEntity<Category> create(@Valid @RequestBody(required = false) Category category,
                                            Authentication authentication,
                                            HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.CATEGORIES_WRITE_PERMISSION,
@@ -65,6 +66,7 @@ public class CategoryController {
             return ResponseEntity.badRequest().build();
         }
         try {
+            category.setId(null);
             Category savedCategory = categoryService.save(category);
             auditLogService.record("CATEGORY_CREATE", "SUCCESS", authentication, "CATEGORY", savedCategory.getId(), request,
                     "Category created", categoryAuditMetadata(savedCategory));
@@ -79,7 +81,7 @@ public class CategoryController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Category> update(@PathVariable Long id,
-                                           @RequestBody(required = false) Category category,
+                                           @Valid @RequestBody(required = false) Category category,
                                            Authentication authentication,
                                            HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.CATEGORIES_WRITE_PERMISSION,

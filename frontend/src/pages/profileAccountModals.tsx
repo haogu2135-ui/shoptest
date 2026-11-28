@@ -269,36 +269,43 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
       >
         <Form form={passwordForm} layout="vertical" requiredMark validateTrigger={['onChange', 'onBlur']}>
           <Form.Item name="oldPassword" label={t('pages.profile.oldPassword')} rules={[{ required: true, message: t('pages.profile.oldPasswordRequired') }]}>
-            <ShopPasswordInput 
-              iconRender={(visible) => (
-              <button
-                type="button"
-                aria-label={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-                aria-pressed={visible}
-                title={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-               
-              >
-                {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
-              </button>
-            )}
+            <ShopPasswordInput
+              autoComplete="current-password"
+              iconRender={(visible) => {
+                const toggleLabel = `${t('pages.profile.oldPassword')}: ${visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}`;
+                return (
+                  <button
+                    type="button"
+                    aria-label={toggleLabel}
+                    aria-pressed={visible}
+                    title={toggleLabel}
+                  >
+                    {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
+                  </button>
+                );
+              }}
             />
           </Form.Item>
           <Form.Item name="newPassword" label={t('pages.profile.newPassword')} rules={[
             { required: true, min: STRONG_PASSWORD_MIN_LENGTH, max: STRONG_PASSWORD_MAX_LENGTH, message: t('pages.profile.newPasswordMin') },
             { validator: validateStrongPassword }
           ]}>
-            <ShopPasswordInput maxLength={STRONG_PASSWORD_MAX_LENGTH} 
-              iconRender={(visible) => (
-              <button
-                type="button"
-                aria-label={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-                aria-pressed={visible}
-                title={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-               
-              >
-                {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
-              </button>
-            )}
+            <ShopPasswordInput
+              autoComplete="new-password"
+              maxLength={STRONG_PASSWORD_MAX_LENGTH}
+              iconRender={(visible) => {
+                const toggleLabel = `${t('pages.profile.newPassword')}: ${visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}`;
+                return (
+                  <button
+                    type="button"
+                    aria-label={toggleLabel}
+                    aria-pressed={visible}
+                    title={toggleLabel}
+                  >
+                    {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
+                  </button>
+                );
+              }}
             />
           </Form.Item>
           <Form.Item
@@ -315,18 +322,22 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
               }),
             ]}
           >
-            <ShopPasswordInput 
-              iconRender={(visible) => (
-              <button
-                type="button"
-                aria-label={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-                aria-pressed={visible}
-                title={visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}
-               
-              >
-                {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
-              </button>
-            )}
+            <ShopPasswordInput
+              autoComplete="new-password"
+              maxLength={STRONG_PASSWORD_MAX_LENGTH}
+              iconRender={(visible) => {
+                const toggleLabel = `${t('pages.profile.confirmNewPassword')}: ${visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}`;
+                return (
+                  <button
+                    type="button"
+                    aria-label={toggleLabel}
+                    aria-pressed={visible}
+                    title={toggleLabel}
+                  >
+                    {visible ? <ShopIcon path={SI.eye} /> : <ShopIcon path={SI.eyeOff} />}
+                  </button>
+                );
+              }}
             />
           </Form.Item>
         </Form>

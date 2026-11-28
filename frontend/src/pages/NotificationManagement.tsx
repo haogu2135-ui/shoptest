@@ -256,7 +256,7 @@ const NotificationManagement: React.FC = () => {
               label={t('pages.notificationAdmin.notificationTitle')}
               rules={[
                 { required: true, message: t('pages.notificationAdmin.titleRequired') },
-                { max: 100, message: t('pages.notificationAdmin.titleRequired') },
+                { max: 100, message: t('pages.notificationAdmin.titleMaxLength', { count: 100 }) },
               ]}
             >
               <ShopInput maxLength={100} showCount placeholder={t('pages.notificationAdmin.titlePlaceholder')} aria-label={notificationTitleInputLabel} title={notificationTitleInputLabel} />
@@ -276,7 +276,7 @@ const NotificationManagement: React.FC = () => {
               label={t('pages.notificationAdmin.content')}
               rules={[
                 { required: true, message: t('pages.notificationAdmin.contentRequired') },
-                { max: 5000, message: t('pages.notificationAdmin.contentRequired') },
+                { max: 5000, message: t('pages.notificationAdmin.contentMaxLength', { count: 5000 }) },
               ]}
             >
               <ShopTextArea

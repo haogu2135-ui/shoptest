@@ -75,8 +75,8 @@
 }
 
 .shop-input__shell:focus-within {
-  border-color: rgba(18, 71, 52, 0.42);
-  box-shadow: 0 0 0 3px rgba(18, 71, 52, 0.12);
+  border-color: var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  box-shadow: 0 0 0 2px rgba(18, 71, 52, 0.2);
 }
 
 .shop-input__clear,
@@ -98,11 +98,17 @@
 }
 
 .shop-input__clear:hover,
-.shop-input__visibility:hover,
-.shop-input__clear:focus-visible,
-.shop-input__visibility:focus-visible {
+.shop-input__visibility:hover {
   background: rgba(16, 47, 34, 0.08);
-  outline: none;
+}
+
+.shop-input__clear:focus-visible,
+.shop-input__visibility:focus-visible,
+.shop-input__visibilityWrap > button:focus-visible {
+  background: rgba(16, 47, 34, 0.08);
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  outline-offset: 1px;
+  border-radius: 999px;
 }
 
 .shop-input__visibilityWrap {

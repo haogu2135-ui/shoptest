@@ -3,11 +3,7 @@ import { Form } from 'antd';
 import type { FormInstance } from 'antd/es/form';
 import type { NavigateFunction } from 'react-router-dom';
 import ShopBreadcrumb from '../ShopBreadcrumb';
-import ShopModal from '../ShopModal';
 import ShopConfirm from '../ShopConfirm';
-import ShopButton from '../ShopButton';
-import { ShopIcon, SI } from '../ShopIcon';
-import { conversionConfig } from '../../utils/conversionConfig';
 import {
   normalizeCheckoutPostalCode,
   type CheckoutCouponOpportunity,
@@ -28,6 +24,7 @@ import {
   type CheckoutCoachItem,
   type CheckoutDeliveryPromiseView,
   CheckoutHeroSection,
+  CheckoutStepProgress,
   type CheckoutHighlightCard,
   type CheckoutReadinessItem,
   CheckoutSummaryStrip,
@@ -42,7 +39,9 @@ import {
   CheckoutSubmitPaymentSection,
   CheckoutGuestContactSection,
   CheckoutAddressSection,
+  CheckoutOrderNoteSection,
   CheckoutCouponAndSummarySection,
+  type CheckoutBestCouponSuggestion,
 } from './CheckoutFormSections';
 
 type CheckoutRequiredNextAction = { key: string; text: string };
@@ -88,9 +87,11 @@ export type CheckoutMainShellProps = {
   giftRemaining: number;
   giftProgress: number;
   giftName: string;
-  giftCelebrationOpen: boolean;
-  setGiftCelebrationOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  giftConfirmActionLabel: string;
+  giftCelebrationOpen?: boolean;
+  setGiftCelebrationOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  giftConfirmActionLabel?: string;
+  giftBannerDismissed?: boolean;
+  onDismissGiftBanner?: () => void;
   rollbackConfirmOpen: boolean;
   cancelingPayment: boolean;
   createdOrder: OrderCustomer | null;
@@ -127,6 +128,10 @@ export type CheckoutMainShellProps = {
   addresses: UserAddress[];
   addressLoadFailed: boolean;
   selectedAddressId: number | 'new';
+  saveNewAddressToBook?: boolean;
+  setNewAddressAsDefault?: boolean;
+  onToggleSaveNewAddressToBook?: (checked: boolean) => void;
+  onToggleSetNewAddressAsDefault?: (checked: boolean) => void;
   checkoutAddressGroupLabel: string;
   regionOptions: ShopCascaderOption[];
   regionOptionsLoading: boolean;
@@ -144,6 +149,11 @@ export type CheckoutMainShellProps = {
   checkoutCouponSelectOptions: CheckoutCouponSelectOption[];
   selectedUserCouponId: number | null;
   couponSelectionErrorMessage: string | null;
+  couponQuoteErrorMessage?: string | null;
+  couponQuoteLoading?: boolean;
+  onRetryCouponQuote?: () => void;
+  bestCouponSuggestion?: CheckoutBestCouponSuggestion | null;
+  onApplyBestCoupon?: () => void;
   selectedCoupon?: UserCoupon | null;
   selectedIsBestCoupon: boolean;
   couponQuote: CouponQuote | null;
@@ -162,6 +172,16 @@ export type CheckoutMainShellProps = {
   paymentChannelsLoading: boolean;
   reloadPaymentChannels: () => void;
   openSupport: () => void;
+  shippingStepDone?: boolean;
+  paymentStepDone?: boolean;
+  confirmStepReady?: boolean;
+  customerNote?: string;
+  onChangeCustomerNote?: (next: string) => void;
+  promoCode?: string;
+  promoCodeApplying?: boolean;
+  promoCodeFeedback?: { type: 'success' | 'error' | 'warning'; text: string } | null;
+  onChangePromoCode?: (value: string) => void;
+  onApplyPromoCode?: () => void | Promise<void>;
 };
 
 export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
@@ -203,9 +223,8 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     giftRemaining,
     giftProgress,
     giftName,
-    giftCelebrationOpen,
-    setGiftCelebrationOpen,
-    giftConfirmActionLabel,
+    giftBannerDismissed = false,
+    onDismissGiftBanner,
     rollbackConfirmOpen,
     cancelingPayment,
     createdOrder,
@@ -242,6 +261,10 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     addresses,
     addressLoadFailed,
     selectedAddressId,
+    saveNewAddressToBook = false,
+    setNewAddressAsDefault = false,
+    onToggleSaveNewAddressToBook,
+    onToggleSetNewAddressAsDefault,
     checkoutAddressGroupLabel,
     regionOptions,
     regionOptionsLoading,
@@ -259,6 +282,11 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     checkoutCouponSelectOptions,
     selectedUserCouponId,
     couponSelectionErrorMessage,
+    couponQuoteErrorMessage = null,
+    couponQuoteLoading = false,
+    onRetryCouponQuote,
+    bestCouponSuggestion = null,
+    onApplyBestCoupon,
     selectedCoupon,
     selectedIsBestCoupon,
     couponQuote,
@@ -277,6 +305,16 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     paymentChannelsLoading,
     reloadPaymentChannels,
     openSupport,
+    shippingStepDone = false,
+    paymentStepDone = false,
+    confirmStepReady = false,
+    customerNote = '',
+    onChangeCustomerNote,
+    promoCode = '',
+    promoCodeApplying = false,
+    promoCodeFeedback = null,
+    onChangePromoCode,
+    onApplyPromoCode,
 
   } = props;
 
@@ -313,6 +351,12 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
           { key: 'checkout', label: t('pages.checkout.title') },
         ]}
       />
+      <CheckoutStepProgress
+        t={t}
+        shippingDone={shippingStepDone}
+        paymentDone={paymentStepDone}
+        confirmReady={confirmStepReady}
+      />
       <CheckoutHeroSection t={t} highlights={checkoutHeroHighlights} />
       <CheckoutSummaryStrip cards={checkoutSummaryCards} />
 
@@ -338,18 +382,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
 
       <CheckoutTrustBar t={t} />
 
-      <CheckoutExpressPaymentGrid
-        t={t}
-        paymentMethodsAvailable={paymentMethodsAvailable}
-        paymentChannelsError={paymentChannelsError}
-        paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}
-        paymentMethodDetails={paymentMethodDetails}
-        watchedPaymentMethod={watchedPaymentMethod}
-        recommendedPaymentMethod={recommendedPaymentMethod}
-        onSelectMethod={selectCheckoutPaymentMethod}
-        onMethodKeyDown={handlePaymentMethodKeyDown}
-      />
-
       <CheckoutBenefitStrip
         t={t}
         freeShippingRemaining={freeShippingRemaining}
@@ -363,21 +395,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         giftName={giftName}
       />
 
-      <ShopModal
-        open={giftCelebrationOpen}
-        title={t('pages.checkout.giftModalTitle')}
-        onClose={() => setGiftCelebrationOpen(false)}
-        footer={<ShopButton type="primary" aria-label={giftConfirmActionLabel} title={giftConfirmActionLabel} onClick={() => setGiftCelebrationOpen(false)}>{t('common.confirm')}</ShopButton>}
-        className="profile-mobile-safe-modal checkout-page__giftCelebrationModal"
-        rootClassName="checkout-page__giftCelebrationModalRoot"
-        closeLabel={t('common.close', { defaultValue: 'Close' })}
-        ariaLabel={t('pages.checkout.giftModalTitle')}
-      >
-        <div className="checkout-page__giftModal">
-          <span className="checkout-page__giftIcon"><ShopIcon path={SI.gift} /></span>
-          <span className="checkout-page__text">{t('pages.checkout.giftModalText', { gift: t(conversionConfig.giftAtCheckout.giftNameKey) })}</span>
-        </div>
-      </ShopModal>
       <ShopConfirm
         open={rollbackConfirmOpen}
         title={t('pages.checkout.rollbackPaymentTitle')}
@@ -441,6 +458,8 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
       <Form
         form={form}
         layout="vertical"
+        requiredMark
+        validateTrigger={['onChange', 'onBlur']}
         initialValues={checkoutFormSnapshot}
         onFinish={handleSubmit}
         onFinishFailed={(info: { errorFields: CheckoutValidationField[] }) => {
@@ -476,93 +495,137 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         >
           {checkoutValidationAnnouncement}
         </div>
-        {isGuestCheckout ? (
-          <CheckoutGuestContactSection
+        <div className="checkout-page__formPrimary" data-checkout-desktop-grid="true">
+          {isGuestCheckout ? (
+            <CheckoutGuestContactSection
+              t={t}
+              fieldErrorExtra={renderCheckoutFieldErrorExtra}
+            />
+          ) : null}
+
+          <CheckoutAddressSection
             t={t}
+            isGuestCheckout={isGuestCheckout}
+            addresses={addresses}
+            addressLoadFailed={addressLoadFailed}
+            selectedAddressId={selectedAddressId}
+            saveNewAddressToBook={saveNewAddressToBook}
+            setNewAddressAsDefault={setNewAddressAsDefault}
+            onToggleSaveNewAddressToBook={onToggleSaveNewAddressToBook}
+            onToggleSetNewAddressAsDefault={onToggleSetNewAddressAsDefault}
+            addressGroupLabel={checkoutAddressGroupLabel}
+            regionOptions={regionOptions}
+            regionOptionsLoading={regionOptionsLoading}
+            regionInputLabel={checkoutRegionInputLabel}
+            regionCascaderOpen={checkoutRegionCascaderOpen}
             fieldErrorExtra={renderCheckoutFieldErrorExtra}
+            onRetryAddressLoad={() => setCheckoutReloadKey((key: number) => key + 1)}
+            onSelectAddress={setSelectedAddressId}
+            onAddressKeyDown={handleCheckoutAddressKeyDown}
+            onRegionOpenChange={(open: boolean) => {
+              if (open) void loadCheckoutRegionOptions();
+              setCheckoutRegionCascaderVisibility(open);
+            }}
+            onPhoneBlur={handleCheckoutPhoneBlur}
+            onPostalCodeBlur={(event: { target: { value: string } }) => form.setFieldValue('postalCode', normalizeCheckoutPostalCode(event.target.value))}
           />
-        ) : null}
 
-        <CheckoutAddressSection
-          t={t}
-          addresses={addresses}
-          addressLoadFailed={addressLoadFailed}
-          selectedAddressId={selectedAddressId}
-          addressGroupLabel={checkoutAddressGroupLabel}
-          regionOptions={regionOptions}
-          regionOptionsLoading={regionOptionsLoading}
-          regionInputLabel={checkoutRegionInputLabel}
-          regionCascaderOpen={checkoutRegionCascaderOpen}
-          fieldErrorExtra={renderCheckoutFieldErrorExtra}
-          onRetryAddressLoad={() => setCheckoutReloadKey((key: number) => key + 1)}
-          onSelectAddress={setSelectedAddressId}
-          onAddressKeyDown={handleCheckoutAddressKeyDown}
-          onRegionOpenChange={(open: boolean) => {
-            if (open) void loadCheckoutRegionOptions();
-            setCheckoutRegionCascaderVisibility(open);
-          }}
-          onPhoneBlur={handleCheckoutPhoneBlur}
-          onPostalCodeBlur={(event: { target: { value: string } }) => form.setFieldValue('postalCode', normalizeCheckoutPostalCode(event.target.value))}
-        />
+          <CheckoutExpressPaymentGrid
+            t={t}
+            paymentMethodsAvailable={paymentMethodsAvailable}
+            paymentChannelsError={paymentChannelsError}
+            paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}
+            paymentMethodDetails={paymentMethodDetails}
+            watchedPaymentMethod={watchedPaymentMethod}
+            recommendedPaymentMethod={recommendedPaymentMethod}
+            onSelectMethod={selectCheckoutPaymentMethod}
+            onMethodKeyDown={handlePaymentMethodKeyDown}
+          />
 
-        <CheckoutCouponAndSummarySection
-          t={t}
-          isGuestCheckout={isGuestCheckout}
-          formatMoney={formatMoney}
-          cartTotal={cartTotal}
-          discountAmount={discountAmount}
-          couponSelectLabel={checkoutCouponSelectLabel}
-          couponOptions={checkoutCouponSelectOptions}
-          selectedUserCouponId={selectedUserCouponId}
-          couponSelectionErrorMessage={couponSelectionErrorMessage}
-          selectedCouponName={selectedCoupon?.couponName}
-          selectedIsBestCoupon={selectedIsBestCoupon}
-          showCouponRulesNotMet={Boolean(couponQuote && availableCoupons.length > 0 && !availableCoupons.some((coupon) => calculateCouponDiscount(coupon) > 0))}
-          shippingQuoteReady={shippingQuoteReady}
-          shippingFeeText={shippingFeeText}
-          shippingPolicyText={shippingPolicyText}
-          shippingQuotePending={shippingQuotePending}
-          shippingQuoteUnavailable={shippingQuoteUnavailable}
-          shippingQuoteFallbackActive={shippingQuoteFallbackActive}
-          shippingQuoteAlertDescription={shippingQuoteAlertDescription}
-          payableAmountText={payableAmountText}
-          onSelectCoupon={(value: string | number | null | undefined) => {
-            couponAutoSelectedQuoteRef.current = null;
-            setCouponManuallyChanged(true);
-            setCouponQuoteErrorMessage(null);
-            setCouponSelectionErrorMessage(null);
-            setSelectedUserCouponId(value ? Number(value) : null);
-          }}
-        />
+          {onChangeCustomerNote ? (
+            <CheckoutOrderNoteSection
+              t={t}
+              customerNote={customerNote}
+              onChangeCustomerNote={onChangeCustomerNote}
+            />
+          ) : null}
+        </div>
 
+        <aside className="checkout-page__formSummaryAside" aria-label={t('pages.checkout.orderSummary')}>
+          <CheckoutCouponAndSummarySection
+            t={t}
+            isGuestCheckout={isGuestCheckout}
+            formatMoney={formatMoney}
+            cartTotal={cartTotal}
+            discountAmount={discountAmount}
+            customerNote={customerNote}
+            couponSelectLabel={checkoutCouponSelectLabel}
+            couponOptions={checkoutCouponSelectOptions}
+            selectedUserCouponId={selectedUserCouponId}
+            couponSelectionErrorMessage={couponSelectionErrorMessage}
+            couponQuoteErrorMessage={couponQuoteErrorMessage}
+            couponQuoteLoading={couponQuoteLoading}
+            onRetryCouponQuote={onRetryCouponQuote}
+            bestCouponSuggestion={bestCouponSuggestion}
+            onApplyBestCoupon={onApplyBestCoupon}
+            selectedCouponName={selectedCoupon?.couponName}
+            selectedIsBestCoupon={selectedIsBestCoupon}
+            showCouponRulesNotMet={Boolean(couponQuote && availableCoupons.length > 0 && !availableCoupons.some((coupon) => calculateCouponDiscount(coupon) > 0))}
+            promoCode={promoCode}
+            promoCodeApplying={promoCodeApplying}
+            promoCodeFeedback={promoCodeFeedback}
+            onChangePromoCode={onChangePromoCode}
+            onApplyPromoCode={onApplyPromoCode}
+            giftEligible={giftEligible}
+            giftUnlocked={giftUnlocked}
+            giftName={giftName}
+            giftBannerDismissed={giftBannerDismissed}
+            onDismissGiftBanner={onDismissGiftBanner}
+            shippingQuoteReady={shippingQuoteReady}
+            shippingFeeText={shippingFeeText}
+            shippingPolicyText={shippingPolicyText}
+            shippingQuotePending={shippingQuotePending}
+            shippingQuoteUnavailable={shippingQuoteUnavailable}
+            shippingQuoteFallbackActive={shippingQuoteFallbackActive}
+            shippingQuoteAlertDescription={shippingQuoteAlertDescription}
+            payableAmountText={payableAmountText}
+            onSelectCoupon={(value: string | number | null | undefined) => {
+              couponAutoSelectedQuoteRef.current = null;
+              setCouponManuallyChanged(true);
+              setCouponQuoteErrorMessage(null);
+              setCouponSelectionErrorMessage(null);
+              setSelectedUserCouponId(value ? Number(value) : null);
+            }}
+          />
 
-        <CheckoutSubmitPaymentSection
-          t={t}
-          paymentMethodsAvailable={paymentMethodsAvailable}
-          paymentChannelsError={paymentChannelsError}
-          paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}
-          selectedPaymentTitle={selectedPaymentDetail?.title}
-          checkoutItemCount={checkoutItemCount}
-          payableAmountText={payableAmountText}
-          shippingQuoteReady={shippingQuoteReady}
-          submitting={submitting}
-          checkoutSubmitDisabled={checkoutSubmitDisabled}
-          checkoutSubmitActionLabel={checkoutSubmitActionLabel}
-          checkoutSubmitTooltip={checkoutSubmitTooltip}
-          submitButtonContent={submitButtonContent}
-          checkoutBlockingAction={checkoutBlockingAction}
-          checkoutNextAction={checkoutNextAction}
-          checkoutCoachActionLabel={checkoutCoachActionLabel}
-          checkoutNextActionLabel={checkoutNextActionLabel}
-          checkoutConfirmationActionLabel={checkoutConfirmationActionLabel}
-          paymentChannelsLoading={paymentChannelsLoading}
-          onReloadPaymentChannels={reloadPaymentChannels}
-          onOpenSupport={openSupport}
-          onCart={() => navigate('/cart')}
-          onBrowse={() => navigate('/products')}
-          onCoupons={() => navigate('/coupons')}
-          onNextAction={handleCheckoutNextAction}
-        />
+          <CheckoutSubmitPaymentSection
+            t={t}
+            paymentMethodsAvailable={paymentMethodsAvailable}
+            paymentChannelsError={paymentChannelsError}
+            paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}
+            selectedPaymentTitle={selectedPaymentDetail?.title}
+            checkoutItemCount={checkoutItemCount}
+            payableAmountText={payableAmountText}
+            shippingQuoteReady={shippingQuoteReady}
+            submitting={submitting}
+            checkoutSubmitDisabled={checkoutSubmitDisabled}
+            checkoutSubmitActionLabel={checkoutSubmitActionLabel}
+            checkoutSubmitTooltip={checkoutSubmitTooltip}
+            submitButtonContent={submitButtonContent}
+            checkoutBlockingAction={checkoutBlockingAction}
+            checkoutNextAction={checkoutNextAction}
+            checkoutCoachActionLabel={checkoutCoachActionLabel}
+            checkoutNextActionLabel={checkoutNextActionLabel}
+            checkoutConfirmationActionLabel={checkoutConfirmationActionLabel}
+            paymentChannelsLoading={paymentChannelsLoading}
+            onReloadPaymentChannels={reloadPaymentChannels}
+            onOpenSupport={openSupport}
+            onCart={() => navigate('/cart')}
+            onBrowse={() => navigate('/products')}
+            onCoupons={() => navigate('/coupons')}
+            onNextAction={handleCheckoutNextAction}
+          />
+        </aside>
       </Form>
     </div>
   

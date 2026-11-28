@@ -1,0 +1,330 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { adminApi } from '../api/admin';
+import InventoryManagement from './InventoryManagement';
+
+const mockMessageSuccess = jest.fn();
+const mockMessageWarning = jest.fn();
+const mockMessageError = jest.fn();
+
+jest.mock('../api/admin', () => ({
+  adminApi: {
+    getProducts: jest.fn(),
+    getInventorySummary: jest.fn(),
+    getMyPermissions: jest.fn(),
+    getProductCategories: jest.fn(),
+    updateProduct: jest.fn(),
+    batchAdjustStock: jest.fn(),
+    exportInventory: jest.fn(),
+  },
+}));
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+}));
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => ({
+    formatMoney: (value: number) => `$${Number(value || 0).toFixed(2)}`,
+  }),
+}));
+
+jest.mock('../hooks/useDebounce', () => ({
+  useDebounce: <T,>(value: T) => value,
+}));
+
+jest.mock('../components/ShopMessage', () => ({
+  __esModule: true,
+  default: {
+    success: (...args: unknown[]) => mockMessageSuccess(...args),
+    warning: (...args: unknown[]) => mockMessageWarning(...args),
+    error: (...args: unknown[]) => mockMessageError(...args),
+  },
+}));
+
+jest.mock('../i18n', () => {
+  const en = require('../locales/en.json');
+  const resolveKey = (key: string) => key.split('.').reduce<unknown>(
+    (acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined),
+    en,
+  );
+  const t = (key: string, params?: Record<string, string | number>) => {
+    const template = resolveKey(key);
+    if (typeof template !== 'string') return key;
+    if (!params) return template;
+    return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''));
+  };
+  return {
+    useLanguage: () => ({
+      language: 'en',
+      t,
+    }),
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
+  };
+});
+
+const SAMPLE_PRODUCTS = [
+  {
+    id: 101,
+    name: 'Salmon Kibble 5kg',
+    categoryId: 1,
+    categoryName: 'Dog Food',
+    price: 49.99,
+    stock: 3,
+    updatedAt: '2026-11-20T10:00:00Z',
+  },
+  {
+    id: 102,
+    name: 'Cat Scratching Tower',
+    categoryId: 2,
+    categoryName: 'Cat Trees',
+    price: 89.5,
+    stock: 8,
+    updatedAt: '2026-11-20T10:05:00Z',
+  },
+  {
+    id: 103,
+    name: 'Organic Pet Shampoo',
+    categoryId: 3,
+    categoryName: 'Grooming',
+    price: 19.0,
+    stock: 25,
+    updatedAt: '2026-11-20T10:10:00Z',
+  },
+];
+
+describe('InventoryManagement batch stock adjust & CSV export', () => {
+  jest.setTimeout(20000);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({
+      data: { items: SAMPLE_PRODUCTS, total: SAMPLE_PRODUCTS.length },
+    });
+    (adminApi.getInventorySummary as jest.Mock).mockResolvedValue({
+      data: { outOfStock: 0, critical: 1, low: 1, healthy: 1, totalUnits: 36, score: 67 },
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['products', 'products:write'] },
+    });
+    (adminApi.getProductCategories as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 1, name: 'Dog Food' },
+        { id: 2, name: 'Cat Trees' },
+      ],
+    });
+  });
+
+  it('supports multi-row selection, clear selection, and batch stock adjust submission', async () => {
+    (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
+      data: {
+        success: 2,
+        failed: 0,
+        requested: 2,
+        max: 100,
+        updatedIds: [101, 102],
+        failedIds: [],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    const row1Checkbox = screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' });
+    const row2Checkbox = screen.getByRole('checkbox', { name: 'Select Cat Scratching Tower' });
+    fireEvent.click(row1Checkbox);
+    fireEvent.click(row2Checkbox);
+
+    const selectionBar = await screen.findByRole('region', { name: '2 selected' });
+    expect(selectionBar).toBeInTheDocument();
+
+    // Clear selection removes the bar, then re-select to test modal flow
+    fireEvent.click(within(selectionBar).getByRole('button', { name: 'Clear selection' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: '2 selected' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(row1Checkbox);
+    fireEvent.click(row2Checkbox);
+    const activeSelectionBar = await screen.findByRole('region', { name: '2 selected' });
+    fireEvent.click(within(activeSelectionBar).getByRole('button', { name: /Batch adjust stock/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Batch adjust inventory stock')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 selected products will be set to 0 units.')).toBeInTheDocument();
+
+    // Switch mode to Decrease by and enter 5
+    fireEvent.click(within(dialog).getByText('Decrease by'));
+    const amountInput = within(dialog).getByLabelText(/Batch adjust inventory stock - Units/i);
+    fireEvent.change(amountInput, { target: { value: '5' } });
+    fireEvent.blur(amountInput);
+
+    expect(await within(dialog).findByText('2 selected products will decrease by 5 units (minimum 0).')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply to 2 products' }));
+
+    await waitFor(() => {
+      expect(adminApi.batchAdjustStock).toHaveBeenCalledWith({
+        productIds: [101, 102],
+        mode: 'DECREASE',
+        amount: 5,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockMessageSuccess).toHaveBeenCalledWith('Updated stock for 2 of 2 products.');
+    });
+    // Inventory refreshes after batch adjust
+    expect(adminApi.getProducts).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows partial-failure warning toast when some batch stock updates fail', async () => {
+    (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
+      data: {
+        success: 1,
+        failed: 1,
+        requested: 2,
+        max: 100,
+        updatedIds: [101],
+        failedIds: [102],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Cat Scratching Tower' }));
+
+    const bar = await screen.findByRole('region', { name: '2 selected' });
+    fireEvent.click(within(bar).getByRole('button', { name: /Batch adjust stock/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Increase by'));
+    const amountInput = within(dialog).getByLabelText(/Batch adjust inventory stock - Units/i);
+    fireEvent.change(amountInput, { target: { value: '12' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply to 2 products' }));
+
+    await waitFor(() => {
+      expect(adminApi.batchAdjustStock).toHaveBeenCalledWith({
+        productIds: [101, 102],
+        mode: 'INCREASE',
+        amount: 12,
+      });
+    });
+    await waitFor(() => {
+      expect(mockMessageWarning).toHaveBeenCalledWith('Updated 1 products; 1 failed.');
+    });
+  });
+
+  it('exports server-side inventory CSV respecting active keyword and stock level filters', async () => {
+    (adminApi.exportInventory as jest.Mock).mockResolvedValueOnce({
+      data: new Blob(['\uFEFFID,Name\r\n101,Salmon Kibble 5kg\r\n'], { type: 'text/csv;charset=utf-8;' }),
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:inventory-csv');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    // Enter search keyword and select "Critical" level
+    const searchInput = screen.getByLabelText('Search: Inventory management');
+    fireEvent.change(searchInput, { target: { value: 'Salmon' } });
+    await waitFor(() => {
+      expect(adminApi.getProducts).toHaveBeenCalledTimes(2);
+    });
+    const levelGroup = screen.getByRole('radiogroup', { name: 'Stock level: Inventory management' });
+    fireEvent.click(within(levelGroup).getByText('Critical'));
+
+    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
+    await waitFor(() => {
+      expect(exportBtn).not.toBeDisabled();
+    });
+    fireEvent.click(exportBtn);
+
+    await waitFor(() => {
+      expect(adminApi.exportInventory).toHaveBeenCalledWith({
+        keyword: 'Salmon',
+        categoryId: undefined,
+        level: 'critical',
+      });
+    });
+    await waitFor(() => {
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:inventory-csv');
+      expect(mockMessageSuccess).toHaveBeenCalledWith('Inventory CSV downloaded.');
+    });
+
+    clickSpy.mockRestore();
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  });
+
+  it('rejects empty batch stock amount and surfaces export API errors cleanly', async () => {
+    (adminApi.exportInventory as jest.Mock).mockRejectedValueOnce(new Error('Network error'));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    // Validation in batch adjust modal
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' }));
+    const bar = await screen.findByRole('region', { name: '1 selected' });
+    fireEvent.click(within(bar).getByRole('button', { name: /Batch adjust stock/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    const amountInput = within(dialog).getByLabelText(/Batch adjust inventory stock - Units/i);
+    fireEvent.change(amountInput, { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply to 1 products' }));
+
+    expect(await within(dialog).findByText('Enter a whole number between 0 and 1,000,000.')).toBeInTheDocument();
+    expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Cancel/i }));
+
+    // CSV export error handling
+    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
+    fireEvent.click(exportBtn);
+    await waitFor(() => {
+      expect(mockMessageError).toHaveBeenCalled();
+    });
+  });
+
+  it('initializes stock level filter from URL query param and applies severity classes on health summary cards', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory?level=low']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Cat Scratching Tower')).toBeInTheDocument();
+    expect(screen.queryByText('Salmon Kibble 5kg')).not.toBeInTheDocument();
+    expect(screen.queryByText('Organic Pet Shampoo')).not.toBeInTheDocument();
+
+    const healthSection = screen.getByRole('region', { name: 'Inventory health' });
+    expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-critical').length).toBe(1);
+    expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-warn').length).toBe(1);
+  });
+});

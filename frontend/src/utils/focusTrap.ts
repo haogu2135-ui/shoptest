@@ -46,11 +46,16 @@ export const getFocusableElements = (
   return focusables;
 };
 
+let activeScrollLocks = 0;
+let savedBodyOverflow: string | null = null;
+
 export type ActivateFocusTrapOptions = {
   /** Panel/dialog root that owns the trap. */
   getPanel: () => HTMLElement | null;
   /** Optional preferred first-focus target inside the panel. */
   getInitialFocus?: () => HTMLElement | null;
+  /** Optional fallback focus target when previouslyFocused is detached on close. */
+  restoreFocusFallback?: () => HTMLElement | null;
   /** Called on Escape when enabled. */
   onEscape?: () => void;
   /** Whether Escape should close. Defaults to true when onEscape is provided. */
@@ -73,6 +78,7 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   const {
     getPanel,
     getInitialFocus,
+    restoreFocusFallback,
     onEscape,
     escapeEnabled = Boolean(onEscape),
     excludeClassNames,
@@ -81,9 +87,13 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   } = options;
 
   const { body } = document;
-  const previousOverflow = body.style.overflow;
+  let cleanedUp = false;
   if (lockBodyScroll) {
-    body.style.overflow = 'hidden';
+    if (activeScrollLocks === 0) {
+      savedBodyOverflow = body.style.overflow;
+      body.style.overflow = 'hidden';
+    }
+    activeScrollLocks += 1;
   }
   const previouslyFocused = document.activeElement instanceof HTMLElement
     ? document.activeElement
@@ -145,13 +155,24 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   window.addEventListener('keydown', onKeyDown);
 
   return () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
     window.clearTimeout(timerId);
     if (lockBodyScroll) {
-      body.style.overflow = previousOverflow;
+      activeScrollLocks = Math.max(0, activeScrollLocks - 1);
+      if (activeScrollLocks === 0) {
+        body.style.overflow = savedBodyOverflow ?? '';
+        savedBodyOverflow = null;
+      }
     }
     window.removeEventListener('keydown', onKeyDown);
     if (previouslyFocused?.isConnected && typeof previouslyFocused.focus === 'function') {
       previouslyFocused.focus();
+      return;
+    }
+    const fallbackTarget = restoreFocusFallback?.() || document.getElementById('shop-main-content');
+    if (fallbackTarget?.isConnected && typeof fallbackTarget.focus === 'function') {
+      fallbackTarget.focus();
     }
   };
 };

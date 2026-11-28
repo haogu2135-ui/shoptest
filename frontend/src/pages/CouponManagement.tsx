@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, DeleteOutlined, EditOutlined, FireOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
@@ -57,6 +57,8 @@ const CouponManagement: React.FC = () => {
   const { t, language } = useLanguage();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [knownUsersById, setKnownUsersById] = useState<Record<string, User>>({});
+  const [birthdayConfigExpanded, setBirthdayConfigExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [couponLoadError, setCouponLoadError] = useState<string | null>(null);
   const [couponSnapshotLoaded, setCouponSnapshotLoaded] = useState(false);
@@ -92,8 +94,6 @@ const CouponManagement: React.FC = () => {
   const userSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const couponLoadSeqRef = useRef(0);
   const couponLoadAbortRef = useRef<AbortController | null>(null);
-  const couponSummarySeqRef = useRef(0);
-  const couponSummaryAbortRef = useRef<AbortController | null>(null);
   const userLookupSeqRef = useRef(0);
   const userLookupAbortRef = useRef<AbortController | null>(null);
   const birthdayConfigSeqRef = useRef(0);
@@ -102,6 +102,7 @@ const CouponManagement: React.FC = () => {
   const mutationAbortRef = useRef<AbortController | null>(null);
   const grantPreparingRef = useRef(false);
   const couponType = Form.useWatch('couponType', form);
+  const selectedGrantUserIds = Form.useWatch('userIds', grantForm) as Array<string | number> | undefined;
   const couponPaginationItemRender = useMemo(() => buildPaginationItemRender(
     `${t('common.previousPage')}: ${t('adminLayout.coupons')}`,
     `${t('common.nextPage')}: ${t('adminLayout.coupons')}`,
@@ -234,11 +235,9 @@ const CouponManagement: React.FC = () => {
         userSearchTimerRef.current = null;
       }
       couponLoadSeqRef.current += 1;
-      couponSummarySeqRef.current += 1;
       userLookupSeqRef.current += 1;
       birthdayConfigSeqRef.current += 1;
       couponLoadAbortRef.current?.abort();
-      couponSummaryAbortRef.current?.abort();
       userLookupAbortRef.current?.abort();
       birthdayConfigAbortRef.current?.abort();
       mutationAbortRef.current?.abort();
@@ -291,9 +290,7 @@ const CouponManagement: React.FC = () => {
         total: res.data.total,
         totalPages: res.data.totalPages,
       });
-      if (res.data.summary) {
-        setCouponSummary(res.data.summary);
-      }
+      setCouponSummary(res.data.summary ?? null);
       setCouponSnapshotLoaded(true);
     } catch (error: unknown) {
       if (!canUpdate()) return;
@@ -308,34 +305,6 @@ const CouponManagement: React.FC = () => {
     }
   }, [debouncedKeyword, language, scopeFilter, statusFilter, t]);
 
-  const loadCouponSummary = useCallback(async (isDisposed?: () => boolean) => {
-    const requestSeq = couponSummarySeqRef.current + 1;
-    couponSummarySeqRef.current = requestSeq;
-    couponSummaryAbortRef.current?.abort();
-    const abortController = new AbortController();
-    couponSummaryAbortRef.current = abortController;
-    const canUpdate = () => mountedRef.current && !isDisposed?.()
-      && couponSummarySeqRef.current === requestSeq && !abortController.signal.aborted;
-    if (!canUpdate()) return;
-    try {
-      const res = await adminApi.getCouponSummary({
-        keyword: debouncedKeyword || undefined,
-        status: statusFilter,
-        scope: scopeFilter,
-      }, { signal: abortController.signal });
-      if (!canUpdate()) return;
-      setCouponSummary(res.data);
-    } catch (error) {
-      if (!canUpdate()) return;
-      reportNonBlockingError('CouponManagement.loadCouponSummary', error);
-      if (canUpdate()) {
-        setCouponSummary(null);
-      }
-    } finally {
-      if (couponSummaryAbortRef.current === abortController) couponSummaryAbortRef.current = null;
-    }
-  }, [debouncedKeyword, scopeFilter, statusFilter]);
-
   const loadUsers = useCallback(async (search?: string, isDisposed?: () => boolean) => {
     const requestSeq = userLookupSeqRef.current + 1;
     userLookupSeqRef.current = requestSeq;
@@ -349,7 +318,17 @@ const CouponManagement: React.FC = () => {
     try {
       const res = await adminApi.getUsersPage({ keyword: search?.trim() || undefined, page: 1, size: 20 }, { signal: abortController.signal });
       if (!canUpdate()) return;
-      setUsers(res.data.items || []);
+      const fetchedUsers = res.data.items || [];
+      setUsers(fetchedUsers);
+      if (fetchedUsers.length > 0) {
+        setKnownUsersById((prev) => {
+          const next = { ...prev };
+          fetchedUsers.forEach((user) => {
+            next[String(user.id)] = user;
+          });
+          return next;
+        });
+      }
     } catch (error) {
       reportNonBlockingError('CouponManagement.loadUsers', error);
       if (canUpdate()) {
@@ -404,21 +383,19 @@ const CouponManagement: React.FC = () => {
     let disposed = false;
     const isDisposed = () => disposed;
     loadCoupons(1, pageSizeRef.current, isDisposed);
-    loadCouponSummary(isDisposed);
     return () => {
       disposed = true;
     };
-  }, [loadCouponSummary, loadCoupons]);
+  }, [loadCoupons]);
 
   useEffect(() => {
     let disposed = false;
     const isDisposed = () => disposed;
-    loadUsers(undefined, isDisposed);
     loadBirthdayConfig(isDisposed);
     return () => {
       disposed = true;
     };
-  }, [loadBirthdayConfig, loadUsers]);
+  }, [loadBirthdayConfig]);
 
   useEffect(() => {
     let disposed = false;
@@ -440,6 +417,27 @@ const CouponManagement: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!modalVisible) return;
+    form.resetFields();
+    if (editingCoupon) {
+      form.setFieldsValue({
+        ...editingCoupon,
+        validRange: editingCoupon.startAt || editingCoupon.endAt
+          ? [editingCoupon.startAt ? dayjs(editingCoupon.startAt) : null, editingCoupon.endAt ? dayjs(editingCoupon.endAt) : null]
+          : undefined,
+      });
+    } else {
+      form.setFieldsValue({
+        couponType: 'FULL_REDUCTION',
+        scope: 'PUBLIC',
+        status: 'ACTIVE',
+        thresholdAmount: 0,
+        reductionAmount: 0,
+      });
+    }
+  }, [editingCoupon, form, modalVisible]);
+
   const openCreate = () => {
     if (!canWriteCoupons) {
       message.error(t('adminLayout.noPermission'));
@@ -450,8 +448,6 @@ const CouponManagement: React.FC = () => {
       return;
     }
     setEditingCoupon(null);
-    form.resetFields();
-    form.setFieldsValue({ couponType: 'FULL_REDUCTION', scope: 'PUBLIC', status: 'ACTIVE', thresholdAmount: 0, reductionAmount: 0 });
     setModalVisible(true);
   };
 
@@ -465,11 +461,6 @@ const CouponManagement: React.FC = () => {
       return;
     }
     setEditingCoupon(coupon);
-    form.resetFields();
-    form.setFieldsValue({
-      ...coupon,
-      validRange: coupon.startAt || coupon.endAt ? [coupon.startAt ? dayjs(coupon.startAt) : null, coupon.endAt ? dayjs(coupon.endAt) : null] : undefined,
-    });
     setModalVisible(true);
   };
 
@@ -489,8 +480,10 @@ const CouponManagement: React.FC = () => {
       const values = await form.validateFields();
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       setCouponSubmitting(true);
+      const normalizedPromoCode = typeof values.code === 'string' ? values.code.trim().toUpperCase() : '';
       const payload = {
         ...values,
+        code: normalizedPromoCode || null,
         startAt: values.validRange?.[0] ? values.validRange[0].format('YYYY-MM-DDTHH:mm:ss') : null,
         endAt: values.validRange?.[1] ? values.validRange[1].format('YYYY-MM-DDTHH:mm:ss') : null,
       };
@@ -513,7 +506,7 @@ const CouponManagement: React.FC = () => {
       setModalVisible(false);
       setEditingCoupon(null);
       form.resetFields();
-      await Promise.all([loadCoupons(editingCoupon ? pageState.page : 1, pageState.size), loadCouponSummary()]);
+      await loadCoupons(editingCoupon ? pageState.page : 1, pageState.size);
     } catch (error: unknown) {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       if (isFormValidationError(error)) return;
@@ -540,7 +533,7 @@ const CouponManagement: React.FC = () => {
       await adminApi.deleteCoupon(id, requestOptions);
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       message.success(t('pages.adminCoupons.deleted'));
-      await Promise.all([loadCoupons(pageState.page, pageState.size), loadCouponSummary()]);
+      await loadCoupons(pageState.page, pageState.size);
     } catch (error: unknown) {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       message.error(getApiErrorMessage(error, t('pages.adminCoupons.deleteFailed'), language));
@@ -561,6 +554,9 @@ const CouponManagement: React.FC = () => {
     setGrantCoupon(coupon);
     grantForm.resetFields();
     setGrantVisible(true);
+    if (users.length === 0) {
+      void loadUsers();
+    }
   };
 
   const submitGrant = async () => {
@@ -617,7 +613,7 @@ const CouponManagement: React.FC = () => {
       setGrantVisible(false);
       setGrantCoupon(null);
       grantForm.resetFields();
-      await Promise.all([loadCoupons(pageState.page, pageState.size), loadCouponSummary()]);
+      await loadCoupons(pageState.page, pageState.size);
     } catch (error: unknown) {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       message.error(getApiErrorMessage(error, t('pages.adminCoupons.grantFailed'), language));
@@ -644,7 +640,7 @@ const CouponManagement: React.FC = () => {
       const res = await adminApi.runPetBirthdayCoupons(requestOptions);
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       message.success(t('pages.adminCoupons.petBirthdayGranted', { count: res.data.granted }));
-      await Promise.all([loadCoupons(pageState.page, pageState.size), loadCouponSummary()]);
+      await loadCoupons(pageState.page, pageState.size);
     } catch (error: unknown) {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       message.error(getApiErrorMessage(error, t('pages.adminCoupons.petBirthdayFailed'), language));
@@ -713,8 +709,44 @@ const CouponManagement: React.FC = () => {
     }
   };
 
+  const grantUserOptions = useMemo(() => {
+    const optionMap = new Map<string, { value: string; label: string }>();
+    users.forEach((user) => {
+      const key = String(user.id);
+      optionMap.set(key, { value: key, label: `${user.username} (#${user.id})` });
+    });
+    (selectedGrantUserIds || []).forEach((selectedId) => {
+      const key = String(selectedId);
+      if (!optionMap.has(key)) {
+        const cachedUser = knownUsersById[key];
+        optionMap.set(key, {
+          value: key,
+          label: cachedUser ? `${cachedUser.username} (#${cachedUser.id})` : `#${key}`,
+        });
+      }
+    });
+    return Array.from(optionMap.values());
+  }, [knownUsersById, selectedGrantUserIds, users]);
+
+  const formatCouponDateTime = (value?: string | null) => {
+    if (!value) return '';
+    const parsed = dayjs(value);
+    return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm') : value;
+  };
+
   const columns = [
     { title: t('pages.adminCoupons.name'), dataIndex: 'name', key: 'name' },
+    {
+      title: t('pages.adminCoupons.promoCode'),
+      dataIndex: 'code',
+      key: 'code',
+      render: (code?: string | null) => {
+        const normalized = String(code || '').trim().toUpperCase();
+        return normalized
+          ? <ShopTag color="geekblue" className="coupon-management-page__codeTag">{normalized}</ShopTag>
+          : <ShopTypography.Text type="secondary">{t('pages.adminCoupons.noPromoCode')}</ShopTypography.Text>;
+      },
+    },
     {
       title: t('pages.adminCoupons.type'),
       dataIndex: 'couponType',
@@ -751,6 +783,34 @@ const CouponManagement: React.FC = () => {
       render: (_: unknown, record: Coupon) => `${record.claimedQuantity || 0}${record.totalQuantity ? ` / ${record.totalQuantity}` : ''}`,
     },
     {
+      title: t('pages.adminCoupons.validTime'),
+      key: 'validTime',
+      width: 210,
+      render: (_: unknown, record: Coupon) => {
+        const startLabel = formatCouponDateTime(record.startAt);
+        const endLabel = formatCouponDateTime(record.endAt);
+        if (!startLabel && !endLabel) {
+          return <ShopTypography.Text type="secondary">{t('common.unset')}</ShopTypography.Text>;
+        }
+        const now = Date.now();
+        const endTs = record.endAt ? new Date(record.endAt).getTime() : NaN;
+        const isExpired = Number.isFinite(endTs) && endTs < now;
+        const isExpiringSoon = !isExpired && Number.isFinite(endTs) && endTs - now <= 7 * 24 * 60 * 60 * 1000;
+        return (
+          <ShopSpace direction="vertical" size={2} className="coupon-management-page__validityCell">
+            <span className="coupon-management-page__validityDates">
+              {startLabel || '-'} – {endLabel || '-'}
+            </span>
+            {isExpired ? (
+              <ShopTag color="red">{t('status.EXPIRED')}</ShopTag>
+            ) : isExpiringSoon ? (
+              <ShopTag color="orange">{t('pages.adminCoupons.expiringSoonCoupons')}</ShopTag>
+            ) : null}
+          </ShopSpace>
+        );
+      },
+    },
+    {
       title: t('common.actions'),
       key: 'actions',
       render: (_: unknown, record: Coupon) => {
@@ -765,9 +825,12 @@ const CouponManagement: React.FC = () => {
             {canDeleteCoupons ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                 title={t('pages.adminCoupons.deleteConfirm')}
+                description={couponName}
                 onConfirm={() => deleteCoupon(record.id)}
                 disabled={couponMutationDisabled}
-                okButtonProps={{ 'aria-label': deleteActionLabel, title: deleteActionLabel }}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true, disabled: couponMutationDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${couponName}`, title: `${t('common.cancel')}: ${couponName}` }}
               >
                 <ShopButton size="small" danger icon={<DeleteOutlined />} disabled={couponMutationDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>{t('common.delete')}</ShopButton>
@@ -906,6 +969,65 @@ const CouponManagement: React.FC = () => {
         </section>
       ) : null}
 
+      {!showInitialCouponLoading && !couponSnapshotUnavailable ? <ShopCard className="coupon-management-page__toolbar">
+        <ShopSpace wrap>
+          <ShopInput
+            allowClear
+            prefix={<SearchOutlined />}
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder={t('common.search')}
+            className="coupon-management-page__keywordInput"
+            aria-label={couponSearchLabel}
+            title={couponSearchLabel}
+          />
+          <ShopSelect
+            allowClear
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value || undefined)}
+            placeholder={t('pages.adminCoupons.status')}
+            className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
+            ariaLabel={couponStatusFilterLabel}
+            title={couponStatusFilterLabel}
+            options={[
+              { value: 'ACTIVE', label: t('status.ACTIVE') },
+              { value: 'INACTIVE', label: t('status.INACTIVE') },
+            ]}
+          />
+          <ShopSelect
+            allowClear
+            value={scopeFilter}
+            onChange={(value) => setScopeFilter(value || undefined)}
+            placeholder={t('pages.adminCoupons.scope')}
+            className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
+            ariaLabel={couponScopeFilterLabel}
+            title={couponScopeFilterLabel}
+            options={[
+              { value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') },
+              { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') },
+            ]}
+          />
+        </ShopSpace>
+      </ShopCard> : null}
+
+      {!showInitialCouponLoading && !couponSnapshotUnavailable ? <Table
+        columns={columns}
+        dataSource={coupons}
+        rowKey="id"
+        loading={loading}
+        bordered
+        scroll={{ x: 1180 }}
+        pagination={{
+          current: pageState.page,
+          pageSize: pageState.size,
+          total: pageState.total,
+          pageSizeOptions: [10, 20, 50, 100],
+          showSizeChanger: true,
+          itemRender: couponPaginationItemRender,
+          onChange: (page, size) => loadCoupons(page, size),
+        }}
+      /> : null}
+
       <ShopCard
         className="coupon-management-birthday"
         title={
@@ -919,6 +1041,17 @@ const CouponManagement: React.FC = () => {
         }
         extra={
           <ShopSpace wrap>
+            <ShopButton
+              size="small"
+              icon={birthdayConfigExpanded ? <UpOutlined /> : <DownOutlined />}
+              aria-expanded={birthdayConfigExpanded}
+              aria-controls="coupon-management-birthday-panel"
+              onClick={() => setBirthdayConfigExpanded((prev) => !prev)}
+            >
+              {birthdayConfigExpanded
+                ? t('common.collapse')
+                : t('common.expand')}
+            </ShopButton>
             {canRunBirthdayCoupons ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                 title={t('pages.adminCoupons.runPetBirthdayCouponsConfirm')}
@@ -938,7 +1071,7 @@ const CouponManagement: React.FC = () => {
                 </ShopButton>
               </ShopPopconfirm>
             ) : null}
-            {canConfigureBirthdayCoupons ? (
+            {canConfigureBirthdayCoupons && birthdayConfigExpanded ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                 title={saveBirthdayConfigLabel}
                 description={birthdayConfigConfirmDescription}
@@ -964,6 +1097,12 @@ const CouponManagement: React.FC = () => {
         }
         loading={showInitialBirthdayConfigLoading}
       >
+        <div
+          id="coupon-management-birthday-panel"
+          className={birthdayConfigExpanded
+            ? 'coupon-management-birthday__body'
+            : 'coupon-management-birthday__body coupon-management-birthday__body--collapsed'}
+        >
         {birthdayConfigLoadError ? (
           <ShopAlert
             className="coupon-management-page__alert"
@@ -1056,66 +1195,8 @@ const CouponManagement: React.FC = () => {
             {t('pages.adminCoupons.birthdayConfigHint')}
           </ShopTypography.Text>
         </Form>}
+        </div>
       </ShopCard>
-
-      {!showInitialCouponLoading && !couponSnapshotUnavailable ? <ShopCard className="coupon-management-page__toolbar">
-        <ShopSpace wrap>
-          <ShopInput
-            allowClear
-            prefix={<SearchOutlined />}
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder={t('common.search')}
-            className="coupon-management-page__keywordInput"
-            aria-label={couponSearchLabel}
-            title={couponSearchLabel}
-          />
-          <ShopSelect
-            allowClear
-            value={statusFilter}
-            onChange={(value) => setStatusFilter(value || undefined)}
-            placeholder={t('pages.adminCoupons.status')}
-            className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
-            ariaLabel={couponStatusFilterLabel}
-            title={couponStatusFilterLabel}
-            options={[
-              { value: 'ACTIVE', label: t('status.ACTIVE') },
-              { value: 'INACTIVE', label: t('status.INACTIVE') },
-            ]}
-          />
-          <ShopSelect
-            allowClear
-            value={scopeFilter}
-            onChange={(value) => setScopeFilter(value || undefined)}
-            placeholder={t('pages.adminCoupons.scope')}
-            className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
-            ariaLabel={couponScopeFilterLabel}
-            title={couponScopeFilterLabel}
-            options={[
-              { value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') },
-              { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') },
-            ]}
-          />
-        </ShopSpace>
-      </ShopCard> : null}
-
-      {!showInitialCouponLoading && !couponSnapshotUnavailable ? <Table
-        columns={columns}
-        dataSource={coupons}
-        rowKey="id"
-        loading={loading}
-        bordered
-        scroll={{ x: 980 }}
-        pagination={{
-          current: pageState.page,
-          pageSize: pageState.size,
-          total: pageState.total,
-          pageSizeOptions: [10, 20, 50, 100],
-          showSizeChanger: true,
-          itemRender: couponPaginationItemRender,
-          onChange: (page, size) => loadCoupons(page, size),
-        }}
-      /> : null}
 
       <ShopModal
         className="profile-mobile-safe-modal coupon-management-page__editorModal"
@@ -1133,6 +1214,18 @@ const CouponManagement: React.FC = () => {
         <Form form={form} layout="vertical">
           <Form.Item name="name" label={t('pages.adminCoupons.name')} rules={[{ required: true, message: t('pages.adminCoupons.nameRequired') }, { max: couponNameMaxChars, message: t('pages.adminCoupons.nameMaxLength', { count: couponNameMaxChars }) }]}>
             <ShopInput maxLength={couponNameMaxChars} showCount aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.name')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.name')}`} />
+          </Form.Item>
+          <Form.Item
+            name="code"
+            label={t('pages.adminCoupons.promoCode')}
+            rules={[{ max: 64, message: t('pages.adminCoupons.promoCodeMaxLength', { count: 64 }) }]}
+          >
+            <ShopInput
+              maxLength={64}
+              placeholder={t('pages.adminCoupons.promoCodePlaceholder')}
+              aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.promoCode')}`}
+              title={`${couponEditorLabel}: ${t('pages.adminCoupons.promoCode')}`}
+            />
           </Form.Item>
           <Form.Item name="couponType" label={t('pages.adminCoupons.type')} rules={[{ required: true }]}>
             <ShopSelect
@@ -1186,24 +1279,22 @@ const CouponManagement: React.FC = () => {
           </Form.Item>
           <Form.Item label={t('pages.adminCoupons.validTime')}>
             <div role="group" aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')}`}>
+              <label className="coupon-management-page__srOnly" htmlFor={validRangeStartInputId}>
+                {`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.start')}`}
+              </label>
+              <label className="coupon-management-page__srOnly" htmlFor={validRangeEndInputId}>
+                {`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.end')}`}
+              </label>
               <Form.Item name="validRange" noStyle>
-                <>
-                  <label className="coupon-management-page__srOnly" htmlFor={validRangeStartInputId}>
-                    {`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.start')}`}
-                  </label>
-                  <label className="coupon-management-page__srOnly" htmlFor={validRangeEndInputId}>
-                    {`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.end')}`}
-                  </label>
-                  <ShopRangePicker
-                    showTime
-                    startId={validRangeStartInputId}
-                    endId={validRangeEndInputId}
-                    className="coupon-management-page__rangePicker"
-                    ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')}`}
-                    startAriaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.start')}`}
-                    endAriaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.end')}`}
-                  />
-                </>
+                <ShopRangePicker
+                  showTime
+                  startId={validRangeStartInputId}
+                  endId={validRangeEndInputId}
+                  className="coupon-management-page__rangePicker"
+                  ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')}`}
+                  startAriaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.start')}`}
+                  endAriaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.validTime')} - ${t('common.end')}`}
+                />
               </Form.Item>
             </div>
           </Form.Item>
@@ -1266,7 +1357,7 @@ const CouponManagement: React.FC = () => {
               }}
               loading={userLookupLoading}
               popupClassName="shop-mobile-popup-layer"
-              options={users.map((user) => ({ value: String(user.id), label: `${user.username} (#${user.id})` }))}
+              options={grantUserOptions}
               placeholder={t('pages.adminCoupons.selectTargetUsers')}
             />
           </Form.Item>

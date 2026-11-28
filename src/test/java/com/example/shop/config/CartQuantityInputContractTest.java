@@ -13,10 +13,10 @@ class CartQuantityInputContractTest {
 
     @Test
     void cartQuantityInputFloorsUserEnteredNumbersBeforeDispatchingUpdate() throws Exception {
-        String source = Files.readString(Path.of("frontend/src/pages/Cart.tsx"), StandardCharsets.UTF_8);
+        String source = Files.readString(Path.of("frontend/src/pages/cartLineItems.tsx"), StandardCharsets.UTF_8);
         String quantityInput = sliceBetween(source,
                 "className=\"cart-page__quantityInput\"",
-                "<Button\n          size=\"small\"\n          icon={<PlusOutlined />}");
+                "icon={<ShopIcon path={SI.plus} />}");
 
         boolean floorsViaEventValue = quantityInput.contains("Math.floor(Number(event.currentTarget.value) || 1)");
         boolean floorsViaNextValue = quantityInput.contains("Math.floor(Number(nextValue) || 1)")

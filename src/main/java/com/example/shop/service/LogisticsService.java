@@ -7,6 +7,7 @@ import com.example.shop.repository.OrderRepository;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.GuestAccessTokenService;
+import com.example.shop.util.GatewayUrlValidator;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -90,12 +91,21 @@ public class LogisticsService {
     }
 
     private LogisticsTrackResponse trackInternal(String trackingNumber, String carrier, Long orderId, Order visibleOrder) {
-        String normalizedTrackingNumber = normalizeTrackingNumber(trackingNumber, runtimeConfig.getInt("logistics.tracking-number-max-chars", 120));
-        String normalizedCarrier = normalizeOptionalText(carrier, runtimeConfig.getInt("logistics.carrier-max-chars", 40));
+        Order order = visibleOrder != null ? visibleOrder : orderId == null ? null : orderRepository.findById(orderId);
+        String resolvedTrackingNumber = isBlank(trackingNumber) && order != null ? order.getTrackingNumber() : trackingNumber;
+        if (isBlank(resolvedTrackingNumber) && order != null) {
+            throw new IllegalArgumentException("Order does not have a tracking number yet");
+        }
+        String resolvedCarrier = !isBlank(carrier)
+                ? carrier
+                : order == null
+                ? null
+                : (!isBlank(order.getTrackingCarrierCode()) ? order.getTrackingCarrierCode() : order.getTrackingCarrierName());
+        String normalizedTrackingNumber = normalizeTrackingNumber(resolvedTrackingNumber, runtimeConfig.getInt("logistics.tracking-number-max-chars", 120));
+        String normalizedCarrier = normalizeOptionalText(resolvedCarrier, runtimeConfig.getInt("logistics.carrier-max-chars", 40));
         if (normalizedCarrier == null) {
             normalizedCarrier = "STANDARD";
         }
-        Order order = visibleOrder != null ? visibleOrder : orderId == null ? null : orderRepository.findById(orderId);
 
         if (shouldUseKuaidi100(order)) {
             return trackWithKuaidi100(normalizedTrackingNumber, normalizedCarrier, order);
@@ -110,9 +120,6 @@ public class LogisticsService {
                 throw new IllegalStateException("Production logistics tracking provider is not configured");
             }
             return mockTrack(normalizedTrackingNumber, normalizedCarrier);
-        }
-        if (isProductionMode()) {
-            throw new IllegalStateException("Production logistics tracking provider is not configured");
         }
         return unavailableTrack(normalizedTrackingNumber, normalizedCarrier);
     }
@@ -237,10 +244,14 @@ public class LogisticsService {
             body.add("sign", md5Upper(paramJson + key + customer));
             body.add("param", paramJson);
 
+            String queryUrl = GatewayUrlValidator.requireOutboundHttpUrl(
+                    runtimeConfig.getString("kuaidi100.query-url", "https://poll.kuaidi100.com/poll/query.do"),
+                    logisticsGatewayAllowLocal(),
+                    "Kuaidi100 query URL");
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
             ResponseEntity<Map<String, Object>> response = circuitBreakerService.execute("logistics-kuaidi100", () -> restTemplate.exchange(
-                    runtimeConfig.getString("kuaidi100.query-url", "https://poll.kuaidi100.com/poll/query.do"),
+                    queryUrl,
                     HttpMethod.POST,
                     new HttpEntity<>(body, headers),
                     new ParameterizedTypeReference<Map<String, Object>>() {
@@ -250,7 +261,8 @@ public class LogisticsService {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to build Kuaidi100 query payload");
         } catch (RestClientException e) {
-            throw new IllegalStateException("Failed to query Kuaidi100 Global: " + e.getMessage());
+            log.warn("Kuaidi100 tracking query failed: carrier={}", companyCode, e);
+            throw new IllegalStateException("Logistics tracking provider is temporarily unavailable", e);
         }
     }
 
@@ -394,10 +406,14 @@ public class LogisticsService {
         String requestUrl = builder.buildAndExpand(uriVariables)
                 .encode(StandardCharsets.UTF_8)
                 .toUriString();
+        String safeRequestUrl = GatewayUrlValidator.requireOutboundHttpUrl(
+                requestUrl,
+                logisticsGatewayAllowLocal(),
+                "Logistics API URL");
 
         try {
             ResponseEntity<Map<String, Object>> response = circuitBreakerService.execute("logistics-provider", () -> restTemplate.exchange(
-                    requestUrl,
+                    safeRequestUrl,
                     HttpMethod.GET,
                     null,
                     new ParameterizedTypeReference<Map<String, Object>>() {
@@ -405,8 +421,13 @@ public class LogisticsService {
             ));
             return parseProviderResponse(trackingNumber, carrier, response.getBody());
         } catch (RestClientException e) {
-            throw new IllegalStateException("Failed to query logistics provider: " + e.getMessage());
+            log.warn("Logistics provider tracking query failed: carrier={}", carrier, e);
+            throw new IllegalStateException("Logistics tracking provider is temporarily unavailable", e);
         }
+    }
+
+    private boolean logisticsGatewayAllowLocal() {
+        return !isProductionMode() && runtimeConfig.getBoolean("logistics.gateway-allow-local", false);
     }
 
     @SuppressWarnings("unchecked")

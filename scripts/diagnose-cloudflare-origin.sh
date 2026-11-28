@@ -3,7 +3,7 @@
 # Confirms whether the outage is CF origin config vs host/app downtime.
 set -euo pipefail
 
-DOMAIN="${SHOPTEST_PRODUCTION_HOST:-pet.686888666.xyz}"
+DOMAIN="${SHOPTEST_PRODUCTION_HOST:-petsanything.com}"
 ORIGIN_IP="${SHOPTEST_ORIGIN_PUBLIC_IP:-161.153.37.250}"
 # Always probe the public CDN hostname — do not reuse SHOPTEST_PRODUCTION_BASE
 # (often https://127.0.0.1 for origin-edge TLS-insecure CWV).

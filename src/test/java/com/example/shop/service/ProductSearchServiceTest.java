@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -429,6 +430,38 @@ class ProductSearchServiceTest {
         assertEquals(0, pageable.getPageNumber());
         assertEquals(100, pageable.getPageSize());
         verify(productRepository, never()).findAll();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findPublicProductPageUsesShortTtlCacheAndEvictsOnProductWrite() {
+        Product product = product(51L, "Rated Bowl", 5L);
+        ProductListQuery query = new ProductListQuery();
+        query.setPage(1);
+        query.setSize(12);
+        query.setSort("rating,desc");
+        Pageable pageable = PageRequest.of(1, 12);
+        when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000)).thenReturn(60000L);
+        when(runtimeConfig.getInt("product.search-cache-max-entries", 80)).thenReturn(80);
+        when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), pageable, 35));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Page<Product> first = service.findPublicProductPage(query);
+        Page<Product> second = service.findPublicProductPage(query);
+
+        assertEquals(List.of(product), first.getContent());
+        assertEquals(35L, first.getTotalElements());
+        assertEquals(List.of(product), second.getContent());
+        assertEquals(35L, second.getTotalElements());
+        assertEquals(1, second.getNumber());
+        assertEquals(12, second.getSize());
+        verify(productRepository, times(1)).findAll(any(Specification.class), any(Pageable.class));
+
+        service.save(product);
+        service.findPublicProductPage(query);
+
+        verify(productRepository, times(2)).findAll(any(Specification.class), any(Pageable.class));
     }
 
     private Product product(Long id, String name, Long categoryId) {

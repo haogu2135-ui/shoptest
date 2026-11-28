@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Form, Table } from 'antd';
 import ShopInput from '../components/ShopInput';
 import ShopModal from '../components/ShopModal';
+import ShopSelect from '../components/ShopSelect';
 import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
 import { DownloadOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -9,8 +10,15 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import { useLanguage } from '../i18n';
 import type { AdminRole } from '../types';
-import { ADMIN_PAGE_PERMISSIONS, adminPermissionLabelKey, isSuperAdminRole } from '../utils/roles';
-import { getLocalStorageItem } from '../utils/safeStorage';
+import {
+  ADMIN_NAV_PAGE_PERMISSIONS,
+  ADMIN_PAGE_PERMISSIONS,
+  ADMIN_PERMISSION_FALLBACK_LABELS,
+  adminPermissionLabelKey,
+  getEffectiveRole,
+  isSuperAdminRole,
+} from '../utils/roles';
+import { csvRow } from '../utils/csvExport';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import ShopButton from '../components/ShopButton';
@@ -25,6 +33,47 @@ import './PermissionManagement.css';
 const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 const RESERVED_ROLE_CODES = new Set(['USER', 'ADMIN', 'SUPER_ADMIN']);
+const NAV_PERMISSION_SET = new Set<string>(ADMIN_NAV_PAGE_PERMISSIONS);
+const COLLAPSED_PERMISSION_TAG_LIMIT = 8;
+
+type PermissionGroupSpec = {
+  key: string;
+  labelKey: string;
+  prefixes: string[];
+};
+
+const PERMISSION_GROUP_SPECS: PermissionGroupSpec[] = [
+  { key: 'dashboard', labelKey: 'adminLayout.groupDashboard', prefixes: ['dashboard'] },
+  { key: 'catalog', labelKey: 'adminLayout.groupCatalog', prefixes: ['products', 'brands', 'categories', 'pet-gallery'] },
+  { key: 'orders', labelKey: 'adminLayout.groupOrders', prefixes: ['orders', 'logistics-carriers', 'coupons', 'seckill', 'announcements'] },
+  { key: 'customers', labelKey: 'adminLayout.groupCustomers', prefixes: ['users', 'permissions', 'support', 'reviews', 'questions', 'notifications'] },
+  { key: 'system', labelKey: 'adminLayout.groupSystem', prefixes: ['system', 'registry', 'config-center', 'traffic-control', 'alerts', 'bugs', 'audit-logs', 'ip-blacklist', 'logs'] },
+];
+
+const matchesPermissionPrefix = (permission: string, prefix: string) => (
+  permission === prefix || permission.startsWith(`${prefix}:`)
+);
+
+const buildGroupedPermissions = (): Array<{ key: string; labelKey: string; permissions: string[] }> => {
+  const assigned = new Set<string>();
+  const groups = PERMISSION_GROUP_SPECS.map((spec) => {
+    const matched = ADMIN_PAGE_PERMISSIONS.filter((permission) => (
+      !assigned.has(permission) && spec.prefixes.some((prefix) => matchesPermissionPrefix(permission, prefix))
+    ));
+    matched.forEach((permission) => assigned.add(permission));
+    return { key: spec.key, labelKey: spec.labelKey, permissions: matched };
+  });
+  const remaining = ADMIN_PAGE_PERMISSIONS.filter((permission) => !assigned.has(permission));
+  if (remaining.length > 0) {
+    const systemGroup = groups.find((group) => group.key === 'system');
+    if (systemGroup) {
+      systemGroup.permissions = [...systemGroup.permissions, ...remaining];
+    }
+  }
+  return groups.filter((group) => group.permissions.length > 0);
+};
+
+const PERMISSION_GROUPS = buildGroupedPermissions();
 
 const isReservedRole = (role?: AdminRole | null) => RESERVED_ROLE_CODES.has(String(role?.code || '').trim().toUpperCase());
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
@@ -40,8 +89,11 @@ const PermissionManagement: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const [editingRole, setEditingRole] = useState<AdminRole | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [expandedRoleCodes, setExpandedRoleCodes] = useState<Record<string, boolean>>({});
+  const [currentRole, setCurrentRole] = useState('');
+  const [permissionCheckStatus, setPermissionCheckStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [form] = Form.useForm();
-  const currentRole = getLocalStorageItem('role') || '';
+  const selectedPermissions = (Form.useWatch('permissions', form) as string[] | undefined) || [];
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const roleActionDisabled = loading || Boolean(roleLoadError) || !roleSnapshotLoaded;
@@ -50,7 +102,24 @@ const PermissionManagement: React.FC = () => {
   const mountedRef = useRef(true);
   const roleFetchSeqRef = useRef(0);
   const roleAbortRef = useRef<AbortController | null>(null);
+  const permissionAbortRef = useRef<AbortController | null>(null);
   const savingRef = useRef(false);
+
+  const formatPermissionLabel = useCallback((permission: string) => {
+    const labelKey = adminPermissionLabelKey(permission);
+    const fallbackLabel = ADMIN_PERMISSION_FALLBACK_LABELS[permission];
+    return fallbackLabel ? t(labelKey, { defaultValue: fallbackLabel }) : t(labelKey);
+  }, [t]);
+
+  const toggleGroupPermissions = useCallback((groupPermissions: string[], shouldSelectAll: boolean) => {
+    const currentSet = new Set<string>((form.getFieldValue('permissions') as string[] | undefined) || []);
+    if (shouldSelectAll) {
+      groupPermissions.forEach((permission) => currentSet.add(permission));
+    } else {
+      groupPermissions.forEach((permission) => currentSet.delete(permission));
+    }
+    form.setFieldValue('permissions', Array.from(currentSet));
+  }, [form]);
 
   const loadRoles = useCallback(async () => {
     roleAbortRef.current?.abort();
@@ -91,18 +160,49 @@ const PermissionManagement: React.FC = () => {
       roleFetchSeqRef.current += 1;
       roleAbortRef.current?.abort();
       roleAbortRef.current = null;
+      permissionAbortRef.current?.abort();
+      permissionAbortRef.current = null;
       savingRef.current = false;
     };
   }, []);
 
   useEffect(() => {
+    permissionAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    permissionAbortRef.current = abortController;
+    setPermissionCheckStatus('loading');
+    adminApi.getMyPermissions({ signal: abortController.signal })
+      .then((res) => {
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
+        setPermissionCheckStatus('ready');
+      })
+      .catch((err: unknown) => {
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        const errorMessage = getApiErrorMessage(err, t('pages.permissions.fetchFailed'), language);
+        setRoleLoadError(errorMessage);
+        setPermissionCheckStatus('error');
+        setLoading(false);
+      })
+      .finally(() => {
+        if (permissionAbortRef.current === abortController) {
+          permissionAbortRef.current = null;
+        }
+      });
+    return () => {
+      abortController.abort();
+    };
+  }, [language, t]);
+
+  useEffect(() => {
+    if (permissionCheckStatus !== 'ready') return;
     if (!isSuperAdminRole(currentRole)) {
       message.error(t('pages.permissions.superAdminOnly'));
       navigate('/admin/users', { replace: true });
       return;
     }
     loadRoles();
-  }, [currentRole, loadRoles, navigate, t]);
+  }, [currentRole, loadRoles, navigate, permissionCheckStatus, t]);
 
   const filteredRoles = useMemo(() => {
     const text = keyword.trim().toLowerCase();
@@ -125,7 +225,11 @@ const PermissionManagement: React.FC = () => {
     }
     setEditingRole(role || null);
     form.resetFields();
-    form.setFieldsValue(role || { code: '', name: '', description: '', permissions: ['dashboard', 'support'] });
+    form.setFieldsValue(
+      role
+        ? { ...role, status: role.status || 'ACTIVE' }
+        : { code: '', name: '', description: '', status: 'ACTIVE', permissions: ['dashboard', 'support'] },
+    );
     setModalOpen(true);
   };
 
@@ -178,7 +282,7 @@ const PermissionManagement: React.FC = () => {
       (role.permissions || []).join('|'),
     ]);
     const csv = [header, ...rows]
-      .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
+      .map((row) => csvRow(row))
       .join('\r\n');
     const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -290,19 +394,68 @@ const PermissionManagement: React.FC = () => {
         dataSource={filteredRoles}
         pagination={{ pageSize: 10, showTotal: (total) => t('common.tableTotal', { count: total }) }}
         bordered
-        scroll={{ x: 980 }}
+        scroll={{ x: 1080 }}
         columns={[
           { title: t('pages.permissions.roleCode'), dataIndex: 'code', width: 160, render: (value) => <ShopTag color="purple">{value}</ShopTag> },
-          { title: t('pages.permissions.roleName'), dataIndex: 'name', width: 180 },
-          { title: t('pages.permissions.description'), dataIndex: 'description', width: 240, render: (value) => value || '-' },
+          { title: t('pages.permissions.roleName'), dataIndex: 'name', width: 170 },
+          {
+            title: t('common.status'),
+            dataIndex: 'status',
+            width: 105,
+            render: (value?: string) => {
+              const normalized = String(value || 'ACTIVE').trim().toUpperCase();
+              return (
+                <ShopTag color={normalized === 'ACTIVE' ? 'green' : 'default'}>
+                  {normalized === 'ACTIVE' || normalized === 'INACTIVE' ? t(`status.${normalized}`) : normalized}
+                </ShopTag>
+              );
+            },
+          },
+          { title: t('pages.permissions.description'), dataIndex: 'description', width: 220, render: (value) => value || '-' },
           {
             title: t('pages.permissions.permissionPages'),
             dataIndex: 'permissions',
-            render: (permissions: string[]) => (
-              <ShopSpace wrap size={[4, 4]}>
-                {(permissions || []).map((permission) => <ShopTag key={permission}>{t(adminPermissionLabelKey(permission))}</ShopTag>)}
-              </ShopSpace>
-            ),
+            render: (permissions: string[] | undefined, role: AdminRole) => {
+              const list = permissions || [];
+              const pageCount = list.filter((perm) => NAV_PERMISSION_SET.has(perm)).length;
+              const actionCount = Math.max(0, list.length - pageCount);
+              const isExpanded = Boolean(expandedRoleCodes[role.code]);
+              const visiblePermissions = isExpanded ? list : list.slice(0, COLLAPSED_PERMISSION_TAG_LIMIT);
+              const hiddenCount = Math.max(0, list.length - visiblePermissions.length);
+              const roleLabel = role.name || role.code;
+              return (
+                <div className="permission-management-page__permCell">
+                  <div className="permission-management-page__permSummary">
+                    <Text type="secondary">
+                      {t('pages.permissions.permissionSummary', {
+                        pages: pageCount,
+                        actions: actionCount,
+                        defaultValue: `${pageCount} pages · ${actionCount} actions`,
+                      })}
+                    </Text>
+                  </div>
+                  <ShopSpace wrap size={[4, 4]}>
+                    {visiblePermissions.map((permission) => (
+                      <ShopTag key={permission}>{formatPermissionLabel(permission)}</ShopTag>
+                    ))}
+                    {list.length > COLLAPSED_PERMISSION_TAG_LIMIT ? (
+                      <ShopButton
+                        size="small"
+                        type="link"
+                        className="permission-management-page__expandToggle"
+                        aria-expanded={isExpanded}
+                        aria-label={`${roleLabel}: ${isExpanded ? t('common.collapse', { defaultValue: 'Show less' }) : `+${hiddenCount} more`}`}
+                        onClick={() => setExpandedRoleCodes((prev) => ({ ...prev, [role.code]: !prev[role.code] }))}
+                      >
+                        {isExpanded
+                          ? t('common.collapse', { defaultValue: 'Show less' })
+                          : `+${hiddenCount} ${t('common.more', { defaultValue: 'more' })}`}
+                      </ShopButton>
+                    ) : null}
+                  </ShopSpace>
+                </div>
+              );
+            },
           },
           {
             title: t('common.actions'),
@@ -346,23 +499,63 @@ const PermissionManagement: React.FC = () => {
           <Form.Item name="description" label={t('pages.permissions.description')}>
             <ShopInput aria-label={`${roleEditorLabel}: ${t('pages.permissions.description')}`} title={`${roleEditorLabel}: ${t('pages.permissions.description')}`} />
           </Form.Item>
+          <Form.Item name="status" label={t('common.status')} rules={[{ required: true }]}>
+            <ShopSelect
+              popupClassName="shop-mobile-popup-layer"
+              ariaLabel={`${roleEditorLabel}: ${t('common.status')}`}
+              title={`${roleEditorLabel}: ${t('common.status')}`}
+              options={[
+                { value: 'ACTIVE', label: t('status.ACTIVE') },
+                { value: 'INACTIVE', label: t('status.INACTIVE') },
+              ]}
+            />
+          </Form.Item>
           <Form.Item name="permissions" label={t('pages.permissions.permissionPages')} rules={[{ required: true }]}>
             <ShopCheckboxGroup
               className="permission-management-page__checkboxGroup"
               ariaLabel={`${roleEditorLabel}: ${t('pages.permissions.permissionPages')}`}
               title={`${roleEditorLabel}: ${t('pages.permissions.permissionPages')}`}
             >
-              <div className="permission-management-page__permissionGrid">
-              {ADMIN_PAGE_PERMISSIONS.map((permission) => (
-                <ShopCheckbox
-                  key={permission}
-                  value={permission}
-                  title={`${roleEditorLabel}: ${t(adminPermissionLabelKey(permission))}`}
-                  ariaLabel={`${roleEditorLabel}: ${t(adminPermissionLabelKey(permission))}`}
-                >
-                  {t(adminPermissionLabelKey(permission))}
-                </ShopCheckbox>
-              ))}
+              <div className="permission-management-page__permissionGroups">
+                {PERMISSION_GROUPS.map((group) => {
+                  const groupSelectedCount = group.permissions.filter((permission) => selectedPermissions.includes(permission)).length;
+                  const allGroupChecked = groupSelectedCount === group.permissions.length && group.permissions.length > 0;
+                  const groupIndeterminate = groupSelectedCount > 0 && !allGroupChecked;
+                  const groupLabel = t(group.labelKey);
+                  return (
+                    <section key={group.key} className="permission-management-page__permissionGroup">
+                      <div className="permission-management-page__permissionGroupHeader">
+                        <ShopCheckbox
+                          checked={allGroupChecked}
+                          indeterminate={groupIndeterminate}
+                          onChange={(event) => toggleGroupPermissions(group.permissions, event.target.checked)}
+                          ariaLabel={`${roleEditorLabel}: ${groupLabel} (${t('common.all')})`}
+                          title={`${roleEditorLabel}: ${groupLabel} (${t('common.all')})`}
+                        >
+                          <strong>{groupLabel}</strong>
+                        </ShopCheckbox>
+                        <ShopTag color={allGroupChecked ? 'green' : groupSelectedCount > 0 ? 'blue' : 'default'}>
+                          {groupSelectedCount}/{group.permissions.length}
+                        </ShopTag>
+                      </div>
+                      <div className="permission-management-page__permissionGrid">
+                        {group.permissions.map((permission) => {
+                          const permissionLabel = formatPermissionLabel(permission);
+                          return (
+                            <ShopCheckbox
+                              key={permission}
+                              value={permission}
+                              title={`${roleEditorLabel}: ${permissionLabel}`}
+                              ariaLabel={`${roleEditorLabel}: ${permissionLabel}`}
+                            >
+                              {permissionLabel}
+                            </ShopCheckbox>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             </ShopCheckboxGroup>
           </Form.Item>

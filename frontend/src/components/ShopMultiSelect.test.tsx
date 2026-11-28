@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LanguageProvider } from '../i18n';
+import ShopModal from './ShopModal';
 import ShopMultiSelect from './ShopMultiSelect';
 
 const cssSource = fs.readFileSync(path.resolve(__dirname, 'ShopMultiSelect.css'), 'utf8');
@@ -99,5 +101,25 @@ describe('ShopMultiSelect', () => {
       <ShopMultiSelect ariaLabel="Filters" value={['ready']} allowClear clearLabel="Reset filters" options={[{ value: 'ready', label: 'Ready' }]} />,
     );
     expect(screen.getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
+  });
+
+  it('elevates popup z-index above ShopModal and localizes loading text inside LanguageProvider', async () => {
+    window.localStorage.setItem('language', 'es');
+    try {
+      render(
+        <LanguageProvider>
+          <ShopModal open title="Assign users" onClose={jest.fn()}>
+            <ShopMultiSelect ariaLabel="Usuarios" open loading options={[]} />
+          </ShopModal>
+        </LanguageProvider>,
+      );
+      expect(screen.getByText('Cargando...')).toBeInTheDocument();
+      const listbox = screen.getByRole('listbox', { name: 'Usuarios' });
+      await waitFor(() => {
+        expect(Number(listbox.style.zIndex)).toBeGreaterThanOrEqual(9600);
+      });
+    } finally {
+      window.localStorage.removeItem('language');
+    }
   });
 });

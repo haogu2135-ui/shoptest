@@ -1,12 +1,13 @@
 import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, orderApi } from '../api';
+import { cartApi, orderApi, productApi } from '../api';
 import type { Language } from '../i18n';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderItemCustomer, ProductPublic } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { getProductVariants } from '../utils/productOptions';
 import {
   isReturnReasonReady,
   isReturnTrackingReady,
@@ -14,6 +15,48 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
+import { parseSelectedSpecs } from '../utils/selectedSpecs';
+
+const resolveLiveReorderQuantity = (
+  item: Pick<OrderItemCustomer, 'quantity' | 'selectedSpecs'>,
+  product: ProductPublic | undefined,
+): number => {
+  const requested = Math.max(1, Math.floor(Number(item.quantity) || 1));
+  if (!product) return 0;
+  const status = String(product.status || 'ACTIVE').trim().toUpperCase();
+  if (status !== 'ACTIVE') return 0;
+
+  let availableStock: number | undefined;
+  if (product.stock !== undefined && product.stock !== null && Number.isFinite(Number(product.stock))) {
+    availableStock = Math.max(0, Math.floor(Number(product.stock)));
+  }
+
+  const parsedSpecs = parseSelectedSpecs(item.selectedSpecs);
+  const selectedOptions: Record<string, string> = {};
+  for (const key of Object.keys(parsedSpecs)) {
+    if (!key.startsWith('_') && parsedSpecs[key]) {
+      selectedOptions[key] = parsedSpecs[key];
+    }
+  }
+  const selectedKeys = Object.keys(selectedOptions);
+  const variants = getProductVariants(product);
+  if (selectedKeys.length > 0 && variants.length > 0) {
+    const matchedVariant = variants.find((variant) => {
+      const variantOptions = variant.options || {};
+      const variantKeys = Object.keys(variantOptions);
+      if (variantKeys.length !== selectedKeys.length) return false;
+      return variantKeys.every((key) => variantOptions[key] === selectedOptions[key]);
+    });
+    if (!matchedVariant) return 0;
+    if (matchedVariant.stock !== undefined && matchedVariant.stock !== null && Number.isFinite(Number(matchedVariant.stock))) {
+      availableStock = Math.max(0, Math.floor(Number(matchedVariant.stock)));
+    }
+  }
+
+  if (availableStock === undefined) return requested;
+  if (availableStock <= 0) return 0;
+  return Math.min(requested, availableStock);
+};
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 
@@ -33,6 +76,7 @@ type UseProfileOrderActionsParams = {
   setOrderItems: Dispatch<SetStateAction<OrderItemCustomer[]>>;
   setReceiptConfirmOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
   setReordering: Dispatch<SetStateAction<boolean>>;
+  setReorderingOrderId?: Dispatch<SetStateAction<number | null>>;
   setRequestingReturn: Dispatch<SetStateAction<boolean>>;
   setReturnReason: Dispatch<SetStateAction<string>>;
   setReturnRequestOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
@@ -67,6 +111,7 @@ export const useProfileOrderActions = ({
   setOrderItems,
   setReceiptConfirmOrder,
   setReordering,
+  setReorderingOrderId,
   setRequestingReturn,
   setReturnReason,
   setReturnRequestOrder,
@@ -108,17 +153,50 @@ export const useProfileOrderActions = ({
     navigate(`/products/${productId}`);
   };
 
-  const handleReorder = async () => {
-    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || orderItems.length === 0) return;
+  const reorderItems = async (itemsToReorder: OrderItemCustomer[], orderId?: number) => {
+    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || itemsToReorder.length === 0) return;
     reorderingRef.current = true;
     setReordering(true);
+    if (orderId !== undefined) {
+      setReorderingOrderId?.(orderId);
+    }
     let added = 0;
-    const expectedQuantity = orderItems.reduce((sum, item) => sum + item.quantity, 0);
+    const expectedQuantity = itemsToReorder.reduce((sum, item) => sum + item.quantity, 0);
+    const liveProductById = new Map<number, ProductPublic>();
+    let liveCatalogLoaded = false;
     try {
-      for (const item of orderItems) {
+      const uniqueProductIds = Array.from(new Set(
+        itemsToReorder
+          .map((item) => Number(item.productId))
+          .filter((productId) => Number.isFinite(productId) && productId > 0),
+      ));
+      if (uniqueProductIds.length > 0 && typeof productApi?.getByIds === 'function') {
         try {
-          await cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs);
-          added += item.quantity;
+          const liveResponse = await productApi.getByIds(uniqueProductIds, { bypassCache: true });
+          const liveProducts = Array.isArray(liveResponse?.data) ? liveResponse.data : [];
+          for (const product of liveProducts) {
+            const productId = Number(product?.id);
+            if (Number.isFinite(productId) && productId > 0) {
+              liveProductById.set(productId, product);
+            }
+          }
+          liveCatalogLoaded = true;
+        } catch (catalogError) {
+          if (mountedRef.current) {
+            reportNonBlockingError('Profile.reorderCatalogLookup', catalogError);
+          }
+        }
+      }
+      for (const item of itemsToReorder) {
+        const targetQuantity = liveCatalogLoaded
+          ? resolveLiveReorderQuantity(item, liveProductById.get(item.productId))
+          : item.quantity;
+        if (targetQuantity <= 0) {
+          continue;
+        }
+        try {
+          await cartApi.addItem(0, item.productId, targetQuantity, item.selectedSpecs);
+          added += targetQuantity;
         } catch (error) {
           if (mountedRef.current) {
             reportNonBlockingError('Profile.reorderItem', error);
@@ -140,8 +218,46 @@ export const useProfileOrderActions = ({
       reorderingRef.current = false;
       if (mountedRef.current) {
         setReordering(false);
+        if (orderId !== undefined) {
+          setReorderingOrderId?.(null);
+        }
       }
     }
+  };
+
+  const handleReorder = async () => {
+    await reorderItems(orderItems);
+  };
+
+  const handleBuyAgainOrder = async (order: OrderCustomer, cachedItems?: OrderItemCustomer[]) => {
+    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token')) return;
+    let itemsToReorder = Array.isArray(cachedItems) && cachedItems.length > 0 ? cachedItems : [];
+    if (itemsToReorder.length === 0) {
+      reorderingRef.current = true;
+      setReorderingOrderId?.(order.id);
+      try {
+        const res = await orderApi.getItems(order.id);
+        if (!mountedRef.current) return;
+        itemsToReorder = Array.isArray(res.data) ? res.data : [];
+      } catch (err: unknown) {
+        if (mountedRef.current) {
+          reportNonBlockingError('Profile.buyAgainLoadItems', err);
+          announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
+          setReorderingOrderId?.(null);
+        }
+        return;
+      } finally {
+        reorderingRef.current = false;
+      }
+      if (itemsToReorder.length === 0) {
+        if (mountedRef.current) {
+          announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
+          setReorderingOrderId?.(null);
+        }
+        return;
+      }
+    }
+    await reorderItems(itemsToReorder, order.id);
   };
 
   const handleCancelOrder = async (orderId: number) => {
@@ -149,6 +265,7 @@ export const useProfileOrderActions = ({
     cancelingOrderIdsRef.current.add(orderId);
     try {
       await orderApi.cancel(orderId);
+      dispatchDomEvent('shop:coupons-updated');
       if (!mountedRef.current) return;
       announceAccessibleMessage(t('pages.profile.orderCancelled'), 'success');
     } catch (err: unknown) {
@@ -251,6 +368,7 @@ export const useProfileOrderActions = ({
 
   return {
     confirmReceiptOrder,
+    handleBuyAgainOrder,
     handleCancelOrder,
     handleConfirmReceipt,
     handleReorder,

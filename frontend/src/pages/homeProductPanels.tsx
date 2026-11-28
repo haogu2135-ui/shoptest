@@ -4,6 +4,7 @@ import type { CategoryPublic, ProductPublic as Product } from '../types';
 import type { Language } from '../i18n';
 import HomeProductCard, { type HomeProductCardProps } from '../components/HomeProductCard';
 import PageEmpty from '../components/PageEmpty';
+import ShopPopconfirm from '../components/ShopPopconfirm';
 import { ProductCardSkeleton } from '../components/SkeletonLoader';
 import { getLocalizedCategoryValue } from '../utils/categoryTree';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
@@ -322,14 +323,23 @@ export const HomeRecentlyViewedSection: React.FC<{
         <h2>{t('home.recentlyViewed')}</h2>
         <div className="shopee-section__actions">
           <button type="button" aria-label={recentlyViewedMoreProductsLabel} title={recentlyViewedMoreProductsLabel} onClick={() => navigate('/products')}>{t('home.moreProducts')}</button>
-          <button
-            type="button"
-            aria-label={clearRecentlyViewedActionLabel}
-            title={clearRecentlyViewedActionLabel}
-            onClick={onClearRecentlyViewed}
+          <ShopPopconfirm
+            rootClassName="shop-mobile-popup-layer home-recently-viewed-popconfirm"
+            title={t('home.clearRecentlyViewedConfirm')}
+            okText={t('common.confirm')}
+            cancelText={t('common.cancel')}
+            okButtonProps={{ danger: true, 'aria-label': clearRecentlyViewedActionLabel, title: clearRecentlyViewedActionLabel }}
+            cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearRecentlyViewedActionLabel}`, title: `${t('common.cancel')}: ${clearRecentlyViewedActionLabel}` }}
+            onConfirm={onClearRecentlyViewed}
           >
-            {t('home.clearRecentlyViewed')}
-          </button>
+            <button
+              type="button"
+              aria-label={clearRecentlyViewedActionLabel}
+              title={clearRecentlyViewedActionLabel}
+            >
+              {t('home.clearRecentlyViewed')}
+            </button>
+          </ShopPopconfirm>
         </div>
       </div>
       {recentlyViewedPending ? (

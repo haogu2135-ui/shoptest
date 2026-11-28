@@ -163,5 +163,37 @@ describe('Notifications modularization', () => {
     expect(panels).toContain('notifications-page__itemList');
     expect(panels).toContain('data-notifications-load-recovery');
     expect(panels).toContain('data-notifications-filter-empty');
+    expect(panels).not.toContain("<h1 className=\"notifications-page__title\">{t('pages.notifications.empty')}</h1>");
+    expect(panels).not.toContain('<h4 className="notifications-page__title">');
+  });
+
+  it('extracts backend SO and SQ hex order numbers and notifies navbar on deep-link read before unmount', () => {
+    const { extractOrderNoFromNotification } = require('./notificationsHelpers') as typeof import('./notificationsHelpers');
+    const page = readNotificationsPage();
+
+    expect(extractOrderNoFromNotification({
+      type: 'ORDER',
+      title: 'Order update',
+      message: 'SO20260601123456ABCDEF1234567890 is ready to ship.',
+    })).toBe('SO20260601123456ABCDEF1234567890');
+    expect(extractOrderNoFromNotification({
+      type: 'DELIVERY',
+      title: 'Flash sale shipped',
+      message: 'SQ20260601123456ABCDEF1234567890 is on the way.',
+    })).toBe('SQ20260601123456ABCDEF1234567890');
+    expect(extractOrderNoFromNotification({
+      type: 'ORDER',
+      title: 'Legacy order',
+      message: 'SO123456 confirmed.',
+    })).toBe('SO123456');
+
+    const markReadStart = page.indexOf('const handleMarkAsRead = useCallback');
+    const markReadBody = page.slice(markReadStart, page.indexOf('const handleMarkAllAsRead', markReadStart));
+    expect(markReadBody.indexOf('notifyNavbarChanged();')).toBeGreaterThan(-1);
+    expect(markReadBody.indexOf('notifyNavbarChanged();')).toBeLessThan(markReadBody.indexOf('if (!mountedRef.current) return;', markReadBody.indexOf('await notificationApi.markAsRead(id);')));
+
+    const openRelatedStart = page.indexOf('const openRelatedNotification = useCallback');
+    const openRelatedBody = page.slice(openRelatedStart, page.indexOf('const actionPlanDescriptor', openRelatedStart));
+    expect(openRelatedBody.indexOf('handleMarkAsRead(item.id)')).toBeLessThan(openRelatedBody.indexOf('navigate(related.path)'));
   });
 });

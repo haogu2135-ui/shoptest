@@ -50,4 +50,14 @@ describe('ProductManagement source contracts', () => {
     expect(styles).toContain('.product-management-page__importTooltip');
     expect(styles).toContain('max-width: min(360px, calc(100vw - 24px));');
   });
+
+  it('keeps import history collapsible and permission-gated, splits multi-tags, labels readiness scope, and widens table scroll', () => {
+    const source = readProductManagementSource();
+
+    expect(source).toContain('const [importHistoryExpanded, setImportHistoryExpanded] = useState(false);');
+    expect(source).toContain('{canImportProducts ? (\n      <section className={importHistoryExpanded');
+    expect(source).toContain("String(tag || '')\n          .split(',')");
+    expect(source).toContain('product-listing-quality__scopeTag');
+    expect(source).toContain('scroll={{ x: 1760 }}');
+  });
 });

@@ -34,6 +34,7 @@ public class SitemapController {
     private static final List<StaticUrl> STATIC_URLS = List.of(
             new StaticUrl("/", "daily", "1.0"),
             new StaticUrl("/products", "daily", "0.9"),
+            new StaticUrl("/seckill", "daily", "0.8"),
             new StaticUrl("/coupons", "daily", "0.7"),
             new StaticUrl("/pet-finder", "weekly", "0.7"),
             new StaticUrl("/pet-gallery", "weekly", "0.6"),

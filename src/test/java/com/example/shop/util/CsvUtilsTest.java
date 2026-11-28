@@ -11,13 +11,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class CsvUtilsTest {
     @Test
     void escapesFormulaLikeCellsForSpreadsheetExports() {
-        assertEquals("'=SUM(A1:A2),'+1,'-2,'@cmd,'  =1,'\t@cmd", CsvUtils.row(List.of(
+        assertEquals("'=SUM(A1:A2),'+1,'-2,'@cmd,'  =1,'\t@cmd,'\tplain,\"'\rplain\"", CsvUtils.row(List.of(
                 "=SUM(A1:A2)",
                 "+1",
                 "-2",
                 "@cmd",
                 "  =1",
-                "\t@cmd"
+                "\t@cmd",
+                "\tplain",
+                "\rplain"
         )));
     }
 

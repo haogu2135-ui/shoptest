@@ -1,12 +1,13 @@
 .admin-dashboard {
   display: grid;
-  gap: 18px;
+  gap: 14px;
 }
 
 .admin-dashboard__actionCard:focus-visible,
 .admin-dashboard__readinessItem:focus-visible,
 .admin-dashboard__paymentOpsCard:focus-visible,
-.admin-dashboard__slaCard:focus-visible {
+.admin-dashboard__slaCard:focus-visible,
+.admin-dashboard__statCardButton:focus-visible {
   outline: 2px solid #124734;
   outline-offset: 3px;
 }
@@ -44,20 +45,27 @@
 .admin-dashboard__hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: end;
-  padding: 16px;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 12px 16px;
   border: 1px solid #dce9df;
   border-radius: 8px;
   background:
     linear-gradient(90deg, rgba(238, 77, 45, 0.12) 0 5px, transparent 5px),
     linear-gradient(135deg, #ffffff 0%, #f8fcf9 100%);
-  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.06);
+  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.05);
+}
+
+.admin-dashboard__heroHeading {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
 }
 
 .admin-dashboard__hero h3.ant-typography {
-  margin: 2px 0 0;
+  margin: 0;
   color: #173f2b;
+  line-height: 1.2;
 }
 
 .admin-dashboard__eyebrow {
@@ -139,12 +147,14 @@
   gap: 5px;
 }
 
-.admin-dashboard__readinessScore span {
+.admin-dashboard__readinessScore > span:not(.ant-tag),
+.admin-dashboard__readinessEyebrow {
   color: #124734;
   /* Commercial admin labels stay >=12px */
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .admin-dashboard__readinessScore strong {
@@ -166,7 +176,7 @@
 
 .admin-dashboard__readinessCopy .ant-typography {
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard__readinessGrid {
@@ -252,7 +262,7 @@
   font-size: 12px;
   font-weight: 800;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard__actionBar {
@@ -304,7 +314,7 @@
 
 .admin-dashboard__actionGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
 }
 
@@ -365,7 +375,7 @@
 
 .admin-dashboard__actionCard .ant-typography {
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard__paymentOps {
@@ -610,12 +620,12 @@
 
 .admin-dashboard__slaCard .ant-typography {
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard__statRow,
 .admin-dashboard__contentRow {
-  margin-bottom: 6px;
+  margin-bottom: 2px;
 }
 
 .admin-dashboard__statCard.ant-card,
@@ -627,7 +637,30 @@
 }
 
 .admin-dashboard__statCard .ant-card-body {
-  padding: 16px;
+  padding: 12px 14px;
+}
+
+.admin-dashboard__statCard--interactive .ant-card-body {
+  padding: 0;
+}
+
+.admin-dashboard__statCardButton {
+  width: 100%;
+  height: 100%;
+  display: block;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.admin-dashboard__panelAction.ant-btn {
+  padding-inline: 4px;
+  font-weight: 700;
 }
 
 .admin-dashboard__statCard .ant-statistic-title {
@@ -752,7 +785,7 @@
 }
 
 .admin-dashboard__deferredPanelPlaceholder--trend {
-  min-height: 260px;
+  min-height: 216px;
 }
 
 @keyframes adminDashboardDeferredPulse {
@@ -890,7 +923,7 @@
 .admin-dashboard--es .ant-tag,
 .admin-dashboard--es .ant-statistic {
   hyphens: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard--es .admin-dashboard__actionCard,
@@ -998,7 +1031,7 @@
 .admin-dashboard__metricList span,
 .admin-dashboard__paymentMethod span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 @media (max-width: 520px) {
@@ -1056,7 +1089,7 @@
 .admin-dashboard__metricList > .ant-space-item > div,
 .admin-dashboard__paymentMethod > div,
 .admin-dashboard__statusRow {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-dashboard__statRow.ant-row,
@@ -1458,4 +1491,420 @@
 .commerce-money.commerce-money--emphasis {
   color: #ff5722;
   font-weight: 600;
+}
+
+/* Dashboard range switcher, CSV export, and interactive donut chart */
+.admin-dashboard__heroIntro {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.admin-dashboard__heroControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-dashboard__rangeSwitch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #d7e5dc;
+  border-radius: 10px;
+  background: #f2f7f4;
+  gap: 2px;
+}
+
+.admin-dashboard__rangeButton {
+  min-height: 32px;
+  min-width: 44px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #365042;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.admin-dashboard__rangeButton:hover {
+  color: #124734;
+  background: rgba(18, 71, 52, 0.08);
+}
+
+.admin-dashboard__rangeButton:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.admin-dashboard__rangeButton--active {
+  background: #124734;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(18, 71, 52, 0.24);
+}
+
+.admin-dashboard__rangeButton--active:hover {
+  background: #0f3a2a;
+  color: #ffffff;
+}
+
+.admin-dashboard__exportButton {
+  min-height: 36px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.admin-dashboard__trendPanel--loading .admin-dashboard__trendPanelBody {
+  opacity: 0.56;
+  transition: opacity 0.2s ease;
+}
+
+.admin-dashboard__donutSvg {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.admin-dashboard__donutSegment {
+  cursor: pointer;
+  transition: stroke-width 0.16s ease, opacity 0.16s ease;
+}
+
+.admin-dashboard__donutSegment:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.admin-dashboard__donutSegment--dimmed {
+  opacity: 0.34;
+}
+
+.admin-dashboard__donutLegend {
+  min-width: 0;
+  flex: 1 1 172px;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-dashboard__donutLegendItem {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #243b2e;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.admin-dashboard__donutLegendItem:hover,
+.admin-dashboard__donutLegendItem--active {
+  border-color: #cfe0d5;
+  background: #f2f8f4;
+}
+
+.admin-dashboard__donutLegendItem:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 1px;
+}
+
+.admin-dashboard__donutLegendItem--dimmed {
+  opacity: 0.48;
+}
+
+.admin-dashboard__donutLegendLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard__donutLegendValue {
+  color: #173f2b;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard__donutLegendPercent {
+  color: #627064;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard__donutSwatch--pending-payment {
+  background: #faad14;
+}
+
+.admin-dashboard__donutSwatch--pending-shipment {
+  background: #1677ff;
+}
+
+.admin-dashboard__donutSwatch--shipped {
+  background: #13c2c2;
+}
+
+.admin-dashboard__donutSwatch--completed {
+  background: #52c41a;
+}
+
+.admin-dashboard__donutSwatch--cancelled {
+  background: #ff4d4f;
+}
+
+/* Wave-2 desktop layout balance, badge unclipping, and natural word wrapping */
+.admin-dashboard__readinessScore .ant-tag,
+.admin-dashboard__readinessBadge.ant-tag,
+.admin-dashboard__paymentOpsIntro .ant-tag,
+.admin-dashboard__slaIntro .ant-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.admin-dashboard__readinessScore .ant-tag .shop-tag__text,
+.admin-dashboard__readinessBadge.ant-tag .shop-tag__text,
+.admin-dashboard__paymentOpsIntro .ant-tag .shop-tag__text,
+.admin-dashboard__slaIntro .ant-tag .shop-tag__text {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.admin-dashboard__readinessItem,
+.admin-dashboard__readinessItem small,
+.admin-dashboard__actionCard,
+.admin-dashboard__actionCard span,
+.admin-dashboard__actionCard .ant-typography,
+.admin-dashboard__paymentOpsCard,
+.admin-dashboard__paymentOpsCard span,
+.admin-dashboard__slaCard,
+.admin-dashboard__slaCard span,
+.admin-dashboard__slaCard .ant-typography {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+}
+
+.admin-dashboard__kpiGridFive {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.admin-dashboard__kpiGridFive > .ant-card {
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .admin-dashboard__kpiGridFive {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-dashboard__kpiGridFive {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575px) {
+  .admin-dashboard__kpiGridFive {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 901px) {
+  .admin-dashboard__heroMeta span {
+    padding: 6px 10px;
+  }
+
+  .admin-dashboard__heroMeta strong {
+    font-size: 18px;
+  }
+
+  .admin-dashboard__readiness {
+    grid-template-columns: minmax(180px, auto) minmax(0, 1fr);
+    gap: 14px 20px;
+  }
+
+  .admin-dashboard__readinessGrid {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .admin-dashboard__readinessItem,
+  .admin-dashboard--es .admin-dashboard__readinessItem {
+    min-height: 78px;
+    padding: 12px 14px;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .admin-dashboard__actionBar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-dashboard__actionGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-dashboard__paymentOps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-dashboard__paymentOpsIntro {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 16px;
+  }
+
+  .admin-dashboard__paymentOpsIntro .ant-tag {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .admin-dashboard__paymentOpsGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-dashboard__sla {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-dashboard__slaIntro {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .admin-dashboard__slaIntro .ant-tag {
+    grid-column: 3;
+  }
+
+  .admin-dashboard__slaGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1179px) {
+  .admin-dashboard__actionGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .admin-dashboard__paymentOpsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Round 3 R3-M3: Unclip Spanish donut status legend + compact 2x2 mobile KPI grid */
+.admin-dashboard__donutChart {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: nowrap;
+}
+
+.admin-dashboard__donutChart > .shop-space__item:last-child,
+.admin-dashboard__donutChart > .ant-space-item:last-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.admin-dashboard__donutSvg {
+  flex: 0 0 116px;
+  width: 116px;
+  height: 116px;
+}
+
+.admin-dashboard__donutLegend {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-dashboard__donutLegendItem {
+  width: 100%;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto !important;
+  align-items: start;
+  gap: 6px 6px;
+  padding: 5px 6px;
+}
+
+.admin-dashboard__donutSwatch {
+  margin-top: 4px;
+}
+
+.admin-dashboard .admin-dashboard__donutLegendItem .admin-dashboard__donutLegendLabel {
+  min-width: 0;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+  line-height: 1.25;
+}
+
+@media (max-width: 575px) {
+  .admin-dashboard__statRow--primary.ant-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-inline: 0 !important;
+  }
+
+  .admin-dashboard__statRow--primary.ant-row > .ant-col {
+    max-width: 100% !important;
+    flex: none !important;
+    padding-inline: 0 !important;
+  }
+
+  /* Keep Revenue KPI full-width on narrow phones so 7-digit MXN totals never truncate */
+  .admin-dashboard__statRow--primary.ant-row > .ant-col:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-dashboard__statRow--primary .admin-dashboard__statCard .ant-card-body {
+    padding: 10px 12px;
+  }
+
+  .admin-dashboard__kpiGridFive {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-dashboard__kpiGridFive > .ant-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }

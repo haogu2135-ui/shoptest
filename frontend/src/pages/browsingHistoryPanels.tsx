@@ -64,7 +64,7 @@ export const BrowsingHistoryLoadingShell: React.FC<{
   t: BrowsingHistoryTranslate;
   language: string;
 }> = ({ t, language }) => (
-  <main
+  <div
     className={`browsing-history browsing-history--${language} browsing-history--loading`}
     role="status"
     aria-live="polite"
@@ -72,7 +72,7 @@ export const BrowsingHistoryLoadingShell: React.FC<{
     aria-label={t('common.loading')}
   >
     <span className="browsing-history__spinner" aria-hidden="true" />
-  </main>
+  </div>
 );
 
 export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = ({
@@ -134,7 +134,7 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
   const formatViewedAt = (value?: number) => formatHistoryViewedAt(value, language, t);
 
   return (
-    <main className={`browsing-history browsing-history--${language}${!hasHistory ? ' browsing-history--empty' : ''}`}>
+    <div className={`browsing-history browsing-history--${language}${!hasHistory ? ' browsing-history--empty' : ''}`}>
       <section className="browsing-history__hero">
         <div>
           <span className="browsing-history__eyebrow">
@@ -430,6 +430,12 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
                         title={t('pages.browsingHistory.removeConfirm')}
                         okText={t('common.delete')}
                         cancelText={t('common.cancel')}
+                        rootClassName="shop-mobile-popup-layer browsing-history-remove-popconfirm"
+                        okButtonProps={{ danger: true, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
+                        cancelButtonProps={{
+                          'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`,
+                          title: `${t('common.cancel')}: ${deleteActionLabel}`,
+                        }}
                         onConfirm={() => removeItem(product.id)}
                       >
                         <ShopButton type="text" danger icon={<ShopIcon path={SI.delete} />} aria-label={deleteActionLabel} title={deleteActionLabel} />
@@ -526,6 +532,6 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
           {historyNextAction.label}
         </ShopButton>
       </div>
-    </main>
+    </div>
   );
 };

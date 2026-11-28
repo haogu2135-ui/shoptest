@@ -10,6 +10,7 @@ import type { AdminTrafficControlStatus } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import {
   TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION,
   TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION,
@@ -210,7 +211,7 @@ const TrafficControl: React.FC = () => {
         title: t('pages.trafficControl.openedUntil'),
         dataIndex: 'openedUntil',
         key: 'openedUntil',
-        render: (value?: string) => value ? new Date(value).toLocaleString(dateLocale) : '-',
+        render: (value?: string) => formatSafeDateTime(value, dateLocale, '-'),
       },
       {
         title: t('pages.trafficControl.lastFailure'),
@@ -233,7 +234,7 @@ const TrafficControl: React.FC = () => {
               description={t('pages.trafficControl.resetCircuitConfirmDescription')}
               okText={t('common.confirm')}
               cancelText={t('common.cancel')}
-              okButtonProps={{ disabled: actionDisabled, 'aria-label': resetActionLabel, title: resetActionLabel }}
+              okButtonProps={{ danger: true, disabled: actionDisabled, 'aria-label': resetActionLabel, title: resetActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${resetActionLabel}`, title: `${t('common.cancel')}: ${resetActionLabel}` }}
               onConfirm={() => resetCircuit(row.name)}
               disabled={actionDisabled}
@@ -297,7 +298,7 @@ const TrafficControl: React.FC = () => {
               description={t('pages.trafficControl.resetAllCircuitsConfirmDescription')}
               okText={t('common.confirm')}
               cancelText={t('common.cancel')}
-              okButtonProps={{ disabled: actionDisabled, 'aria-label': resetAllCircuitsActionLabel, title: resetAllCircuitsActionLabel }}
+              okButtonProps={{ danger: true, disabled: actionDisabled, 'aria-label': resetAllCircuitsActionLabel, title: resetAllCircuitsActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${resetAllCircuitsActionLabel}`, title: `${t('common.cancel')}: ${resetAllCircuitsActionLabel}` }}
               onConfirm={() => resetCircuit()}
               disabled={actionDisabled}

@@ -15,6 +15,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useHomeCatalog } from '../hooks/useHomeCatalog';
 import { useHomeProductActions } from '../hooks/useHomeProductActions';
+import { useHomeSeckill } from '../hooks/useHomeSeckill';
 import { buildWebsiteStructuredData } from '../utils/structuredData';
 import { resolveDefaultSocialImageUrl } from '../utils/documentMeta';
 import type { HomePetGalleryItem } from '../components/HomePetGallery';
@@ -63,6 +64,7 @@ import {
   HomeFlashOffersSection,
   HomeDiscoverySection,
 } from './homeProductPanels';
+import { HomeSeckillSection } from './homeSeckillPanel';
 import './Home.css';
 
 const LazyHomePetGallery = React.lazy(() => import(/* webpackChunkName: "home-pet-gallery" */ '../components/HomePetGallery'));
@@ -301,6 +303,12 @@ const Home: React.FC = () => {
   });
 
   const {
+    activeCampaign: activeSeckillCampaign,
+    activeState: activeSeckillState,
+    countdown: seckillCountdown,
+  } = useHomeSeckill();
+
+  const {
     prefetchProduct,
     openProduct,
     handlePetUploadClick,
@@ -343,13 +351,7 @@ const Home: React.FC = () => {
     [localPetGalleryLikes, petGalleryPhotos],
   );
   const petGalleryLiveItemsCount = useMemo(
-    () => {
-      let count = 0;
-      for (const item of petGalleryItems) {
-        if (!item.isSample) count += 1;
-      }
-      return count;
-    },
+    () => petGalleryItems.filter((item) => !item.isSample).length,
     [petGalleryItems],
   );
   const heroSpotlights = buildHomeHeroSpotlightDescriptors({
@@ -453,7 +455,7 @@ const Home: React.FC = () => {
   const petGalleryActionLabel = homeSectionActionLabel(t('home.petUgcTitle'), t('nav.petGallery'), petGalleryLiveItemsCount);
 
   return (
-    <main className={homeLanguageClass}>
+    <div className={homeLanguageClass}>
       <HomeHeroSection
         bestSellersCount={bestSellers.length}
         displayCategoryRootsCount={displayCategoryRoots.length}
@@ -483,6 +485,30 @@ const Home: React.FC = () => {
           t={t}
         />
 
+        <HomeSeckillSection
+          campaign={activeSeckillCampaign}
+          campaignState={activeSeckillState}
+          countdown={seckillCountdown}
+          formatPrice={formatPrice}
+          navigate={navigate}
+          onPrefetchProduct={prefetchProduct}
+          t={t}
+        />
+
+        <HomeCategoriesSection
+          categoryTiles={categoryTiles}
+          language={language}
+          navigate={navigate}
+          t={t}
+        />
+
+        <HomeBestSellersSection
+          bestSellers={bestSellers}
+          navigate={navigate}
+          productCardCommonProps={productCardCommonProps}
+          t={t}
+        />
+
         <HomeConversionActionsSection
           conversionHighlights={conversionHighlights}
           guestJourneyActions={guestJourneyActions}
@@ -494,13 +520,6 @@ const Home: React.FC = () => {
         />
 
         <HomeStoryGrid cards={curatedStoryCards} t={t} />
-
-        <HomeBestSellersSection
-          bestSellers={bestSellers}
-          navigate={navigate}
-          productCardCommonProps={productCardCommonProps}
-          t={t}
-        />
 
         <HomeEditorialBand
           bestSellers={bestSellers}
@@ -524,17 +543,9 @@ const Home: React.FC = () => {
           t={t}
         />
 
-        <HomeCategoriesSection
-          categoryTiles={categoryTiles}
-          language={language}
-          navigate={navigate}
-          t={t}
-        />
-
         <HomeRecentlyViewedSection
           navigate={navigate}
           onClearRecentlyViewed={() => {
-            if (!window.confirm(t('home.clearRecentlyViewedConfirm'))) return;
             clearProductViewHistory();
             setViewPreferences(loadProductViewPreferences());
           }}
@@ -584,7 +595,7 @@ const Home: React.FC = () => {
       <React.Suspense fallback={null}>
         <LazySocialProofToast />
       </React.Suspense>
-    </main>
+    </div>
   );
 };
 

@@ -54,7 +54,16 @@
     "apiErrorRetryHint": "You can retry the last action in a moment.",
     "apiErrorRateLimitedTitle": "Too many requests",
     "apiErrorServerTitle": "Service is busy",
-    "apiErrorNetworkTitle": "Connection problem"
+    "apiErrorNetworkTitle": "Connection problem",
+    "clear": "Clear",
+    "retry": "Retry",
+    "loadFailed": "Failed to load",
+    "loadFailedRetry": "Unable to load data. Please check your connection and try again.",
+    "prev": "Prev",
+    "next": "Next",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "more": "more"
   },
   "app": {
     "loading": "Loading app…",
@@ -260,7 +269,16 @@
     "reviewDeleteActions": "Delete reviews",
     "questionAnswerActions": "Answer product questions",
     "questionDeleteActions": "Delete product questions",
-    "unknownPermission": "Unknown permission"
+    "seckillWriteActions": "Manage flash sales",
+    "seckillStatusActions": "Publish / pause flash sales",
+    "unknownPermission": "Unknown permission",
+    "groupDashboard": "Dashboard",
+    "groupCatalog": "Catalog & Inventory",
+    "groupOrders": "Orders & Promotions",
+    "groupCustomers": "Customers & Support",
+    "groupSystem": "System & Security",
+    "systemStatusActions": "System status",
+    "registryStatusActions": "Registry status"
   },
   "nav": {
     "sell": "Seller center",
@@ -325,7 +343,17 @@
       "walking": "Walking",
       "sleeping": "Sleeping",
       "smartDevices": "Smart Devices"
-    }
+    },
+    "searchSuggestKeywords": "Suggestions",
+    "searchSuggestCategories": "Categories",
+    "searchSuggestProducts": "Products",
+    "searchSuggestLoading": "Searching...",
+    "searchSuggestEmpty": "No quick matches found",
+    "searchSuggestInStock": "In stock",
+    "searchSuggestOutOfStock": "Sold out",
+    "searchSuggestViewAll": "Search all for \"{query}\"",
+    "searchSuggestCategoryCount": "{count} items",
+    "mobileBottomNav": "Quick navigation"
   },
   "home": {
     "quick": {
@@ -346,7 +374,7 @@
     },
     "heroEyebrow": "Pet deals for every day",
     "heroTitle": "Pet essentials up to 50% off",
-    "heroText": "Free shipping, plus $20 off for new customers.",
+    "heroText": "Free shipping on qualifying orders, plus welcome coupons for new shoppers.",
     "shopBestSellers": "Shop now",
     "findWalkingGear": "Claim coupon",
     "claimCoupons": "Claim coupons",
@@ -437,7 +465,17 @@
     "emptyProductsHint": "New pet essentials are on the way. Browse categories or try search.",
     "discoveryShowing": "Showing {shown} of {total} picks",
     "discoveryLoadMore": "Load more picks",
-    "discoveryAllLoaded": "All discovery picks are loaded"
+    "discoveryAllLoaded": "All discovery picks are loaded",
+    "seckillEyebrow": "FLASH SALE",
+    "seckillTitle": "Flash Deals Live Now",
+    "seckillSubtitle": "Limited-stock pet favorites at unbeatable flash prices.",
+    "seckillEndsIn": "Ends in",
+    "seckillStartsIn": "Starts in",
+    "seckillViewAll": "View All Flash Deals",
+    "seckillShopNow": "Grab Deal",
+    "seckillSoldPercent": "{percent}% claimed",
+    "seckillRemaining": "{count} left",
+    "seckillSoldOut": "Sold out"
   },
   "footer": {
     "customerCare": "Customer care",
@@ -454,7 +492,17 @@
     "tracking": "Order tracking",
     "rights": "2026 ShopMX. All rights reserved.",
     "terms": "Terms of service",
-    "privacy": "Privacy policy"
+    "privacy": "Privacy policy",
+    "guaranteesLabel": "Store guarantees",
+    "guaranteeSecureTitle": "Secure Payment",
+    "guaranteeSecureDesc": "256-bit SSL encrypted checkout",
+    "guaranteeFastTitle": "Fast Shipping",
+    "guaranteeFastDesc": "Nationwide tracked delivery",
+    "guaranteeReturnsTitle": "30-Day Returns",
+    "guaranteeReturnsDesc": "Hassle-free pet gear returns",
+    "guaranteeSupportTitle": "24/7 Pet Care Support",
+    "guaranteeSupportDesc": "Dedicated order & care help",
+    "paymentBadgesLabel": "Accepted payment methods"
   },
   "pages": {
     "keywords": {
@@ -501,7 +549,13 @@
       "paymentRequired": "Choose a payment method to continue",
       "orderCreated": "Order created. Complete payment.",
       "purchaseFailed": "Could not complete the purchase",
-      "confirmPurchase": "Confirm purchase"
+      "confirmPurchase": "Confirm purchase",
+      "countdownDayOne": "1d",
+      "countdownDays": "{count}d",
+      "discountBadge": "-{percent}% OFF",
+      "estimatedShipping": "Estimated shipping",
+      "shippingCalculated": "Calculated at payment",
+      "totalPayable": "Total payable"
     },
     "adminSeckill": {
       "eyebrow": "Campaign operations",
@@ -525,6 +579,7 @@
       "soldAndQuota": "Sold {sold}/{quota}",
       "perUser": "Limit {count} per user",
       "pause": "Pause campaign",
+      "pauseConfirm": "Pause this live flash-sale campaign?",
       "publish": "Publish campaign",
       "emptyTitle": "No flash-sale campaigns",
       "emptyText": "Create a campaign and add products to make the sale visible in the storefront and app.",
@@ -674,7 +729,25 @@
       "backToPasswordLogin": "Back to password login",
       "loginRecoveryNextRateLimited": "Wait a moment, reset your password, track a guest order, or contact support for help.",
       "loginRecoveryNextLocked": "Reset your password, track a recent order, or contact support for account recovery help.",
-      "loginRecoveryNextUnavailable": "Track a recent order or contact support while login recovers. You can also reset your password later."
+      "loginRecoveryNextUnavailable": "Track a recent order or contact support while login recovers. You can also reset your password later.",
+      "passwordStrength": {
+        "title": "Password strength",
+        "empty": "Enter a password",
+        "weak": "Weak",
+        "fair": "Fair",
+        "good": "Good",
+        "strong": "Strong",
+        "commonWarning": "Avoid common passwords",
+        "ruleLength": "12+ characters",
+        "ruleLowercase": "Lowercase letter (a-z)",
+        "ruleUppercase": "Uppercase letter (A-Z)",
+        "ruleDigit": "Number (0-9)",
+        "ruleSymbol": "Symbol (!@#$...)",
+        "ruleMaxLength": "At most 128 characters"
+      },
+      "cartMergePartialWithReason": "Moved {count} items from your guest cart; {failed} could not be merged ({reason})",
+      "cartMergeFailed": "Could not merge {count} guest cart items. They were kept in your guest cart for review.",
+      "cartMergeFailedWithReason": "Could not merge {count} guest cart items ({reason}). They were kept for review."
     },
     "support": {
       "title": "Online support",
@@ -775,7 +848,7 @@
       "nextUseHint": "{value} is the next coupon worth checking at checkout.",
       "noNextUse": "No unused coupon yet",
       "noNextUseHint": "There are no unused coupons right now. Keep browsing or check back for new offers.",
-      "daysLeft": "{count} day(s) left",
+      "daysLeft": "{count} days left",
       "useNext": "Use at cart",
       "savingsPathEyebrow": "Savings path",
       "savingsPathTitle": "Use this coupon",
@@ -839,7 +912,14 @@
       "emptyWalletCart": "Open cart",
       "emptyWalletHint": "Claim a public offer above, shop essentials, or open a pet-fit path to build a usable cart.",
       "walletFilteredEmptyHint": "Show every saved coupon, shop essentials, open the cart, or find a pet fit.",
-      "loginToClaim": "Log in to claim"
+      "loginToClaim": "Log in to claim",
+      "daysLeftOne": "1 day left",
+      "redeemCodeLabel": "Redeem promo code",
+      "redeemCodePlaceholder": "Enter promo code (e.g. PET10)",
+      "redeemCodeSubmit": "Redeem",
+      "redeemCodeEmpty": "Enter a promo code to redeem",
+      "redeemCodeSuccess": "Promo code \"{code}\" added to your wallet!",
+      "redeemCodeFailed": "Could not redeem promo code"
     },
     "adminCoupons": {
       "title": "Coupons",
@@ -915,7 +995,11 @@
       "lowRemainingCoupons": "low remaining",
       "nameMaxLength": "Keep the name under {count} characters",
       "descriptionMaxLength": "Keep the description under {count} characters",
-      "issueQuantityMax": "Quantity must be {count} or less"
+      "issueQuantityMax": "Quantity must be {count} or less",
+      "promoCode": "Promo Code",
+      "promoCodePlaceholder": "Optional (e.g. PET10, auto-uppercased)",
+      "promoCodeMaxLength": "Promo code cannot exceed {count} characters",
+      "noPromoCode": "No code"
     },
     "cart": {
       "title": "Cart",
@@ -987,6 +1071,7 @@
       "quantityUnavailable": "Unavailable",
       "unavailableSelected": "Some selected items are out of stock or unavailable",
       "lowStockLeft": "Only {count} left",
+      "maxStockReached": "Max available: {max}",
       "freeShippingRemaining": "Add {amount} more for free shipping",
       "freeShippingUnlocked": "You unlocked free shipping",
       "shippingCalculatedAtCheckout": "Shipping calculated at checkout",
@@ -1042,7 +1127,16 @@
       "trustSupportText": "Ask about fit, delivery, or payment help.",
       "saveForLaterEmptyHint": "Save cart items for later, or keep shopping and add favorites from the wishlist.",
       "saveForLaterBrowse": "Browse products",
-      "saveForLaterWishlist": "Open wishlist"
+      "saveForLaterWishlist": "Open wishlist",
+      "orderSummary": "Order summary",
+      "moveToWishlist": "Move to Wishlist",
+      "movedToWishlist": "Moved to your wishlist",
+      "moveToWishlistFailed": "Could not move item to wishlist",
+      "moveToWishlistLogin": "Sign in to save items to your wishlist",
+      "savingsBreakdownTitle": "Savings & Promo Estimate",
+      "originalSubtotal": "Original Subtotal",
+      "estimatedSavings": "Estimated Savings",
+      "promoEligibleHint": "Apply a promo code or coupon at checkout for extra savings."
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -1055,7 +1149,8 @@
       "coversGap": "Covers the gap",
       "shippingBadge": "Free-shipping helper",
       "giftBadge": "Gift threshold helper",
-      "quickAddBadge": "No option selection"
+      "quickAddBadge": "No option selection",
+      "loadFailed": "Could not load add-on suggestions"
     },
     "wishlist": {
       "title": "My wishlist ({count})",
@@ -1185,18 +1280,42 @@
       "noReviewableOrderHint": "Buy and complete an order first, or open your orders, coupons, and tracking from here.",
       "emptyCoupons": "Browse coupons",
       "imageUpload": "Purchase photos",
-      "imageHint": "JPG, PNG or GIF, up to {count} photos",
+      "imageHint": "JPG, PNG, GIF or WebP, up to {count} photos",
       "imageAdd": "Add photo",
       "imageAlt": "Review photo {index}",
       "imageRemove": "Remove review photo {index}",
-      "imageInvalidType": "Only JPG, PNG or GIF photos are supported",
+      "imageInvalidType": "Only JPG, PNG, GIF or WebP photos are supported",
       "imageInvalid": "Use review photos uploaded from this form",
       "imageTooLarge": "Each review photo must be 5 MB or smaller",
       "imageLimit": "You can upload up to {count} review photos",
       "imageUploadSuccess": "Review photo uploaded",
       "imageUploadFailed": "Failed to upload review photo",
       "firstReviewTitle": "Be the first reviewer",
-      "firstReviewText": "Share a purchase photo after ordering and earn reward points."
+      "firstReviewText": "Share a purchase photo after ordering and earn reward points.",
+      "summaryTitle": "Customer Ratings",
+      "outOfFive": "out of 5",
+      "totalReviewsCount": "{count} reviews",
+      "filterAll": "All",
+      "filterWithPhotos": "With Photos ({count})",
+      "filterStar": "{star}★",
+      "filterStarRowLabel": "Filter by {star} star reviews ({count})",
+      "sortLabel": "Sort reviews",
+      "sortNewest": "Newest",
+      "sortHighest": "Highest Rating",
+      "sortLowest": "Lowest Rating",
+      "sortHelpful": "Most Helpful",
+      "helpful": "Helpful",
+      "helpfulCount": "Helpful ({count})",
+      "helpfulLoginRequired": "Sign in to mark reviews as helpful",
+      "helpfulFailed": "Could not update helpful vote",
+      "emptyFiltered": "No reviews match the current filter.",
+      "clearFilter": "Show all reviews",
+      "lightboxTitle": "Review photo {current} of {total}",
+      "lightboxClose": "Close image preview",
+      "lightboxPrev": "Previous photo",
+      "lightboxNext": "Next photo",
+      "writeReview": "Write a review",
+      "hideComposer": "Close review form"
     },
     "ask": {
       "title": "Ask the community",
@@ -1214,7 +1333,13 @@
       "answerFailed": "Failed to answer",
       "answerLabel": "Answer",
       "answerPlaceholder": "Write an answer...",
-      "answerAction": "Answer"
+      "answerAction": "Answer",
+      "searchPlaceholder": "Search questions & answers...",
+      "searchAriaLabel": "Search product questions",
+      "answeredCount": "{answered} of {total} answered",
+      "filteredCount": "Showing {shown} of {total} questions",
+      "noSearchResults": "No questions matched \"{query}\". Try another keyword or ask below.",
+      "clearSearch": "Clear search"
     },
     "payment": {
       "title": "Select payment method",
@@ -1281,7 +1406,10 @@
       "guestEmailSubmit": "Verify with email",
       "failedTitle": "Payment failed",
       "failedText": "This payment did not complete. Track the order, contact support, or continue shopping with a new checkout.",
-      "stickyRecovery": "Payment recovery actions"
+      "stickyRecovery": "Payment recovery actions",
+      "copyOrderNo": "Copy order no",
+      "orderNoCopied": "Copied",
+      "copyOrderNoFailed": "Could not copy order number"
     },
     "checkout": {
       "loadFailed": "Failed to load checkout information",
@@ -1512,7 +1640,31 @@
       "mobilePayBarTrustDefault": "Secure checkout protected",
       "orderAgreementPrefix": "By placing this order you agree to our",
       "orderAgreementAnd": "and",
-      "orderAgreementSuffix": "."
+      "orderAgreementSuffix": ".",
+      "stepsLabel": "Checkout progress",
+      "stepShipping": "Shipping",
+      "stepPaymentPromo": "Payment & Promo",
+      "stepConfirm": "Confirm Order",
+      "promoCodeLabel": "Promo / Coupon Code",
+      "promoCodePlaceholder": "Enter promo code (e.g. PET10)",
+      "promoCodeApply": "Apply",
+      "promoCodeApplying": "Applying...",
+      "promoCodeApplied": "Promo code \"{code}\" applied!",
+      "promoCodeEmpty": "Please enter a promo code",
+      "promoCodeLoginRequired": "Sign in to redeem promo codes",
+      "promoCodeError": "Could not apply promo code",
+      "orderNoteLabel": "Order Note / Delivery Instructions",
+      "orderNotePlaceholder": "Gate code, delivery window, leave at reception, or gift note (optional)",
+      "orderNoteCounter": "{count}/{max} characters",
+      "saveToAddressBook": "Save this address to my address book",
+      "setAsDefaultAddress": "Set as default shipping address",
+      "addressSavedSuccess": "Shipping address saved to your address book.",
+      "addressSaveNonBlockingWarning": "Your order was placed, but we could not save this address to your address book.",
+      "mexicoPostalCodeHint": "5-digit Mexico CP (e.g. 06600)",
+      "mexicoPhoneHint": "10-digit Mexico mobile number (e.g. 5512345678)",
+      "bestCouponAvailableTitle": "Better coupon available: {name}",
+      "bestCouponAvailableDesc": "Apply this coupon to save {amount} on this order.",
+      "applyBestCoupon": "Apply best coupon (save {amount})"
     },
     "orderTracking": {
       "title": "Track order",
@@ -1590,7 +1742,9 @@
       "emptyCoupons": "Browse coupons",
       "emptyProfileOrders": "View my orders",
       "paymentReturnEmailRequiredTitle": "Confirm checkout email to resume payment",
-      "paymentReturnEmailRequiredText": "We found a payment return for this order. Enter the same email used at checkout, then track the order to verify status or continue payment."
+      "paymentReturnEmailRequiredText": "We found a payment return for this order. Enter the same email used at checkout, then track the order to verify status or continue payment.",
+      "returnReasonMinLengthHint": "Please enter at least {min} characters describing the return reason.",
+      "returnTrackingFormatHint": "Enter a valid tracking number (at least {min} letters, digits, or hyphens)."
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -1688,7 +1842,18 @@
         "delayedShipmentText": "Paid orders waiting more than 24 hours. Prioritize fulfillment.",
         "returnAwaitingShipmentText": "Approved returns without shipment for more than 3 days.",
         "refundDueText": "Returned items waiting more than 24 hours for refund confirmation."
-      }
+      },
+      "rangeLabel": "Trend window",
+      "range7d": "7d",
+      "range14d": "14d",
+      "range30d": "30d",
+      "rangeDaysLabel": "Last {days} days",
+      "exportCsv": "Export CSV",
+      "exportSuccess": "Dashboard report exported",
+      "exportMetric": "Metric",
+      "exportValue": "Value",
+      "exportDate": "Date",
+      "donutShare": "{percent}%"
     },
     "adminUsers": {
       "title": "Users",
@@ -1705,7 +1870,8 @@
         "USER": "Customer",
         "ADMIN": "Admin",
         "SUPER_ADMIN": "Super admin",
-        "UNKNOWN": "Unknown role"
+        "UNKNOWN": "Unknown role",
+        "CUSTOMER_SERVICE": "Customer service"
       },
       "createdAt": "Created at",
       "normal": "Normal",
@@ -2128,11 +2294,17 @@
       "channelReady": "Ready",
       "channelBlocked": "Blocked",
       "channelRefundMode": "Refund mode",
+      "refundModeManual": "Manual",
+      "refundModeApi": "Automated API",
       "paymentWebhooks": "Provider webhooks",
       "channelWebhookReady": "Webhook ready",
       "channelWebhookMissing": "Webhook missing",
       "channelWebhookInvalid": "Webhook invalid",
-      "channelWebhookNotRequired": "Webhook N/A"
+      "channelWebhookNotRequired": "Webhook N/A",
+      "degraded": "Degraded",
+      "down": "Down",
+      "notReady": "Not ready",
+      "refresh": "Refresh status"
     },
     "logAdmin": {
       "title": "Log Management",
@@ -2281,7 +2453,9 @@
       "total": "Total: {count} questions",
       "noAnswer": "No answer yet",
       "deleteConfirm": "Delete this product question?",
-      "deleteConfirmDescription": "Remove this product question from the public and admin queues."
+      "deleteConfirmDescription": "Remove this product question from the public and admin queues.",
+      "empty": "No questions yet",
+      "showAllQuestions": "Show all questions"
     },
     "adminSupport": {
       "title": "Online support",
@@ -2329,6 +2503,7 @@
       "draftMissing": "No draft"
     },
     "profile": {
+      "printReceipt": "Print receipt",
       "fetchUserFailed": "Failed to load user information",
       "fetchOrdersFailed": "Failed to load orders",
       "updated": "Profile updated",
@@ -2606,7 +2781,12 @@
       "authGateHint": "Log in for orders, addresses and pets, or track a guest order and keep shopping first.",
       "authGateLogin": "Log in",
       "authGateRegister": "Create account",
-      "authGateTrackOrder": "Track an order"
+      "authGateTrackOrder": "Track an order",
+      "customerNote": "Order Note",
+      "buyAgain": "Buy again",
+      "buyAgainLoading": "Checking stock...",
+      "writeReview": "Write review",
+      "writeReviewAria": "Write a review for order {orderNo}"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -2679,7 +2859,9 @@
       "checkHook": "Conversion hook",
       "sendAllConfirmDescription": "This broadcasts the notification to all eligible users and cannot be undone.",
       "templateTitle": "ShopMX limited-time offer",
-      "templateHtml": "<p><strong>Limited-time offer</strong>: free shipping on selected orders over $299.</p><p>Use coupon <strong>SHOPMX20</strong> for an extra discount.</p><p><a href=\"/coupons\">Claim coupons now</a></p>"
+      "templateHtml": "<p><strong>Limited-time offer</strong>: free shipping on selected orders over $299.</p><p>Use coupon <strong>SHOPMX20</strong> for an extra discount.</p><p><a href=\"/coupons\">Claim coupons now</a></p>",
+      "titleMaxLength": "Title must be {count} characters or fewer",
+      "contentMaxLength": "Content must be {count} characters or fewer"
     },
     "adminOrders": {
       "title": "Orders",
@@ -2828,7 +3010,9 @@
       "nextActionReviewCta": "Review return",
       "nextActionRefundCta": "Issue refund",
       "nextActionRefundFollowCta": "Open refund detail",
-      "nextActionInspectCta": "Inspect order"
+      "nextActionInspectCta": "Inspect order",
+      "customerNote": "Customer Note",
+      "noCustomerNote": "No delivery note"
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3343,7 +3527,33 @@
       "amount": "Quantity",
       "amountRequired": "Enter an adjustment quantity",
       "resultingStock": "Resulting stock",
-      "auditHint": "This inventory change is audited. If another admin changed the product, refresh before retrying."
+      "auditHint": "This inventory change is audited. If another admin changed the product, refresh before retrying.",
+      "selectedCount": "{count} selected",
+      "clearSelection": "Clear selection",
+      "selectAllPage": "Select all on this page",
+      "selectProductRow": "Select {name}",
+      "batchAdjust": "Batch adjust stock",
+      "batchAdjustTitle": "Batch adjust inventory stock",
+      "batchAdjustSubtitle": "Apply one stock adjustment rule to {count} selected products.",
+      "batchModeSetLabel": "Set exact stock",
+      "batchModeIncreaseLabel": "Increase by",
+      "batchModeDecreaseLabel": "Decrease by",
+      "batchAmountLabel": "Units",
+      "batchAmountPlaceholder": "Enter non-negative integer",
+      "batchAmountInvalid": "Enter a whole number between 0 and 1,000,000.",
+      "batchPreviewSet": "{count} selected products will be set to {amount} units.",
+      "batchPreviewIncrease": "{count} selected products will increase by +{amount} units.",
+      "batchPreviewDecrease": "{count} selected products will decrease by {amount} units (minimum 0).",
+      "batchConfirm": "Apply to {count} products",
+      "batchSuccess": "Updated stock for {success} of {requested} products.",
+      "batchPartialFailure": "Updated {success} products; {failed} failed.",
+      "batchFailed": "Batch stock adjustment failed.",
+      "batchEmptySelection": "Select at least one product first.",
+      "batchMaxLimitExceeded": "You can adjust up to {max} products at once.",
+      "exportCsv": "Export CSV",
+      "exportingCsv": "Exporting...",
+      "exportSuccess": "Inventory CSV downloaded.",
+      "exportFailed": "Failed to export inventory CSV."
     },
     "productAdmin": {
       "title": "Products",
@@ -3690,7 +3900,8 @@
         "stock": "Stock",
         "localized": "i18n",
         "commercialHook": "Hook"
-      }
+      },
+      "currentPageFilterScope": "Filters current page ({count} loaded)"
     },
     "productList": {
       "title": "Categories",
@@ -3817,7 +4028,20 @@
       "seoDescription": "Shop pet food, toys, beds, walking gear and smart care essentials with fast Mexico-ready checkout.",
       "searchSeoDescription": "Results for \"{keyword}\" — shop matching pet supplies with stock, deals and quick add.",
       "mobileFilterHint": "Tap Filters to refine by size, material, color, or price.",
-      "mobileFilterHintDismiss": "Got it"
+      "mobileFilterHintDismiss": "Got it",
+      "filterBrand": "Brand",
+      "allBrands": "All brands",
+      "inStockOnly": "In stock only",
+      "filterMinRating": "Minimum rating",
+      "ratingAll": "All ratings",
+      "ratingAndUp": "{rating}★ & up",
+      "clearAllFilters": "Clear all filters",
+      "removeFilter": "Remove filter {label}",
+      "viewModeLabel": "View mode",
+      "viewGrid": "Grid view",
+      "viewList": "List view",
+      "inStockBadge": "In Stock",
+      "outOfStockBadge": "Out of Stock"
     },
     "compare": {
       "title": "Product comparison",
@@ -4091,7 +4315,9 @@
       "staleDataWarning": "We could not refresh product details for your saved browsing history. Retry before using stock, deal or cart actions.",
       "dealWatchCount": "{count} deal watched",
       "lowStockWatchCount": "{count} low stock",
-      "unavailable": "This product is unavailable"
+      "unavailable": "This product is unavailable",
+      "assistantSubtitleStale": "Showing your last saved browsing list while live catalog details refresh.",
+      "emptyLoadFailed": "Could not load recently viewed products. Please retry."
     },
     "productDetail": {
       "notFound": "Product not found",
@@ -4248,7 +4474,42 @@
       "notFoundHint": "This listing may be sold out or retired. Browse similar picks, coupons, or a pet-fit path.",
       "notFoundCoupons": "Browse coupons",
       "notFoundWishlist": "Open wishlist",
-      "notFoundPetFinder": "Find a pet fit"
+      "notFoundPetFinder": "Find a pet fit",
+      "share": "Share",
+      "shareTitle": "Share this product",
+      "shareCopied": "Product link copied to clipboard",
+      "shareSuccess": "Shared successfully",
+      "shareFailed": "Could not share product link",
+      "couponsStripTitle": "Available Store Coupons",
+      "claimCoupon": "Claim",
+      "claimingCoupon": "Claiming...",
+      "couponClaimed": "Claimed",
+      "couponClaimSuccess": "Coupon claimed and added to your wallet",
+      "couponClaimFailed": "Could not claim coupon",
+      "couponLoginToClaim": "Sign in to claim coupons",
+      "couponMinSpend": "Min. {amount}",
+      "viewAllCoupons": "All coupons",
+      "stickyBarAriaLabel": "Quick purchase bar",
+      "stickyInStock": "In stock",
+      "stickyLowStock": "Only {count} left",
+      "stickyOutOfStock": "Out of stock",
+      "recentlyViewedTitle": "Recently viewed",
+      "recentlyViewedSubtitle": "Pick up where you left off",
+      "recentlyViewedQuickAdd": "Quick add",
+      "recentlyViewedViewDetails": "View details",
+      "recentlyViewedAdded": "Added {name} to cart",
+      "deliveryEtaTitle": "Estimate delivery to your postal code",
+      "deliveryEtaLabel": "Mexico postal code (CP)",
+      "deliveryEtaPlaceholder": "e.g. 06600",
+      "deliveryEtaButton": "Check ETA",
+      "deliveryEtaInvalid": "Enter a valid 5-digit Mexico postal code (01000–99999).",
+      "deliveryEtaResult": "Estimated delivery to CP {postalCode} ({zone}): {min}–{max} business days",
+      "deliveryEtaWindow": "{min}–{max} business days",
+      "deliveryEtaZoneCdmxMetro": "CDMX & Estado de México Metro",
+      "deliveryEtaZoneMajorHub": "Major Mexico Hub",
+      "deliveryEtaZoneNationwide": "Nationwide Mexico",
+      "deliveryEtaHelper": "Enter a 5-digit Mexico CP to preview regional transit time.",
+      "deliveryEtaClear": "Clear postal code"
     },
     "permissions": {
       "title": "Permission management",
@@ -4276,7 +4537,8 @@
       "permissionPages": "Allowed pages",
       "editRole": "Edit role",
       "systemRole": "System role",
-      "reservedRoleReadonly": "Built-in system roles are read-only."
+      "reservedRoleReadonly": "Built-in system roles are read-only.",
+      "permissionSummary": "{pages} pages · {actions} actions"
     },
     "legal": {
       "eyebrow": "ShopMX policies",
@@ -4304,6 +4566,20 @@
       "privacySection3Body": "We share data with payment processors, logistics partners and infrastructure providers strictly to fulfill orders or secure the platform. We retain order records as required for accounting, dispute handling and legal compliance, then delete or anonymize data when no longer needed.",
       "privacySection4Title": "4. Your choices",
       "privacySection4Body": "You can update profile details, request support access to your order history, and ask about correction or deletion where the law allows. Security issues or privacy requests can be raised through in-app support."
+    },
+    "orderInvoice": {
+      "title": "Commercial Invoice / Receipt",
+      "modalTitle": "Invoice / Receipt #{id}",
+      "viewInvoice": "Invoice / Receipt",
+      "printAction": "Print / Save PDF",
+      "billShipTo": "Recipient & Shipping",
+      "paymentDelivery": "Payment & Fulfillment",
+      "sku": "SKU",
+      "lineTotal": "Line total",
+      "grandTotal": "Grand total",
+      "freeShipping": "Free",
+      "policyFooter": "Thank you for shopping with ShopMX. 30-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.",
+      "printFallbackBlocked": "Print dialog could not be opened automatically. Please use your browser print menu (Ctrl/Cmd + P)."
     }
   },
   "notFound": {

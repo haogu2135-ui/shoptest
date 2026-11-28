@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ShopRate from './ShopRate';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import { ShopTextArea } from './ShopInput';
 import ShopSelect from './ShopSelect';
+import ShopModal from './ShopModal';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
-import type { PublicReview, ReviewableOrder } from '../types';
+import type { PublicReview, ReviewSortOption, ReviewStatsSummary, ReviewableOrder } from '../types';
 import { createApiAbortController, reviewApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import { buildLoginUrlFromWindow, getCurrentRelativeUrl } from '../utils/authRedirect';
@@ -22,18 +23,67 @@ import './ProductReview.css';
 const MAX_REVIEW_IMAGES = 4;
 const MAX_REVIEW_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_REVIEW_COMMENT_LENGTH = 1000;
-const REVIEW_IMAGE_URL_PATTERN = /^\/uploads\/reviews\/[0-9a-fA-F-]{36}\.(?:jpg|png)$/;
+const REVIEW_IMAGE_URL_PATTERN = /^\/uploads\/reviews\/[0-9a-fA-F-]{36}\.(?:jpg|jpeg|png|gif|webp)$/i;
+const ALLOWED_REVIEW_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const STAR_LEVELS = [5, 4, 3, 2, 1] as const;
+
+export type ProductReviewFilterState = {
+    rating: number | null;
+    withPhotos: boolean;
+    sort: ReviewSortOption;
+};
 
 interface ProductReviewProps {
     productId: number;
     reviews: PublicReview[];
+    reviewSummary?: ReviewStatsSummary | null;
+    totalReviews?: number;
+    currentPage?: number;
+    pageSize?: number;
+    loadingReviews?: boolean;
+    activeFilters?: ProductReviewFilterState;
+    onFilterChange?: (filters: ProductReviewFilterState) => void | Promise<void>;
+    onPageChange?: (page: number) => void | Promise<void>;
+    onHelpfulUpdated?: (reviewId: number, helpfulCount: number, voted: boolean) => void;
     reviewableOrders: ReviewableOrder[];
     onAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[], options?: ApiRequestOptions) => Promise<void>;
 }
 
+const buildFallbackSummary = (productId: number, reviews: PublicReview[]): ReviewStatsSummary => {
+    const distribution = { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 };
+    let ratingSum = 0;
+    let withPhotosCount = 0;
+    for (const review of reviews) {
+        const clamped = Math.min(5, Math.max(1, Math.round(Number(review.rating) || 0)));
+        const key = String(clamped) as '5' | '4' | '3' | '2' | '1';
+        distribution[key] += 1;
+        ratingSum += clamped;
+        if (Array.isArray(review.imageUrls) && review.imageUrls.length > 0) {
+            withPhotosCount += 1;
+        }
+    }
+    const totalCount = reviews.length;
+    return {
+        productId,
+        totalCount,
+        averageRating: totalCount > 0 ? Number((ratingSum / totalCount).toFixed(2)) : 0,
+        withPhotosCount,
+        distribution,
+    };
+};
+
 export const ProductReview: React.FC<ProductReviewProps> = ({
     productId,
     reviews,
+    reviewSummary,
+    totalReviews,
+    currentPage,
+    pageSize = 8,
+    loadingReviews = false,
+    activeFilters,
+    onFilterChange,
+    onPageChange,
+    onHelpfulUpdated,
     reviewableOrders,
     onAddReview,
 }) => {
@@ -46,6 +96,16 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     const [uploadingImage, setUploadingImage] = useState(false);
     const [imageUrls, setImageUrls] = useState<string[]>([]);
     const [reviewPage, setReviewPage] = useState(1);
+    const [localFilters, setLocalFilters] = useState<ProductReviewFilterState>({
+        rating: null,
+        withPhotos: false,
+        sort: 'newest',
+    });
+    const [helpfulOverrides, setHelpfulOverrides] = useState<Record<number, { count: number; voted: boolean }>>({});
+    const [helpfulPendingIds, setHelpfulPendingIds] = useState<number[]>([]);
+    const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
+    const [composerUserToggled, setComposerUserToggled] = useState(false);
+    const [composerManualOpen, setComposerManualOpen] = useState(false);
     const mountedRef = useRef(true);
     const uploadingRef = useRef(false);
     const submittingRef = useRef(false);
@@ -61,6 +121,9 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     const reviewSubmitLabel = `${t('pages.review.submit')}: ${selectedReviewOrderLabel}, ${t('pages.productDetail.rating')} ${rating}`;
     const reviewImageUploadLabel = `${t('pages.review.imageUpload')}: ${selectedReviewOrderLabel}`;
 
+    const isServerFiltered = typeof onFilterChange === 'function';
+    const currentFilters = activeFilters || localFilters;
+
     useEffect(() => {
         mountedRef.current = true;
         return () => {
@@ -75,6 +138,27 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     }, []);
 
     useEffect(() => {
+        uploadAbortRef.current?.abort();
+        submitAbortRef.current?.abort();
+        uploadAbortRef.current = null;
+        submitAbortRef.current = null;
+        uploadingRef.current = false;
+        submittingRef.current = false;
+        setUploadingImage(false);
+        setSubmitting(false);
+        setComment('');
+        setRating(5);
+        setImageUrls([]);
+        setReviewPage(1);
+        setLocalFilters({ rating: null, withPhotos: false, sort: 'newest' });
+        setHelpfulOverrides({});
+        setHelpfulPendingIds([]);
+        setLightboxState(null);
+        setComposerUserToggled(false);
+        setComposerManualOpen(false);
+    }, [productId]);
+
+    useEffect(() => {
         setOrderId((current) =>
             current && reviewableOrders.some((order) => order.id === current)
                 ? current
@@ -82,9 +166,127 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         );
     }, [reviewableOrders]);
 
+    useEffect(() => {
+        if (!lightboxState) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setLightboxState(null);
+            } else if (event.key === 'ArrowLeft' && lightboxState.images.length > 1) {
+                event.preventDefault();
+                setLightboxState((prev) => (
+                    prev
+                        ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
+                        : null
+                ));
+            } else if (event.key === 'ArrowRight' && lightboxState.images.length > 1) {
+                event.preventDefault();
+                setLightboxState((prev) => (
+                    prev
+                        ? { ...prev, index: (prev.index + 1) % prev.images.length }
+                        : null
+                ));
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [lightboxState]);
+
+    const effectiveSummary = useMemo(
+        () => reviewSummary || buildFallbackSummary(productId, reviews),
+        [productId, reviewSummary, reviews],
+    );
+
+    const applyFilterUpdate = (next: ProductReviewFilterState) => {
+        setReviewPage(1);
+        if (onFilterChange) {
+            void onFilterChange(next);
+        } else {
+            setLocalFilters(next);
+        }
+    };
+
+    const handleToggleStarFilter = (star: number) => {
+        applyFilterUpdate({
+            ...currentFilters,
+            rating: currentFilters.rating === star ? null : star,
+        });
+    };
+
+    const handleToggleWithPhotos = () => {
+        applyFilterUpdate({
+            ...currentFilters,
+            withPhotos: !currentFilters.withPhotos,
+        });
+    };
+
+    const handleClearFilters = () => {
+        applyFilterUpdate({
+            rating: null,
+            withPhotos: false,
+            sort: currentFilters.sort,
+        });
+    };
+
+    const handleSortChange = (nextSort: string | undefined) => {
+        const normalized: ReviewSortOption = (
+            nextSort === 'highest' || nextSort === 'lowest' || nextSort === 'helpful'
+                ? nextSort
+                : 'newest'
+        );
+        applyFilterUpdate({
+            ...currentFilters,
+            sort: normalized,
+        });
+    };
+
+    const handleHelpfulToggle = async (review: PublicReview) => {
+        if (!isLoggedIn) {
+            announceAccessibleMessage(t('pages.review.helpfulLoginRequired'), 'warning');
+            navigate(buildLoginUrlFromWindow());
+            return;
+        }
+        if (helpfulPendingIds.includes(review.id)) return;
+        const currentOverride = helpfulOverrides[review.id];
+        const prevCount = currentOverride ? currentOverride.count : Math.max(0, Number(review.helpfulCount || 0));
+        const prevVoted = currentOverride ? currentOverride.voted : Boolean(review.userHasVoted);
+        const optimisticVoted = !prevVoted;
+        const optimisticCount = Math.max(0, prevCount + (optimisticVoted ? 1 : -1));
+
+        setHelpfulPendingIds((ids) => [...ids, review.id]);
+        setHelpfulOverrides((prev) => ({
+            ...prev,
+            [review.id]: { count: optimisticCount, voted: optimisticVoted },
+        }));
+
+        try {
+            const res = await reviewApi.toggleHelpful(review.id);
+            if (!mountedRef.current) return;
+            const nextCount = Number.isFinite(Number(res.data?.helpfulCount))
+                ? Math.max(0, Math.floor(Number(res.data.helpfulCount)))
+                : optimisticCount;
+            const nextVoted = typeof res.data?.voted === 'boolean' ? res.data.voted : optimisticVoted;
+            setHelpfulOverrides((prev) => ({
+                ...prev,
+                [review.id]: { count: nextCount, voted: nextVoted },
+            }));
+            onHelpfulUpdated?.(review.id, nextCount, nextVoted);
+        } catch (error: unknown) {
+            if (!mountedRef.current) return;
+            setHelpfulOverrides((prev) => ({
+                ...prev,
+                [review.id]: { count: prevCount, voted: prevVoted },
+            }));
+            announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.helpfulFailed'), language), 'error');
+        } finally {
+            if (mountedRef.current) {
+                setHelpfulPendingIds((ids) => ids.filter((id) => id !== review.id));
+            }
+        }
+    };
+
     const handleImageUpload = async (file: File) => {
         if (!mountedRef.current || uploadingRef.current || submittingRef.current) return ShopUpload.LIST_IGNORE;
-        if (!file.type || !['image/jpeg', 'image/png', 'image/gif'].includes(file.type.toLowerCase())) {
+        if (!file.type || !ALLOWED_REVIEW_IMAGE_TYPES.has(file.type.toLowerCase())) {
             announceAccessibleMessage(t('pages.review.imageInvalidType'), 'warning');
             return ShopUpload.LIST_IGNORE;
         }
@@ -113,9 +315,11 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
             if (!mountedRef.current || abortController.signal.aborted) return ShopUpload.LIST_IGNORE;
             announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.imageUploadFailed'), language), 'error');
         } finally {
-            uploadingRef.current = false;
-            if (uploadAbortRef.current === abortController) uploadAbortRef.current = null;
-            if (mountedRef.current) setUploadingImage(false);
+            if (uploadAbortRef.current === abortController) {
+                uploadAbortRef.current = null;
+                uploadingRef.current = false;
+                if (mountedRef.current) setUploadingImage(false);
+            }
         }
         return ShopUpload.LIST_IGNORE;
     };
@@ -166,20 +370,192 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
             setRating(5);
             setImageUrls([]);
             setOrderId(undefined);
+            setReviewPage(1);
+            setComposerUserToggled(true);
+            setComposerManualOpen(false);
             announceAccessibleMessage(t('pages.review.success'), 'success');
         } catch (error: unknown) {
             if (!mountedRef.current || abortController.signal.aborted) return;
             announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.failed'), language), 'error');
         } finally {
-            submittingRef.current = false;
-            if (submitAbortRef.current === abortController) submitAbortRef.current = null;
-            if (mountedRef.current) setSubmitting(false);
+            if (submitAbortRef.current === abortController) {
+                submitAbortRef.current = null;
+                submittingRef.current = false;
+                if (mountedRef.current) setSubmitting(false);
+            }
         }
     };
 
+    const filteredAndSortedReviews = useMemo(() => {
+        if (isServerFiltered) return reviews;
+        let next = reviews.slice();
+        if (currentFilters.rating !== null) {
+            next = next.filter((item) => Math.round(Number(item.rating || 0)) === currentFilters.rating);
+        }
+        if (currentFilters.withPhotos) {
+            next = next.filter((item) => Array.isArray(item.imageUrls) && item.imageUrls.length > 0);
+        }
+        if (currentFilters.sort === 'highest') {
+            next.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+        } else if (currentFilters.sort === 'lowest') {
+            next.sort((a, b) => Number(a.rating || 0) - Number(b.rating || 0));
+        } else if (currentFilters.sort === 'helpful') {
+            next.sort((a, b) => {
+                const countA = helpfulOverrides[a.id]?.count ?? Number(a.helpfulCount || 0);
+                const countB = helpfulOverrides[b.id]?.count ?? Number(b.helpfulCount || 0);
+                return countB - countA;
+            });
+        }
+        return next;
+    }, [currentFilters.rating, currentFilters.sort, currentFilters.withPhotos, helpfulOverrides, isServerFiltered, reviews]);
+
+    const safePageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 8;
+    const isServerPaginated = typeof onPageChange === 'function';
+    const effectiveTotalReviews = isServerPaginated && typeof totalReviews === 'number' && totalReviews >= 0
+        ? Math.max(totalReviews, filteredAndSortedReviews.length)
+        : filteredAndSortedReviews.length;
+    const totalReviewPages = Math.max(1, Math.ceil(effectiveTotalReviews / safePageSize));
+    const activeReviewPage = Math.min(totalReviewPages, Math.max(1, isServerPaginated && currentPage ? currentPage : reviewPage));
+    const displayedReviews = isServerPaginated
+        ? (filteredAndSortedReviews.length > safePageSize
+            ? filteredAndSortedReviews.slice((activeReviewPage - 1) * safePageSize, activeReviewPage * safePageSize)
+            : filteredAndSortedReviews)
+        : filteredAndSortedReviews.slice((activeReviewPage - 1) * safePageSize, activeReviewPage * safePageSize);
+    const goToReviewPage = (nextPage: number) => {
+        const clampedPage = Math.min(totalReviewPages, Math.max(1, nextPage));
+        if (clampedPage === activeReviewPage || loadingReviews) return;
+        setReviewPage(clampedPage);
+        if (onPageChange) {
+            void onPageChange(clampedPage);
+        }
+    };
+
+    const hasActiveFilter = currentFilters.rating !== null || currentFilters.withPhotos;
+    const hasAnyReviews = reviews.length > 0 || Number(effectiveSummary.totalCount || 0) > 0;
+    const isComposerOpen = composerUserToggled ? composerManualOpen : !hasAnyReviews;
+    const handleToggleComposer = () => {
+        setComposerUserToggled(true);
+        setComposerManualOpen(!isComposerOpen);
+    };
+    const showSocialProofHeader = effectiveSummary.totalCount > 0 || hasActiveFilter || currentFilters.sort !== 'newest';
+
     return (
         <div className="product-review">
-            <h3 className="product-review__title">{t('pages.review.title')}</h3>
+            <div className="product-review__headerRow">
+                <h3 className="product-review__title">{t('pages.review.title')}</h3>
+                <ShopButton
+                    type={isComposerOpen ? 'default' : 'primary'}
+                    className="product-review__writeToggle"
+                    aria-expanded={isComposerOpen}
+                    aria-controls="product-review-composer-panel"
+                    onClick={handleToggleComposer}
+                >
+                    {isComposerOpen
+                        ? t('pages.review.hideComposer', { defaultValue: 'Close review form' })
+                        : t('pages.review.writeReview', { defaultValue: 'Write a review' })}
+                </ShopButton>
+            </div>
+            {showSocialProofHeader ? (
+                <>
+                    <div className="product-review__socialProof" aria-label={t('pages.review.summaryTitle')}>
+                        <div className="product-review__scoreBox">
+                            <span className="product-review__scoreValue">{Number(effectiveSummary.averageRating || 0).toFixed(1)}</span>
+                            <ShopRate
+                                disabled
+                                allowHalf
+                                value={Number(effectiveSummary.averageRating || 0)}
+                                ariaLabel={`${Number(effectiveSummary.averageRating || 0).toFixed(1)} ${t('pages.review.outOfFive')}`}
+                            />
+                            <span className="product-review__scoreMeta">
+                                {t('pages.review.totalReviewsCount', { count: effectiveSummary.totalCount })}
+                            </span>
+                        </div>
+                        <div className="product-review__histogram" role="group" aria-label={t('pages.review.summaryTitle')}>
+                            {STAR_LEVELS.map((star) => {
+                                const starKey = String(star) as '5' | '4' | '3' | '2' | '1';
+                                const count = Number(effectiveSummary.distribution?.[starKey] || 0);
+                                const pct = effectiveSummary.totalCount > 0
+                                    ? Math.round((count / effectiveSummary.totalCount) * 100)
+                                    : 0;
+                                const isActive = currentFilters.rating === star;
+                                const rowLabel = t('pages.review.filterStarRowLabel', { star, count });
+                                return (
+                                    <button
+                                        key={star}
+                                        type="button"
+                                        className={`product-review__histRow${isActive ? ' product-review__histRow--active' : ''}`}
+                                        aria-pressed={isActive}
+                                        aria-label={rowLabel}
+                                        title={rowLabel}
+                                        onClick={() => handleToggleStarFilter(star)}
+                                    >
+                                        <span className="product-review__histStar">{t('pages.review.filterStar', { star })}</span>
+                                        <span className="product-review__histTrack" aria-hidden="true">
+                                            <span className="product-review__histFill" style={{ width: `${pct}%` }} />
+                                        </span>
+                                        <span className="product-review__histCount">{count}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="product-review__controls">
+                        <div className="product-review__filterPills" role="group" aria-label={t('pages.review.summaryTitle')}>
+                            <button
+                                type="button"
+                                className={`product-review__filterPill${!hasActiveFilter ? ' product-review__filterPill--active' : ''}`}
+                                aria-pressed={!hasActiveFilter}
+                                onClick={handleClearFilters}
+                            >
+                                {t('pages.review.filterAll')}
+                            </button>
+                            <button
+                                type="button"
+                                className={`product-review__filterPill${currentFilters.withPhotos ? ' product-review__filterPill--active' : ''}`}
+                                aria-pressed={currentFilters.withPhotos}
+                                onClick={handleToggleWithPhotos}
+                            >
+                                {t('pages.review.filterWithPhotos', { count: effectiveSummary.withPhotosCount })}
+                            </button>
+                            {STAR_LEVELS.map((star) => {
+                                const isActive = currentFilters.rating === star;
+                                return (
+                                    <button
+                                        key={`pill-${star}`}
+                                        type="button"
+                                        className={`product-review__filterPill${isActive ? ' product-review__filterPill--active' : ''}`}
+                                        aria-pressed={isActive}
+                                        onClick={() => handleToggleStarFilter(star)}
+                                    >
+                                        {t('pages.review.filterStar', { star })}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="product-review__sortWrap">
+                            <ShopSelect
+                                className="product-review__sortSelect"
+                                value={currentFilters.sort}
+                                onChange={handleSortChange}
+                                popupClassName="shop-mobile-popup-layer"
+                                popupZIndex={2700}
+                                ariaLabel={t('pages.review.sortLabel')}
+                                title={t('pages.review.sortLabel')}
+                                options={[
+                                    { value: 'newest', label: t('pages.review.sortNewest') },
+                                    { value: 'highest', label: t('pages.review.sortHighest') },
+                                    { value: 'lowest', label: t('pages.review.sortLowest') },
+                                    { value: 'helpful', label: t('pages.review.sortHelpful') },
+                                ]}
+                            />
+                        </div>
+                    </div>
+                </>
+            ) : null}
+
+            {isComposerOpen ? (
+            <div id="product-review-composer-panel" data-review-composer-panel="true">
             {isLoggedIn ? (
                 <div className="product-review__composer">
                     {reviewableOrders.length > 0 ? (
@@ -190,7 +566,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                 placeholder={t('pages.review.selectOrder')}
                                 className="product-review__orderSelect"
                                 popupClassName="shop-mobile-popup-layer"
-                                popupZIndex={2400}
+                                popupZIndex={2700}
                                 ariaLabel={reviewOrderSelectLabel}
                                 title={reviewOrderSelectLabel}
                                 options={reviewableOrders.map((order) => ({
@@ -199,7 +575,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                 }))}
                             />
                             <div role="group" aria-label={reviewRatingLabel} title={reviewRatingLabel}>
-                                <ShopRate className="product-review__rate" value={rating} onChange={setRating} ariaLabel="review-rating" />
+                                <ShopRate className="product-review__rate" value={rating} onChange={setRating} ariaLabel={reviewRatingLabel} />
                             </div>
                             <ShopTextArea
                                 className="product-review__textarea"
@@ -224,7 +600,10 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                                 <img
                                                     src={resolveProductImage(imageUrl)}
                                                     alt={t('pages.review.imageAlt', { index: index + 1 })}
+                                                    width={82}
+                                                    height={82}
                                                     loading="lazy"
+                                                    decoding="async"
                                                     onError={(event) => {
                                                         if (event.currentTarget.src !== productImageFallback) {
                                                             event.currentTarget.src = productImageFallback;
@@ -245,7 +624,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                 ) : null}
                                 {imageUrls.length < MAX_REVIEW_IMAGES ? (
                                     <ShopUpload
-                                        accept="image/jpeg,image/png,image/gif"
+                                        accept="image/jpeg,image/png,image/gif,image/webp"
                                         showUploadList={false}
                                         beforeUpload={handleImageUpload}
                                         disabled={uploadingImage || submitting}
@@ -354,15 +733,39 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                     </div>
                 </div>
             )}
-            {reviews.length === 0 ? (
-                <div className="product-review__emptyPrompt">
-                    <strong>{t('pages.review.firstReviewTitle', { defaultValue: 'Be the first reviewer' })}</strong>
-                    <span>{t('pages.review.firstReviewText', { defaultValue: 'Share a purchase photo after ordering and earn reward points.' })}</span>
-                </div>
+            </div>
+            ) : null}
+            {filteredAndSortedReviews.length === 0 ? (
+                hasActiveFilter ? (
+                    <div className="product-review__emptyPrompt">
+                        <strong>{t('pages.review.emptyFiltered')}</strong>
+                        <div>
+                            <ShopButton size="small" onClick={handleClearFilters}>
+                                {t('pages.review.clearFilter')}
+                            </ShopButton>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="product-review__emptyPrompt">
+                        <strong>{t('pages.review.firstReviewTitle', { defaultValue: 'Be the first reviewer' })}</strong>
+                        <span>{t('pages.review.firstReviewText', { defaultValue: 'Share a purchase photo after ordering and earn reward points.' })}</span>
+                    </div>
+                )
             ) : (
                 <>
                 <ul className="product-review__list product-review__itemList" role="list">
-                  {reviews.slice((Math.max(reviewPage, 1) - 1) * 8, Math.max(reviewPage, 1) * 8).map((review) => (
+                  {displayedReviews.map((review) => {
+                        const reviewPhotos = Array.isArray(review.imageUrls)
+                            ? review.imageUrls.slice(0, MAX_REVIEW_IMAGES)
+                            : [];
+                        const override = helpfulOverrides[review.id];
+                        const helpfulCount = override ? override.count : Math.max(0, Number(review.helpfulCount || 0));
+                        const userHasVoted = override ? override.voted : Boolean(review.userHasVoted);
+                        const helpfulPending = helpfulPendingIds.includes(review.id);
+                        const helpfulLabel = helpfulCount > 0
+                            ? t('pages.review.helpfulCount', { count: helpfulCount })
+                            : t('pages.review.helpful');
+                        return (
                         <li key={review.id} className="product-review__item">
                             <div className="product-review__itemMeta">
                                 <ShopAvatar icon={<ShopIcon path={SI.user} />} />
@@ -370,24 +773,35 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                     <div className="product-review__meta">
                                         <span>{review.username}</span>
                                         <span role="group" aria-label={`${t('pages.productDetail.rating')}: ${review.rating}, ${review.username}`} title={`${t('pages.productDetail.rating')}: ${review.rating}, ${review.username}`}>
-                                            <ShopRate disabled value={review.rating} ariaLabel={`rating-${review.rating}`} />
+                                            <ShopRate disabled value={review.rating} ariaLabel={`${t('pages.productDetail.rating')}: ${review.rating}`} />
                                         </span>
                                     </div>
                                         <p>{review.comment}</p>
-                                        {Array.isArray(review.imageUrls) && review.imageUrls.length > 0 ? (
+                                        {reviewPhotos.length > 0 ? (
                                             <div className="product-review__gallery">
-                                                {review.imageUrls.slice(0, MAX_REVIEW_IMAGES).map((imageUrl, index) => (
-                                                    <img
+                                                {reviewPhotos.map((imageUrl, index) => (
+                                                    <button
                                                         key={`${review.id}-${imageUrl}`}
-                                                        src={resolveProductImage(imageUrl)}
-                                                        alt={t('pages.review.imageAlt', { index: index + 1 })}
-                                                        loading="lazy"
-                                                        onError={(event) => {
-                                                            if (event.currentTarget.src !== productImageFallback) {
-                                                                event.currentTarget.src = productImageFallback;
-                                                            }
-                                                        }}
-                                                    />
+                                                        type="button"
+                                                        className="product-review__galleryBtn"
+                                                        aria-label={t('pages.review.lightboxTitle', { current: index + 1, total: reviewPhotos.length })}
+                                                        title={t('pages.review.lightboxTitle', { current: index + 1, total: reviewPhotos.length })}
+                                                        onClick={() => setLightboxState({ images: reviewPhotos, index })}
+                                                    >
+                                                        <img
+                                                            src={resolveProductImage(imageUrl)}
+                                                            alt={t('pages.review.imageAlt', { index: index + 1 })}
+                                                            width={82}
+                                                            height={82}
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                            onError={(event) => {
+                                                                if (event.currentTarget.src !== productImageFallback) {
+                                                                    event.currentTarget.src = productImageFallback;
+                                                                }
+                                                            }}
+                                                        />
+                                                    </button>
                                                 ))}
                                             </div>
                                         ) : null}
@@ -397,30 +811,43 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                                 <span className="product-review__text">{review.adminReply}</span>
                                             </div>
                                         ) : null}
-                                        <small>{formatSafeDateTime(review.createdAt, dateLocale, '-')}</small>
+                                        <div className="product-review__footerRow">
+                                            <small>{formatSafeDateTime(review.createdAt, dateLocale, '-')}</small>
+                                            <button
+                                                type="button"
+                                                className={`product-review__helpfulBtn${userHasVoted ? ' product-review__helpfulBtn--voted' : ''}`}
+                                                aria-pressed={userHasVoted}
+                                                disabled={helpfulPending}
+                                                onClick={() => void handleHelpfulToggle(review)}
+                                            >
+                                                <ShopIcon path={userHasVoted ? SI.checkCircle : SI.arrowUp} />
+                                                <span>{helpfulLabel}</span>
+                                            </button>
+                                        </div>
                                 </div>
                             </div>
                         </li>
-                  ))}
+                        );
+                  })}
                 </ul>
-                {reviews.length > 8 ? (
+                {effectiveTotalReviews > safePageSize ? (
                   <div className="product-review__pagination">
                     <ShopButton
                       size="small"
-                      disabled={reviewPage <= 1}
+                      disabled={loadingReviews || activeReviewPage <= 1}
                       aria-label={t('common.prev', { defaultValue: 'Previous' })}
-                      onClick={() => setReviewPage((page) => Math.max(1, page - 1))}
+                      onClick={() => goToReviewPage(activeReviewPage - 1)}
                     >
                       {t('common.prev', { defaultValue: 'Previous' })}
                     </ShopButton>
                     <span className="product-review__text product-review__text--secondary">
-                      {reviewPage} / {Math.ceil(reviews.length / 8)}
+                      {activeReviewPage} / {totalReviewPages}
                     </span>
                     <ShopButton
                       size="small"
-                      disabled={reviewPage >= Math.ceil(reviews.length / 8)}
+                      disabled={loadingReviews || activeReviewPage >= totalReviewPages}
                       aria-label={t('common.next', { defaultValue: 'Next' })}
-                      onClick={() => setReviewPage((page) => Math.min(Math.ceil(reviews.length / 8), page + 1))}
+                      onClick={() => goToReviewPage(activeReviewPage + 1)}
                     >
                       {t('common.next', { defaultValue: 'Next' })}
                     </ShopButton>
@@ -428,6 +855,80 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                 ) : null}
                 </>
             )}
+
+            <ShopModal
+                open={Boolean(lightboxState)}
+                footer={null}
+                onClose={() => setLightboxState(null)}
+                width="min(760px, calc(100vw - 24px))"
+                className="profile-mobile-safe-modal product-review__lightboxModal"
+                rootClassName="product-review__lightboxModalRoot"
+                closeLabel={t('pages.review.lightboxClose')}
+                ariaLabel={lightboxState
+                    ? t('pages.review.lightboxTitle', { current: lightboxState.index + 1, total: lightboxState.images.length })
+                    : t('pages.review.lightboxClose')}
+            >
+                {lightboxState ? (
+                    <>
+                        <div className="product-review__lightboxStage">
+                            {lightboxState.images.length > 1 ? (
+                                <button
+                                    type="button"
+                                    className="product-review__lightboxNav product-review__lightboxNav--prev"
+                                    aria-label={t('pages.review.lightboxPrev')}
+                                    title={t('pages.review.lightboxPrev')}
+                                    onClick={() => setLightboxState((prev) => (
+                                        prev
+                                            ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
+                                            : null
+                                    ))}
+                                >
+                                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                        <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+                                    </svg>
+                                </button>
+                            ) : null}
+                            <img
+                                className="product-review__lightboxImg"
+                                src={resolveProductImage(lightboxState.images[lightboxState.index])}
+                                alt={t('pages.review.lightboxTitle', {
+                                    current: lightboxState.index + 1,
+                                    total: lightboxState.images.length,
+                                })}
+                                decoding="async"
+                                onError={(event) => {
+                                    if (event.currentTarget.src !== productImageFallback) {
+                                        event.currentTarget.src = productImageFallback;
+                                    }
+                                }}
+                            />
+                            {lightboxState.images.length > 1 ? (
+                                <button
+                                    type="button"
+                                    className="product-review__lightboxNav product-review__lightboxNav--next"
+                                    aria-label={t('pages.review.lightboxNext')}
+                                    title={t('pages.review.lightboxNext')}
+                                    onClick={() => setLightboxState((prev) => (
+                                        prev
+                                            ? { ...prev, index: (prev.index + 1) % prev.images.length }
+                                            : null
+                                    ))}
+                                >
+                                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                        <path fill="currentColor" d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
+                                    </svg>
+                                </button>
+                            ) : null}
+                        </div>
+                        <div className="product-review__lightboxCounter" aria-live="polite">
+                            {t('pages.review.lightboxTitle', {
+                                current: lightboxState.index + 1,
+                                total: lightboxState.images.length,
+                            })}
+                        </div>
+                    </>
+                ) : null}
+            </ShopModal>
         </div>
     );
 };

@@ -613,6 +613,8 @@
     gap: 3px;
   }
 
+  .order-tracking-page__journeyCopy h2.order-tracking-page__title,
+  .order-tracking-page__assurance h2.order-tracking-page__title,
   .order-tracking-page__journeyCopy h4.order-tracking-page__text,
   .order-tracking-page__assurance h4.order-tracking-page__text {
     font-size: 16px;
@@ -1896,5 +1898,172 @@
   body.shop-cookie-consent-visible:has(.order-tracking-page) .order-tracking-page__emptyPanel .page-feedback__actions .ant-btn {
     width: 100%;
     min-width: 0;
+  }
+}
+
+.order-tracking-page__journeyCopy h2.order-tracking-page__title,
+.order-tracking-page__assurance h2.order-tracking-page__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.order-tracking-page__returnFieldError {
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Round 2 SF-3: Desktop compact horizontal lookup bar & above-the-fold order details grid */
+.order-tracking-page__detailsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.order-tracking-page__detailsAside {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.order-tracking-page__detailsGrid .order-tracking-page__summaryCard,
+.order-tracking-page__detailsGrid .order-tracking-page__itemsCard,
+.order-tracking-page__detailsGrid .order-tracking-page__logisticsCard {
+  margin-bottom: 0;
+}
+
+@media (min-width: 781px) {
+  .order-tracking-page {
+    width: min(1140px, calc(100% - 32px));
+    padding: 14px 0 28px;
+  }
+
+  .order-tracking-page > h1.order-tracking-page__title {
+    margin: 0 0 10px;
+    font-size: 24px;
+    line-height: 1.2;
+  }
+
+  .order-tracking-page__lookupCard {
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    border-radius: 12px;
+  }
+
+  .order-tracking-page__lookupCard--loaded {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+  }
+
+  .order-tracking-page__lookupCard--loaded .order-tracking-page__lookupHeader {
+    display: none;
+  }
+
+  .order-tracking-page__lookupHeader {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .order-tracking-page__lookupIcon {
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+    box-shadow: 0 6px 14px rgba(18, 71, 52, 0.14);
+  }
+
+  .order-tracking-page__lookupForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
+    gap: 10px;
+    align-items: end;
+  }
+
+  .order-tracking-page__lookupForm .ant-form-item {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+
+  .order-tracking-page__lookupForm .ant-form-item-label {
+    padding: 0 0 3px;
+  }
+
+  .order-tracking-page__lookupForm .ant-form-item-label > label {
+    height: auto;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .order-tracking-page__lookupForm .order-tracking-page__lookupButton {
+    width: auto;
+    min-width: 144px;
+    padding-inline: 20px;
+  }
+
+  .order-tracking-page__stack {
+    gap: 10px;
+  }
+
+  .order-tracking-page__journey {
+    grid-template-columns: minmax(220px, 0.85fr) minmax(380px, 1.45fr);
+    gap: 12px;
+    padding: 10px 14px;
+  }
+
+  .order-tracking-page__steps::before {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .order-tracking-page__step {
+    min-height: 46px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .order-tracking-page__nextAction {
+    padding: 10px 14px;
+  }
+
+  .order-tracking-page__nextActionButtons,
+  .order-tracking-page__assuranceActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .order-tracking-page__detailsGrid {
+    grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.18fr);
+    gap: 12px;
+  }
+
+  .order-tracking-page__detailsGrid--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-tracking-page__summaryCard,
+  .order-tracking-page__itemsCard,
+  .order-tracking-page__logisticsCard {
+    padding: 12px 14px;
+  }
+
+  .order-tracking-page__descRow {
+    padding: 7px 10px;
+  }
+
+  .order-tracking-page__item {
+    padding: 8px 0;
+  }
+
+  .order-tracking-page__confidenceCard {
+    min-height: 0;
+    padding: 10px 12px;
   }
 }

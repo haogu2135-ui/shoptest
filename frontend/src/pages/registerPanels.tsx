@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import { dispatchDomEvent } from '../utils/domEvents';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
@@ -26,6 +27,7 @@ export type RegisterPanelsProps = {
   t: RegisterTranslate;
   navigate: NavigateFunction;
   form: FormInstance<RegisterForm>;
+  passwordValue?: string;
   authBannerError: string | null;
   authRecoveryKind: RegisterRecoveryKind;
   setAuthBannerError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -61,6 +63,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
   t,
   navigate,
   form,
+  passwordValue = '',
   authBannerError,
   authRecoveryKind,
   setAuthBannerError,
@@ -199,6 +202,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
         <Form
           form={form}
           name="register"
+          layout="vertical"
           onFinish={onFinish}
           onFinishFailed={onFinishFailed}
           size="large"
@@ -240,6 +244,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               autoComplete="new-password"
               maxLength={STRONG_PASSWORD_MAX_LENGTH}
               aria-label={passwordInputLabel}
+              aria-describedby="register-password-strength"
               title={passwordInputLabel}
               iconRender={(visible) => (
                 <button
@@ -254,6 +259,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               )}
             />
           </Form.Item>
+          <PasswordStrengthMeter id="register-password-strength" password={passwordValue} />
 
           <Form.Item
             name="confirmPassword"
@@ -401,7 +407,6 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
           </p>
 
           <div className="register-page__footer">
-            <p className="register-page__footerHint">{t('pages.auth.registerPrivacyHint')}</p>
             <div>
               {t('pages.auth.alreadyAccount')}<Link to="/login">{t('pages.auth.loginNow')}</Link>
             </div>

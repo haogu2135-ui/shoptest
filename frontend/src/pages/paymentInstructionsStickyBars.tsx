@@ -10,6 +10,7 @@ export type PaymentInstructionsStickyBarsProps = {
   amountText: string;
   canVerify: boolean;
   channel: string;
+  isCancelled?: boolean;
   isExpiredOrFailed: boolean;
   isFailed: boolean;
   isPaid: boolean;
@@ -41,6 +42,7 @@ export const PaymentInstructionsStickyBars: React.FC<PaymentInstructionsStickyBa
     amountText,
     canVerify,
     channel,
+    isCancelled = false,
     isExpiredOrFailed,
     isFailed,
     isPaid,
@@ -69,7 +71,7 @@ export const PaymentInstructionsStickyBars: React.FC<PaymentInstructionsStickyBa
 
   return (
     <>
-      {!isPaid && !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && payment?.paymentUrl && !recovery.isExpired ? (
+      {!isPaid && !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && payment?.paymentUrl && !recovery.isExpired && !isCancelled ? (
         <div className="payment-instructions-page__stickyBar" role="region" aria-label={t('pages.paymentInstructions.stickyOpenPayment')}>
           <div className="payment-instructions-page__stickyMeta">
             <span className="payment-instructions-page__text payment-instructions-page__text--strong commerce-money">{amountText}</span>

@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import Cart, { deriveCartCheckoutMetrics } from './Cart';
 import Checkout from './Checkout';
-import { addressApi, cartApi, couponApi, orderApi, paymentApi } from '../api';
+import { addressApi, cartApi, couponApi, orderApi, paymentApi, wishlistApi } from '../api';
 import { loadRegionData, type RegionOption } from '../regionData';
 import { getGuestCartItems, removeGuestCartItems } from '../utils/guestCart';
 import { clearCheckoutCartItemIds, hasAuthenticatedCartSession, readCheckoutCartItemIds, syncCheckoutCartItemIds } from '../utils/cartSession';
@@ -94,6 +94,10 @@ jest.mock('../api', () => ({
   productApi: {
     getAddOnCandidates: jest.fn(),
     getByIds: jest.fn(),
+  },
+  wishlistApi: {
+    check: jest.fn(),
+    toggle: jest.fn(),
   },
 }));
 
@@ -2001,11 +2005,112 @@ ${recoveryAdds}`;
       recipientPhone: '5552223333',
       paymentMethod: 'STRIPE',
       userCouponId: null,
+      autoSelectCoupon: false,
     }, { idempotencyKey: expect.stringMatching(/^checkout-/) });
     expect(orderApi.guestCheckout).not.toHaveBeenCalled();
     expect(removeGuestCartItems).not.toHaveBeenCalled();
     expect(clearCheckoutCartItemIds).toHaveBeenCalled();
     expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
     expect(paymentApi.create).toHaveBeenCalledWith(2001, 'STRIPE', undefined, undefined);
+  });
+
+  it('reconciles guest saved-item restores against live products and dispatches cart-updated unconditionally', () => {
+    const mutations = readCartItemMutationsSource();
+    const restoreStart = mutations.indexOf('const moveSavedItemToCart = useCallback(async (item: SavedForLaterItem) => {');
+    const restoreEnd = mutations.indexOf('const removeSavedItem = useCallback((itemId: number) => {', restoreStart);
+    const restoreSource = mutations.slice(restoreStart, restoreEnd);
+
+    expect(restoreStart).toBeGreaterThan(-1);
+    expect(restoreEnd).toBeGreaterThan(restoreStart);
+    expect(restoreSource).toContain('reconcileGuestCartWithProducts({ bypassCache: true })');
+    expect(restoreSource).not.toContain("if (authenticated) dispatchDomEvent('shop:cart-updated');");
+    expect((restoreSource.match(/dispatchDomEvent\('shop:cart-updated'\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('moves an authenticated cart item to wishlist and shows savings breakdown in summary', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
+    mockLocalStorage.token = 'member-token';
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 701,
+        productId: 301,
+        productName: 'Deluxe Pet Bed',
+        imageUrl: 'https://cdn.example.com/bed.jpg',
+        price: 120,
+        quantity: 1,
+        stock: 10,
+        productStatus: 'ACTIVE',
+      }],
+    });
+    (wishlistApi.check as jest.Mock).mockResolvedValue({ data: { wishlisted: false } });
+    (wishlistApi.toggle as jest.Mock).mockResolvedValue({ data: { wishlisted: true } });
+    (cartApi.removeItem as jest.Mock).mockResolvedValue({ data: {} });
+
+    renderWithRouter(<Cart />, '/cart');
+
+    await screen.findAllByText('Deluxe Pet Bed');
+    // Free shipping unlocked (120 >= 100 threshold) -> savings breakdown shows original subtotal & estimated shipping savings ($5.00)
+    expect(screen.getByLabelText('Savings Breakdown Title')).toBeInTheDocument();
+    expect(screen.getByText('-$5.00')).toBeInTheDocument();
+
+    const moveButtons = screen.getAllByRole('button', { name: /Move To Wishlist: Deluxe Pet Bed/i });
+    fireEvent.click(moveButtons[0]);
+
+    await waitFor(() => {
+      expect(wishlistApi.check).toHaveBeenCalledWith(0, 301);
+      expect(wishlistApi.toggle).toHaveBeenCalledWith(0, 301);
+      expect(cartApi.removeItem).toHaveBeenCalledWith(701);
+      expect(dispatchDomEvent).toHaveBeenCalledWith('shop:wishlist-updated');
+    });
+  });
+
+  it('renders desktop Cart in a 2-column grid without conflicting top/bottom sticky summary overlap', () => {
+    const cartSource = fs.readFileSync(path.resolve(__dirname, 'Cart.tsx'), 'utf8');
+    const cartCss = fs.readFileSync(path.resolve(__dirname, 'Cart.css'), 'utf8');
+
+    expect(cartSource).toContain('className="cart-page__layout"');
+    expect(cartSource).toContain('data-cart-desktop-grid="true"');
+    expect(cartSource).toContain('className="cart-page__mainColumn"');
+    expect(cartSource).toContain('className="cart-page__summaryColumn"');
+    expect(cartCss).toMatch(/@media \(min-width:\s*992px\)[\s\S]*?\.cart-page__layout\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*380px;/);
+    expect(cartCss).toMatch(/\.cart-page__heroStats\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);[\s\S]*?min-width:\s*0;/);
+    expect(cartCss).toMatch(/\.cart-page__layout \.cart-page__tableInner,[\s\S]*?width:\s*100%;[\s\S]*?min-width:\s*0;/);
+    expect(cartCss).toMatch(/\.cart-page__summaryColumn\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?top:\s*96px;/);
+    expect(cartCss).not.toMatch(/\.cart-page__summary\s*\{\s*position:\s*sticky;\s*bottom:\s*0;\s*z-index:\s*5;\s*border-color:/);
+  });
+
+  it('distinguishes out-of-stock vs inactive unavailable badges in cart line items', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
+    mockLocalStorage.token = 'member-token';
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 801,
+          productId: 401,
+          productName: 'Sold Out Bowl',
+          imageUrl: 'https://cdn.example.com/bowl.jpg',
+          price: 45,
+          quantity: 1,
+          stock: 0,
+          productStatus: 'ACTIVE',
+        },
+        {
+          id: 802,
+          productId: 402,
+          productName: 'Archived Leash',
+          imageUrl: 'https://cdn.example.com/leash.jpg',
+          price: 30,
+          quantity: 1,
+          stock: 5,
+          productStatus: 'INACTIVE',
+        },
+      ],
+    });
+
+    renderWithRouter(<Cart />, '/cart');
+
+    await screen.findAllByText('Sold Out Bowl');
+    expect(document.querySelectorAll('[data-cart-item-stock-status="out-of-stock"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-cart-item-stock-status="unavailable"]').length).toBeGreaterThan(0);
   });
 });

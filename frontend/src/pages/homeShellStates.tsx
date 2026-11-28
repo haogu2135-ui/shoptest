@@ -11,7 +11,7 @@ export const HomeLoadingShell: React.FC<{
   homeLanguageClass: string;
   t: HomeTranslate;
 }> = ({ homeLanguageClass, t }) => (
-  <main className={`${homeLanguageClass} shopee-home--loading`} aria-busy="true" data-home-loading-shell="true">
+  <div className={`${homeLanguageClass} shopee-home--loading`} aria-busy="true" data-home-loading-shell="true">
     <div role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
       <section className="shopee-hero">
         <div className="shopee-container shopee-hero__grid">
@@ -52,7 +52,7 @@ export const HomeLoadingShell: React.FC<{
         </div>
       </div>
     </div>
-  </main>
+  </div>
 );
 
 /** Multi-path home load-recovery shell for commercial resilience. */
@@ -61,7 +61,7 @@ export const HomeLoadRecoveryShell: React.FC<{
   navigate: NavigateFunction;
   t: HomeTranslate;
 }> = ({ homeLanguageClass, navigate, t }) => (
-  <main className={homeLanguageClass} data-home-load-recovery="true">
+  <div className={homeLanguageClass} data-home-load-recovery="true">
     <div className="shopee-container">
       <PageError
         className="home-load-recovery"
@@ -101,5 +101,5 @@ export const HomeLoadRecoveryShell: React.FC<{
         ]}
       />
     </div>
-  </main>
+  </div>
 );

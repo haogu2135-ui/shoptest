@@ -1,14 +1,18 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import { ShopTextArea } from '../components/ShopInput';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
+import ShopSearchField from '../components/ShopSearchField';
+import ShopTag from '../components/ShopTag';
 import type {
   ProductPublic as Product,
   PublicReview,
   ProductQuestionPublic,
+  ReviewStatsSummary,
   ReviewableOrder,
 } from '../types';
+import type { ProductReviewFilterState } from '../components/ProductReview';
 import { formatProductSpecLabel } from '../utils/productSpecLabels';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import {
@@ -32,6 +36,9 @@ export type ProductDetailContentProps = {
   detailContentRef: MutableRefObject<HTMLDivElement | null>;
   handleAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[]) => Promise<void>;
   handleAskQuestion: () => void | Promise<void>;
+  handleReviewFilterChange?: (filters: ProductReviewFilterState) => void | Promise<void>;
+  handleReviewHelpfulUpdated?: (reviewId: number, helpfulCount: number, voted: boolean) => void;
+  handleReviewPageChange?: (nextPage: number) => void | Promise<void>;
   id: string | undefined;
   language: string;
   openProductDetailTab: (tabKey: string) => void;
@@ -44,8 +51,14 @@ export type ProductDetailContentProps = {
   questionSubmitting: boolean;
   questionText: string;
   questions: ProductQuestionPublic[];
+  reviewFilters?: ProductReviewFilterState;
+  reviewPage?: number;
+  reviewPageSize?: number;
+  reviewSummary?: ReviewStatsSummary | null;
+  reviewTotal?: number;
   reviewableOrders: ReviewableOrder[];
   reviews: PublicReview[];
+  reviewsLoading?: boolean;
   setQuestionText: Dispatch<SetStateAction<string>>;
   t: (key: string, params?: Record<string, string | number>) => string;
 };
@@ -59,6 +72,9 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   detailContentRef,
   handleAddReview,
   handleAskQuestion,
+  handleReviewFilterChange,
+  handleReviewHelpfulUpdated,
+  handleReviewPageChange,
   id,
   language,
   openProductDetailTab,
@@ -71,11 +87,38 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   questionSubmitting,
   questionText,
   questions,
+  reviewFilters,
+  reviewPage,
+  reviewPageSize,
+  reviewSummary,
+  reviewTotal,
   reviewableOrders,
   reviews,
+  reviewsLoading,
   setQuestionText,
   t,
-}) => (
+}) => {
+  const [qaSearchQuery, setQaSearchQuery] = useState('');
+  const publicSpecificationEntries = product.specifications
+    ? Object.entries(product.specifications).filter(
+      ([key]) => !key.startsWith('options.') && !key.startsWith('i18n.') && !key.startsWith('bundle.'),
+    )
+    : [];
+  const answeredQuestionsCount = useMemo(
+    () => questions.filter((q) => Boolean(String(q.answer || '').trim())).length,
+    [questions],
+  );
+  const normalizedQaQuery = qaSearchQuery.trim().toLowerCase();
+  const filteredQuestions = useMemo(() => {
+    if (!normalizedQaQuery) return questions;
+    return questions.filter((q) => {
+      const questionMatches = String(q.question || '').toLowerCase().includes(normalizedQaQuery);
+      const answerMatches = String(q.answer || '').toLowerCase().includes(normalizedQaQuery);
+      return questionMatches || answerMatches;
+    });
+  }, [normalizedQaQuery, questions]);
+
+  return (
   <>
         <div ref={detailContentRef} className="product-detail-content-anchor" />
         <section className="product-tabs-card" id="product-service-tabs" aria-label={t('pages.productDetail.details')}>
@@ -148,15 +191,19 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
               hidden={detailActiveTab !== 'specs'}
             >
               <div className="product-tab-content">
-                    {product.specifications && Object.entries(product.specifications)
-                      .filter(([key]) => !key.startsWith('options.') && !key.startsWith('i18n.') && !key.startsWith('bundle.'))
-                      .map(([key, value]) => (
-                        <div key={key} className="product-spec-row">
-                          <span className="product-detail-page__text product-detail-page__text--strong">{formatProductSpecLabel(key, t)}: </span>
-                          <span className="product-detail-page__text">{value as string}</span>
-                        </div>
-                      ))}
+                {publicSpecificationEntries.length > 0 ? (
+                  publicSpecificationEntries.map(([key, value]) => (
+                    <div key={key} className="product-spec-row">
+                      <span className="product-detail-page__text product-detail-page__text--strong">{formatProductSpecLabel(key, t)}: </span>
+                      <span className="product-detail-page__text">{value as string}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="product-specs-empty" data-product-specs-empty="true">
+                    <span className="product-detail-page__text product-detail-page__text--secondary">{t('pages.productDetail.noDetails')}</span>
                   </div>
+                )}
+              </div>
             </div>
             <div
               className="product-detail-tabs__panel"
@@ -185,6 +232,15 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
             <ProductReview
               productId={Number(id)}
               reviews={reviews}
+              reviewSummary={reviewSummary}
+              totalReviews={reviewTotal}
+              currentPage={reviewPage}
+              pageSize={reviewPageSize}
+              loadingReviews={reviewsLoading}
+              activeFilters={reviewFilters}
+              onFilterChange={handleReviewFilterChange}
+              onPageChange={handleReviewPageChange}
+              onHelpfulUpdated={handleReviewHelpfulUpdated}
               reviewableOrders={reviewableOrders}
               onAddReview={handleAddReview}
             />
@@ -192,7 +248,14 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
         </section>
 
         <section className="product-qa-card" id="product-qa-card" aria-label={t('pages.ask.title')}>
-          <h4 className="product-detail-page__title product-detail-page__title--qa">{t('pages.ask.title')}</h4>
+          <div className="product-qa-header">
+            <h4 className="product-detail-page__title product-detail-page__title--qa">{t('pages.ask.title')}</h4>
+            <span data-testid="product-qa-answered-count">
+              <ShopTag color="green">
+                {t('pages.ask.answeredCount', { answered: answeredQuestionsCount, total: questions.length })}
+              </ShopTag>
+            </span>
+          </div>
           <div className="product-qa-space">
             <ShopTextArea
               rows={3}
@@ -208,6 +271,25 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
               {t('pages.ask.submit')}
             </ShopButton>
           </div>
+          {questions.length > 0 ? (
+            <div className="product-qa-search" data-testid="product-qa-search">
+              <ShopSearchField
+                className="product-qa-search__field"
+                allowClear
+                showSubmit={false}
+                value={qaSearchQuery}
+                onChange={setQaSearchQuery}
+                placeholder={t('pages.ask.searchPlaceholder')}
+                ariaLabel={t('pages.ask.searchAriaLabel')}
+                title={t('pages.ask.searchAriaLabel')}
+              />
+              {normalizedQaQuery ? (
+                <ShopTag color="blue">
+                  {t('pages.ask.filteredCount', { shown: filteredQuestions.length, total: questions.length })}
+                </ShopTag>
+              ) : null}
+            </div>
+          ) : null}
           {pendingQuestions.length > 0 ? (
             <div className="product-qa-pending" role="status" aria-live="polite" aria-label={t('pages.ask.pendingTitle')}>
               <ShopAlert
@@ -246,26 +328,43 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
                 ))}
               </div>
             </div>
+          ) : filteredQuestions.length === 0 ? (
+            <div className="product-qa-search__empty" role="status" aria-live="polite" data-testid="product-qa-search-empty">
+              <span>{t('pages.ask.noSearchResults', { query: qaSearchQuery.trim() })}</span>
+              <ShopButton size="small" onClick={() => setQaSearchQuery('')}>
+                {t('pages.ask.clearSearch')}
+              </ShopButton>
+            </div>
           ) : (
             <ul className="product-detail-page__itemList product-qa-list" role="list">
-              {questions.map((q) => (
-                <li key={q.id} className="product-detail-page__item">
-                  <div className="product-question-item">
-                    <div className="product-question-text">{q.question}</div>
-                    <div className="product-question-meta">
-                      {new Date(q.createdAt).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US')}
+              {filteredQuestions.map((q) => {
+                const trimmedAnswer = String(q.answer || '').trim();
+                return (
+                  <li key={q.id} className="product-detail-page__item">
+                    <div className="product-question-item">
+                      <div className="product-question-text">{q.question}</div>
+                      <div className="product-question-meta">
+                        {new Date(q.createdAt).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US')}
+                      </div>
+                      {trimmedAnswer ? (
+                        <div className="product-answer-box">
+                          <span className="product-detail-page__text product-detail-page__text--strong">{t('pages.ask.answerLabel')}: </span>
+                          <span className="product-detail-page__text">{trimmedAnswer}</span>
+                        </div>
+                      ) : (
+                        <div className="product-answer-box product-answer-box--pending">
+                          <span className="product-detail-page__text product-detail-page__text--secondary">{t('pages.ask.pendingAnswer')}</span>
+                        </div>
+                      )}
                     </div>
-                    <div className="product-answer-box">
-                      <span className="product-detail-page__text product-detail-page__text--strong">{t('pages.ask.answerLabel')}: </span>
-                      <span className="product-detail-page__text">{q.answer}</span>
-                    </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
 
 
   </>
-);
+  );
+};

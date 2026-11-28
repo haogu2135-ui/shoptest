@@ -2,6 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { LanguageProvider } from '../i18n';
 import ShopModal from './ShopModal';
 
 const readShopModalCss = () => fs.readFileSync(path.resolve(__dirname, 'ShopModal.css'), 'utf8');
@@ -173,6 +174,38 @@ describe('ShopModal', () => {
     );
     expect(trigger).toHaveFocus();
     trigger.remove();
+    jest.useRealTimers();
+  });
+
+  it('localizes default close, cancel, and confirm labels inside LanguageProvider', () => {
+    window.localStorage.setItem('language', 'es');
+    try {
+      render(
+        <LanguageProvider>
+          <ShopModal open onClose={jest.fn()} onOk={jest.fn()} title="Detalle">
+            <div>Contenido</div>
+          </ShopModal>
+        </LanguageProvider>,
+      );
+
+      expect(screen.getAllByRole('button', { name: 'Cerrar' }).length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Confirmar' })).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('language');
+    }
+  });
+
+  it('prioritizes explicit child data-shop-modal-initial-focus over close button when closable', () => {
+    jest.useFakeTimers();
+    render(
+      <ShopModal open onClose={jest.fn()} title="Edit address" closeLabel="Close modal">
+        <input type="text" aria-label="Street" data-shop-modal-initial-focus="true" />
+      </ShopModal>,
+    );
+
+    jest.runOnlyPendingTimers();
+    expect(screen.getByRole('textbox', { name: 'Street' })).toHaveFocus();
     jest.useRealTimers();
   });
 });

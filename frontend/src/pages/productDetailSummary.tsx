@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
@@ -9,9 +9,19 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import ShopModal from '../components/ShopModal';
-import type { ProductPublic as Product, ProductVariant } from '../types';
+import type { CouponPublic, ProductPublic as Product, ProductVariant } from '../types';
+import { getCouponPayablePercent, getCouponRemaining, isCouponInValidWindow } from '../utils/couponCenter';
+import {
+  clearSavedDeliveryPostalCode,
+  estimateMexicoDelivery,
+  loadSavedDeliveryPostalCode,
+  normalizeMexicoPostalCode,
+  saveDeliveryPostalCode,
+  type MexicoDeliveryEstimate,
+} from '../utils/deliveryEstimator';
 import { getLocalizedOptionLabel, isSizeOptionName } from '../utils/localizedProductOptions';
-import { optionValueIsCompatible, type ProductOptionGroup } from '../utils/productOptions';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { getOptionValueStockState, type ProductOptionGroup } from '../utils/productOptions';
 import {
   normalizeSizeCalculatorWeight,
   PRODUCT_SIZE_CALCULATOR_MAX_WEIGHT_KG,
@@ -59,10 +69,13 @@ type SizeOptionGroupView = ProductOptionGroup | undefined;
 export type ProductDetailSummaryProps = {
   addToCartActionLabel: string;
   addToCartBlocked: boolean;
+  availableCoupons?: CouponPublic[];
   bundleInfo: BundleInfoView | null;
   bundleSavings: number;
   buyNowBlocked: boolean;
   buyNowBlockedReason: string;
+  claimedCouponIds?: number[];
+  claimingCouponId?: number | null;
   compareActionLabel: string;
   completeSetItems: Product[];
   decisionChecklist: PurchaseChecklistItem[];
@@ -78,9 +91,11 @@ export type ProductDetailSummaryProps = {
   handleAddRecommendationToCart: (event: React.MouseEvent<HTMLElement>, item: Product) => void | Promise<void>;
   handleAddToCart: () => void | Promise<void>;
   handleBuyNow: () => void | Promise<void>;
+  handleClaimCoupon?: (coupon: CouponPublic) => void | Promise<void>;
   handleCompare: () => void;
   handleFavorite: () => void | Promise<void>;
   handleQuantityChange: (next: number) => void;
+  handleShare?: () => void | Promise<void>;
   handleStockAlert: () => void;
   hasCompleteOptions: boolean;
   hasUnavailableSelectedVariant: boolean;
@@ -110,6 +125,7 @@ export type ProductDetailSummaryProps = {
   productFreeShippingText: ReactNode;
   productName: string;
   productShippingText: ReactNode;
+  purchaseActionsRef?: MutableRefObject<HTMLDivElement | null>;
   purchaseMode: 'once' | 'bundle';
   purchaseModeActionLabel: string;
   purchaseModeLabel: string;
@@ -139,6 +155,7 @@ export type ProductDetailSummaryProps = {
   setSizeCalculatorBreed: Dispatch<SetStateAction<string>>;
   setSizeCalculatorWeight: Dispatch<SetStateAction<string>>;
   setSizeGuideOpen: Dispatch<SetStateAction<boolean>>;
+  shareActionLabel?: string;
   shouldShowDecisionChecklist: boolean;
   sizeBreedInputLabel: string;
   sizeCalculatorBreed: string;
@@ -162,10 +179,13 @@ export type ProductDetailSummaryProps = {
 export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   addToCartActionLabel,
   addToCartBlocked,
+  availableCoupons = [],
   bundleInfo,
   bundleSavings,
   buyNowBlocked,
   buyNowBlockedReason,
+  claimedCouponIds = [],
+  claimingCouponId = null,
   compareActionLabel,
   completeSetItems,
   decisionChecklist,
@@ -181,9 +201,11 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   handleAddRecommendationToCart,
   handleAddToCart,
   handleBuyNow,
+  handleClaimCoupon,
   handleCompare,
   handleFavorite,
   handleQuantityChange,
+  handleShare,
   handleStockAlert,
   hasCompleteOptions,
   hasUnavailableSelectedVariant,
@@ -213,6 +235,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   productFreeShippingText,
   productName,
   productShippingText,
+  purchaseActionsRef,
   purchaseMode,
   purchaseModeActionLabel,
   purchaseModeLabel,
@@ -242,6 +265,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   setSizeCalculatorBreed,
   setSizeCalculatorWeight,
   setSizeGuideOpen,
+  shareActionLabel,
   shouldShowDecisionChecklist,
   sizeBreedInputLabel,
   sizeCalculatorBreed,
@@ -255,17 +279,89 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   trustBadges,
   useRecommendedPathActionLabel,
   variants,
-}) => (
+}) => {
+  const visibleCoupons = availableCoupons
+    .filter((coupon) => {
+      const remaining = getCouponRemaining(coupon);
+      return remaining !== 0 && isCouponInValidWindow(coupon);
+    })
+    .slice(0, 3);
+  const resolvedShareLabel = shareActionLabel || `${t('pages.productDetail.shareTitle')}: ${productName}`;
+  const [deliveryPostalCode, setDeliveryPostalCode] = useState<string>(() => {
+    try {
+      return loadSavedDeliveryPostalCode();
+    } catch (error) {
+      reportNonBlockingError('ProductDetailSummary.loadSavedDeliveryPostalCode', error);
+      return '';
+    }
+  });
+  const [deliveryEstimate, setDeliveryEstimate] = useState<MexicoDeliveryEstimate | null>(() => {
+    try {
+      const saved = loadSavedDeliveryPostalCode();
+      return saved ? estimateMexicoDelivery(saved) : null;
+    } catch (error) {
+      reportNonBlockingError('ProductDetailSummary.hydrateDeliveryEstimate', error);
+      return null;
+    }
+  });
+  const [deliveryEstimateError, setDeliveryEstimateError] = useState<string | null>(null);
+
+  const handleCalculateDeliveryEta = (event?: React.FormEvent) => {
+    event?.preventDefault();
+    const normalized = normalizeMexicoPostalCode(deliveryPostalCode);
+    const estimate = estimateMexicoDelivery(normalized);
+    if (!estimate) {
+      setDeliveryEstimate(null);
+      setDeliveryEstimateError(t('pages.productDetail.deliveryEtaInvalid'));
+      return;
+    }
+    setDeliveryPostalCode(estimate.postalCode);
+    setDeliveryEstimate(estimate);
+    setDeliveryEstimateError(null);
+    try {
+      saveDeliveryPostalCode(estimate.postalCode);
+    } catch (error) {
+      reportNonBlockingError('ProductDetailSummary.saveDeliveryPostalCode', error);
+    }
+  };
+
+  const handleClearDeliveryEta = () => {
+    setDeliveryPostalCode('');
+    setDeliveryEstimate(null);
+    setDeliveryEstimateError(null);
+    try {
+      clearSavedDeliveryPostalCode();
+    } catch (error) {
+      reportNonBlockingError('ProductDetailSummary.clearSavedDeliveryPostalCode', error);
+    }
+  };
+
+  return (
   <>
           {/* Product purchase summary */}
           <div className="product-detail__summary">
             <section className="product-summary-card" aria-label={productName}>
               <div className="product-summary-space">
                 <div className="product-title-block">
-                  <h1 className="product-detail-page__title">{productName}</h1>
-                  {product.brand && (
-                    <span className="product-detail-page__text product-detail-page__text--secondary product-brand-text">{t('pages.productDetail.brand')}: {product.brand}</span>
-                  )}
+                  <div className="product-title-block__row">
+                    <div className="product-title-block__main">
+                      <h1 className="product-detail-page__title">{productName}</h1>
+                      {product.brand && (
+                        <span className="product-detail-page__text product-detail-page__text--secondary product-brand-text">{t('pages.productDetail.brand')}: {product.brand}</span>
+                      )}
+                    </div>
+                    {handleShare ? (
+                      <ShopButton
+                        className="product-share-btn"
+                        icon={<ShopIcon path={SI.send} />}
+                        aria-label={resolvedShareLabel}
+                        title={resolvedShareLabel}
+                        onClick={() => void handleShare()}
+                      >
+                        {t('pages.productDetail.share')}
+                      </ShopButton>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="product-price-panel">
@@ -340,22 +436,6 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   t={t}
                 />
 
-	                <div className="product-purchase-readiness" role="list" aria-label={t('pages.productDetail.decisionTitle')}>
-	                  {purchaseReadinessItems.map((item) => (
-                    <div
-                      key={item.key}
-                      role="listitem"
-                      className={`product-purchase-readiness__item${item.ready ? ' product-purchase-readiness__item--ready' : ' product-purchase-readiness__item--pending'}`}
-                    >
-                      <span className="product-purchase-readiness__icon">{item.icon}</span>
-                      <span className="product-purchase-readiness__copy">
-                        <span className="product-detail-page__text product-detail-page__text--strong">{item.title}</span>
-                        <span className="product-detail-page__text product-detail-page__text--secondary">{item.text}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
                 <div
                   ref={optionsSectionRef}
                   className={purchaseSelectionBlocked ? 'product-options-anchor product-options-anchor--attention' : 'product-options-anchor'}
@@ -384,25 +464,36 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                           aria-label={optionGroupLabel}
                         >
                           {group.values.map((value) => {
-                            const disabled = !optionValueIsCompatible(variants, selectedOptions, group.name, value);
+                            const stockState = getOptionValueStockState(variants, selectedOptions, group.name, value);
+                            const disabled = stockState === 'unavailable';
+                            const optionOutOfStock = stockState === 'out-of-stock';
                             const selected = selectedOptions[group.name] === value;
                             const optionLabel = getLocalizedOptionLabel(value, language);
+                            const optionAriaLabel = disabled
+                              ? `${optionLabel} (${t('pages.cart.unavailable')})`
+                              : optionOutOfStock
+                                ? `${optionLabel} (${t('pages.productDetail.soldOut')})`
+                                : optionLabel;
                             return (
                               <button
                                 key={value}
                                 type="button"
                                 role="radio"
-                                className={`product-option-radio__option${selected ? ' product-option-radio__option--selected' : ''}${disabled ? ' product-option-radio__option--disabled' : ''}`}
+                                data-option-stock-state={stockState}
+                                className={`product-option-radio__option${selected ? ' product-option-radio__option--selected' : ''}${disabled ? ' product-option-radio__option--disabled' : ''}${optionOutOfStock ? ' product-option-radio__option--out-of-stock' : ''}`}
                                 aria-checked={selected}
-                                aria-label={optionLabel}
-                                title={optionLabel}
+                                aria-label={optionAriaLabel}
+                                title={optionAriaLabel}
                                 disabled={disabled}
                                 onClick={() => {
                                   if (!disabled) selectOptionValue(group.name, value);
                                 }}
                               >
                                 {selected ? <ShopIcon path={SI.checkCircle} className="product-option-radio__check" /> : null}
-                                <span>{optionLabel}</span>
+                                <span className={optionOutOfStock ? 'product-option-radio__label--soldOut' : undefined}>{optionLabel}</span>
+                                {optionOutOfStock ? (
+                                  <span className="product-option-radio__stockTag">{t('pages.productDetail.soldOut')}</span>
+                                ) : null}
                               </button>
                             );
                           })}
@@ -572,28 +663,219 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </div>
                 ) : null}
 
-                <div>
+                <div className="product-quantity-block">
                   <span className="product-detail-page__text product-detail-page__text--strong product-quantity-label">{t('pages.productDetail.quantity')}</span>
-                  <div className="product-quantity-row" role="group" aria-label={t('pages.productDetail.quantity')}>
-                    <ShopButton
-                      icon={<ShopIcon path={SI.minus} />}
-                      aria-label={decreaseQuantityLabel}
-                      title={decreaseQuantityLabel}
-                      onClick={() => handleQuantityChange(quantity - 1)}
-                      disabled={quantity <= 1}
-                    />
-                    <span className="product-quantity__value" role="status" aria-live="polite" aria-label={quantityValueLabel}>
-                      {quantity}
-                    </span>
-                    <ShopButton
-                      icon={<ShopIcon path={SI.plus} />}
-                      aria-label={increaseQuantityLabel}
-                      title={increaseQuantityLabel}
-                      onClick={() => handleQuantityChange(quantity + 1)}
-                      disabled={selectedStock !== undefined && quantity >= selectedStock}
-                    />
-                  </div>
+                  {(() => {
+                    const atStockLimit = selectedStock !== undefined && selectedStock > 0 && quantity >= selectedStock;
+                    const maxStockHint = atStockLimit ? t('pages.cart.maxStockReached', { max: selectedStock }) : '';
+                    const increaseButtonLabel = maxStockHint ? `${increaseQuantityLabel} (${maxStockHint})` : increaseQuantityLabel;
+                    return (
+                      <>
+                        <div className="product-quantity-row" role="group" aria-label={t('pages.productDetail.quantity')}>
+                          <ShopButton
+                            icon={<ShopIcon path={SI.minus} />}
+                            aria-label={decreaseQuantityLabel}
+                            title={decreaseQuantityLabel}
+                            onClick={() => handleQuantityChange(quantity - 1)}
+                            disabled={quantity <= 1}
+                          />
+                          <span className="product-quantity__value" role="status" aria-live="polite" aria-label={quantityValueLabel}>
+                            {quantity}
+                          </span>
+                          <ShopButton
+                            icon={<ShopIcon path={SI.plus} />}
+                            aria-label={increaseButtonLabel}
+                            title={increaseButtonLabel}
+                            onClick={() => handleQuantityChange(quantity + 1)}
+                            disabled={selectedStock !== undefined && quantity >= selectedStock}
+                          />
+                        </div>
+                        {atStockLimit ? (
+                          <span className="product-quantity__stockCapHint" role="status" aria-live="polite">
+                            {maxStockHint}
+                          </span>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </div>
+
+                {isLowStock ? (
+                  <ShopAlert
+                    className="product-detail__lowStockAlert"
+                    type="warning"
+                    showIcon
+                    message={lowStockUrgencyLabel}
+                    description={t('pages.productDetail.lowStockUrgencyText', { count: lowStockCount ?? 0 })}
+                  />
+                ) : null}
+                {isOutOfStock && (
+                  <div className="product-detail__chipRow">
+                    <ShopTag color="red" className="product-detail__soldOutTag">{t('pages.productDetail.soldOut')}</ShopTag>
+                  </div>
+                )}
+                <div className="product-actions" ref={purchaseActionsRef}>
+                  <ShopButton
+                    type="primary"
+                    size="large"
+                    icon={<ShopIcon path={SI.cart} />}
+                    className={isOutOfStock ? 'product-detail__soldoutButton' : undefined}
+                    aria-label={isOutOfStock ? `${t('pages.productDetail.soldOut')}: ${productName}` : addToCartActionLabel}
+                    title={isOutOfStock ? `${t('pages.productDetail.soldOut')}: ${productName}` : addToCartActionLabel}
+                    onClick={handleAddToCart}
+                    loading={purchaseSubmitting === 'cart'}
+                    disabled={addToCartBlocked}
+                  >
+                    {isOutOfStock ? t('pages.productDetail.soldOut') : t('pages.productDetail.addCart')}
+                  </ShopButton>
+                  <ShopButton
+                    type="primary"
+                    size="large"
+                    icon={<ShopIcon path={SI.thunder} />}
+                    className={isOutOfStock ? 'product-detail__soldoutButton' : undefined}
+                    aria-label={buyNowBlockedReason}
+                    title={buyNowBlockedReason}
+                    onClick={handleBuyNow}
+                    loading={purchaseSubmitting === 'buy'}
+                    disabled={buyNowBlocked}
+                    ghost
+                  >
+                    {t('pages.productDetail.buyNow')}
+                  </ShopButton>
+                  {isOutOfStock ? (
+                    <ShopButton size="large" icon={<ShopIcon path={SI.bell} />} aria-label={stockAlertActionLabel} title={stockAlertActionLabel} onClick={handleStockAlert}>
+                      {isAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}
+                    </ShopButton>
+                  ) : null}
+                  <ShopButton size="large" icon={isWishlisted ? <ShopIcon path={SI.heartFill} className="product-detail__wishlistIcon product-detail__wishlistIcon--active" /> : <ShopIcon path={SI.heart} className="product-detail__wishlistIcon" />} aria-label={favoriteActionLabel} title={favoriteActionLabel} onClick={handleFavorite}>
+                    {isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}
+                  </ShopButton>
+                  <ShopButton size="large" icon={<ShopIcon path={SI.barChart} />} aria-label={compareActionLabel} title={compareActionLabel} onClick={handleCompare}>
+                    {isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}
+                  </ShopButton>
+                </div>
+
+                <div className="product-cp-estimator" data-testid="product-cp-estimator">
+                  <div className="product-cp-estimator__header">
+                    <ShopIcon path={SI.environment} />
+                    <span>{t('pages.productDetail.deliveryEtaTitle')}</span>
+                  </div>
+                  <form className="product-cp-estimator__form" onSubmit={handleCalculateDeliveryEta}>
+                    <ShopInput
+                      className="product-cp-estimator__input"
+                      value={deliveryPostalCode}
+                      inputMode="numeric"
+                      maxLength={5}
+                      placeholder={t('pages.productDetail.deliveryEtaPlaceholder')}
+                      aria-label={t('pages.productDetail.deliveryEtaLabel')}
+                      title={t('pages.productDetail.deliveryEtaLabel')}
+                      onChange={(event) => {
+                        const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 5);
+                        setDeliveryPostalCode(digitsOnly);
+                        if (deliveryEstimateError) setDeliveryEstimateError(null);
+                      }}
+                    />
+                    <ShopButton
+                      type="primary"
+                      htmlType="submit"
+                      size="small"
+                      className="product-cp-estimator__button"
+                    >
+                      {t('pages.productDetail.deliveryEtaButton')}
+                    </ShopButton>
+                    {deliveryEstimate ? (
+                      <ShopButton
+                        type="link"
+                        size="small"
+                        onClick={handleClearDeliveryEta}
+                      >
+                        {t('pages.productDetail.deliveryEtaClear')}
+                      </ShopButton>
+                    ) : null}
+                  </form>
+                  {deliveryEstimateError ? (
+                    <span className="product-cp-estimator__error" role="alert">
+                      {deliveryEstimateError}
+                    </span>
+                  ) : deliveryEstimate ? (
+                    <div className="product-cp-estimator__result" role="status" aria-live="polite" data-testid="product-cp-estimator-result">
+                      <span className="product-cp-estimator__zone">
+                        {t('pages.productDetail.deliveryEtaResult', {
+                          postalCode: deliveryEstimate.postalCode,
+                          zone: t(deliveryEstimate.zoneLabelKey),
+                          min: deliveryEstimate.minDays,
+                          max: deliveryEstimate.maxDays,
+                        })}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="product-detail-page__text product-detail-page__text--secondary">
+                      {t('pages.productDetail.deliveryEtaHelper')}
+                    </span>
+                  )}
+                </div>
+
+                {visibleCoupons.length > 0 ? (
+                  <div className="product-coupons-strip" aria-label={t('pages.productDetail.couponsStripTitle')}>
+                    <div className="product-coupons-strip__header">
+                      <span className="product-coupons-strip__title">
+                        <ShopIcon path={SI.gift} />
+                        <span>{t('pages.productDetail.couponsStripTitle')}</span>
+                      </span>
+                      <ShopButton
+                        size="small"
+                        type="link"
+                        onClick={() => navigate('/coupons')}
+                      >
+                        {t('pages.productDetail.viewAllCoupons')}
+                      </ShopButton>
+                    </div>
+                    <div className="product-coupons-strip__list" role="list">
+                      {visibleCoupons.map((coupon) => {
+                        const isClaimed = claimedCouponIds.includes(coupon.id);
+                        const isClaiming = claimingCouponId === coupon.id;
+                        const discountLabel = coupon.couponType === 'FULL_REDUCTION'
+                          ? `-${formatMoney(coupon.reductionAmount)}`
+                          : `${Math.max(1, 100 - getCouponPayablePercent(coupon))}% OFF`;
+                        const minSpendLabel = coupon.thresholdAmount && coupon.thresholdAmount > 0
+                          ? t('pages.productDetail.couponMinSpend', { amount: formatMoney(coupon.thresholdAmount) })
+                          : coupon.name;
+                        const claimBtnLabel = isClaimed
+                          ? t('pages.productDetail.couponClaimed')
+                          : isClaiming
+                            ? t('pages.productDetail.claimingCoupon')
+                            : t('pages.productDetail.claimCoupon');
+                        return (
+                          <div
+                            key={coupon.id}
+                            role="listitem"
+                            className={`product-coupons-strip__item${isClaimed ? ' product-coupons-strip__item--claimed' : ''}`}
+                          >
+                            <div className="product-coupons-strip__info">
+                              <span className="product-coupons-strip__badge">{discountLabel}</span>
+                              <span className="product-coupons-strip__meta">{minSpendLabel}</span>
+                              {coupon.code ? (
+                                <span className="product-coupons-strip__code">{coupon.code}</span>
+                              ) : null}
+                            </div>
+                            <ShopButton
+                              size="small"
+                              type={isClaimed ? 'default' : 'primary'}
+                              className="product-coupons-strip__action"
+                              disabled={isClaimed || (claimingCouponId !== null && !isClaiming)}
+                              loading={isClaiming}
+                              aria-label={`${claimBtnLabel}: ${coupon.name}`}
+                              title={`${claimBtnLabel}: ${coupon.name}`}
+                              onClick={() => handleClaimCoupon && void handleClaimCoupon(coupon)}
+                            >
+                              {claimBtnLabel}
+                            </ShopButton>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="product-purchase-summary">
                   {bundleInfo ? (
@@ -620,6 +902,22 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     <span className="product-detail-page__text product-detail-page__text--strong">{t('pages.productDetail.purchaseSubtotal')}</span>
                     <span className="product-detail-page__text product-detail-page__text--strong commerce-money">{formatMoney(purchaseSubtotal)}</span>
                   </div>
+                </div>
+
+	                <div className="product-purchase-readiness" role="list" aria-label={t('pages.productDetail.decisionTitle')}>
+	                  {purchaseReadinessItems.map((item) => (
+                    <div
+                      key={item.key}
+                      role="listitem"
+                      className={`product-purchase-readiness__item${item.ready ? ' product-purchase-readiness__item--ready' : ' product-purchase-readiness__item--pending'}`}
+                    >
+                      <span className="product-purchase-readiness__icon">{item.icon}</span>
+                      <span className="product-purchase-readiness__copy">
+                        <span className="product-detail-page__text product-detail-page__text--strong">{item.title}</span>
+                        <span className="product-detail-page__text product-detail-page__text--secondary">{item.text}</span>
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
                 <ProductDetailCompleteSet
@@ -663,64 +961,6 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </details>
                 ) : null}
 
-                {isLowStock ? (
-                  <ShopAlert
-                    className="product-detail__lowStockAlert"
-                    type="warning"
-                    showIcon
-                    message={lowStockUrgencyLabel}
-                    description={t('pages.productDetail.lowStockUrgencyText', { count: lowStockCount ?? 0 })}
-                  />
-                ) : null}
-                {isOutOfStock && (
-                  <div className="product-detail__chipRow">
-                    <ShopTag color="red" className="product-detail__soldOutTag">{t('pages.productDetail.soldOut')}</ShopTag>
-                    <ShopButton icon={<ShopIcon path={SI.bell} />} aria-label={stockAlertActionLabel} title={stockAlertActionLabel} onClick={handleStockAlert}>
-                      {isAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}
-                    </ShopButton>
-                  </div>
-                )}
-                <div className="product-actions">
-                  <ShopButton
-                    type="primary"
-                    size="large"
-                    icon={<ShopIcon path={SI.cart} />}
-                    className={isOutOfStock ? 'product-detail__soldoutButton' : undefined}
-                    aria-label={isOutOfStock ? `${t('pages.productDetail.soldOut')}: ${productName}` : addToCartActionLabel}
-                    title={isOutOfStock ? `${t('pages.productDetail.soldOut')}: ${productName}` : addToCartActionLabel}
-                    onClick={handleAddToCart}
-                    loading={purchaseSubmitting === 'cart'}
-                    disabled={addToCartBlocked}
-                  >
-                    {isOutOfStock ? t('pages.productDetail.soldOut') : t('pages.productDetail.addCart')}
-                  </ShopButton>
-                  <ShopButton
-                    type="primary"
-                    size="large"
-                    icon={<ShopIcon path={SI.thunder} />}
-                    className={isOutOfStock ? 'product-detail__soldoutButton' : undefined}
-                    aria-label={buyNowBlockedReason}
-                    title={buyNowBlockedReason}
-                    onClick={handleBuyNow}
-                    loading={purchaseSubmitting === 'buy'}
-                    disabled={buyNowBlocked}
-                    ghost
-                  >
-                    {t('pages.productDetail.buyNow')}
-                  </ShopButton>
-                  {isOutOfStock ? (
-                    <ShopButton size="large" icon={<ShopIcon path={SI.bell} />} aria-label={stockAlertActionLabel} title={stockAlertActionLabel} onClick={handleStockAlert}>
-                      {isAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}
-                    </ShopButton>
-                  ) : null}
-                  <ShopButton size="large" icon={isWishlisted ? <ShopIcon path={SI.heartFill} className="product-detail__wishlistIcon product-detail__wishlistIcon--active" /> : <ShopIcon path={SI.heart} className="product-detail__wishlistIcon" />} aria-label={favoriteActionLabel} title={favoriteActionLabel} onClick={handleFavorite}>
-                    {isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}
-                  </ShopButton>
-                  <ShopButton size="large" icon={<ShopIcon path={SI.barChart} />} aria-label={compareActionLabel} title={compareActionLabel} onClick={handleCompare}>
-                    {isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}
-                  </ShopButton>
-                </div>
-
                 <details className="product-detail-disclosure product-detail-disclosure--service">
                   <summary>
                     <span>{t('pages.productDetail.service')}</span>
@@ -763,7 +1003,8 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
             </section>
           </div>
   </>
-);
+  );
+};
 
 
 type ProductDetailSizeGuideModalProps = {

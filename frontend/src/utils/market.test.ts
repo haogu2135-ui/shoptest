@@ -1,4 +1,6 @@
-import { detectDefaultCurrency, formatMarketMoney, getCurrency, getMarket, setCurrency, withShippingConfig } from './market';
+import fs from 'fs';
+import path from 'path';
+import { convertMxnToMarketAmount, detectDefaultCurrency, formatMarketMoney, getCurrency, getMarket, setCurrency, withShippingConfig } from './market';
 
 describe('market currency storage', () => {
   const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
@@ -96,5 +98,19 @@ describe('market currency storage', () => {
       new Intl.NumberFormat(eurMarket.locale, { style: 'currency', currency: eurMarket.currency }).format(100 * eurMarket.rateFromMxn),
     );
     expect(formatMarketMoney(100, 'EUR')).not.toContain('$');
+  });
+
+  it('converts MXN catalog prices consistently for multi-currency JSON-LD structured data', () => {
+    expect(convertMxnToMarketAmount(500, 'MXN')).toBe(500);
+    expect(convertMxnToMarketAmount(500, 'USD')).toBeCloseTo(27.5, 4);
+    expect(convertMxnToMarketAmount(500, 'EUR')).toBeCloseTo(25.5, 4);
+    expect(convertMxnToMarketAmount(Number.NaN, 'USD')).toBe(0);
+
+    const pagesDir = path.resolve(__dirname, '../pages');
+    for (const file of ['ProductDetail.tsx', 'ProductList.tsx', 'Seckill.tsx']) {
+      const pageSource = fs.readFileSync(path.join(pagesDir, file), 'utf8');
+      expect(pageSource).toContain("import { convertMxnToMarketAmount } from '../utils/market';");
+      expect(pageSource).toContain('convertMxnToMarketAmount(');
+    }
   });
 });

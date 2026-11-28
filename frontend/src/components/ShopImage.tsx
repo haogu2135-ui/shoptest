@@ -1,5 +1,8 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { activateFocusTrap } from '../utils/focusTrap';
+import { useNativeBackHandler } from '../utils/nativeBack';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import { ShopIcon, SI } from './ShopIcon';
 import './ShopImage.css';
 
@@ -32,9 +35,11 @@ const ShopImage: React.FC<ShopImageProps> = ({
   onClick,
   onError,
   loading = 'lazy',
-  previewCloseLabel = 'Close',
+  previewCloseLabel,
   ...rest
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedPreviewCloseLabel = previewCloseLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const [broken, setBroken] = React.useState(false);
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const previewPanelRef = React.useRef<HTMLDivElement | null>(null);
@@ -62,6 +67,11 @@ const ShopImage: React.FC<ShopImageProps> = ({
 
   const canPreview = preview !== false && Boolean(resolvedSrc);
 
+  useNativeBackHandler(previewOpen, () => {
+    setPreviewOpen(false);
+    return true;
+  });
+
   React.useEffect(() => {
     if (!previewOpen) return;
     return activateFocusTrap({
@@ -74,6 +84,33 @@ const ShopImage: React.FC<ShopImageProps> = ({
   }, [previewOpen]);
 
   const { onKeyDown: restOnKeyDown, ...imageRest } = rest;
+
+  const previewOverlay = previewOpen && resolvedSrc ? (
+    <div
+      ref={previewPanelRef}
+      className="shop-image-preview ant-image-preview"
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt || title || 'image preview'}
+      tabIndex={-1}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) setPreviewOpen(false);
+      }}
+    >
+      <button ref={previewCloseRef} type="button" className="shop-image-preview__close" aria-label={resolvedPreviewCloseLabel} title={resolvedPreviewCloseLabel} onClick={() => setPreviewOpen(false)}>
+        <ShopIcon path={SI.close} />
+      </button>
+      <img
+        className="shop-image-preview__img"
+        src={resolvedSrc}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        onError={handleError}
+        onClick={(event) => event.stopPropagation()}
+      />
+    </div>
+  ) : null;
 
   return (
     <>
@@ -124,24 +161,9 @@ const ShopImage: React.FC<ShopImageProps> = ({
           </span>
         )}
       </span>
-      {previewOpen && resolvedSrc ? (
-        <div
-          ref={previewPanelRef}
-          className="shop-image-preview ant-image-preview"
-          role="dialog"
-          aria-modal="true"
-          aria-label={alt || title || 'image preview'}
-          tabIndex={-1}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setPreviewOpen(false);
-          }}
-        >
-          <button ref={previewCloseRef} type="button" className="shop-image-preview__close" aria-label={previewCloseLabel} title={previewCloseLabel} onClick={() => setPreviewOpen(false)}>
-            <ShopIcon path={SI.close} />
-          </button>
-          <img className="shop-image-preview__img" src={resolvedSrc} alt={alt} loading="eager" decoding="async" onClick={(event) => event.stopPropagation()} />
-        </div>
-      ) : null}
+      {previewOverlay
+        ? (typeof document === 'undefined' ? previewOverlay : createPortal(previewOverlay, document.body))
+        : null}
     </>
   );
 };

@@ -28,6 +28,7 @@ public class AdminOrderResponse {
     private String recipientName;
     private String recipientPhone;
     private String contactEmail;
+    private String customerNote;
     private String paymentMethod;
     private String trackingNumber;
     private String trackingCarrierCode;
@@ -73,6 +74,7 @@ public class AdminOrderResponse {
         response.setRecipientName(order.getRecipientName());
         response.setRecipientPhone(order.getRecipientPhone());
         response.setContactEmail(order.getContactEmail());
+        response.setCustomerNote(order.getCustomerNote());
         response.setPaymentMethod(order.getPaymentMethod());
         response.setTrackingNumber(order.getTrackingNumber());
         response.setTrackingCarrierCode(order.getTrackingCarrierCode());

@@ -22,16 +22,42 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        String path = resolvePath(request);
         if (HttpMethod.OPTIONS.matches(request.getMethod())
-                || (!request.getServletPath().startsWith("/admin")
+                || (!path.startsWith("/admin")
                 && (HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod())))) {
             return true;
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         UserDetailsImpl user = SecurityUtils.requireUser(authentication);
-        if (!adminRoleService.canAccess(user.getId(), request.getServletPath())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+        if (adminRoleService.canAccess(user.getId(), path)) {
+            return true;
         }
-        return true;
+        if (isReadOnlyLogisticsCarrierOptionRequest(request, path)
+                && adminRoleService.hasPermission(user.getId(), AdminRoleService.ORDER_FULFILLMENT_PERMISSION)) {
+            return true;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+    }
+
+    private boolean isReadOnlyLogisticsCarrierOptionRequest(HttpServletRequest request, String path) {
+        return HttpMethod.GET.matches(request.getMethod())
+                && "/admin/logistics-carriers".equals(path);
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isEmpty()) {
+            return servletPath;
+        }
+        String requestUri = request.getRequestURI();
+        if (requestUri == null) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
+            return requestUri.substring(contextPath.length());
+        }
+        return requestUri;
     }
 }

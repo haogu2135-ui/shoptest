@@ -7,27 +7,34 @@ import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   PROFILE_ORDER_ITEM_PREVIEW_LIMIT,
+  normalizeProfileOrderNo,
   sortOrdersNewestFirst,
   type OrderItemsPreviewResult,
 } from '../utils/profileHelpers';
 import { getLocalStorageItem } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 
 type ProfileLocalization = {
   language: Language;
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
+const PROFILE_ORDERS_PAGE_SIZE = 20;
+
 type UseProfileSessionDataParams = {
   profileLocalizationRef: MutableRefObject<ProfileLocalization>;
   setAddresses: Dispatch<SetStateAction<UserAddress[]>>;
   setAddressesLoadFailed: Dispatch<SetStateAction<boolean>>;
   setAuthRequired: Dispatch<SetStateAction<boolean>>;
+  setHasMoreOrders: Dispatch<SetStateAction<boolean>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
+  setLoadingMoreOrders: Dispatch<SetStateAction<boolean>>;
   setOrderItemPreviewFailedByOrderId: Dispatch<SetStateAction<Record<number, boolean>>>;
   setOrderItemsByOrderId: Dispatch<SetStateAction<Record<number, OrderItemCustomer[]>>>;
   setOrders: Dispatch<SetStateAction<OrderCustomer[]>>;
   setOrdersInitialLoadComplete: Dispatch<SetStateAction<boolean>>;
   setOrdersLoadFailed: Dispatch<SetStateAction<boolean>>;
+  setOrdersTotal: Dispatch<SetStateAction<number>>;
   setPetProfiles: Dispatch<SetStateAction<PetProfile[]>>;
   setUser: Dispatch<SetStateAction<UserProfile | null>>;
 };
@@ -41,23 +48,78 @@ export const useProfileSessionData = ({
   setAddresses,
   setAddressesLoadFailed,
   setAuthRequired,
+  setHasMoreOrders,
   setLoading,
+  setLoadingMoreOrders,
   setOrderItemPreviewFailedByOrderId,
   setOrderItemsByOrderId,
   setOrders,
   setOrdersInitialLoadComplete,
   setOrdersLoadFailed,
+  setOrdersTotal,
   setPetProfiles,
   setUser,
 }: UseProfileSessionDataParams) => {
   const mountedRef = useRef(false);
   const ordersRef = useRef<OrderCustomer[]>([]);
+  const ordersPageRef = useRef(0);
+  const hasMoreOrdersRef = useRef(false);
+  const loadingMoreOrdersRef = useRef(false);
   const ordersRequestSeqRef = useRef(0);
   const paymentReturnSyncSeqRef = useRef(0);
   const userAbortRef = useRef<AbortController | null>(null);
   const ordersAbortRef = useRef<AbortController | null>(null);
+  const loadMoreOrdersAbortRef = useRef<AbortController | null>(null);
+  const deepLinkOrderAbortRef = useRef<AbortController | null>(null);
   const addressesAbortRef = useRef<AbortController | null>(null);
   const petsAbortRef = useRef<AbortController | null>(null);
+  const activeSessionKeyRef = useRef('');
+
+  const clearProfileSessionState = useCallback(() => {
+    ordersRequestSeqRef.current += 1;
+    paymentReturnSyncSeqRef.current += 1;
+    userAbortRef.current?.abort();
+    userAbortRef.current = null;
+    ordersAbortRef.current?.abort();
+    ordersAbortRef.current = null;
+    loadMoreOrdersAbortRef.current?.abort();
+    loadMoreOrdersAbortRef.current = null;
+    deepLinkOrderAbortRef.current?.abort();
+    deepLinkOrderAbortRef.current = null;
+    addressesAbortRef.current?.abort();
+    addressesAbortRef.current = null;
+    petsAbortRef.current?.abort();
+    petsAbortRef.current = null;
+    ordersRef.current = [];
+    ordersPageRef.current = 0;
+    hasMoreOrdersRef.current = false;
+    loadingMoreOrdersRef.current = false;
+    setUser(null);
+    setOrders([]);
+    setOrdersTotal(0);
+    setHasMoreOrders(false);
+    setLoadingMoreOrders(false);
+    setOrdersLoadFailed(false);
+    setOrdersInitialLoadComplete(false);
+    setOrderItemsByOrderId({});
+    setOrderItemPreviewFailedByOrderId({});
+    setAddresses([]);
+    setAddressesLoadFailed(false);
+    setPetProfiles([]);
+  }, [
+    setAddresses,
+    setAddressesLoadFailed,
+    setHasMoreOrders,
+    setLoadingMoreOrders,
+    setOrderItemPreviewFailedByOrderId,
+    setOrderItemsByOrderId,
+    setOrders,
+    setOrdersInitialLoadComplete,
+    setOrdersLoadFailed,
+    setOrdersTotal,
+    setPetProfiles,
+    setUser,
+  ]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -67,6 +129,8 @@ export const useProfileSessionData = ({
       paymentReturnSyncSeqRef.current += 1;
       userAbortRef.current?.abort();
       ordersAbortRef.current?.abort();
+      loadMoreOrdersAbortRef.current?.abort();
+      deepLinkOrderAbortRef.current?.abort();
       addressesAbortRef.current?.abort();
       petsAbortRef.current?.abort();
     };
@@ -96,16 +160,28 @@ export const useProfileSessionData = ({
 
   const fetchOrders = useCallback(async () => {
     ordersAbortRef.current?.abort();
+    loadMoreOrdersAbortRef.current?.abort();
+    loadMoreOrdersAbortRef.current = null;
+    loadingMoreOrdersRef.current = false;
+    setLoadingMoreOrders(false);
     const abortController = createApiAbortController();
     ordersAbortRef.current = abortController;
     const requestSeq = ordersRequestSeqRef.current + 1;
     ordersRequestSeqRef.current = requestSeq;
     try {
-      const response = await orderApi.getMine({ signal: abortController.signal });
-      const sortedOrders = sortOrdersNewestFirst(response.data || []);
+      const response = await orderApi.getMinePage(
+        { page: 0, size: PROFILE_ORDERS_PAGE_SIZE },
+        { signal: abortController.signal },
+      );
+      const pageData = response.data;
+      const sortedOrders = sortOrdersNewestFirst(pageData.items || []);
       if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq) return;
       ordersRef.current = sortedOrders;
+      ordersPageRef.current = pageData.page;
+      hasMoreOrdersRef.current = Boolean(pageData.hasNext);
       setOrders(sortedOrders);
+      setOrdersTotal(Math.max(pageData.total, sortedOrders.length));
+      setHasMoreOrders(Boolean(pageData.hasNext));
       setOrdersLoadFailed(false);
       setOrdersInitialLoadComplete(true);
       const itemResults = await allSettledWithConcurrency(
@@ -143,11 +219,14 @@ export const useProfileSessionData = ({
     }
   }, [
     profileLocalizationRef,
+    setHasMoreOrders,
+    setLoadingMoreOrders,
     setOrderItemPreviewFailedByOrderId,
     setOrderItemsByOrderId,
     setOrders,
     setOrdersInitialLoadComplete,
     setOrdersLoadFailed,
+    setOrdersTotal,
   ]);
 
   const fetchAddresses = useCallback(async () => {
@@ -190,27 +269,219 @@ export const useProfileSessionData = ({
     }
   }, [profileLocalizationRef, setPetProfiles]);
 
-  useEffect(() => {
-    const token = getLocalStorageItem('token');
-    if (!token) {
-      setAuthRequired(true);
-      setLoading(false);
-      setUser(null);
-      return;
+  const loadMoreOrders = useCallback(async () => {
+    if (!mountedRef.current || !hasMoreOrdersRef.current || loadingMoreOrdersRef.current) return;
+    loadingMoreOrdersRef.current = true;
+    setLoadingMoreOrders(true);
+    const requestSeq = ordersRequestSeqRef.current;
+    const nextPage = ordersPageRef.current + 1;
+    loadMoreOrdersAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    loadMoreOrdersAbortRef.current = abortController;
+    try {
+      const response = await orderApi.getMinePage(
+        { page: nextPage, size: PROFILE_ORDERS_PAGE_SIZE },
+        { signal: abortController.signal },
+      );
+      if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq || abortController.signal.aborted) return;
+      const pageData = response.data;
+      const incoming = pageData.items || [];
+      const mergedById = new Map<number, OrderCustomer>();
+      ordersRef.current.forEach((order) => mergedById.set(order.id, order));
+      const newlyAdded: OrderCustomer[] = [];
+      incoming.forEach((order) => {
+        if (!mergedById.has(order.id)) {
+          newlyAdded.push(order);
+        }
+        mergedById.set(order.id, order);
+      });
+      const mergedSorted = sortOrdersNewestFirst(Array.from(mergedById.values()));
+      ordersRef.current = mergedSorted;
+      ordersPageRef.current = pageData.page;
+      const nextHasMore = Boolean(pageData.hasNext) && incoming.length > 0;
+      hasMoreOrdersRef.current = nextHasMore;
+      setOrders(mergedSorted);
+      setOrdersTotal(Math.max(pageData.total, mergedSorted.length));
+      setHasMoreOrders(nextHasMore);
+      if (newlyAdded.length > 0) {
+        const itemResults = await allSettledWithConcurrency(
+          newlyAdded.slice(0, PROFILE_ORDER_ITEM_PREVIEW_LIMIT),
+          async (order) => {
+            try {
+              const res = await orderApi.getItems(order.id, undefined, undefined, { signal: abortController.signal });
+              return { orderId: order.id, items: res.data || [], failed: false } as OrderItemsPreviewResult;
+            } catch (error) {
+              reportNonBlockingError('Profile.loadMoreOrderItemsPreview', error);
+              return { orderId: order.id, items: [], failed: true } as OrderItemsPreviewResult;
+            }
+          },
+        );
+        const previewResults = itemResults
+          .filter((result): result is PromiseFulfilledResult<OrderItemsPreviewResult> => result.status === 'fulfilled')
+          .map((result) => result.value);
+        if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq || abortController.signal.aborted) return;
+        setOrderItemsByOrderId((current) => ({
+          ...current,
+          ...Object.fromEntries(previewResults.map((result) => [result.orderId, result.items] as const)),
+        }));
+        setOrderItemPreviewFailedByOrderId((current) => {
+          const next = { ...current };
+          previewResults.forEach((result) => {
+            if (result.failed) {
+              next[result.orderId] = true;
+            } else {
+              delete next[result.orderId];
+            }
+          });
+          return next;
+        });
+      }
+    } catch (error) {
+      if (abortController.signal.aborted) return;
+      reportNonBlockingError('Profile.loadMoreOrders', error);
+      if (mountedRef.current && ordersRequestSeqRef.current === requestSeq) {
+        announceAccessibleMessage(profileLocalizationRef.current.t('pages.profile.fetchOrdersFailed'), 'error');
+      }
+    } finally {
+      if (loadMoreOrdersAbortRef.current === abortController) {
+        loadMoreOrdersAbortRef.current = null;
+      }
+      loadingMoreOrdersRef.current = false;
+      if (mountedRef.current) {
+        setLoadingMoreOrders(false);
+      }
     }
-    setAuthRequired(false);
-    setLoading(true);
-    fetchUserInfo();
-    fetchOrders();
-    fetchAddresses();
-    fetchPetProfiles();
-  }, [fetchAddresses, fetchOrders, fetchPetProfiles, fetchUserInfo, setAuthRequired, setLoading, setUser]);
+  }, [
+    profileLocalizationRef,
+    setHasMoreOrders,
+    setLoadingMoreOrders,
+    setOrderItemPreviewFailedByOrderId,
+    setOrderItemsByOrderId,
+    setOrders,
+    setOrdersTotal,
+  ]);
+
+  const hydrateOrderByOrderNo = useCallback(async (orderNo: string): Promise<OrderCustomer | null> => {
+    const normalizedOrderNo = normalizeProfileOrderNo(orderNo);
+    if (!mountedRef.current || !normalizedOrderNo) return null;
+    const existing = ordersRef.current.find((order) => normalizeProfileOrderNo(order.orderNo) === normalizedOrderNo);
+    if (existing) return existing;
+    deepLinkOrderAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    deepLinkOrderAbortRef.current = abortController;
+    const requestSeq = ordersRequestSeqRef.current;
+    try {
+      const response = await orderApi.getMineByOrderNo(normalizedOrderNo, { signal: abortController.signal });
+      if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq || abortController.signal.aborted) {
+        return null;
+      }
+      const hydratedOrder = response.data;
+      if (!hydratedOrder || !hydratedOrder.id) {
+        return null;
+      }
+      const mergedById = new Map<number, OrderCustomer>();
+      ordersRef.current.forEach((order) => mergedById.set(order.id, order));
+      mergedById.set(hydratedOrder.id, hydratedOrder);
+      const mergedSorted = sortOrdersNewestFirst(Array.from(mergedById.values()));
+      ordersRef.current = mergedSorted;
+      setOrders(mergedSorted);
+      setOrdersTotal((current) => Math.max(current, mergedSorted.length));
+      try {
+        const itemsRes = await orderApi.getItems(hydratedOrder.id, undefined, undefined, { signal: abortController.signal });
+        if (mountedRef.current && ordersRequestSeqRef.current === requestSeq && !abortController.signal.aborted) {
+          setOrderItemsByOrderId((current) => ({ ...current, [hydratedOrder.id]: itemsRes.data || [] }));
+          setOrderItemPreviewFailedByOrderId((current) => {
+            if (!current[hydratedOrder.id]) return current;
+            const next = { ...current };
+            delete next[hydratedOrder.id];
+            return next;
+          });
+        }
+      } catch (itemError) {
+        if (!abortController.signal.aborted) {
+          reportNonBlockingError('Profile.hydrateOrderItemsPreview', itemError);
+          if (mountedRef.current && ordersRequestSeqRef.current === requestSeq) {
+            setOrderItemPreviewFailedByOrderId((current) => ({ ...current, [hydratedOrder.id]: true }));
+          }
+        }
+      }
+      return hydratedOrder;
+    } catch (error) {
+      if (!abortController.signal.aborted) {
+        reportNonBlockingError('Profile.hydrateOrderByOrderNo', error);
+      }
+      return null;
+    } finally {
+      if (deepLinkOrderAbortRef.current === abortController) {
+        deepLinkOrderAbortRef.current = null;
+      }
+    }
+  }, [
+    setOrderItemPreviewFailedByOrderId,
+    setOrderItemsByOrderId,
+    setOrders,
+    setOrdersTotal,
+  ]);
+
+  useEffect(() => {
+    const syncSessionFromStorage = (forceBootstrap = false) => {
+      if (!mountedRef.current) return;
+      const token = getLocalStorageItem('token') || '';
+      const userId = getLocalStorageItem('userId') || '';
+      const nextSessionKey = token ? `${token}|${userId}` : '';
+      if (!token) {
+        activeSessionKeyRef.current = '';
+        clearProfileSessionState();
+        setAuthRequired(true);
+        setLoading(false);
+        return;
+      }
+      if (!forceBootstrap && activeSessionKeyRef.current === nextSessionKey) {
+        return;
+      }
+      if (activeSessionKeyRef.current && activeSessionKeyRef.current !== nextSessionKey) {
+        clearProfileSessionState();
+      }
+      activeSessionKeyRef.current = nextSessionKey;
+      setAuthRequired(false);
+      setLoading(true);
+      fetchUserInfo();
+      fetchOrders();
+      fetchAddresses();
+      fetchPetProfiles();
+    };
+    const handleAuthSessionChanged = () => {
+      syncSessionFromStorage(false);
+    };
+    const handleStorageChanged = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key)) {
+        syncSessionFromStorage(false);
+      }
+    };
+    syncSessionFromStorage(true);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthSessionChanged);
+    window.addEventListener('storage', handleStorageChanged);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthSessionChanged);
+      window.removeEventListener('storage', handleStorageChanged);
+    };
+  }, [
+    clearProfileSessionState,
+    fetchAddresses,
+    fetchOrders,
+    fetchPetProfiles,
+    fetchUserInfo,
+    setAuthRequired,
+    setLoading,
+  ]);
 
   return {
     fetchAddresses,
     fetchOrders,
     fetchPetProfiles,
     fetchUserInfo,
+    hydrateOrderByOrderNo,
+    loadMoreOrders,
     mountedRef,
     ordersRef,
     paymentReturnSyncSeqRef,

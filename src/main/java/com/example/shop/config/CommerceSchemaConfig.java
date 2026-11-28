@@ -83,6 +83,7 @@ public class CommerceSchemaConfig {
         addColumnIfMissing("orders", "refunded_at", "TIMESTAMP NULL");
         addColumnIfMissing("orders", "shipped_at", "TIMESTAMP NULL");
         addColumnIfMissing("orders", "completed_at", "TIMESTAMP NULL");
+        addColumnIfMissing("orders", "customer_note", "VARCHAR(500) NULL");
         executeQuietly("UPDATE orders SET original_amount = COALESCE(original_amount, total_amount, 0) WHERE original_amount IS NULL");
         executeQuietly("UPDATE orders SET discount_amount = COALESCE(discount_amount, 0) WHERE discount_amount IS NULL");
         executeQuietly("UPDATE orders SET shipping_fee = COALESCE(shipping_fee, 0) WHERE shipping_fee IS NULL");
@@ -140,7 +141,18 @@ public class CommerceSchemaConfig {
         addColumnIfMissing("reviews", "replied_at", "DATETIME NULL");
         addColumnIfMissing("reviews", "image_urls", "TEXT NULL");
         addColumnIfMissing("reviews", "reported_count", "INT NOT NULL DEFAULT 0");
+        addColumnIfMissing("reviews", "helpful_count", "INT NOT NULL DEFAULT 0");
         executeQuietly("UPDATE reviews SET status = 'APPROVED' WHERE status IS NULL OR TRIM(status) = ''");
+        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS review_helpful_votes ("
+                + "id BIGINT PRIMARY KEY AUTO_INCREMENT,"
+                + "review_id BIGINT NOT NULL,"
+                + "user_id BIGINT NOT NULL,"
+                + "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + "UNIQUE KEY uk_review_helpful_votes_review_user (review_id, user_id),"
+                + "INDEX idx_review_helpful_votes_user (user_id),"
+                + "CONSTRAINT fk_review_helpful_votes_review FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,"
+                + "CONSTRAINT fk_review_helpful_votes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                + ") DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
     private void ensureCartTableCompatibility() {
@@ -271,6 +283,7 @@ public class CommerceSchemaConfig {
 
     private void ensureCouponUsageCounters() {
         addColumnIfMissing("coupons", "used_count", "INT NOT NULL DEFAULT 0");
+        addColumnIfMissing("coupons", "code", "VARCHAR(64) NULL");
         executeQuietly("UPDATE coupons c "
                 + "LEFT JOIN (SELECT coupon_id, COUNT(*) AS used_total "
                 + "FROM user_coupons WHERE status = 'USED' GROUP BY coupon_id) usage_count "
@@ -307,6 +320,10 @@ public class CommerceSchemaConfig {
         addIndexIfMissing("reviews", "idx_reviews_user_id", "ALTER TABLE reviews ADD INDEX idx_reviews_user_id (user_id)");
         addIndexIfMissing("reviews", "idx_reviews_order_id", "ALTER TABLE reviews ADD INDEX idx_reviews_order_id (order_id)");
         addIndexIfMissing("reviews", "idx_reviews_product_user_order", "ALTER TABLE reviews ADD INDEX idx_reviews_product_user_order (product_id, user_id, order_id)");
+        addIndexIfMissing("reviews", "idx_reviews_product_status_created", "ALTER TABLE reviews ADD INDEX idx_reviews_product_status_created (product_id, status, created_at, id)");
+        addIndexIfMissing("reviews", "idx_reviews_product_status_rating", "ALTER TABLE reviews ADD INDEX idx_reviews_product_status_rating (product_id, status, rating)");
+        addIndexIfMissing("reviews", "idx_reviews_product_status_helpful", "ALTER TABLE reviews ADD INDEX idx_reviews_product_status_helpful (product_id, status, helpful_count, id)");
+        addIndexIfMissing("coupons", "uk_coupons_code", "ALTER TABLE coupons ADD UNIQUE KEY uk_coupons_code (code)");
         addIndexIfMissing("reviews", "idx_reviews_status_created", "ALTER TABLE reviews ADD INDEX idx_reviews_status_created (status, created_at)");
         addIndexIfMissing("reviews", "idx_reviews_reported_status", "ALTER TABLE reviews ADD INDEX idx_reviews_reported_status (reported_count, status, created_at)");
         addIndexIfMissing("product_questions", "idx_product_questions_product_answered_created", "ALTER TABLE product_questions ADD INDEX idx_product_questions_product_answered_created (product_id, answered_at, created_at, id)");
@@ -316,7 +333,10 @@ public class CommerceSchemaConfig {
         addIndexIfMissing("site_announcements", "idx_site_announcements_updated", "ALTER TABLE site_announcements ADD INDEX idx_site_announcements_updated (updated_at)");
         addIndexIfMissing("payments", "idx_payments_order_no_channel", "ALTER TABLE payments ADD INDEX idx_payments_order_no_channel (order_no, channel)");
         addIndexIfMissing("payments", "idx_payments_transaction_id", "ALTER TABLE payments ADD INDEX idx_payments_transaction_id (transaction_id)");
+        addIndexIfMissing("payments", "idx_payments_provider_reference", "ALTER TABLE payments ADD INDEX idx_payments_provider_reference (provider_reference)");
+        addIndexIfMissing("payments", "idx_payments_order_status", "ALTER TABLE payments ADD INDEX idx_payments_order_status (order_id, status, id)");
         addIndexIfMissing("payments", "idx_payments_status_expires", "ALTER TABLE payments ADD INDEX idx_payments_status_expires (status, expires_at)");
+        addIndexIfMissing("payments", "idx_payments_status_refunded_at", "ALTER TABLE payments ADD INDEX idx_payments_status_refunded_at (status, refunded_at)");
         addIndexIfMissing("user_coupons", "idx_user_coupons_coupon_user", "ALTER TABLE user_coupons ADD INDEX idx_user_coupons_coupon_user (coupon_id, user_id)");
         addIndexIfMissing("checkout_idempotency_keys", "uk_checkout_idempotency_key", "ALTER TABLE checkout_idempotency_keys ADD UNIQUE KEY uk_checkout_idempotency_key (checkout_scope, principal, idempotency_key)");
         addIndexIfMissing("checkout_idempotency_keys", "idx_checkout_idempotency_order", "ALTER TABLE checkout_idempotency_keys ADD INDEX idx_checkout_idempotency_order (order_id)");

@@ -37,6 +37,8 @@
   --status-success: #237804;
   --status-warning: #ad6800;
   --status-danger: #b42318;
+  --focus-ring-color: rgba(18, 71, 52, 0.85);
+  --focus-ring-color-dark: #ffb085;
 }
 
 /* 鈹€鈹€ Price counter animation 鈹€鈹€ */
@@ -456,7 +458,7 @@ button:not([aria-label]) > span:not(.anticon) {
 .ant-select-focused .ant-select-selector,
 a:focus-visible,
 button:focus-visible {
-  outline: 3px solid rgba(238, 77, 45, 0.36);
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
   outline-offset: 2px;
 }
 

@@ -13,6 +13,7 @@ import { useLanguage } from '../i18n';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import {
   getEffectiveRole,
@@ -35,6 +36,7 @@ const Title = ShopTypography.Title;
 const Paragraph = ShopTypography.Paragraph;
 const DEFAULT_PAGE_SIZE = 20;
 const REVIEW_STATUS_KEYS = new Set(['PENDING', 'APPROVED', 'HIDDEN']);
+type ReviewQuickFilter = 'LOW_RATING' | 'NEEDS_REPLY';
 
 const ReviewManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -46,6 +48,7 @@ const ReviewManagement: React.FC = () => {
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [quickFilter, setQuickFilter] = useState<ReviewQuickFilter | undefined>();
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, totalPages: 0 });
@@ -90,6 +93,30 @@ const ReviewManagement: React.FC = () => {
     const averageRating = summaryNumber('AVERAGE_RATING');
     return { pending, lowRating, needsReply, approved, averageRating };
   }, [reviewSummary]);
+  const visibleReviews = useMemo(() => {
+    if (!quickFilter) return reviews;
+    if (quickFilter === 'LOW_RATING') {
+      return reviews.filter((review) => Number(review.rating || 0) <= 3);
+    }
+    return reviews.filter((review) => !String(review.adminReply || '').trim());
+  }, [quickFilter, reviews]);
+  const toggleQuickFilter = useCallback((nextQuickFilter: ReviewQuickFilter) => {
+    setQuickFilter((prev) => (prev === nextQuickFilter ? undefined : nextQuickFilter));
+  }, []);
+  const toggleApprovedQuickFilter = useCallback(() => {
+    setQuickFilter(undefined);
+    setStatusFilter((prev) => (prev === 'APPROVED' ? undefined : 'APPROVED'));
+  }, []);
+  const clearAllQuickFilters = useCallback(() => {
+    setQuickFilter(undefined);
+    setStatusFilter(undefined);
+  }, []);
+  const handleMetricKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>, action: () => void) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      action();
+    }
+  }, []);
   const currentReviewStatusLabel = statusFilter ? formatReviewStatus(statusFilter) : t('common.all');
   const currentReviewSearchLabel = keyword.trim() || debouncedKeyword || t('common.search');
   const reviewKeywordInputLabel = `${t('pages.adminReviews.title')} ${t('common.search')}: ${currentReviewSearchLabel}`;
@@ -411,7 +438,7 @@ const ReviewManagement: React.FC = () => {
       key: 'createdAt',
       width: 170,
       onCell: () => reviewCellLabel(reviewColumnLabels.createdAt),
-      render: (v: string) => v ? new Date(v).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US') : '-',
+      render: (v: string) => formatSafeDateTime(v, language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US', '-'),
     },
     {
       title: reviewColumnLabels.actions,
@@ -491,22 +518,54 @@ const ReviewManagement: React.FC = () => {
           <p>{t('pages.adminReviews.opsSubtitle')}</p>
         </div>
         <div className="review-ops-panel__metrics">
-          <div>
+          <div
+            role="button"
+            tabIndex={0}
+            className={!quickFilter && !statusFilter ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
+            aria-pressed={!quickFilter && !statusFilter}
+            aria-label={`${t('pages.adminReviews.averageRating')}: ${reviewSnapshotLoaded ? reviewStats.averageRating.toFixed(1) : '-'}`}
+            onClick={clearAllQuickFilters}
+            onKeyDown={(event) => handleMetricKeyDown(event, clearAllQuickFilters)}
+          >
             <StarOutlined />
             <strong>{reviewSnapshotLoaded ? reviewStats.averageRating.toFixed(1) : '-'}</strong>
             <span>{t('pages.adminReviews.averageRating')}</span>
           </div>
-          <div>
+          <div
+            role="button"
+            tabIndex={0}
+            className={quickFilter === 'LOW_RATING' ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
+            aria-pressed={quickFilter === 'LOW_RATING'}
+            aria-label={`${t('pages.adminReviews.lowRating')}: ${reviewSnapshotLoaded ? reviewStats.lowRating : '-'}`}
+            onClick={() => toggleQuickFilter('LOW_RATING')}
+            onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('LOW_RATING'))}
+          >
             <WarningOutlined />
             <strong>{reviewSnapshotLoaded ? reviewStats.lowRating : '-'}</strong>
             <span>{t('pages.adminReviews.lowRating')}</span>
           </div>
-          <div>
+          <div
+            role="button"
+            tabIndex={0}
+            className={quickFilter === 'NEEDS_REPLY' ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
+            aria-pressed={quickFilter === 'NEEDS_REPLY'}
+            aria-label={`${t('pages.adminReviews.needsReply')}: ${reviewSnapshotLoaded ? reviewStats.needsReply : '-'}`}
+            onClick={() => toggleQuickFilter('NEEDS_REPLY')}
+            onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('NEEDS_REPLY'))}
+          >
             <MessageOutlined />
             <strong>{reviewSnapshotLoaded ? reviewStats.needsReply : '-'}</strong>
             <span>{t('pages.adminReviews.needsReply')}</span>
           </div>
-          <div>
+          <div
+            role="button"
+            tabIndex={0}
+            className={statusFilter === 'APPROVED' && !quickFilter ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
+            aria-pressed={statusFilter === 'APPROVED' && !quickFilter}
+            aria-label={`${t('pages.adminReviews.approvedReviews')}: ${reviewSnapshotLoaded ? reviewStats.approved : '-'}`}
+            onClick={toggleApprovedQuickFilter}
+            onKeyDown={(event) => handleMetricKeyDown(event, toggleApprovedQuickFilter)}
+          >
             <CheckOutlined />
             <strong>{reviewSnapshotLoaded ? reviewStats.approved : '-'}</strong>
             <span>{t('pages.adminReviews.approvedReviews')}</span>
@@ -541,6 +600,11 @@ const ReviewManagement: React.FC = () => {
         <ShopButton icon={<SearchOutlined />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current)}>
           {t('common.search')}
         </ShopButton>
+        {quickFilter ? (
+          <ShopTag color="blue" closable onClose={() => setQuickFilter(undefined)}>
+            {quickFilter === 'LOW_RATING' ? t('pages.adminReviews.lowRating') : t('pages.adminReviews.needsReply')}
+          </ShopTag>
+        ) : null}
       </ShopSpace>
       {loadError && reviewSnapshotLoaded ? (
         <ShopAlert
@@ -579,7 +643,7 @@ const ReviewManagement: React.FC = () => {
       <Table
         className="review-management-page__table"
         columns={columns}
-        dataSource={reviews}
+        dataSource={visibleReviews}
         rowKey="id"
         loading={loading}
         pagination={{

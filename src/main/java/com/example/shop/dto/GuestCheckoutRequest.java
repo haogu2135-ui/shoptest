@@ -38,4 +38,7 @@ public class GuestCheckoutRequest {
     @NotEmpty
     @Size(max = 80)
     private List<GuestCheckoutItemRequest> items;
+
+    @Size(max = 500)
+    private String customerNote;
 }

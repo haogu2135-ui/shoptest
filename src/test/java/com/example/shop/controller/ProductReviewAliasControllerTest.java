@@ -24,5 +24,10 @@ class ProductReviewAliasControllerTest {
         assertTrue(source.contains("reviewService.countPublicReviewsByProductId(productId, currentUserId)"));
         assertTrue(source.contains("page must be greater than or equal to 0"));
         assertTrue(source.contains("size must be less than or equal to 100"));
+        assertTrue(source.contains("import org.springframework.validation.annotation.Validated;"));
+        assertTrue(source.contains("import javax.validation.constraints.Positive;"));
+        assertTrue(source.contains("@Validated\n@RequiredArgsConstructor\npublic class ProductReviewAliasController"));
+        assertTrue(source.contains("getProductReviews(@Positive @PathVariable Long productId,"));
+        assertTrue(source.contains("getProductReviewSummary(@Positive @PathVariable Long productId)"));
     }
 }

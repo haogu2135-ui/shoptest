@@ -1,6 +1,8 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.AdminOrderResponse;
 import com.example.shop.dto.PaymentResponse;
+import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
@@ -155,6 +157,27 @@ class OrderControllerLegacyAdminAuditTest {
         assertTrue(metadata.getValue().contains("trackingCarrierCode=******"));
         assertFalse(metadata.getValue().contains("TRACK123"));
         assertFalse(metadata.getValue().contains("DHL"));
+    }
+
+    @Test
+    void adminGetOrderReturnsAdminOrderResponseDtoInsteadOfRawEntity() {
+        Authentication authentication = adminAuthentication();
+        when(adminRoleService.canAccess(1L, "/admin/orders")).thenReturn(true);
+        Order order = new Order();
+        order.setId(42L);
+        order.setOrderNo("SO202605260001");
+        order.setUserId(99L);
+        order.setStatus("PAID");
+        order.setCustomerNote("Ring bell");
+        when(orderService.getOrderById(42L)).thenReturn(order);
+
+        ResponseEntity<?> response = controller.getOrder(42L, authentication);
+
+        assertEquals(200, response.getStatusCodeValue());
+        AdminOrderResponse dto = assertInstanceOf(AdminOrderResponse.class, response.getBody());
+        assertEquals(42L, dto.getId());
+        assertEquals("SO202605260001", dto.getOrderNo());
+        assertEquals("Ring bell", dto.getCustomerNote());
     }
 
     private void grantPermission(String permission) {

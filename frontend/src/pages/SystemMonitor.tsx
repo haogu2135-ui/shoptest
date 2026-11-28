@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { paymentMethodLabel } from '../utils/paymentMethods';
 import ShopButton from '../components/ShopButton';
 import ShopSpin from '../components/ShopSpin';
 import ShopProgress from '../components/ShopProgress';
@@ -431,6 +432,15 @@ const SystemMonitor: React.FC = () => {
                       <div className="system-monitor__paymentChannelList">
                         {(productionConfig.checks?.paymentChannels?.channels || []).map((channel) => {
                           const code = channel.code || t('common.unknown');
+                          const channelDisplayName = channel.code ? paymentMethodLabel(channel.code, t) : code;
+                          const normalizedRefundMode = String(channel.refundMode || '').trim().toUpperCase();
+                          const refundModeLabel = normalizedRefundMode === 'MANUAL'
+                            ? t('pages.systemMonitor.refundModeManual')
+                            : normalizedRefundMode === 'API'
+                              ? t('pages.systemMonitor.refundModeApi')
+                              : normalizedRefundMode
+                                ? paymentMethodLabel(normalizedRefundMode, t)
+                                : '';
                           const available = channel.available === true;
                           const webhookRequired = channel.webhookRequired === true;
                           const webhookReady = channel.webhookReady === true;
@@ -460,11 +470,11 @@ const SystemMonitor: React.FC = () => {
                                   {available ? t('pages.systemMonitor.channelReady') : t('pages.systemMonitor.channelBlocked')}
                                 </ShopTag>
                                 <ShopTag color={webhookColor}>{webhookLabel}</ShopTag>
-                                <Text strong>{code}</Text>
-                                {channel.provider ? <Text type="secondary">{channel.provider}</Text> : null}
-                                {channel.refundMode ? (
+                                <Text strong title={code}>{channelDisplayName}</Text>
+                                {channel.provider ? <Text type="secondary">{paymentMethodLabel(channel.provider, t)}</Text> : null}
+                                {refundModeLabel ? (
                                   <Text type="secondary">
-                                    {t('pages.systemMonitor.channelRefundMode')}: {channel.refundMode}
+                                    {t('pages.systemMonitor.channelRefundMode')}: {refundModeLabel}
                                   </Text>
                                 ) : null}
                               </ShopSpace>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopBreadcrumb.css';
 
 export type ShopBreadcrumbItem = {
@@ -21,12 +22,14 @@ const ShopBreadcrumb: React.FC<ShopBreadcrumbProps> = ({
   ariaLabel,
 }) => {
   const navigate = useNavigate();
+  const lang = useSafeOptionalLanguage();
+  const resolvedAriaLabel = ariaLabel || resolveDefaultLabel(lang, 'common.breadcrumb', 'Breadcrumb');
   if (!items.length) return null;
 
   return (
     <nav
       className={`shop-breadcrumb ${className}`.trim()}
-      aria-label={ariaLabel || 'Breadcrumb'}
+      aria-label={resolvedAriaLabel}
     >
       <ol className="shop-breadcrumb__list">
         {items.map((item, index) => {

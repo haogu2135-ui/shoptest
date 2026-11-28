@@ -1359,10 +1359,28 @@ export const deriveCheckoutEstimatedShippingSummary = (
   cartTotal: number,
 ) => deriveCartShippingSummary(cartItems, freeShippingThreshold, cartTotal);
 
+export const resolveCheckoutDeliveryLocale = (
+  language?: Language | string | null,
+  fallbackLocale = 'en-US',
+): string => {
+  if (language === 'zh') return 'zh-CN';
+  if (language === 'es') return 'es-MX';
+  if (language === 'en') return 'en-US';
+  return fallbackLocale;
+};
+
 export const deriveCheckoutDeliveryPromise = (params: {
   currency: string;
-  locale: string;
-}) => getDeliveryPromise({ currency: params.currency, locale: params.locale });
+  locale?: string;
+  language?: Language;
+  now?: Date;
+}) => getDeliveryPromise({
+  currency: params.currency,
+  locale: params.language
+    ? resolveCheckoutDeliveryLocale(params.language, params.locale || 'en-US')
+    : (params.locale || 'en-US'),
+  now: params.now,
+});
 
 export const deriveCheckoutAddOnTarget = (params: {
   cartTotal: number;

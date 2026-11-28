@@ -107,6 +107,8 @@ describe('AdminLayout visibility-aware polling', () => {
     const logoutSource = source.slice(logoutStart, renderStart);
 
     expect(logoutStart).toBeGreaterThan(-1);
+    expect(logoutSource).toContain("const accessToken = getLocalStorageItem('token');");
+    expect(logoutSource).toContain('userApi.logout(refreshToken, accessToken)');
     expect(logoutSource).toContain('navigate(buildLoginUrlFromWindow(), { replace: true });');
     expect(logoutSource).not.toContain("navigate('/login'");
   });
@@ -200,6 +202,66 @@ describe('AdminLayout visibility-aware polling', () => {
     expect(source).toContain('bodyClassName="admin-layout__mobileDrawerBody"');
     expect(source).not.toMatch(/import \{[^}]*\bDrawer\b[^}]*\} from 'antd'/);
     expect(source).not.toMatch(/<Drawer\b/);
+  });
+
+  it('closes the mobile navigation drawer on native back, exposes a route-synced h1, and guards 760px header touch targets', () => {
+    const source = readAdminLayoutSource();
+    const css = readAdminLayoutCssSource();
+
+    expect(source).toContain("import { useNativeBackHandler } from '../utils/nativeBack';");
+    expect(source).toContain('useNativeBackHandler(mobileNavOpen, () => {');
+    expect(source).toContain('<h1 className="admin-layout__srOnly">{activeAdminHeading}</h1>');
+    expect(css).toContain('.admin-layout__srOnly {');
+    expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__header \.ant-btn\s*\{[^}]*min-height:\s*44px/);
+    expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__mobileMenuButton\.ant-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
+    expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__storeLink\s*\{[^}]*min-height:\s*44px/);
+  });
+
+  it('organizes admin navigation into five collapsible groups with active-group auto-expand and no inline badge styles', () => {
+    const source = readAdminLayoutSource();
+    const css = readAdminLayoutCssSource();
+
+    expect(source).toContain("'group:dashboard'");
+    expect(source).toContain("'group:catalog'");
+    expect(source).toContain("'group:orders'");
+    expect(source).toContain("'group:customers'");
+    expect(source).toContain("'group:system'");
+    expect(source).toContain("t('adminLayout.groupDashboard')");
+    expect(source).toContain("t('adminLayout.groupCatalog')");
+    expect(source).toContain("t('adminLayout.groupOrders')");
+    expect(source).toContain("t('adminLayout.groupCustomers')");
+    expect(source).toContain("t('adminLayout.groupSystem')");
+    expect(source).toContain('openKeys={collapsed ? undefined : openMenuGroups}');
+    expect(source).toContain('openKeys={openMenuGroups}');
+    expect(source).toContain('items={groupedMenuItems}');
+    expect(source).toContain('className="admin-layout__supportBadge"');
+    expect(source).not.toContain('style={{ marginLeft: 8 }}');
+    expect(css).toContain('.admin-layout__supportBadge');
+    expect(css).toContain('.admin-layout__menu.ant-menu-dark .ant-menu-submenu-title');
+  });
+
+  it('widens desktop sidebar and tunes expanded menu padding to prevent nav label ellipsis truncation', () => {
+    const source = readAdminLayoutSource();
+    const css = readAdminLayoutCssSource();
+
+    const widthMatch = source.match(/<Sider[\s\S]*?width=\{(\d+)\}/);
+    expect(widthMatch).not.toBeNull();
+    expect(Number(widthMatch?.[1])).toBeGreaterThanOrEqual(252);
+    expect(source).toContain('collapsedWidth={72}');
+    expect(css).toContain('.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-submenu-title');
+    expect(css).toContain('.admin-layout__menu.ant-menu-dark:not(.ant-menu-inline-collapsed) .ant-menu-sub .ant-menu-item');
+    expect(css).not.toMatch(/\.admin-layout__menu\.ant-menu-dark \.ant-menu-item-group-title\s*\{[^}]*font-size:\s*11px/);
+  });
+
+  it('wires /admin/inventory under Catalog and demotes header Submit bug to a secondary outline action', () => {
+    const source = readAdminLayoutSource();
+    const css = readAdminLayoutCssSource();
+
+    expect(source).toContain("'/admin/inventory': 'group:catalog'");
+    expect(source).toContain("canSee('products') ? { key: '/admin/inventory', icon: <DatabaseOutlined />, label: t('pages.productAdmin.inventory') } : null");
+    expect(source).toMatch(/onClick=\{\(\) => navigate\('\/admin\/bugs\?new=1'\)\}[\s\S]{0,120}?type="default"[\s\S]{0,120}?className="admin-layout__submitBug"/);
+    expect(source).not.toMatch(/onClick=\{\(\) => navigate\('\/admin\/bugs\?new=1'\)\}[\s\S]{0,120}?type="primary"/);
+    expect(css).toMatch(/\.admin-layout__submitBug\.ant-btn\s*\{[^}]*background:\s*#ffffff;[^}]*box-shadow:\s*none;/);
   });
 
 });

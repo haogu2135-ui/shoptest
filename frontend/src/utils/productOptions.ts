@@ -177,6 +177,8 @@ export const optionValueHasVariant = (
   return false;
 };
 
+export type ProductOptionValueStockState = 'available' | 'out-of-stock' | 'unavailable';
+
 export const optionValueIsCompatible = (
   variants: ProductVariant[],
   selectedOptions: Record<string, string>,
@@ -186,6 +188,37 @@ export const optionValueIsCompatible = (
   if (!variants.length) return true;
   const candidateOptions = { ...selectedOptions, [groupName]: value };
   return variantMatchesSelectedOptions(variants, candidateOptions);
+};
+
+export const getOptionValueStockState = (
+  variants: ProductVariant[],
+  selectedOptions: Record<string, string>,
+  groupName: string,
+  value: string,
+): ProductOptionValueStockState => {
+  if (!variants.length) return 'available';
+  const candidateOptions = { ...selectedOptions, [groupName]: value };
+  const candidateKeys = Object.keys(candidateOptions);
+  let matchedAny = false;
+  let hasInStockMatch = false;
+  for (const variant of variants) {
+    let matches = true;
+    for (const key of candidateKeys) {
+      const selectedValue = candidateOptions[key];
+      if (selectedValue && variant.options?.[key] !== selectedValue) {
+        matches = false;
+        break;
+      }
+    }
+    if (!matches) continue;
+    matchedAny = true;
+    if (variant.stock === undefined || variant.stock > 0) {
+      hasInStockMatch = true;
+      break;
+    }
+  }
+  if (!matchedAny) return 'unavailable';
+  return hasInStockMatch ? 'available' : 'out-of-stock';
 };
 
 export const selectCompatibleProductOption = (

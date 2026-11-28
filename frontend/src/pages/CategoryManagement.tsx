@@ -465,11 +465,12 @@ const CategoryManagement: React.FC = () => {
             {canDeleteCategories ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                 title={t('pages.categoryAdmin.deleteConfirm')}
+                description={categoryName}
                 onConfirm={() => handleDelete(record.id)}
                 disabled={categoryActionDisabled}
                 okText={t('common.confirm')}
                 cancelText={t('common.cancel')}
-                okButtonProps={{ disabled: categoryActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
+                okButtonProps={{ danger: true, disabled: categoryActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${categoryName}`, title: `${t('common.cancel')}: ${categoryName}` }}
               >
                 <ShopButton icon={<DeleteOutlined />} danger size="small" disabled={categoryActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>
@@ -612,6 +613,7 @@ const CategoryManagement: React.FC = () => {
         bordered
         size="middle"
         pagination={false}
+        scroll={{ x: 1240 }}
       />
         </>
       ) : null}

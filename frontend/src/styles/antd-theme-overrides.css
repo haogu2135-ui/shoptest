@@ -1,6 +1,6 @@
 /* Deferred Ant Design commercial theme overrides — loaded with ConfigProvider. */
 
-/* 鈹€鈹€ Primary button: coral accent 鈹€鈹€ */
+/* -- Primary button: coral accent -- */
 .ant-btn-primary {
   background: #ee4d2d;
   border-color: #ee4d2d;
@@ -13,7 +13,7 @@
   border-color: #d94424;
 }
 
-/* 鈹€鈹€ Input focus: brand green 鈹€鈹€ */
+/* -- Input focus: brand green -- */
 .ant-input:hover,
 .ant-input:focus,
 .ant-input-focused {
@@ -34,7 +34,7 @@
   box-shadow: 0 0 0 2px rgba(18, 71, 52, 0.12) !important;
 }
 
-/* 鈹€鈹€ Checkbox: brand green 鈹€鈹€ */
+/* -- Checkbox: brand green -- */
 .ant-checkbox-checked .ant-checkbox-inner {
   background-color: #124734;
   border-color: #124734;
@@ -46,7 +46,7 @@
   border-color: #124734;
 }
 
-/* 鈹€鈹€ Radio: brand green 鈹€鈹€ */
+/* -- Radio: brand green -- */
 .ant-radio-checked .ant-radio-inner {
   border-color: #124734;
 }
@@ -64,7 +64,7 @@
   background: #124734 !important;
 }
 
-/* 鈹€鈹€ Tabs: brand green 鈹€鈹€ */
+/* -- Tabs: brand green -- */
 .ant-tabs-tab-active .ant-tabs-tab-btn {
   color: #124734 !important;
 }
@@ -73,7 +73,7 @@
   background: #124734;
 }
 
-/* 鈹€鈹€ Slider: brand green 鈹€鈹€ */
+/* -- Slider: brand green -- */
 .ant-slider-track {
   background-color: #124734;
 }
@@ -87,24 +87,24 @@
   border-color: #124734;
 }
 
-/* 鈹€鈹€ Switch: brand green 鈹€鈹€ */
+/* -- Switch: brand green -- */
 .ant-switch-checked {
   background-color: #124734;
 }
 
-/* 鈹€鈹€ Progress: brand green 鈹€鈹€ */
+/* -- Progress: brand green -- */
 .ant-progress-bg {
   background-color: #124734;
 }
 
-/* 鈹€鈹€ Tags 鈹€鈹€ */
+/* -- Tags -- */
 .ant-tag-orange {
   color: #ee4d2d;
   background: #fff2ee;
   border-color: #ffccc7;
 }
 
-/* 鈹€鈹€ Cards 鈹€鈹€ */
+/* -- Cards -- */
 .ant-card {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-soft);
@@ -199,7 +199,7 @@
   border-radius: 8px;
 }
 
-/* 鈹€鈹€ Pagination: brand green 鈹€鈹€ */
+/* -- Pagination: brand green -- */
 .ant-pagination-item-active {
   border-color: #124734;
 }
@@ -215,7 +215,7 @@
   color: #124734;
 }
 
-/* 鈹€鈹€ Steps: brand green 鈹€鈹€ */
+/* -- Steps: brand green -- */
 .ant-steps-item-finish .ant-steps-item-icon {
   border-color: #124734;
 }
@@ -233,25 +233,25 @@
   border-color: #124734;
 }
 
-/* 鈹€鈹€ Rate: gold 鈹€鈹€ */
+/* -- Rate: gold -- */
 .ant-rate-star-full .ant-rate-star-second,
 .ant-rate-star-half .ant-rate-star-first {
   color: #ee4d2d;
 }
 
-/* 鈹€鈹€ Tooltip 鈹€鈹€ */
+/* -- Tooltip -- */
 .ant-tooltip-inner {
   border-radius: 8px;
   font-size: 13px;
 }
 
-/* 鈹€鈹€ Message / notification 鈹€鈹€ */
+/* -- Message / notification -- */
 .ant-message-notice-content {
   border-radius: 8px;
   box-shadow: var(--shadow-2);
 }
 
-/* 鈹€鈹€ Modal 鈹€鈹€ */
+/* -- Modal -- */
 .ant-modal-content {
   border-radius: 8px;
   overflow: hidden;
@@ -261,24 +261,24 @@
   border-radius: 8px 8px 0 0;
 }
 
-/* 鈹€鈹€ Drawer 鈹€鈹€ */
+/* -- Drawer -- */
 .ant-drawer-content-wrapper {
   box-shadow: -8px 0 32px rgba(18, 71, 52, 0.14) !important;
 }
 
-/* 鈹€鈹€ Form labels 鈹€鈹€ */
+/* -- Form labels -- */
 .ant-form-item-label > label {
   font-weight: 600;
   color: #2d3a32;
 }
 
-/* 鈹€鈹€ Badge 鈹€鈹€ */
+/* -- Badge -- */
 .ant-badge-count {
   background: #ee4d2d;
   box-shadow: 0 2px 6px rgba(238, 77, 45, 0.3);
 }
 
-/* 鈹€鈹€ Segmented 鈹€鈹€ */
+/* -- Segmented -- */
 .ant-segmented-item-selected {
   background: #124734;
   color: #fff;
@@ -1584,7 +1584,7 @@ body:has(.ant-modal-root .ant-modal-wrap:not([style*="display: none"])) .app-sup
 
 /* Body-mounted Ant Design popups used by mobile forms should not sit under sticky headers or get clipped. */
 @media (max-width: 780px) {
-  .shop-mobile-popup-layer,
+  .shop-mobile-popup-layer:not(.shop-popconfirm),
   .shop-nav__select-popup,
   .shop-mobile-popup-layer.ant-select-dropdown,
   .shop-nav__select-popup.ant-select-dropdown,
@@ -1595,7 +1595,6 @@ body:has(.ant-modal-root .ant-modal-wrap:not([style*="display: none"])) .app-sup
     overflow: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    z-index: var(--shop-z-floating-panel) !important;
   }
 
   .shop-mobile-popup-layer.ant-select-dropdown,
@@ -1605,6 +1604,7 @@ body:has(.ant-modal-root .ant-modal-wrap:not([style*="display: none"])) .app-sup
     left: max(8px, env(safe-area-inset-left, 0px)) !important;
     right: max(8px, env(safe-area-inset-right, 0px)) !important;
     width: auto !important;
+    z-index: var(--shop-z-floating-panel);
   }
 
   .shop-mobile-popup-layer.ant-picker-dropdown {
@@ -1612,7 +1612,7 @@ body:has(.ant-modal-root .ant-modal-wrap:not([style*="display: none"])) .app-sup
   }
 
   @supports (height: 100dvh) {
-    .shop-mobile-popup-layer,
+    .shop-mobile-popup-layer:not(.shop-popconfirm),
     .shop-nav__select-popup,
     .shop-mobile-popup-layer.ant-select-dropdown,
     .shop-nav__select-popup.ant-select-dropdown,

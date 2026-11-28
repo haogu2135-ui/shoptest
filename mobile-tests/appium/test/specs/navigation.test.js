@@ -1,6 +1,6 @@
 const { expect } = require('chai');
 
-const WEBVIEW_BASE_URL = process.env.APPIUM_WEBVIEW_BASE_URL || 'https://pet.686888666.xyz';
+const WEBVIEW_BASE_URL = process.env.APPIUM_WEBVIEW_BASE_URL || 'https://petsanything.com';
 const appUrl = (pathname) => new URL(pathname, WEBVIEW_BASE_URL).toString();
 
 describe('ShopMX Mobile Navigation', () => {

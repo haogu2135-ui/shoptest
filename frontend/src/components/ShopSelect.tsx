@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveDefaultLabel, resolveOverlayPopupZIndex, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import { cancelScheduledAnimationFrame, scheduleAnimationFrame } from '../utils/animationFrame';
 
 export type ShopSelectOption = {
@@ -55,7 +56,7 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
   disabled = false,
   loading = false,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   showSearch = false,
   searchPlaceholder = '',
   id,
@@ -64,6 +65,8 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
   placeholder = '',
   emptyContent,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const isControlled = typeof open === 'boolean';
@@ -147,7 +150,7 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
           maxWidth: 'calc(100vw - 16px)',
           boxSizing: 'border-box',
           maxHeight: safePopupMaxHeight + searchOffset,
-          zIndex: safePopupZIndex,
+          zIndex: resolveOverlayPopupZIndex(safePopupZIndex, triggerRef.current),
         });
       });
     };
@@ -192,10 +195,12 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
   }, [resolvedOpen, showSearch]);
 
   const displayLabel = selected?.label ?? placeholder;
-  const triggerLabel = typeof displayLabel === 'string' ? displayLabel : ariaLabel || placeholder || 'Select';
+  const triggerLabel = typeof displayLabel === 'string'
+    ? displayLabel
+    : ariaLabel || placeholder || resolveDefaultLabel(lang, 'common.select', 'Select');
   const showClear = allowClear && Boolean(value) && !disabled && !loading;
   const isDisabled = disabled || loading;
-  const resolvedSearchPlaceholder = searchPlaceholder || placeholder || 'Search';
+  const resolvedSearchPlaceholder = searchPlaceholder || placeholder || resolveDefaultLabel(lang, 'common.search', 'Search');
 
   const selectActiveOption = () => {
     const option = filteredOptions.find((item) => item.value === activeOptionValue && !item.disabled);
@@ -270,7 +275,9 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
           ) : null}
           {filteredOptions.length === 0 ? (
             <div className="shop-select__empty" role="presentation">
-              {emptyContent ?? (loading ? 'Loading…' : 'No options')}
+              {emptyContent ?? (loading
+                ? resolveDefaultLabel(lang, 'common.loading', 'Loading…')
+                : resolveDefaultLabel(lang, 'common.noData', 'No options'))}
             </div>
           ) : (
             filteredOptions.map((option) => {
@@ -338,8 +345,8 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
           <button
             type="button"
             className="shop-select__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

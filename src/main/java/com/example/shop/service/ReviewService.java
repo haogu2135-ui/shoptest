@@ -1,7 +1,9 @@
 package com.example.shop.service;
 
 import com.example.shop.dto.AdminReviewResponse;
+import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.PublicReviewResponse;
+import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Review;
 import java.math.BigDecimal;
@@ -11,7 +13,11 @@ import java.util.List;
 public interface ReviewService {
     List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId);
     List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId, int page, int size);
+    List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId, int page, int size, Integer rating, Boolean withPhotos, String sort);
     long countPublicReviewsByProductId(Long productId, Long currentUserId);
+    long countPublicReviewsByProductId(Long productId, Long currentUserId, Integer rating, Boolean withPhotos);
+    ProductReviewSummaryResponse getProductReviewSummary(Long productId);
+    ReviewHelpfulResponse toggleHelpful(Long reviewId, Long userId);
     BigDecimal getAverageRating(Long productId);
     Review addReview(Long productId, Long userId, Long orderId, int rating, String comment, List<String> imageUrls);
     Review replyReview(Long id, String reply);

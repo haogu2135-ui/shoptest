@@ -18,7 +18,8 @@ describe('AlertManagement responsive table guard', () => {
   it('gives the primary alert column a readable width before horizontal table details', () => {
     expect(pageSource).toMatch(/title:\s*t\('pages\.alertAdmin\.alert'\),[\s\S]*?dataIndex:\s*'title',[\s\S]*?key:\s*'title',[\s\S]*?width:\s*320,[\s\S]*?className:\s*'alert-management__alertColumn'/);
     expect(pageSource).toContain('className="shop-admin-selection-table alert-management__table"');
-    expect(pageSource).toContain('scroll={{ x: 1180 }}');
+    expect(pageSource).toContain('scroll={{ x: 1280 }}');
+    expect(pageSource).not.toContain('ShopTextArea');
   });
 
   it('prevents alert titles from collapsing into vertical text on narrow admin shells', () => {
@@ -29,7 +30,7 @@ describe('AlertManagement responsive table guard', () => {
     expect(f2762Css).toMatch(/\.alert-management__alertColumn\s*\{[\s\S]*?min-width:\s*320px;/);
     expect(f2762Css).toMatch(/\.alert-management__titleCell\s*\{[\s\S]*?min-width:\s*280px;[\s\S]*?overflow-wrap:\s*break-word;[\s\S]*?word-break:\s*normal;/);
     expect(f2762Css).toMatch(/\.alert-management__titleCell \.ant-typography\s*\{[\s\S]*?overflow-wrap:\s*break-word\s*!important;[\s\S]*?word-break:\s*normal\s*!important;[\s\S]*?white-space:\s*normal\s*!important;/);
-    expect(f2762Css).toMatch(/@media \(max-width:\s*900px\),\s*\(max-height:\s*640px\)\s*\{[\s\S]*?\.alert-management__table \.ant-table\s*\{[\s\S]*?min-width:\s*1180px\s*!important;[\s\S]*?table-layout:\s*fixed;/);
+    expect(f2762Css).toMatch(/@media \(max-width:\s*900px\),\s*\(max-height:\s*640px\)\s*\{[\s\S]*?\.alert-management__table \.ant-table\s*\{[\s\S]*?min-width:\s*1280px\s*!important;[\s\S]*?table-layout:\s*fixed;/);
     expect(f2762Css).toMatch(/\.alert-management__table \.alert-management__alertColumn\s*\{[\s\S]*?width:\s*320px;[\s\S]*?min-width:\s*320px;[\s\S]*?max-width:\s*320px;/);
   });
 

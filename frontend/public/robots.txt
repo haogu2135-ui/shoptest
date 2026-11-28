@@ -3,6 +3,7 @@ User-agent: *
 Allow: /
 Allow: /products
 Allow: /products/
+Allow: /seckill
 Allow: /coupons
 Allow: /pet-finder
 Allow: /pet-gallery

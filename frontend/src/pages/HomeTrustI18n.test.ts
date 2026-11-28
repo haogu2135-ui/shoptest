@@ -46,4 +46,20 @@ describe('Home trust badge i18n contracts', () => {
       }
     }
   });
+
+  it('streamlines the hero without duplicate auth CTAs, renders a featured pick thumbnail, and avoids hardcoded $20 promo copy', () => {
+    const firstFoldSource = fs.readFileSync(path.join(__dirname, 'homeFirstFoldPanels.tsx'), 'utf8');
+    expect(firstFoldSource).not.toContain('home-hero-register');
+    expect(firstFoldSource).not.toContain('home-hero-login');
+    expect(firstFoldSource).toContain('className="shopee-hero__featuredThumb"');
+
+    for (const localeFile of localeFiles) {
+      const locale = JSON.parse(fs.readFileSync(path.join(localesRoot, localeFile), 'utf8')) as {
+        home?: { heroText?: string };
+      };
+      const heroText = locale.home?.heroText || '';
+      expect(heroText.trim().length).toBeGreaterThan(0);
+      expect(heroText).not.toContain('$20');
+    }
+  });
 });

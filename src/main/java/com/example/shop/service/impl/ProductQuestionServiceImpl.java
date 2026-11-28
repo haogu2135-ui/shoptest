@@ -36,6 +36,9 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     private static final int MIN_CONFIGURED_ADMIN_ROWS = 20;
     private static final int MAX_CONFIGURED_ADMIN_ROWS = 1000;
     private static final int MAX_STALE_HOURS = 24 * 30;
+    private static final Pattern HTML_COMMENT_PATTERN = Pattern.compile("(?is)<!--.*?-->");
+    private static final Pattern HTML_BLOCK_PATTERN = Pattern.compile("(?is)<(script|style|iframe|object|embed|svg|math)\\b[^>]*>.*?</\\1\\s*>");
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("(?is)<[^>]+>");
     private static final Pattern CONTROL_TEXT_PATTERN = Pattern.compile("[\\p{Cntrl}&&[^\\r\\n\\t]]");
     private static final Pattern WHITESPACE_TEXT_PATTERN = Pattern.compile("\\s+");
 
@@ -169,11 +172,20 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     }
 
     private String normalizeText(String value, int maxChars, String label) {
-        String normalized = normalizeWhitespace(value);
+        String normalized = normalizeWhitespace(stripHtml(value));
         if (normalized.length() > maxChars) {
             throw new IllegalArgumentException(label + " is too long");
         }
         return normalized;
+    }
+
+    private String stripHtml(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        String withoutComments = HTML_COMMENT_PATTERN.matcher(value).replaceAll(" ");
+        String withoutBlocks = HTML_BLOCK_PATTERN.matcher(withoutComments).replaceAll(" ");
+        return HTML_TAG_PATTERN.matcher(withoutBlocks).replaceAll(" ");
     }
 
     private String normalizeSearch(String value) {

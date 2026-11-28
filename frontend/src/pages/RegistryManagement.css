@@ -78,6 +78,37 @@
   vertical-align: top;
 }
 
+.registry-management__configDetails {
+  border: 1px solid rgba(30, 85, 61, 0.12);
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.05);
+}
+
+.registry-management__configSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 13px 18px;
+  cursor: pointer;
+  color: #123f2c;
+  font-size: 13px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.registry-management__configSummary::-webkit-details-marker {
+  display: none;
+}
+
+.registry-management__configBody {
+  display: grid;
+  gap: 14px;
+  padding: 0 14px 14px;
+}
+
 /* Enhanced registry dashboard */
 .registry-management__grid {
   display: grid;

@@ -25,7 +25,7 @@ const NotFound: React.FC = () => {
   const subtitleId = 'not-found-subtitle';
 
   return (
-    <main
+    <div
       className="not-found-page"
       aria-label={title}
       aria-labelledby={titleId}
@@ -70,7 +70,7 @@ const NotFound: React.FC = () => {
           </ShopButton>
         </div>
       </section>
-    </main>
+    </div>
   );
 };
 

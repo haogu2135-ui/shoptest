@@ -66,8 +66,8 @@
 .order-management-page__addressText,
 .order-management-page__trackingText {
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .order-management-page__addressText {
@@ -94,18 +94,24 @@
 
 .order-management-page__summaryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1120px) {
+  .order-management-page__summaryGrid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
 }
 
 .order-management-page__summaryCard {
-  min-height: 82px;
+  min-height: 76px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
-  padding: 16px 24px;
+  gap: 5px;
+  padding: 12px 16px;
   border: 1px solid #e4ebe4;
   border-radius: 8px;
   background:
@@ -1699,4 +1705,41 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
     flex: 1 1 calc(50% - 8px);
     justify-content: space-between;
   }
+}
+
+.order-management-page__customerNoteCard {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #ffe0b8;
+  border-left: 4px solid #d46b08;
+  border-radius: 8px;
+  background: #fff9f0;
+}
+
+.order-management-page__customerNoteLabel {
+  color: #873800;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.order-management-page__customerNoteBody {
+  color: #2b2118;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.order-management-page__addressNote {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #873800;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }

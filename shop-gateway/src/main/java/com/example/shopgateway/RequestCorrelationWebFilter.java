@@ -3,6 +3,7 @@ package com.example.shopgateway;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -10,6 +11,7 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -34,10 +36,18 @@ public class RequestCorrelationWebFilter implements WebFilter {
             .build();
         ServerWebExchange correlatedExchange = exchange.mutate().request(request).build();
         correlatedExchange.getAttributes().put(REQUEST_ID_ATTRIBUTE, requestId);
-        correlatedExchange.getResponse().getHeaders().set(REQUEST_ID_HEADER, requestId);
+        HttpHeaders responseHeaders = correlatedExchange.getResponse().getHeaders();
+        responseHeaders.set(REQUEST_ID_HEADER, requestId);
+        applyDefaultSecurityHeaders(responseHeaders);
         MDC.put(REQUEST_ID_ATTRIBUTE, requestId);
         return chain.filter(correlatedExchange)
             .doFinally((signalType) -> MDC.remove(REQUEST_ID_ATTRIBUTE));
+    }
+
+    private void applyDefaultSecurityHeaders(HttpHeaders headers) {
+        headers.putIfAbsent("X-Content-Type-Options", List.of("nosniff"));
+        headers.putIfAbsent("X-Frame-Options", List.of("SAMEORIGIN"));
+        headers.putIfAbsent("Referrer-Policy", List.of("strict-origin-when-cross-origin"));
     }
 
     private String resolveRequestId(String requestId, String correlationId) {

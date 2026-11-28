@@ -236,4 +236,53 @@ describe('UserManagement admin search', () => {
       expect.objectContaining({ signal: expect.anything() }),
     );
   });
+
+  it('displays custom RBAC roleCode instead of masking CUSTOMER_SERVICE as ADMIN', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['users'] },
+    });
+    (mockAdminApi.getRoles as jest.Mock).mockResolvedValue({
+      data: [
+        { code: 'ADMIN', name: 'Admin' },
+        { code: 'CUSTOMER_SERVICE', name: 'Customer service' },
+      ],
+    });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([
+      {
+        ...buildUser(2, 'maria_cs'),
+        role: 'ADMIN',
+        roleCode: 'CUSTOMER_SERVICE',
+      },
+    ]));
+
+    renderPage();
+
+    await screen.findByText('maria_cs');
+    const roleSelect = await waitFor(() => {
+      const trigger = document.querySelector<HTMLElement>('[aria-label="pages.adminUsers.roleCode: maria_cs"]');
+      expect(trigger).not.toBeNull();
+      expect(trigger).toHaveTextContent('Customer service');
+      return trigger as HTMLElement;
+    });
+    expect(roleSelect).toHaveTextContent('Customer service');
+  });
+
+  it('skips adminApi.getRoles for regular ADMIN users and keeps built-in role filter options', async () => {
+    (mockUserApi.getProfile as jest.Mock).mockResolvedValue({ data: { id: 2, role: 'ADMIN', roleCode: 'ADMIN' } });
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({ data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['users'] } });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([
+      {
+        ...buildUser(3, 'maria_cs'),
+        role: 'ADMIN',
+        roleCode: 'CUSTOMER_SERVICE',
+      },
+    ]));
+
+    renderPage();
+
+    await screen.findByText('maria_cs');
+    await flushMicrotasks();
+    expect(mockAdminApi.getRoles).not.toHaveBeenCalled();
+    expect(screen.getByText('pages.adminUsers.roleValues.CUSTOMER_SERVICE')).toBeInTheDocument();
+  });
 });

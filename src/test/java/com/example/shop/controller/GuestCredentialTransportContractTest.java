@@ -57,13 +57,13 @@ class GuestCredentialTransportContractTest {
         assertTrue(securityConfig.contains(".antMatchers(HttpMethod.POST, \"/orders/guest/*\", \"/orders/guest/**\")"));
 
         assertTrue(apiClient.contains("api.post<OrderTrackResult>('/orders/track'"));
-        assertTrue(apiClient.contains("api.post<OrderCustomer>(`/orders/guest/${normalizedId}`, credentials, guestRequestConfig(guestEmail, orderNo))"));
-        assertTrue(apiClient.contains("api.post<OrderItemCustomer[]>(`/orders/guest/${normalizedOrderId}/items`, credentials, guestRequestConfig(guestEmail, orderNo))"));
-        assertTrue(apiClient.contains("api.post<PaymentCustomer[]>(`/payments/guest/order/${normalizedId}`, credentials, guestRequestConfig(guestEmail, orderNo))"));
+        assertTrue(apiClient.contains("api.post<OrderCustomer>(`/orders/guest/${normalizedId}`, credentials, guestRequestConfig(guestEmail, orderNo"));
+        assertTrue(apiClient.contains("api.post<OrderItemCustomer[]>(`/orders/guest/${normalizedOrderId}/items`, credentials, guestRequestConfig(guestEmail, orderNo"));
+        assertTrue(apiClient.contains("api.post<PaymentCustomer[]>(`/payments/guest/order/${normalizedId}`, credentials, guestRequestConfig(guestEmail, orderNo"));
         assertTrue(apiClient.contains("api.post<PaymentCustomer>(`/payments/guest/order/${normalizedId}/latest`, credentials, guestRequestConfig("));
         assertTrue(apiCore.contains("'X-Guest-Access-Token': accessToken"));
         assertTrue(apiCore.contains("guestAccessToken: accessToken"));
-        assertTrue(apiClient.contains("guestRequestConfig(email, orderNo)"));
+        assertTrue(apiClient.contains("guestRequestConfig(email, orderNo"));
         assertTrue(apiClient.contains("withRequestOptions({}, options)"));
         assertFalse(apiClient.contains("api.get<OrderTrackResult>('/orders/track'"));
         assertFalse(apiClient.contains("api.get<OrderCustomer>(`/orders/guest/${normalizedId}`"));

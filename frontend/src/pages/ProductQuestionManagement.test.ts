@@ -51,4 +51,13 @@ describe('ProductQuestionManagement source guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) await loadQuestions();');
     expect(pageSource).toContain('setMutationPending(false);');
   });
+
+  it('aligns answer maxLength to backend 1000-char limit, widens scroll.x, and offers show-all CTA when unanswered is empty', () => {
+    expect(pageSource).toContain('const QUESTION_ANSWER_MAX_LENGTH = 1000;');
+    expect(pageSource).toContain('maxLength={QUESTION_ANSWER_MAX_LENGTH}');
+    expect(pageSource).not.toContain('maxLength={2000}');
+    expect(pageSource).toContain('scroll={{ x: 1460 }}');
+    expect(pageSource).toContain("setStatusFilter('ALL')");
+    expect(pageSource).toContain('product-question-management-page__showAllBtn');
+  });
 });

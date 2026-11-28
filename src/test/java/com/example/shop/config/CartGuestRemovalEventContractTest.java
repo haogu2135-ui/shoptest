@@ -13,19 +13,19 @@ class CartGuestRemovalEventContractTest {
 
     @Test
     void guestCartRemovalPathsDispatchCartUpdatedEvent() throws Exception {
-        String source = Files.readString(Path.of("frontend/src/pages/Cart.tsx"), StandardCharsets.UTF_8);
+        String source = Files.readString(Path.of("frontend/src/hooks/useCartItemMutations.ts"), StandardCharsets.UTF_8);
 
         assertGuestRemovalDispatchesCartUpdated(sliceBetween(source,
-                "const removeItem = async (itemId: number) => {",
-                "const saveForLater = async (item: CartItem) => {"),
+                "const removeItem = useCallback(async (itemId: number) => {",
+                "const saveForLater = useCallback(async (item: CartItem) => {"),
                 "removeGuestCartItem(itemId)");
         assertGuestRemovalDispatchesCartUpdated(sliceBetween(source,
-                "const saveForLater = async (item: CartItem) => {",
-                "const moveSavedItemToCart = async (item: SavedForLaterItem) => {"),
+                "const saveForLater = useCallback(async (item: CartItem) => {",
+                "const moveSavedItemToCart = useCallback(async (item: SavedForLaterItem) => {"),
                 "removeGuestCartItem(item.id)");
-        assertGuestRemovalDispatchesCartUpdated(sliceBetween(source,
-                "const removeItems = async (itemIds: number[], successMessage: string) => {",
-                "const cartCheckoutMetrics = useMemo"),
+        int removeItemsStart = source.indexOf("const removeItems = useCallback(async (itemIds: number[], successMessage: string) => {");
+        assertTrue(removeItemsStart >= 0, "Missing removeItems handler");
+        assertGuestRemovalDispatchesCartUpdated(source.substring(removeItemsStart),
                 "removeGuestCartItems(normalizedIds)");
     }
 

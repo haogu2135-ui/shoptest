@@ -1,4 +1,6 @@
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ShopDrawer from './ShopDrawer';
 
@@ -69,6 +71,22 @@ describe('ShopDrawer', () => {
     expect(screen.getByRole('dialog', { name: 'Rich filter panel' })).toBeInTheDocument();
   });
 
+  it('portals into document.body with modal-tier layering above navbar and floating controls', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, 'ShopDrawer.css'), 'utf8');
+    const { container } = render(
+      <ShopDrawer open onClose={jest.fn()} title="Filters" ariaLabel="Product filters">
+        <div>Portaled body</div>
+      </ShopDrawer>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Product filters' });
+    const drawerRoot = dialog.closest('.shop-drawer');
+    expect(drawerRoot).not.toBeNull();
+    expect(drawerRoot?.parentElement).toBe(document.body);
+    expect(container.querySelector('.shop-drawer')).toBeNull();
+    expect(css).toMatch(/\.shop-drawer\s*\{[^}]*z-index:\s*var\(--shop-z-modal,\s*9400\);/);
+  });
+
   it('traps keyboard focus inside the drawer and restores trigger focus on close', () => {
     jest.useFakeTimers();
     const onClose = jest.fn();
@@ -77,7 +95,7 @@ describe('ShopDrawer', () => {
     document.body.appendChild(trigger);
     trigger.focus();
 
-    const { container, rerender } = render(
+    const { rerender } = render(
       <ShopDrawer
         open
         onClose={onClose}
@@ -90,7 +108,7 @@ describe('ShopDrawer', () => {
     );
 
     jest.runOnlyPendingTimers();
-    const closeControl = container.querySelector('.shop-drawer__close') as HTMLButtonElement;
+    const closeControl = document.body.querySelector('.shop-drawer__close') as HTMLButtonElement;
     expect(closeControl).toHaveFocus();
 
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
@@ -106,6 +124,19 @@ describe('ShopDrawer', () => {
     );
     expect(trigger).toHaveFocus();
     trigger.remove();
+    jest.useRealTimers();
+  });
+
+  it('prioritizes explicit child data-shop-drawer-initial-focus over close button', () => {
+    jest.useFakeTimers();
+    render(
+      <ShopDrawer open onClose={jest.fn()} title="Filters" ariaLabel="Product filters" closeLabel="Close filters">
+        <button type="button" data-shop-drawer-initial-focus="true">Apply filters</button>
+      </ShopDrawer>,
+    );
+
+    jest.runOnlyPendingTimers();
+    expect(screen.getByRole('button', { name: 'Apply filters' })).toHaveFocus();
     jest.useRealTimers();
   });
 });

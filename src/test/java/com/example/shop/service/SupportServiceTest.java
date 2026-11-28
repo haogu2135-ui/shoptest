@@ -142,7 +142,7 @@ class SupportServiceTest {
         String serviceSource = Files.readString(Path.of("src/main/java/com/example/shop/service/SupportService.java"));
 
         assertTrue(Files.notExists(Path.of("src/main/java/com/example/shop/service/AnonymousUserService.java")));
-        assertTrue(controllerSource.contains("Order order = requireGuestOrder(orderNo, email, request);"));
+        assertTrue(controllerSource.contains("Order order = requireGuestOrder(orderNo, email, guestAccessToken, request);"));
         assertTrue(controllerSource.contains(
                 "supportService.getOrCreateOpenSession(order.getUserId(), guestSupportContextKey(order))"));
         assertTrue(controllerSource.contains(
@@ -265,7 +265,7 @@ class SupportServiceTest {
     void adminSessionPageEscapesSearchWildcardsBeforeMapper() {
         String escapedSearch = "vip!% pet!_!!";
         when(runtimeConfig.getInt("support.admin.sessions.max-page-size", 50)).thenReturn(50);
-        when(supportSessionMapper.countAdminPage("OPEN", Boolean.TRUE, 7L, escapedSearch)).thenReturn(0L);
+        when(supportSessionMapper.countAdminPage("OPEN", Boolean.TRUE, 7L, escapedSearch)).thenReturn(1L);
         when(supportSessionMapper.findAdminPage("OPEN", Boolean.TRUE, 7L, escapedSearch, 20, 0))
                 .thenReturn(List.of());
 
@@ -331,6 +331,19 @@ class SupportServiceTest {
         assertEquals(5, summary.getStaleMinutes());
         assertEquals(36, summary.getResponseScore());
         verify(supportSessionMapper).adminSummary(eq(7L), any(LocalDateTime.class));
+    }
+
+    @Test
+    void adminSessionPageShortCircuitsZeroTotalAndClampsOverflowOffset() {
+        when(runtimeConfig.getInt("support.admin.sessions.max-page-size", 50)).thenReturn(50);
+        when(supportSessionMapper.countAdminPage(null, null, null, null)).thenReturn(0L);
+
+        var empty = service.getAdminSessionPage(null, null, null, null, Integer.MAX_VALUE, 50);
+
+        assertEquals(0L, empty.getTotal());
+        assertTrue(empty.getItems().isEmpty());
+        verify(supportSessionMapper, never()).findAdminPage(
+                any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     private static void assertNoRawAngles(String content) {

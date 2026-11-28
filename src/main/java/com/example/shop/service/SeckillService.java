@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -81,7 +82,7 @@ public class SeckillService {
      * Releases a pending-payment reservation so an unpaid seckill order does
      * not permanently consume campaign quota or the per-user claim.
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void releaseClaimForOrder(Long orderId) {
         if (orderId == null) {
             return;
@@ -105,7 +106,7 @@ public class SeckillService {
         claimRepository.delete(claim);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<SeckillCampaignResponse> findPublicCampaigns() {
         LocalDateTime now = LocalDateTime.now();
         List<SeckillCampaignResponse> responses = toResponses(campaignRepository.findByStatus(
@@ -122,7 +123,7 @@ public class SeckillService {
         return visible.isEmpty() ? List.of() : visible;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public SeckillCampaignResponse findPublicCampaign(Long campaignId) {
         SeckillCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
         if (campaign == null || !"PUBLISHED".equalsIgnoreCase(campaign.getStatus())) {
@@ -131,14 +132,14 @@ public class SeckillService {
         return toResponse(campaign, true, LocalDateTime.now());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<SeckillCampaignResponse> findAdminCampaigns() {
         LocalDateTime now = LocalDateTime.now();
         return toResponses(campaignRepository.findAll(PageRequest.of(0, adminCampaignLimit(),
                 Sort.by(Sort.Direction.DESC, "startAt", "id"))).getContent(), false, now);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public SeckillCampaignResponse createCampaign(SeckillCampaignWriteRequest request) {
         validateWriteRequest(request);
         SeckillCampaign campaign = new SeckillCampaign();
@@ -151,7 +152,7 @@ public class SeckillService {
         return toResponse(campaign, false, now);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public SeckillCampaignResponse updateCampaign(Long campaignId, SeckillCampaignWriteRequest request) {
         validateWriteRequest(request);
         SeckillCampaign campaign = campaignRepository.findByIdForUpdate(campaignId);
@@ -169,7 +170,7 @@ public class SeckillService {
         return toResponse(campaign, false, LocalDateTime.now());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public SeckillCampaignResponse updateStatus(Long campaignId, String status) {
         String normalized = normalizeStatus(status);
         if (normalized == null) {
@@ -185,14 +186,34 @@ public class SeckillService {
         return toResponse(campaign, false, LocalDateTime.now());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    public boolean deleteCampaign(Long campaignId) {
+        if (campaignId == null || campaignId <= 0) {
+            throw new IllegalArgumentException("Invalid campaign ID");
+        }
+        SeckillCampaign campaign = campaignRepository.findByIdForUpdate(campaignId);
+        if (campaign == null) {
+            return false;
+        }
+        if (!"DRAFT".equalsIgnoreCase(campaign.getStatus())) {
+            throw new IllegalStateException("Only DRAFT campaigns can be deleted");
+        }
+        if (claimRepository.existsByCampaignId(campaignId)) {
+            throw new IllegalStateException("A campaign with completed purchases cannot be deleted");
+        }
+        itemRepository.deleteByCampaignId(campaignId);
+        campaignRepository.delete(campaign);
+        return true;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public Order purchase(Long userId, Long campaignId, SeckillPurchaseRequest request, String idempotencyKey) {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("Login is required for seckill purchase");
         }
         validatePurchaseRequest(request);
         String safeIdempotencyKey = normalizeIdempotencyKey(idempotencyKey);
-        SeckillCampaign campaign = campaignRepository.findByIdForUpdate(campaignId);
+        SeckillCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
         if (campaign == null) {
             throw new IllegalArgumentException("Seckill campaign not found");
         }
@@ -265,7 +286,7 @@ public class SeckillService {
         orderItem.setQuantity(quantity);
         orderItem.setPrice(unitPrice);
         orderItem.setProductNameSnapshot(product.getName());
-        orderItem.setImageUrlSnapshot(product.getImageUrl());
+        orderItem.setImageUrlSnapshot(resolveProductImageUrl(product, selectedSpecs));
         orderItem.setSelectedSpecs(selectedSpecs);
         orderItem.setCreatedAt(now);
         orderItemRepository.insert(orderItem);
@@ -566,9 +587,26 @@ public class SeckillService {
         productRepository.save(product);
     }
 
+    private String resolveProductImageUrl(Product product, String selectedSpecs) {
+        if (product == null) {
+            return null;
+        }
+        Optional<Map<String, Object>> selectedVariant = productVariantService.findSelectedVariant(product, selectedSpecs);
+        if (selectedVariant != null && selectedVariant.isPresent()) {
+            Object variantImage = selectedVariant.get().get("imageUrl");
+            if (variantImage != null) {
+                String normalizedVariantImage = String.valueOf(variantImage).trim();
+                if (!normalizedVariantImage.isEmpty()) {
+                    return normalizedVariantImage;
+                }
+            }
+        }
+        return product.getImageUrl();
+    }
+
     private BigDecimal calculateShippingFee(Product product, BigDecimal subtotal) {
         BigDecimal freeThreshold = runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"));
-        if (freeThreshold != null && freeThreshold.compareTo(BigDecimal.ZERO) > 0 && subtotal.compareTo(freeThreshold) >= 0) {
+        if (freeThreshold != null && freeThreshold.compareTo(BigDecimal.ZERO) >= 0 && subtotal.compareTo(freeThreshold) >= 0) {
             return BigDecimal.ZERO.setScale(2);
         }
         boolean free = Boolean.TRUE.equals(product.getFreeShipping())

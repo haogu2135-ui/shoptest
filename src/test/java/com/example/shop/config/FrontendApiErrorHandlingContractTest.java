@@ -13,7 +13,7 @@ class FrontendApiErrorHandlingContractTest {
 
     @Test
     void apiClientReportsRetriesAndNotifiesTerminalErrors() throws Exception {
-        String source = read("frontend/src/api/index.ts");
+        String source = read("frontend/src/api/core.ts");
 
         assertTrue(source.contains("reportNonBlockingError"),
                 "API client must report terminal request failures instead of console-only handling");

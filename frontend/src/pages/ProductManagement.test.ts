@@ -75,6 +75,7 @@ describe('ProductManagement editor popup guards', () => {
     expect(pageSource).toContain('const primaryImage = productAdminImageFallback;');
     expect(pageSource).toContain('const galleryImage = productAdminImageFallback;');
     expect(pageSource).toContain('const detailImage = productAdminImageFallback;');
+    expect(pageSource).toContain('event.currentTarget.src = productImageFallback;');
     expect(pageSource).not.toContain('images.unsplash.com');
     expect(pageSource).not.toContain('unsplash.com');
   });

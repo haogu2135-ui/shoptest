@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LanguageProvider } from '../i18n';
 import ShopPopconfirm from './ShopPopconfirm';
 
 describe('ShopPopconfirm', () => {
@@ -87,5 +88,24 @@ describe('ShopPopconfirm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument());
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('localizes default confirm, cancel, and dismiss labels inside LanguageProvider', () => {
+    window.localStorage.setItem('language', 'es');
+    try {
+      render(
+        <LanguageProvider>
+          <ShopPopconfirm title="Eliminar elemento" onConfirm={jest.fn()}>
+            <button type="button">Abrir confirmacion</button>
+          </ShopPopconfirm>
+        </LanguageProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir confirmacion' }));
+      expect(screen.getByRole('button', { name: 'Confirmar' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('language');
+    }
   });
 });

@@ -150,6 +150,13 @@ FAKE_CURL
   export PATH="$WORK_DIR/bin:$PATH"
 }
 
+rm -f "$RUNTIME_ENV_FILE"
+write_env_template_if_missing 2>/dev/null
+template_content="$(cat "$RUNTIME_ENV_FILE")"
+assert_contains "CORS_ALLOWED_ORIGIN_PATTERNS=https://petsanything.com" "$template_content"
+assert_contains "WEBSOCKET_ALLOWED_ORIGIN_PATTERNS=https://petsanything.com" "$template_content"
+assert_not_contains "pet.686888666.xyz" "$template_content"
+
 write_valid_env
 sed -i 's/DB_PASSWORD=production-db-password-123456/DB_PASSWORD=/' "$RUNTIME_ENV_FILE"
 assert_fails_with "DB_PASSWORD must be configured" validate_runtime_env

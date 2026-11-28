@@ -1,4 +1,4 @@
-﻿/* font-family inherited from body 鈥?no need to redeclare */
+/* font-family inherited from body —no need to redeclare */
 
 .profile-page {
   max-width: 1080px;
@@ -42,9 +42,12 @@
   color: #ffffff;
 }
 
-.profile-overview__copy h2.profile-page__title {
-  font-size: 38px;
-  line-height: 1.05;
+.profile-overview__copy .profile-page__title {
+  color: #ffffff;
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .profile-overview__eyebrow {
@@ -1253,7 +1256,7 @@
     border-radius: 8px;
   }
 
-  .profile-overview__copy h2.profile-page__title {
+  .profile-overview__copy .profile-page__title {
     font-size: 28px;
   }
 
@@ -1747,7 +1750,7 @@
     letter-spacing: 0;
   }
 
-  .profile-overview__copy h2.profile-page__title {
+  .profile-overview__copy .profile-page__title {
     font-size: 24px;
     line-height: 1.12;
   }
@@ -2040,7 +2043,7 @@
     padding: 12px;
   }
 
-  .profile-overview__copy h2.profile-page__title {
+  .profile-overview__copy .profile-page__title {
     font-size: 21px;
     line-height: 1.12;
   }
@@ -2499,7 +2502,7 @@
     line-height: 1.15;
   }
 
-  .profile-overview__copy h2.profile-page__title,
+  .profile-overview__copy .profile-page__title,
   .profile-overview__text,
   .profile-action-center__intro .profile-page__text,
   .profile-action-center__card .profile-page__text,
@@ -2717,7 +2720,7 @@
     padding: 12px;
   }
 
-  .profile-overview__copy h2.profile-page__title {
+  .profile-overview__copy .profile-page__title {
     font-size: 22px;
     line-height: 1.12;
   }
@@ -2783,7 +2786,7 @@
     width: min(100% - 10px, 1080px);
   }
 
-  .profile-overview__copy h2.profile-page__title {
+  .profile-overview__copy .profile-page__title {
     font-size: 20px;
   }
 
@@ -3891,8 +3894,7 @@
 
 
 /* Commercial: profile primary titles stay scannable on auth/overview shells. */
-.profile-page__authGateCopy h1.profile-page__title,
-.profile-overview__copy h1.profile-page__title {
+.profile-page__authGateCopy h1.profile-page__title {
   margin: 0 !important;
   color: #173f2b !important;
   font-size: 24px !important;
@@ -3900,9 +3902,20 @@
   line-height: 1.2 !important;
 }
 
+.profile-overview__copy .profile-page__title {
+  margin: 0 !important;
+  color: #ffffff !important;
+  font-size: 32px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+}
+
 @media (max-width: 780px) {
-  .profile-page__authGateCopy h1.profile-page__title,
-  .profile-overview__copy h1.profile-page__title {
+  .profile-page__authGateCopy h1.profile-page__title {
+    font-size: 22px !important;
+  }
+
+  .profile-overview__copy .profile-page__title {
     font-size: 22px !important;
   }
 }
@@ -4136,4 +4149,276 @@
 /* Gate114: ShopPopconfirm above page chrome */
 body .profile-popconfirm.shop-popconfirm {
   z-index: 10050 !important;
+}
+
+.profile-return-modal__fieldError {
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Wave-2 P1: Profile order card Buy Again & Write Review CTAs */
+.profile-order-card__buyAgainBtn.ant-btn {
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.profile-order-card__reviewBtn.ant-btn {
+  min-height: 44px;
+  border-color: #124734;
+  color: #124734;
+  font-weight: 700;
+}
+
+.profile-order-card__reviewBtn.ant-btn:hover,
+.profile-order-card__reviewBtn.ant-btn:focus-visible {
+  background: #eaf4ef;
+  border-color: #124734;
+  color: #124734;
+}
+
+/* Round 2 SF-3: Compact desktop Profile hero, action center & coupons quick-link
+   so Orders, Addresses, and Account Info sit cleanly above the 900px desktop fold. */
+.profile-overview__couponsBtn.ant-btn {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.profile-overview__couponsBtn.ant-btn:hover,
+.profile-overview__couponsBtn.ant-btn:focus-visible {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Round 3 R3-M2: Prevent mobile Profile "Browse coupons" button text clipping on 390px */
+@media (max-width: 780px) {
+  .profile-overview__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .profile-overview__actions .ant-btn,
+  .profile-overview__couponsBtn.ant-btn {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: max-content;
+    min-height: 44px;
+    padding-inline: 16px !important;
+    overflow: visible !important;
+    justify-content: center;
+  }
+
+  .profile-overview__couponsBtn.ant-btn {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .profile-overview__actions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
+  .profile-overview__couponsBtn.ant-btn > span:not(.anticon):not(.ant-btn-icon) {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 781px) {
+  .profile-page {
+    padding: 14px 24px 24px;
+  }
+
+  .profile-overview {
+    grid-template-columns: minmax(0, 1.2fr) minmax(340px, 0.95fr);
+    gap: 14px;
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 14px 20px;
+  }
+
+  .profile-overview__copy {
+    gap: 6px;
+  }
+
+  .profile-overview__eyebrow {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+
+  .profile-overview__text {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .profile-overview__actions {
+    margin-top: 2px;
+    gap: 8px;
+  }
+
+  .profile-overview__actions .ant-btn {
+    min-height: 40px;
+    padding-inline: 16px;
+    font-size: 13px;
+  }
+
+  .profile-overview__stats {
+    gap: 8px;
+  }
+
+  .profile-overview__stat {
+    min-height: 54px;
+    align-content: center;
+    gap: 3px;
+    padding: 9px 12px;
+  }
+
+  .profile-overview__stat strong {
+    font-size: 22px;
+    line-height: 1.05;
+  }
+
+  .profile-overview__stat span {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .profile-action-center {
+    grid-template-columns: minmax(185px, 0.72fr) minmax(0, 1.85fr);
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 8px 14px;
+  }
+
+  .profile-action-center__intro > .anticon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    font-size: 15px;
+  }
+
+  .profile-action-center__intro .profile-page__text--secondary {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .profile-action-center__cards {
+    gap: 8px;
+  }
+
+  .profile-action-center__card {
+    min-height: 48px;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
+  .profile-action-center__card > .anticon {
+    font-size: 17px;
+  }
+
+  .profile-action-center__card strong {
+    font-size: 17px;
+    line-height: 1.05;
+  }
+
+  .profile-action-center__card .profile-page__text {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .profile-tabs__nav {
+    margin-bottom: 10px;
+    padding: 4px 12px;
+  }
+
+  .profile-tabs__tab {
+    padding: 8px 0 !important;
+  }
+
+  .profile-health-panel {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    gap: 12px;
+  }
+
+  .profile-address-readiness {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+  }
+
+  .profile-address-readiness__stats span {
+    min-height: 50px;
+    padding: 6px 8px;
+  }
+
+  .profile-section-action {
+    margin-bottom: 10px;
+  }
+
+  .profile-after-sale-panel {
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+  }
+
+  .profile-after-sale-panel__metrics button {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .profile-after-sale-panel__metrics strong {
+    font-size: 18px;
+  }
+
+  .profile-orders__tabs {
+    gap: 20px;
+    margin-bottom: 10px;
+  }
+
+  .profile-orders__tab {
+    padding: 4px 0 8px;
+    font-size: 14px;
+  }
+
+  .profile-orders__toolbar {
+    margin-bottom: 10px;
+  }
+
+  .profile-orders__header {
+    padding: 0 14px 6px;
+    font-size: 13px;
+  }
+
+  .profile-order-card {
+    margin-bottom: 12px;
+  }
+}
+
+/* Round 3 R3-M2 final: full-width mobile Browse coupons pill with clean icon spacing */
+@media (max-width: 780px) {
+  .profile-overview .profile-overview__couponsBtn.ant-btn {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 44px;
+    padding-inline: 16px !important;
+    gap: 8px !important;
+    justify-content: center;
+    overflow: visible !important;
+  }
+
+  .profile-overview .profile-overview__couponsBtn.ant-btn > span:not(.anticon):not(.ant-btn-icon) {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap;
+  }
 }

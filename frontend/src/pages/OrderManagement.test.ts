@@ -109,4 +109,40 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('dataSource={displayOrders}');
   });
 
+  it('formats payment methods consistently and blocks double-restock on cancelled refunds', () => {
+    expect(pageSource).toContain("const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);");
+    expect(pageSource).toContain("const isRefundRestockBlocked = (status?: string) => normalizeStatusCode(status) === 'CANCELLED';");
+    expect(pageSource).toContain('disabled={refundRestockBlocked || refundRestockRequired || orderActionDisabled}');
+    expect(pageSource).toContain("order.paymentMethod ? paymentMethodLabel(order.paymentMethod, t) : '-'");
+    expect(pageSource).toContain("render: (v: string) => (v ? paymentMethodLabel(v, t) : '-')");
+    expect(pageSource).toContain("render: (channel: string) => (channel ? paymentMethodLabel(channel, t) : '-')");
+  });
+
+  it('displays customerNote in order detail modal and address column', () => {
+    expect(pageSource).toContain('detailOrder?.customerNote?.trim()');
+    expect(pageSource).toContain('order-management-page__customerNoteCard');
+    expect(pageSource).toContain("t('pages.adminOrders.customerNote')");
+    expect(pageSource).toContain('order-management-page__addressNote');
+    expect(cssSource).toContain('.order-management-page__customerNoteCard');
+  });
+
+  it('clears status filter, resets transition select, guards refund payment reads, and sizes desktop table/summary cleanly', () => {
+    expect(pageSource).toContain('onChange={(value) => handleStatusFilterChange(value || undefined)}');
+    expect(pageSource).toMatch(/className="order-management-page__transitionSelect"[\s\S]{0,120}|value=\{undefined\}\s+className="order-management-page__transitionSelect"/);
+    expect(pageSource).toContain('const refundPaymentSeqRef = useRef(0);');
+    expect(pageSource).toContain('const refundPaymentAbortRef = useRef<AbortController | null>(null);');
+    expect(pageSource).toContain('adminApi.getOrderPayments(order.id, { signal: abortController.signal })');
+    expect(pageSource).toContain('scroll={{ x: 1740 }}');
+    expect(cssSource).toContain('grid-template-columns: repeat(5, minmax(0, 1fr));');
+  });
+
+  it('wires lazy OrderInvoiceModal alongside thermal shipping label print inside the admin order detail modal', () => {
+    expect(pageSource).toContain('webpackChunkName: "order-invoice-modal"');
+    expect(pageSource).toContain('data-admin-order-print-invoice="true"');
+    expect(pageSource).toContain('data-admin-order-print-label="true"');
+    expect(pageSource).toContain('<LazyOrderInvoiceModal');
+    expect(pageSource).toContain('payments={orderPayments}');
+    expect(pageSource).toContain('setInvoiceModalOpen(false)');
+  });
+
 });

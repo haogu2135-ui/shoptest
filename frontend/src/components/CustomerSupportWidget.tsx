@@ -10,6 +10,8 @@ import { createApiAbortController, orderApi, supportApi, supportWebSocketProtoco
 import type { OrderCustomer, OrderItemCustomer, SupportMessageCustomer, SupportSessionCustomer } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { buildLoginUrlFromWindow } from '../utils/authRedirect';
+import { paymentMethodLabel } from '../utils/paymentMethods';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { parseSupportSocketPayload, supportChatConfig } from '../utils/supportChatConfig';
@@ -155,7 +157,7 @@ const getFocusableSupportElements = (container: HTMLElement) =>
     .filter((element) => element.tabIndex >= 0 && element.getAttribute('aria-hidden') !== 'true');
 
 const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOpenRequest, onReady }) => {
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [connected, setConnected] = useState(false);
   const [session, setSession] = useState<SupportSessionCustomer | null>(null);
@@ -589,6 +591,17 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     };
   }, [open, token, t, sortSupportSessions, upsertSessionHistory]);
 
+  const hasOpenedSocketRef = useRef(false);
+  const shouldSyncOnSocketOpenRef = useRef(false);
+  const pollSupportMessagesRef = useRef<() => Promise<void>>(async () => undefined);
+
+  useEffect(() => {
+    if (!open || !token) {
+      hasOpenedSocketRef.current = false;
+      shouldSyncOnSocketOpenRef.current = false;
+    }
+  }, [open, token]);
+
   const socketRef = useReconnectingWebSocket({
     enabled: Boolean(open && token) && process.env.NODE_ENV !== 'test',
     pauseWhenHidden: true,
@@ -597,10 +610,27 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
       const ticketResponse = await supportApi.createWebSocketTicket();
       return new WebSocket(supportWebSocketUrl(), supportWebSocketProtocols(ticketResponse.data.ticket));
     },
-    onConnectError: () => setConnected(false),
-    onOpen: () => setConnected(true),
-    onClose: () => setConnected(false),
-    onError: () => setConnected(false),
+    onConnectError: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
+    onOpen: () => {
+      setConnected(true);
+      const shouldCatchUp = hasOpenedSocketRef.current || shouldSyncOnSocketOpenRef.current;
+      hasOpenedSocketRef.current = true;
+      shouldSyncOnSocketOpenRef.current = false;
+      if (shouldCatchUp && sessionRef.current?.id) {
+        void pollSupportMessagesRef.current();
+      }
+    },
+    onClose: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
+    onError: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
     onReconnectExhausted: (attempts) => {
       announceAccessibleMessage(t('pages.support.connectFailed'), 'warning');
       reportNonBlockingError('CustomerSupportWidget.websocketReconnectExhausted', { attempts });
@@ -751,6 +781,8 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     }
   }, [sortSupportSessions]);
 
+  pollSupportMessagesRef.current = pollSupportMessages;
+
   useVisiblePolling({
     enabled: process.env.NODE_ENV !== 'test'
       && open
@@ -848,6 +880,13 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     setDetailOrder(null);
     setDetailItems([]);
   }, []);
+
+  const navigate = useCallback((path: string) => {
+    closeOrderDetail();
+    setOrderSelectOpen(false);
+    setOpen(false);
+    routerNavigate(path);
+  }, [closeOrderDetail, routerNavigate]);
 
   const closeSupportForNativeBack = useCallback(() => {
     if (orderSelectOpen) {
@@ -964,12 +1003,12 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
   const send = async () => {
     if (!mountedRef.current || mutationRef.current || sending) return;
     if (conversationUnavailable) return;
-    const text = content.trim();
-    if (!text) return;
     if (!canSendSupportMessage) {
-      announceAccessibleMessage(t('pages.support.loginOrOrderRequired'), 'warning');
+      navigate(buildLoginUrlFromWindow());
       return;
     }
+    const text = content.trim();
+    if (!text) return;
     if (text.length > supportChatConfig.maxMessageChars) {
       announceAccessibleMessage(t('pages.support.messageTooLong', { count: supportChatConfig.maxMessageChars }), 'warning');
       return;
@@ -998,13 +1037,17 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
         return;
       }
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({
-          type: 'SEND',
-          sessionId: activeSessionId,
-          content: text,
-        }));
-        if (mountedRef.current) setContent('');
-        return;
+        try {
+          socketRef.current.send(JSON.stringify({
+            type: 'SEND',
+            sessionId: activeSessionId,
+            content: text,
+          }));
+          if (mountedRef.current) setContent('');
+          return;
+        } catch (_wsError) {
+          setConnected(false);
+        }
       }
       const res = await supportApi.sendMessage(text, activeSessionId, mutationOptions);
       if (!mountedRef.current || mutationOptions.signal.aborted) return;
@@ -1048,18 +1091,27 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
         sessionRef.current = res.data.session;
         setSessionHistory([res.data.session]);
         setMessages((items) => mergeSupportMessages(items, [res.data.message]));
-      } else if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({
-          type: 'SEND',
-          sessionId: activeSessionId,
-          content: text,
-        }));
       } else {
-        const res = await supportApi.sendMessage(text, activeSessionId, mutationOptions);
-        if (!mountedRef.current || mutationOptions.signal.aborted) return;
-        setSession(res.data.session);
-        upsertSessionHistory(res.data.session);
-        setMessages((items) => mergeSupportMessages(items, [res.data.message]));
+        let sentOverSocket = false;
+        if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+          try {
+            socketRef.current.send(JSON.stringify({
+              type: 'SEND',
+              sessionId: activeSessionId,
+              content: text,
+            }));
+            sentOverSocket = true;
+          } catch (_wsError) {
+            setConnected(false);
+          }
+        }
+        if (!sentOverSocket) {
+          const res = await supportApi.sendMessage(text, activeSessionId, mutationOptions);
+          if (!mountedRef.current || mutationOptions.signal.aborted) return;
+          setSession(res.data.session);
+          upsertSessionHistory(res.data.session);
+          setMessages((items) => mergeSupportMessages(items, [res.data.message]));
+        }
       }
       if (mountedRef.current && !mutationOptions.signal.aborted) {
         announceAccessibleMessage(t('pages.support.orderSent'), 'success');
@@ -1429,7 +1481,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
                                   <div className="customer-support-widget__orderAmount commerce-money">{formatMoney(order.totalAmount)}</div>
                                   <div className="customer-support-widget__orderTags">
                                     <ShopTag color="blue">{formatOrderStatusLabel(order.status)}</ShopTag>
-                                    {order.paymentMethod ? <ShopTag>{order.paymentMethod}</ShopTag> : null}
+                                    {order.paymentMethod ? <ShopTag>{paymentMethodLabel(order.paymentMethod, t)}</ShopTag> : null}
                                   </div>
                                   <ShopButton className="customer-support-widget__linkButton" type="link" size="small" aria-label={supportViewOrderLabel(order)} title={supportViewOrderLabel(order)} disabled={!orderId} onClick={() => openOrderDetail(orderId)}>
                                     {t('pages.support.viewOrder')}
@@ -1458,183 +1510,198 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
           )}
 
           <div className="customer-support-widget__composer">
-            <div className="customer-support-widget__triage">
-              <div className="customer-support-widget__triageHeader customer-support-widget__stack">
-                <div>
+            <details className="customer-support-widget__assistDrawer" data-support-assist-drawer="true">
+              <summary className="customer-support-widget__assistSummary">
+                <span className="customer-support-widget__assistSummaryMain">
                   <span className="customer-support-widget__triageTitle customer-support-widget__text customer-support-widget__text--strong">{t('pages.support.triageTitle')}</span>
-                  <span className="customer-support-widget__triageHelper customer-support-widget__text customer-support-widget__text--secondary">{supportIntent.helper}</span>
-                </div>
-                <ShopTag color={supportOnline ? 'green' : 'default'} className="customer-support-widget__flushTag">
+                  <ShopTag color="blue" className="customer-support-widget__flushTag">{supportIntent.label}</ShopTag>
+                </span>
+                <ShopTag color={supportOnline ? 'green' : 'default'} className="customer-support-widget__flushTag customer-support-widget__assistStatus">
                   {supportConnectionHint}
                 </ShopTag>
-              </div>
-              <div className="customer-support-widget__triageMeta">
-                <ShopTag color="blue" className="customer-support-widget__flushTag">{supportIntent.label}</ShopTag>
-                <span className={`customer-support-widget__messageQuality customer-support-widget__text ${messageTooLong ? 'customer-support-widget__text--danger' : 'customer-support-widget__text--secondary'}`}>
-                  {messageQualityText}
-                </span>
-              </div>
-              {!hasSharedOrder && latestOrder ? (
-                <ShopButton
-                  className="customer-support-widget__shareLatest"
-                  size="small"
-                  type="primary"
-                  ghost
-                  icon={<ShopIcon path={SI.shopping} />}
-                  loading={sendingOrderId === latestOrder.id}
-                  disabled={conversationUnavailable || mutationPending || sendingOrderId !== null}
-                  aria-label={supportShareOrderLabel(latestOrder)}
-                  title={supportShareOrderLabel(latestOrder)}
-                  onClick={() => sendOrder(latestOrder.id)}
-                >
-                  {t('pages.support.shareLatestOrder')}
-                </ShopButton>
-              ) : null}
-            </div>
-            {workflowOrder && workflowActions.length > 0 ? (
-              <div className="customer-support-widget__workflowActions">
-                <span className="customer-support-widget__workflowLabel customer-support-widget__text customer-support-widget__text--secondary">
-                  {hasSharedOrder ? t('pages.support.recommendedActions') : t('pages.support.recommendedActionsWithOrder')}
-                </span>
-                <div className="customer-support-widget__workflowList">
-                  {workflowActions.map((action) => (
-                    <button
-                      key={action.key}
-                      type="button"
-                      className="customer-support-widget__workflowChip"
+              </summary>
+              <div className="customer-support-widget__assistBody">
+                <div className="customer-support-widget__triage">
+                  <div className="customer-support-widget__triageHeader customer-support-widget__stack">
+                    <div>
+                      <span className="customer-support-widget__triageTitle customer-support-widget__text customer-support-widget__text--strong">{t('pages.support.triageTitle')}</span>
+                      <span className="customer-support-widget__triageHelper customer-support-widget__text customer-support-widget__text--secondary">{supportIntent.helper}</span>
+                    </div>
+                    <ShopTag color={supportOnline ? 'green' : 'default'} className="customer-support-widget__flushTag customer-support-widget__assistStatus">
+                      {supportConnectionHint}
+                    </ShopTag>
+                  </div>
+                  <div className="customer-support-widget__triageMeta">
+                    <ShopTag color="blue" className="customer-support-widget__flushTag">{supportIntent.label}</ShopTag>
+                    <span className={`customer-support-widget__messageQuality customer-support-widget__text ${messageTooLong ? 'customer-support-widget__text--danger' : 'customer-support-widget__text--secondary'}`}>
+                      {messageQualityText}
+                    </span>
+                  </div>
+                  {!hasSharedOrder && latestOrder ? (
+                    <ShopButton
+                      className="customer-support-widget__shareLatest"
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<ShopIcon path={SI.shopping} />}
+                      loading={sendingOrderId === latestOrder.id}
                       disabled={conversationUnavailable || mutationPending || sendingOrderId !== null}
-                      aria-label={supportWorkflowActionLabel(action, workflowOrder)}
-                      title={supportWorkflowActionLabel(action, workflowOrder)}
-                      onClick={() => applyWorkflowAction(action, workflowOrder)}
+                      aria-label={supportShareOrderLabel(latestOrder)}
+                      title={supportShareOrderLabel(latestOrder)}
+                      onClick={() => sendOrder(latestOrder.id)}
                     >
-                      <strong>{action.label}</strong>
-                      <span>{action.helper}</span>
-                    </button>
+                      {t('pages.support.shareLatestOrder')}
+                    </ShopButton>
+                  ) : null}
+                </div>
+                {workflowOrder && workflowActions.length > 0 ? (
+                  <div className="customer-support-widget__workflowActions">
+                    <span className="customer-support-widget__workflowLabel customer-support-widget__text customer-support-widget__text--secondary">
+                      {hasSharedOrder ? t('pages.support.recommendedActions') : t('pages.support.recommendedActionsWithOrder')}
+                    </span>
+                    <div className="customer-support-widget__workflowList">
+                      {workflowActions.map((action) => (
+                        <button
+                          key={action.key}
+                          type="button"
+                          className="customer-support-widget__workflowChip"
+                          disabled={conversationUnavailable || mutationPending || sendingOrderId !== null}
+                          aria-label={supportWorkflowActionLabel(action, workflowOrder)}
+                          title={supportWorkflowActionLabel(action, workflowOrder)}
+                          onClick={() => applyWorkflowAction(action, workflowOrder)}
+                        >
+                          <strong>{action.label}</strong>
+                          <span>{action.helper}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <div className="customer-support-widget__quickReplies">
+                  {quickReplies.map((reply) => (
+                    <ShopButton
+                      key={reply}
+                      size="small"
+                      aria-label={supportQuickReplyLabel(reply)}
+                      title={supportQuickReplyLabel(reply)}
+                      onClick={() => setContent((current) => current.trim() ? `${current.trim()}\n${reply}` : reply)}
+                      disabled={conversationUnavailable || mutationPending}
+                    >
+                      {reply}
+                    </ShopButton>
                   ))}
                 </div>
+                <div className="customer-support-widget__orderPicker">
+                  <div className="customer-support-widget__orderPickerHeader customer-support-widget__stack">
+                    <span className="customer-support-widget__text customer-support-widget__text--secondary">{t('pages.support.sendOrder')}</span>
+                    <ShopIcon path={SI.sound} className="customer-support-widget__soundIcon" />
+                  </div>
+                  {ordersLoadFailed ? (
+                    <ShopAlert
+                      className="customer-support-widget__orderAlert"
+                      data-support-orders-recovery="true"
+                      type="warning"
+                      showIcon
+                      message={t('messages.operationFailed')}
+                      action={(
+                        <div className="customer-support-widget__recoveryActions" data-support-recovery-actions="true">
+                          <ShopButton size="small" type="primary" onClick={fetchSupportOrders} aria-label={t('common.retry')} title={t('common.retry')}>
+                            {t('common.retry')}
+                          </ShopButton>
+                          <ShopButton size="small" icon={<ShopIcon path={SI.fileSearch} />} onClick={() => navigate('/track-order')} aria-label={t('nav.trackOrder')} title={t('nav.trackOrder')}>
+                            {t('nav.trackOrder')}
+                          </ShopButton>
+                          <ShopButton size="small" icon={<ShopIcon path={SI.shopping} />} onClick={() => navigate('/products')} aria-label={t('pages.cart.browse')} title={t('pages.cart.browse')}>
+                            {t('pages.cart.browse')}
+                          </ShopButton>
+                        </div>
+                      )}
+                    />
+                  ) : null}
+                  <ShopSelect
+                    className="customer-support-widget__orderSelect"
+                    placeholder={t('pages.support.pickOrder')}
+                    ariaLabel={supportOrderSelectLabel}
+                    title={supportOrderSelectLabel}
+                    options={orderOptions}
+                    open={orderSelectOpen}
+                    onChange={(value) => {
+                      if (!value) return;
+                      setOrderSelectOpen(false);
+                      sendOrder(Number(value));
+                    }}
+                    onOpenChange={(visible) => {
+                      setOrderSelectOpen(visible);
+                      if (visible) {
+                        fetchSupportOrders();
+                      }
+                    }}
+                    popupClassName="shop-mobile-popup-layer support-order-select-popup"
+                    popupZIndex={SUPPORT_ORDER_OVERLAY_Z_INDEX + 1}
+                    popupMaxHeight={isMobileViewport ? 220 : 280}
+                    loading={ordersLoading || sendingOrderId !== null}
+                    disabled={conversationUnavailable || mutationPending || sendingOrderId !== null}
+                    emptyContent={
+                      ordersLoading ? (
+                        <span
+                          className="customer-support-widget__orderSelectLoading"
+                          role="status"
+                          aria-live="polite"
+                          aria-busy="true"
+                          aria-label={t('common.loading')}
+                        >
+                          <span className="customer-support-widget__spinner customer-support-widget__spinner--sm" aria-hidden="true" />
+                          <span className="customer-support-widget__text">{t('common.loading')}</span>
+                        </span>
+                      ) : ordersLoadFailed ? (
+                        t('messages.operationFailed')
+                      ) : (
+                        <div className="customer-support-widget__orderSelectEmpty" data-support-order-select-empty="true">
+                          <span className="customer-support-widget__text customer-support-widget__text--secondary">{t('pages.support.noOrderItems')}</span>
+                          <span className="customer-support-widget__orderSelectEmptyHint customer-support-widget__text customer-support-widget__text--secondary">
+                            {t('pages.support.noOrderItemsHint')}
+                          </span>
+                          <div className="customer-support-widget__recoveryActions" data-support-order-select-empty-actions="true">
+                            <ShopButton size="small" type="primary" icon={<ShopIcon path={SI.fileSearch} />} onClick={() => navigate('/track-order')} aria-label={t('nav.trackOrder')} title={t('nav.trackOrder')}>
+                              {t('nav.trackOrder')}
+                            </ShopButton>
+                            <ShopButton size="small" icon={<ShopIcon path={SI.shopping} />} onClick={() => navigate('/products')} aria-label={t('pages.cart.browse')} title={t('pages.cart.browse')}>
+                              {t('pages.cart.browse')}
+                            </ShopButton>
+                            <ShopButton size="small" icon={<ShopIcon path={SI.gift} />} onClick={() => navigate('/coupons')} aria-label={t('nav.coupons')} title={t('nav.coupons')}>
+                              {t('nav.coupons')}
+                            </ShopButton>
+                          </div>
+                        </div>
+                      )
+                    }
+                  />
+                </div>
               </div>
-            ) : null}
-            <div className="customer-support-widget__quickReplies">
-              {quickReplies.map((reply) => (
-                <ShopButton
-                  key={reply}
-                  size="small"
-                  aria-label={supportQuickReplyLabel(reply)}
-                  title={supportQuickReplyLabel(reply)}
-                  onClick={() => setContent((current) => current.trim() ? `${current.trim()}\n${reply}` : reply)}
-                  disabled={conversationUnavailable || mutationPending}
-                >
-                  {reply}
-                </ShopButton>
-              ))}
-            </div>
-            <div className="customer-support-widget__orderPicker">
-              <div className="customer-support-widget__orderPickerHeader customer-support-widget__stack">
-                <span className="customer-support-widget__text customer-support-widget__text--secondary">{t('pages.support.sendOrder')}</span>
-                <ShopIcon path={SI.sound} className="customer-support-widget__soundIcon" />
-              </div>
-              {ordersLoadFailed ? (
-                <ShopAlert
-                  className="customer-support-widget__orderAlert"
-                  data-support-orders-recovery="true"
-                  type="warning"
-                  showIcon
-                  message={t('messages.operationFailed')}
-                  action={(
-                    <div className="customer-support-widget__recoveryActions" data-support-recovery-actions="true">
-                      <ShopButton size="small" type="primary" onClick={fetchSupportOrders} aria-label={t('common.retry')} title={t('common.retry')}>
-                        {t('common.retry')}
-                      </ShopButton>
-                      <ShopButton size="small" icon={<ShopIcon path={SI.fileSearch} />} onClick={() => navigate('/track-order')} aria-label={t('nav.trackOrder')} title={t('nav.trackOrder')}>
-                        {t('nav.trackOrder')}
-                      </ShopButton>
-                      <ShopButton size="small" icon={<ShopIcon path={SI.shopping} />} onClick={() => navigate('/products')} aria-label={t('pages.cart.browse')} title={t('pages.cart.browse')}>
-                        {t('pages.cart.browse')}
-                      </ShopButton>
-                    </div>
-                  )}
-                />
-              ) : null}
-              <ShopSelect
-                className="customer-support-widget__orderSelect"
-                placeholder={t('pages.support.pickOrder')}
-                ariaLabel={supportOrderSelectLabel}
-                title={supportOrderSelectLabel}
-                options={orderOptions}
-                open={orderSelectOpen}
-                onChange={(value) => {
-                  if (!value) return;
-                  setOrderSelectOpen(false);
-                  sendOrder(Number(value));
-                }}
-                onOpenChange={(visible) => {
-                  setOrderSelectOpen(visible);
-                  if (visible) {
-                    fetchSupportOrders();
+            </details>
+            <div className="customer-support-widget__inputDock" data-support-input-dock="true">
+              <ShopTextArea
+                value={content}
+                disabled={conversationUnavailable || mutationPending}
+                maxLength={supportChatConfig.maxMessageChars}
+                showCount
+                onChange={(event) => setContent(event.target.value)}
+                onPressEnter={(event) => {
+                  if (!event.shiftKey) {
+                    event.preventDefault();
+                    send();
                   }
                 }}
-                popupClassName="shop-mobile-popup-layer support-order-select-popup"
-                popupZIndex={SUPPORT_ORDER_OVERLAY_Z_INDEX + 1}
-                popupMaxHeight={isMobileViewport ? 220 : 280}
-                loading={ordersLoading || sendingOrderId !== null}
-                disabled={conversationUnavailable || mutationPending || sendingOrderId !== null}
-                emptyContent={
-                  ordersLoading ? (
-                    <span
-                      className="customer-support-widget__orderSelectLoading"
-                      role="status"
-                      aria-live="polite"
-                      aria-busy="true"
-                      aria-label={t('common.loading')}
-                    >
-                      <span className="customer-support-widget__spinner customer-support-widget__spinner--sm" aria-hidden="true" />
-                      <span className="customer-support-widget__text">{t('common.loading')}</span>
-                    </span>
-                  ) : ordersLoadFailed ? (
-                    t('messages.operationFailed')
-                  ) : (
-                    <div className="customer-support-widget__orderSelectEmpty" data-support-order-select-empty="true">
-                      <span className="customer-support-widget__text customer-support-widget__text--secondary">{t('pages.support.noOrderItems')}</span>
-                      <span className="customer-support-widget__orderSelectEmptyHint customer-support-widget__text customer-support-widget__text--secondary">
-                        {t('pages.support.noOrderItemsHint')}
-                      </span>
-                      <div className="customer-support-widget__recoveryActions" data-support-order-select-empty-actions="true">
-                        <ShopButton size="small" type="primary" icon={<ShopIcon path={SI.fileSearch} />} onClick={() => navigate('/track-order')} aria-label={t('nav.trackOrder')} title={t('nav.trackOrder')}>
-                          {t('nav.trackOrder')}
-                        </ShopButton>
-                        <ShopButton size="small" icon={<ShopIcon path={SI.shopping} />} onClick={() => navigate('/products')} aria-label={t('pages.cart.browse')} title={t('pages.cart.browse')}>
-                          {t('pages.cart.browse')}
-                        </ShopButton>
-                        <ShopButton size="small" icon={<ShopIcon path={SI.gift} />} onClick={() => navigate('/coupons')} aria-label={t('nav.coupons')} title={t('nav.coupons')}>
-                          {t('nav.coupons')}
-                        </ShopButton>
-                      </div>
-                    </div>
-                  )
-                }
+                placeholder={canSendSupportMessage ? t('pages.support.inputPlaceholder') : t('pages.support.loginOrOrderRequired')}
+                className="customer-support-widget__messageInput"
+                aria-label={supportMessageInputLabel}
+                title={supportMessageInputLabel}
+                autoSize={{ minRows: 2, maxRows: 4 }}
               />
-            </div>
-            <ShopTextArea
-              value={content}
-              disabled={conversationUnavailable || mutationPending}
-              maxLength={supportChatConfig.maxMessageChars}
-              showCount
-              onChange={(event) => setContent(event.target.value)}
-              onPressEnter={(event) => {
-                if (!event.shiftKey) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-              placeholder={canSendSupportMessage ? t('pages.support.inputPlaceholder') : t('pages.support.loginOrOrderRequired')}
-              className="customer-support-widget__messageInput"
-              aria-label={supportMessageInputLabel}
-              title={supportMessageInputLabel}
-              autoSize={{ minRows: 2, maxRows: 4 }}
-            />
-            <div className="customer-support-widget__actions">
-              <ShopButton className="customer-support-widget__secondaryAction" aria-label={supportCloseSessionLabel} title={supportCloseSessionLabel} disabled={conversationUnavailable || mutationPending || Boolean(activeGuestContext) || !session || session.status !== 'OPEN'} onClick={closeSession}>{t('pages.support.closeSession')}</ShopButton>
-              <ShopButton className="customer-support-widget__primaryAction" type="primary" icon={<ShopIcon path={SI.send} />} aria-label={supportSendLabel} title={supportSendLabel} loading={sending} disabled={conversationUnavailable || mutationPending || messageTooLong || messageLength === 0 || sending} onClick={send}>{canSendSupportMessage ? t('common.send') : t('pages.auth.login')}</ShopButton>
+              <div className="customer-support-widget__actions">
+                <ShopButton className="customer-support-widget__secondaryAction" aria-label={supportCloseSessionLabel} title={supportCloseSessionLabel} disabled={conversationUnavailable || mutationPending || Boolean(activeGuestContext) || !session || session.status !== 'OPEN'} onClick={closeSession}>{t('pages.support.closeSession')}</ShopButton>
+                <ShopButton className="customer-support-widget__primaryAction" type="primary" icon={<ShopIcon path={SI.send} />} aria-label={supportSendLabel} title={supportSendLabel} loading={sending} disabled={conversationUnavailable || mutationPending || sending || (canSendSupportMessage && (messageTooLong || messageLength === 0))} onClick={send}>{canSendSupportMessage ? t('common.send') : t('pages.auth.login')}</ShopButton>
+              </div>
             </div>
           </div>
         </div>
@@ -1664,7 +1731,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
           <div className="customer-support-widget__orderDetail customer-support-widget__stack customer-support-widget__stack--vertical">
             <div className="customer-support-widget__stack customer-support-widget__stack--wrap">
               <ShopTag color="blue">{formatOrderStatusLabel(detailOrder.status)}</ShopTag>
-              {detailOrder.paymentMethod ? <ShopTag>{detailOrder.paymentMethod}</ShopTag> : null}
+              {detailOrder.paymentMethod ? <ShopTag>{paymentMethodLabel(detailOrder.paymentMethod, t)}</ShopTag> : null}
               <span className="customer-support-widget__money customer-support-widget__text customer-support-widget__text--strong commerce-money">{formatMoney(detailOrder.totalAmount)}</span>
             </div>
             {detailOrder.shippingAddress ? <span className="customer-support-widget__text customer-support-widget__text--secondary">{detailOrder.shippingAddress}</span> : null}

@@ -439,39 +439,89 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                 )}
               />
             ) : null}
-            <div className="product-compare__toolbar">
-              <div className="product-compare__diff-summary">
-                <span className="product-compare-page__text product-compare-page__text--strong">{compareCopy.detailDifferences}</span>
-                <span className="product-compare-page__text product-compare-page__text--secondary">
-                  {differentRows.length > 0
-                    ? compareCopy.summary(differentRows.length)
-                    : compareCopy.noDifferences}
-                </span>
-                {differentSpecNames.length > 0 ? (
-                  <div className="product-compare__diff-tags">
-                    {differentSpecNames.slice(0, 8).map((name) => <ShopTag key={name} color="red">{name}</ShopTag>)}
+            <section
+              className="product-compare__decision product-compare__decisionStrip"
+              data-compare-decision-strip="true"
+              aria-label={t('pages.compare.decisionTitle')}
+            >
+              <div className="product-compare__stripTop">
+                <div className="product-compare__stripMeta">
+                  <div className="product-compare__decisionCopy">
+                    <span className="product-compare-page__text product-compare__eyebrow">
+                      {compareDecision.recommended
+                        ? t('pages.compare.recommendationEyebrow')
+                        : t('pages.compare.decisionEyebrow')}
+                    </span>
+                    <h2 className="product-compare-page__title product-compare-page__title--section">
+                      {compareDecision.recommended
+                        ? t('pages.compare.recommendationTitleWithName', { name: compareProductName(compareDecision.recommended) })
+                        : t('pages.compare.decisionTitle')}
+                    </h2>
+                    <span className="product-compare-page__text product-compare-page__text--secondary">
+                      {compareDecision.recommended
+                        ? t('pages.compare.recommendationSubtitle', {
+                          price: formatMoney(getPrice(compareDecision.recommended)),
+                          rating: Number(compareDecision.recommended.averageRating || 0).toFixed(1),
+                        })
+                        : compareDecision.bestValue
+                          ? t('pages.compare.decisionSubtitleBest', { name: compareProductName(compareDecision.bestValue) })
+                          : t('pages.compare.decisionSubtitle')}
+                    </span>
                   </div>
-                ) : null}
-              </div>
-              <div className="product-compare__difference-toggle">
-                <span className="product-compare-page__text">{compareCopy.onlyDifferent}</span>
-                <ShopSwitch
-                  checked={showOnlyDifferences}
-                  aria-label={compareDifferenceToggleLabel}
-                  title={compareDifferenceToggleLabel}
-                  onChange={setShowOnlyDifferences}
-                />
-              </div>
-            </div>
-            <section className="product-compare__decision" aria-label={t('pages.compare.decisionTitle')}>
-              <div className="product-compare__decisionCopy">
-                <span className="product-compare-page__text product-compare__eyebrow">{t('pages.compare.decisionEyebrow')}</span>
-                <h4 className="product-compare-page__title">{t('pages.compare.decisionTitle')}</h4>
-                <span className="product-compare-page__text product-compare-page__text--secondary">
-                  {compareDecision.bestValue
-                    ? t('pages.compare.decisionSubtitleBest', { name: compareProductName(compareDecision.bestValue) })
-                    : t('pages.compare.decisionSubtitle')}
-                </span>
+                  <div className="product-compare__stripDiff">
+                    <ShopTag color={differentRows.length > 0 ? 'volcano' : 'default'}>
+                      {differentRows.length > 0
+                        ? compareCopy.summary(differentRows.length)
+                        : compareCopy.noDifferences}
+                    </ShopTag>
+                    {differentSpecNames.length > 0 ? (
+                      <div className="product-compare__diff-tags">
+                        {differentSpecNames.slice(0, 4).map((name) => <ShopTag key={name} color="red">{name}</ShopTag>)}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="product-compare__stripActions">
+                  <div className="product-compare__difference-toggle">
+                    <span className="product-compare-page__text">{compareCopy.onlyDifferent}</span>
+                    <ShopSwitch
+                      checked={showOnlyDifferences}
+                      aria-label={compareDifferenceToggleLabel}
+                      title={compareDifferenceToggleLabel}
+                      onChange={setShowOnlyDifferences}
+                    />
+                  </div>
+                  <div className="product-compare__chipRow">
+                    {compareDecision.recommended ? (
+                      (() => {
+                        const recommended = compareDecision.recommended!;
+                        const productName = compareProductName(recommended);
+                        const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
+                        const addActionLabel = `${t('pages.compare.addRecommended')}: ${productName}`;
+                        return needsOptionSelection(recommended) ? (
+                          <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} aria-label={selectActionLabel} title={selectActionLabel} disabled={compareActionsDisabled} onClick={() => navigate(`/products/${recommended.id}`)}>
+                            {t('pages.wishlist.selectOptions')}
+                          </ShopButton>
+                        ) : (
+                          <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} aria-label={addActionLabel} title={addActionLabel} disabled={compareActionsDisabled} onClick={() => addToCart(recommended)}>
+                            {t('pages.compare.addRecommended')}
+                          </ShopButton>
+                        );
+                      })()
+                    ) : null}
+                    {directReadyProducts.length > 1 ? (
+                      <ShopButton
+                        icon={<ShopIcon path={SI.cart} />}
+                        aria-label={compareAddAllActionLabel}
+                        title={compareAddAllActionLabel}
+                        disabled={compareActionsDisabled}
+                        onClick={addDirectReadyProductsToCart}
+                      >
+                        {t('pages.wishlist.addAllToCart')}
+                      </ShopButton>
+                    ) : null}
+                  </div>
+                </div>
               </div>
               <div className="product-compare__decisionGrid">
                 <div className="product-compare__decisionItem is-ok">
@@ -496,112 +546,6 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                 </div>
               </div>
             </section>
-            <section className="product-compare__recommendation" aria-label={t('pages.compare.recommendationTitle')}>
-              <div className="product-compare__recommendationMain">
-                <span className="product-compare-page__text product-compare__eyebrow">{t('pages.compare.recommendationEyebrow')}</span>
-                <h4 className="product-compare-page__title">
-                  {compareDecision.recommended
-                    ? t('pages.compare.recommendationTitleWithName', { name: compareProductName(compareDecision.recommended) })
-                    : t('pages.compare.recommendationTitle')}
-                </h4>
-                <span className="product-compare-page__text product-compare-page__text--secondary">
-                  {compareDecision.recommended
-                    ? t('pages.compare.recommendationSubtitle', {
-                      price: formatMoney(getPrice(compareDecision.recommended)),
-                      rating: Number(compareDecision.recommended.averageRating || 0).toFixed(1),
-                    })
-                    : t('pages.compare.recommendationEmpty')}
-                </span>
-                <div className="product-compare__chipRow">
-                  {compareDecision.recommended ? (
-                    (() => {
-                      const recommended = compareDecision.recommended!;
-                      const productName = compareProductName(recommended);
-                      const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
-                      const addActionLabel = `${t('pages.compare.addRecommended')}: ${productName}`;
-                      return needsOptionSelection(recommended) ? (
-                        <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} aria-label={selectActionLabel} title={selectActionLabel} disabled={compareActionsDisabled} onClick={() => navigate(`/products/${recommended.id}`)}>
-                          {t('pages.wishlist.selectOptions')}
-                        </ShopButton>
-                      ) : (
-                        <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} aria-label={addActionLabel} title={addActionLabel} disabled={compareActionsDisabled} onClick={() => addToCart(recommended)}>
-                          {t('pages.compare.addRecommended')}
-                        </ShopButton>
-                      );
-                    })()
-                  ) : null}
-                  {directReadyProducts.length > 1 ? (
-                    <ShopButton
-                      icon={<ShopIcon path={SI.cart} />}
-                      aria-label={compareAddAllActionLabel}
-                      title={compareAddAllActionLabel}
-                      disabled={compareActionsDisabled}
-                      onClick={addDirectReadyProductsToCart}
-                    >
-                      {t('pages.wishlist.addAllToCart')}
-                    </ShopButton>
-                  ) : null}
-                  <ShopButton aria-label={compareAddMoreActionLabel} title={compareAddMoreActionLabel} onClick={() => navigate('/products')}>{t('pages.compare.addMore')}</ShopButton>
-                </div>
-              </div>
-              <div className="product-compare__riskGrid">
-                <div>
-                  <strong className="commerce-money">{formatMoney(compareDecision.priceSpread)}</strong>
-                  <span>{t('pages.compare.priceSpread')}</span>
-                </div>
-                <div>
-                  <strong>{compareDecision.needsSelection}</strong>
-                  <span>{t('pages.compare.needsOptions')}</span>
-                </div>
-                <div className={compareDecision.lowStock ? 'is-risk' : ''}>
-                  <strong>{compareDecision.lowStock}</strong>
-                  <span>{t('pages.compare.lowStockRisk')}</span>
-                </div>
-              </div>
-            </section>
-            {compareDecision.recommended ? (
-              <section className="product-compare__checkoutPath" aria-label={t('pages.compare.checkoutPathTitle')}>
-                <div className="product-compare__checkoutCopy">
-                  <span className="product-compare-page__text product-compare__eyebrow">{t('pages.compare.checkoutPathEyebrow')}</span>
-                  <h4 className="product-compare-page__title">{t('pages.compare.checkoutPathTitle')}</h4>
-                  <span className="product-compare-page__text product-compare-page__text--secondary">
-                    {t('pages.compare.checkoutPathSubtitle', { name: compareProductName(compareDecision.recommended) })}
-                  </span>
-                </div>
-                <div className="product-compare__checkoutSteps">
-                  <span className="is-ready"><ShopIcon path={SI.checkCircle} /> {t('pages.compare.checkoutStepAvailable')}</span>
-                  <span className={compareDecision.recommendedNeedsSelection ? 'is-warm' : 'is-ready'}>
-                    {compareDecision.recommendedNeedsSelection ? <ShopIcon path={SI.settings} /> : <ShopIcon path={SI.checkCircle} />}
-                    {compareDecision.recommendedNeedsSelection ? t('pages.compare.checkoutStepOptions') : t('pages.compare.checkoutStepNoOptions')}
-                  </span>
-                  <span className={compareDecision.recommendedLowStock ? 'is-risk' : 'is-ready'}>
-                    {compareDecision.recommendedLowStock ? <ShopIcon path={SI.fire} /> : <ShopIcon path={SI.checkCircle} />}
-                    {compareDecision.recommendedLowStock ? t('pages.compare.checkoutStepLowStock') : t('pages.compare.checkoutStepStock')}
-                  </span>
-                </div>
-                {compareDecision.recommendedNeedsSelection ? (
-                  (() => {
-                    const productName = compareProductName(compareDecision.recommended!);
-                    const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
-                    return (
-                      <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} aria-label={selectActionLabel} title={selectActionLabel} disabled={compareActionsDisabled} onClick={() => navigate(`/products/${compareDecision.recommended!.id}`)}>
-                        {t('pages.wishlist.selectOptions')}
-                      </ShopButton>
-                    );
-                  })()
-                ) : (
-                  (() => {
-                    const productName = compareProductName(compareDecision.recommended!);
-                    const addActionLabel = `${t('pages.compare.checkoutPathCta')}: ${productName}`;
-                    return (
-                      <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} aria-label={addActionLabel} title={addActionLabel} disabled={compareActionsDisabled} onClick={() => addToCart(compareDecision.recommended!)}>
-                        {t('pages.compare.checkoutPathCta')}
-                      </ShopButton>
-                    );
-                  })()
-                )}
-              </section>
-            ) : null}
             <div
               className="product-compare__table"
               role="region"

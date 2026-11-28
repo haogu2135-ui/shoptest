@@ -20,6 +20,7 @@ import {
   hasAdminPermission,
   isAdminRole,
   isSuperAdminRole,
+  normalizeRole,
   roleColor,
   roleLabelKey,
 } from '../utils/roles';
@@ -27,6 +28,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { hasStoredValue } from '../utils/safeStorage';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
@@ -117,9 +119,34 @@ const UserManagement: React.FC = () => {
   const formatRoleLabel = useCallback((roleValue?: string | null, fallbackName?: string | null) => {
     const rawValue = String(roleValue || '').trim();
     if (!rawValue) return fallbackName?.trim() || '-';
-    const normalized = rawValue.toUpperCase();
-    return fallbackName?.trim() || t(roleLabelKey(normalized));
+    if (fallbackName?.trim()) return fallbackName.trim();
+    const normalized = normalizeRole(rawValue);
+    if (normalized === 'USER' || normalized === 'ADMIN' || normalized === 'SUPER_ADMIN') {
+      return t(roleLabelKey(normalized));
+    }
+    if (normalized === 'CUSTOMER_SERVICE') {
+      return t('pages.adminUsers.roleValues.CUSTOMER_SERVICE', { defaultValue: t('adminLayout.support') });
+    }
+    return rawValue;
   }, [t]);
+
+  const roleFilterOptions = useMemo(() => {
+    const optionMap = new Map<string, { value: string; label: string }>();
+    const addOption = (code: string, name?: string | null) => {
+      const normalized = normalizeRole(code);
+      if (!normalized || optionMap.has(normalized)) return;
+      optionMap.set(normalized, { value: normalized, label: formatRoleLabel(normalized, name) });
+    };
+    addOption('USER');
+    if (roles.length > 0) {
+      roles.forEach((role) => addOption(role.code, role.name));
+    } else {
+      addOption('ADMIN');
+      addOption('CUSTOMER_SERVICE');
+      addOption('SUPER_ADMIN');
+    }
+    return Array.from(optionMap.values());
+  }, [formatRoleLabel, roles]);
 
   const localUserHealth = useMemo(() => {
     const metrics = { activeUsers: 0, admins: 0, bannedUsers: 0, missingEmail: 0, missingPhone: 0 };
@@ -257,8 +284,9 @@ const UserManagement: React.FC = () => {
     adminApi.getMyPermissions({ signal: abortController.signal })
       .then((res) => {
         if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
+        const resolvedRole = getEffectiveRole(res.data?.role, res.data?.roleCode);
+        if (resolvedRole) setCurrentRole(resolvedRole);
+        setAdminPermissions(res.data?.permissions || []);
       })
       .catch(() => {
         if (disposed || abortController.signal.aborted) return;
@@ -271,18 +299,24 @@ const UserManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!canManageRoles) {
+      setRoles([]);
+      return;
+    }
     let disposed = false;
-    adminApi.getRoles()
+    const abortController = createApiAbortController();
+    adminApi.getRoles({ signal: abortController.signal })
       .then((res) => {
-        if (!disposed) setRoles(res.data || []);
+        if (!disposed && !abortController.signal.aborted) setRoles(res.data || []);
       })
       .catch(() => {
-        if (!disposed) setRoles([]);
+        if (!disposed && !abortController.signal.aborted) setRoles([]);
       });
     return () => {
       disposed = true;
+      abortController.abort();
     };
-  }, []);
+  }, [canManageRoles]);
 
   const handleRoleCodeChange = async (userId: number, roleCode: string) => {
     if (userActionDisabled) {
@@ -452,36 +486,58 @@ const UserManagement: React.FC = () => {
   const columns = [
     { title: 'ID', dataIndex: 'id', key: 'id', width: 60, onCell: () => userAdminTableCell('ID') },
     { title: t('pages.adminUsers.username'), dataIndex: 'username', key: 'username', width: 120, onCell: () => userAdminTableCell(t('pages.adminUsers.username')) },
-    { title: t('pages.adminUsers.email'), dataIndex: 'email', key: 'email', width: 180, onCell: () => userAdminTableCell(t('pages.adminUsers.email')) },
-    { title: t('pages.adminUsers.phone'), dataIndex: 'phone', key: 'phone', width: 120, onCell: () => userAdminTableCell(t('pages.adminUsers.phone')), render: (v: string) => v || '-' },
+    { title: t('pages.adminUsers.email'), dataIndex: 'email', key: 'email', width: 190, onCell: () => userAdminTableCell(t('pages.adminUsers.email')) },
+    {
+      title: t('pages.adminUsers.phone'),
+      dataIndex: 'phone',
+      key: 'phone',
+      width: 140,
+      className: 'user-management-page__phoneCell',
+      onCell: () => userAdminTableCell(t('pages.adminUsers.phone')),
+      render: (v: string) => v || '-',
+    },
     {
       title: t('pages.adminUsers.roleCode'),
       dataIndex: 'roleCode',
       key: 'roleCode',
-      width: 180,
+      width: 185,
       onCell: () => userAdminTableCell(t('pages.adminUsers.roleCode')),
       render: (roleCode: string, record: User) => {
         const userLabel = record.username || record.email || `#${record.id}`;
         const isSelf = record.id === currentUserId;
         const effectiveRole = getEffectiveRole(record.role, roleCode);
-        const matchedRole = roles.find((role) => String(role.code || '').trim().toUpperCase() === effectiveRole);
+        const displayRoleCode = normalizeRole(roleCode) || effectiveRole;
+        const matchedRole = roles.find((role) => normalizeRole(role.code) === displayRoleCode);
+        const displayRoleColor = displayRoleCode === 'CUSTOMER_SERVICE'
+          ? 'purple'
+          : roleColor(displayRoleCode) !== 'default'
+            ? roleColor(displayRoleCode)
+            : roleColor(effectiveRole);
         const roleSelectLabel = `${t('pages.adminUsers.roleCode')}: ${userLabel}`;
         if (isSelf || !canManageRoles) {
-          return <ShopTag color={roleColor(effectiveRole)}>{formatRoleLabel(effectiveRole, matchedRole?.name)}</ShopTag>;
+          return <ShopTag color={displayRoleColor}>{formatRoleLabel(displayRoleCode, matchedRole?.name)}</ShopTag>;
+        }
+        const selectOptionMap = new Map<string, { value: string; label: string }>();
+        selectOptionMap.set('USER', { value: 'USER', label: formatRoleLabel('USER') });
+        roles.forEach((role) => {
+          const normalized = normalizeRole(role.code);
+          if (normalized) {
+            selectOptionMap.set(normalized, { value: role.code, label: formatRoleLabel(role.code, role.name) });
+          }
+        });
+        if (displayRoleCode && !selectOptionMap.has(displayRoleCode)) {
+          selectOptionMap.set(displayRoleCode, { value: displayRoleCode, label: formatRoleLabel(displayRoleCode, matchedRole?.name) });
         }
         return (
           <ShopSelect
             size="small"
-            value={effectiveRole}
+            value={displayRoleCode}
             className="user-management-page__roleCodeSelect"
             ariaLabel={roleSelectLabel}
             title={roleSelectLabel}
             disabled={userActionDisabled} popupClassName="shop-mobile-popup-layer"
             onChange={(val) => { if (!val) return; confirmRoleCodeChange(record, val); }}
-            options={[
-              { value: 'USER', label: formatRoleLabel('USER') },
-              ...roles.map((role) => ({ value: role.code, label: formatRoleLabel(role.code, role.name) })),
-            ]}
+            options={Array.from(selectOptionMap.values())}
           />
         );
       },
@@ -498,7 +554,7 @@ const UserManagement: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'status',
       key: 'status',
-      width: 80,
+      width: 90,
       onCell: () => userAdminTableCell(t('common.status')),
       render: (status: string) => {
         const normalizedStatus = normalizeUserAccountStatus(status);
@@ -534,12 +590,12 @@ const UserManagement: React.FC = () => {
       key: 'createdAt',
       width: 170,
       onCell: () => userAdminTableCell(t('pages.adminUsers.createdAt')),
-      render: (v: string) => v ? new Date(v).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US') : '-',
+      render: (v: string) => formatSafeDateTime(v, language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US', '-'),
     },
     {
       title: t('common.actions'),
       key: 'action',
-      width: 180,
+      width: 220,
       onCell: () => userAdminTableCell(t('common.actions')),
       render: (_: unknown, record: User) => {
         const userLabel = record.username || record.email || `#${record.id}`;
@@ -726,10 +782,7 @@ const UserManagement: React.FC = () => {
             className="user-management-page__roleFilter"
             ariaLabel={roleFilterLabel}
             title={roleFilterLabel} popupClassName="shop-mobile-popup-layer"
-            options={[
-              { value: 'USER', label: formatRoleLabel('USER') },
-              ...roles.map((role) => ({ value: role.code, label: formatRoleLabel(role.code, role.name) })),
-            ]}
+            options={roleFilterOptions}
           />
           <ShopSelect
             allowClear
@@ -809,7 +862,7 @@ const UserManagement: React.FC = () => {
         }}
         bordered
         size="middle"
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1440 }}
       />
         </>
       ) : null}

@@ -117,8 +117,10 @@ jest.mock('../i18n', () => {
     'pages.profile.confirmReceipt': 'Confirm receipt',
     'pages.profile.contactSupport': 'Contact support',
     'pages.profile.continuePay': 'Continue payment',
+    'pages.profile.customerNote': 'Order Note',
     'pages.profile.noOrderItems': 'No order items',
     'pages.profile.orderItems': 'Order items',
+    'pages.profile.printReceipt': 'Print receipt',
     'pages.profile.productFallback': 'Product #{id}',
     'pages.profile.returnDeadline': 'Return deadline',
     'pages.profile.returnOrder': 'Return order',
@@ -169,6 +171,7 @@ jest.mock('../utils/paymentMethods', () => ({
 
 jest.mock('../utils/selectedSpecs', () => ({
   formatSelectedSpecs: () => '',
+  parseSelectedSpecs: (value?: string | null) => jest.requireActual('../utils/selectedSpecs').parseSelectedSpecs(value),
 }));
 
 jest.mock('../utils/paymentRecovery', () => ({
@@ -426,4 +429,154 @@ describe('OrderTracking auto refresh', () => {
 
   });
 
+  it('shows inline validation alerts in return modals and keeps sequential section headings', () => {
+    const orderTrackingSource = readOrderTrackingSource();
+    const profileSource = readProfileSource();
+
+    expect(orderTrackingSource).toContain('order-tracking-return-reason-error');
+    expect(orderTrackingSource).toContain('order-tracking-return-tracking-error');
+    expect(orderTrackingSource).toContain("t('pages.orderTracking.returnReasonMinLengthHint'");
+    expect(orderTrackingSource).toContain("t('pages.orderTracking.returnTrackingFormatHint'");
+    expect(orderTrackingSource).not.toContain('<h4 className="order-tracking-page__title">');
+    expect(profileSource).toContain('profile-return-reason-error');
+    expect(profileSource).toContain('profile-return-tracking-error');
+    expect(profileSource).toContain("t('pages.orderTracking.returnReasonMinLengthHint'");
+    expect(profileSource).toContain("t('pages.orderTracking.returnTrackingFormatHint'");
+    expect(profileSource).toContain("closeLabel={t('common.close')}");
+  });
+
+  it('shows shipping/subtotal/discount breakdown, live guest restore reconciliation, and Buy Again on completed orders', () => {
+    const orderTrackingSource = readOrderTrackingSource();
+
+    expect(orderTrackingSource).toContain("t('pages.checkout.shippingFee')");
+    expect(orderTrackingSource).toContain("t('common.subtotal')");
+    expect(orderTrackingSource).toContain("t('pages.checkout.coupon')");
+    expect(orderTrackingSource).toContain('buildGuestRestoreCartLine(');
+    expect(orderTrackingSource).toContain('productApi.getByIds(uniqueProductIds');
+    expect(orderTrackingSource).toContain('onReorderTrackedItems');
+    expect(orderTrackingSource).toContain("t('pages.profile.reorder')");
+  });
+
+  it('compacts the lookup form into a horizontal desktop bar and promotes order details grid when loaded', async () => {
+    const css = readOrderTrackingCss();
+    expect(css).toMatch(/@media \(min-width:\s*781px\)[\s\S]*?\.order-tracking-page__lookupForm\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1\.15fr\)\s+auto;/);
+    expect(css).toMatch(/\.order-tracking-page__lookupCard--loaded \.order-tracking-page__lookupHeader\s*\{\s*display:\s*none;\s*\}/);
+    expect(css).toMatch(/@media \(min-width:\s*781px\)[\s\S]*?\.order-tracking-page__detailsGrid\s*\{[\s\S]*?grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(0,\s*1\.18fr\);/);
+
+    (orderApi.track as jest.Mock).mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({
+      status: 'SHIPPED',
+      trackingNumber: 'EST994820112MX',
+    })));
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    const lookupSection = container.querySelector('.order-tracking-page__lookupCard');
+    expect(lookupSection).toHaveAttribute('data-order-tracking-lookup-compact', 'false');
+    expect(lookupSection).not.toHaveClass('order-tracking-page__lookupCard--loaded');
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'user@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => expect(orderApi.track).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(lookupSection).toHaveAttribute('data-order-tracking-lookup-compact', 'true'));
+    expect(lookupSection).toHaveClass('order-tracking-page__lookupCard--loaded');
+
+    const detailsGrid = container.querySelector('.order-tracking-page__detailsGrid');
+    expect(detailsGrid).not.toBeNull();
+    expect(detailsGrid?.querySelector('.order-tracking-page__summaryCard')).not.toBeNull();
+    expect(detailsGrid?.querySelector('.order-tracking-page__itemsCard')).not.toBeNull();
+    expect(detailsGrid?.querySelector('.order-tracking-page__logisticsCard')).not.toBeNull();
+
+    unmount();
+  });
+
+});
+
+describe('OrderTracking customerNote and OrderInvoiceModal', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('renders customerNote in order summary and opens reusable OrderInvoiceModal for non-restricted tracked orders', async () => {
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          {
+            id: 9,
+            productId: 77,
+            productName: 'Interactive Cat Ball',
+            imageUrl: '/ball.jpg',
+            quantity: 2,
+            price: 25,
+            selectedSpecs: '{"Color":"Mint","_variantSku":"BALL-MINT"}',
+          },
+        ],
+        order: makeTrackedOrder({
+          status: 'SHIPPED',
+          totalAmount: 50,
+          customerNote: 'Call before delivery at gate 3',
+          trackingNumber: 'EST123456',
+          trackingCarrierName: 'Estafeta',
+        }),
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    expect(await screen.findByText('Call before delivery at gate 3')).toBeInTheDocument();
+    expect(document.querySelector('[data-order-tracking-customer-note="true"]')).not.toBeNull();
+
+    const printButton = screen.getByRole('button', { name: /Print receipt/i });
+    fireEvent.click(printButton);
+
+    expect(await screen.findByText('BALL-MINT')).toBeInTheDocument();
+    expect(screen.getByText('guest@example.com')).toBeInTheDocument();
+    expect(document.querySelector('[data-order-invoice="true"]')).not.toBeNull();
+
+    unmount();
+  });
+
+  it('hides customerNote and commercial invoice action when tracking details are account-restricted', async () => {
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: true,
+        items: [],
+        order: makeTrackedOrder({
+          guestOrder: false,
+          customerNote: 'Private account note',
+        }),
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => expect(orderApi.track).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Log in for full order details')).toBeInTheDocument();
+    expect(screen.queryByText('Private account note')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-order-tracking-print-invoice="true"]')).toBeNull();
+
+    unmount();
+  });
 });

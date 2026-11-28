@@ -135,6 +135,10 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     openProfileTab,
     openAddressSetup,
     orders,
+    ordersTotal,
+    hasMoreOrders,
+    loadingMoreOrders,
+    loadMoreOrders,
     petProfiles,
     addresses,
     accountHealthScore,
@@ -170,6 +174,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     formatOrderStatusLabel,
     getOrderActionHint,
     getOrderStatusColor,
+    handleBuyAgainOrder,
     handleCancelOrder,
     handleContinuePayment,
     handleTrackShipment,
@@ -263,6 +268,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     orderPayments,
     reorderSelectedOrderActionLabel,
     reordering,
+    reorderingOrderId,
     selectedOrder,
     selectedOrderTrackActionLabel,
     setOrderDetailVisible,
@@ -332,6 +338,14 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
               {defaultAddressReady
                 ? (petProfiles.length > 0 ? t('pages.profile.completePetProfile') : t('pages.profile.addPet'))
                 : t('pages.profile.addAddress')}
+            </ShopButton>
+            <ShopButton
+              className="profile-overview__couponsBtn"
+              icon={<ShopIcon path={SI.gift} />}
+              data-profile-coupons-link="true"
+              onClick={() => navigate('/coupons')}
+            >
+              {t('pages.profile.emptyOrdersCoupons')}
             </ShopButton>
           </div>
         </div>
@@ -543,7 +557,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
               });
             }}
           >
-            <span className="profile-tabs__tabLabel">{t('pages.profile.orders', { count: orders.length })}</span>
+            <span className="profile-tabs__tabLabel">{t('pages.profile.orders', { count: Math.max(ordersTotal ?? 0, orders.length) })}</span>
           </button>
           <button
             type="button"
@@ -628,6 +642,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             formatOrderStatusLabel={formatOrderStatusLabel}
             getOrderActionHint={getOrderActionHint}
             getOrderStatusColor={getOrderStatusColor}
+            handleBuyAgainOrder={handleBuyAgainOrder}
             handleCancelOrder={handleCancelOrder}
             handleContinuePayment={handleContinuePayment}
             handleTrackShipment={handleTrackShipment}
@@ -648,12 +663,17 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             orderStatusFilter={orderStatusFilter}
             orderStatusTabs={orderStatusTabs}
             orders={orders}
+            ordersTotal={ordersTotal}
+            hasMoreOrders={hasMoreOrders}
+            loadingMoreOrders={loadingMoreOrders}
+            loadMoreOrders={loadMoreOrders}
             ordersLoadFailed={ordersLoadFailed}
             ordersStale={ordersStale}
             payingOrderId={payingOrderId}
             paymentReturnOrderNo={paymentReturnOrderNo}
             paymentReturnStatus={paymentReturnStatus}
             profileOrderItemName={profileOrderItemName}
+            reorderingOrderId={reorderingOrderId}
             returnApprovedCount={returnApprovedCount}
             returnableOrdersCount={returnableOrdersCount}
             setOrderSearchText={setOrderSearchText}

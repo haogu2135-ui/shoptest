@@ -12,6 +12,7 @@ public class UserCouponResponse {
     private LocalDateTime claimedAt;
     private LocalDateTime usedAt;
     private String couponName;
+    private String code;
     private String couponType;
     private BigDecimal thresholdAmount;
     private BigDecimal reductionAmount;
@@ -32,6 +33,7 @@ public class UserCouponResponse {
         response.setClaimedAt(userCoupon.getClaimedAt());
         response.setUsedAt(userCoupon.getUsedAt());
         response.setCouponName(userCoupon.getCouponName());
+        response.setCode(userCoupon.getCode());
         response.setCouponType(userCoupon.getCouponType());
         response.setThresholdAmount(userCoupon.getThresholdAmount());
         response.setReductionAmount(userCoupon.getReductionAmount());
@@ -89,6 +91,14 @@ public class UserCouponResponse {
 
     public void setCouponName(String couponName) {
         this.couponName = couponName;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
     }
 
     public String getCouponType() {

@@ -29,6 +29,11 @@ class ApplicationProfileContractTest {
         assertEquals("${APP_RUNTIME_MODE:staging}", staging.getProperty("app.runtime-mode"));
         assertEquals("${PAYMENT_SIMULATION_ENABLED:false}", staging.getProperty("payment.simulation-enabled"));
         assertEquals("false", staging.getProperty("payment.gateway-allow-local"));
+        assertEquals("${CORS_ALLOWED_ORIGIN_PATTERNS:https://staging.petsanything.com}",
+                staging.getProperty("app.cors.allowed-origin-patterns"));
+        assertEquals("${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:https://staging.petsanything.com}",
+                staging.getProperty("app.websocket.allowed-origin-patterns"));
+        assertFalse(loadText("application-staging.properties").contains("pet.686888666.xyz"));
 
         assertEquals("production", prod.getProperty("app.runtime-mode"));
         assertEquals("${JPA_DDL_AUTO:validate}", prod.getProperty("spring.jpa.hibernate.ddl-auto"));
@@ -51,6 +56,11 @@ class ApplicationProfileContractTest {
 
         assertEquals("${MANAGEMENT_HEALTH_SHOW_DETAILS:never}", base.getProperty("management.endpoint.health.show-details"));
         assertEquals("never", prod.getProperty("management.endpoint.health.show-details"));
+        assertEquals("false", base.getProperty("server.error.whitelabel.enabled"));
+        assertEquals("never", base.getProperty("server.error.include-stacktrace"));
+        assertEquals("never", base.getProperty("server.error.include-message"));
+        assertEquals("never", base.getProperty("server.error.include-binding-errors"));
+        assertEquals("false", base.getProperty("server.error.include-exception"));
     }
 
     @Test

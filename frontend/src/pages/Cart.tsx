@@ -29,6 +29,7 @@ import {
   buildCartSummaryCardDescriptors,
   clearRecentProductsCache,
   deriveCartCheckoutMetrics,
+  deriveCartSavingsBreakdown,
   getLineTotal,
   getSavedAgeDays,
   getSavedForLaterItemsSnapshot,
@@ -157,6 +158,7 @@ const Cart: React.FC = () => {
   });
 
   const {
+    moveItemToWishlist,
     moveSavedItemToCart,
     moveSavedItemsToCart,
     removeItem,
@@ -173,6 +175,7 @@ const Cart: React.FC = () => {
     isCurrentCartSnapshotRequest,
     language,
     mountedRef,
+    navigate,
     removingItemIds,
     resetCheckoutStateAfterCartMutation,
     restoringSaved,
@@ -233,6 +236,10 @@ const Cart: React.FC = () => {
     };
   }, [currency, freeShippingThreshold, selectedItems, selectedTotal]);
   const allSelected = purchasableItems.length > 0 && selectedPurchasableCount === purchasableItems.length;
+  const savingsBreakdown = useMemo(
+    () => deriveCartSavingsBreakdown(selectedItems, selectedTotal, freeShippingUnlocked, market.defaultShippingFee),
+    [freeShippingUnlocked, market.defaultShippingFee, selectedItems, selectedTotal],
+  );
   const savedItemsTotal = useMemo(
     () => {
       let total = 0;
@@ -537,82 +544,89 @@ const Cart: React.FC = () => {
         t={t}
       />
       {cartItems.length > 0 ? (
-        <>
-          <CartBulkReadinessPanel
-            allSelected={allSelected}
-            cartNextAction={cartNextAction}
-            cartNextActionLabel={cartNextActionLabel}
-            checkoutBlocked={checkoutBlocked}
-            clearUnavailableActionLabel={clearUnavailableActionLabel}
-            clearUnavailableItems={clearUnavailableItems}
-            deleteSelectedActionLabel={deleteSelectedActionLabel}
-            freeShippingGapTitle={freeShippingGapTitle}
-            freeShippingRemaining={freeShippingRemaining}
-            freeShippingUnlocked={freeShippingUnlocked}
-            giftUnlocked={giftUnlocked}
-            hasStaleCartData={hasStaleCartData}
-            purchasableItemsCount={purchasableItems.length}
-            purchasableUnitCount={purchasableUnitCount}
-            removeSelectedItems={removeSelectedItems}
-            removingItemIds={removingItemIds}
-            restoringSaved={restoringSaved}
-            selectReadyActionLabel={selectReadyActionLabel}
-            selectedIds={selectedIds}
-            selectedPurchasableCount={selectedPurchasableCount}
-            selectedUnitCount={selectedUnitCount}
-            t={t}
-            toggleAll={toggleAll}
-            unavailableItems={unavailableItems}
-          />
-          <CartLineItems
-            allSelected={allSelected}
-            cartItems={cartItems}
-            checkoutSubmitting={checkoutSubmitting}
-            formatMoney={formatMoney}
-            getCartItemName={getCartItemName}
-            hasStaleCartData={hasStaleCartData}
-            language={language}
-            loading={loading}
-            quantityDrafts={quantityDrafts}
-            removeItem={removeItem}
-            removingItemIds={removingItemIds}
-            saveForLater={saveForLater}
-            selectedIds={selectedIds}
-            selectedPurchasableCount={selectedPurchasableCount}
-            setQuantityDrafts={setQuantityDrafts}
-            t={t}
-            toggleAll={toggleAll}
-            toggleOne={toggleOne}
-            updateQuantity={updateQuantity}
-            updatingItemIds={updatingItemIds}
-          />
-          <CartOrderSummary
-            checkoutActionLabel={checkoutActionLabel}
-            checkoutBlocked={checkoutBlocked}
-            checkoutSubmitting={checkoutSubmitting}
-            formatMoney={formatMoney}
-            freeShippingPercent={freeShippingPercent}
-            freeShippingStatusTitle={freeShippingStatusTitle}
-            freeShippingUnlocked={freeShippingUnlocked}
-            goCheckout={goCheckout}
-            hasStaleCartData={hasStaleCartData}
-            selectedTotal={selectedTotal}
-            selectedUnitCount={selectedUnitCount}
-            t={t}
-          />
-          {selectedItems.length > 0 && !hasStaleCartData ? (
-            <div className="cart-page__addOn" id="cart-add-on-assistant">
-              {benefitTarget ? (
-                <AddOnAssistant
-                  cartProductIds={cartItems.map((item) => item.productId)}
-                  remainingAmount={benefitTarget.remainingAmount}
-                  reason={benefitTarget.reason}
-                  onAdd={addSuggestedProduct}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </>
+        <div className="cart-page__layout" data-cart-desktop-grid="true">
+          <div className="cart-page__mainColumn">
+            <CartBulkReadinessPanel
+              allSelected={allSelected}
+              cartNextAction={cartNextAction}
+              cartNextActionLabel={cartNextActionLabel}
+              checkoutBlocked={checkoutBlocked}
+              clearUnavailableActionLabel={clearUnavailableActionLabel}
+              clearUnavailableItems={clearUnavailableItems}
+              deleteSelectedActionLabel={deleteSelectedActionLabel}
+              freeShippingGapTitle={freeShippingGapTitle}
+              freeShippingRemaining={freeShippingRemaining}
+              freeShippingUnlocked={freeShippingUnlocked}
+              giftUnlocked={giftUnlocked}
+              hasStaleCartData={hasStaleCartData}
+              purchasableItemsCount={purchasableItems.length}
+              purchasableUnitCount={purchasableUnitCount}
+              removeSelectedItems={removeSelectedItems}
+              removingItemIds={removingItemIds}
+              restoringSaved={restoringSaved}
+              selectReadyActionLabel={selectReadyActionLabel}
+              selectedIds={selectedIds}
+              selectedPurchasableCount={selectedPurchasableCount}
+              selectedUnitCount={selectedUnitCount}
+              t={t}
+              toggleAll={toggleAll}
+              unavailableItems={unavailableItems}
+            />
+            <CartLineItems
+              allSelected={allSelected}
+              cartItems={cartItems}
+              checkoutSubmitting={checkoutSubmitting}
+              formatMoney={formatMoney}
+              getCartItemName={getCartItemName}
+              hasStaleCartData={hasStaleCartData}
+              language={language}
+              loading={loading}
+              moveToWishlist={moveItemToWishlist}
+              quantityDrafts={quantityDrafts}
+              removeItem={removeItem}
+              removingItemIds={removingItemIds}
+              saveForLater={saveForLater}
+              selectedIds={selectedIds}
+              selectedPurchasableCount={selectedPurchasableCount}
+              setQuantityDrafts={setQuantityDrafts}
+              t={t}
+              toggleAll={toggleAll}
+              toggleOne={toggleOne}
+              updateQuantity={updateQuantity}
+              updatingItemIds={updatingItemIds}
+            />
+            {selectedItems.length > 0 && !hasStaleCartData ? (
+              <div className="cart-page__addOn" id="cart-add-on-assistant">
+                {benefitTarget ? (
+                  <AddOnAssistant
+                    cartProductIds={cartItems.map((item) => item.productId)}
+                    remainingAmount={benefitTarget.remainingAmount}
+                    reason={benefitTarget.reason}
+                    onAdd={addSuggestedProduct}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <aside className="cart-page__summaryColumn" aria-label={t('pages.cart.orderSummary')}>
+            <CartOrderSummary
+              checkoutActionLabel={checkoutActionLabel}
+              checkoutBlocked={checkoutBlocked}
+              checkoutSubmitting={checkoutSubmitting}
+              estimatedSavings={savingsBreakdown.estimatedSavings}
+              formatMoney={formatMoney}
+              freeShippingPercent={freeShippingPercent}
+              freeShippingStatusTitle={freeShippingStatusTitle}
+              freeShippingUnlocked={freeShippingUnlocked}
+              goCheckout={goCheckout}
+              hasStaleCartData={hasStaleCartData}
+              originalSubtotal={savingsBreakdown.originalSubtotal}
+              selectedTotal={selectedTotal}
+              selectedUnitCount={selectedUnitCount}
+              t={t}
+            />
+          </aside>
+        </div>
       ) : (
         <CartInlineEmptyPanel
           emptyBrowseActionLabel={emptyBrowseActionLabel}

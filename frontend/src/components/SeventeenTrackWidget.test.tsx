@@ -36,7 +36,12 @@ const translate = (key: string) => {
     'pages.orderTracking.retryTracking': 'Retry tracking',
     'pages.orderTracking.shopAgain': 'Shop again',
     'pages.orderTracking.emptyCoupons': 'Browse coupons',
+    'pages.orderTracking.stepInTransit': 'In transit',
     'pages.profile.contactSupport': 'Contact support',
+    'status.DELIVERED': 'Delivered',
+    'status.SHIPPED': 'Shipped',
+    'status.RETURNED': 'Return refunded',
+    'status.RETURN_SHIPPED': 'Return shipped',
   };
   return labels[key] || key;
 };
@@ -96,6 +101,8 @@ describe('SeventeenTrackWidget', () => {
 
     await waitFor(() => expect(logisticsApi.track).toHaveBeenCalledWith('1Z999', 'UPS', undefined, undefined, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(await screen.findByText('Departed facility')).toBeInTheDocument();
+    expect(screen.getByText('In transit')).toBeInTheDocument();
+    expect(screen.queryByText('IN_TRANSIT')).not.toBeInTheDocument();
     expect(screen.getByText('Shipment is moving')).toBeInTheDocument();
   });
 
@@ -107,8 +114,8 @@ describe('SeventeenTrackWidget', () => {
     renderWidget(<SeventeenTrackWidget trackingNumber="NO_PROVIDER" />);
 
     await waitFor(() => expect(logisticsApi.track).toHaveBeenCalledWith('NO_PROVIDER', undefined, undefined, undefined, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) })));
-    expect(await screen.findByText('EXTERNAL_EMPTY')).toBeInTheDocument();
-    expect(screen.getAllByText('No tracking data').length).toBeGreaterThan(0);
+    expect(await screen.findAllByText('No tracking data')).toBeTruthy();
+    expect(screen.queryByText('EXTERNAL_EMPTY')).not.toBeInTheDocument();
     expect(screen.queryByText('Production logistics tracking provider is not configured')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /copy tracking number/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /retry tracking/i })).toBeInTheDocument();
@@ -128,8 +135,8 @@ describe('SeventeenTrackWidget', () => {
     renderWidget(<SeventeenTrackWidget trackingNumber="NO_PROVIDER" />);
 
     await waitFor(() => expect(logisticsApi.track).toHaveBeenCalledWith('NO_PROVIDER', undefined, undefined, undefined, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) })));
-    expect(await screen.findByText('TRACKING_UNAVAILABLE')).toBeInTheDocument();
-    expect(screen.getByText('Live carrier tracking is not configured yet')).toBeInTheDocument();
+    expect(await screen.findAllByText('Live carrier tracking is not configured yet')).toHaveLength(2);
+    expect(screen.queryByText('TRACKING_UNAVAILABLE')).not.toBeInTheDocument();
     expect(screen.getAllByText('Real-time logistics tracking is not configured yet.').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /copy tracking number/i })).toBeInTheDocument();
   });
@@ -157,6 +164,8 @@ describe('SeventeenTrackWidget', () => {
 
     const { unmount } = renderWidget(<SeventeenTrackWidget trackingNumber="TRACK-43" />);
     await waitFor(() => expect(logisticsApi.track).toHaveBeenCalled());
+    expect(document.querySelector('.seventeen-track-widget__spinner')).toBeTruthy();
+    expect(document.querySelector('.seventeen-track-widget__skeleton')).toBeTruthy();
     const signal = (logisticsApi.track as jest.Mock).mock.calls[0][5].signal as AbortSignal;
 
     unmount();

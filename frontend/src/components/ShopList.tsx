@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import ShopSpin from './ShopSpin';
 import ShopEmpty from './ShopEmpty';
 import './ShopList.css';
@@ -164,6 +165,9 @@ const ShopListInner = <T,>({
 
   const isEmpty = renderItem ? items.length === 0 : React.Children.count(children) === 0;
 
+  const optionalLanguage = useSafeOptionalLanguage();
+  const previousPageLabel = resolveDefaultLabel(optionalLanguage, 'common.previousPage', 'Previous page');
+  const nextPageLabel = resolveDefaultLabel(optionalLanguage, 'common.nextPage', 'Next page');
   let paginationNode: React.ReactNode = null;
   const paginationConfig = typeof pagination === 'object' && pagination ? pagination : null;
   if (paginationConfig) {
@@ -187,8 +191,8 @@ const ShopListInner = <T,>({
           <button
             type="button"
             className="shop-list__pageBtn"
-            aria-label="Previous page"
-            title="Previous page"
+            aria-label={previousPageLabel}
+            title={previousPageLabel}
             disabled={current <= 1}
             onClick={() => paginationConfig.onChange?.(current - 1, pageSize)}
           >
@@ -198,8 +202,8 @@ const ShopListInner = <T,>({
           <button
             type="button"
             className="shop-list__pageBtn"
-            aria-label="Next page"
-            title="Next page"
+            aria-label={nextPageLabel}
+            title={nextPageLabel}
             disabled={current >= totalPages}
             onClick={() => paginationConfig.onChange?.(current + 1, pageSize)}
           >

@@ -14,7 +14,7 @@
       "paidOrders": "Pedidos pagados",
       "pendingPayment": "Pendientes de pago",
       "lowStock": "Inventario bajo",
-      "conversionRate": "Pagos completados",
+      "conversionRate": "Tasa de conversión",
       "averageOrderValue": "Valor promedio de pedido",
       "salesTrend": "Tendencia de 7 días",
       "salesTrendChart": "Gráfica de tendencia de ventas",
@@ -96,7 +96,18 @@
         "delayedShipmentText": "Pedidos pagados esperando más de 24 horas. Prioriza preparación y envío.",
         "returnAwaitingShipmentText": "Devoluciones aprobadas sin guía por más de 3 días.",
         "refundDueText": "Productos devueltos esperando más de 24 horas para confirmar reembolso."
-      }
+      },
+      "rangeLabel": "Periodo de tendencia",
+      "range7d": "7d",
+      "range14d": "14d",
+      "range30d": "30d",
+      "rangeDaysLabel": "Últimos {days} días",
+      "exportCsv": "Exportar CSV",
+      "exportSuccess": "Reporte del panel exportado",
+      "exportMetric": "Métrica",
+      "exportValue": "Valor",
+      "exportDate": "Fecha",
+      "donutShare": "{percent}%"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -130,7 +141,9 @@
       "total": "Total: {count} preguntas",
       "noAnswer": "Sin respuesta aún",
       "deleteConfirm": "¿Eliminar esta pregunta de producto?",
-      "deleteConfirmDescription": "La pregunta se retirará de la tienda pública y de la cola administrativa."
+      "deleteConfirmDescription": "La pregunta se retirará de la tienda pública y de la cola administrativa.",
+      "empty": "Aún no hay preguntas",
+      "showAllQuestions": "Mostrar todas las preguntas"
     },
     "adminSupport": {
       "title": "Soporte en línea",
@@ -192,7 +205,8 @@
         "USER": "Cliente",
         "ADMIN": "Administrador",
         "SUPER_ADMIN": "Superadministrador",
-        "UNKNOWN": "Rol desconocido"
+        "UNKNOWN": "Rol desconocido",
+        "CUSTOMER_SERVICE": "Atención al cliente"
       },
       "createdAt": "Fecha de registro",
       "normal": "Normal",
@@ -1016,7 +1030,9 @@
       "checkHook": "Motivo claro",
       "sendAllConfirmDescription": "Esto envía la notificación a todos los usuarios elegibles y no se puede deshacer.",
       "templateTitle": "Oferta por tiempo limitado de ShopMX",
-      "templateHtml": "<p><strong>Oferta por tiempo limitado</strong>: envío gratis en pedidos seleccionados mayores a $299.</p><p>Usa el cupón <strong>SHOPMX20</strong> para un descuento extra.</p><p><a href=\"/coupons\">Reclamar cupones ahora</a></p>"
+      "templateHtml": "<p><strong>Oferta por tiempo limitado</strong>: envío gratis en pedidos seleccionados mayores a $299.</p><p>Usa el cupón <strong>SHOPMX20</strong> para un descuento extra.</p><p><a href=\"/coupons\">Reclamar cupones ahora</a></p>",
+      "titleMaxLength": "El título debe tener {count} caracteres o menos",
+      "contentMaxLength": "El contenido debe tener {count} caracteres o menos"
     },
     "permissions": {
       "title": "Gestión de permisos",
@@ -1044,7 +1060,8 @@
       "permissionPages": "Páginas permitidas",
       "editRole": "Editar rol",
       "systemRole": "Rol del sistema",
-      "reservedRoleReadonly": "Los roles integrados del sistema son de solo lectura."
+      "reservedRoleReadonly": "Los roles integrados del sistema son de solo lectura.",
+      "permissionSummary": "{pages} páginas · {actions} acciones"
     },
     "petGalleryAdmin": {
       "title": "Moderación de galería",
@@ -1133,7 +1150,33 @@
       "amount": "Cantidad",
       "amountRequired": "Ingresa una cantidad",
       "resultingStock": "Inventario resultante",
-      "auditHint": "Este cambio queda auditado. Si otro administrador modificó el producto, actualiza antes de reintentar."
+      "auditHint": "Este cambio queda auditado. Si otro administrador modificó el producto, actualiza antes de reintentar.",
+      "selectedCount": "{count} seleccionados",
+      "clearSelection": "Limpiar selección",
+      "selectAllPage": "Seleccionar todo en esta página",
+      "selectProductRow": "Seleccionar {name}",
+      "batchAdjust": "Ajuste masivo de stock",
+      "batchAdjustTitle": "Ajuste masivo de inventario",
+      "batchAdjustSubtitle": "Aplica una regla de ajuste de stock a los {count} productos seleccionados.",
+      "batchModeSetLabel": "Fijar stock exacto",
+      "batchModeIncreaseLabel": "Aumentar en",
+      "batchModeDecreaseLabel": "Reducir en",
+      "batchAmountLabel": "Unidades",
+      "batchAmountPlaceholder": "Ingresa un entero no negativo",
+      "batchAmountInvalid": "Ingresa un número entero entre 0 y 1,000,000.",
+      "batchPreviewSet": "Los {count} productos seleccionados quedarán en {amount} unidades.",
+      "batchPreviewIncrease": "Los {count} productos seleccionados aumentarán en +{amount} unidades.",
+      "batchPreviewDecrease": "Los {count} productos seleccionados disminuirán en {amount} unidades (mínimo 0).",
+      "batchConfirm": "Aplicar a {count} productos",
+      "batchSuccess": "Se actualizó el stock de {success} de {requested} productos.",
+      "batchPartialFailure": "Se actualizaron {success} productos; fallaron {failed}.",
+      "batchFailed": "Error en el ajuste masivo de stock.",
+      "batchEmptySelection": "Selecciona al menos un producto primero.",
+      "batchMaxLimitExceeded": "Puedes ajustar hasta {max} productos a la vez.",
+      "exportCsv": "Exportar CSV",
+      "exportingCsv": "Exportando...",
+      "exportSuccess": "Se descargó el CSV de inventario.",
+      "exportFailed": "No se pudo exportar el CSV de inventario."
     },
     "productAdmin": {
       "title": "Productos",
@@ -1480,7 +1523,8 @@
         "stock": "Inventario",
         "localized": "Traducción",
         "commercialHook": "Argumento"
-      }
+      },
+      "currentPageFilterScope": "Filtra la página actual ({count} cargados)"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -1611,11 +1655,17 @@
       "channelReady": "Listo",
       "channelBlocked": "Bloqueado",
       "channelRefundMode": "Modo de reembolso",
+      "refundModeManual": "Manual",
+      "refundModeApi": "API automática",
       "paymentWebhooks": "Webhooks del proveedor",
       "channelWebhookReady": "Webhook listo",
       "channelWebhookMissing": "Webhook faltante",
       "channelWebhookInvalid": "Webhook inválido",
-      "channelWebhookNotRequired": "Webhook N/D"
+      "channelWebhookNotRequired": "Webhook N/D",
+      "degraded": "Degradado",
+      "down": "Caído",
+      "notReady": "No listo",
+      "refresh": "Actualizar estado"
     },
     "trafficControl": {
       "title": "Control de tráfico",
@@ -1738,7 +1788,11 @@
       "lowRemainingCoupons": "pocos restantes",
       "nameMaxLength": "Mantén el nombre en {count} caracteres o menos",
       "descriptionMaxLength": "Mantén la descripción en {count} caracteres o menos",
-      "issueQuantityMax": "La cantidad debe ser {count} o menor"
+      "issueQuantityMax": "La cantidad debe ser {count} o menor",
+      "promoCode": "Código promocional",
+      "promoCodePlaceholder": "Opcional (ej. PET10, se convierte a mayúsculas)",
+      "promoCodeMaxLength": "El código no puede exceder {count} caracteres",
+      "noPromoCode": "Sin código"
     },
     "adminOrders": {
       "title": "Pedidos",
@@ -1887,7 +1941,9 @@
       "nextActionReviewCta": "Revisar devolución",
       "nextActionRefundCta": "Emitir reembolso",
       "nextActionRefundFollowCta": "Abrir detalle de reembolso",
-      "nextActionInspectCta": "Inspeccionar pedido"
+      "nextActionInspectCta": "Inspeccionar pedido",
+      "customerNote": "Nota del cliente",
+      "noCustomerNote": "Sin nota de entrega"
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2021,6 +2077,15 @@
     "reviewDeleteActions": "Eliminar reseñas",
     "questionAnswerActions": "Responder preguntas de producto",
     "questionDeleteActions": "Eliminar preguntas de producto",
-    "unknownPermission": "Permiso desconocido"
+    "seckillWriteActions": "Gestionar ventas relámpago",
+    "seckillStatusActions": "Publicar / pausar ventas relámpago",
+    "unknownPermission": "Permiso desconocido",
+    "groupDashboard": "Panel",
+    "groupCatalog": "Catálogo e inventario",
+    "groupOrders": "Pedidos y promociones",
+    "groupCustomers": "Clientes y soporte",
+    "groupSystem": "Sistema y seguridad",
+    "systemStatusActions": "Estado del sistema",
+    "registryStatusActions": "Estado del registro"
   }
 }

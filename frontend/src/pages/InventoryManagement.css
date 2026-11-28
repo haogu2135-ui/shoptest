@@ -11,12 +11,27 @@
   font-family: 'Avenir Next', 'Manrope', 'Segoe UI Variable', sans-serif;
 }
 
+.inventory-page__header {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.inventory-page__header h4.ant-typography {
+  margin: 0;
+  color: #173f2b;
+}
+
 .inventory-page__intro {
   margin-bottom: 16px;
 }
 
 .inventory-page__intro .ant-space {
   width: 100%;
+}
+
+.inventory-page__filters {
+  align-items: center;
 }
 
 .inventory-page__alert,
@@ -42,11 +57,11 @@
 /* Stock posture summary */
 .inventory-page__health {
   display: grid;
-  grid-template-columns: minmax(240px, 1.2fr) 116px minmax(320px, 1.8fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 116px;
+  gap: 14px 16px;
   align-items: center;
   margin-bottom: 16px;
-  padding: 18px;
+  padding: 16px 18px;
   border: 1px solid #e4ebe4;
   border-radius: 8px;
   background: linear-gradient(135deg, #ffffff 0%, #f8fcf9 100%);
@@ -76,8 +91,9 @@
 }
 
 .inventory-page__healthGrid {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
 }
@@ -96,23 +112,101 @@
 .inventory-page__healthItem strong {
   font-size: 20px;
   line-height: 1.2;
+  color: #173f2b;
+  font-variant-numeric: tabular-nums;
 }
 
 .inventory-page__healthItem span {
   font-size: 13px;
   color: rgba(0, 0, 0, 0.62);
+  overflow-wrap: break-word;
 }
 
 .inventory-page__healthItem.is-ok .anticon {
   color: #2f855a;
 }
 
+.inventory-page__healthItem.is-warn,
+.inventory-page__healthItem.is-risk {
+  border-color: #ffe0b8;
+  background: #fff9f0;
+}
+
+.inventory-page__healthItem.is-warn .anticon,
 .inventory-page__healthItem.is-risk .anticon {
   color: #d97706;
 }
 
+.inventory-page__healthItem.is-critical {
+  border-color: #ffccc7;
+  background: #fff5f3;
+}
+
 .inventory-page__healthItem.is-critical .anticon {
   color: #c53030;
+}
+
+/* Filter & toolbar controls */
+.inventory-page__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.inventory-page__toolbarActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inventory-page__selectionBar {
+  position: sticky;
+  top: calc(var(--shop-admin-header-height, 58px) + 8px);
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #b7d7c5;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f1f9f4 0%, #ffffff 100%);
+  box-shadow: 0 6px 18px rgba(18, 71, 52, 0.08);
+}
+
+.inventory-page__selectionInfo {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inventory-page__selectionCount {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #124734;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.inventory-page__selectionActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Table */
@@ -128,16 +222,45 @@
 }
 
 .inventory-page__product strong {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* Adjustment modal */
 .inventory-page__preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 4px;
   padding: 12px;
   border: 1px solid #e8efe8;
   border-radius: 8px;
   background: #f8fcf9;
+}
+
+.inventory-page__batchSubtitle {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.inventory-page__batchSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid #dce9df;
+  border-radius: 8px;
+  background: #f8fcf9;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.inventory-page__batchFloorNote {
+  color: #9a6700;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .inventory-page__previewResult {
@@ -157,12 +280,8 @@
 }
 
 @media (max-width: 1100px) {
-  .inventory-page__health {
-    grid-template-columns: minmax(0, 1fr) 116px;
-  }
-
   .inventory-page__healthGrid {
-    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
   }
 }
 
@@ -203,7 +322,7 @@
 
 @media (max-width: 480px) {
   .inventory-page__healthGrid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .inventory-page__healthItem strong {

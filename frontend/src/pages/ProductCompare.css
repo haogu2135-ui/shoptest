@@ -1947,3 +1947,76 @@
     min-width: 0;
   }
 }
+
+.product-compare-page__title--section {
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+/* Round 2 SF-4: Single compact decision strip so comparison table sits above the 900px desktop fold */
+.product-compare__decisionStrip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.product-compare__stripTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.product-compare__stripMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.product-compare__stripDiff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.product-compare__stripActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  flex: 0 0 auto;
+}
+
+@media (min-width: 601px) {
+  .product-compare-page {
+    padding: 12px 0 24px;
+  }
+
+  .product-compare-page__shell {
+    padding: 12px 14px;
+  }
+
+  .product-compare__header {
+    margin-bottom: 10px;
+  }
+
+  .product-compare__decisionStrip .product-compare__decisionItem {
+    min-height: 44px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
+  .product-compare__decisionStrip .product-compare__decisionItem strong {
+    font-size: 16px;
+  }
+}

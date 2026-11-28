@@ -81,5 +81,21 @@ class RequestCorrelationWebFilterTest {
         String requestId = exchange.getResponse().getHeaders().getFirst(RequestCorrelationWebFilter.REQUEST_ID_HEADER);
         assertThat(requestId).matches("[A-Za-z0-9._:-]{1,96}");
         assertThat(downstreamHeader.get()).isEqualTo(requestId);
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
+    }
+
+    @Test
+    void preservesExistingResponseSecurityHeadersWithoutOverwriting() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/gateway/status")
+        );
+        exchange.getResponse().getHeaders().set("X-Frame-Options", "DENY");
+
+        filter.filter(exchange, (filteredExchange) -> Mono.empty()).block();
+
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
     }
 }

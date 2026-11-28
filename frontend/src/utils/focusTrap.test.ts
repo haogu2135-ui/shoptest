@@ -78,4 +78,85 @@ describe('focusTrap', () => {
     panel.remove();
     jest.useRealTimers();
   });
+
+  it('ref-counts body scroll lock across nested focus traps without leaking overflow', () => {
+    document.body.style.overflow = 'auto';
+    const outerPanel = document.createElement('div');
+    outerPanel.tabIndex = -1;
+    outerPanel.innerHTML = '<button type="button">Outer</button>';
+    const innerPanel = document.createElement('div');
+    innerPanel.tabIndex = -1;
+    innerPanel.innerHTML = '<button type="button">Inner</button>';
+    document.body.appendChild(outerPanel);
+    document.body.appendChild(innerPanel);
+
+    const cleanupOuter = activateFocusTrap({ getPanel: () => outerPanel });
+    expect(document.body.style.overflow).toBe('hidden');
+
+    const cleanupInner = activateFocusTrap({ getPanel: () => innerPanel });
+    expect(document.body.style.overflow).toBe('hidden');
+
+    cleanupInner();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Calling cleanup twice must not decrement below active traps.
+    cleanupInner();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    cleanupOuter();
+    expect(document.body.style.overflow).toBe('auto');
+
+    outerPanel.remove();
+    innerPanel.remove();
+    document.body.style.overflow = '';
+  });
+
+  it('restores focus to restoreFocusFallback or #shop-main-content when prior trigger is detached', () => {
+    jest.useFakeTimers();
+    const main = document.createElement('main');
+    main.id = 'shop-main-content';
+    main.tabIndex = -1;
+    document.body.appendChild(main);
+
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Ephemeral trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const panel = document.createElement('div');
+    panel.tabIndex = -1;
+    panel.innerHTML = '<button type="button">Dialog action</button>';
+    document.body.appendChild(panel);
+
+    const cleanup = activateFocusTrap({ getPanel: () => panel });
+    jest.runOnlyPendingTimers();
+    expect(panel.querySelector('button')).toHaveFocus();
+
+    // Detach original trigger before closing.
+    trigger.remove();
+    cleanup();
+    expect(main).toHaveFocus();
+
+    // Custom restoreFocusFallback wins over #shop-main-content when connected.
+    const customFallback = document.createElement('button');
+    customFallback.textContent = 'Custom fallback';
+    document.body.appendChild(customFallback);
+    const secondTrigger = document.createElement('button');
+    document.body.appendChild(secondTrigger);
+    secondTrigger.focus();
+
+    const cleanupWithFallback = activateFocusTrap({
+      getPanel: () => panel,
+      restoreFocusFallback: () => customFallback,
+    });
+    jest.runOnlyPendingTimers();
+    secondTrigger.remove();
+    cleanupWithFallback();
+    expect(customFallback).toHaveFocus();
+
+    customFallback.remove();
+    panel.remove();
+    main.remove();
+    jest.useRealTimers();
+  });
 });

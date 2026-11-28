@@ -979,6 +979,46 @@ describe('api parameter normalization', () => {
     expect((mockDelete.mock.calls[0][1].params as URLSearchParams).getAll('cartItemIds')).toEqual(['1', '2']);
   });
 
+  it('normalizes and caps cart merge payloads and short-circuits empty merges', async () => {
+    const { cartApi } = require('./index');
+    const oversizedSpecs = 'x'.repeat(1200);
+
+    const emptyResponse = await cartApi.merge([
+      { productId: 0, quantity: 2 },
+      { productId: -3, quantity: 1 },
+    ]);
+    expect(emptyResponse.data).toEqual({
+      requested: 0,
+      merged: 0,
+      failed: 0,
+      failures: [],
+      items: [],
+    });
+    expect(mockPost).not.toHaveBeenCalled();
+
+    const oversizedBatch = Array.from({ length: 55 }, (_, index) => ({
+      productId: index + 1,
+      quantity: index === 0 ? Number.NaN : 2,
+      selectedSpecs: index === 0 ? `  ${oversizedSpecs}  ` : undefined,
+    }));
+
+    await cartApi.merge(oversizedBatch);
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost.mock.calls[0][0]).toBe('/cart/me/merge');
+    const sentItems = mockPost.mock.calls[0][1].items;
+    expect(sentItems).toHaveLength(50);
+    expect(sentItems[0]).toEqual({
+      productId: 1,
+      quantity: 1,
+      selectedSpecs: 'x'.repeat(1000),
+    });
+    expect(sentItems[1]).toEqual({
+      productId: 2,
+      quantity: 2,
+    });
+  });
+
   it('coalesces identical in-flight cart mutations from rapid repeated clicks', async () => {
     const { cartApi } = require('./index');
     let resolveAdd: (value: unknown) => void = () => undefined;
@@ -2184,6 +2224,12 @@ const { adminApi } = require('./admin');
     await adminApi.exportOrders(' REFUNDED ', '  order   9 ', ' REFUNDED ');
     await adminApi.batchShipOrders([1, '2', 2, -4, 5.5] as unknown as number[], '  PKG   ', '  UPS  ');
     await adminApi.batchUpdateProductStatus([7, 7, Infinity, 8] as unknown as number[], ' INACTIVE ');
+    await adminApi.batchAdjustStock({
+      productIds: [11, 11, '12', -3, 0] as unknown as number[],
+      mode: ' increase ' as unknown as 'INCREASE',
+      amount: 25.9,
+    });
+    await adminApi.exportInventory({ keyword: '  cat\u0000  food ', categoryId: 4, level: ' CRITICAL ' });
     await adminApi.grantCoupon(9, [10, 10, '11', -2] as unknown as number[]);
     await adminApi.getCouponSummary();
     await adminApi.grantCoupon(9, [1, 2, 3, 4], 2);
@@ -2194,13 +2240,17 @@ const { adminApi } = require('./admin');
     expect(mockGet.mock.calls[0][1]).toEqual({ params: { status: 'PENDING_SHIPMENT', search: 'TN 1', quick: 'SLA_OVERDUE', page: 2, size: 100 } });
     expect(mockGet.mock.calls[1][0]).toBe('/admin/orders/export');
     expect(mockGet.mock.calls[1][1]).toEqual({ params: { status: 'REFUNDED', search: 'order 9', quick: 'REFUNDED' }, responseType: 'blob' });
-    expect(mockGet.mock.calls[2][0]).toBe('/admin/coupons/summary');
+    expect(mockGet.mock.calls[2][0]).toBe('/admin/products/inventory/export');
+    expect(mockGet.mock.calls[2][1]).toEqual({ params: { keyword: 'cat food', categoryId: 4, level: 'critical' }, responseType: 'blob' });
+    expect(mockGet.mock.calls[3][0]).toBe('/admin/coupons/summary');
     expect(mockPost.mock.calls[0][1]).toEqual({ orderIds: [1, 2], trackingPrefix: 'PKG', trackingCarrierCode: 'UPS' });
     expect(mockPost.mock.calls[1][1]).toEqual({ productIds: [7, 8], status: 'INACTIVE' });
-    expect(mockPost.mock.calls[2][0]).toBe('/admin/coupons/9/grant');
-    expect(mockPost.mock.calls[2][1]).toEqual({ userIds: [10, 11] });
+    expect(mockPost.mock.calls[2][0]).toBe('/admin/products/batch-stock');
+    expect(mockPost.mock.calls[2][1]).toEqual({ productIds: [11, 12], mode: 'INCREASE', amount: 25 });
     expect(mockPost.mock.calls[3][0]).toBe('/admin/coupons/9/grant');
-    expect(mockPost.mock.calls[3][1]).toEqual({ userIds: [1, 2] });
+    expect(mockPost.mock.calls[3][1]).toEqual({ userIds: [10, 11] });
+    expect(mockPost.mock.calls[4][0]).toBe('/admin/coupons/9/grant');
+    expect(mockPost.mock.calls[4][1]).toEqual({ userIds: [1, 2] });
   });
 
   it('caps admin coupon page size to the table maximum', async () => {
@@ -2892,6 +2942,360 @@ const { adminApi } = require('./admin');
       '/admin/logistics-carriers',
       '/admin/logistics-carriers',
     ]);
+    expect(mockGet.mock.calls[0][1]).not.toEqual(expect.objectContaining({ skipAuthHeader: true }));
+    expect(mockGet.mock.calls[0][1]).toEqual(expect.objectContaining({ params: { activeOnly: true } }));
     expect(mockPost.mock.calls[0][0]).toBe('/admin/logistics-carriers');
+  });
+
+  it('clamps searchApi.search page size to the backend 100-item ceiling', async () => {
+    const { searchApi } = require('./index');
+    mockGet.mockResolvedValueOnce({ data: { items: [], total: 0, page: 0, size: 100, totalPages: 0 } });
+
+    await searchApi.search('dog', undefined, undefined, { page: 0, size: 500 });
+
+    const call = mockGet.mock.calls.find((entry) => entry[0] === '/search');
+    expect(call).toBeDefined();
+    expect(call[1]?.params?.get('size')).toBe('100');
+  });
+
+  it('preserves customer order pagination metadata in orderApi.getMinePage', async () => {
+    const { orderApi } = require('./index');
+    mockGet
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ id: 101, orderNo: 'SO101' }],
+          total: 45,
+          page: 2,
+          number: 1,
+          size: 20,
+          totalPages: 3,
+          hasNext: true,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: 102, orderNo: 'SO102' }],
+      });
+
+    const pageRes = await orderApi.getMinePage({ page: 1, size: 20 });
+    const legacyRes = await orderApi.getMinePage({ page: 0, size: 20 });
+
+    expect(mockGet.mock.calls[0][0]).toBe('/orders/me');
+    expect(mockGet.mock.calls[0][1]).toEqual(expect.objectContaining({ params: { page: 1, size: 20 } }));
+    expect(pageRes.data).toEqual({
+      items: [{ id: 101, orderNo: 'SO101' }],
+      total: 45,
+      page: 1,
+      size: 20,
+      totalPages: 3,
+      hasNext: true,
+    });
+    expect(legacyRes.data).toEqual({
+      items: [{ id: 102, orderNo: 'SO102' }],
+      total: 1,
+      page: 0,
+      size: 20,
+      totalPages: 1,
+      hasNext: false,
+    });
+  });
+
+  it('supports paginated reviewApi.getAll requests and invalidates all pages on create', async () => {
+    const { reviewApi } = require('./index');
+    mockGet
+      .mockResolvedValueOnce({ data: { reviews: [{ id: 1 }], averageRating: 4.8, total: 24, page: 0, size: 8 } })
+      .mockResolvedValueOnce({ data: { reviews: [{ id: 9 }], averageRating: 4.8, total: 24, page: 1, size: 8 } })
+      .mockResolvedValueOnce({ data: { reviews: [{ id: 10 }], averageRating: 4.9, total: 25, page: 0, size: 8 } });
+
+    const page0 = await reviewApi.getAll(888, { page: 0, size: 8 });
+    const page0Cached = await reviewApi.getAll(888, { page: 0, size: 8 });
+    const page1 = await reviewApi.getAll(888, { page: 1, size: 8 });
+    await reviewApi.create(888, 12, 5, 'Loved it');
+    const page0Refreshed = await reviewApi.getAll(888, { page: 0, size: 8 });
+
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    expect(mockGet.mock.calls[0][1]).toEqual(expect.objectContaining({ params: { page: 0, size: 8 } }));
+    expect(mockGet.mock.calls[1][1]).toEqual(expect.objectContaining({ params: { page: 1, size: 8 } }));
+    expect(page0.data.total).toBe(24);
+    expect(page0Cached.data.reviews).toEqual([{ id: 1 }]);
+    expect(page1.data.reviews).toEqual([{ id: 9 }]);
+    expect(page0Refreshed.data.total).toBe(25);
+  });
+
+  it('attaches explicit Bearer token and skip-auth flags when userApi.logout receives an access token', async () => {
+    const { userApi } = require('./index');
+
+    await userApi.logout('  refresh-token  ', '  access-jwt  ');
+
+    expect(mockPost).toHaveBeenCalledWith(
+      '/auth/logout',
+      { refreshToken: 'refresh-token' },
+      expect.objectContaining({
+        skipAuthHeader: true,
+        skipAuthRefresh: true,
+        skipAuthRedirect: true,
+        headers: { Authorization: 'Bearer access-jwt' },
+      }),
+    );
+  });
+
+  it('still refreshes an expired session on 401 when skipAuthRedirect is true', async () => {
+    jest.resetModules();
+    window.localStorage.setItem('refreshToken', 'refresh-bg');
+    mockPost.mockResolvedValueOnce({
+      data: {
+        token: 'access-bg-new',
+        refreshToken: 'refresh-bg-new',
+        id: 11,
+        username: 'mia',
+        role: 'USER',
+      },
+    });
+    mockRequest.mockResolvedValueOnce({ data: { id: 11, username: 'mia' } });
+
+    require('./index');
+
+    const originalRequest = { url: '/users/profile', headers: {}, skipAuthRedirect: true };
+    const response = await mockResponseInterceptorRejected!({
+      response: { status: 401 },
+      config: originalRequest,
+    });
+
+    expect(response).toEqual({ data: { id: 11, username: 'mia' } });
+    expect(mockPost).toHaveBeenCalledWith(
+      '/auth/refresh',
+      { refreshToken: 'refresh-bg' },
+      expect.objectContaining({ skipAuthRefresh: true }),
+    );
+    expect(mockRequest).toHaveBeenCalledWith(expect.objectContaining({
+      url: '/users/profile',
+      headers: expect.objectContaining({ Authorization: 'Bearer access-bg-new' }),
+    }));
+  });
+
+  it('supports direct orderApi.getMineByOrderNo and forwards explicit autoSelectCoupon opt-out flags', async () => {
+    const { couponApi, orderApi } = require('./index');
+    mockGet.mockResolvedValueOnce({ data: { id: 55, orderNo: 'SO20260601001' } });
+
+    const direct = await orderApi.getMineByOrderNo(' so20260601001 ');
+    await expect(orderApi.getMineByOrderNo('   ')).rejects.toThrow('Order number is required');
+
+    await couponApi.quote({ cartItemIds: [7], userCouponId: null, autoSelectCoupon: false });
+    await orderApi.checkout({
+      cartItemIds: [7],
+      shippingAddress: 'addr',
+      paymentMethod: 'STRIPE',
+      userCouponId: null,
+      autoSelectCoupon: false,
+    });
+
+    expect(direct.data).toEqual({ id: 55, orderNo: 'SO20260601001' });
+    expect(mockGet).toHaveBeenCalledWith('/orders/me/by-number/SO20260601001', {});
+    expect(mockPost.mock.calls[0]).toEqual([
+      '/coupons/me/quote',
+      { cartItemIds: [7], userCouponId: null, autoSelectCoupon: false },
+    ]);
+    expect(mockPost.mock.calls[1][0]).toBe('/orders/checkout/me');
+    expect(mockPost.mock.calls[1][1]).toEqual(expect.objectContaining({
+      cartItemIds: [7],
+      userCouponId: null,
+      autoSelectCoupon: false,
+    }));
+  });
+
+  it('invalidates productPageCache on admin product mutations', async () => {
+    jest.resetModules();
+    const { productApi } = require('./index');
+    const { adminApi } = require('./admin');
+    mockGet
+      .mockResolvedValueOnce({ data: { items: [{ id: 1, name: 'Old Kibble', price: 20 }], page: 0, size: 12, total: 1, totalPages: 1 } })
+      .mockResolvedValueOnce({ data: { items: [{ id: 1, name: 'New Kibble', price: 18 }], page: 0, size: 12, total: 1, totalPages: 1 } });
+    mockPut.mockResolvedValueOnce({ data: { id: 1, name: 'New Kibble', price: 18 } });
+
+    const first = await productApi.getPage({ page: 0, size: 12 });
+    const cached = await productApi.getPage({ page: 0, size: 12 });
+    expect(first.data.items[0].name).toBe('Old Kibble');
+    expect(cached.data.items[0].name).toBe('Old Kibble');
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    await adminApi.updateProduct(1, { name: 'New Kibble', price: 18 });
+    const afterMutation = await productApi.getPage({ page: 0, size: 12 });
+    expect(afterMutation.data.items[0].name).toBe('New Kibble');
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates user coupon cache after order checkout and order cancellation', async () => {
+    jest.resetModules();
+    window.localStorage.setItem('user', JSON.stringify({ id: 7 }));
+    const { couponApi, orderApi } = require('./index');
+    mockGet
+      .mockResolvedValueOnce({ data: [{ id: 10, status: 'UNUSED' }] })
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: 10, status: 'UNUSED' }] });
+    mockPost.mockResolvedValue({ data: { id: 99, status: 'PENDING_PAYMENT' } });
+
+    const initial = await couponApi.getAvailableByUser(0);
+    expect(initial.data).toHaveLength(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    await orderApi.checkout({
+      cartItemIds: [1],
+      shippingAddress: '123 Pet St',
+      paymentMethod: 'STRIPE',
+      userCouponId: 10,
+      autoSelectCoupon: false,
+    });
+    const afterCheckout = await couponApi.getAvailableByUser(0);
+    expect(afterCheckout.data).toHaveLength(0);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+
+    await orderApi.cancel(99);
+    const afterCancel = await couponApi.getAvailableByUser(0);
+    expect(afterCancel.data).toHaveLength(1);
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('evicts paginated notification list cache entries when clearing a specific userId', async () => {
+    jest.resetModules();
+    window.localStorage.setItem('userId', '7');
+    const { notificationApi } = require('./index');
+    mockGet
+      .mockResolvedValueOnce({ data: [{ id: 1, isRead: false }] })
+      .mockResolvedValueOnce({ data: [{ id: 1, isRead: true }] });
+    mockPut.mockResolvedValueOnce({ data: {} });
+
+    const first = await notificationApi.getByUser(0, false, 1, 50);
+    expect(first.data[0].isRead).toBe(false);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    await notificationApi.markAsRead(1, 7);
+    const refreshed = await notificationApi.getByUser(0, false, 1, 50);
+    expect(refreshed.data[0].isRead).toBe(true);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates admin order, dashboard, and notification caches on admin sync/user/product/broadcast mutations', async () => {
+    jest.resetModules();
+    window.localStorage.setItem('user', JSON.stringify({ id: 1 }));
+    const { notificationApi } = require('./index');
+    const { adminApi } = require('./admin');
+
+    mockGet
+      .mockResolvedValueOnce({ data: { totalUsers: 10, totalOrders: 5, totalProducts: 3 } })
+      .mockResolvedValueOnce({ data: { items: [{ id: 50, status: 'PENDING_PAYMENT' }], total: 1, page: 1, size: 20, totalPages: 1 } })
+      .mockResolvedValueOnce({ data: { totalUsers: 10, totalOrders: 6, totalProducts: 3 } })
+      .mockResolvedValueOnce({ data: { items: [{ id: 50, status: 'PENDING_SHIPMENT' }], total: 1, page: 1, size: 20, totalPages: 1 } })
+      .mockResolvedValueOnce({ data: { totalUsers: 11, totalOrders: 6, totalProducts: 3 } })
+      .mockResolvedValueOnce({ data: { totalUsers: 11, totalOrders: 6, totalProducts: 4 } })
+      .mockResolvedValueOnce({ data: [{ id: 1, title: 'Old' }] })
+      .mockResolvedValueOnce({ data: [{ id: 2, title: 'Broadcast' }] });
+    mockPost.mockResolvedValue({ data: { id: 9, status: 'PAID', sent: 1 } });
+    mockPut.mockResolvedValue({ data: { id: 2, status: 'ACTIVE' } });
+
+    await adminApi.getDashboard();
+    await adminApi.getOrdersPage({ page: 1, size: 20 });
+    await adminApi.syncOrderPayment(9);
+    const dashboardAfterSync = await adminApi.getDashboard();
+    const ordersAfterSync = await adminApi.getOrdersPage({ page: 1, size: 20 });
+    expect(dashboardAfterSync.data.totalOrders).toBe(6);
+    expect(ordersAfterSync.data.items[0].status).toBe('PENDING_SHIPMENT');
+
+    await adminApi.updateUser(2, { phone: '5551234567' });
+    const dashboardAfterUser = await adminApi.getDashboard();
+    expect(dashboardAfterUser.data.totalUsers).toBe(11);
+
+    await adminApi.createProduct({ name: 'Fresh Toy', price: 15, stock: 5 });
+    const dashboardAfterProduct = await adminApi.getDashboard();
+    expect(dashboardAfterProduct.data.totalProducts).toBe(4);
+
+    await notificationApi.getByUser(0, false, 1, 50);
+    await adminApi.broadcastNotification({ type: 'SYSTEM', title: 'Broadcast', message: 'Hello', contentFormat: 'TEXT' });
+    const notificationsAfterBroadcast = await notificationApi.getByUser(0, false, 1, 50);
+    expect(notificationsAfterBroadcast.data[0].title).toBe('Broadcast');
+  });
+
+  it('supports Phase 1 commercial contracts: search suggest, catalog filters, review social proof, promo code redemption, customerNote, and dashboard days', async () => {
+    const { searchApi, suggestSearch, productApi, reviewApi, couponApi, redeemCouponCode, orderApi } = require('./index');
+    const { adminApi } = require('./admin');
+
+    // Blank suggest short-circuits without network call
+    const emptySuggest = await suggestSearch('   ');
+    expect(emptySuggest.data).toEqual({ keywords: [], categories: [], products: [] });
+    expect(mockGet).not.toHaveBeenCalled();
+
+    // Live suggest
+    mockGet.mockResolvedValueOnce({ data: { keywords: ['dog bed'], categories: [], products: [] } });
+    const suggestRes = await searchApi.suggest('dog', 6);
+    expect(suggestRes.data.keywords).toEqual(['dog bed']);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/search/suggest',
+      expect.objectContaining({ params: { q: 'dog', limit: 6 } }),
+    );
+
+    // Product filters: brand, inStockOnly, minRating
+    mockGet.mockResolvedValueOnce({ data: { items: [], total: 0, page: 0, size: 12, totalPages: 0, hasNext: false } });
+    await productApi.getPage('food', undefined, false, { brand: 'Purina', inStockOnly: true, minRating: 4 }, { bypassCache: true });
+    const pageCallParams = mockGet.mock.calls[1][1].params as URLSearchParams;
+    expect(pageCallParams.get('brand')).toBe('Purina');
+    expect(pageCallParams.get('inStockOnly')).toBe('true');
+    expect(pageCallParams.get('minRating')).toBe('4');
+
+    // Review filters, summary, helpful vote
+    mockGet.mockResolvedValueOnce({ data: { reviews: [], averageRating: 4.5, total: 2 } });
+    await reviewApi.getAll(12, { rating: 5, withPhotos: true, sort: 'helpful', bypassCache: true });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/reviews/product/12',
+      expect.objectContaining({ params: { rating: 5, withPhotos: true, sort: 'helpful' } }),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: { productId: 12, totalCount: 10, averageRating: 4.6, withPhotosCount: 3, distribution: { '5': 7, '4': 2, '3': 1, '2': 0, '1': 0 } } });
+    const summaryRes = await reviewApi.getSummary(12);
+    expect(summaryRes.data.totalCount).toBe(10);
+    expect(mockGet).toHaveBeenLastCalledWith('/reviews/product/12/summary', expect.anything());
+
+    mockPost.mockResolvedValueOnce({ data: { reviewId: 99, helpfulCount: 4, voted: true } });
+    const helpfulRes = await reviewApi.toggleHelpful(99);
+    expect(helpfulRes.data).toEqual({ reviewId: 99, helpfulCount: 4, voted: true });
+    expect(mockPost).toHaveBeenLastCalledWith('/reviews/99/helpful', null);
+
+    // Redeem promo code
+    await expect(redeemCouponCode('   ')).rejects.toThrow('Coupon code is required');
+    mockPost.mockResolvedValueOnce({ data: { id: 1, couponId: 5, code: 'PET10', status: 'AVAILABLE', couponName: 'Pet 10', couponType: 'DISCOUNT' } });
+    const redeemed = await couponApi.redeemCode('  pet10  ');
+    expect(redeemed.data.code).toBe('PET10');
+    expect(mockPost).toHaveBeenLastCalledWith('/coupons/me/redeem-code', { code: 'PET10' });
+
+    // Checkout & guest checkout customerNote
+    mockPost.mockResolvedValueOnce({ data: { id: 100, totalAmount: 99, status: 'PENDING_PAYMENT', customerNote: 'Leave at reception' } });
+    await orderApi.checkout({
+      cartItemIds: [1],
+      shippingAddress: 'CDMX 123',
+      paymentMethod: 'STRIPE',
+      customerNote: '  Leave at reception  ',
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/checkout/me',
+      expect.objectContaining({ customerNote: 'Leave at reception' }),
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { id: 101, totalAmount: 99, status: 'PENDING_PAYMENT', customerNote: 'Call before arrival' } });
+    await orderApi.guestCheckout({
+      guestEmail: 'guest@example.com',
+      guestName: 'Ana',
+      guestPhone: '5512345678',
+      shippingAddress: 'CDMX 456',
+      paymentMethod: 'OXXO',
+      customerNote: '  Call before arrival ',
+      items: [{ productId: 3, quantity: 1 }],
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/checkout/guest',
+      expect.objectContaining({ customerNote: 'Call before arrival' }),
+    );
+
+    // Admin dashboard days param
+    mockGet.mockResolvedValueOnce({ data: { totalProducts: 5, totalOrders: 12, totalUsers: 4, totalRevenue: 500, days: 14, recentOrders: [], orderStatusBreakdown: {} } });
+    const dash14 = await adminApi.getDashboard({ days: 14 });
+    expect(dash14.data.days).toBe(14);
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/dashboard', expect.objectContaining({ params: { days: 14 } }));
   });
 });

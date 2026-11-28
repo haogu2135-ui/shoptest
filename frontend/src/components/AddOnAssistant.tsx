@@ -1,8 +1,8 @@
-import React, { Component, useEffect, useMemo, useState } from 'react';
+import React, { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import type { ErrorInfo, ReactNode } from 'react';
-import { productApi } from '../api';
+import { createApiAbortController, productApi } from '../api';
 import type { ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
@@ -69,6 +69,10 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
   const [loadError, setLoadError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   const [addingId, setAddingId] = useState<number | null>(null);
+  const mountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const addingRef = useRef(false);
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
   const shouldLoadProducts = conversionConfig.addOnAssistant.enabled && remainingAmount > 0;
@@ -88,7 +92,27 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
   const excludedProductIds = excludedProducts.ids;
 
   useEffect(() => {
+    mountedRef.current = true;
+    const clearAddOnCache = () => {
+      addOnCandidateCache.clear();
+    };
+    window.addEventListener('shop:cart-updated', clearAddOnCache);
+    return () => {
+      mountedRef.current = false;
+      fetchSeqRef.current += 1;
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+      addingRef.current = false;
+      window.removeEventListener('shop:cart-updated', clearAddOnCache);
+    };
+  }, []);
+
+  useEffect(() => {
+    fetchAbortRef.current?.abort();
+    fetchAbortRef.current = null;
     if (!shouldLoadProducts) {
+      fetchSeqRef.current += 1;
+      setLoading(false);
       setLoadError('');
       return;
     }
@@ -96,19 +120,32 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
     const cached = addOnCandidateCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       setProducts(cached.products);
+      setLoading(false);
       setLoadError('');
       return;
     }
+    const requestSeq = fetchSeqRef.current + 1;
+    fetchSeqRef.current = requestSeq;
+    const abortController = createApiAbortController();
+    fetchAbortRef.current = abortController;
+    const isCurrentRequest = () => (
+      mountedRef.current
+      && fetchSeqRef.current === requestSeq
+      && !abortController.signal.aborted
+    );
     setLoading(true);
     setLoadError('');
     productApi.getAddOnCandidates(
       remainingAmount,
       excludedProductIds,
       conversionConfig.addOnAssistant.maxSuggestions + conversionConfig.addOnAssistant.maxFallbackSuggestions,
+      { signal: abortController.signal },
     )
       .then((response) => {
+        if (!isCurrentRequest()) return;
         const localizedProducts = response.data
           .map((product) => localizeProduct(product, language))
+          .filter((product) => product.status === undefined || product.status === 'ACTIVE')
           .filter((product) => !needsOptionSelection(product))
           .filter((product) => product.stock === undefined || product.stock > 0);
         addOnCandidateCache.set(cacheKey, {
@@ -118,10 +155,17 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
         setProducts(localizedProducts);
       })
       .catch((error: unknown) => {
+        if (!isCurrentRequest()) return;
         setProducts([]);
         setLoadError(getApiErrorMessage(error, t('pages.addOnAssistant.loadFailed'), language));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (fetchAbortRef.current === abortController) fetchAbortRef.current = null;
+        if (isCurrentRequest()) setLoading(false);
+      });
+    return () => {
+      abortController.abort();
+    };
   }, [excludedKey, excludedProductIds, language, remainingAmount, reloadToken, shouldLoadProducts, t]);
 
   const suggestions = useMemo(() => {
@@ -134,15 +178,30 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
   ];
 
   const handleAdd = async (product: Product) => {
+    if (!mountedRef.current || addingRef.current) return;
+    if (
+      (product.status !== undefined && product.status !== 'ACTIVE')
+      || (product.stock !== undefined && product.stock <= 0)
+      || needsOptionSelection(product)
+    ) {
+      announceAccessibleMessage(t('messages.addFailed'), 'warning');
+      return;
+    }
+    addingRef.current = true;
     setAddingId(product.id);
     try {
       await onAdd(product);
+      addOnCandidateCache.clear();
+      if (!mountedRef.current) return;
       setProducts((current) => current.filter((item) => item.id !== product.id));
       announceAccessibleMessage(t('pages.addOnAssistant.added'), 'success');
     } catch (error: unknown) {
-      announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
+      }
     } finally {
-      setAddingId(null);
+      addingRef.current = false;
+      if (mountedRef.current) setAddingId(null);
     }
   };
 
@@ -233,6 +292,7 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
                 type="primary"
                 icon={<ShopIcon path={SI.plus} />}
                 loading={addingId === product.id}
+                disabled={addingId !== null}
                 aria-label={`${t('pages.addOnAssistant.add')}: ${productName}`}
                 title={`${t('pages.addOnAssistant.add')}: ${productName}`}
                 onClick={() => handleAdd(product)}

@@ -32,6 +32,7 @@ const ForgotPassword: React.FC = () => {
   const [codeTtlMinutes, setCodeTtlMinutes] = useState(0);
   const [sentEmailHint, setSentEmailHint] = useState('');
   const [form] = Form.useForm<ForgotPasswordForm>();
+  const watchedNewPassword = Form.useWatch('newPassword', form) ?? '';
   const codeInputRef = useRef<HTMLInputElement | null>(null);
   const resetCodeSendingRef = useRef(false);
   const resetSubmittingRef = useRef(false);
@@ -183,6 +184,7 @@ const ForgotPassword: React.FC = () => {
     t,
     navigate,
     form,
+    newPasswordValue: watchedNewPassword,
     loading,
     authBannerError,
     setAuthBannerError,

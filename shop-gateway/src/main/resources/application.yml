@@ -1,5 +1,12 @@
 server:
   port: ${GATEWAY_PORT:8080}
+  error:
+    whitelabel:
+      enabled: false
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
 
 spring:
   application:
@@ -20,7 +27,7 @@ spring:
         add-to-simple-url-handler-mapping: true
         corsConfigurations:
           '[/**]':
-            allowedOriginPatterns: ${GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS:https://pet.686888666.xyz,http://localhost:*,http://127.0.0.1:*,http://10.*:*,http://172.*:*,http://192.168.*:*}
+            allowedOriginPatterns: ${GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS:https://petsanything.com}
             allowedMethods:
               - GET
               - POST
@@ -29,12 +36,25 @@ spring:
               - PATCH
               - OPTIONS
             allowedHeaders:
-              - '*'
+              - Authorization
+              - Content-Type
+              - Accept
+              - Accept-Language
+              - X-Requested-With
+              - X-Request-Id
+              - X-Correlation-Id
+              - X-Bootstrap-Token
+              - X-Guest-Access-Token
+              - Idempotency-Key
             exposedHeaders:
               - X-Request-Id
+              - X-RateLimit-Limit
+              - X-RateLimit-Remaining
+              - X-RateLimit-Reset
+              - Retry-After
             allowCredentials: true
       default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id, RETAIN_FIRST
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy, RETAIN_FIRST
       routes:
         # Nginx serves the static storefront at / and proxies /api/* to this gateway
         # with the /api prefix stripped. Keep these direct paths alongside the
@@ -42,71 +62,71 @@ spring:
         - id: shop-direct-api
           uri: lb://shop-backend
           predicates:
-            - Path=/app,/app/**,/auth,/auth/**,/users,/users/**,/products,/products/**,/categories,/categories/**,/brands,/brands/**,/reviews,/reviews/**,/product-questions,/product-questions/**,/pet-gallery,/pet-gallery/**,/addresses,/addresses/**,/wishlist,/wishlist/**,/pet-profiles,/pet-profiles/**,/cart,/cart/**,/coupons,/coupons/**,/orders,/orders/**,/payments,/payments/**,/support,/support/**,/notifications,/notifications/**,/announcements,/announcements/**,/logistics,/logistics/**,/admin,/admin/**
+            - Path=/app,/app/**,/auth,/auth/**,/users,/users/**,/products,/products/**,/categories,/categories/**,/brands,/brands/**,/reviews,/reviews/**,/product-questions,/product-questions/**,/pet-gallery,/pet-gallery/**,/addresses,/addresses/**,/wishlist,/wishlist/**,/pet-profiles,/pet-profiles/**,/cart,/cart/**,/coupons,/coupons/**,/orders,/orders/**,/payments,/payments/**,/payment,/payment/**,/support,/support/**,/notifications,/notifications/**,/announcements,/announcements/**,/logistics,/logistics/**,/admin,/admin/**,/seckill,/seckill/**,/search,/search/**,/errors,/favorites,/favorites/**,/user,/user/**,/home,/home/**,/sitemap.xml
         - id: shop-app
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/app/**
+            - Path=/gateway/app/app,/gateway/app/app/**,/gateway/app/errors,/gateway/app/home,/gateway/app/home/**,/gateway/app/sitemap.xml
           filters:
             - StripPrefix=2
         - id: shop-identity
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/identity/**
+            - Path=/gateway/identity/auth,/gateway/identity/auth/**,/gateway/identity/users,/gateway/identity/users/**,/gateway/identity/user,/gateway/identity/user/**
           filters:
             - StripPrefix=2
         - id: shop-catalog
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/catalog/**
+            - Path=/gateway/catalog/products,/gateway/catalog/products/**,/gateway/catalog/categories,/gateway/catalog/categories/**,/gateway/catalog/brands,/gateway/catalog/brands/**,/gateway/catalog/reviews,/gateway/catalog/reviews/**,/gateway/catalog/product-questions,/gateway/catalog/product-questions/**,/gateway/catalog/pet-gallery,/gateway/catalog/pet-gallery/**,/gateway/catalog/search,/gateway/catalog/search/**
           filters:
             - StripPrefix=2
         - id: shop-customer
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/customer/**
+            - Path=/gateway/customer/addresses,/gateway/customer/addresses/**,/gateway/customer/wishlist,/gateway/customer/wishlist/**,/gateway/customer/pet-profiles,/gateway/customer/pet-profiles/**,/gateway/customer/favorites,/gateway/customer/favorites/**
           filters:
             - StripPrefix=2
         - id: shop-commerce
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/commerce/**
+            - Path=/gateway/commerce/cart,/gateway/commerce/cart/**,/gateway/commerce/coupons,/gateway/commerce/coupons/**,/gateway/commerce/seckill,/gateway/commerce/seckill/**
           filters:
             - StripPrefix=2
         - id: shop-order
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/order/**
+            - Path=/gateway/order/orders,/gateway/order/orders/**
           filters:
             - StripPrefix=2
         - id: shop-payment
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/payment/**
+            - Path=/gateway/payment/payments,/gateway/payment/payments/**,/gateway/payment/payment,/gateway/payment/payment/**
           filters:
             - StripPrefix=2
         - id: shop-support
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/support/**
+            - Path=/gateway/support/support,/gateway/support/support/**
           filters:
             - StripPrefix=2
         - id: shop-notification
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/notification/**
+            - Path=/gateway/notification/notifications,/gateway/notification/notifications/**,/gateway/notification/announcements,/gateway/notification/announcements/**
           filters:
             - StripPrefix=2
         - id: shop-logistics
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/logistics/**
+            - Path=/gateway/logistics/logistics,/gateway/logistics/logistics/**
           filters:
             - StripPrefix=2
         - id: shop-admin
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/admin/**
+            - Path=/gateway/admin/admin,/gateway/admin/admin/**
           filters:
             - StripPrefix=2
         - id: shop-uploads
@@ -122,7 +142,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: ${GATEWAY_ACTUATOR_EXPOSURE:health,info}
   endpoint:
     health:
       probes:
@@ -137,3 +157,6 @@ logging:
 shop:
   gateway:
     backend-service-id: ${GATEWAY_BACKEND_SERVICE_ID:shop-backend}
+    diagnostics:
+      token: ${GATEWAY_DIAGNOSTICS_TOKEN:}
+      expose-details: ${GATEWAY_DIAGNOSTICS_EXPOSE_DETAILS:false}

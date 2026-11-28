@@ -5,7 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+User=shoptest
+Group=shoptest
 WorkingDirectory=/home/guhao/shoptest
 Environment=SHOPTEST_BACKEND_ENV_FILE=/etc/shoptest/backend.env
 Environment=SHOPTEST_BACKEND_JAR=/home/guhao/shoptest/target/shop-0.0.1-SNAPSHOT.jar
@@ -20,6 +21,12 @@ MemorySwapMax=0
 TasksMax=512
 CPUQuota=150%
 OOMPolicy=stop
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/home/guhao/shoptest/uploads /home/guhao/shoptest/logs
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

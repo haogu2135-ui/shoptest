@@ -23,7 +23,7 @@ class ReviewControllerProductIdValidationContractTest {
                 "ReviewController should import the positive id constraint");
         assertTrue(source.contains("@Validated\npublic class ReviewController"),
                 "ReviewController should be annotated with @Validated");
-        assertEquals(3, count(source, "@Positive @PathVariable Long productId"),
+        assertEquals(4, count(source, "@Positive @PathVariable Long productId"),
                 "All review productId path variables should require positive values");
 
         String getProductReviews = sliceBetween(

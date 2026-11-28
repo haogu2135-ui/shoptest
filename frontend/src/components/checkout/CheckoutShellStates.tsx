@@ -152,6 +152,11 @@ export const CheckoutPaymentPendingShell: React.FC<CheckoutPaymentPendingShellPr
             amount: formatMoney(createdOrder.totalAmount),
           })}
         </p>
+        {createdOrder.customerNote && createdOrder.customerNote.trim() ? (
+          <p className="checkout-page__text checkout-page__text--secondary" data-testid="checkout-pending-customer-note">
+            <strong>{t('pages.checkout.orderNoteLabel')}:</strong> {createdOrder.customerNote.trim()}
+          </p>
+        ) : null}
         <div className="checkout-page__resultExtra">
           <ShopButton type="primary" key="retry" loading={paying} aria-label={retryPaymentActionLabel} title={retryPaymentActionLabel} onClick={onRetryPayment}>
             {t('pages.checkout.retryPayment')}
@@ -379,6 +384,11 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
             <span className="checkout-page__text">{t('pages.checkout.coupon')}: <span className="commerce-money">-{formatMoney(createdOrder.discountAmount)}</span> {createdOrder.couponName ? `(${createdOrder.couponName})` : ''}</span>
           ) : null}
           <span className="checkout-page__text">{t('pages.checkout.shippingFee')}: <span className="commerce-money">{formatMoney(createdOrder.shippingFee)}</span></span>
+          {createdOrder.customerNote && createdOrder.customerNote.trim() ? (
+            <span className="checkout-page__text" data-testid="checkout-active-customer-note">
+              {t('pages.checkout.orderNoteLabel')}: {createdOrder.customerNote.trim()}
+            </span>
+          ) : null}
           <span className="checkout-page__text">{t('pages.checkout.paymentStatus')}: <ShopTag color={getCheckoutPaymentStatusColor(payment.status)}>{formatCheckoutPaymentStatusLabel(payment.status, t)}</ShopTag></span>
           <span className="checkout-page__text checkout-page__paymentUrl">{t('pages.checkout.paymentLink')}: {formatPaymentUrlLabel(payment.paymentUrl)}</span>
           {paymentExpiresAtText ? <span className="checkout-page__text">{t('pages.checkout.paymentExpiresAt')}: {paymentExpiresAtText}</span> : null}

@@ -37,27 +37,35 @@
 
 .product-listing-quality {
   display: grid;
-  gap: 16px;
-  margin-bottom: 18px;
-  padding: 18px;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
   border: 1px solid #dfe7dc;
   border-radius: 8px;
   background:
     linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(248, 252, 249, 0.94));
-  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.06);
+  box-shadow: 0 8px 18px rgba(18, 71, 52, 0.05);
 }
 
 .product-listing-quality__summary {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.product-listing-quality__titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .product-listing-quality__summary h3 {
-  margin: 2px 0 6px;
+  margin: 0;
   color: #173f2b;
-  font-size: 20px;
+  font-size: 16px;
   line-height: 1.25;
 }
 
@@ -68,8 +76,11 @@
 }
 
 .product-listing-quality__score {
-  min-width: 128px;
-  padding: 12px 14px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: auto;
+  padding: 6px 12px;
   border: 1px solid #e4ebe4;
   border-radius: 8px;
   background: #ffffff;
@@ -77,9 +88,9 @@
 }
 
 .product-listing-quality__score strong {
-  display: block;
+  display: inline;
   color: #124734;
-  font-size: 26px;
+  font-size: 18px;
   line-height: 1.1;
 }
 
@@ -91,19 +102,20 @@
 
 .product-listing-quality__metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .product-listing-quality__metrics button {
   min-width: 0;
-  min-height: 78px;
-  padding: 12px;
+  min-height: 52px;
+  padding: 8px 10px;
   border: 1px solid #e4ebe4;
   border-radius: 8px;
   background: #ffffff;
   color: #4f5d52;
   font: inherit;
+  font-size: 12px;
   font-weight: 700;
   text-align: left;
   overflow-wrap: anywhere;
@@ -1452,23 +1464,36 @@
 .product-import-history {
   display: grid;
   gap: 12px;
-  margin-bottom: 16px;
-  padding: 16px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
   border: 1px solid rgba(18, 71, 52, 0.1);
   border-radius: 8px;
   background: #fff;
+}
+
+.product-import-history--collapsed {
+  gap: 0;
+  padding: 10px 14px;
 }
 
 .product-import-history__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
+.product-import-history__titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .product-import-history__header h3 {
-  margin: 2px 0 0;
-  font-size: 16px;
+  margin: 0;
+  font-size: 15px;
 }
 
 .product-import-history__list {

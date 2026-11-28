@@ -18,7 +18,7 @@ const readMobilePageContrastCss = () => require('fs').readFileSync(require('path
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 jest.mock('../api', () => ({
-  cartApi: { addItem: jest.fn() },
+  cartApi: { addItem: jest.fn(), merge: jest.fn() },
   clearStoredAuthCredentials: jest.fn(),
   persistAuthSession: jest.fn(),
   userApi: {
@@ -276,6 +276,7 @@ describe('Login accessibility labels', () => {
     (userApi.emailLogin as jest.Mock).mockReset();
     (userApi.sendEmailLoginCode as jest.Mock).mockReset();
     (cartApi.addItem as jest.Mock).mockReset();
+    (cartApi.merge as jest.Mock).mockReset();
     (persistAuthSession as jest.Mock).mockReset();
     (getGuestCartItems as jest.Mock).mockReset();
     (replaceGuestCartItems as jest.Mock).mockReset();
@@ -577,23 +578,20 @@ describe('Login accessibility labels', () => {
     expect(getGuestCartItems).toHaveBeenCalledTimes(1);
   });
 
-  it('sends guest cart merge requests in parallel and preserves failed items after login', async () => {
+  it('merges guest cart atomically via cartApi.merge and preserves failed items after login', async () => {
     const firstItem = makeGuestCartItem({ id: 1001, productId: 501, quantity: 2, selectedSpecs: 'size=m' });
     const failedItem = makeGuestCartItem({ id: 1002, productId: 502, quantity: 1, selectedSpecs: 'color=red' });
     const thirdItem = makeGuestCartItem({ id: 1003, productId: 503, quantity: 3 });
-    let resolveFirst: (value?: unknown) => void = () => {};
-    let rejectSecond: (error?: unknown) => void = () => {};
-    let resolveThird: (value?: unknown) => void = () => {};
+    let resolveMerge: (value?: unknown) => void = () => {};
 
     (getGuestCartItems as jest.Mock).mockReturnValue([firstItem, failedItem, thirdItem]);
     (persistAuthSession as jest.Mock).mockReturnValue('session-token');
     (userApi.login as jest.Mock).mockResolvedValue({
       data: { id: 42, token: 'session-token', username: 'customer@example.com' },
     });
-    (cartApi.addItem as jest.Mock)
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
-      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSecond = reject; }))
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveThird = resolve; }));
+    (cartApi.merge as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveMerge = resolve; }),
+    );
 
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -609,18 +607,28 @@ describe('Login accessibility labels', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Password login: Log in' }));
 
-    await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledTimes(3));
-    expect(cartApi.addItem).toHaveBeenNthCalledWith(1, 42, 501, 2, 'size=m');
-    expect(cartApi.addItem).toHaveBeenNthCalledWith(2, 42, 502, 1, 'color=red');
-    expect(cartApi.addItem).toHaveBeenNthCalledWith(3, 42, 503, 3, undefined);
+    await waitFor(() => expect(cartApi.merge).toHaveBeenCalledTimes(1));
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+    expect(cartApi.merge).toHaveBeenCalledWith([
+      { productId: 501, quantity: 2, selectedSpecs: 'size=m' },
+      { productId: 502, quantity: 1, selectedSpecs: 'color=red' },
+      { productId: 503, quantity: 3 },
+    ]);
     expect(replaceGuestCartItems).not.toHaveBeenCalled();
 
-    resolveFirst({});
-    rejectSecond(new Error('stock unavailable'));
-    resolveThird({});
+    resolveMerge({
+      data: {
+        requested: 3,
+        merged: 2,
+        failed: 1,
+        failures: [
+          { index: 1, productId: 502, selectedSpecs: 'color=red', error: 'stock unavailable' },
+        ],
+        items: [firstItem, thirdItem],
+      },
+    });
 
     await waitFor(() => expect(replaceGuestCartItems).toHaveBeenCalledWith([failedItem]));
-    expect(getGuestCartItems).toHaveBeenCalledTimes(1);
   });
 
   it('clears stale auth credentials before a failed password login attempt without clearing browsing state', async () => {
@@ -753,6 +761,63 @@ describe('Login accessibility labels', () => {
     expect(source).toContain('data-login-recovery-actions');
     expect(source).toContain("recoveryKind: 'rate_limited'");
     expect(css).toContain('shopee-login-errorRecovery__actions');
+  });
+
+  it('supports keyboard ArrowRight and ArrowLeft switching across login tabs without nested main landmarks', async () => {
+    mockLanguage = 'en';
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Login />
+      </MemoryRouter>,
+    );
+
+    const passwordTab = screen.getByRole('tab', { name: 'Password login' });
+    const emailTab = screen.getByRole('tab', { name: 'Email code login' });
+
+    expect(passwordTab).toHaveAttribute('aria-selected', 'true');
+    expect(emailTab).toHaveAttribute('aria-selected', 'false');
+    expect(document.querySelector('main')).toBeNull();
+
+    fireEvent.keyDown(passwordTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(emailTab).toHaveAttribute('aria-selected', 'true');
+    });
+
+    fireEvent.keyDown(emailTab, { key: 'ArrowLeft' });
+    await waitFor(() => {
+      expect(passwordTab).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  it('clears stale guest checkout selection ids via atomic mergeGuestCartOnSignIn on login', () => {
+    const source = readLoginPageOnly();
+    const mergeSource = require('fs').readFileSync(require('path').resolve(__dirname, '../utils/guestCartMerge.ts'), 'utf8') as string;
+    expect(source).toContain("import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';");
+    expect(source).toContain('await mergeGuestCartOnSignIn({');
+    expect(mergeSource).toContain("import { clearCheckoutCartItemIds } from './cartSession';");
+    expect(mergeSource).toContain('if (mergedQuantity > 0) {');
+    expect(mergeSource).toContain('clearCheckoutCartItemIds();');
+  });
+
+  it('keeps email-code addon auto-sized so verification input is never crushed to 0px', () => {
+    const css = readLoginCss();
+    const gate125Start = css.indexOf('/* Gate125 shop input densify */');
+    const gate125Css = css.slice(gate125Start, css.indexOf('/* Gate125b', gate125Start));
+
+    expect(gate125Start).toBeGreaterThanOrEqual(0);
+    expect(gate125Css).not.toMatch(/\.shopee-login-form \.shop-input__addon\s*\{[^}]*width:\s*100%/);
+    expect(gate125Css).toMatch(/\.shopee-login-form \.shop-input__addon\s*\{[^}]*width:\s*auto;[^}]*flex:\s*0 0 auto;/);
+  });
+
+  it('deduplicates login trust badge blocks and allows login tab labels to fit without clipping', () => {
+    const css = readLoginCss();
+    const panels = require('fs').readFileSync(require('path').resolve(__dirname, 'loginPanels.tsx'), 'utf8') as string;
+
+    expect(panels).not.toContain('shopee-login-panel__featureList');
+    expect(panels).not.toContain('shopee-login-card__stats');
+    expect(panels).not.toContain('shopee-login-trust');
+    expect(panels).toContain('shopee-login-panel__spotlight');
+    expect(css).toMatch(/\.shopee-login-tabs \.shopee-login-tabs__tabLabel\s*\{[^}]*font-size:\s*13px;[^}]*white-space:\s*normal;/);
   });
 
 });

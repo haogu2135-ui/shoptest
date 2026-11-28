@@ -360,6 +360,74 @@ class SupportControllerAdminResponseTest {
         assertNoContextKey(objectMapper.convertValue(reopenResponse.getBody(), Map.class));
     }
 
+    @Test
+    void guestSupportHandlesNullOrderNoWithoutLiteralNullAndAcceptsBodyGuestAccessToken() {
+        OrderService guestOrderService = mock(OrderService.class);
+        IpBlacklistService guestIpBlacklist = mock(IpBlacklistService.class);
+        com.example.shop.service.GuestAccessTokenService guestTokenService = mock(com.example.shop.service.GuestAccessTokenService.class);
+        SupportController guestController = new SupportController(
+                supportService,
+                adminRoleService,
+                mock(PetBirthdayCouponService.class),
+                guestOrderService,
+                guestIpBlacklist,
+                auditLogService,
+                ticketService
+        );
+        org.springframework.test.util.ReflectionTestUtils.setField(guestController, "guestAccessTokenService", guestTokenService);
+
+        MockHttpServletRequest missingOrderReq = new MockHttpServletRequest("POST", "/support/guest/session");
+        when(guestOrderService.getTrackableOrderForInternalUse(isNull(), eq("guest@example.com")))
+                .thenThrow(new IllegalArgumentException("Order number is required"));
+
+        assertForbidden(() -> guestController.createGuestSession(Map.of("email", "guest@example.com"), missingOrderReq));
+        verify(guestOrderService).getTrackableOrderForInternalUse(isNull(), eq("guest@example.com"));
+        verify(guestOrderService, never()).getTrackableOrderForInternalUse(eq("null"), any());
+
+        com.example.shop.entity.Order guestOrder = new com.example.shop.entity.Order();
+        guestOrder.setId(88L);
+        guestOrder.setUserId(42L);
+        guestOrder.setOrderNo("SO202606030001");
+        guestOrder.setGuestOrder(true);
+        SupportSession session = adminSession();
+        when(guestOrderService.getTrackableGuestOrderByOrderNo("SO202606030001")).thenReturn(guestOrder);
+        when(guestOrderService.isGuestOrder(guestOrder)).thenReturn(true);
+        when(guestOrderService.guestOrderEmailFingerprintValue(guestOrder)).thenReturn("guest@example.com");
+        when(guestTokenService.fingerprint("guest@example.com")).thenReturn("fp-1");
+        when(guestTokenService.matchesFingerprint("body-token-123", "SO202606030001", "fp-1")).thenReturn(true);
+        when(supportService.getOrCreateOpenSession(42L, "guest-order:so202606030001")).thenReturn(session);
+        when(supportService.findOpenSession(42L, "guest-order:so202606030001")).thenReturn(session);
+        when(supportService.getSession(55L)).thenReturn(session);
+        when(supportService.getMessages(55L, 20, null)).thenReturn(List.of());
+
+        MockHttpServletRequest tokenBodyReq = new MockHttpServletRequest("POST", "/support/guest/session");
+        com.example.shop.dto.SupportSessionCustomerResponse created = guestController.createGuestSession(
+                Map.of("orderNo", "SO202606030001", "guestAccessToken", "body-token-123"), tokenBodyReq);
+        assertEquals(55L, created.getId());
+
+        com.example.shop.dto.GuestOrderAccessRequest lookupBody = new com.example.shop.dto.GuestOrderAccessRequest();
+        lookupBody.setOrderNo("SO202606030001");
+        lookupBody.setGuestAccessToken("body-token-123");
+        ResponseEntity<com.example.shop.dto.SupportSessionCustomerResponse> lookedUp =
+                guestController.getGuestSession(lookupBody, new MockHttpServletRequest("POST", "/support/guest/session/lookup"));
+        assertEquals(200, lookedUp.getStatusCodeValue());
+
+        com.example.shop.dto.GuestSupportMessagesRequest messagesBody = new com.example.shop.dto.GuestSupportMessagesRequest();
+        messagesBody.setOrderNo("SO202606030001");
+        messagesBody.setGuestAccessToken("body-token-123");
+        messagesBody.setLimit(20);
+        ResponseEntity<?> messagesRes = guestController.getGuestMessages(
+                55L, messagesBody, new MockHttpServletRequest("POST", "/support/guest/sessions/55/messages"));
+        assertEquals(200, messagesRes.getStatusCodeValue());
+
+        ResponseEntity<?> readRes = guestController.markGuestMessagesRead(
+                55L,
+                Map.of("orderNo", "SO202606030001", "guestAccessToken", "body-token-123"),
+                new MockHttpServletRequest("PUT", "/support/guest/sessions/55/read"));
+        assertEquals(200, readRes.getStatusCodeValue());
+        verify(supportService).markRead(55L, "USER");
+    }
+
     private void assertNoContextKey(Map<?, ?> serialized) {
         assertNotNull(serialized);
         assertFalse(serialized.containsKey("contextKey"));

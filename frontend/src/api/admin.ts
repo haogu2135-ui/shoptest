@@ -8,6 +8,10 @@ import type {
   Product,
   AdminProductPage,
   AdminInventorySummary,
+  AdminBatchStockMode,
+  AdminProductBatchStockRequest,
+  AdminProductBatchStockResponse,
+  InventoryLevelFilter,
   Category,
   Brand,
   Order,
@@ -81,6 +85,7 @@ import {
   adminUserCache,
   adminUserRequests,
   api,
+  clearAdminDashboardCache,
   clearAdminOrderCache,
   clearAdminPermissionsCache,
   clearAdminQuestionCache,
@@ -91,6 +96,7 @@ import {
   clearBrandCache,
   clearCategoryCache,
   clearCouponCache,
+  clearNotificationCache,
   clearPetGalleryCache,
   clearProductCache,
   clearQuestionCache,
@@ -148,6 +154,11 @@ const deleteWithOptions = (url: string, options?: ApiRequestOptions) => options
     ? api.delete(url, withRequestOptions({}, options))
     : api.delete(url);
 
+const clearAdminProductCaches = (id?: number) => {
+    clearProductCache(id);
+    clearAdminDashboardCache();
+};
+
 interface AdminProductBatchStatusResponse {
     success: number;
     failed: number;
@@ -156,12 +167,55 @@ interface AdminProductBatchStatusResponse {
 }
 
 export const adminApi = {
-    getDashboard: (options?: ApiRequestOptions) => {
+    getDashboard: (options?: ApiRequestOptions & { days?: number }) => {
+        const normalizedDays = options?.days == null
+            ? undefined
+            : normalizeBoundedPositiveInt(options.days, 7, 31);
+        const requestConfig = normalizedDays !== undefined
+            ? withRequestOptions({ params: { days: normalizedDays } }, options)
+            : withRequestOptions({}, options);
+        if (normalizedDays !== undefined) {
+            const cacheKey = String(normalizedDays);
+            if (options?.bypassCache) {
+                adminRuntime.dashboardCacheByDays.delete(cacheKey);
+            }
+            if (options?.signal) {
+                return api.get<DashboardStats>('/admin/dashboard', requestConfig)
+                    .then((response) => {
+                        if (!options.bypassCache) {
+                            adminRuntime.dashboardCacheByDays.set(cacheKey, { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS });
+                        }
+                        return response;
+                    });
+            }
+            const cached = adminRuntime.dashboardCacheByDays.get(cacheKey);
+            if (!options?.bypassCache && cached && cached.expiresAt > Date.now()) {
+                return Promise.resolve(cached.response);
+            }
+            const pending = adminRuntime.dashboardRequestsByDays.get(cacheKey);
+            if (!options?.bypassCache && pending) return pending;
+            const request = api.get<DashboardStats>('/admin/dashboard', requestConfig)
+                .then((response) => {
+                    if (!options?.bypassCache) {
+                        adminRuntime.dashboardCacheByDays.set(cacheKey, { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS });
+                    }
+                    return response;
+                })
+                .finally(() => {
+                    if (adminRuntime.dashboardRequestsByDays.get(cacheKey) === request) {
+                        adminRuntime.dashboardRequestsByDays.delete(cacheKey);
+                    }
+                });
+            if (!options?.bypassCache) {
+                adminRuntime.dashboardRequestsByDays.set(cacheKey, request);
+            }
+            return withAbortSignal(request, options?.signal);
+        }
         if (options?.bypassCache) {
             adminRuntime.dashboardCache = null;
         }
         if (options?.signal) {
-            return api.get<DashboardStats>('/admin/dashboard', withRequestOptions({}, options))
+            return api.get<DashboardStats>('/admin/dashboard', requestConfig)
                 .then((response) => {
                     if (!options.bypassCache) {
                         adminRuntime.dashboardCache = { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS };
@@ -174,7 +228,7 @@ export const adminApi = {
         }
         if (!options?.bypassCache && adminRuntime.dashboardRequest) return adminRuntime.dashboardRequest;
         let request: Promise<AxiosResponse<DashboardStats>>;
-        request = api.get<DashboardStats>('/admin/dashboard', withRequestOptions({}, options))
+        request = api.get<DashboardStats>('/admin/dashboard', requestConfig)
             .then((response) => {
                 if (!options?.bypassCache) {
                     adminRuntime.dashboardCache = { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS };
@@ -494,7 +548,7 @@ export const adminApi = {
         }, options).finally(clearAdminOrderCache),
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
-    syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options),
+    syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderCache),
     getProducts: (params?: { keyword?: string; categoryId?: number; status?: string; featured?: boolean; discount?: boolean; minPrice?: number; maxPrice?: number; page?: number; size?: number; sort?: string }, options?: ApiRequestOptions) =>
         api.get<AdminProductPage | Product[]>('/admin/products', withRequestOptions({
             params: params ? {
@@ -510,12 +564,43 @@ export const adminApi = {
             } : undefined,
         }, options)).then(normalizeProductAdminPageResponse),
     getInventorySummary: (options?: ApiRequestOptions) => api.get<AdminInventorySummary>('/admin/products/inventory-summary', withRequestOptions({}, options)),
+    batchAdjustStock: (payload: AdminProductBatchStockRequest, options?: ApiRequestOptions) => {
+        const normalizedMode = normalizeTextParam(payload.mode, 20).toUpperCase();
+        const mode: AdminBatchStockMode = (
+            normalizedMode === 'SET' || normalizedMode === 'INCREASE' || normalizedMode === 'DECREASE'
+        ) ? normalizedMode : 'SET';
+        return postWithOptions<AdminProductBatchStockResponse>('/admin/products/batch-stock', {
+            productIds: normalizePositiveIntList(payload.productIds, 100),
+            mode,
+            amount: normalizeNonNegativeIntParam(payload.amount, 0, 1_000_000),
+        }, options).finally(() => clearAdminProductCaches());
+    },
+    exportInventory: (
+        params?: { keyword?: string; categoryId?: number; level?: InventoryLevelFilter | string },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedLevel = normalizeTextParam(params?.level, 20).toLowerCase();
+        const level = (
+            normalizedLevel === 'out'
+            || normalizedLevel === 'critical'
+            || normalizedLevel === 'low'
+            || normalizedLevel === 'healthy'
+        ) ? normalizedLevel : undefined;
+        return api.get<Blob>('/admin/products/inventory/export', withRequestOptions({
+            params: {
+                keyword: normalizeTextParam(params?.keyword, 120) || undefined,
+                categoryId: normalizePositiveInt(params?.categoryId) || undefined,
+                level,
+            },
+            responseType: 'blob',
+        }, options));
+    },
     createProduct: (product: ProductMutationPayload, options?: ApiRequestOptions) =>
-        postWithOptions<Product>('/admin/products', normalizeProductPayload(product), options).finally(() => clearProductCache()),
+        postWithOptions<Product>('/admin/products', normalizeProductPayload(product), options).finally(() => clearAdminProductCaches()),
     updateProduct: (id: number, product: ProductMutationPayload, options?: ApiRequestOptions) =>
-        putWithOptions<Product>(`/admin/products/${toPathId(id)}`, normalizeProductPayload(product), options).finally(() => clearProductCache(toPathId(id))),
+        putWithOptions<Product>(`/admin/products/${toPathId(id)}`, normalizeProductPayload(product), options).finally(() => clearAdminProductCaches(toPathId(id))),
     deleteProduct: (id: number, options?: ApiRequestOptions) =>
-        deleteWithOptions(`/admin/products/${toPathId(id)}`, options).finally(() => clearProductCache(toPathId(id))),
+        deleteWithOptions(`/admin/products/${toPathId(id)}`, options).finally(() => clearAdminProductCaches(toPathId(id))),
     getProductCategories: (options?: ApiRequestOptions) => api.get<Category[]>('/admin/products/categories/options', withRequestOptions({ params: { limit: 500 } }, options))
         .then(withArrayData)
         .catch((error) => {
@@ -571,13 +656,13 @@ export const adminApi = {
             trackingCarrierCode: normalizeTextParam(trackingCarrierCode, 40) || undefined,
         }, options).finally(clearAdminOrderCache),
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
-        putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearProductCache(toPathId(id))),
+        putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>
-        postWithOptions<AdminProductBatchStatusResponse>('/admin/products/batch-status', { productIds: normalizePositiveIntList(productIds, 100), status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearProductCache()),
+        postWithOptions<AdminProductBatchStatusResponse>('/admin/products/batch-status', { productIds: normalizePositiveIntList(productIds, 100), status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches()),
     importProducts: (file: File, options?: ApiRequestOptions) => {
         const formData = new FormData();
         formData.append('file', file);
-        return postWithOptions<ProductImportResult>('/admin/products/import', formData, options).finally(() => clearProductCache());
+        return postWithOptions<ProductImportResult>('/admin/products/import', formData, options).finally(() => clearAdminProductCaches());
     },
     previewImportProducts: (file: File, options?: ApiRequestOptions) => {
         const formData = new FormData();
@@ -693,7 +778,7 @@ export const adminApi = {
         ? api.put<PetBirthdayCouponConfig>('/admin/pet-birthday-coupons/config', config, withRequestOptions({}, options))
         : api.put<PetBirthdayCouponConfig>('/admin/pet-birthday-coupons/config', config),
     broadcastNotification: (payload: { type: string; title: string; message: string; contentFormat: 'TEXT' | 'HTML' }, options?: ApiRequestOptions) =>
-        postWithOptions<{ sent: number }>('/admin/notifications/broadcast', payload, options),
+        postWithOptions<{ sent: number }>('/admin/notifications/broadcast', payload, options).finally(() => clearNotificationCache()),
     getAnnouncementSummary: (params?: { status?: string; keyword?: string }, options?: ApiRequestOptions) => api.get<SiteAnnouncementAdminSummary>('/admin/announcements/summary', withRequestOptions({
         params: {
             status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,
@@ -721,6 +806,8 @@ export const adminApi = {
         postWithOptions<SeckillCampaign>('/admin/seckill/campaigns', payload, options),
     updateSeckillCampaign: (id: number, payload: SeckillCampaignWritePayload, options?: ApiRequestOptions) =>
         putWithOptions<SeckillCampaign>(`/admin/seckill/campaigns/${toPathId(id)}`, payload, options),
+    deleteSeckillCampaign: (id: number, options?: ApiRequestOptions) =>
+        deleteWithOptions(`/admin/seckill/campaigns/${toPathId(id)}`, options),
     updateSeckillStatus: (id: number, status: SeckillCampaignWritePayload['status'], options?: ApiRequestOptions) =>
         (options
             ? api.post<SeckillCampaign>(`/admin/seckill/campaigns/${toPathId(id)}/status`, null, withRequestOptions({ params: { status } }, options))

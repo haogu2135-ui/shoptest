@@ -140,4 +140,29 @@ describe('BrowsingHistory request lifecycle', () => {
     expect(pageOnlySource).toContain('if (disposed || abortController.signal.aborted) return;');
     expect(pageOnlySource).toContain('abortController.abort();');
   });
+
+  it('configures per-item removal popconfirm with danger styling, mobile popup layer, and item-scoped labels', () => {
+    const panels = fs.readFileSync(path.join(__dirname, 'browsingHistoryPanels.tsx'), 'utf8');
+    expect(panels).toContain('rootClassName="shop-mobile-popup-layer browsing-history-remove-popconfirm"');
+    expect(panels).toContain("okButtonProps={{ danger: true, 'aria-label': deleteActionLabel, title: deleteActionLabel }}");
+    expect(panels).toContain("'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`");
+  });
+
+  it('guards add-to-cart with mount ref, per-product lock, stale-data check, and single guest cart event', () => {
+    expect(pageOnlySource).toContain('const mountedRef = useRef(true);');
+    expect(pageOnlySource).toContain('const inFlightCartProductIds = useRef(new Set<number>());');
+    expect(pageOnlySource).toContain('if (!mountedRef.current || inFlightCartProductIds.current.has(product.id)) return;');
+    expect(pageOnlySource).toContain('if (hasStaleHistoryData) {');
+    const addStart = pageOnlySource.indexOf('const addHistoryProductToCart = async');
+    const addBody = pageOnlySource.slice(addStart, pageOnlySource.indexOf('const nextActionDescriptor', addStart));
+    const authCartEvent = addBody.indexOf("dispatchDomEvent('shop:cart-updated')");
+    const guestBranch = addBody.indexOf('addGuestCartItem(');
+    expect(authCartEvent).toBeGreaterThan(-1);
+    expect(guestBranch).toBeGreaterThan(authCartEvent);
+  });
+
+  it('uses canonical /history path in useDocumentMeta', () => {
+    expect(pageOnlySource).toContain("path: '/history'");
+    expect(pageOnlySource).not.toContain("path: '/browsing-history'");
+  });
 });

@@ -3,8 +3,10 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { LanguageProvider } from '../i18n';
-import { categoryApi, productApi } from '../api';
+import { brandApi, categoryApi, productApi } from '../api';
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
+import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
+import { clearProductListSessionCaches } from './productListHelpers';
 import ProductList from './ProductList';
 
 const readProductListSource = () => fs.readFileSync(path.resolve(__dirname, 'ProductList.tsx'), 'utf8');
@@ -32,6 +34,7 @@ let mockScrollListener: EventListenerOrEventListenerObject | undefined;
 const mockStorage = (jest.requireMock('../utils/safeStorage') as { __mockStore: Map<string, string> }).__mockStore;
 
 jest.mock('../api', () => ({
+  brandApi: { getAll: jest.fn() },
   cartApi: { addItem: jest.fn() },
   categoryApi: { getTopLevel: jest.fn() },
   createApiAbortController: () => new AbortController(),
@@ -195,10 +198,15 @@ describe('ProductList quick-add mobile overlay contracts', () => {
     expect(source).toContain('rootClassName="product-list__quickAddModalRoot"');
     expect(source).toContain('ShopModal');
     expect(source).toContain('popupClassName="shop-mobile-popup-layer product-list__quickAddPopup"');
+    expect(source).toContain('popupZIndex={10020}');
+    expect(source).toContain('popupZIndex={2700}');
+    expect(source).not.toContain('popupZIndex={1100}');
     expect(fixCss).toMatch(/product-list--quickAddOpen[\s\S]*?\.product-list__mobileConversionBar[\s\S]*?\{[\s\S]*?display:\s*none\s*!important;[\s\S]*?pointer-events:\s*none\s*!important;/);
     expect(fixCss).toMatch(/\.product-list__quickAddModalRoot \.shop-modal__mask\s*\{[^}]*z-index:\s*9500\s*!important;[^}]*background:/);
     expect(fixCss).toMatch(/body\.shop-mobile-app \.product-list__quickAddModalRoot \.shop-modal__mask\s*\{[^}]*z-index:\s*9900\s*!important;/);
     expect(fixCss).toMatch(/\.product-list__quickAddPopup\.shop-mobile-popup-layer[\s\S]*?\{[^}]*z-index:\s*9904\s*!important;/);
+    expect(css).not.toContain('body .shop-mobile-popup-layer.shop-select__popup');
+    expect(css).toMatch(/body \.product-list__quickAddPopup\.shop-select__popup\s*\{[^}]*z-index:\s*10020\s*!important;/);
   });
 
   it('treats quick preview as a blocking modal above mobile rails', () => {
@@ -302,15 +310,28 @@ describe('ProductList card render performance contracts', () => {
 
 describe('ProductList active result context', () => {
   beforeEach(() => {
+    clearProductListSessionCaches();
     mockStorage.clear();
     mockStorage.set('shop-language', 'en');
     mockScrollMetrics = { scrollTop: 0, scrollHeight: 900, viewportHeight: 800 };
     mockScrollListener = undefined;
     jest.clearAllMocks();
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => mockStorage.get(key) || null);
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => (key ? mockStorage.has(key) : mockStorage.size > 0));
+    (removeLocalStorageItem as jest.Mock).mockImplementation((key: string) => mockStorage.delete(key));
+    (setLocalStorageItem as jest.Mock).mockImplementation((key: string, value: string) => {
+      mockStorage.set(key, value);
+    });
     (getAppScrollMetrics as jest.Mock).mockImplementation(() => mockScrollMetrics);
     (addAppScrollListener as jest.Mock).mockImplementation((listener: EventListenerOrEventListenerObject) => {
       mockScrollListener = listener;
       return jest.fn();
+    });
+    (brandApi.getAll as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 1, name: 'PawTech' },
+        { id: 2, name: 'CozyTail' },
+      ],
     });
     (categoryApi.getTopLevel as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getPage as jest.Mock).mockResolvedValue({
@@ -528,5 +549,197 @@ describe('ProductList active result context', () => {
     expect(screen.queryByRole('button', { name: 'Reset: Search: feeder' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset: Best deals' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset: Size: Small' })).toBeInTheDocument();
+  });
+
+  it('passes includeChildren for category URL queries and keeps 0-result refinement queries on empty state instead of snapshot fallback', async () => {
+    (productApi.getPage as jest.Mock).mockResolvedValueOnce({
+      data: {
+        items: [],
+        page: 0,
+        size: 12,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+
+    renderProductList('/products?categoryId=7&petSize=Large');
+
+    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledWith(
+      undefined,
+      7,
+      false,
+      expect.objectContaining({ includeChildren: true, petSizes: ['Large'] }),
+      expect.objectContaining({ signal: expect.any(Object) }),
+    ));
+    expect(screen.queryByText('Smart feeder bowl')).not.toBeInTheDocument();
+  });
+
+  it('does not fall back to cached snapshot when a price or color refinement returns zero results', async () => {
+    (productApi.getPage as jest.Mock).mockResolvedValueOnce({
+      data: {
+        items: [],
+        page: 0,
+        size: 12,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+
+    renderProductList('/products?color=Pink&maxPrice=10');
+
+    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Smart feeder bowl')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset: Color: Pink' })).toBeInTheDocument();
+  });
+
+  it('does not client double-filter server-paginated results and preserves high-water price slider ceiling', async () => {
+    const expensiveProduct = {
+      ...catalogProduct,
+      id: 202,
+      name: 'Deluxe cat condo',
+      price: 180,
+      effectivePrice: 180,
+      specifications: {},
+    };
+    const cheapServerMatchedProduct = {
+      ...catalogProduct,
+      id: 203,
+      name: 'Mini treat pouch',
+      price: 24,
+      effectivePrice: 24,
+      specifications: {},
+    };
+    (productApi.getPage as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          items: [expensiveProduct, cheapServerMatchedProduct],
+          page: 0,
+          size: 12,
+          total: 2,
+          totalPages: 1,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          items: [cheapServerMatchedProduct],
+          page: 0,
+          size: 12,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+
+    renderProductList('/products');
+    await screen.findAllByText('Deluxe cat condo');
+
+    const colorGroup = screen.getByLabelText('Color: Filters');
+    fireEvent.click(within(colorGroup).getByLabelText('Green'));
+
+    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(2));
+    // Server returned cheapServerMatchedProduct for color=Green even without a local spec string;
+    // client must not drop it when usingServerPagination is true.
+    expect(screen.getAllByText('Mini treat pouch').length).toBeGreaterThan(0);
+    // Slider max ceiling should stay at least the unfiltered high-water ceiling (180).
+    const maxSliders = screen.getAllByRole('slider');
+    expect(Number(maxSliders[maxSliders.length - 1].getAttribute('aria-valuemax'))).toBeGreaterThanOrEqual(180);
+  });
+
+  it('syncs Brand, In-Stock Only, and Minimum Rating filters with URL, API params, and removable active filter pills', async () => {
+    renderProductList('/products');
+    await screen.findAllByText('Smart feeder bowl');
+
+    // Toggle In-Stock Only switch
+    const inStockSwitch = screen.getByRole('switch', { name: 'In stock only' });
+    fireEvent.click(inStockSwitch);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/products?inStockOnly=true');
+    });
+    expect(productApi.getPage).toHaveBeenLastCalledWith(
+      undefined,
+      undefined,
+      false,
+      expect.objectContaining({ inStockOnly: true }),
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+
+    // Select Minimum Rating 4★ & up
+    fireEvent.click(screen.getByRole('button', { name: '4★ & up' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/products?inStockOnly=true&minRating=4');
+    });
+    expect(productApi.getPage).toHaveBeenLastCalledWith(
+      undefined,
+      undefined,
+      false,
+      expect.objectContaining({ inStockOnly: true, minRating: 4 }),
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+
+    // Verify active filter pills and Clear all filters
+    const contextBar = screen.getByLabelText('Selection');
+    expect(within(contextBar).getByRole('button', { name: 'Reset: In stock only' })).toBeInTheDocument();
+    expect(within(contextBar).getByRole('button', { name: 'Reset: Minimum rating: 4★ & up' })).toBeInTheDocument();
+
+    fireEvent.click(within(contextBar).getByRole('button', { name: /Clear all filters/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/products');
+    });
+  });
+
+  it('hydrates Brand filter from /brands API and URL query param', async () => {
+    renderProductList('/products?brand=PawTech&inStockOnly=true&minRating=3');
+    await screen.findAllByText('Smart feeder bowl');
+
+    expect(brandApi.getAll).toHaveBeenCalledWith({ activeOnly: true }, expect.objectContaining({ signal: expect.any(Object) }));
+    expect(productApi.getPage).toHaveBeenCalledWith(
+      undefined,
+      undefined,
+      false,
+      expect.objectContaining({ brand: 'PawTech', inStockOnly: true, minRating: 3 }),
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+
+    const contextBar = screen.getByLabelText('Selection');
+    expect(within(contextBar).getByRole('button', { name: 'Reset: Brand: PawTech' })).toBeInTheDocument();
+  });
+
+  it('switches between Grid and List views, persists preference, and renders horizontal list card details', async () => {
+    renderProductList('/products');
+    await screen.findAllByText('Smart feeder bowl');
+
+    const gridButton = screen.getByRole('button', { name: 'Grid view' });
+    const listButton = screen.getByRole('button', { name: 'List view' });
+    expect(gridButton).toHaveAttribute('aria-pressed', 'true');
+    expect(listButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(listButton);
+
+    expect(listButton).toHaveAttribute('aria-pressed', 'true');
+    expect(mockStorage.get('shop-product-list-view-mode')).toBe('list');
+    expect(document.querySelector('.product-list__grid--list')).not.toBeNull();
+    expect(document.querySelector('.product-list__card[data-view-mode="list"]')).not.toBeNull();
+    expect(screen.getByText('Automatic feeder for small pets')).toBeInTheDocument();
+    expect(screen.getByText('In Stock')).toBeInTheDocument();
+  });
+
+  it('keeps smart pick button label separated with spacing and keeps results grid ahead of checkout path', async () => {
+    renderProductList('/products');
+    await screen.findAllByText('Smart feeder bowl');
+
+    const smartPick = document.querySelector('.product-list__smartPick');
+    expect(smartPick).not.toBeNull();
+    expect(smartPick?.textContent).toContain('View pick:');
+    expect(smartPick?.textContent).toContain('Smart feeder bowl');
+    expect(smartPick?.textContent).not.toContain('View pickSmart feeder bowl');
+
+    const shellSource = fs.readFileSync(path.resolve(__dirname, 'productListShellPanels.tsx'), 'utf8');
+    expect(shellSource.indexOf('<ProductListResultsGrid')).toBeLessThan(
+      shellSource.indexOf('className="product-list__checkoutPath"'),
+    );
+    const css = readProductListCss();
+    expect(css).toMatch(/@media \(min-width: 960px\)[\s\S]*?\.product-list__toolbarSearch\s*\{\s*display:\s*none;/);
   });
 });

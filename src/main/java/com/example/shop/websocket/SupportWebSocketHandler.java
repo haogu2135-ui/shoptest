@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
@@ -43,9 +44,20 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
     private static final String TICKET_PROTOCOL_PREFIX = "ticket.";
     private static final String SEC_WEBSOCKET_PROTOCOL_HEADER = "Sec-WebSocket-Protocol";
     private static final String LAST_ACTIVITY_AT_ATTRIBUTE = "lastActivityAt";
+    private static final String FRAME_RATE_WINDOW_ATTRIBUTE = "frameRateWindow";
+    private static final String FRAME_RATE_COUNT_ATTRIBUTE = "frameRateCount";
+    private static final String READ_RATE_WINDOW_ATTRIBUTE = "readRateWindow";
+    private static final String READ_RATE_COUNT_ATTRIBUTE = "readRateCount";
+    private static final String RATE_LIMIT_VIOLATIONS_ATTRIBUTE = "rateLimitViolations";
+    private static final long RATE_WINDOW_MS = 60_000L;
+    private static final int DEFAULT_MAX_FRAMES_PER_MINUTE = 120;
+    private static final int DEFAULT_MAX_READ_FRAMES_PER_MINUTE = 30;
+    private static final int MAX_RATE_VIOLATIONS_BEFORE_CLOSE = 3;
+    private static final Pattern CONTROL_TEXT_PATTERN = Pattern.compile("[\\p{Cntrl}&&[^\\r\\n\\t]]");
     private static final CloseStatus CONNECTION_LIMIT_EXCEEDED = new CloseStatus(1013, "Connection limit exceeded");
     private static final CloseStatus IDLE_TIMEOUT = new CloseStatus(1001, "Idle timeout");
     private static final CloseStatus TOKEN_REVOKED = CloseStatus.POLICY_VIOLATION.withReason("Token revoked");
+    private static final CloseStatus RATE_LIMIT_EXCEEDED = CloseStatus.POLICY_VIOLATION.withReason("Rate limit exceeded");
 
     private final TokenBlacklistService tokenBlacklistService;
     private final UserMapper userMapper;
@@ -114,6 +126,10 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
             return;
         }
         markSessionActivity(socket);
+        if (!consumeSocketRateLimit(socket, FRAME_RATE_WINDOW_ATTRIBUTE, FRAME_RATE_COUNT_ATTRIBUTE, maxFramesPerMinute())) {
+            handleSocketRateLimitExceeded(socket, "Too many support requests. Please slow down.");
+            return;
+        }
         try {
             handleSupportMessage(socket, textMessage);
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -137,6 +153,10 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
             return;
         }
         if ("READ".equalsIgnoreCase(type)) {
+            if (!consumeSocketRateLimit(socket, READ_RATE_WINDOW_ATTRIBUTE, READ_RATE_COUNT_ATTRIBUTE, maxReadFramesPerMinute())) {
+                handleSocketRateLimitExceeded(socket, "Too many read updates. Please slow down.");
+                return;
+            }
             Long sessionId = toLong(payload.get("sessionId"));
             requireAdminActionPermission(userId, role, AdminRoleService.SUPPORT_READ_STATE_PERMISSION);
             assertCanAccessSession(sessionId, userId, role);
@@ -416,14 +436,66 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
     }
 
     private String normalizeContent(String content) {
-        String normalized = content == null ? "" : content.trim();
+        String trimmed = content == null ? "" : content.trim();
+        String normalized = CONTROL_TEXT_PATTERN.matcher(trimmed).replaceAll(" ").trim();
         if (normalized.isEmpty()) {
             throw new IllegalArgumentException("Message content is required");
         }
-        if (normalized.length() > runtimeConfig.getInt("support.websocket.max-message-chars", 1000)) {
+        int configuredMax = runtimeConfig.getInt("support.websocket.max-message-chars", 4000);
+        int maxChars = configuredMax <= 0 ? 4000 : configuredMax;
+        if (normalized.length() > maxChars) {
             throw new IllegalArgumentException("Message is too long");
         }
         return normalized;
+    }
+
+    private boolean consumeSocketRateLimit(WebSocketSession socket,
+                                           String windowAttribute,
+                                           String countAttribute,
+                                           int maxPerMinute) {
+        if (socket == null || maxPerMinute <= 0) {
+            return true;
+        }
+        long nowWindow = System.currentTimeMillis() / RATE_WINDOW_MS;
+        Map<String, Object> attributes = socket.getAttributes();
+        synchronized (socket) {
+            Long currentWindow = toLong(attributes.get(windowAttribute));
+            Long currentCount = toLong(attributes.get(countAttribute));
+            long nextCount = (currentWindow == null || currentWindow != nowWindow || currentCount == null)
+                    ? 1L
+                    : currentCount + 1L;
+            attributes.put(windowAttribute, nowWindow);
+            attributes.put(countAttribute, nextCount);
+            return nextCount <= maxPerMinute;
+        }
+    }
+
+    private void handleSocketRateLimitExceeded(WebSocketSession socket, String message) throws IOException {
+        sendError(socket, message);
+        if (socket == null) {
+            return;
+        }
+        long violations;
+        Map<String, Object> attributes = socket.getAttributes();
+        synchronized (socket) {
+            Long current = toLong(attributes.get(RATE_LIMIT_VIOLATIONS_ATTRIBUTE));
+            violations = current == null ? 1L : current + 1L;
+            attributes.put(RATE_LIMIT_VIOLATIONS_ATTRIBUTE, violations);
+        }
+        if (violations >= MAX_RATE_VIOLATIONS_BEFORE_CLOSE) {
+            removeSession(socket);
+            closeSocketQuietly(socket, RATE_LIMIT_EXCEEDED);
+        }
+    }
+
+    private int maxFramesPerMinute() {
+        int configured = runtimeConfig.getInt("support.websocket.max-frames-per-minute", DEFAULT_MAX_FRAMES_PER_MINUTE);
+        return configured <= 0 ? DEFAULT_MAX_FRAMES_PER_MINUTE : Math.min(configured, 1000);
+    }
+
+    private int maxReadFramesPerMinute() {
+        int configured = runtimeConfig.getInt("support.websocket.max-read-frames-per-minute", DEFAULT_MAX_READ_FRAMES_PER_MINUTE);
+        return configured <= 0 ? DEFAULT_MAX_READ_FRAMES_PER_MINUTE : Math.min(configured, 300);
     }
 
     private void sendError(WebSocketSession socket, String message) throws IOException {
@@ -603,7 +675,7 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
     }
 
     private int maxTextMessageBytes() {
-        return Math.max(1024, runtimeConfig.getInt("support.websocket.max-text-message-bytes", 16384));
+        return Math.max(1024, runtimeConfig.getInt("support.websocket.max-text-message-bytes", 32768));
     }
 
     private int maxBinaryMessageBytes() {

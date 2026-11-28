@@ -14,7 +14,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -79,10 +81,11 @@ class CartServiceTest {
         product.setId(9L);
         product.setStatus("ACTIVE");
         when(cartItemMapper.findById(41L)).thenReturn(snapshot);
-        when(productRepository.findByIdForUpdate(9L)).thenReturn(product);
+        when(productRepository.findById(9L)).thenReturn(java.util.Optional.of(product));
         when(cartItemMapper.findByIdForUpdate(41L)).thenReturn(null);
 
         assertFalse(service.updateQuantity(41L, 2));
+        verify(productRepository, never()).findByIdForUpdate(org.mockito.ArgumentMatchers.any());
         verify(cartItemMapper, never()).update(org.mockito.ArgumentMatchers.any(CartItem.class));
     }
 
@@ -97,22 +100,19 @@ class CartServiceTest {
     }
 
     @Test
-    void addToCartSerializesProductAndLineStockValidation() throws Exception {
+    void addToCartReadsProductWithoutRowLockAndSerializesCartLineUpdates() throws Exception {
         String cartService = Files.readString(Path.of("src/main/java/com/example/shop/service/CartService.java"));
-        String productRepository = Files.readString(Path.of("src/main/java/com/example/shop/repository/ProductRepository.java"));
         String mapperXml = Files.readString(Path.of("src/main/resources/mapper/CartItemMapper.xml"));
 
         assertTrue(cartService.contains("@Transactional(rollbackFor = Exception.class)\n"
                 + "    public void addToCart(Long userId, Long productId, Integer quantity, String selectedSpecs)"));
-        assertTrue(cartService.contains("Product product = requirePurchasableProductForUpdate(productId, normalizedQuantity);"));
-        assertTrue(cartService.contains("productRepository.findByIdForUpdate(productId);"));
+        assertTrue(cartService.contains("Product product = requirePurchasableProduct(productId, normalizedQuantity);"));
+        assertTrue(cartService.contains("productRepository.findById(productId).orElse(null);"));
+        assertFalse(cartService.contains("productRepository.findByIdForUpdate"));
         assertTrue(cartService.contains("cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate"));
         assertTrue(cartService.contains("productVariantService.validateSelection(product, normalizedSpecs);"));
         assertTrue(cartService.contains("Integer availableStock = productVariantService.resolveStock(product, normalizedSpecs);"));
         assertTrue(cartService.contains("if (availableStock == null || availableStock < requestedQuantity)"));
-        assertTrue(productRepository.contains("@Lock(LockModeType.PESSIMISTIC_WRITE)\n"
-                + "    @Query(\"select p from Product p where p.id = :id\")\n"
-                + "    Product findByIdForUpdate(@Param(\"id\") Long id);"));
         assertTrue(mapperXml.contains("<select id=\"findByUserIdAndProductIdAndSelectedSpecsForUpdate\""));
         assertTrue(mapperXml.contains("LIMIT 1\n        FOR UPDATE"));
     }
@@ -143,6 +143,145 @@ class CartServiceTest {
         assertTrue(mapperXml.contains("<select id=\"findByUserIdLimited\""));
         assertFalse(mapperXml.contains("<select id=\"findByUserId\""));
         assertTrue(mapperXml.contains("ORDER BY ci.id ASC\n        LIMIT #{limit}"));
+    }
+
+    @Test
+    void getCartItemsSnapshotsSelectedVariantImageUrlWithProductFallback() {
+        CartItem variantItem = cartItem("25.00", 1);
+        variantItem.setId(1L);
+        variantItem.setProductId(10L);
+        variantItem.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        CartItem blankVariantImageItem = cartItem("25.00", 1);
+        blankVariantImageItem.setId(2L);
+        blankVariantImageItem.setProductId(10L);
+        blankVariantImageItem.setSelectedSpecs("{\"Color\":\"Blue\"}");
+
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+        product.setImageUrl("https://cdn.example.com/parent.jpg");
+        product.setPrice(new BigDecimal("25.00"));
+        product.setStock(10);
+
+        when(cartItemMapper.findByUserIdLimited(7L, 200)).thenReturn(List.of(variantItem, blankVariantImageItem));
+        when(productRepository.findAllById(org.mockito.ArgumentMatchers.anyIterable())).thenReturn(List.of(product));
+        when(productVariantService.findSelectedVariant(product, "{\"Color\":\"Red\"}"))
+                .thenReturn(java.util.Optional.of(java.util.Map.of("imageUrl", "  https://cdn.example.com/red.jpg  ")));
+        when(productVariantService.findSelectedVariant(product, "{\"Color\":\"Blue\"}"))
+                .thenReturn(java.util.Optional.of(java.util.Map.of("imageUrl", "   ")));
+        when(productVariantService.resolvePrice(org.mockito.ArgumentMatchers.eq(product), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(new BigDecimal("25.00"));
+        when(productVariantService.resolveStock(org.mockito.ArgumentMatchers.eq(product), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(5);
+
+        List<CartItem> items = service.getCartItems(7L);
+
+        assertEquals("https://cdn.example.com/red.jpg", items.get(0).getImageUrl());
+        assertEquals("https://cdn.example.com/parent.jpg", items.get(1).getImageUrl());
+    }
+
+    @Test
+    void addToCartRecoversFromConcurrentDuplicateKeyInsert() {
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+        product.setPrice(new BigDecimal("25.00"));
+        product.setStock(10);
+
+        CartItem racedExisting = cartItem("25.00", 2);
+        racedExisting.setId(99L);
+        racedExisting.setUserId(7L);
+        racedExisting.setProductId(10L);
+        racedExisting.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(product));
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Red\"}")).thenReturn("{\"Color\":\"Red\"}");
+        when(productVariantService.resolvePrice(product, "{\"Color\":\"Red\"}")).thenReturn(new BigDecimal("25.00"));
+        when(productVariantService.resolveStock(product, "{\"Color\":\"Red\"}")).thenReturn(10);
+        when(cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(7L, 10L, "{\"Color\":\"Red\"}"))
+                .thenReturn(null, racedExisting);
+        when(cartItemMapper.countByUserId(7L)).thenReturn(0);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DuplicateKeyException("uk_cart_user_product_specs"))
+                .when(cartItemMapper).insert(org.mockito.ArgumentMatchers.any(CartItem.class));
+
+        service.addToCart(7L, 10L, 2, "{\"Color\":\"Red\"}");
+
+        assertEquals(4, racedExisting.getQuantity());
+        verify(productRepository, never()).findByIdForUpdate(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(cartItemMapper).update(racedExisting);
+    }
+
+    @Test
+    void mergeGuestCartMergesValidItemsAndReportsPartialFailures() {
+        Product activeProduct = new Product();
+        activeProduct.setId(10L);
+        activeProduct.setName("Harness");
+        activeProduct.setStatus("ACTIVE");
+        activeProduct.setPrice(new BigDecimal("25.00"));
+        activeProduct.setStock(5);
+        activeProduct.setVariants("[{\"sku\":\"HAR-RED\",\"options\":{\"Color\":\"Red\"},\"price\":25.00,\"stock\":5}]");
+
+        Product lowStockProduct = new Product();
+        lowStockProduct.setId(11L);
+        lowStockProduct.setName("Limited Bowl");
+        lowStockProduct.setStatus("ACTIVE");
+        lowStockProduct.setPrice(new BigDecimal("15.00"));
+        lowStockProduct.setStock(1);
+
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(activeProduct));
+        when(productRepository.findById(11L)).thenReturn(java.util.Optional.of(lowStockProduct));
+        when(productRepository.findById(999L)).thenReturn(java.util.Optional.empty());
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}"))
+                .thenReturn("{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}");
+        when(productVariantService.resolvePrice(activeProduct, "{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}"))
+                .thenReturn(new BigDecimal("25.00"));
+        when(productVariantService.resolveStock(activeProduct, "{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}"))
+                .thenReturn(5);
+        when(productVariantService.resolvePrice(lowStockProduct, null)).thenReturn(new BigDecimal("15.00"));
+        when(productVariantService.resolveStock(lowStockProduct, null)).thenReturn(1);
+        when(cartItemMapper.countByUserId(7L)).thenReturn(0);
+
+        CartService.MergeItem validBySku = new CartService.MergeItem();
+        validBySku.setProductId(10L);
+        validBySku.setQuantity(2);
+        validBySku.setSku("HAR-RED");
+
+        CartService.MergeItem outOfStock = new CartService.MergeItem();
+        outOfStock.setProductId(11L);
+        outOfStock.setQuantity(3);
+
+        CartService.MergeItem missing = new CartService.MergeItem();
+        missing.setProductId(999L);
+        missing.setQuantity(1);
+
+        CartService.CartMergeResult result = service.mergeGuestCart(7L, List.of(validBySku, outOfStock, missing));
+
+        assertEquals(3, result.getRequested());
+        assertEquals(1, result.getMerged());
+        assertEquals(2, result.getFailed());
+        assertEquals(2, result.getFailures().size());
+        assertEquals(1, result.getFailures().get(0).getIndex());
+        assertTrue(result.getFailures().get(0).getError().contains("Insufficient stock"));
+        assertEquals(2, result.getFailures().get(1).getIndex());
+        assertEquals("Product not found", result.getFailures().get(1).getError());
+        verify(cartItemMapper).insert(any(CartItem.class));
+    }
+
+    @Test
+    void mergeGuestCartRejectsMoreThanFiftyItems() {
+        List<CartService.MergeItem> oversized = new java.util.ArrayList<>();
+        for (int i = 0; i < 51; i++) {
+            CartService.MergeItem item = new CartService.MergeItem();
+            item.setProductId((long) (i + 1));
+            item.setQuantity(1);
+            oversized.add(item);
+        }
+
+        assertThrows(IllegalArgumentException.class, () -> service.mergeGuestCart(7L, oversized));
+        verify(cartItemMapper, never()).insert(any(CartItem.class));
     }
 
     private CartItem cartItem(String price, Integer quantity) {

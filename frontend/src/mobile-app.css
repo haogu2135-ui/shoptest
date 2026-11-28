@@ -2989,7 +2989,7 @@ body.shop-mobile-app .shop-mobile-popup-layer.shop-cascader__popup .shop-cascade
 }
 
 body.shop-mobile-app .shop-mobile-popup-layer.shop-cascader__popup .shop-cascader__option {
-  min-height: 40px !important;
+  min-height: 44px !important;
   color: #173f2b !important;
   font-weight: 700;
 }
@@ -5121,7 +5121,7 @@ body.shop-mobile-app :where(
   .ant-popover-inner,
   .ant-message-notice-content,
   .ant-notification-notice,
-  .shop-mobile-popup-layer
+  .shop-mobile-popup-layer:not(.shop-popconfirm)
 ) {
   background: var(--app-panel-gradient) !important;
   color: var(--app-on-light) !important;
@@ -5310,7 +5310,7 @@ body.shop-mobile-app :where(
   .ant-select-dropdown,
   .ant-cascader-dropdown,
   .ant-picker-dropdown,
-  .shop-mobile-popup-layer
+  .shop-mobile-popup-layer:not(.shop-popconfirm)
 ) {
   max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   max-height: min(70dvh, 520px) !important;
@@ -5938,6 +5938,17 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--selected :where(span, .anticon) {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
+}
+
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--disabled {
+  border-style: dashed !important;
+  border-color: #cbd5d0 !important;
+  background: #f4f6f5 !important;
+  color: #64746b !important;
+  -webkit-text-fill-color: #64746b !important;
+  text-decoration: line-through !important;
+  opacity: 0.62 !important;
+  box-shadow: none !important;
 }
 
 @media (max-width: 380px) {
@@ -7584,6 +7595,17 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--selected :where(span, .anticon) {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
+}
+
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--disabled {
+  border-style: dashed !important;
+  border-color: #cbd5d0 !important;
+  background: #f4f6f5 !important;
+  color: #64746b !important;
+  -webkit-text-fill-color: #64746b !important;
+  text-decoration: line-through !important;
+  opacity: 0.62 !important;
+  box-shadow: none !important;
 }
 
 @media (max-width: 380px) {
@@ -10003,6 +10025,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
     .register-page__footer a,
+    .register-page__legalNotice a,
     .shopee-login-links a,
     .shopee-login-links button,
     .shopee-login-quickLinks a,
@@ -10137,6 +10160,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
     .register-page__footer a,
+    .register-page__legalNotice a,
     .shopee-login-links a,
     .shopee-login-links button,
     .shopee-login-quickLinks a,

@@ -15,10 +15,16 @@ export type PaymentInstructionsPanelsProps = {
   applyGuestEmailForVerify: () => void;
   canVerify: boolean;
   channel: string;
+  copyOrderNo?: () => void | Promise<void>;
+  copyOrderNoLabel?: string;
+  countdownExpired?: boolean;
+  countdownText?: string;
   expiresText: string;
   guestEmail: string;
   guestEmailInput: string;
   isAuthenticated: boolean;
+  isCancelled?: boolean;
+  isCountdownUrgent?: boolean;
   isExpiredOrFailed: boolean;
   isFailed: boolean;
   isPaid: boolean;
@@ -33,9 +39,12 @@ export type PaymentInstructionsPanelsProps = {
   openPaymentUrl: () => void;
   openSupport: () => void;
   openTrackOrder: () => void;
+  orderNoCopied?: boolean;
+  orderNoCopiedLabel?: string;
   payment: PaymentCustomer | null;
   paymentContextLabel: string;
   paymentStatus: string;
+  paymentStatusLabel?: string;
   paymentSteps: string[];
   recoveryIsExpired: boolean;
   refreshStatusActionLabel: string;
@@ -62,10 +71,16 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
     applyGuestEmailForVerify,
     canVerify,
     channel,
+    copyOrderNo,
+    copyOrderNoLabel = '',
+    countdownExpired = false,
+    countdownText = '',
     expiresText,
     guestEmail,
     guestEmailInput,
     isAuthenticated,
+    isCancelled = false,
+    isCountdownUrgent = false,
     isExpiredOrFailed,
     isFailed,
     isPaid,
@@ -80,9 +95,12 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
     openPaymentUrl,
     openSupport,
     openTrackOrder,
+    orderNoCopied = false,
+    orderNoCopiedLabel = '',
     payment,
     paymentContextLabel,
     paymentStatus,
+    paymentStatusLabel,
     paymentSteps,
     recoveryIsExpired,
     refreshStatusActionLabel,
@@ -114,11 +132,13 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
               ? t('pages.profile.paymentRefundedTitle')
               : isReconcileRequired
                 ? t('pages.checkout.paymentRecoveryReconcileRequired')
-                : isFailed
-                  ? t('pages.paymentInstructions.failedTitle')
-                  : recovery.isExpired
-                    ? t('pages.paymentInstructions.expiredTitle')
-                    : t('pages.paymentInstructions.title')}
+                : isCancelled
+                  ? t('status.CANCELLED')
+                  : isFailed
+                    ? t('pages.paymentInstructions.failedTitle')
+                    : recovery.isExpired
+                      ? t('pages.paymentInstructions.expiredTitle')
+                      : t('pages.paymentInstructions.title')}
         </h1>
         <span className="payment-instructions-page__text payment-instructions-page__subtitle">
           {isPaid
@@ -127,11 +147,13 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
               ? t('pages.profile.paymentRefundedNext')
               : isReconcileRequired
                 ? t('pages.checkout.paymentRecoveryNextReconcileRequired')
-                : isFailed
-                  ? t('pages.paymentInstructions.failedText')
-                  : recovery.isExpired
-                    ? t('pages.paymentInstructions.expiredText')
-                    : t('pages.paymentInstructions.subtitle')}
+                : isCancelled
+                  ? t('pages.paymentInstructions.expiredText')
+                  : isFailed
+                    ? t('pages.paymentInstructions.failedText')
+                    : recovery.isExpired
+                      ? t('pages.paymentInstructions.expiredText')
+                      : t('pages.paymentInstructions.subtitle')}
         </span>
       </section>
 
@@ -256,7 +278,23 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                 <dl className="payment-instructions-page__descList">
                   <div className="payment-instructions-page__descRow">
                     <dt className="payment-instructions-page__descLabel">{t('pages.paymentInstructions.orderNo')}</dt>
-                    <dd className="payment-instructions-page__descValue">{normalizedOrderNo || '-'}</dd>
+                    <dd className="payment-instructions-page__descValue payment-instructions-page__orderNoValue">
+                      <span className="payment-instructions-page__orderNoText">{normalizedOrderNo || '-'}</span>
+                      {normalizedOrderNo && copyOrderNo ? (
+                        <ShopButton
+                          size="small"
+                          className={`payment-instructions-page__copyBtn${orderNoCopied ? ' payment-instructions-page__copyBtn--copied' : ''}`}
+                          icon={<ShopIcon path={orderNoCopied ? SI.check : SI.copy} />}
+                          data-payment-copy-order-no="true"
+                          data-copied={orderNoCopied ? 'true' : 'false'}
+                          aria-label={`${copyOrderNoLabel}: ${normalizedOrderNo}`}
+                          title={`${copyOrderNoLabel}: ${normalizedOrderNo}`}
+                          onClick={() => { void copyOrderNo(); }}
+                        >
+                          {orderNoCopied ? orderNoCopiedLabel : copyOrderNoLabel}
+                        </ShopButton>
+                      ) : null}
+                    </dd>
                   </div>
                   <div className="payment-instructions-page__descRow">
                     <dt className="payment-instructions-page__descLabel">{t('pages.paymentInstructions.amount')}</dt>
@@ -271,12 +309,35 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                   <div className="payment-instructions-page__descRow">
                     <dt className="payment-instructions-page__descLabel">{t('pages.paymentInstructions.statusLabel')}</dt>
                     <dd className="payment-instructions-page__descValue">
-                      <ShopTag color={statusTagColor}>{paymentStatus || t('pages.paymentInstructions.pendingTitle')}</ShopTag>
+                      <ShopTag color={statusTagColor}>{paymentStatusLabel || paymentStatus || t('pages.paymentInstructions.pendingTitle')}</ShopTag>
                     </dd>
                   </div>
                   <div className="payment-instructions-page__descRow">
                     <dt className="payment-instructions-page__descLabel">{t('pages.paymentInstructions.expiresAt')}</dt>
-                    <dd className="payment-instructions-page__descValue">{expiresText}</dd>
+                    <dd className="payment-instructions-page__descValue payment-instructions-page__expiresValue">
+                      <span>{expiresText}</span>
+                      {countdownText ? (
+                        <span
+                          className={`payment-instructions-page__countdown${isCountdownUrgent ? ' payment-instructions-page__countdown--urgent' : ''}`}
+                          data-payment-countdown="active"
+                          role="timer"
+                          aria-live="off"
+                        >
+                          <ShopIcon path={SI.clock} />
+                          <span>{t('pages.productDetail.limitedTimeCountdown')} {countdownText}</span>
+                        </span>
+                      ) : countdownExpired ? (
+                        <span
+                          className="payment-instructions-page__countdown payment-instructions-page__countdown--expired"
+                          data-payment-countdown="expired"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          <ShopIcon path={SI.clock} />
+                          <span>{t('pages.checkout.paymentRecoveryExpired')}</span>
+                        </span>
+                      ) : null}
+                    </dd>
                   </div>
                   {payment?.paymentUrl && !isReconcileRequired && !isExpiredOrFailed ? (
                     <div className="payment-instructions-page__descRow">
@@ -294,7 +355,7 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                 </div>
 
                 <div className="payment-instructions-page__primaryActions">
-                  {!isPaid && !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && payment?.paymentUrl && !recovery.isExpired ? (
+                  {!isPaid && !isRefunded && !isRefunding && !isReconcileRequired && !isFailed && payment?.paymentUrl && !recovery.isExpired && !isCancelled ? (
                     <ShopButton
                       type="primary"
                       size="large"

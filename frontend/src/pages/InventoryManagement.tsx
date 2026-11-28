@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Form, Table } from 'antd';
 import {
   AppstoreOutlined,
   CheckCircleOutlined,
   DatabaseOutlined,
+  DownloadOutlined,
   ReloadOutlined,
   SearchOutlined,
+  SlidersOutlined,
   StopOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -36,9 +38,13 @@ import message from '../components/ShopMessage';
 import {
   EMPTY_INVENTORY_HEALTH,
   LOW_STOCK_THRESHOLD,
+  MAX_BATCH_STOCK_AMOUNT,
+  MAX_BATCH_STOCK_ITEMS,
   getStockLevel,
+  normalizeBatchProductIds,
   normalizeInventorySummary,
   resolveAdjustedStock,
+  toBatchStockApiMode,
 } from './inventoryManagementHelpers';
 import type { InventoryHealth, StockAdjustMode, StockLevel } from './inventoryManagementHelpers';
 import './InventoryManagement.css';
@@ -69,8 +75,16 @@ const inventoryTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> 
   'data-label': label,
 });
 
+const STOCK_LEVEL_FILTER_VALUES = new Set<StockLevel>(['out', 'critical', 'low', 'healthy']);
+
+const parseInitialLevelFilter = (raw?: string | null): StockLevel | 'all' => {
+  const normalized = String(raw || '').trim().toLowerCase() as StockLevel;
+  return STOCK_LEVEL_FILTER_VALUES.has(normalized) ? normalized : 'all';
+};
+
 const InventoryManagement: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
   const [products, setProducts] = useState<Product[]>([]);
@@ -83,24 +97,35 @@ const InventoryManagement: React.FC = () => {
   const [snapshotLoaded, setSnapshotLoaded] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [categoryId, setCategoryId] = useState<number | undefined>();
-  const [levelFilter, setLevelFilter] = useState<StockLevel | 'all'>('all');
+  const [levelFilter, setLevelFilter] = useState<StockLevel | 'all'>(() => parseInitialLevelFilter(searchParams.get('level')));
   const [categories, setCategories] = useState<Array<{ value: string; label: string }>>([]);
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [batchPending, setBatchPending] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [currentRole, setCurrentRole] = useState('');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
   const [form] = Form.useForm<StockAdjustFormValues>();
+  const [batchForm] = Form.useForm<StockAdjustFormValues>();
   const inventoryRequestSeqRef = useRef(0);
   const inventoryAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const adjustRef = useRef(false);
+  const batchAdjustRef = useRef(false);
+  const exportRef = useRef(false);
   const [adjustPending, setAdjustPending] = useState(false);
   const adjustMode = Form.useWatch('mode', form);
   const adjustAmount = Form.useWatch('amount', form);
+  const batchMode = Form.useWatch('mode', batchForm);
+  const batchAmount = Form.useWatch('amount', batchForm);
   const debouncedKeyword = useDebounce(keyword);
 
   const canAdjustStock = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_WRITE_PERMISSION);
   const actionsDisabled = loading || Boolean(loadError) || !snapshotLoaded || adjustPending;
+  const batchActionsDisabled = actionsDisabled || batchPending;
   const actionUnavailableMessage = loadError || (loading ? t('common.loading') : t('pages.inventoryAdmin.fetchFailed'));
 
   const pageLabel = t('pages.inventoryAdmin.title');
@@ -145,13 +170,19 @@ const InventoryManagement: React.FC = () => {
   useEffect(() => {
     mountedRef.current = true;
     return () => {
-    mountedRef.current = false;
-    inventoryRequestSeqRef.current += 1;
-    inventoryAbortRef.current?.abort();
-    inventoryAbortRef.current = null;
-    adjustRef.current = false;
+      mountedRef.current = false;
+      inventoryRequestSeqRef.current += 1;
+      inventoryAbortRef.current?.abort();
+      inventoryAbortRef.current = null;
+      adjustRef.current = false;
+      batchAdjustRef.current = false;
+      exportRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    setSelectedRowKeys([]);
+  }, [categoryId, debouncedKeyword, levelFilter, page, pageSize]);
 
   useEffect(() => {
     void fetchInventory();
@@ -291,6 +322,159 @@ const InventoryManagement: React.FC = () => {
     [t],
   );
 
+  const rawSelectedCount = selectedRowKeys.length;
+  const selectedProductIds = useMemo(
+    () => normalizeBatchProductIds(selectedRowKeys as Array<number | string>, MAX_BATCH_STOCK_ITEMS),
+    [selectedRowKeys],
+  );
+
+  const openBatchModal = () => {
+    if (!canAdjustStock) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (batchActionsDisabled) {
+      message.warning(actionUnavailableMessage);
+      return;
+    }
+    if (rawSelectedCount === 0 || selectedProductIds.length === 0) {
+      message.warning(t('pages.inventoryAdmin.batchEmptySelection'));
+      return;
+    }
+    if (rawSelectedCount > MAX_BATCH_STOCK_ITEMS) {
+      message.warning(t('pages.inventoryAdmin.batchMaxLimitExceeded', { max: MAX_BATCH_STOCK_ITEMS }));
+      return;
+    }
+    batchForm.resetFields();
+    batchForm.setFieldsValue({ mode: 'set', amount: 0 });
+    setBatchModalOpen(true);
+  };
+
+  const closeBatchModal = () => {
+    if (batchSaving || batchAdjustRef.current) return;
+    setBatchModalOpen(false);
+    batchForm.resetFields();
+  };
+
+  const handleBatchAdjust = async () => {
+    if (!mountedRef.current || batchAdjustRef.current || !batchModalOpen) return;
+    if (!canAdjustStock) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (batchActionsDisabled) {
+      message.warning(actionUnavailableMessage);
+      return;
+    }
+    if (selectedProductIds.length === 0) {
+      message.warning(t('pages.inventoryAdmin.batchEmptySelection'));
+      return;
+    }
+    if (rawSelectedCount > MAX_BATCH_STOCK_ITEMS) {
+      message.warning(t('pages.inventoryAdmin.batchMaxLimitExceeded', { max: MAX_BATCH_STOCK_ITEMS }));
+      return;
+    }
+    batchAdjustRef.current = true;
+    setBatchPending(true);
+    try {
+      const values = await batchForm.validateFields();
+      if (!mountedRef.current) return;
+      const numericAmount = Number(values.amount);
+      if (!Number.isInteger(numericAmount) || numericAmount < 0 || numericAmount > MAX_BATCH_STOCK_AMOUNT) {
+        message.error(t('pages.inventoryAdmin.batchAmountInvalid'));
+        return;
+      }
+      setBatchSaving(true);
+      const res = await adminApi.batchAdjustStock({
+        productIds: selectedProductIds,
+        mode: toBatchStockApiMode(values.mode),
+        amount: numericAmount,
+      });
+      if (!mountedRef.current) return;
+      const successCount = Number(res.data?.success ?? 0);
+      const failedCount = Number(res.data?.failed ?? 0);
+      const requestedCount = Number(res.data?.requested ?? selectedProductIds.length);
+      if (failedCount > 0) {
+        message.warning(t('pages.inventoryAdmin.batchPartialFailure', {
+          success: successCount,
+          failed: failedCount,
+        }));
+      } else {
+        message.success(t('pages.inventoryAdmin.batchSuccess', {
+          success: successCount,
+          requested: requestedCount,
+        }));
+      }
+      setBatchModalOpen(false);
+      batchForm.resetFields();
+      setSelectedRowKeys([]);
+      if (mountedRef.current) await fetchInventory();
+    } catch (error: unknown) {
+      if (isFormValidationError(error)) return;
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.batchFailed'), language));
+    } finally {
+      batchAdjustRef.current = false;
+      if (mountedRef.current) {
+        setBatchSaving(false);
+        setBatchPending(false);
+      }
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (!mountedRef.current || exportRef.current) return;
+    if (actionsDisabled) {
+      message.warning(actionUnavailableMessage);
+      return;
+    }
+    exportRef.current = true;
+    setExporting(true);
+    try {
+      const res = await adminApi.exportInventory({
+        keyword: debouncedKeyword || undefined,
+        categoryId,
+        level: levelFilter === 'all' ? undefined : levelFilter,
+      });
+      if (!mountedRef.current) return;
+      const blob = res.data instanceof Blob
+        ? res.data
+        : new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(blob)
+        : '';
+      if (url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'inventory-export.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+      message.success(t('pages.inventoryAdmin.exportSuccess'));
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.exportFailed'), language));
+    } finally {
+      exportRef.current = false;
+      if (mountedRef.current) {
+        setExporting(false);
+      }
+    }
+  };
+
+  const effectiveBatchMode: StockAdjustMode = batchMode || 'set';
+  const normalizedBatchAmount = normalizeStockValue(batchAmount);
+  const batchPreviewText = effectiveBatchMode === 'increase'
+    ? t('pages.inventoryAdmin.batchPreviewIncrease', { count: selectedProductIds.length, amount: normalizedBatchAmount })
+    : effectiveBatchMode === 'decrease'
+      ? t('pages.inventoryAdmin.batchPreviewDecrease', { count: selectedProductIds.length, amount: normalizedBatchAmount })
+      : t('pages.inventoryAdmin.batchPreviewSet', { count: selectedProductIds.length, amount: normalizedBatchAmount });
+  const batchTitle = t('pages.inventoryAdmin.batchAdjustTitle');
+  const batchConfirmLabel = t('pages.inventoryAdmin.batchConfirm', { count: selectedProductIds.length });
+  const batchCancelLabel = `${t('common.cancel')}: ${batchTitle}`;
+
   const previewStock = adjustTarget
     ? resolveAdjustedStock(adjustTarget.stock, adjustMode || 'set', adjustAmount)
     : 0;
@@ -305,7 +489,10 @@ const InventoryManagement: React.FC = () => {
 
   return (
     <div className="inventory-page">
-      <Title level={4}>{pageLabel}</Title>
+      <div className="inventory-page__header">
+        <Title level={4}>{pageLabel}</Title>
+        <Text type="secondary">{t('pages.inventoryAdmin.description')}</Text>
+      </div>
 
       {loadError && snapshotLoaded ? (
         <ShopAlert
@@ -354,8 +541,7 @@ const InventoryManagement: React.FC = () => {
       {canRenderSnapshot ? (
         <>
           <ShopCard className="inventory-page__intro">
-            <ShopSpace wrap>
-              <Text type="secondary">{t('pages.inventoryAdmin.description')}</Text>
+            <ShopSpace wrap className="inventory-page__filters">
               <ShopInput
                 allowClear
                 prefix={<SearchOutlined />}
@@ -415,12 +601,12 @@ const InventoryManagement: React.FC = () => {
               <Text type="secondary">{t('pages.inventoryAdmin.healthScore')}</Text>
             </div>
             <div className="inventory-page__healthGrid">
-              <div className={`inventory-page__healthItem ${health.outOfStock ? 'is-risk' : 'is-ok'}`}>
+              <div className={`inventory-page__healthItem ${health.outOfStock ? 'is-critical' : 'is-ok'}`}>
                 <StopOutlined />
                 <strong>{health.outOfStock}</strong>
                 <span>{t('pages.inventoryAdmin.outOfStock')}</span>
               </div>
-              <div className={`inventory-page__healthItem ${health.critical ? 'is-risk' : 'is-ok'}`}>
+              <div className={`inventory-page__healthItem ${health.critical ? 'is-critical' : 'is-ok'}`}>
                 <WarningOutlined />
                 <strong>{health.critical}</strong>
                 <span>{t('pages.inventoryAdmin.critical')}</span>
@@ -443,20 +629,80 @@ const InventoryManagement: React.FC = () => {
             </div>
           </section>
 
-          <ShopSegmented
-            className="inventory-page__levelFilter"
-            value={levelFilter}
-            onChange={(value) => setLevelFilter(value as StockLevel | 'all')}
-            ariaLabel={levelFilterLabel}
-            title={levelFilterLabel}
-            options={[
-              { value: 'all', label: t('common.all') },
-              { value: 'out', label: stockLevelLabels.out },
-              { value: 'critical', label: stockLevelLabels.critical },
-              { value: 'low', label: stockLevelLabels.low },
-              { value: 'healthy', label: stockLevelLabels.healthy },
-            ]}
-          />
+          <div className="inventory-page__toolbar">
+            <ShopSegmented
+              className="inventory-page__levelFilter"
+              value={levelFilter}
+              onChange={(value) => setLevelFilter(value as StockLevel | 'all')}
+              ariaLabel={levelFilterLabel}
+              title={levelFilterLabel}
+              options={[
+                { value: 'all', label: t('common.all') },
+                { value: 'out', label: stockLevelLabels.out },
+                { value: 'critical', label: stockLevelLabels.critical },
+                { value: 'low', label: stockLevelLabels.low },
+                { value: 'healthy', label: stockLevelLabels.healthy },
+              ]}
+            />
+            <div className="inventory-page__toolbarActions">
+              {canAdjustStock ? (
+                <ShopButton
+                  type="primary"
+                  icon={<SlidersOutlined />}
+                  disabled={batchActionsDisabled || rawSelectedCount === 0}
+                  onClick={openBatchModal}
+                  data-inventory-batch-trigger="true"
+                >
+                  {t('pages.inventoryAdmin.batchAdjust')}
+                </ShopButton>
+              ) : null}
+              <ShopButton
+                icon={<DownloadOutlined />}
+                loading={exporting}
+                disabled={actionsDisabled || exporting}
+                onClick={() => { void handleExportCsv(); }}
+                data-inventory-export-csv="true"
+              >
+                {exporting ? t('pages.inventoryAdmin.exportingCsv') : t('pages.inventoryAdmin.exportCsv')}
+              </ShopButton>
+            </div>
+          </div>
+
+          {rawSelectedCount > 0 ? (
+            <div
+              className="inventory-page__selectionBar"
+              role="region"
+              aria-live="polite"
+              aria-label={t('pages.inventoryAdmin.selectedCount', { count: rawSelectedCount })}
+              data-inventory-selection-bar="true"
+            >
+              <div className="inventory-page__selectionInfo">
+                <span className="inventory-page__selectionCount">
+                  {t('pages.inventoryAdmin.selectedCount', { count: rawSelectedCount })}
+                </span>
+              </div>
+              <div className="inventory-page__selectionActions">
+                {canAdjustStock ? (
+                  <ShopButton
+                    size="small"
+                    type="primary"
+                    icon={<SlidersOutlined />}
+                    disabled={batchActionsDisabled}
+                    onClick={openBatchModal}
+                  >
+                    {t('pages.inventoryAdmin.batchAdjust')}
+                  </ShopButton>
+                ) : null}
+                <ShopButton
+                  size="small"
+                  disabled={batchSaving}
+                  onClick={() => setSelectedRowKeys([])}
+                >
+                  {t('pages.inventoryAdmin.clearSelection')}
+                </ShopButton>
+              </div>
+            </div>
+          ) : null}
 
           <Table
             rowKey="id"
@@ -464,7 +710,15 @@ const InventoryManagement: React.FC = () => {
             dataSource={visibleProducts}
             bordered
             scroll={{ x: 720 }}
-            className="inventory-page__table"
+            className="inventory-page__table shop-admin-selection-table"
+            rowSelection={{
+              selectedRowKeys,
+              onChange: (keys) => setSelectedRowKeys(keys),
+              getCheckboxProps: (record) => ({
+                disabled: batchActionsDisabled || !canAdjustStock,
+                'aria-label': t('pages.inventoryAdmin.selectProductRow', { name: productLabel(record) }),
+              }),
+            }}
             columns={[
               {
                 title: t('pages.inventoryAdmin.product'),
@@ -485,7 +739,7 @@ const InventoryManagement: React.FC = () => {
                 width: 130,
                 align: 'right',
                 onCell: () => inventoryTableCell(t('pages.inventoryAdmin.currentStock')),
-                  render: (stock: number) => <strong>{normalizeStockValue(stock)}</strong>,
+                render: (stock: number) => <strong>{normalizeStockValue(stock)}</strong>,
               },
               {
                 title: t('pages.inventoryAdmin.stockLevel'),
@@ -598,6 +852,79 @@ const InventoryManagement: React.FC = () => {
             <strong>{normalizeStockValue(adjustTarget?.stock)}</strong>
             <Text type="secondary">{t('pages.inventoryAdmin.resultingStock')}</Text>
             <strong className="inventory-page__previewResult">{previewStock}</strong>
+          </div>
+          <Text type="secondary" className="inventory-page__auditHint">
+            {t('pages.inventoryAdmin.auditHint')}
+          </Text>
+        </Form>
+      </ShopModal>
+
+      <ShopModal
+        className="profile-mobile-safe-modal inventory-page__batchModal"
+        title={batchTitle}
+        open={batchModalOpen}
+        onOk={handleBatchAdjust}
+        confirmLoading={batchSaving}
+        onClose={closeBatchModal}
+        okText={batchConfirmLabel}
+        cancelText={t('common.cancel')}
+        okButtonProps={{
+          disabled: batchActionsDisabled || selectedProductIds.length === 0,
+          'aria-label': batchConfirmLabel,
+          title: batchConfirmLabel,
+        }}
+        cancelButtonProps={{ 'aria-label': batchCancelLabel, title: batchCancelLabel }}
+      >
+        <Text type="secondary" className="inventory-page__batchSubtitle">
+          {t('pages.inventoryAdmin.batchAdjustSubtitle', { count: selectedProductIds.length })}
+        </Text>
+        <Form form={batchForm} layout="vertical" requiredMark validateTrigger={['onChange', 'onBlur']}>
+          <Form.Item
+            name="mode"
+            label={t('pages.inventoryAdmin.mode')}
+            rules={[{ required: true }]}
+          >
+            <ShopSegmented
+              block
+              ariaLabel={`${batchTitle} - ${t('pages.inventoryAdmin.mode')}`}
+              title={`${batchTitle} - ${t('pages.inventoryAdmin.mode')}`}
+              options={[
+                { value: 'set', label: t('pages.inventoryAdmin.batchModeSetLabel') },
+                { value: 'increase', label: t('pages.inventoryAdmin.batchModeIncreaseLabel') },
+                { value: 'decrease', label: t('pages.inventoryAdmin.batchModeDecreaseLabel') },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="amount"
+            label={t('pages.inventoryAdmin.batchAmountLabel')}
+            rules={[
+              {
+                validator: (_, value) => {
+                  if (value === null || value === undefined || value === '') {
+                    return Promise.reject(new Error(t('pages.inventoryAdmin.batchAmountInvalid')));
+                  }
+                  const numeric = Number(value);
+                  if (!Number.isInteger(numeric) || numeric < 0 || numeric > MAX_BATCH_STOCK_AMOUNT) {
+                    return Promise.reject(new Error(t('pages.inventoryAdmin.batchAmountInvalid')));
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <ShopInputNumber
+              min={0}
+              max={MAX_BATCH_STOCK_AMOUNT}
+              precision={0}
+              placeholder={t('pages.inventoryAdmin.batchAmountPlaceholder')}
+              className="inventory-page__amountInput"
+              aria-label={`${batchTitle} - ${t('pages.inventoryAdmin.batchAmountLabel')}`}
+              title={`${batchTitle} - ${t('pages.inventoryAdmin.batchAmountLabel')}`}
+            />
+          </Form.Item>
+          <div className="inventory-page__batchSummary" role="status" aria-live="polite">
+            <Text strong>{batchPreviewText}</Text>
           </div>
           <Text type="secondary" className="inventory-page__auditHint">
             {t('pages.inventoryAdmin.auditHint')}

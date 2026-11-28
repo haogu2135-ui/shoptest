@@ -54,6 +54,7 @@ export const QUESTIONS_PAGE_PERMISSION = 'questions';
 export const COUPONS_PAGE_PERMISSION = 'coupons';
 export const NOTIFICATIONS_PAGE_PERMISSION = 'notifications';
 export const ANNOUNCEMENTS_PAGE_PERMISSION = 'announcements';
+export const SECKILL_PAGE_PERMISSION = 'seckill';
 export const AUDIT_LOGS_PAGE_PERMISSION = 'audit-logs';
 export const ALERTS_PAGE_PERMISSION = 'alerts';
 export const BUGS_PAGE_PERMISSION = 'bugs';
@@ -88,6 +89,8 @@ export const TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION = 'traffic-control:rate
 export const TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION = 'traffic-control:circuit-reset';
 export const CONFIG_CENTER_APPLY_PERMISSION = 'config-center:apply';
 export const CONFIG_CENTER_PUBLISH_PERMISSION = 'config-center:publish';
+export const SYSTEM_STATUS_PERMISSION = 'system:status';
+export const REGISTRY_STATUS_PERMISSION = 'registry:status';
 export const ORDER_STATUS_PERMISSION = 'orders:status';
 export const ORDER_FULFILLMENT_PERMISSION = 'orders:fulfillment';
 export const ORDER_PAYMENT_PERMISSION = 'orders:payment';
@@ -115,6 +118,8 @@ export const COUPONS_BIRTHDAY_CONFIG_PERMISSION = 'coupons:birthday-config';
 export const COUPONS_BIRTHDAY_REISSUE_PERMISSION = 'coupons:birthday-reissue';
 export const ANNOUNCEMENTS_WRITE_PERMISSION = 'announcements:write';
 export const ANNOUNCEMENTS_DELETE_PERMISSION = 'announcements:delete';
+export const SECKILL_WRITE_PERMISSION = 'seckill:write';
+export const SECKILL_STATUS_PERMISSION = 'seckill:status';
 export const PET_GALLERY_DELETE_PERMISSION = 'pet-gallery:delete';
 export const SUPPORT_REPLY_PERMISSION = 'support:reply';
 export const SUPPORT_ASSIGN_PERMISSION = 'support:assign';
@@ -158,6 +163,8 @@ export const ADMIN_ACTION_PERMISSIONS = [
   TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION,
   CONFIG_CENTER_APPLY_PERMISSION,
   CONFIG_CENTER_PUBLISH_PERMISSION,
+  SYSTEM_STATUS_PERMISSION,
+  REGISTRY_STATUS_PERMISSION,
   PRODUCTS_WRITE_PERMISSION,
   PRODUCTS_DELETE_PERMISSION,
   PRODUCTS_STATUS_PERMISSION,
@@ -180,6 +187,8 @@ export const ADMIN_ACTION_PERMISSIONS = [
   COUPONS_BIRTHDAY_REISSUE_PERMISSION,
   ANNOUNCEMENTS_WRITE_PERMISSION,
   ANNOUNCEMENTS_DELETE_PERMISSION,
+  SECKILL_WRITE_PERMISSION,
+  SECKILL_STATUS_PERMISSION,
   PET_GALLERY_DELETE_PERMISSION,
   REVIEWS_MODERATE_PERMISSION,
   REVIEWS_REPLY_PERMISSION,
@@ -202,6 +211,7 @@ export const ADMIN_NAV_PAGE_PERMISSIONS = [
   COUPONS_PAGE_PERMISSION,
   NOTIFICATIONS_PAGE_PERMISSION,
   ANNOUNCEMENTS_PAGE_PERMISSION,
+  SECKILL_PAGE_PERMISSION,
   AUDIT_LOGS_PAGE_PERMISSION,
   ALERTS_PAGE_PERMISSION,
   BUGS_PAGE_PERMISSION,
@@ -240,6 +250,7 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   coupons: 'coupons',
   notifications: 'notifications',
   announcements: 'announcements',
+  [SECKILL_PAGE_PERMISSION]: 'seckill',
   'audit-logs': 'auditLogs',
   alerts: 'alerts',
   [BUGS_PAGE_PERMISSION]: 'bugs',
@@ -275,6 +286,8 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   [TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION]: 'trafficControlCircuitResetActions',
   [CONFIG_CENTER_APPLY_PERMISSION]: 'configCenterApplyActions',
   [CONFIG_CENTER_PUBLISH_PERMISSION]: 'configCenterPublishActions',
+  [SYSTEM_STATUS_PERMISSION]: 'systemStatusActions',
+  [REGISTRY_STATUS_PERMISSION]: 'registryStatusActions',
   [ORDER_EXPORT_PERMISSION]: 'orderExportActions',
   [SUPPORT_REPLY_PERMISSION]: 'supportReplyActions',
   [SUPPORT_ASSIGN_PERMISSION]: 'supportAssignActions',
@@ -303,12 +316,19 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   [COUPONS_BIRTHDAY_REISSUE_PERMISSION]: 'couponBirthdayReissueActions',
   [ANNOUNCEMENTS_WRITE_PERMISSION]: 'announcementWriteActions',
   [ANNOUNCEMENTS_DELETE_PERMISSION]: 'announcementDeleteActions',
+  [SECKILL_WRITE_PERMISSION]: 'seckillWriteActions',
+  [SECKILL_STATUS_PERMISSION]: 'seckillStatusActions',
   [PET_GALLERY_DELETE_PERMISSION]: 'petGalleryDeleteActions',
   [REVIEWS_MODERATE_PERMISSION]: 'reviewModerateActions',
   [REVIEWS_REPLY_PERMISSION]: 'reviewReplyActions',
   [REVIEWS_DELETE_PERMISSION]: 'reviewDeleteActions',
   [QUESTIONS_ANSWER_PERMISSION]: 'questionAnswerActions',
   [QUESTIONS_DELETE_PERMISSION]: 'questionDeleteActions',
+};
+
+export const ADMIN_PERMISSION_FALLBACK_LABELS: Record<string, string> = {
+  [SYSTEM_STATUS_PERMISSION]: 'System status',
+  [REGISTRY_STATUS_PERMISSION]: 'Registry status',
 };
 
 export const adminPermissionLabelKey = (permission: string) => {

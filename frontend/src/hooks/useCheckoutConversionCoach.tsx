@@ -41,6 +41,8 @@ type UseCheckoutConversionCoachParams = {
   selectedAddressReady: boolean;
   selectedCoupon?: UserCoupon | null;
   selectedIsBestCoupon: boolean;
+  hasBetterCouponAvailable?: boolean;
+  onApplyBestCoupon?: () => void;
   setSupportPanelOpen: Dispatch<SetStateAction<boolean>>;
   supportPanelOpen: boolean;
   t: CheckoutTranslationFn;
@@ -77,6 +79,8 @@ export const useCheckoutConversionCoach = ({
   selectedAddressReady,
   selectedCoupon,
   selectedIsBestCoupon,
+  hasBetterCouponAvailable = false,
+  onApplyBestCoupon,
   setSupportPanelOpen,
   supportPanelOpen,
   t,
@@ -277,11 +281,14 @@ export const useCheckoutConversionCoach = ({
   ]);
 
   const handleCouponOpportunityAction = useCallback(() => {
+    if (hasBetterCouponAvailable && onApplyBestCoupon) {
+      onApplyBestCoupon();
+    }
     const couponCard = document.getElementById('checkout-coupon-card');
     if (couponCard && typeof couponCard.scrollIntoView === 'function') {
       couponCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, []);
+  }, [hasBetterCouponAvailable, onApplyBestCoupon]);
 
   const checkoutCoachActionLabel = t(resolveCheckoutNextActionLabelKey(checkoutNextAction?.key));
   const checkoutNextActionLabel = t(resolveCheckoutNextActionLabelKey(checkoutBlockingAction?.key));

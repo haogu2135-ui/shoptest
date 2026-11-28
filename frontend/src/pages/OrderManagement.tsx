@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
@@ -7,6 +7,7 @@ import ShopCheckbox from '../components/ShopCheckbox';
 import ShopSearchField from '../components/ShopSearchField';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
@@ -53,6 +54,9 @@ import ShopDivider from '../components/ShopDivider';
 import './OrderManagement.css';
 
 const Title = ShopTypography.Title;
+const LazyOrderInvoiceModal = lazy(
+  () => import(/* webpackChunkName: "order-invoice-modal" */ '../components/OrderInvoiceModal'),
+);
 const evidenceCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
   'data-label': label,
 });
@@ -101,10 +105,11 @@ const ORDER_STATUS_LABEL_KEYS = new Set([...Object.keys(orderStatusColors), 'PEN
 const PAYMENT_STATUS_LABEL_KEYS = new Set(['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDING', 'REFUNDED', 'RECONCILE_REQUIRED']);
 const DIRECT_REFUND_ORDER_STATUSES = new Set(['PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
 const RECONCILIATION_REFUND_ORDER_STATUSES = new Set(['PENDING_PAYMENT', 'CANCELLED']);
-const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_SHIPMENT', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
+const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
 
 const normalizeStatusCode = (status?: string) => String(status || '').trim().toUpperCase();
 const isRefundRestockRequired = (status?: string) => REFUND_RESTOCK_REQUIRED_STATUSES.has(normalizeStatusCode(status));
+const isRefundRestockBlocked = (status?: string) => normalizeStatusCode(status) === 'CANCELLED';
 const AFTER_SALES_STATUS_PRIORITY: Record<string, number> = {
   RETURN_REQUESTED: 10,
   RETURN_SHIPPED: 20,
@@ -146,6 +151,7 @@ const OrderManagement: React.FC = () => {
   const [autoPrintLabel, setAutoPrintLabel] = useState(true);
   const [shipping, setShipping] = useState(false);
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<React.Key[]>([]);
@@ -200,6 +206,8 @@ const OrderManagement: React.FC = () => {
   const pageSizeRef = useRef(20);
   const detailRequestSeqRef = useRef(0);
   const detailRequestAbortRef = useRef<AbortController | null>(null);
+  const refundPaymentSeqRef = useRef(0);
+  const refundPaymentAbortRef = useRef<AbortController | null>(null);
   const fetchOrdersRequestSeqRef = useRef(0);
   const fetchOrdersAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -208,6 +216,7 @@ const OrderManagement: React.FC = () => {
   const canFulfillOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_FULFILLMENT_PERMISSION);
   const canSyncOrderPayments = hasAdminPermission(adminPermissions, currentRole, ORDER_PAYMENT_PERMISSION);
   const canRefundOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_REFUND_PERMISSION);
+  const canReadCarriers = hasAdminPermission(adminPermissions, currentRole, 'logistics-carriers') || canFulfillOrders;
   const orderActionDisabled = loading || Boolean(orderLoadError) || !orderSnapshotLoaded;
   const orderActionUnavailableMessage = orderLoadError || (loading ? t('common.loading') : t('pages.adminOrders.fetchFailed'));
   const formatKnownStatusLabel = useCallback((status: string | undefined, knownStatuses: Set<string>) => {
@@ -294,6 +303,9 @@ const OrderManagement: React.FC = () => {
     detailRequestSeqRef.current += 1;
     detailRequestAbortRef.current?.abort();
     detailRequestAbortRef.current = null;
+    refundPaymentSeqRef.current += 1;
+    refundPaymentAbortRef.current?.abort();
+    refundPaymentAbortRef.current = null;
     };
   }, []);
 
@@ -316,6 +328,10 @@ const OrderManagement: React.FC = () => {
   }, [filterStatus, quickFilter, debouncedSearchText]);
 
   useEffect(() => {
+    if (!canReadCarriers) {
+      setCarriers([]);
+      return;
+    }
     let disposed = false;
     const abortController = createApiAbortController();
     logisticsCarrierApi.getAll(true, { signal: abortController.signal })
@@ -323,7 +339,7 @@ const OrderManagement: React.FC = () => {
         if (disposed || abortController.signal.aborted) return;
         setCarriers(res.data || []);
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (disposed || abortController.signal.aborted) return;
         reportNonBlockingError('OrderManagement carriers load failed', error);
         setCarriers([]);
@@ -332,7 +348,7 @@ const OrderManagement: React.FC = () => {
       disposed = true;
       abortController.abort();
     };
-  }, []);
+  }, [canReadCarriers]);
 
   useEffect(() => {
     let disposed = false;
@@ -509,7 +525,7 @@ const OrderManagement: React.FC = () => {
               <div class="address">${escapeHtml(orderShipToBlock(order) || '-')}</div>
             </div>
             <div class="section meta">
-              <div><div class="label-text">${escapeHtml(labelCopy.payment)}</div>${escapeHtml(order.paymentMethod || '-')}</div>
+              <div><div class="label-text">${escapeHtml(labelCopy.payment)}</div>${escapeHtml(order.paymentMethod ? paymentMethodLabel(order.paymentMethod, t) : '-')}</div>
               <div><div class="label-text">${escapeHtml(labelCopy.created)}</div>${escapeHtml(order.createdAt ? new Date(order.createdAt).toLocaleString(dateLocale) : '-')}</div>
             </div>
             <div class="section">
@@ -614,6 +630,7 @@ const OrderManagement: React.FC = () => {
     detailRequestAbortRef.current?.abort();
     const abortController = createApiAbortController();
     detailRequestAbortRef.current = abortController;
+    setInvoiceModalOpen(false);
     setDetailOrder(order);
     setItemsLoading(true);
     setPaymentsLoading(canSyncOrderPayments);
@@ -669,28 +686,44 @@ const OrderManagement: React.FC = () => {
       message.warning(orderActionUnavailableMessage);
       return;
     }
+    const requestSeq = refundPaymentSeqRef.current + 1;
+    refundPaymentSeqRef.current = requestSeq;
+    refundPaymentAbortRef.current?.abort();
     setRefundOrder(order);
     setRefundReason(order.returnReason || '');
-    setRefundRestock(isRefundRestockRequired(order.status));
+    setRefundRestock(isRefundRestockRequired(order.status) && !isRefundRestockBlocked(order.status));
     setRefundConfirmed(false);
     setRefundPayments([]);
     setRefundPaymentsLoading(canSyncOrderPayments);
     if (!canSyncOrderPayments) {
+      refundPaymentAbortRef.current = null;
       return;
     }
+    const abortController = createApiAbortController();
+    refundPaymentAbortRef.current = abortController;
     try {
-      const res = await adminApi.getOrderPayments(order.id);
+      const res = await adminApi.getOrderPayments(order.id, { signal: abortController.signal });
+      if (!mountedRef.current || refundPaymentSeqRef.current !== requestSeq || abortController.signal.aborted) return;
       setRefundPayments(res.data || []);
-    } catch (error) {
+    } catch (error: unknown) {
+      if (!mountedRef.current || refundPaymentSeqRef.current !== requestSeq || abortController.signal.aborted) return;
       reportNonBlockingError('OrderManagement.openRefundModal.payments', error);
       setRefundPayments([]);
     } finally {
-      setRefundPaymentsLoading(false);
+      if (refundPaymentAbortRef.current === abortController) {
+        refundPaymentAbortRef.current = null;
+      }
+      if (mountedRef.current && refundPaymentSeqRef.current === requestSeq && !abortController.signal.aborted) {
+        setRefundPaymentsLoading(false);
+      }
     }
   };
 
   const closeRefundModal = () => {
     if (refunding) return;
+    refundPaymentSeqRef.current += 1;
+    refundPaymentAbortRef.current?.abort();
+    refundPaymentAbortRef.current = null;
     setRefundOrder(null);
     setRefundReason('');
     setManualRefundReference('');
@@ -720,7 +753,9 @@ const OrderManagement: React.FC = () => {
     }
     try {
       setRefunding(true);
-      const effectiveRestock = isRefundRestockRequired(refundOrder.status) || refundRestock;
+      const effectiveRestock = isRefundRestockBlocked(refundOrder.status)
+        ? false
+        : (isRefundRestockRequired(refundOrder.status) || refundRestock);
       const res = await adminApi.refundOrder(refundOrder.id, {
         reason: refundReason.trim(),
         restock: effectiveRestock,
@@ -826,6 +861,7 @@ const OrderManagement: React.FC = () => {
     detailRequestSeqRef.current += 1;
     detailRequestAbortRef.current?.abort();
     detailRequestAbortRef.current = null;
+    setInvoiceModalOpen(false);
     setDetailOrder(null);
     setOrderItems([]);
     setOrderPayments([]);
@@ -1093,8 +1129,9 @@ const OrderManagement: React.FC = () => {
   const refundReasonInputLabel = `${t('pages.adminOrders.refundReasonPlaceholder')}: ${refundOrderLabel}`;
   const manualRefundReferenceInputLabel = `${t('pages.adminOrders.manualRefundReferencePlaceholder')}: ${refundOrderLabel}`;
   const refundRestockActionLabel = `${t('pages.adminOrders.restockRefundItems')}: ${refundOrderLabel}`;
-  const refundRestockRequired = isRefundRestockRequired(refundOrder?.status);
-  const refundRestockChecked = refundRestockRequired || refundRestock;
+  const refundRestockBlocked = isRefundRestockBlocked(refundOrder?.status);
+  const refundRestockRequired = !refundRestockBlocked && isRefundRestockRequired(refundOrder?.status);
+  const refundRestockChecked = !refundRestockBlocked && (refundRestockRequired || refundRestock);
   const refundRestockStatusLabel = formatKnownStatusLabel(refundOrder?.status, ORDER_STATUS_LABEL_KEYS);
   const batchShipSubmitActionLabel = `${t('pages.adminOrders.batchShip')}: ${selectedVisibleShippableIds.length}`;
   const batchTrackingPrefixInputLabel = `${t('pages.adminOrders.trackingPrefix')}: ${selectedVisibleShippableIds.length}`;
@@ -1380,6 +1417,11 @@ const OrderManagement: React.FC = () => {
         <ShopSpace direction="vertical" size={0} className="order-management-page__compactStack">
           {orderRecipientLine(record) ? <ShopTypography.Text strong>{orderRecipientLine(record)}</ShopTypography.Text> : null}
           <span className="order-management-page__addressText">{record.shippingAddress || '-'}</span>
+          {record.customerNote?.trim() ? (
+            <span className="order-management-page__addressNote" title={record.customerNote.trim()}>
+              <strong>{t('pages.adminOrders.customerNote')}:</strong> {record.customerNote.trim()}
+            </span>
+          ) : null}
           {record.contactEmail ? <ShopTypography.Text type="secondary">{record.contactEmail}</ShopTypography.Text> : null}
         </ShopSpace>
       ),
@@ -1390,7 +1432,7 @@ const OrderManagement: React.FC = () => {
       key: 'paymentMethod',
       width: 92,
       onCell: () => evidenceCell(t('pages.adminOrders.paymentMethod')),
-      render: (v: string) => v || '-',
+      render: (v: string) => (v ? paymentMethodLabel(v, t) : '-'),
     },
     {
       title: t('pages.adminOrders.tracking'),
@@ -1446,6 +1488,7 @@ const OrderManagement: React.FC = () => {
             ) : allowedTransitions.length > 0 ? (
               <ShopSelect
                 size="small"
+                value={undefined}
                 className="order-management-page__transitionSelect" popupClassName="shop-mobile-popup-layer"
                 loading={statusUpdating}
                 disabled={statusUpdating || orderActionDisabled}
@@ -1624,7 +1667,7 @@ const OrderManagement: React.FC = () => {
                   placeholder={t('pages.adminOrders.allStatus')}
                   className="order-management-page__statusFilter" popupClassName="shop-mobile-popup-layer"
                   value={filterStatus}
-                  onChange={(value) => { if (value) handleStatusFilterChange(value); }}
+                  onChange={(value) => handleStatusFilterChange(value || undefined)}
                   disabled={orderActionDisabled}
                   options={[
                     { value: 'PENDING_PAYMENT', label: t('status.PENDING_PAYMENT') },
@@ -1719,7 +1762,7 @@ const OrderManagement: React.FC = () => {
               }}
               bordered
               size="middle"
-              scroll={{ x: 1500 }}
+              scroll={{ x: 1740 }}
               tableLayout="fixed"
             />
           </div>
@@ -1849,7 +1892,7 @@ const OrderManagement: React.FC = () => {
             aria-label={manualRefundReferenceInputLabel}
             title={manualRefundReferenceInputLabel}
           />
-          <ShopCheckbox checked={refundRestockChecked} disabled={refundRestockRequired || orderActionDisabled} aria-label={refundRestockActionLabel} title={refundRestockActionLabel} onChange={(event) => setRefundRestock(event.target.checked)}>
+          <ShopCheckbox checked={refundRestockChecked} disabled={refundRestockBlocked || refundRestockRequired || orderActionDisabled} aria-label={refundRestockActionLabel} title={refundRestockActionLabel} onChange={(event) => setRefundRestock(event.target.checked)}>
             {t('pages.adminOrders.restockRefundItems')}
           </ShopCheckbox>
           {refundRestockRequired ? (
@@ -2026,6 +2069,39 @@ const OrderManagement: React.FC = () => {
         className="profile-mobile-safe-modal order-management-page__detailModal"
       >
         <ShopSpace direction="vertical" className="order-management-page__detailStack" size="middle">
+          {detailOrder ? (
+            <ShopSpace wrap className="order-management-page__detailActions" data-admin-order-detail-actions="true">
+              <ShopButton
+                type="primary"
+                icon={<ShopIcon path={SI.fileSearch} />}
+                data-admin-order-print-invoice="true"
+                aria-label={`${t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}: ${orderDisplayLabel(detailOrder)}`}
+                title={t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
+                onClick={() => setInvoiceModalOpen(true)}
+              >
+                {t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
+              </ShopButton>
+              <ShopButton
+                icon={<ShopIcon path={SI.truck} />}
+                data-admin-order-print-label="true"
+                aria-label={`${t('pages.adminOrders.printLabel')}: ${orderDisplayLabel(detailOrder)}`}
+                title={t('pages.adminOrders.printLabel')}
+                onClick={() => { void printShippingLabel(detailOrder); }}
+              >
+                {t('pages.adminOrders.printLabel')}
+              </ShopButton>
+            </ShopSpace>
+          ) : null}
+          {detailOrder?.customerNote?.trim() ? (
+            <div className="order-management-page__customerNoteCard" data-testid="admin-order-customer-note">
+              <ShopTypography.Text strong className="order-management-page__customerNoteLabel">
+                {t('pages.adminOrders.customerNote')}
+              </ShopTypography.Text>
+              <ShopTypography.Text className="order-management-page__customerNoteBody">
+                {detailOrder.customerNote.trim()}
+              </ShopTypography.Text>
+            </div>
+          ) : null}
           <div className="order-management-page__modalEvidenceSection">
             <Table
               className="order-management-page__modalEvidenceTable"
@@ -2078,7 +2154,14 @@ const OrderManagement: React.FC = () => {
                 pagination={false}
                 size="small"
                 columns={[
-                  { title: t('pages.adminOrders.paymentMethod'), dataIndex: 'channel', key: 'channel', width: 120, onCell: () => evidenceCell(t('pages.adminOrders.paymentMethod')) },
+                  {
+                    title: t('pages.adminOrders.paymentMethod'),
+                    dataIndex: 'channel',
+                    key: 'channel',
+                    width: 120,
+                    onCell: () => evidenceCell(t('pages.adminOrders.paymentMethod')),
+                    render: (channel: string) => (channel ? paymentMethodLabel(channel, t) : '-'),
+                  },
                   {
                     title: t('common.status'),
                     dataIndex: 'status',
@@ -2147,6 +2230,25 @@ const OrderManagement: React.FC = () => {
           ) : null}
         </ShopSpace>
       </ShopModal>
+      {invoiceModalOpen && detailOrder ? (
+        <Suspense fallback={null}>
+          <LazyOrderInvoiceModal
+            open={invoiceModalOpen}
+            onClose={() => setInvoiceModalOpen(false)}
+            order={detailOrder}
+            items={orderItems}
+            payments={orderPayments}
+            dateLocale={dateLocale}
+            language={language}
+            formatMoney={formatMoney}
+            formatOrderStatusLabel={formatOrderStatusLabel}
+            getOrderStatusColor={getOrderStatusColor}
+            formatPaymentStatusLabel={formatPaymentStatusLabel}
+            formatItemName={orderItemProductName}
+            t={t}
+          />
+        </Suspense>
+      ) : null}
       <ShopConfirm
         open={Boolean(statusConfirm)}
         title={statusConfirm?.title || ''}

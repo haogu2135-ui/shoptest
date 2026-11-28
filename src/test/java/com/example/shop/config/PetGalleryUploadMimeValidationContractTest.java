@@ -15,6 +15,7 @@ class PetGalleryUploadMimeValidationContractTest {
     void petGalleryUploadsRequireSupportedMimeTypes() throws Exception {
         String uploadValidator = read("frontend/src/utils/petGalleryUpload.ts");
         String home = read("frontend/src/pages/Home.tsx");
+        String homeActions = read("frontend/src/hooks/useHomeProductActions.ts");
         String petGallery = read("frontend/src/pages/PetGallery.tsx");
 
         assertTrue(uploadValidator.contains("PET_GALLERY_SUPPORTED_IMAGE_TYPES = new Set"),
@@ -31,9 +32,9 @@ class PetGalleryUploadMimeValidationContractTest {
         assertFalse(uploadValidator.contains("jpe?g|png|gif"),
                 "Pet gallery upload validation must not use an extension regex fallback");
 
-        assertTrue(home.contains("import { isSupportedPetGalleryImageFile } from '../utils/petGalleryUpload';"),
+        assertTrue(homeActions.contains("import { isSupportedPetGalleryImageFile } from '../utils/petGalleryUpload';"),
                 "Home pet gallery upload should import the shared MIME validator");
-        assertTrue(home.contains("const isSupportedImage = isSupportedPetGalleryImageFile(file);"),
+        assertTrue(homeActions.contains("const isSupportedImage = isSupportedPetGalleryImageFile(file);"),
                 "Home pet gallery upload should use the shared MIME validator");
         assertTrue(petGallery.contains("import { isSupportedPetGalleryImageFile } from '../utils/petGalleryUpload';"),
                 "PetGallery page upload should import the shared MIME validator");
@@ -41,6 +42,8 @@ class PetGalleryUploadMimeValidationContractTest {
                 "PetGallery page upload should use the shared MIME validator");
         assertFalse(home.contains("/\\.(jpe?g|png|gif)$/i.test(file.name)"),
                 "Home upload should not allow renamed files by extension");
+        assertFalse(homeActions.contains("/\\.(jpe?g|png|gif)$/i.test(file.name)"),
+                "Home actions upload should not allow renamed files by extension");
         assertFalse(petGallery.contains("/\\.(jpe?g|png|gif)$/i.test(file.name)"),
                 "PetGallery upload should not allow renamed files by extension");
     }

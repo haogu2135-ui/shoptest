@@ -143,4 +143,67 @@ describe('CouponCenter mobile coupon rail contract', () => {
     expect(source).toContain("t('pages.coupons.loginToClaim')");
     expect(source).toContain("primaryClaimLabel");
   });
+
+  it('uses semantic class selectors instead of hardcoded English aria-label touch-target rules', () => {
+    const css = readCouponCenterCss();
+
+    expect(css).toContain('.coupon-center-page__heroActions .ant-btn,');
+    expect(css).not.toContain('button[aria-label="Log in: 3"]');
+    expect(css).not.toContain('button[aria-label="Shop now"]');
+  });
+
+  it('elevates the coupon sort popup above mobile navigation chrome', () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'couponCenterPanels.tsx'), 'utf8');
+    expect(panels).toContain('popupZIndex={2700}');
+    expect(panels).not.toContain('popupZIndex={2400}');
+  });
+
+  it('attaches breadcrumb JSON-LD structured data to useDocumentMeta', () => {
+    const source = readCouponCenterSource();
+    expect(source).toContain('buildBreadcrumbStructuredData');
+    expect(source).toContain("jsonLdId: 'coupons-breadcrumb'");
+    expect(source).toContain('jsonLd: couponBreadcrumbJsonLd');
+  });
+
+  it('classifies time-expired UNUSED wallet coupons as EXPIRED and syncs live cart and coupon events', () => {
+    const page = readCouponCenterPage();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'couponCenterPanels.tsx'), 'utf8');
+
+    expect(page).toContain('resolveEffectiveWalletCouponStatus(coupon, now)');
+    expect(page).toContain('const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon);');
+    expect(page).toContain('if (resolveEffectiveWalletCouponStatus(coupon) === walletFilter) result.push(coupon);');
+    expect(page).toContain("if (resolveEffectiveWalletCouponStatus(coupon) !== 'UNUSED') return;");
+    expect(panels).toContain('const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon);');
+    expect(panels).toContain('formatWalletStatusLabel(effectiveStatus)');
+
+    expect(page).toContain("window.addEventListener('shop:cart-updated', handleCartUpdated);");
+    expect(page).toContain("window.addEventListener('shop:coupons-updated', handleCouponsUpdated);");
+    expect(page).toContain("window.addEventListener('storage', handleStorage);");
+    expect(page).toContain("event.key === 'shop-guest-cart'");
+    expect(page).toContain('suppressSelfCouponEventRef.current');
+  });
+
+  it('wires promo-code redemption bar, above-the-fold Claim+Wallet grid, and clean days pluralization', () => {
+    const page = readCouponCenterPage();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'couponCenterPanels.tsx'), 'utf8');
+    const css = readCouponCenterCss();
+    const en = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../locales/en.json'), 'utf8'));
+    const es = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../locales/es.json'), 'utf8'));
+
+    expect(page).toContain('couponApi.redeemCode(normalizedCode)');
+    expect(page).toContain('await loadCoupons({ silent: true });');
+    expect(page).toContain('coupon-center-page__mainGrid');
+    expect(panels).toContain('data-coupon-redeem-bar="true"');
+    expect(panels).toContain("t('pages.coupons.redeemCodeSubmit')");
+    expect(panels).toContain("t('pages.coupons.daysLeftOne')");
+    expect(css).toContain('.coupon-center-page__redeemBar');
+    expect(css).toContain('.coupon-center-page__mainGrid');
+    expect(css).toContain('.coupon-center-page__coupon > .shop-panel__head');
+    expect(en.pages.coupons.daysLeft).not.toContain('day(s)');
+    expect(en.pages.coupons.daysLeftOne).toBe('1 day left');
+    expect(es.pages.coupons.daysLeft).not.toContain('día(s)');
+    // Deduplicate above-the-fold Claim all buttons: hero + mobile bar only (not claim panel head/toolbar)
+    expect((panels.match(/\{primaryClaimLabel\}/g) || []).length).toBe(0);
+    expect((panels.match(/showClaimCta \? primaryClaimLabel/g) || []).length).toBe(2);
+  });
 });

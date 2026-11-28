@@ -1,7 +1,9 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.ProductReviewsResponse;
 import com.example.shop.dto.ReviewCreateRequest;
+import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.dto.ReviewImageUploadResponse;
 import com.example.shop.dto.PublicReviewResponse;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 import javax.validation.Valid;
 import javax.validation.constraints.Positive;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/reviews")
@@ -36,6 +39,9 @@ public class ReviewController {
     public ResponseEntity<ProductReviewsResponse> getProductReviews(@Positive @PathVariable Long productId,
                                                                     @RequestParam(required = false) Integer page,
                                                                     @RequestParam(required = false) Integer size,
+                                                                    @RequestParam(required = false) Integer rating,
+                                                                    @RequestParam(required = false) Boolean withPhotos,
+                                                                    @RequestParam(required = false) String sort,
                                                                     Authentication authentication) {
         Long currentUserId = null;
         if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
@@ -43,10 +49,19 @@ public class ReviewController {
         }
         int safePage = safePublicReviewPage(page);
         int safeSize = safePublicReviewSize(size);
+        validateRatingFilter(rating);
+        String normalizedSort = normalizeReviewSort(sort);
+        boolean isDefaultQuery = rating == null && !Boolean.TRUE.equals(withPhotos) && "newest".equals(normalizedSort);
+        List<PublicReviewResponse> reviews = isDefaultQuery
+                ? reviewService.getPublicReviewsByProductId(productId, currentUserId, safePage, safeSize)
+                : reviewService.getPublicReviewsByProductId(productId, currentUserId, safePage, safeSize, rating, withPhotos, normalizedSort);
+        long total = isDefaultQuery
+                ? reviewService.countPublicReviewsByProductId(productId, currentUserId)
+                : reviewService.countPublicReviewsByProductId(productId, currentUserId, rating, withPhotos);
         return ResponseEntity.ok(new ProductReviewsResponse(
-            reviewService.getPublicReviewsByProductId(productId, currentUserId, safePage, safeSize),
+            reviews,
             reviewService.getAverageRating(productId),
-            reviewService.countPublicReviewsByProductId(productId, currentUserId),
+            total,
             safePage,
             safeSize
         ));
@@ -85,6 +100,43 @@ public class ReviewController {
         SecurityUtils.requireUser(authentication);
         reviewImageService.validateUploadRequest(file);
         return ResponseEntity.ok(new ReviewImageUploadResponse(reviewImageService.upload(file)));
+    }
+
+    @GetMapping("/product/{productId}/summary")
+    public ResponseEntity<ProductReviewSummaryResponse> getProductReviewSummary(@Positive @PathVariable Long productId) {
+        return ResponseEntity.ok(reviewService.getProductReviewSummary(productId));
+    }
+
+    @PostMapping("/{id}/helpful")
+    public ResponseEntity<ReviewHelpfulResponse> toggleHelpful(@Positive @PathVariable Long id,
+                                                               Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(reviewService.toggleHelpful(id, userDetails.getId()));
+    }
+
+    public ResponseEntity<ProductReviewsResponse> getProductReviews(Long productId,
+                                                                    Integer page,
+                                                                    Integer size,
+                                                                    Authentication authentication) {
+        return getProductReviews(productId, page, size, null, null, null, authentication);
+    }
+
+    private void validateRatingFilter(Integer rating) {
+        if (rating != null && (rating < 1 || rating > 5)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "rating must be between 1 and 5");
+        }
+    }
+
+    private String normalizeReviewSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return "newest";
+        }
+        String normalized = sort.trim().toLowerCase(Locale.ROOT);
+        if ("newest".equals(normalized) || "highest".equals(normalized)
+                || "lowest".equals(normalized) || "helpful".equals(normalized)) {
+            return normalized;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported review sort");
     }
 
     private int safePublicReviewPage(Integer page) {

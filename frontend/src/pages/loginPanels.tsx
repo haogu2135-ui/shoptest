@@ -8,6 +8,9 @@ import { Link } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
+
+const LOGIN_TAB_KEYS = ['password', 'email'] as const;
 import {
   authRecoveryNextKey,
   normalizeEmailCode,
@@ -103,8 +106,15 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   onFinish,
   onEmailLogin,
   sendEmailCode,
-}) => (
-    <main className="shopee-login-root">
+}) => {
+  const activateLoginTab = (nextTab: string) => {
+    setAuthBannerError(null);
+    setAuthRecoveryKind(null);
+    setActiveLoginTab(nextTab);
+  };
+
+  return (
+    <div className="shopee-login-root">
       <section className="shopee-login-shell">
         <aside className="shopee-login-panel">
           <p className="shopee-login-panel__eyebrow">{t('pages.auth.loginTrustTitle')}</p>
@@ -114,28 +124,14 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
               ? t('pages.auth.loginGuestCartHint', { count: guestCartCount })
               : t('pages.auth.loginHeroSubtitle')}
           </p>
-          <div className="shopee-login-panel__featureList" aria-label={t('pages.auth.loginTrustTitle')}>
-            <div className="shopee-login-panel__feature">
-              <ShopIcon path={SI.cart} />
-              <span>{t('pages.auth.loginTrustCart')}</span>
-            </div>
-            <div className="shopee-login-panel__feature">
-              <ShopIcon path={SI.truck} />
-              <span>{t('pages.auth.loginTrustTracking')}</span>
-            </div>
-            <div className="shopee-login-panel__feature">
-              <ShopIcon path={SI.safety} />
-              <span>{t('pages.auth.loginTrustSecure')}</span>
-            </div>
-          </div>
-          <div className="shopee-login-panel__spotlight">
+          <div className="shopee-login-panel__spotlight" aria-label={t('pages.auth.loginTrustTitle')}>
             <div className="shopee-login-panel__spotlightCard">
               <strong>{guestCartCount}</strong>
               <span>{t('pages.auth.loginTrustCart')}</span>
             </div>
             <div className="shopee-login-panel__spotlightCard">
               <strong>{t('pages.auth.loginStatTrackingValue')}</strong>
-              <span>{t('nav.trackOrder')}</span>
+              <span>{t('pages.auth.loginTrustTracking')}</span>
             </div>
             <div className="shopee-login-panel__spotlightCard">
               <strong>{t('pages.auth.loginStatSecureValue')}</strong>
@@ -186,34 +182,6 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                 ? t('pages.auth.loginGuestCartHint', { count: guestCartCount })
                 : t('pages.auth.loginHeroSubtitle')}
             </p>
-          </div>
-          <div className="shopee-login-card__stats" aria-label={t('pages.auth.loginTrustTitle')}>
-            <div className="shopee-login-card__stat">
-              <strong>{guestCartCount}</strong>
-              <span>{t('pages.auth.loginTrustCart')}</span>
-            </div>
-            <div className="shopee-login-card__stat">
-              <strong>{t('pages.auth.loginStatTrackingValue')}</strong>
-              <span>{t('pages.auth.loginTrustTracking')}</span>
-            </div>
-            <div className="shopee-login-card__stat">
-              <strong>{t('pages.auth.loginStatSecureValue')}</strong>
-              <span>{t('pages.auth.loginTrustSecure')}</span>
-            </div>
-          </div>
-          <div className="shopee-login-trust" aria-label={t('pages.auth.loginTrustTitle')}>
-            <div className="shopee-login-trust__item">
-              <ShopIcon path={SI.cart} />
-              <span>{t('pages.auth.loginTrustCart')}</span>
-            </div>
-            <div className="shopee-login-trust__item">
-              <ShopIcon path={SI.truck} />
-              <span>{t('pages.auth.loginTrustTracking')}</span>
-            </div>
-            <div className="shopee-login-trust__item">
-              <ShopIcon path={SI.safety} />
-              <span>{t('pages.auth.loginTrustSecure')}</span>
-            </div>
           </div>
 
           {authBannerError ? (
@@ -273,6 +241,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
             <div
               className="shopee-login-tabs__nav"
               role="tablist"
+              aria-orientation="horizontal"
               aria-label={t('pages.auth.login')}
             >
               <button
@@ -283,10 +252,14 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                 aria-selected={activeLoginTab === 'password'}
                 aria-controls="login-panel-password"
                 tabIndex={activeLoginTab === 'password' ? 0 : -1}
-                onClick={() => {
-                  setAuthBannerError(null);
-                  setAuthRecoveryKind(null);
-                  setActiveLoginTab('password');
+                onClick={() => activateLoginTab('password')}
+                onKeyDown={(event) => {
+                  handleRovingTablistKeyDown(event, {
+                    tabKeys: LOGIN_TAB_KEYS as unknown as string[],
+                    activeKey: activeLoginTab,
+                    onActivate: activateLoginTab,
+                    getTabElementId: (key) => `login-tab-${key}`,
+                  });
                 }}
               >
                 <span className="shopee-login-tabs__tabLabel">{t('pages.auth.passwordLogin')}</span>
@@ -299,10 +272,14 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                 aria-selected={activeLoginTab === 'email'}
                 aria-controls="login-panel-email"
                 tabIndex={activeLoginTab === 'email' ? 0 : -1}
-                onClick={() => {
-                  setAuthBannerError(null);
-                  setAuthRecoveryKind(null);
-                  setActiveLoginTab('email');
+                onClick={() => activateLoginTab('email')}
+                onKeyDown={(event) => {
+                  handleRovingTablistKeyDown(event, {
+                    tabKeys: LOGIN_TAB_KEYS as unknown as string[],
+                    activeKey: activeLoginTab,
+                    onActivate: activateLoginTab,
+                    getTabElementId: (key) => `login-tab-${key}`,
+                  });
                 }}
               >
                 <span className="shopee-login-tabs__tabLabel">{t('pages.auth.emailLogin')}</span>
@@ -534,6 +511,6 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
           </div>
         </section>
       </section>
-    </main>
-
-);
+    </div>
+  );
+};

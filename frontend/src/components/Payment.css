@@ -57,6 +57,17 @@
   box-shadow: 0 0 0 1px rgba(18, 71, 52, 0.16);
 }
 
+.payment-modal__method:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.payment-modal__loading {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0;
+}
+
 .payment-modal__channelNote {
   display: flex;
   flex-direction: column;

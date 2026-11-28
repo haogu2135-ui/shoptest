@@ -503,6 +503,20 @@ class CommerceSchemaContractTest {
                 "V2 should create birthday grant user FK with cascade for fresh pet-table installs");
         assertTrue(petMigration.contains("INDEX idx_pet_birthday_grants_user_year (user_id, birthday_year)"),
                 "V2 should create the birthday grant user/year index for fresh pet-table installs");
+
+        String hotIndexesMigration = readResource("db/migration/V11__commercial_hot_query_indexes.sql");
+        String baselineMigration = readResource("db/migration/V1__init.sql");
+        String schemaConfig = readSource("src/main/java/com/example/shop/config/CommerceSchemaConfig.java");
+        for (String indexName : java.util.List.of(
+                "idx_reviews_product_status_created",
+                "idx_reviews_product_status_rating",
+                "idx_payments_provider_reference",
+                "idx_payments_order_status",
+                "idx_payments_status_refunded_at")) {
+            assertTrue(hotIndexesMigration.contains(indexName), "V11 should add " + indexName);
+            assertTrue(baselineMigration.contains(indexName), "V1 baseline should mirror " + indexName);
+            assertTrue(schemaConfig.contains(indexName), "CommerceSchemaConfig should mirror " + indexName);
+        }
     }
 
     @Test

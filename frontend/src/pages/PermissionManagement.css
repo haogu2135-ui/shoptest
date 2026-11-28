@@ -97,6 +97,49 @@
   font-weight: 900;
 }
 
+.permission-management-page__table .ant-table-tbody > tr > td {
+  vertical-align: top;
+}
+
+.permission-management-page__permCell {
+  display: grid;
+  gap: 8px;
+}
+
+.permission-management-page__permSummary {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.permission-management-page__expandToggle {
+  padding-inline: 4px;
+  height: auto;
+  font-size: 12px;
+}
+
+.permission-management-page__permissionGroups {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.permission-management-page__permissionGroup {
+  padding: 12px;
+  border: 1px solid #e4ebe4;
+  border-radius: 12px;
+  background: #f9fcfa;
+}
+
+.permission-management-page__permissionGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e4ebe4;
+}
+
 .permission-management-page__modal .ant-modal-content,
   .permission-management-page__modal .shop-modal__content {
   border-radius: 18px;
@@ -104,6 +147,8 @@
 }
 
 .permission-management-page__permissionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
   gap: 8px !important;
 }

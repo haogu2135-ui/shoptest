@@ -23,7 +23,7 @@ npx appium driver install uiautomator2
 ```bash
 export ANDROID_HOME=/opt/android-sdk
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
-export APPIUM_WEBVIEW_BASE_URL=https://pet.686888666.xyz
+export APPIUM_WEBVIEW_BASE_URL=https://petsanything.com
 export APPIUM_TEST_EMAIL=seeded-customer@example.com
 export APPIUM_TEST_PASSWORD='seeded-password'
 export APPIUM_TRACK_ORDER_NO=ORDER-NUMBER-FOR-SEEDED-CUSTOMER
@@ -34,7 +34,7 @@ npm test
 ### With connected physical device:
 ```bash
 export APPIUM_DEVICE_NAME="Your Device Name"
-export APPIUM_WEBVIEW_BASE_URL=https://pet.686888666.xyz
+export APPIUM_WEBVIEW_BASE_URL=https://petsanything.com
 export APPIUM_TEST_EMAIL=seeded-customer@example.com
 export APPIUM_TEST_PASSWORD='seeded-password'
 export APPIUM_TRACK_ORDER_NO=ORDER-NUMBER-FOR-SEEDED-CUSTOMER

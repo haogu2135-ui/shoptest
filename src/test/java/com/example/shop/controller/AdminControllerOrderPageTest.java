@@ -1,5 +1,6 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.AdminOrderResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.repository.PaymentRepository;
 import com.example.shop.service.AdminRoleService;
@@ -111,5 +112,27 @@ class AdminControllerOrderPageTest {
         assertEquals(12L, body.get("totalProducts"));
         assertEquals(11L, body.get("totalUsers"));
         verify(orderService, never()).countAdminOrderSummary(null);
+    }
+
+    @Test
+    void getOrderReturnsAdminOrderResponseDtoOrNotFound() {
+        Order order = new Order();
+        order.setId(42L);
+        order.setOrderNo("ORD000000000042");
+        order.setStatus("PAID");
+        order.setCustomerNote("Leave at front desk");
+        when(orderService.getOrderById(42L)).thenReturn(order);
+        when(orderService.getOrderById(999L)).thenReturn(null);
+
+        ResponseEntity<AdminOrderResponse> found = controller.getOrder(42L);
+        assertEquals(200, found.getStatusCodeValue());
+        AdminOrderResponse dto = assertInstanceOf(AdminOrderResponse.class, found.getBody());
+        assertEquals(42L, dto.getId());
+        assertEquals("ORD000000000042", dto.getOrderNo());
+        assertEquals("PAID", dto.getStatus());
+        assertEquals("Leave at front desk", dto.getCustomerNote());
+
+        ResponseEntity<AdminOrderResponse> missing = controller.getOrder(999L);
+        assertEquals(404, missing.getStatusCodeValue());
     }
 }

@@ -60,5 +60,10 @@ describe('ConfigCenter action lifecycle guards', () => {
     expect(pageSource).toMatch(/catch \(error: unknown\) \{\s*if \(isFormValidationError\(error\)\) return;\s*if \(!mountedRef\.current\) return;/);
     expect(pageSource).toMatch(/publishingRef\.current = false;\s*if \(mountedRef\.current\) setPublishing\(false\);/);
     expect(pageSource).toMatch(/applyingRef\.current = false;\s*if \(mountedRef\.current\) setApplying\(false\);/);
+    expect(pageSource).toContain('readOnly={!canEditConfig}');
+    expect(pageSource).toContain('formatSafeDateTime(snapshot?.lastSyncedAt, dateLocale, \'-\')');
+    expect(pageSource).toContain('filteredPropertyRows');
+    expect(pageSource).toContain('filteredEffectiveRows');
+    expect(pageSource).toContain('className="config-center__summaryDetails"');
   });
 });

@@ -23,6 +23,7 @@ import { getLocalStorageItem } from '../utils/safeStorage';
 import { useReconnectingWebSocket } from '../hooks/useReconnectingWebSocket';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
+import { paymentMethodLabel } from '../utils/paymentMethods';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   COUPONS_BIRTHDAY_REISSUE_PERMISSION,
@@ -128,6 +129,7 @@ const SupportManagement: React.FC = () => {
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [filter, setFilter] = useState<string | undefined>('OPEN');
   const [queueSearch, setQueueSearch] = useState('');
+  const [queueSearchInput, setQueueSearchInput] = useState('');
   const [queuePage, setQueuePage] = useState(1);
   const [queuePageSize, setQueuePageSize] = useState(SUPPORT_QUEUE_PAGE_SIZE);
   const [queueTotal, setQueueTotal] = useState(0);
@@ -586,6 +588,15 @@ const SupportManagement: React.FC = () => {
 
   }, [loadSessions]);
 
+  const hasOpenedSocketRef = useRef(false);
+  const shouldSyncOnSocketOpenRef = useRef(false);
+  const pollSupportMessagesRef = useRef<() => Promise<void>>(async () => undefined);
+
+  useEffect(() => {
+    hasOpenedSocketRef.current = false;
+    shouldSyncOnSocketOpenRef.current = false;
+  }, [adminSupportToken]);
+
   const socketRef = useReconnectingWebSocket({
     enabled: Boolean(adminSupportToken) && process.env.NODE_ENV !== 'test',
     pauseWhenHidden: true,
@@ -594,10 +605,27 @@ const SupportManagement: React.FC = () => {
       const ticketResponse = await supportApi.createWebSocketTicket();
       return new WebSocket(supportWebSocketUrl(), supportWebSocketProtocols(ticketResponse.data.ticket));
     },
-    onConnectError: () => setConnected(false),
-    onOpen: () => setConnected(true),
-    onClose: () => setConnected(false),
-    onError: () => setConnected(false),
+    onConnectError: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
+    onOpen: () => {
+      setConnected(true);
+      const shouldCatchUp = hasOpenedSocketRef.current || shouldSyncOnSocketOpenRef.current;
+      hasOpenedSocketRef.current = true;
+      shouldSyncOnSocketOpenRef.current = false;
+      if (shouldCatchUp) {
+        void pollSupportMessagesRef.current();
+      }
+    },
+    onClose: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
+    onError: () => {
+      shouldSyncOnSocketOpenRef.current = true;
+      setConnected(false);
+    },
     onReconnectExhausted: (attempts) => {
       message.warning(t('pages.support.connectFailed'));
       reportNonBlockingError('SupportManagement.websocketReconnectExhausted', { attempts });
@@ -659,6 +687,8 @@ const SupportManagement: React.FC = () => {
     }
   }, [canUpdateSupportReadState, loadSessions]);
 
+  pollSupportMessagesRef.current = pollSupportMessages;
+
   useVisiblePolling({
     enabled: process.env.NODE_ENV !== 'test',
     intervalMs: SUPPORT_POLL_INTERVAL_MS,
@@ -695,9 +725,13 @@ const SupportManagement: React.FC = () => {
     try {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({ type: 'SEND', sessionId: targetSession.id, content: text }));
-        if (selectedSessionRef.current?.id === targetSession.id) setContent('');
-        return;
+        try {
+          socketRef.current.send(JSON.stringify({ type: 'SEND', sessionId: targetSession.id, content: text }));
+          if (selectedSessionRef.current?.id === targetSession.id) setContent('');
+          return;
+        } catch (_wsError) {
+          setConnected(false);
+        }
       }
       const res = await adminSupportApi.sendMessage(targetSession.id, text, requestOptions);
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
@@ -969,9 +1003,35 @@ const SupportManagement: React.FC = () => {
     const nextSearch = value.trim();
     queueSearchRef.current = nextSearch;
     resetCurrentQueue();
+    setQueueSearchInput(nextSearch);
     setQueueSearch(nextSearch);
     setQueuePage(1);
   };
+
+  const generalCannedReplies = useMemo(() => {
+    if (language === 'zh') {
+      return [
+        { key: 'investigating', label: '正在核实', text: '您好，我已收到您的问题，正在为您核实详情，请稍候。' },
+        { key: 'ask-order', label: '请提供订单号', text: '请提供您的订单号，方便我尽快为您查询最新进度。' },
+        { key: 'shipping-update', label: '核对物流进度', text: '我正在为您向承运商核实最新物流动态，确认后第一时间同步给您。' },
+        { key: 'resolution-check', label: '确认是否已解决', text: '请问这个问题目前是否已经解决？如需进一步协助，请随时回复。' },
+      ];
+    }
+    if (language === 'es') {
+      return [
+        { key: 'investigating', label: 'Revisando caso', text: 'Hola, ya recibí tu consulta y estoy revisando los detalles para ayudarte enseguida.' },
+        { key: 'ask-order', label: 'Pedir número de pedido', text: 'Por favor compárteme tu número de pedido para revisar el estado más reciente.' },
+        { key: 'shipping-update', label: 'Validar envío', text: 'Estoy validando el avance del envío con la paquetería y te comparto la actualización en breve.' },
+        { key: 'resolution-check', label: 'Confirmar solución', text: '¿Quedó resuelta tu consulta o necesitas ayuda adicional con algo más?' },
+      ];
+    }
+    return [
+      { key: 'investigating', label: 'Checking now', text: 'Hi, thanks for reaching out. I am looking into this for you right now and will follow up shortly.' },
+      { key: 'ask-order', label: 'Request order #', text: 'Could you share your order number so I can check the latest status for you?' },
+      { key: 'shipping-update', label: 'Carrier check', text: 'I am checking the latest tracking update with the carrier and will share the status shortly.' },
+      { key: 'resolution-check', label: 'Confirm resolved', text: 'Please let me know if this resolves your question or if I can help with something else.' },
+    ];
+  }, [language]);
 
   return (
     <div className={`support-management support-management--${language}`}>
@@ -984,10 +1044,11 @@ const SupportManagement: React.FC = () => {
         <ShopSpace className="support-management__headerControls" wrap>
           <ShopSearchField
             allowClear
-            defaultValue={queueSearch}
+            value={queueSearchInput}
             placeholder={t('pages.adminSupport.queueSearchPlaceholder')}
             onSearch={submitQueueSearch}
             onChange={(value) => {
+              setQueueSearchInput(value);
               if (!value) submitQueueSearch('');
             }}
             className="support-management__queueSearch"
@@ -1233,14 +1294,14 @@ const SupportManagement: React.FC = () => {
             <>
 
               <div className="support-management__conversationHeader">
-                <ShopSpace>
-                  <Text strong>{selectedSession.username || `${t('pages.adminSupport.user')} #${selectedSession.userId}`}</Text>
+                <ShopSpace wrap className="support-management__conversationIdentity">
+                  <Text strong className="support-management__conversationUser">{selectedSession.username || `${t('pages.adminSupport.user')} #${selectedSession.userId}`}</Text>
                   <ShopTag color={selectedSession.status === 'OPEN' ? 'green' : 'default'}>{formatStatusLabel(selectedSession.status)}</ShopTag>
                   <ShopTag color={selectedSession.assignedAdminId ? 'blue' : 'default'}>
                     {selectedSession.assignedAdminName || t('pages.adminSupport.unassigned')}
                   </ShopTag>
                 </ShopSpace>
-                <ShopSpace>
+                <ShopSpace wrap className="support-management__conversationActions">
 	                  {selectedSession.status === 'OPEN' && canAssignSupport ? (
 		                    <ShopPopconfirm rootClassName="shop-mobile-popup-layer support-management__popconfirm"
 		                      title={assignSessionLabel}
@@ -1373,7 +1434,7 @@ const SupportManagement: React.FC = () => {
                                     <div className="support-management__orderPrice commerce-money">{formatMoney(order.totalAmount)}</div>
                                     <div className="support-management__orderTags">
                                       <ShopTag color="blue">{formatOrderStatus(order.status)}</ShopTag>
-                                      {order.paymentMethod ? <ShopTag>{order.paymentMethod}</ShopTag> : null}
+                                      {order.paymentMethod ? <ShopTag>{paymentMethodLabel(order.paymentMethod, t)}</ShopTag> : null}
 
                                     </div>
                                     {canViewOrders ? (
@@ -1464,6 +1525,25 @@ const SupportManagement: React.FC = () => {
                     </span>
                   </div>
                 </div>
+                {canReplySupport && selectedSession.status === 'OPEN' ? (
+                  <div className="support-management__quickReplies" role="group" aria-label={t('pages.adminSupport.replyReadiness')}>
+                    <div className="support-management__quickReplyList">
+                      {generalCannedReplies.map((preset) => (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          className="support-management__quickReplyChip"
+                          disabled={sending || conversationUnavailable || actionPending}
+                          aria-label={`${preset.label}: ${selectedSessionLabel}`}
+                          title={preset.text}
+                          onClick={() => applyQuickReply(preset.text)}
+                        >
+                          <span>{preset.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <ShopTextArea
                   value={content}
                   disabled={!canReplySupport || selectedSession.status !== 'OPEN' || sending || conversationUnavailable || actionPending}
@@ -1519,7 +1599,7 @@ const SupportManagement: React.FC = () => {
             <ShopSpace wrap>
 
               <ShopTag color="blue">{formatOrderStatus(detailOrder.status)}</ShopTag>
-              {detailOrder.paymentMethod ? <ShopTag>{detailOrder.paymentMethod}</ShopTag> : null}
+              {detailOrder.paymentMethod ? <ShopTag>{paymentMethodLabel(detailOrder.paymentMethod, t)}</ShopTag> : null}
 
               <Text strong className="commerce-money commerce-money--accent">{formatMoney(detailOrder.totalAmount)}</Text>
             </ShopSpace>

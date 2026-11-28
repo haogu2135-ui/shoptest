@@ -47,4 +47,25 @@ class LogisticsControllerGuestTransportTest {
         assertSame(expected, response.getBody());
         verify(logisticsService).track("1Z999", "UPS", 42L, null, null, null);
     }
+
+    @Test
+    void getTrackingAllowsOrderIdWithoutTrackingNumber() {
+        LogisticsTrackResponse expected = new LogisticsTrackResponse();
+        when(logisticsService.track(null, null, 42L, null, null, null)).thenReturn(expected);
+
+        ResponseEntity<?> response = controller.track(null, null, 42L, null);
+
+        assertEquals(200, response.getStatusCodeValue());
+        assertSame(expected, response.getBody());
+        verify(logisticsService).track(null, null, 42L, null, null, null);
+    }
+
+    @Test
+    void illegalStateExceptionPropagatesToGlobalErrorSanitizer() {
+        when(logisticsService.track("1Z999", "UPS", 42L, null, null, null))
+                .thenThrow(new IllegalStateException("internal-provider-failure http://10.0.0.1/secret"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> controller.track("1Z999", "UPS", 42L, null));
+    }
 }

@@ -19,6 +19,7 @@ import { isSafeAnnouncementLink } from '../utils/announcementLinks';
 import { commercialAnnouncementRejectionReason } from '../utils/commercialAnnouncement';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { ANNOUNCEMENTS_DELETE_PERMISSION, ANNOUNCEMENTS_WRITE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
@@ -113,12 +114,9 @@ const AnnouncementManagement: React.FC = () => {
   const canDeleteAnnouncements = hasAdminPermission(adminPermissions, currentRole, ANNOUNCEMENTS_DELETE_PERMISSION);
   const announcementActionDisabled = loading
     || Boolean(announcementLoadError)
-    || Boolean(summaryLoadError)
     || !announcementSnapshotLoaded
-    || !summarySnapshotLoaded
     || mutationPending;
   const announcementActionUnavailableMessage = announcementLoadError
-    || summaryLoadError
     || (loading ? t('common.loading') : t('pages.announcementAdmin.fetchFailed'));
 
   const loadAnnouncements = useCallback(async (
@@ -616,8 +614,8 @@ const AnnouncementManagement: React.FC = () => {
               width: 240,
               render: (_, record) => (
                 <ShopSpace direction="vertical" size={0}>
-                  <Text type="secondary">{t('pages.announcementAdmin.startsAt')}: {record.startsAt ? new Date(record.startsAt).toLocaleString(dateLocale) : t('pages.announcementAdmin.immediately')}</Text>
-                  <Text type="secondary">{t('pages.announcementAdmin.endsAt')}: {record.endsAt ? new Date(record.endsAt).toLocaleString(dateLocale) : t('pages.announcementAdmin.longTerm')}</Text>
+                  <Text type="secondary">{t('pages.announcementAdmin.startsAt')}: {formatSafeDateTime(record.startsAt, dateLocale, t('pages.announcementAdmin.immediately'))}</Text>
+                  <Text type="secondary">{t('pages.announcementAdmin.endsAt')}: {formatSafeDateTime(record.endsAt, dateLocale, t('pages.announcementAdmin.longTerm'))}</Text>
                 </ShopSpace>
               ),
             },

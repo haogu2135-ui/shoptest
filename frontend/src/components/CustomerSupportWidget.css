@@ -3414,3 +3414,119 @@ body .customer-support-widget__orderModalRoot .customer-support-widget__orderMod
 .customer-support-widget__flushTag {
   margin-inline-end: 0 !important;
 }
+
+/* Round 2 SF-2: Keep chat messages spacious and composer textarea + Send always visible. */
+.customer-support-widget__composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+@media (min-width: 781px) {
+  .customer-support-widget__messages {
+    flex: 1 1 auto;
+    min-height: 200px;
+  }
+
+  .customer-support-widget__composer {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+.customer-support-widget__assistDrawer {
+  border: 1px solid #d8eadf;
+  border-radius: 8px;
+  background: #f4fbf6;
+}
+
+.customer-support-widget__assistSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.customer-support-widget__assistSummary::-webkit-details-marker {
+  display: none;
+}
+
+.customer-support-widget__assistSummaryMain {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.customer-support-widget__assistBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+  border-top: 1px solid #e1efe6;
+}
+
+.customer-support-widget__assistBody .customer-support-widget__triage {
+  margin-bottom: 0;
+  border: 0;
+  padding: 8px 0 0;
+  background: transparent;
+}
+
+.customer-support-widget__inputDock {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Prevent status tag truncation ("Reconne...") and mobile quick-reply text clipping. */
+.customer-support-widget__assistStatus,
+.customer-support-widget__triageHeader .ant-tag,
+.customer-support-widget__triageHeader .shop-tag {
+  max-width: none !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.3;
+  height: auto;
+}
+
+.customer-support-widget__welcomeQuickReplies button,
+.customer-support-widget__quickReplies .ant-btn,
+.customer-support-widget__quickReplies .shop-button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal !important;
+  text-align: left;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+}
+
+.customer-support-widget__quickReplies .ant-btn > span,
+.customer-support-widget__quickReplies .shop-button > span {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+/* Round 3 R3-M2: Keep mobile Support FAB from floating over mid-screen Home quick-actions while Cookie Consent is open */
+@media (max-width: 780px) {
+  body.shop-cookie-consent-visible .customer-support-widget__button,
+  body.shop-cookie-consent-visible .shop-app-shell--home .customer-support-widget__button,
+  body.shop-cookie-consent-visible .shop-app-shell .customer-support-widget__button {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}

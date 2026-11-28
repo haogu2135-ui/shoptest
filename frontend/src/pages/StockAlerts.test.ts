@@ -50,7 +50,7 @@ describe('StockAlerts mobile action layout', () => {
     expect(source).toContain("text: t('pages.stockAlerts.nextActionStaleText')");
     expect(source).toContain("const restockNextActionIcon = restockNextAction.tone === 'stale' ? <ShopIcon path={SI.reload} /> : <ShopIcon path={SI.cart} />;");
     expect(source).toContain('disabled={hasStaleProductData || !ready || addingProduct}');
-    expect(source).toMatch(/setLoading\(true\);[\s\S]*?const productIds = Array\.from/);
+    expect(source).toMatch(/setLoading\(true\);[\s\S]*?const productIds\b/);
     expect(source).not.toMatch(/setLoading\(true\);\s*setLoadError\(''\);/);
   });
 
@@ -92,6 +92,7 @@ describe('StockAlerts modularization', () => {
     expect(panels).toContain('data-stock-alerts-load-recovery');
     expect(panels).toContain('data-stock-alerts-empty-actions');
     expect(panels).toContain("const restockNextActionIcon = restockNextAction.tone === 'stale' ? <ShopIcon path={SI.reload} /> : <ShopIcon path={SI.cart} />;");
+    expect(panels).not.toContain('<h4 className="stock-alerts-page__title">');
   });
 });
 
@@ -106,5 +107,13 @@ describe('StockAlerts action lifecycle guards', () => {
     expect(page).toMatch(/inFlightCartProductIds\.current\.delete\(product\.id\);\s*if \(mountedRef\.current\) \{\s*setAddingProductIds/);
     expect(page).toMatch(/if \(mountedRef\.current && added > 0\) \{[\s\S]*?dispatchDomEvent\('shop:open-cart'\);/);
     expect(page).toContain('if (mountedRef.current) setAddingReady(false);');
+  });
+
+  it('syncs stock alert changes across tabs via storage events', () => {
+    const page = readStockAlertsPage();
+
+    expect(page).toContain("if (event.key === 'shop-stock-alerts') {");
+    expect(page).toContain("window.addEventListener('storage', refreshFromStorage);");
+    expect(page).toContain("window.removeEventListener('storage', refreshFromStorage);");
   });
 });

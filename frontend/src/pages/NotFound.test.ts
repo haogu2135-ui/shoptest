@@ -8,7 +8,8 @@ describe('NotFound mobile recovery layout contract', () => {
   it('renders primary home and product-search recovery actions', () => {
     const source = readNotFoundSource();
 
-    expect(source).toContain('<main');
+    expect(source).toContain('<div');
+    expect(source).not.toContain('<main');
     expect(source).toContain('className="not-found-page"');
     expect(source).toContain('not-found-page__result--404');
     expect(source).not.toMatch(/\bResult\b/);

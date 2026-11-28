@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { cartApi, wishlistApi } from '../api';
+import { dispatchDomEvent } from '../utils/domEvents';
 import { hasStoredValue } from '../utils/safeStorage';
 import Wishlist from './Wishlist';
 
@@ -289,5 +290,50 @@ describe('Wishlist add-all guard', () => {
 
     await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(addAllButton).toBeDisabled());
+  });
+
+  it('refreshes on external shop:wishlist-updated events without self-reloading on local removal', async () => {
+    const sampleItem = {
+      id: 1,
+      userId: 7,
+      productId: 101,
+      productName: 'Ready food',
+      productPrice: 12,
+      imageUrl: '/food.jpg',
+      stock: 5,
+      productStatus: 'ACTIVE',
+      requiresSelection: false,
+    };
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [sampleItem] });
+    (wishlistApi.remove as jest.Mock).mockResolvedValue({ data: {} });
+    (dispatchDomEvent as jest.Mock).mockImplementation((eventName: string) => {
+      window.dispatchEvent(new CustomEvent(eventName));
+    });
+
+    renderWishlist();
+    await waitFor(() => expect(wishlistApi.getByUser).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('shop:wishlist-updated'));
+    });
+    await waitFor(() => expect(wishlistApi.getByUser).toHaveBeenCalledTimes(2));
+
+    const removeButtons = screen.getAllByRole('button', { name: /pages\.wishlist\.remove/i });
+    fireEvent.click(removeButtons[0]);
+    fireEvent.click(await screen.findByText('common.confirm'));
+    await waitFor(() => expect(wishlistApi.remove).toHaveBeenCalledWith(0, 101));
+    expect(wishlistApi.getByUser).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders a single compact desktop header without duplicate Add all to cart banners', () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'wishlistPanels.tsx'), 'utf8');
+    const css = readWishlistCss();
+    expect(panels).toContain('data-wishlist-compact-header="true"');
+    expect(panels).not.toContain('className="wishlist-page__recovery"');
+    expect(panels).not.toContain('className="wishlist-page__bestPickImageButton"');
+    expect(panels).not.toContain('className={`wishlist-page__nextAction');
+    expect(css).toContain('.wishlist-page__name');
+    expect(css).toContain('.wishlist-page__coverButton');
+    expect(css).toContain('.wishlist-page__actions .shop-button');
   });
 });

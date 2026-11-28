@@ -16,7 +16,9 @@ jest.mock('../hooks/useMarket', () => ({
 
 jest.mock('../i18n', () => {
   const labels: Record<string, string> = {
+    'common.loading': 'Loading...',
     'common.retry': 'Retry',
+    'nav.currency': 'Currency',
     'pages.adminOrders.orderLabel': 'Order',
     'pages.checkout.paymentConfidenceTitle': 'Payment confidence',
     'pages.checkout.paymentMethod': 'Payment method',
@@ -129,5 +131,27 @@ describe('Payment channel loading', () => {
 
     expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
     expect(paymentApi.getChannels).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a loading state instead of flashing an unavailable warning while payment channels load and provides focus-visible outline', async () => {
+    let resolveChannels: (value: unknown) => void = () => undefined;
+    (paymentApi.getChannels as jest.Mock).mockImplementation(() => new Promise((resolve) => {
+      resolveChannels = resolve;
+    }));
+
+    render(
+      <Payment amount={12.5} orderId={9} onSuccess={jest.fn()} onCancel={jest.fn()} />,
+    );
+
+    expect(screen.getByRole('status', { name: 'Loading...' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Payment methods are temporarily unavailable')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveChannels({ data: [channel] });
+    });
+
+    expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
+    const css = require('fs').readFileSync(require('path').resolve(__dirname, 'Payment.css'), 'utf8') as string;
+    expect(css).toMatch(/\.payment-modal__method:focus-visible\s*\{[\s\S]*?outline:\s*2px solid #124734;[\s\S]*?outline-offset:\s*2px;/);
   });
 });

@@ -14,6 +14,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled,
   SearchOutlined, MinusCircleOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined, LinkOutlined,
+  DownOutlined, UpOutlined,
 } from '@ant-design/icons';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -758,6 +759,7 @@ const ProductManagement: React.FC = () => {
   const [urlImportPreview, setUrlImportPreview] = useState<ProductUrlImportPreview | null>(null);
   const [importHistory, setImportHistory] = useState<ProductImportHistoryEntry[]>([]);
   const [importHistoryLoading, setImportHistoryLoading] = useState(false);
+  const [importHistoryExpanded, setImportHistoryExpanded] = useState(false);
   const [batchStatusUpdating, setBatchStatusUpdating] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -1020,8 +1022,15 @@ const ProductManagement: React.FC = () => {
   useEffect(() => {
     fetchCategories();
     fetchBrands();
+  }, [fetchCategories, fetchBrands]);
+
+  useEffect(() => {
+    if (!canImportProducts) {
+      setImportHistory([]);
+      return;
+    }
     fetchImportHistory();
-  }, [fetchCategories, fetchBrands, fetchImportHistory]);
+  }, [canImportProducts, fetchImportHistory]);
 
   useEffect(() => {
     const stockRiskRoute = searchParams.get('stock') === 'low';
@@ -2063,7 +2072,16 @@ const ProductManagement: React.FC = () => {
         <div className="product-live-preview__card">
           <div className="product-live-preview__image">
             {image ? (
-              <img src={resolveProductAdminImage(image)} alt={previewName || t('pages.productAdmin.productTitlePreview')} />
+              <img
+                src={resolveProductAdminImage(image)}
+                alt={previewName || t('pages.productAdmin.productTitlePreview')}
+                decoding="async"
+                onError={(event) => {
+                  if (event.currentTarget.src !== productImageFallback) {
+                    event.currentTarget.src = productImageFallback;
+                  }
+                }}
+              />
             ) : (
               <span>{t('pages.productAdmin.mediaPreview')}</span>
             )}
@@ -2159,9 +2177,27 @@ const ProductManagement: React.FC = () => {
       title: t('pages.productAdmin.tag'),
       dataIndex: 'tag',
       key: 'tag',
-      width: 80,
+      width: 120,
       onCell: () => productAdminTableCell(t('pages.productAdmin.tag')),
-      render: (tag: string) => tag ? <ShopTag color={tagColorMap[tag]}>{tagLabelMap[tag] || tag}</ShopTag> : '-',
+      render: (tag: string) => {
+        const parsedTags = String(tag || '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+        if (!parsedTags.length) return '-';
+        return (
+          <ShopSpace size={[4, 4]} wrap>
+            {parsedTags.map((item) => {
+              const normalized = item.toLowerCase();
+              return (
+                <ShopTag key={item} color={tagColorMap[normalized] || 'default'}>
+                  {tagLabelMap[normalized] || item}
+                </ShopTag>
+              );
+            })}
+          </ShopSpace>
+        );
+      },
     },
     {
       title: t('pages.productAdmin.reviewStatus'),
@@ -2556,16 +2592,35 @@ const ProductManagement: React.FC = () => {
         </>
       ) : null}
 
-      <section className="product-import-history">
+      {canImportProducts ? (
+      <section className={importHistoryExpanded ? 'product-import-history' : 'product-import-history product-import-history--collapsed'}>
         <div className="product-import-history__header">
-          <div>
+          <div className="product-import-history__titleRow">
             <Text type="secondary">{t('pages.productAdmin.importHistoryEyebrow')}</Text>
             <h3>{t('pages.productAdmin.importHistoryTitle')}</h3>
+            <ShopTag>{importHistory.length}</ShopTag>
           </div>
-          <ShopButton size="small" icon={<SyncOutlined />} loading={importHistoryLoading} onClick={fetchImportHistory} aria-label={refreshImportHistoryLabel} title={refreshImportHistoryLabel}>
-            {t('common.refresh')}
-          </ShopButton>
+          <ShopSpace size="small" wrap>
+            <ShopButton
+              size="small"
+              icon={importHistoryExpanded ? <UpOutlined /> : <DownOutlined />}
+              aria-expanded={importHistoryExpanded}
+              aria-controls="product-import-history-panel"
+              onClick={() => setImportHistoryExpanded((prev) => !prev)}
+            >
+              {importHistoryExpanded
+                ? t('common.collapse')
+                : t('common.expand')}
+            </ShopButton>
+            {importHistoryExpanded ? (
+              <ShopButton size="small" icon={<SyncOutlined />} loading={importHistoryLoading} onClick={fetchImportHistory} aria-label={refreshImportHistoryLabel} title={refreshImportHistoryLabel}>
+                {t('common.refresh')}
+              </ShopButton>
+            ) : null}
+          </ShopSpace>
         </div>
+        {importHistoryExpanded ? (
+          <div id="product-import-history-panel">
         {importHistory.length > 0 ? (
           <div className="product-import-history__list">
             {importHistory.map((log) => {
@@ -2622,16 +2677,20 @@ const ProductManagement: React.FC = () => {
         ) : (
           <Text type="secondary">{importHistoryLoading ? t('pages.productAdmin.importHistoryLoading') : t('pages.productAdmin.importHistoryEmpty')}</Text>
         )}
+          </div>
+        ) : null}
       </section>
+      ) : null}
 
       {canRenderProductSnapshot ? (
         <>
       <section className="product-listing-quality" aria-label={t('pages.productAdmin.listingQualityTitle')}>
         <div className="product-listing-quality__summary">
-          <div>
-            <Text type="secondary">{t('pages.productAdmin.listingQualityEyebrow')}</Text>
+          <div className="product-listing-quality__titleRow">
             <h3>{t('pages.productAdmin.listingQualityTitle')}</h3>
-            <p>{t('pages.productAdmin.listingQualitySubtitle')}</p>
+            <ShopTag color="default" className="product-listing-quality__scopeTag">
+              {t('pages.productAdmin.currentPageFilterScope', { count: products.length })}
+            </ShopTag>
           </div>
           <div className="product-listing-quality__score">
             <strong>{listingQualityStats.ready}/{listingQualityStats.total || 0}</strong>
@@ -2767,7 +2826,7 @@ const ProductManagement: React.FC = () => {
         }}
         bordered
         size="middle"
-        scroll={{ x: 1240 }}
+        scroll={{ x: 1760 }}
       />
         </>
       ) : null}

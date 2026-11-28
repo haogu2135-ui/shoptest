@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Form } from 'antd';
 import { ShopIcon, SI } from '../ShopIcon';
 import ShopButton from '../ShopButton';
+import ShopCheckbox from '../ShopCheckbox';
 import ShopInput, { ShopTextArea } from '../ShopInput';
 import ShopSelect, { type ShopSelectOption } from '../ShopSelect';
 import ShopCascader, { type ShopCascaderOption } from '../ShopCascader';
@@ -68,6 +69,8 @@ export const CheckoutItemsCard: React.FC<CheckoutItemsCardProps> = ({
               <img
                 src={resolveImage(item.imageUrl)}
                 alt={name}
+                width={64}
+                height={64}
                 className="checkout-page__itemImage"
                 loading="lazy"
                 decoding="async"
@@ -449,9 +452,14 @@ export const CheckoutGuestContactSection: React.FC<CheckoutGuestContactSectionPr
 
 export type CheckoutAddressSectionProps = {
   t: Translate;
+  isGuestCheckout?: boolean;
   addresses: UserAddress[];
   addressLoadFailed: boolean;
   selectedAddressId: number | 'new';
+  saveNewAddressToBook?: boolean;
+  setNewAddressAsDefault?: boolean;
+  onToggleSaveNewAddressToBook?: (checked: boolean) => void;
+  onToggleSetNewAddressAsDefault?: (checked: boolean) => void;
   addressGroupLabel: string;
   regionOptions: ShopCascaderOption[];
   regionOptionsLoading: boolean;
@@ -468,9 +476,14 @@ export type CheckoutAddressSectionProps = {
 
 export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
   t,
+  isGuestCheckout = false,
   addresses,
   addressLoadFailed,
   selectedAddressId,
+  saveNewAddressToBook = false,
+  setNewAddressAsDefault = false,
+  onToggleSaveNewAddressToBook,
+  onToggleSetNewAddressAsDefault,
   addressGroupLabel,
   regionOptions,
   regionOptionsLoading,
@@ -579,7 +592,12 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
             { required: true, message: t('pages.checkout.phoneRequired') },
             { validator: (_, value) => (!value || isLikelyPhone(value) ? Promise.resolve() : Promise.reject(new Error(t('pages.checkout.phoneInvalid')))) },
           ]}
-          extra={fieldErrorExtra('phone')}
+          extra={(
+            <>
+              {fieldErrorExtra('phone')}
+              <span className="checkout-page__fieldHelperHint">{t('pages.checkout.mexicoPhoneHint')}</span>
+            </>
+          )}
         >
           <ShopInput
             placeholder={t('pages.checkout.phoneRequired')}
@@ -603,7 +621,7 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
             open={regionCascaderOpen}
             onOpenChange={onRegionOpenChange}
             popupClassName="shop-mobile-popup-layer checkout-region-cascader-popup"
-            popupZIndex={2400}
+            popupZIndex={2700}
           />
         </Form.Item>
         <Form.Item
@@ -637,7 +655,12 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
               ),
             }),
           ]}
-          extra={fieldErrorExtra('postalCode')}
+          extra={(
+            <>
+              {fieldErrorExtra('postalCode')}
+              <span className="checkout-page__fieldHelperHint">{t('pages.checkout.mexicoPostalCodeHint')}</span>
+            </>
+          )}
         >
           <ShopInput
             placeholder={t('pages.checkout.postalCodePlaceholder')}
@@ -647,6 +670,26 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
             onBlur={onPostalCodeBlur}
           />
         </Form.Item>
+        {!isGuestCheckout && onToggleSaveNewAddressToBook ? (
+          <div className="checkout-page__saveAddressBox" data-testid="checkout-save-address-box">
+            <ShopCheckbox
+              checked={saveNewAddressToBook}
+              onChange={(event) => onToggleSaveNewAddressToBook(Boolean(event.target.checked))}
+            >
+              {t('pages.checkout.saveToAddressBook')}
+            </ShopCheckbox>
+            {saveNewAddressToBook && onToggleSetNewAddressAsDefault ? (
+              <div className="checkout-page__saveAddressDefault">
+                <ShopCheckbox
+                  checked={setNewAddressAsDefault}
+                  onChange={(event) => onToggleSetNewAddressAsDefault(Boolean(event.target.checked))}
+                >
+                  {t('pages.checkout.setAsDefaultAddress')}
+                </ShopCheckbox>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </>
     )}
   </section>
@@ -657,6 +700,7 @@ type CheckoutOrderSummaryLinesProps = {
   cartTotal: number;
   discountAmount?: number;
   showDiscount?: boolean;
+  customerNote?: string;
   formatMoney: MoneyFmt;
   shippingQuoteReady: boolean;
   shippingFeeText: string;
@@ -665,6 +709,8 @@ type CheckoutOrderSummaryLinesProps = {
   shippingQuoteUnavailable: boolean;
   shippingQuoteFallbackActive: boolean;
   shippingQuoteAlertDescription?: string | null;
+  couponQuoteLoading?: boolean;
+  onRetryCouponQuote?: () => void;
   payableAmountText: string;
 };
 
@@ -673,6 +719,7 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   cartTotal,
   discountAmount = 0,
   showDiscount = false,
+  customerNote = '',
   formatMoney,
   shippingQuoteReady,
   shippingFeeText,
@@ -681,6 +728,8 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   shippingQuoteUnavailable,
   shippingQuoteFallbackActive,
   shippingQuoteAlertDescription,
+  couponQuoteLoading = false,
+  onRetryCouponQuote,
   payableAmountText,
 }) => (
   <div className="checkout-page__couponSummary">
@@ -707,9 +756,31 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
       <ShopAlert
         type={shippingQuoteUnavailable ? 'error' : shippingQuoteFallbackActive ? 'warning' : 'info'}
         showIcon
+        data-checkout-coupon-quote-error={(shippingQuoteUnavailable || shippingQuoteFallbackActive) ? 'true' : undefined}
         message={shippingPolicyText}
         description={shippingQuoteAlertDescription || undefined}
+        action={(shippingQuoteUnavailable || shippingQuoteFallbackActive) && onRetryCouponQuote ? (
+          <ShopButton
+            size="small"
+            loading={couponQuoteLoading}
+            onClick={onRetryCouponQuote}
+            aria-label={t('messages.retry')}
+            title={t('messages.retry')}
+          >
+            {t('messages.retry')}
+          </ShopButton>
+        ) : undefined}
       />
+    ) : null}
+    {customerNote && customerNote.trim() ? (
+      <div className="checkout-page__summaryNote" data-testid="checkout-summary-customer-note">
+        <span className="checkout-page__text checkout-page__text--secondary">
+          {t('pages.checkout.orderNoteLabel')}:{' '}
+        </span>
+        <span className="checkout-page__text">
+          {customerNote.trim()}
+        </span>
+      </div>
     ) : null}
     <div>
       <span className="checkout-page__text checkout-page__text--strong checkout-page__payableTotal">
@@ -720,19 +791,81 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   </div>
 );
 
+export const CHECKOUT_CUSTOMER_NOTE_MAX_LENGTH = 500;
+
+export type CheckoutOrderNoteSectionProps = {
+  t: Translate;
+  customerNote: string;
+  onChangeCustomerNote: (next: string) => void;
+};
+
+export const CheckoutOrderNoteSection: React.FC<CheckoutOrderNoteSectionProps> = ({
+  t,
+  customerNote,
+  onChangeCustomerNote,
+}) => (
+  <section className="checkout-page__sectionCard" id="checkout-note-card" aria-label={t('pages.checkout.orderNoteLabel')}>
+    <div className="shop-panel__head">
+      <div className="shop-panel__title">{t('pages.checkout.orderNoteLabel')}</div>
+    </div>
+    <div className="checkout-page__noteSection">
+      <ShopTextArea
+        rows={3}
+        value={customerNote}
+        maxLength={CHECKOUT_CUSTOMER_NOTE_MAX_LENGTH}
+        placeholder={t('pages.checkout.orderNotePlaceholder')}
+        aria-label={t('pages.checkout.orderNoteLabel')}
+        title={t('pages.checkout.orderNoteLabel')}
+        onChange={(event) => onChangeCustomerNote(event.target.value.slice(0, CHECKOUT_CUSTOMER_NOTE_MAX_LENGTH))}
+      />
+      <div className="checkout-page__noteHint">
+        <span>{t('pages.checkout.orderNotePlaceholder')}</span>
+        <span className="checkout-page__noteCounter" aria-live="polite">
+          {t('pages.checkout.orderNoteCounter', {
+            count: customerNote.length,
+            max: CHECKOUT_CUSTOMER_NOTE_MAX_LENGTH,
+          })}
+        </span>
+      </div>
+    </div>
+  </section>
+);
+
+export type CheckoutBestCouponSuggestion = {
+  id: number;
+  name: string;
+  discount: number;
+};
+
 export type CheckoutCouponAndSummarySectionProps = {
   t: Translate;
   isGuestCheckout: boolean;
   formatMoney: MoneyFmt;
   cartTotal: number;
   discountAmount: number;
+  customerNote?: string;
   couponSelectLabel: string;
   couponOptions: ShopSelectOption[];
   selectedUserCouponId: number | null;
   couponSelectionErrorMessage: string | null;
+  couponQuoteErrorMessage?: string | null;
+  couponQuoteLoading?: boolean;
+  onRetryCouponQuote?: () => void;
+  bestCouponSuggestion?: CheckoutBestCouponSuggestion | null;
+  onApplyBestCoupon?: () => void;
   selectedCouponName?: string | null;
   selectedIsBestCoupon: boolean;
   showCouponRulesNotMet: boolean;
+  promoCode?: string;
+  promoCodeApplying?: boolean;
+  promoCodeFeedback?: { type: 'success' | 'error' | 'warning'; text: string } | null;
+  onChangePromoCode?: (value: string) => void;
+  onApplyPromoCode?: () => void | Promise<void>;
+  giftEligible?: boolean;
+  giftUnlocked?: boolean;
+  giftName?: string;
+  giftBannerDismissed?: boolean;
+  onDismissGiftBanner?: () => void;
   shippingQuoteReady: boolean;
   shippingFeeText: string;
   shippingPolicyText: string;
@@ -750,13 +883,29 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
   formatMoney,
   cartTotal,
   discountAmount,
+  customerNote = '',
   couponSelectLabel,
   couponOptions,
   selectedUserCouponId,
   couponSelectionErrorMessage,
+  couponQuoteErrorMessage = null,
+  couponQuoteLoading = false,
+  onRetryCouponQuote,
+  bestCouponSuggestion = null,
+  onApplyBestCoupon,
   selectedCouponName,
   selectedIsBestCoupon,
   showCouponRulesNotMet,
+  promoCode = '',
+  promoCodeApplying = false,
+  promoCodeFeedback = null,
+  onChangePromoCode,
+  onApplyPromoCode,
+  giftEligible = false,
+  giftUnlocked = false,
+  giftName = '',
+  giftBannerDismissed = false,
+  onDismissGiftBanner,
   shippingQuoteReady,
   shippingFeeText,
   shippingPolicyText,
@@ -767,19 +916,103 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
   payableAmountText,
   onSelectCoupon,
 }) => {
+  const showGiftRewardBanner = Boolean(giftEligible && giftUnlocked && !giftBannerDismissed);
+  const giftCloseLabel = t('common.close', { defaultValue: 'Close' });
+  const giftRewardBanner = showGiftRewardBanner ? (
+    <div
+      className="checkout-page__giftBanner"
+      data-checkout-gift-reward-banner="true"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="checkout-page__giftBannerIcon" aria-hidden="true">
+        <ShopIcon path={SI.gift} />
+      </span>
+      <div className="checkout-page__giftBannerBody">
+        <div className="checkout-page__giftBannerHeader">
+          <span className="checkout-page__text checkout-page__text--strong">
+            {t('pages.checkout.giftModalTitle')}
+          </span>
+          <ShopTag color="green">{t('pages.checkout.giftUnlocked', { gift: giftName })}</ShopTag>
+        </div>
+        <span className="checkout-page__text checkout-page__text--secondary">
+          {t('pages.checkout.giftModalText', { gift: giftName })}
+        </span>
+      </div>
+      {onDismissGiftBanner ? (
+        <ShopButton
+          type="text"
+          size="small"
+          className="checkout-page__giftBannerDismiss"
+          data-checkout-gift-banner-dismiss="true"
+          icon={<ShopIcon path={SI.close} />}
+          aria-label={giftCloseLabel}
+          title={giftCloseLabel}
+          onClick={onDismissGiftBanner}
+        />
+      ) : null}
+    </div>
+  ) : null;
+
+  const promoCodeBox = onChangePromoCode && onApplyPromoCode ? (
+    <div className="checkout-page__promoCodeBox">
+      <label className="checkout-page__promoCodeLabel" htmlFor="checkout-promo-code-input">
+        {t('pages.checkout.promoCodeLabel')}
+      </label>
+      <div className="checkout-page__promoCodeRow">
+        <ShopInput
+          id="checkout-promo-code-input"
+          className="checkout-page__promoCodeInput"
+          value={promoCode}
+          maxLength={64}
+          placeholder={t('pages.checkout.promoCodePlaceholder')}
+          aria-label={t('pages.checkout.promoCodeLabel')}
+          title={t('pages.checkout.promoCodeLabel')}
+          disabled={promoCodeApplying}
+          onChange={(event) => onChangePromoCode(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void onApplyPromoCode();
+            }
+          }}
+        />
+        <ShopButton
+          type="primary"
+          className="checkout-page__promoCodeBtn"
+          loading={promoCodeApplying}
+          disabled={promoCodeApplying}
+          onClick={() => void onApplyPromoCode()}
+        >
+          {promoCodeApplying ? t('pages.checkout.promoCodeApplying') : t('pages.checkout.promoCodeApply')}
+        </ShopButton>
+      </div>
+      {promoCodeFeedback ? (
+        <ShopAlert
+          type={promoCodeFeedback.type}
+          showIcon
+          role={promoCodeFeedback.type === 'error' ? 'alert' : 'status'}
+          message={promoCodeFeedback.text}
+        />
+      ) : null}
+    </div>
+  ) : null;
+
   if (!isGuestCheckout) {
     return (
       <section className="checkout-page__sectionCard" id="checkout-coupon-card" aria-label={t('pages.checkout.coupon')}>
         <div className="shop-panel__head">
           <div className="shop-panel__title">{t('pages.checkout.coupon')}</div>
         </div>
+        {giftRewardBanner}
+        {promoCodeBox}
         <ShopSelect
           allowClear
           className="checkout-page__couponSelect"
           placeholder={t('pages.checkout.selectCoupon')}
           value={selectedUserCouponId != null ? String(selectedUserCouponId) : undefined}
           popupClassName="shop-mobile-popup-layer"
-          popupZIndex={2400}
+          popupZIndex={2700}
           ariaLabel={couponSelectLabel}
           title={couponSelectLabel}
           onChange={onSelectCoupon}
@@ -791,6 +1024,65 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
             showIcon
             className="checkout-page__couponAlert"
             message={couponSelectionErrorMessage}
+          />
+        ) : null}
+        {couponQuoteErrorMessage
+          && !couponSelectionErrorMessage
+          && couponQuoteErrorMessage !== shippingQuoteAlertDescription ? (
+          <ShopAlert
+            type="warning"
+            showIcon
+            className="checkout-page__couponAlert"
+            data-checkout-coupon-quote-error="true"
+            message={couponQuoteErrorMessage}
+            action={onRetryCouponQuote ? (
+              <ShopButton
+                size="small"
+                loading={couponQuoteLoading}
+                onClick={onRetryCouponQuote}
+                aria-label={t('messages.retry')}
+                title={t('messages.retry')}
+              >
+                {t('messages.retry')}
+              </ShopButton>
+            ) : undefined}
+          />
+        ) : null}
+        {bestCouponSuggestion && onApplyBestCoupon ? (
+          <ShopAlert
+            type="info"
+            showIcon
+            className="checkout-page__couponAlert"
+            data-checkout-best-coupon-suggestion="true"
+            message={t('pages.checkout.bestCouponAvailableTitle', {
+              name: bestCouponSuggestion.name,
+              defaultValue: 'Better coupon available: {name}',
+            })}
+            description={t('pages.checkout.bestCouponAvailableDesc', {
+              amount: formatMoney(bestCouponSuggestion.discount),
+              defaultValue: 'Apply this coupon to save {amount} on this order.',
+            })}
+            action={(
+              <ShopButton
+                size="small"
+                type="primary"
+                data-checkout-apply-best-coupon="true"
+                onClick={onApplyBestCoupon}
+                aria-label={t('pages.checkout.applyBestCoupon', {
+                  amount: formatMoney(bestCouponSuggestion.discount),
+                  defaultValue: 'Apply best coupon (save {amount})',
+                })}
+                title={t('pages.checkout.applyBestCoupon', {
+                  amount: formatMoney(bestCouponSuggestion.discount),
+                  defaultValue: 'Apply best coupon (save {amount})',
+                })}
+              >
+                {t('pages.checkout.applyBestCoupon', {
+                  amount: formatMoney(bestCouponSuggestion.discount),
+                  defaultValue: 'Apply best coupon (save {amount})',
+                })}
+              </ShopButton>
+            )}
           />
         ) : null}
         {selectedCouponName && discountAmount > 0 ? (
@@ -814,6 +1106,7 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
           cartTotal={cartTotal}
           discountAmount={discountAmount}
           showDiscount
+          customerNote={customerNote}
           formatMoney={formatMoney}
           shippingQuoteReady={shippingQuoteReady}
           shippingFeeText={shippingFeeText}
@@ -822,6 +1115,8 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
           shippingQuoteUnavailable={shippingQuoteUnavailable}
           shippingQuoteFallbackActive={shippingQuoteFallbackActive}
           shippingQuoteAlertDescription={shippingQuoteAlertDescription}
+          couponQuoteLoading={couponQuoteLoading}
+          onRetryCouponQuote={onRetryCouponQuote}
           payableAmountText={payableAmountText}
         />
       </section>
@@ -833,9 +1128,12 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
       <div className="shop-panel__head">
         <div className="shop-panel__title">{t('pages.checkout.orderSummary')}</div>
       </div>
+      {giftRewardBanner}
+      {promoCodeBox}
       <CheckoutOrderSummaryLines
         t={t}
         cartTotal={cartTotal}
+        customerNote={customerNote}
         formatMoney={formatMoney}
         shippingQuoteReady={shippingQuoteReady}
         shippingFeeText={shippingFeeText}

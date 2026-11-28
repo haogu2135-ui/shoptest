@@ -65,6 +65,10 @@ public class Review {
     @Min(0)
     private int reportedCount;
 
+    @Column(name = "helpful_count", nullable = false)
+    @Min(0)
+    private int helpfulCount;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

@@ -621,4 +621,72 @@ ${paymentModal}`;
     expect(css).toMatch(/\.profile-page__authGate \.page-feedback__actions \.ant-btn[\s\S]*?min-height:\s*44px/);
   });
 
+  it('paginates customer order history with load-more and total counts', () => {
+    const source = readProfileSource();
+    const session = readProfileSessionDataSource();
+    const shell = readProfileShellSource();
+    const panel = readProfileOrdersPanelSource();
+
+    expect(session).toContain('orderApi.getMinePage');
+    expect(session).toContain('const loadMoreOrders = useCallback(async () => {');
+    expect(source).toContain('const [ordersTotal, setOrdersTotal] = useState(0);');
+    expect(source).toContain('const [hasMoreOrders, setHasMoreOrders] = useState(false);');
+    expect(source).toContain('const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);');
+    expect(shell).toContain('Math.max(ordersTotal ?? 0, orders.length)');
+    expect(shell).toContain('loadMoreOrders={loadMoreOrders}');
+    expect(panel).toContain('data-profile-orders-load-more="true"');
+    expect(panel).toContain("t('pages.notifications.loadMore', { defaultValue: 'Load more' })");
+  });
+
+  it('hydrates deep-linked and payment-return orders beyond page 1 and syncs coupons on cancellation', () => {
+    const source = readProfileSource();
+    const session = readProfileSessionDataSource();
+    const paymentReturn = readProfilePaymentReturnSource();
+    const orderActions = readProfileOrderActionsSource();
+
+    expect(session).toContain('const hydrateOrderByOrderNo = useCallback');
+    expect(session).toContain('orderApi.getMineByOrderNo(normalizedOrderNo');
+    expect(source).toContain('hydrateOrderByOrderNo(paymentReturnOrderNo)');
+    expect(paymentReturn).toContain('hydrateOrderByOrderNo(paymentReturnOrderNo)');
+    expect(orderActions).toContain("dispatchDomEvent('shop:coupons-updated')");
+  });
+
+  it('hides expired open-payment footer CTA, uses safe timestamps, and clears profile PII on cross-tab auth changes', () => {
+    const paymentModal = readProfilePaymentModalSource();
+    const session = readProfileSessionDataSource();
+
+    expect(paymentModal).toContain("selectedPayment?.status === 'PENDING' && selectedPayment.paymentUrl && !selectedPaymentRecovery.isExpired && !selectedPaymentExpiredOrFailed");
+    expect(paymentModal).toContain("import { formatSafeDateTime } from '../utils/dateFormat';");
+    expect(paymentModal).toContain("formatSafeDateTime(selectedPayment.expiresAt, dateLocale, '-')");
+    expect(paymentModal).toContain("formatSafeDateTime(selectedPayment.paidAt, dateLocale, '-')");
+    expect(paymentModal).toContain("formatSafeDateTime(selectedPayment.refundedAt, dateLocale, '-')");
+    expect(paymentModal).not.toMatch(/new Date\([^)]*\)\.toLocaleString/);
+
+    expect(session).toContain('AUTH_SESSION_CHANGED_EVENT');
+    expect(session).toContain('AUTH_SESSION_STORAGE_KEYS');
+    expect(session).toContain('window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthSessionChanged);');
+    expect(session).toContain("window.addEventListener('storage', handleStorageChanged);");
+    expect(session).toContain('clearProfileSessionState();');
+  });
+
+  it('keeps profile overview username high-contrast white on dark hero, adds /coupons quick-link, and compacts desktop hero', () => {
+    const css = readProfileCss();
+    const shell = readProfileShellSource();
+
+    // P0 #4: username title on dark green hero must target .profile-overview__copy .profile-page__title in white
+    expect(css).toMatch(/\.profile-overview__copy \.profile-page__title\s*\{[\s\S]*?color:\s*#ffffff;[\s\S]*?margin:\s*0;[\s\S]*?font-size:\s*32px;/);
+    expect(css).not.toMatch(/\.profile-overview__copy h1\.profile-page__title\s*\{[\s\S]*?color:\s*#173f2b/);
+    expect(css).not.toContain('.profile-overview__copy h2.profile-page__title');
+
+    // P1 #8-profile-link: direct /coupons quick-link from Profile overview
+    expect(shell).toContain('data-profile-coupons-link="true"');
+    expect(shell).toContain("onClick={() => navigate('/coupons')}");
+    expect(shell).toContain('profile-overview__couponsBtn');
+
+    // P1 #10: desktop compact hero & action center above the 900px fold
+    expect(css).toContain('Round 2 SF-3: Compact desktop Profile hero');
+    expect(css).toMatch(/@media \(min-width:\s*781px\)[\s\S]*?\.profile-overview\s*\{[\s\S]*?padding:\s*14px 20px;/);
+    expect(css).toMatch(/@media \(min-width:\s*781px\)[\s\S]*?\.profile-action-center__card\s*\{[\s\S]*?min-height:\s*48px;/);
+  });
+
 });

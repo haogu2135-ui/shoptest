@@ -3,6 +3,8 @@ package com.example.shop.controller;
 import com.example.shop.dto.CouponGrantRequest;
 import com.example.shop.dto.AdminOrderBatchShipResponse;
 import com.example.shop.dto.AdminOrderResponse;
+import com.example.shop.dto.AdminProductBatchStockRequest;
+import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.AdminReviewResponse;
 import com.example.shop.dto.AdminUserResponse;
 import com.example.shop.dto.AdminUserUpdateRequest;
@@ -78,9 +80,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
@@ -107,6 +112,7 @@ public class AdminController {
     private static final String DEFAULT_ADMIN_PRODUCT_SORT = "updatedAt,desc";
     private static final int HARD_ADMIN_LIST_LIMIT = 5000;
     private static final int HARD_ADMIN_EXPORT_LIMIT = 50000;
+    private static final int CSV_EXPORT_BATCH_SIZE = 500;
     private static final int HARD_ADMIN_BATCH_LIMIT = 1000;
     private static final int HARD_ADMIN_PAGE_SIZE_LIMIT = 500;
     private static final int DEFAULT_ADMIN_COUPON_PAGE_SIZE = 50;
@@ -168,6 +174,122 @@ public class AdminController {
     @GetMapping("/products/inventory-summary")
     public ResponseEntity<ProductInventorySummaryResponse> getProductInventorySummary() {
         return ResponseEntity.ok(productService.getInventorySummary());
+    }
+
+    @GetMapping("/products/inventory/export")
+    public ResponseEntity<StreamingResponseBody> exportProductInventory(@RequestParam(required = false) String keyword,
+                                                                        @RequestParam(required = false) Long categoryId,
+                                                                        @RequestParam(required = false) String level,
+                                                                        Authentication authentication,
+                                                                        HttpServletRequest request) {
+        String safeKeyword = normalizeAdminFilter(keyword, ProductListQueryValidator.MAX_KEYWORD_LENGTH);
+        String rawLevel = level == null ? null : level.trim();
+        String metadata = "keyword=" + safeKeyword + ",categoryId=" + categoryId + ",level=" + normalizeAdminFilter(rawLevel, 40);
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "PRODUCT_INVENTORY_EXPORT", "PRODUCT", null, request, metadata,
+                "Missing admin action permission");
+        if (keyword != null && keyword.length() > ProductListQueryValidator.MAX_KEYWORD_LENGTH) {
+            String message = "keyword must be " + ProductListQueryValidator.MAX_KEYWORD_LENGTH + " characters or fewer";
+            auditLogService.record("PRODUCT_INVENTORY_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        if (categoryId != null && categoryId < 1) {
+            String message = "categoryId must be greater than 0";
+            auditLogService.record("PRODUCT_INVENTORY_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        String normalizedLevel = normalizeInventoryLevel(rawLevel);
+        if (rawLevel != null && !rawLevel.isEmpty() && normalizedLevel == null) {
+            String message = "level must be one of out, critical, low, healthy";
+            auditLogService.record("PRODUCT_INVENTORY_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        try {
+            int exportMaxRows = resolveAdminExportLimit("admin.products.inventory-export-max-rows", 10000);
+            long total = productService.countAdminInventoryProducts(safeKeyword, categoryId, normalizedLevel);
+            if (total > exportMaxRows) {
+                String message = "Inventory export exceeds maximum row count " + exportMaxRows + "; narrow the filters";
+                auditLogService.record("PRODUCT_INVENTORY_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                        message, metadata + ",total=" + total + ",maxRows=" + exportMaxRows);
+                byte[] errorBytes = message.getBytes(StandardCharsets.UTF_8);
+                StreamingResponseBody errorBody = outputStream -> {
+                    outputStream.write(errorBytes);
+                    outputStream.flush();
+                };
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                        .header("X-Export-Total", String.valueOf(total))
+                        .header("X-Export-Returned", "0")
+                        .header("X-Export-Truncated", "true")
+                        .header("X-Export-Limit", String.valueOf(exportMaxRows))
+                        .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                                "X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
+                        .body(errorBody);
+            }
+            int expectedReturned = (int) Math.min(total, exportMaxRows);
+            Map<Long, String> categoryNamesById = resolveInventoryCategoryNames();
+            auditLogService.record("PRODUCT_INVENTORY_EXPORT", "SUCCESS", authentication, "PRODUCT", null, request,
+                    "Inventory exported", metadata + ",count=" + expectedReturned + ",total=" + total);
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "ID", "Name", "Brand", "Category", "Price", "Stock", "Level", "Status", "UpdatedAt"
+                )));
+                writer.write("\r\n");
+                int remaining = expectedReturned;
+                for (int page = 0; remaining > 0; page++) {
+                    List<Product> products = productService.findAdminInventoryProducts(
+                            safeKeyword, categoryId, normalizedLevel, page, CSV_EXPORT_BATCH_SIZE);
+                    if (products == null || products.isEmpty()) {
+                        break;
+                    }
+                    for (Product product : products) {
+                        int safeStock = product.getStock() == null ? 0 : Math.max(0, product.getStock());
+                        String categoryName = product.getCategoryId() == null
+                                ? ""
+                                : categoryNamesById.getOrDefault(product.getCategoryId(), "#" + product.getCategoryId());
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                product.getId(),
+                                product.getName(),
+                                product.getBrand(),
+                                categoryName,
+                                product.getPrice(),
+                                safeStock,
+                                resolveInventoryLevel(safeStock),
+                                product.getStatus(),
+                                product.getUpdatedAt()
+                        )));
+                        writer.write("\r\n");
+                        remaining--;
+                        if (remaining <= 0) {
+                            break;
+                        }
+                    }
+                    writer.flush();
+                    if (products.size() < CSV_EXPORT_BATCH_SIZE) {
+                        break;
+                    }
+                }
+                writer.flush();
+            };
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inventory-export.csv\"")
+                    .header("X-Export-Total", String.valueOf(total))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
+                    .header("X-Export-Truncated", "false")
+                    .header("X-Export-Limit", String.valueOf(exportMaxRows))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (RuntimeException e) {
+            auditLogService.record("PRODUCT_INVENTORY_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    e.getMessage(), metadata);
+            throw e;
+        }
     }
 
     @GetMapping("/products/categories/options")
@@ -482,12 +604,18 @@ public class AdminController {
 
     // ==================== Dashboard ====================
 
-    @GetMapping("/dashboard")
     public ResponseEntity<Map<String, Object>> getDashboard() {
+        return getDashboard(null);
+    }
+
+    @GetMapping("/dashboard")
+    public ResponseEntity<Map<String, Object>> getDashboard(@RequestParam(required = false) Integer days) {
+        int safeDays = resolveDashboardDays(days);
         Map<String, Long> productSummary = productService.countDashboardProductSummary();
         Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("days", safeDays);
         stats.put("totalProducts", productSummary.getOrDefault("totalProducts", 0L));
-        stats.putAll(orderService.getDashboardOrderStats(null, 7, 5));
+        stats.putAll(orderService.getDashboardOrderStats(null, safeDays, 5));
         stats.put("totalUsers", userService.count());
         stats.put("activeProducts", productSummary.getOrDefault("activeProducts", 0L));
         stats.put("inactiveProducts", productSummary.getOrDefault("inactiveProducts", 0L));
@@ -497,6 +625,13 @@ public class AdminController {
         stats.put("lowStockList", productService.findLowStockProducts(8));
 
         return ResponseEntity.ok(stats);
+    }
+
+    private int resolveDashboardDays(Integer days) {
+        if (days == null || days <= 0) {
+            return 7;
+        }
+        return Math.min(days, 31);
     }
 
     private String normalizeProductStatus(String status) {
@@ -608,7 +743,7 @@ public class AdminController {
 
     @PostMapping("/coupons/{id}/grant")
     public ResponseEntity<?> grantCoupon(@PathVariable Long id,
-                                         @RequestBody(required = false) CouponGrantRequest request,
+                                         @Valid @RequestBody(required = false) CouponGrantRequest request,
                                          Authentication authentication,
                                          HttpServletRequest httpRequest) {
         int requested = request == null || request.getUserIds() == null ? 0 : request.getUserIds().size();
@@ -724,11 +859,11 @@ public class AdminController {
     }
 
     @GetMapping("/users/export")
-    public ResponseEntity<byte[]> exportUsers(@RequestParam(required = false) String keyword,
-                                              @RequestParam(required = false) String role,
-                                              @RequestParam(required = false) String status,
-                                              Authentication authentication,
-                                              HttpServletRequest request) {
+    public ResponseEntity<StreamingResponseBody> exportUsers(@RequestParam(required = false) String keyword,
+                                                             @RequestParam(required = false) String role,
+                                                             @RequestParam(required = false) String status,
+                                                             Authentication authentication,
+                                                             HttpServletRequest request) {
         String safeKeyword = normalizeAdminFilter(keyword, 120);
         String safeRole = normalizeAdminFilter(role, 40);
         String safeStatus = normalizeAdminFilter(status, 40);
@@ -743,6 +878,11 @@ public class AdminController {
                 String message = "User export exceeds maximum row count " + exportMaxRows + "; narrow the filters";
                 auditLogService.record("USER_EXPORT", "FAILURE", authentication, "USER", null, request,
                         message, metadata + ",total=" + total + ",maxRows=" + exportMaxRows);
+                byte[] errorBytes = message.getBytes(StandardCharsets.UTF_8);
+                StreamingResponseBody errorBody = outputStream -> {
+                    outputStream.write(errorBytes);
+                    outputStream.flush();
+                };
                 return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                         .header("X-Export-Total", String.valueOf(total))
                         .header("X-Export-Returned", "0")
@@ -750,35 +890,56 @@ public class AdminController {
                         .header("X-Export-Limit", String.valueOf(exportMaxRows))
                         .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
                                 "X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
-                        .body(message.getBytes(StandardCharsets.UTF_8));
+                        .body(errorBody);
             }
-            List<User> users = userService.searchPage(safeKeyword, safeRole, safeStatus, 1, exportMaxRows);
-            StringBuilder csv = new StringBuilder("\uFEFF");
-            csv.append(CsvUtils.row(Arrays.asList("id", "username", "email", "phone", "role", "roleCode", "status", "createdAt"))).append("\r\n");
-            for (User user : users) {
-                csv.append(CsvUtils.row(Arrays.asList(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getEmail(),
-                        user.getPhone(),
-                        user.getRole(),
-                        user.getRoleCode(),
-                        user.getStatus(),
-                        user.getCreatedAt()
-                ))).append("\r\n");
-            }
+            int expectedReturned = (int) Math.min(total, exportMaxRows);
             auditLogService.record("USER_EXPORT", "SUCCESS", authentication, "USER", null, request,
-                    "Users exported", metadata + ",count=" + users.size());
+                    "Users exported", metadata + ",count=" + expectedReturned);
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList("id", "username", "email", "phone", "role", "roleCode", "status", "createdAt")));
+                writer.write("\r\n");
+                int remaining = expectedReturned;
+                for (int page = 1; remaining > 0; page++) {
+                    List<User> users = userService.searchPage(safeKeyword, safeRole, safeStatus, page, CSV_EXPORT_BATCH_SIZE);
+                    if (users == null || users.isEmpty()) {
+                        break;
+                    }
+                    for (User user : users) {
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                user.getId(),
+                                user.getUsername(),
+                                user.getEmail(),
+                                user.getPhone(),
+                                user.getRole(),
+                                user.getRoleCode(),
+                                user.getStatus(),
+                                user.getCreatedAt()
+                        )));
+                        writer.write("\r\n");
+                        remaining--;
+                        if (remaining <= 0) {
+                            break;
+                        }
+                    }
+                    writer.flush();
+                    if (users.size() < CSV_EXPORT_BATCH_SIZE) {
+                        break;
+                    }
+                }
+                writer.flush();
+            };
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=admin-users.csv")
                     .header("X-Export-Total", String.valueOf(total))
-                    .header("X-Export-Returned", String.valueOf(users.size()))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
                     .header("X-Export-Truncated", "false")
                     .header("X-Export-Limit", String.valueOf(exportMaxRows))
                     .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
                             "Content-Disposition,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
                     .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-                    .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+                    .body(body);
         } catch (RuntimeException e) {
             auditLogService.record("USER_EXPORT", "FAILURE", authentication, "USER", null, request,
                     e.getMessage(), metadata);
@@ -1047,9 +1208,9 @@ public class AdminController {
     }
 
     @GetMapping("/orders/{id}")
-    public ResponseEntity<Order> getOrder(@PathVariable Long id) {
+    public ResponseEntity<AdminOrderResponse> getOrder(@PathVariable Long id) {
         Order order = orderService.getOrderById(id);
-        return order == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(order);
+        return order == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(AdminOrderResponse.from(order));
     }
 
     @GetMapping("/orders/{id}/items")
@@ -1424,6 +1585,130 @@ public class AdminController {
                 "max", maxBatchSize));
     }
 
+    @PostMapping("/products/batch-stock")
+    public ResponseEntity<?> batchAdjustProductStock(@Valid @RequestBody(required = false) AdminProductBatchStockRequest body,
+                                                     Authentication authentication,
+                                                     HttpServletRequest request) {
+        String rawMode = body == null ? null : body.getMode();
+        Integer amount = body == null ? null : body.getAmount();
+        int rawRequested = body == null || body.getProductIds() == null ? 0 : body.getProductIds().size();
+        String requestMetadata = "mode=" + normalizeAdminFilter(rawMode, 20)
+                + ",amount=" + amount
+                + ",requested=" + rawRequested;
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_WRITE_PERMISSION,
+                "PRODUCT_BATCH_STOCK_UPDATE", "PRODUCT", null, request,
+                requestMetadata,
+                "Missing admin action permission");
+        if (body == null) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "Product batch stock payload is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Product batch stock payload is required"));
+        }
+        int maxBatchSize = resolveAdminBatchLimit("admin.products.batch-stock-max-size", AdminProductBatchStockRequest.MAX_BATCH_SIZE);
+        List<Long> rawIds = body.getProductIds();
+        if (rawIds == null || rawIds.isEmpty()) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "productIds must not be empty", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "productIds must not be empty"));
+        }
+        if (rawIds.size() > maxBatchSize) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "too many productIds", requestMetadata + ",max=" + maxBatchSize);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "too many productIds",
+                    "max", maxBatchSize));
+        }
+        for (Long id : rawIds) {
+            if (id == null || id <= 0) {
+                auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                        "productIds must contain positive IDs", requestMetadata);
+                return ResponseEntity.badRequest().body(Map.of("error", "productIds must contain positive IDs"));
+            }
+        }
+        String normalizedMode = normalizeBatchStockMode(rawMode);
+        if (normalizedMode == null) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "Invalid batch stock mode", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "mode must be one of SET, INCREASE, DECREASE"));
+        }
+        if (amount == null || amount < 0 || amount > AdminProductBatchStockRequest.MAX_AMOUNT) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "Invalid batch stock amount", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "amount must be between 0 and " + AdminProductBatchStockRequest.MAX_AMOUNT));
+        }
+        try {
+            AdminProductBatchStockResponse response = productService.batchAdjustStock(
+                    rawIds, normalizedMode, amount, maxBatchSize);
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE",
+                    response.getFailed() == 0 ? "SUCCESS" : "FAILURE",
+                    authentication, "PRODUCT", null, request,
+                    "Product batch stock updated",
+                    "mode=" + normalizedMode
+                            + ",amount=" + amount
+                            + ",requested=" + response.getRequested()
+                            + ",max=" + response.getMax()
+                            + ",success=" + response.getSuccess()
+                            + ",failed=" + response.getFailed());
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("PRODUCT_BATCH_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    e.getMessage(), requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private String normalizeBatchStockMode(String mode) {
+        if (mode == null) {
+            return null;
+        }
+        String normalized = mode.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("SET".equals(normalized) || "INCREASE".equals(normalized) || "DECREASE".equals(normalized)) {
+            return normalized;
+        }
+        return null;
+    }
+
+    private String normalizeInventoryLevel(String level) {
+        if (level == null || level.isBlank()) {
+            return null;
+        }
+        String normalized = level.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("out".equals(normalized) || "critical".equals(normalized)
+                || "low".equals(normalized) || "healthy".equals(normalized)) {
+            return normalized;
+        }
+        return null;
+    }
+
+    private String resolveInventoryLevel(int stock) {
+        if (stock <= 0) {
+            return "out";
+        }
+        if (stock <= 5) {
+            return "critical";
+        }
+        if (stock < 10) {
+            return "low";
+        }
+        return "healthy";
+    }
+
+    private Map<Long, String> resolveInventoryCategoryNames() {
+        int safeLimit = resolveAdminListLimit("admin.categories.list-max-rows", null, 500);
+        List<Category> categories = categoryService.findAll(safeLimit);
+        Map<Long, String> names = new LinkedHashMap<>();
+        if (categories != null) {
+            for (Category category : categories) {
+                if (category != null && category.getId() != null) {
+                    String name = category.getName() == null ? "" : category.getName().trim();
+                    names.put(category.getId(), name.isEmpty() ? "#" + category.getId() : name);
+                }
+            }
+        }
+        return names;
+    }
+
     // ==================== Product Import ====================
 
     @PostMapping(value = "/products/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -1704,11 +1989,11 @@ public class AdminController {
     // ==================== Order Export ====================
 
     @GetMapping("/orders/export")
-    public ResponseEntity<byte[]> exportOrders(@RequestParam(required = false) String status,
-                                               @RequestParam(required = false) String search,
-                                               @RequestParam(required = false) String quick,
-                                               Authentication authentication,
-                                               HttpServletRequest request) {
+    public ResponseEntity<StreamingResponseBody> exportOrders(@RequestParam(required = false) String status,
+                                                              @RequestParam(required = false) String search,
+                                                              @RequestParam(required = false) String quick,
+                                                              Authentication authentication,
+                                                              HttpServletRequest request) {
         String safeStatus = normalizeAdminFilter(status, 40);
         String safeSearch = normalizeAdminFilter(search, 120);
         String safeQuick = normalizeAdminFilter(quick, 40);
@@ -1719,56 +2004,77 @@ public class AdminController {
         try {
             int exportLimit = resolveAdminExportLimit("admin.orders.export-max-rows", 5000);
             int total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick);
-            List<Order> orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, 1, exportLimit);
-            Map<Long, List<OrderItem>> itemsByOrderId = orderItemService.getOrderItemsByOrderIds(orders.stream()
-                    .map(Order::getId)
-                    .collect(Collectors.toList()));
-
-            StringBuilder csv = new StringBuilder("\uFEFF");
-            csv.append(CsvUtils.row(Arrays.asList(
-                    "id", "orderNo", "userId", "customerDisplayName", "customerEmail", "customerPhone", "customerType", "totalAmount", "status",
-                    "recipientName", "recipientPhone", "contactEmail", "shippingAddress", "paymentMethod", "trackingNumber", "returnTrackingNumber",
-                    "returnReason", "refundedAt", "createdAt", "updatedAt", "items"
-            ))).append("\r\n");
-
-            for (Order order : orders) {
-                List<OrderItem> items = itemsByOrderId.getOrDefault(order.getId(), List.of());
-                String itemSummary = items.stream()
-                        .map(item -> item.getProductName() + " x " + item.getQuantity() + " @ " + item.getPrice())
-                        .collect(Collectors.joining("; "));
-                csv.append(CsvUtils.row(Arrays.asList(
-                        order.getId(),
-                        order.getOrderNo(),
-                        order.getUserId(),
-                        order.getCustomerDisplayName(),
-                        order.getCustomerEmail(),
-                        order.getCustomerPhone(),
-                        order.getCustomerType(),
-                        order.getTotalAmount(),
-                        order.getStatus(),
-                        order.getRecipientName(),
-                        order.getRecipientPhone(),
-                        order.getContactEmail(),
-                        order.getShippingAddress(),
-                        order.getPaymentMethod(),
-                        order.getTrackingNumber(),
-                        order.getReturnTrackingNumber(),
-                        order.getReturnReason(),
-                        order.getRefundedAt(),
-                        order.getCreatedAt(),
-                        order.getUpdatedAt(),
-                        itemSummary
-                ))).append("\r\n");
-            }
-
-            byte[] body = csv.toString().getBytes(StandardCharsets.UTF_8);
+            int expectedReturned = Math.min(Math.max(0, total), exportLimit);
+            boolean truncated = total > expectedReturned;
             auditLogService.record("ORDER_EXPORT", "SUCCESS", authentication, "ORDER", null, request,
-                    "Orders exported", metadata + ",count=" + orders.size() + ",total=" + total);
+                    "Orders exported", metadata + ",count=" + expectedReturned + ",total=" + total);
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "id", "orderNo", "userId", "customerDisplayName", "customerEmail", "customerPhone", "customerType", "totalAmount", "status",
+                        "recipientName", "recipientPhone", "contactEmail", "shippingAddress", "paymentMethod", "trackingNumber", "returnTrackingNumber",
+                        "returnReason", "refundedAt", "createdAt", "updatedAt", "items"
+                )));
+                writer.write("\r\n");
+
+                int remaining = expectedReturned;
+                for (int page = 1; remaining > 0; page++) {
+                    List<Order> orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE);
+                    if (orders == null || orders.isEmpty()) {
+                        break;
+                    }
+                    boolean shortBatch = orders.size() < CSV_EXPORT_BATCH_SIZE;
+                    if (orders.size() > remaining) {
+                        orders = orders.subList(0, remaining);
+                    }
+                    Map<Long, List<OrderItem>> itemsByOrderId = orderItemService.getOrderItemsByOrderIds(orders.stream()
+                            .map(Order::getId)
+                            .collect(Collectors.toList()));
+                    for (Order order : orders) {
+                        List<OrderItem> items = itemsByOrderId.getOrDefault(order.getId(), List.of());
+                        String itemSummary = items.stream()
+                                .map(item -> item.getProductName() + " x " + item.getQuantity() + " @ " + item.getPrice())
+                                .collect(Collectors.joining("; "));
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                order.getId(),
+                                order.getOrderNo(),
+                                order.getUserId(),
+                                order.getCustomerDisplayName(),
+                                order.getCustomerEmail(),
+                                order.getCustomerPhone(),
+                                order.getCustomerType(),
+                                order.getTotalAmount(),
+                                order.getStatus(),
+                                order.getRecipientName(),
+                                order.getRecipientPhone(),
+                                order.getContactEmail(),
+                                order.getShippingAddress(),
+                                order.getPaymentMethod(),
+                                order.getTrackingNumber(),
+                                order.getReturnTrackingNumber(),
+                                order.getReturnReason(),
+                                order.getRefundedAt(),
+                                order.getCreatedAt(),
+                                order.getUpdatedAt(),
+                                itemSummary
+                        )));
+                        writer.write("\r\n");
+                        remaining--;
+                    }
+                    writer.flush();
+                    if (shortBatch) {
+                        break;
+                    }
+                }
+                writer.flush();
+            };
+
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=orders.csv")
                     .header("X-Export-Total", String.valueOf(total))
-                    .header("X-Export-Returned", String.valueOf(orders.size()))
-                    .header("X-Export-Truncated", String.valueOf(total > orders.size()))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
+                    .header("X-Export-Truncated", String.valueOf(truncated))
                     .header("X-Export-Limit", String.valueOf(exportLimit))
                     .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
                             "Content-Disposition,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
@@ -1843,14 +2149,14 @@ public class AdminController {
     }
 
     @GetMapping("/audit-logs/export")
-    public ResponseEntity<byte[]> exportAuditLogs(@RequestParam(required = false) String action,
-                                                  @RequestParam(required = false) String result,
-                                                  @RequestParam(required = false) String actorUsername,
-                                                  @RequestParam(required = false) String resourceType,
-                                                  @RequestParam(required = false) String startAt,
-                                                  @RequestParam(required = false) String endAt,
-                                                  Authentication authentication,
-                                                  HttpServletRequest request) {
+    public ResponseEntity<StreamingResponseBody> exportAuditLogs(@RequestParam(required = false) String action,
+                                                                 @RequestParam(required = false) String result,
+                                                                 @RequestParam(required = false) String actorUsername,
+                                                                 @RequestParam(required = false) String resourceType,
+                                                                 @RequestParam(required = false) String startAt,
+                                                                 @RequestParam(required = false) String endAt,
+                                                                 Authentication authentication,
+                                                                 HttpServletRequest request) {
         String metadata = auditLogExportMetadata(action, result, actorUsername, resourceType, startAt, endAt);
         requireAdminActionPermission(authentication, AdminRoleService.AUDIT_LOGS_EXPORT_PERMISSION,
                 "AUDIT_LOG_EXPORT", "SECURITY_AUDIT_LOG", null, request, metadata,
@@ -1873,45 +2179,59 @@ public class AdminController {
                     resourceType,
                     safeStartAt,
                     safeEndAt);
-
-            StringBuilder csv = new StringBuilder("\uFEFF");
-            csv.append(CsvUtils.row(Arrays.asList(
-                    "id", "createdAt", "action", "result", "actorUserId", "actorUsername", "actorRole",
-                    "resourceType", "resourceId", "ipAddress", "userAgent", "message", "metadata"
-            ))).append("\r\n");
-            for (SecurityAuditLog log : logs) {
-                csv.append(CsvUtils.row(Arrays.asList(
-                        log.getId(),
-                        log.getCreatedAt(),
-                        log.getAction(),
-                        log.getResult(),
-                        log.getActorUserId(),
-                        log.getActorUsername(),
-                        log.getActorRole(),
-                        log.getResourceType(),
-                        log.getResourceId(),
-                        log.getIpAddress(),
-                        log.getUserAgent(),
-                        log.getMessage(),
-                        log.getMetadata()
-                ))).append("\r\n");
-            }
+            List<SecurityAuditLog> safeLogs = logs == null ? List.of() : logs;
+            int returnedCount = safeLogs.size();
 
             auditLogService.record("AUDIT_LOG_EXPORT", "SUCCESS", authentication, "SECURITY_AUDIT_LOG", null, request,
                     "Security audit logs exported",
-                    metadata + ",count=" + logs.size() + ",total=" + total + ",maxRows=" + exportLimit
-                            + ",truncated=" + (total > logs.size()));
+                    metadata + ",count=" + returnedCount + ",total=" + total + ",maxRows=" + exportLimit
+                            + ",truncated=" + (total > returnedCount));
+
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "id", "createdAt", "action", "result", "actorUserId", "actorUsername", "actorRole",
+                        "resourceType", "resourceId", "ipAddress", "userAgent", "message", "metadata"
+                )));
+                writer.write("\r\n");
+                int writtenInBatch = 0;
+                for (SecurityAuditLog log : safeLogs) {
+                    writer.write(CsvUtils.row(Arrays.asList(
+                            log.getId(),
+                            log.getCreatedAt(),
+                            log.getAction(),
+                            log.getResult(),
+                            log.getActorUserId(),
+                            log.getActorUsername(),
+                            log.getActorRole(),
+                            log.getResourceType(),
+                            log.getResourceId(),
+                            log.getIpAddress(),
+                            log.getUserAgent(),
+                            log.getMessage(),
+                            log.getMetadata()
+                    )));
+                    writer.write("\r\n");
+                    writtenInBatch++;
+                    if (writtenInBatch >= CSV_EXPORT_BATCH_SIZE) {
+                        writer.flush();
+                        writtenInBatch = 0;
+                    }
+                }
+                writer.flush();
+            };
 
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=security-audit-logs.csv")
                     .header("X-Export-Total", String.valueOf(total))
-                    .header("X-Export-Returned", String.valueOf(logs.size()))
-                    .header("X-Export-Truncated", String.valueOf(total > logs.size()))
+                    .header("X-Export-Returned", String.valueOf(returnedCount))
+                    .header("X-Export-Truncated", String.valueOf(total > returnedCount))
                     .header("X-Export-Limit", String.valueOf(exportLimit))
                     .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
                             "Content-Disposition,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
                     .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-                    .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+                    .body(body);
         } catch (RuntimeException e) {
             auditLogService.record("AUDIT_LOG_EXPORT", "FAILURE", authentication, "SECURITY_AUDIT_LOG", null, request,
                     e.getMessage(), metadata);

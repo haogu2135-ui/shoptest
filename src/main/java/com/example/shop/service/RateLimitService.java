@@ -51,7 +51,6 @@ public class RateLimitService {
             "/payments/stripe/webhook", "/payment/mercado-pago/webhook",
             "/payment/mercadopago/webhook", "/payments/mercado-pago/webhook",
             "/payments/mercadopago/webhook");
-    private static final Set<String> ADMIN_ORDER_LIST_PATHS = Set.of("/admin/orders", "/admin/orders/page");
 
     private final RuntimeConfigService runtimeConfig;
     private final ClientIpResolver clientIpResolver;
@@ -210,6 +209,12 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.admin-bug-create-per-minute", 20),
                 positiveInt("traffic.rate-limit.cart-write-per-minute", 60),
                 positiveInt("traffic.rate-limit.pet-gallery-like-per-minute", 20),
+                positiveInt("traffic.rate-limit.seckill-purchase-per-minute", 10),
+                positiveInt("traffic.rate-limit.coupon-redeem-per-minute", 10),
+                positiveInt("traffic.rate-limit.member-checkout-per-minute", 10),
+                positiveInt("traffic.rate-limit.review-image-upload-per-minute", 15),
+                positiveInt("traffic.rate-limit.pet-gallery-upload-per-minute", 10),
+                positiveInt("traffic.rate-limit.client-error-report-per-minute", 20),
                 runtimeConfig.getBoolean("traffic.rate-limit.redis-enabled", true),
                 runtimeConfig.getString("traffic.rate-limit.redis-key-prefix", "shop:rate-limit"),
                 Math.max(10, Math.min(5000, runtimeConfig.getInt("traffic.rate-limit.redis-clear-scan-count", 500))),
@@ -267,6 +272,8 @@ public class RateLimitService {
         }
         if (endpointLimit != null) {
             limits.add(new LimitKey(scope, client, endpointLimit.method, endpointLimit.path, endpointLimit.limit, endpointLimit.windowSeconds));
+        } else if (scope == Scope.PUBLIC && "POST".equals(method) && path.equals("/errors")) {
+            limits.add(new LimitKey(scope, client, "POST", "errors:report", config.clientErrorReportPerMinute, 60));
         }
 
         int globalLimit = config.limitFor(scope);
@@ -349,7 +356,7 @@ public class RateLimitService {
         if ("GET".equals(method) && isGuestOrderLookupPath(path)) {
             return new EndpointLimit("GET", "orders:guest-lookup", config.guestOrderLookupPerMinute, 60);
         }
-        if ("POST".equals(method) && path.equals("/orders/track")) {
+        if ("POST".equals(method) && isGuestOrderLookupPath(path)) {
             return new EndpointLimit("POST", "orders:guest-lookup", config.guestOrderLookupPerMinute, 60);
         }
         if ("POST".equals(method) && isGuestOrderMutationPath(path)) {
@@ -382,6 +389,21 @@ public class RateLimitService {
         if (path.equals("/orders/checkout/guest")) {
             return new EndpointLimit("POST", "checkout:guest", config.guestCheckoutPerHour, 3600);
         }
+        if (path.equals("/orders/checkout/me")) {
+            return new EndpointLimit("POST", "checkout:me", config.memberCheckoutPerMinute, 60);
+        }
+        if (path.equals("/seckill/campaigns/{id}/purchase")) {
+            return new EndpointLimit("POST", "seckill:purchase", config.seckillPurchasePerMinute, 60);
+        }
+        if (path.equals("/coupons/me/redeem-code")) {
+            return new EndpointLimit("POST", "coupons:redeem-code", config.couponRedeemPerMinute, 60);
+        }
+        if (path.equals("/reviews/images")) {
+            return new EndpointLimit("POST", "reviews:images", config.reviewImageUploadPerMinute, 60);
+        }
+        if (path.equals("/pet-gallery")) {
+            return new EndpointLimit("POST", "pet-gallery:upload", config.petGalleryUploadPerMinute, 60);
+        }
         if (path.equals("/payment") || path.equals("/payments")) {
             return new EndpointLimit("POST", "payment:create", config.checkoutPaymentPerMinute, 60);
         }
@@ -406,7 +428,7 @@ public class RateLimitService {
     }
 
     private boolean isAdminOrderListPath(String path) {
-        return ADMIN_ORDER_LIST_PATHS.contains(path);
+        return path != null && (path.equals("/admin/orders") || path.equals("/admin/orders/page"));
     }
 
     private boolean isGuestOrderLookupPath(String path) {
@@ -664,6 +686,12 @@ public class RateLimitService {
         private final int adminBugCreatePerMinute;
         private final int cartWritePerMinute;
         private final int petGalleryLikePerMinute;
+        private final int seckillPurchasePerMinute;
+        private final int couponRedeemPerMinute;
+        private final int memberCheckoutPerMinute;
+        private final int reviewImageUploadPerMinute;
+        private final int petGalleryUploadPerMinute;
+        private final int clientErrorReportPerMinute;
         private final boolean redisEnabled;
         private final String redisKeyPrefix;
         private final int redisClearScanCount;
@@ -692,6 +720,12 @@ public class RateLimitService {
                        int adminBugCreatePerMinute,
                        int cartWritePerMinute,
                        int petGalleryLikePerMinute,
+                       int seckillPurchasePerMinute,
+                       int couponRedeemPerMinute,
+                       int memberCheckoutPerMinute,
+                       int reviewImageUploadPerMinute,
+                       int petGalleryUploadPerMinute,
+                       int clientErrorReportPerMinute,
                        boolean redisEnabled,
                        String redisKeyPrefix,
                        int redisClearScanCount,
@@ -719,6 +753,12 @@ public class RateLimitService {
             this.adminBugCreatePerMinute = adminBugCreatePerMinute;
             this.cartWritePerMinute = cartWritePerMinute;
             this.petGalleryLikePerMinute = petGalleryLikePerMinute;
+            this.seckillPurchasePerMinute = seckillPurchasePerMinute;
+            this.couponRedeemPerMinute = couponRedeemPerMinute;
+            this.memberCheckoutPerMinute = memberCheckoutPerMinute;
+            this.reviewImageUploadPerMinute = reviewImageUploadPerMinute;
+            this.petGalleryUploadPerMinute = petGalleryUploadPerMinute;
+            this.clientErrorReportPerMinute = clientErrorReportPerMinute;
             this.redisEnabled = redisEnabled;
             this.redisKeyPrefix = redisKeyPrefix;
             this.redisClearScanCount = redisClearScanCount;

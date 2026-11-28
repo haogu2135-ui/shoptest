@@ -146,6 +146,8 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
                 <img
                   src={resolveCartImage(item.imageUrl)}
                   alt={itemName}
+                  width={72}
+                  height={72}
                   loading="lazy"
                   decoding="async"
                   onError={(event) => {

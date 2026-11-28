@@ -1,6 +1,21 @@
-import { addGuestCartItem, clearGuestCart, getGuestCartItems, removeGuestCartItems, updateGuestCartQuantity } from './guestCart';
+import {
+  addGuestCartItem,
+  clearGuestCart,
+  getGuestCartItems,
+  reconcileGuestCartWithProducts,
+  removeGuestCartItem,
+  removeGuestCartItems,
+  updateGuestCartQuantity,
+} from './guestCart';
+import { productApi } from '../api';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+
+jest.mock('../api', () => ({
+  productApi: {
+    getByIds: jest.fn(),
+  },
+}));
 
 describe('guestCart', () => {
   const originalSetItem = Storage.prototype.setItem;
@@ -204,5 +219,207 @@ describe('guestCart', () => {
 
     expect(result).toBeNull();
     expect(getGuestCartItems()).toEqual([]);
+  });
+
+  describe('reconcileGuestCartWithProducts', () => {
+    beforeEach(() => {
+      (productApi.getByIds as jest.Mock).mockReset();
+    });
+
+    it('reconciles live base price, stock, free shipping, variant options, and missing/inactive products', async () => {
+      addGuestCartItem({ id: 101, name: 'Old Kibble', price: 30, stock: 10 }, 4);
+      addGuestCartItem(
+        { id: 102, name: 'Dog Harness', price: 25, stock: 8 },
+        2,
+        JSON.stringify({ Size: 'M', Color: 'Red' }),
+      );
+      addGuestCartItem({ id: 103, name: 'Discontinued Toy', price: 15, stock: 5 }, 1);
+      addGuestCartItem({ id: 104, name: 'Paused Bed', price: 45, stock: 5 }, 1);
+
+      (productApi.getByIds as jest.Mock).mockResolvedValue({
+        data: [
+          {
+            id: 101,
+            name: 'Fresh Kibble',
+            price: 35,
+            effectivePrice: 28,
+            stock: 3,
+            status: 'ACTIVE',
+            imageUrl: '/kibble-live.png',
+            freeShipping: true,
+            freeShippingThreshold: 20,
+          },
+          {
+            id: 102,
+            name: 'Dog Harness',
+            price: 25,
+            stock: 20,
+            status: 'ACTIVE',
+            imageUrl: '/harness-base.png',
+            optionGroups: [
+              { name: 'Size', values: ['S', 'M'] },
+              { name: 'Color', values: ['Red', 'Blue'] },
+            ],
+            variants: [
+              {
+                sku: 'HRN-M-RED',
+                options: { Size: 'M', Color: 'Red' },
+                price: 32,
+                stock: 5,
+                imageUrl: '/uploads/harness-red.png',
+              },
+            ],
+            freeShipping: false,
+            freeShippingThreshold: 50,
+          },
+          {
+            id: 104,
+            name: 'Paused Bed',
+            price: 45,
+            stock: 5,
+            status: 'INACTIVE',
+            imageUrl: '/bed.png',
+          },
+        ],
+      });
+
+      const updatedEvents: CustomEvent[] = [];
+      const listener = (event: Event) => {
+        updatedEvents.push(event as CustomEvent);
+      };
+      window.addEventListener('shop:cart-updated', listener);
+
+      const reconciled = await reconcileGuestCartWithProducts();
+      window.removeEventListener('shop:cart-updated', listener);
+
+      expect(productApi.getByIds).toHaveBeenCalledWith([101, 102, 103, 104], {
+        signal: undefined,
+        bypassCache: undefined,
+      });
+      expect(reconciled).toEqual([
+        expect.objectContaining({
+          productId: 101,
+          productName: 'Fresh Kibble',
+          imageUrl: '/kibble-live.png',
+          price: 28,
+          stock: 3,
+          quantity: 3,
+          productStatus: 'ACTIVE',
+          freeShipping: true,
+          freeShippingThreshold: 20,
+        }),
+        expect.objectContaining({
+          productId: 102,
+          imageUrl: '/uploads/harness-red.png',
+          price: 32,
+          stock: 5,
+          quantity: 2,
+          productStatus: 'ACTIVE',
+          freeShipping: false,
+          freeShippingThreshold: 50,
+        }),
+        expect.objectContaining({
+          productId: 103,
+          productStatus: 'INACTIVE',
+          stock: 0,
+        }),
+        expect.objectContaining({
+          productId: 104,
+          productStatus: 'INACTIVE',
+          stock: 0,
+        }),
+      ]);
+      expect(getGuestCartItems()).toEqual(reconciled);
+      expect(updatedEvents).toHaveLength(1);
+      expect(updatedEvents[0].detail?.items).toEqual(reconciled);
+    });
+
+    it('marks items inactive when selected variant is no longer valid', async () => {
+      addGuestCartItem(
+        { id: 201, name: 'Collar', price: 18, stock: 5 },
+        1,
+        JSON.stringify({ Size: 'XL' }),
+      );
+
+      (productApi.getByIds as jest.Mock).mockResolvedValue({
+        data: [
+          {
+            id: 201,
+            name: 'Collar',
+            price: 18,
+            stock: 5,
+            status: 'ACTIVE',
+            optionGroups: [{ name: 'Size', values: ['S', 'M'] }],
+            variants: [{ options: { Size: 'M' }, price: 18, stock: 5 }],
+          },
+        ],
+      });
+
+      const reconciled = await reconcileGuestCartWithProducts();
+      expect(reconciled[0]).toEqual(expect.objectContaining({
+        productId: 201,
+        productStatus: 'INACTIVE',
+        stock: 0,
+      }));
+    });
+
+    it('does not rewrite storage or dispatch update events when catalog snapshots are already current', async () => {
+      addGuestCartItem(
+        { id: 301, name: 'Bowl', price: 20, stock: 5, imageUrl: '/bowl.png', freeShipping: true, freeShippingThreshold: 15 },
+        2,
+      );
+      (productApi.getByIds as jest.Mock).mockResolvedValue({
+        data: [
+          {
+            id: 301,
+            name: 'Bowl',
+            price: 20,
+            effectivePrice: 20,
+            stock: 5,
+            status: 'ACTIVE',
+            imageUrl: '/bowl.png',
+            freeShipping: true,
+            freeShippingThreshold: 15,
+          },
+        ],
+      });
+
+      const listener = jest.fn();
+      window.addEventListener('shop:cart-updated', listener);
+      await reconcileGuestCartWithProducts();
+      window.removeEventListener('shop:cart-updated', listener);
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('respects abort signal and preserves concurrent item removals while in flight', async () => {
+      const first = addGuestCartItem({ id: 401, name: 'Toy A', price: 10, stock: 5 }, 1);
+      const second = addGuestCartItem({ id: 402, name: 'Toy B', price: 12, stock: 5 }, 1);
+      if (!first || !second) throw new Error('Expected guest cart items');
+
+      let resolveFetch: (value: { data: unknown[] }) => void = () => undefined;
+      (productApi.getByIds as jest.Mock).mockImplementationOnce(() => new Promise<{ data: unknown[] }>((resolve) => {
+        resolveFetch = resolve;
+      }));
+
+      const promise = reconcileGuestCartWithProducts();
+      removeGuestCartItem(first.id);
+      resolveFetch({
+        data: [
+          { id: 401, name: 'Toy A', price: 11, stock: 5, status: 'ACTIVE' },
+          { id: 402, name: 'Toy B', price: 14, stock: 4, status: 'ACTIVE' },
+        ],
+      });
+
+      const reconciled = await promise;
+      expect(reconciled.map((item) => item.productId)).toEqual([402]);
+      expect(reconciled[0].price).toBe(14);
+
+      const abortController = new AbortController();
+      abortController.abort();
+      const abortedResult = await reconcileGuestCartWithProducts({ signal: abortController.signal });
+      expect(abortedResult.map((item) => item.productId)).toEqual([402]);
+      expect(productApi.getByIds).toHaveBeenCalledTimes(1);
+    });
   });
 });

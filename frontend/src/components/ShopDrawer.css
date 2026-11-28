@@ -1,7 +1,7 @@
 .shop-drawer {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  z-index: var(--shop-z-modal, 9400);
   display: flex;
   pointer-events: auto;
 }
@@ -106,8 +106,8 @@
 }
 
 .shop-drawer__close:focus-visible {
-  outline: 3px solid rgba(18, 71, 52, 0.28);
-  outline-offset: 1px;
+  outline: 3px solid var(--focus-ring-color, rgba(18, 71, 52, 0.85));
+  outline-offset: 2px;
 }
 
 .shop-drawer__body {

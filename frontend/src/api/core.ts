@@ -28,6 +28,8 @@ const MAX_GUEST_CHECKOUT_ITEMS = 80;
 export const MAX_PRODUCT_STATUS_LENGTH = 20;
 export const MAX_REVIEW_COMMENT_LENGTH = 1000;
 export const MAX_PRODUCT_QUESTION_LENGTH = 500;
+export const MAX_CUSTOMER_NOTE_LENGTH = 500;
+export const MAX_COUPON_CODE_LENGTH = 64;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_PRODUCT_IMAGE_URL_LENGTH = 2000;
 const MAX_SUPPORT_MESSAGE_LENGTH = 4000;
@@ -503,6 +505,10 @@ export const normalizeCouponPayload = (coupon: Partial<Coupon>) => {
     const payload: Record<string, unknown> = {};
     payload.name = normalizeRequiredCouponText(source.name, 'Coupon name', 120);
     payload.couponType = normalizeRequiredCouponText(source.couponType, 'Coupon type', 40).toUpperCase();
+    if (hasOwn(source, 'code')) {
+        const normalizedCode = normalizeCouponMutationValue(source.code, (value) => normalizeTextParam(value, MAX_COUPON_CODE_LENGTH).toUpperCase());
+        payload.code = normalizedCode || null;
+    }
     if (hasOwn(source, 'scope')) payload.scope = normalizeCouponMutationValue(source.scope, (value) => normalizeTextParam(value, 20).toUpperCase());
     if (hasOwn(source, 'status')) payload.status = normalizeCouponMutationValue(source.status, (value) => normalizeTextParam(value, 20).toUpperCase());
     if (hasOwn(source, 'thresholdAmount')) payload.thresholdAmount = normalizeCouponMutationValue(source.thresholdAmount, normalizeNonNegativeNumberParam);
@@ -519,6 +525,18 @@ export const normalizeCouponPayload = (coupon: Partial<Coupon>) => {
 export type ProductReviewSummary = {
     reviews: PublicReview[];
     averageRating: number;
+    total?: number;
+    page?: number;
+    size?: number;
+};
+
+export type CustomerOrderPage = {
+    items: OrderCustomer[];
+    total: number;
+    page: number;
+    size: number;
+    totalPages: number;
+    hasNext: boolean;
 };
 
 type AuthSessionResponse = {
@@ -861,8 +879,8 @@ export const orderItemsCache = new Map<string, { expiresAt: number; response: Ax
 export const orderItemsRequests = new Map<string, Promise<AxiosResponse<OrderItemCustomer[]>>>();
 export const logisticsTrackCache = new Map<string, { expiresAt: number; response: AxiosResponse<LogisticsTrackResponse> }>();
 export const logisticsTrackRequests = new Map<string, Promise<AxiosResponse<LogisticsTrackResponse>>>();
-export const reviewCache = new Map<number, { expiresAt: number; response: AxiosResponse<ProductReviewSummary> }>();
-export const reviewRequests = new Map<number, Promise<AxiosResponse<ProductReviewSummary>>>();
+export const reviewCache = new Map<string, { expiresAt: number; response: AxiosResponse<ProductReviewSummary> }>();
+export const reviewRequests = new Map<string, Promise<AxiosResponse<ProductReviewSummary>>>();
 export const questionCache = new Map<number, { expiresAt: number; response: AxiosResponse<ProductQuestionPublic[]> }>();
 export const questionRequests = new Map<number, Promise<AxiosResponse<ProductQuestionPublic[]>>>();
 export const logisticsCarrierCache = new Map<string, { expiresAt: number; response: AxiosResponse<LogisticsCarrier[]> }>();
@@ -895,6 +913,8 @@ export const adminRuntime = {
     permissionsRequest: null as Promise<AxiosResponse<{ role: string; roleCode?: string; permissions: string[] }>> | null,
     dashboardCache: null as { expiresAt: number; response: AxiosResponse<DashboardStats> } | null,
     dashboardRequest: null as Promise<AxiosResponse<DashboardStats>> | null,
+    dashboardCacheByDays: new Map<string, { expiresAt: number; response: AxiosResponse<DashboardStats> }>(),
+    dashboardRequestsByDays: new Map<string, Promise<AxiosResponse<DashboardStats>>>(),
 };
 
 type MutationKeyValue =
@@ -1300,6 +1320,8 @@ export const announcementApi = {
 const clearProductListCache = () => {
     clearTimedCacheMap(productListCache);
     productListRequests.clear();
+    clearTimedCacheMap(productPageCache);
+    productPageRequests.clear();
 };
 
 export const clearProductCache = (id?: number) => {
@@ -1348,9 +1370,15 @@ export const clearNotificationCache = (userId?: number) => {
         notificationRequests.clear();
         return;
     }
-    [`list:user:${userId}`, `unread:user:${userId}`, `list:${userId}`, `unread:${userId}`].forEach((key) => {
-        deleteTimedCacheEntry(notificationCache, key);
-        notificationRequests.delete(key);
+    const exactKeys = new Set([`list:user:${userId}`, `unread:user:${userId}`, `list:${userId}`, `unread:${userId}`]);
+    const listPrefixes = [`list:user:${userId}:`, `list:${userId}:`];
+    const matchesUserCacheKey = (key: string) =>
+        exactKeys.has(key) || listPrefixes.some((prefix) => key.startsWith(prefix));
+    Array.from(notificationCache.keys()).forEach((key) => {
+        if (matchesUserCacheKey(key)) deleteTimedCacheEntry(notificationCache, key);
+    });
+    Array.from(notificationRequests.keys()).forEach((key) => {
+        if (matchesUserCacheKey(key)) notificationRequests.delete(key);
     });
 };
 
@@ -1392,8 +1420,13 @@ export const clearReviewCache = (productId?: number) => {
         reviewRequests.clear();
         return;
     }
-    deleteTimedCacheEntry(reviewCache, productId);
-    reviewRequests.delete(productId);
+    const prefix = `${productId}:`;
+    Array.from(reviewCache.keys()).forEach((key) => {
+        if (key === String(productId) || key.startsWith(prefix)) deleteTimedCacheEntry(reviewCache, key);
+    });
+    Array.from(reviewRequests.keys()).forEach((key) => {
+        if (key === String(productId) || key.startsWith(prefix)) reviewRequests.delete(key);
+    });
 };
 
 export const clearQuestionCache = (productId?: number) => {
@@ -1431,14 +1464,17 @@ export const clearAdminRoleCache = () => {
     adminRoleRequests.clear();
 };
 
+export const clearAdminDashboardCache = () => {
+    adminRuntime.dashboardCache = null;
+    adminRuntime.dashboardRequest = null;
+    clearTimedCacheMap(adminRuntime.dashboardCacheByDays);
+    adminRuntime.dashboardRequestsByDays.clear();
+};
+
 export const clearAdminUserCache = () => {
     clearTimedCacheMap(adminUserCache);
     adminUserRequests.clear();
-};
-
-const clearAdminDashboardCache = () => {
-    adminRuntime.dashboardCache = null;
-    adminRuntime.dashboardRequest = null;
+    clearAdminDashboardCache();
 };
 
 export const clearAdminOrderCache = () => {
@@ -1475,6 +1511,64 @@ const normalizeAdminPageMetadata = (data: unknown, itemCount: number, defaultSiz
         hasNext: typeof source.hasNext === 'boolean' ? source.hasNext : page < totalPages,
         hasPrevious: typeof source.hasPrevious === 'boolean' ? source.hasPrevious : page > 1,
     };
+};
+
+export const normalizeCustomerOrderPageResponse = (
+    response: AxiosResponse<CustomerOrderPage | Record<string, unknown> | OrderCustomer[]>,
+    requestedPage = 0,
+    requestedSize = 20,
+): AxiosResponse<CustomerOrderPage> => {
+    const safeRequestedPage = Math.max(0, Math.floor(requestedPage));
+    const safeRequestedSize = Math.max(1, Math.floor(requestedSize));
+    if (Array.isArray(response.data)) {
+        const items = response.data;
+        const total = items.length;
+        const size = Math.max(safeRequestedSize, items.length || 1);
+        const totalPages = total === 0 ? 0 : Math.ceil(total / size);
+        return {
+            ...response,
+            data: {
+                items,
+                total,
+                page: safeRequestedPage,
+                size,
+                totalPages,
+                hasNext: false,
+            },
+        } as AxiosResponse<CustomerOrderPage>;
+    }
+    const source: Record<string, unknown> = isRecord(response.data) ? response.data : {};
+    const rawItems = source.items ?? source.content;
+    const items = Array.isArray(rawItems) ? rawItems as OrderCustomer[] : [];
+    const rawTotal = normalizeResponseInteger(source.total ?? source.totalElements);
+    const rawNumber = normalizeResponseInteger(source.number);
+    const rawPage = normalizeResponseInteger(source.page);
+    const rawSize = normalizeResponseInteger(source.size);
+    const total = rawTotal !== null && rawTotal >= 0 ? rawTotal : items.length;
+    const page = rawNumber !== null && rawNumber >= 0
+        ? rawNumber
+        : rawPage !== null && rawPage >= 1
+            ? rawPage - 1
+            : safeRequestedPage;
+    const size = rawSize !== null && rawSize >= 1 ? rawSize : safeRequestedSize;
+    const rawTotalPages = normalizeResponseInteger(source.totalPages);
+    const totalPages = rawTotalPages !== null && rawTotalPages >= 0
+        ? rawTotalPages
+        : (total === 0 ? 0 : Math.ceil(total / size));
+    const hasNext = typeof source.hasNext === 'boolean'
+        ? source.hasNext
+        : page + 1 < totalPages;
+    return {
+        ...response,
+        data: {
+            items,
+            total,
+            page,
+            size,
+            totalPages,
+            hasNext,
+        },
+    } as AxiosResponse<CustomerOrderPage>;
 };
 
 export const normalizeAdminReviewPageResponse = (response: AxiosResponse<AdminReviewPage | Review[]>): AxiosResponse<AdminReviewPage> => {
@@ -1879,10 +1973,6 @@ api.interceptors.response.use(
                 reportTerminalApiError(error, originalRequest);
                 return Promise.reject(error);
             }
-            if (originalRequest?.skipAuthRedirect) {
-                reportTerminalApiError(error, originalRequest);
-                return Promise.reject(error);
-            }
             if (originalRequest && !originalRequest.skipAuthRefresh && !originalRequest._authRetry) {
                 originalRequest._authRetry = true;
                 const token = await refreshAuthToken();
@@ -1890,6 +1980,10 @@ api.interceptors.response.use(
                     applyAuthorizationHeader(originalRequest, token);
                     return api.request(originalRequest);
                 }
+            }
+            if (originalRequest?.skipAuthRedirect) {
+                reportTerminalApiError(error, originalRequest);
+                return Promise.reject(error);
             }
             clearAuthSession();
             redirectToLogin();
@@ -1914,9 +2008,22 @@ export const userApi = {
     sendPasswordResetCode: (email: string) => api.post('/auth/password-reset-code', { email: normalizeEmailParam(email) || '' }, anonymousRequestConfig()),
     emailLogin: (email: string, code: string) =>
         api.post('/auth/email-login', { email: normalizeEmailParam(email) || '', code: normalizeEmailCodeParam(code) }, anonymousRequestConfig()),
-    logout: (refreshToken?: string | null) => api.post('/auth/logout', {
-        refreshToken: normalizeTextParam(refreshToken, 512),
-    }),
+    logout: (refreshToken?: string | null, accessToken?: string | null) => {
+        const body = {
+            refreshToken: normalizeTextParam(refreshToken, 512),
+        };
+        if (accessToken === undefined) {
+            return api.post('/auth/logout', body);
+        }
+        const normalizedAccessToken = normalizeTextParam(accessToken, 2048);
+        const config: AuthRetryConfig = {
+            skipAuthHeader: true,
+            skipAuthRefresh: true,
+            skipAuthRedirect: true,
+            ...(normalizedAccessToken ? { headers: { Authorization: `Bearer ${normalizedAccessToken}` } } : {}),
+        };
+        return api.post('/auth/logout', body, config);
+    },
     forgotPassword: (payload: { login: string; email: string; code: string; newPassword: string }) =>
         api.post('/auth/forgot-password', {
             login: normalizeLoginParam(payload.login, 120),
@@ -1941,6 +2048,9 @@ export const userApi = {
 export type ProductListFilters = {
     minPrice?: number;
     maxPrice?: number;
+    brand?: string;
+    inStockOnly?: boolean;
+    minRating?: number;
     petSizes?: string[];
     materials?: string[];
     colors?: string[];

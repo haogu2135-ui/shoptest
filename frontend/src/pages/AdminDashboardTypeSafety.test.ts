@@ -41,7 +41,7 @@ describe('AdminDashboard type-safety guards', () => {
 
   it('keeps a page-level admin guard before dashboard API reads', () => {
     const effectStart = source.indexOf('const fetchStats = async () => {');
-    const apiCall = source.indexOf('const res = await adminApi.getDashboard({ signal: abortController.signal });', effectStart);
+    const apiCall = source.indexOf('const res = await adminApi.getDashboard({ days: trendDays, signal: abortController.signal });', effectStart);
     const guard = source.indexOf('if (!token || !isAdminRole(user?.role)) {', effectStart);
 
     expect(source).toContain("import { useAuth } from '../hooks/useAuth';");

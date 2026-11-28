@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { questionApi, reviewApi } from '../api';
@@ -47,6 +48,19 @@ export const useProductDetailCommunityActions = ({
   setQuestionText,
   t,
 }: UseProductDetailCommunityActionsParams) => {
+  const questionSubmittingRef = useRef(false);
+  const activeQuestionSubmissionRef = useRef(0);
+
+  useEffect(() => {
+    activeQuestionSubmissionRef.current += 1;
+    questionSubmittingRef.current = false;
+  }, [id]);
+
+  useEffect(() => () => {
+    activeQuestionSubmissionRef.current += 1;
+    questionSubmittingRef.current = false;
+  }, []);
+
   const handleAddReview = async (orderId: number, rating: number, comment: string, imageUrls: string[] = [], options?: ApiRequestOptions) => {
     const requestSeq = nonCriticalRequestSeqRef.current;
     await reviewApi.create(Number(id), orderId, rating, comment, imageUrls, options);
@@ -59,6 +73,7 @@ export const useProductDetailCommunityActions = ({
   };
 
   const handleAskQuestion = async () => {
+    if (questionSubmittingRef.current) return;
     if (!hasStoredValue('token')) {
       announceAccessibleMessage(t('messages.loginRequired'), 'warning');
       navigate(buildLoginUrlFromWindow());
@@ -69,6 +84,9 @@ export const useProductDetailCommunityActions = ({
       return;
     }
     const requestSeq = nonCriticalRequestSeqRef.current;
+    const submissionId = activeQuestionSubmissionRef.current + 1;
+    activeQuestionSubmissionRef.current = submissionId;
+    questionSubmittingRef.current = true;
     try {
       setQuestionSubmitting(true);
       const submittedQuestion = normalizeQuestionText(questionText);
@@ -89,6 +107,9 @@ export const useProductDetailCommunityActions = ({
       if (!isCurrentNonCriticalRequest(requestSeq)) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('pages.ask.askFailed'), language), 'error');
     } finally {
+      if (activeQuestionSubmissionRef.current === submissionId) {
+        questionSubmittingRef.current = false;
+      }
       if (isCurrentNonCriticalRequest(requestSeq)) {
         setQuestionSubmitting(false);
       }

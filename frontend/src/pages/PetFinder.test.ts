@@ -77,4 +77,22 @@ describe('PetFinder responsive controls', () => {
     expect(source).toContain('const isActive = () => isCurrent && !abortController.signal.aborted;');
     expect(source).toContain('abortController.abort();');
   });
+
+  it('keeps filter dropdowns above floating mobile rails and uses skeleton cards plus sequential headings', () => {
+    expect(source).toContain('popupZIndex={2700}');
+    expect(source).not.toContain('popupZIndex={1100}');
+    expect(source).toContain('ShopSkeleton');
+    expect(source).not.toContain('<h4 className="pet-finder-page__title">');
+  });
+
+  it('preserves canonical search text with multilingual aliases and expands uncustomized budget ceilings', () => {
+    expect(source).toContain('const multilingualKeywordAliases');
+    expect(source).toContain("'perro'");
+    expect(source).toContain("'牵引绳'");
+    expect(source).toContain('searchTextByProductId');
+    expect(source).toContain('budgetCustomized');
+    expect(source).toContain('setBudget((current) => (budgetCustomized ? normalizeBudget(current, maxBudget) : [0, maxBudget]));');
+    expect(source).toContain('data-pet-finder-summary-strip="true"');
+    expect(css).toContain('pet-finder-page__summaryStrip');
+  });
 });

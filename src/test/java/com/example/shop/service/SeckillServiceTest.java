@@ -97,7 +97,7 @@ class SeckillServiceTest {
         SeckillCampaign campaign = campaign();
         SeckillItem item = item();
         Product product = product();
-        when(campaignRepository.findByIdForUpdate(4L)).thenReturn(campaign);
+        when(campaignRepository.findById(4L)).thenReturn(Optional.of(campaign));
         when(itemRepository.findByIdAndCampaignIdForUpdate(9L, 4L)).thenReturn(item);
         when(claimRepository.findByCampaignIdAndUserId(4L, 7L)).thenReturn(Optional.empty());
         when(productRepository.findByIdForUpdate(12L)).thenReturn(product);
@@ -115,6 +115,8 @@ class SeckillServiceTest {
         assertEquals(new BigDecimal("15.00"), result.getOriginalAmount());
         assertEquals(new BigDecimal("45.00"), result.getTotalAmount());
         assertEquals(2, item.getSold());
+        verify(campaignRepository).findById(4L);
+        verify(campaignRepository, never()).findByIdForUpdate(4L);
         verify(productRepository).decreaseStock(12L, 2);
         verify(orderItemRepository).insert(any());
         verify(claimRepository).save(any(SeckillClaim.class));
@@ -129,12 +131,13 @@ class SeckillServiceTest {
         claim.setOrderId(88L);
         Order existing = new Order();
         existing.setId(88L);
-        when(campaignRepository.findByIdForUpdate(4L)).thenReturn(campaign);
+        when(campaignRepository.findById(4L)).thenReturn(Optional.of(campaign));
         when(itemRepository.findByIdAndCampaignIdForUpdate(9L, 4L)).thenReturn(item);
         when(claimRepository.findByCampaignIdAndUserId(4L, 7L)).thenReturn(Optional.of(claim));
         when(orderRepository.findById(88L)).thenReturn(existing);
 
         assertSame(existing, service.purchase(7L, 4L, request(9L, 1), "seckill-key"));
+        verify(campaignRepository, never()).findByIdForUpdate(4L);
         verify(productRepository, org.mockito.Mockito.never()).decreaseStock(12L, 1);
     }
 
@@ -173,6 +176,7 @@ class SeckillServiceTest {
     void purchaseRejectsMissingPayloadBeforeTouchingRepositories() {
         assertThrows(IllegalArgumentException.class, () -> service.purchase(7L, 4L, null, "seckill-key"));
 
+        verify(campaignRepository, never()).findById(4L);
         verify(campaignRepository, never()).findByIdForUpdate(4L);
         verify(itemRepository, never()).findByIdAndCampaignIdForUpdate(9L, 4L);
     }
@@ -197,7 +201,36 @@ class SeckillServiceTest {
     void purchaseRejectsUnsafeIdempotencyKeyBeforeLoadingCampaign() {
         assertThrows(IllegalArgumentException.class, () -> service.purchase(7L, 4L, request(9L, 1), "bad key"));
 
+        verify(campaignRepository, never()).findById(4L);
         verify(campaignRepository, never()).findByIdForUpdate(4L);
+    }
+
+    @Test
+    void deleteCampaignDeletesUnusedDraftAndRejectsPublishedOrClaimed() {
+        SeckillCampaign draft = campaign();
+        draft.setStatus("DRAFT");
+        when(campaignRepository.findByIdForUpdate(4L)).thenReturn(draft);
+        when(claimRepository.existsByCampaignId(4L)).thenReturn(false);
+
+        org.junit.jupiter.api.Assertions.assertTrue(service.deleteCampaign(4L));
+        verify(itemRepository).deleteByCampaignId(4L);
+        verify(campaignRepository).delete(draft);
+
+        when(campaignRepository.findByIdForUpdate(99L)).thenReturn(null);
+        org.junit.jupiter.api.Assertions.assertFalse(service.deleteCampaign(99L));
+
+        SeckillCampaign published = campaign();
+        published.setId(5L);
+        published.setStatus("PUBLISHED");
+        when(campaignRepository.findByIdForUpdate(5L)).thenReturn(published);
+        assertThrows(IllegalStateException.class, () -> service.deleteCampaign(5L));
+
+        SeckillCampaign claimedDraft = campaign();
+        claimedDraft.setId(6L);
+        claimedDraft.setStatus("DRAFT");
+        when(campaignRepository.findByIdForUpdate(6L)).thenReturn(claimedDraft);
+        when(claimRepository.existsByCampaignId(6L)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> service.deleteCampaign(6L));
     }
 
     @Test
@@ -258,6 +291,26 @@ class SeckillServiceTest {
 
         verify(productService).findByIds(List.of(12L, 13L));
         verify(productService, never()).findById(any());
+    }
+
+    @Test
+    void zeroFreeShippingThresholdGrantsStorewideFreeShippingWhileNegativeDisablesIt() {
+        Product product = product();
+        product.setFreeShipping(false);
+
+        when(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
+                .thenReturn(BigDecimal.ZERO);
+        BigDecimal zeroThresholdFee = ReflectionTestUtils.invokeMethod(
+                service, "calculateShippingFee", product, new BigDecimal("15.00"));
+        assertEquals(0, zeroThresholdFee.compareTo(BigDecimal.ZERO));
+
+        when(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
+                .thenReturn(new BigDecimal("-1.00"));
+        when(runtimeConfig.getBigDecimal("order.default-shipping-fee", new BigDecimal("30.00")))
+                .thenReturn(new BigDecimal("30.00"));
+        BigDecimal disabledThresholdFee = ReflectionTestUtils.invokeMethod(
+                service, "calculateShippingFee", product, new BigDecimal("1000.00"));
+        assertEquals(0, disabledThresholdFee.compareTo(new BigDecimal("30.00")));
     }
 
     private SeckillCampaign campaign() {

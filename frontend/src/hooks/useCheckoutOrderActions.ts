@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { cartApi, clearStoredAuthSession, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
+import { addressApi } from '../api';
 import type { CartItem, CouponQuote, OrderCustomer, PaymentCustomer, ProductPublic as Product, UserAddress } from '../types';
 import type { Language } from '../i18n';
 import {
@@ -10,11 +11,12 @@ import {
   buildGuestRestoreCartLine,
   clearCheckoutIdempotencyKey,
   clearCheckoutPendingOrder,
-      getOrCreateCheckoutIdempotencyKey,
+  getOrCreateCheckoutIdempotencyKey,
   isFinalCheckoutOrderError,
   isPurchasable,
   normalizeCheckoutEmail,
   normalizeCheckoutPhone,
+  normalizeCheckoutPostalCode,
   normalizeCheckoutText,
   persistCheckoutPendingOrder,
   resolveCheckoutCartSubmitGuard,
@@ -45,6 +47,7 @@ type UseCheckoutOrderActionsParams = {
   getCheckoutTextValue: (fieldName: CheckoutFormFieldName, values?: CheckoutFormValues) => string;
   closeCheckoutRegionCascader: () => void;
   createdOrder: OrderCustomer | null;
+  customerNote?: string;
   guestPaymentEmail?: string;
   language: Language;
   mountedRef: MutableRefObject<boolean>;
@@ -57,6 +60,8 @@ type UseCheckoutOrderActionsParams = {
   paymentSimulatingRef: MutableRefObject<boolean>;
   pendingPaymentMethod: string;
   requiresBackendShippingQuote: boolean;
+  saveNewAddressToBook?: boolean;
+  setNewAddressAsDefault?: boolean;
   selectedAddressId: number | 'new';
   selectedSavedAddress: UserAddress | null;
   selectedSavedAddressDetail: string;
@@ -107,6 +112,7 @@ export const useCheckoutOrderActions = ({
   getCheckoutTextValue,
   closeCheckoutRegionCascader,
   createdOrder,
+  customerNote = '',
   guestPaymentEmail,
   language,
   mountedRef,
@@ -119,6 +125,8 @@ export const useCheckoutOrderActions = ({
   paymentSimulatingRef,
   pendingPaymentMethod,
   requiresBackendShippingQuote,
+  saveNewAddressToBook = false,
+  setNewAddressAsDefault = false,
   selectedAddressId,
   selectedSavedAddress,
   selectedSavedAddressDetail,
@@ -289,6 +297,7 @@ export const useCheckoutOrderActions = ({
       try {
         const shippingAddress = buildAddress(values);
         const recipientPayload = buildRecipientPayload(values);
+        const normalizedCustomerNote = normalizeCheckoutText(customerNote, 500);
         const orderRes = hasToken
           ? await orderApi.checkout({
               cartItemIds: cartItems.map((item) => item.id),
@@ -297,6 +306,8 @@ export const useCheckoutOrderActions = ({
               recipientPhone: recipientPayload.recipientPhone,
               paymentMethod: normalizedPaymentMethod,
               userCouponId: selectedUserCouponId,
+              ...(selectedUserCouponId == null ? { autoSelectCoupon: false } : {}),
+              ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             }, { idempotencyKey: checkoutIdempotencyKey })
           : await orderApi.guestCheckout({
               guestEmail: normalizedGuestEmail as string,
@@ -305,9 +316,33 @@ export const useCheckoutOrderActions = ({
               shippingAddress,
               paymentMethod: normalizedPaymentMethod,
               items: buildGuestCheckoutOrderItems(cartItems),
+              ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             }, { idempotencyKey: checkoutIdempotencyKey });
         const submittedCartItems = cartItems.map((item) => ({ ...item }));
         submittedCartItemsRef.current = submittedCartItems;
+        if (hasToken && selectedAddressId === 'new' && saveNewAddressToBook && typeof addressApi?.create === 'function') {
+          const regionPath = (getCheckoutRegionValue(values) || [])
+            .map((segment) => normalizeCheckoutText(segment, 120))
+            .filter(Boolean);
+          const postalCode = normalizeCheckoutPostalCode(getCheckoutTextValue('postalCode', values));
+          const detailAddress = normalizeCheckoutText(getCheckoutTextValue('shippingAddress', values), 260);
+          const fullAddress = [regionPath.join(' '), postalCode, detailAddress].filter(Boolean).join(' ');
+          void Promise.resolve(addressApi.create({
+            recipientName: recipientPayload.recipientName,
+            phone: recipientPayload.recipientPhone,
+            region: regionPath,
+            postalCode,
+            detailAddress,
+            address: fullAddress,
+            isDefault: Boolean(setNewAddressAsDefault),
+          })).then((savedRes) => {
+            if (mountedRef.current && savedRes?.data) {
+              setAddresses((current) => [savedRes.data, ...current.filter((item) => item.id !== savedRes.data.id)]);
+            }
+          }).catch((saveAddressError: unknown) => {
+            reportNonBlockingError('Checkout.saveNewAddress', saveAddressError);
+          });
+        }
         persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);
         setCreatedOrder(orderRes.data);
         setPendingPaymentMethod(normalizedPaymentMethod);
@@ -518,6 +553,9 @@ export const useCheckoutOrderActions = ({
     setCancelingPayment(true);
     try {
       await orderApi.cancel(createdOrder.id, guestPaymentEmail, guestPaymentEmail ? createdOrder.orderNo : undefined);
+      if (hasAuthenticatedCartSession()) {
+        dispatchDomEvent('shop:coupons-updated');
+      }
       const restored = await restoreSubmittedCartItems();
       if (!restored || !mountedRef.current) return;
       clearCheckoutIdempotencyKey();

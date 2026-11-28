@@ -488,3 +488,118 @@
     scroll-margin-bottom: calc(var(--shop-cookie-consent-clearance, 200px) + 12px);
   }
 }
+
+/* Wave-2 P0 fix: prevent mid-word wrapping ("Essenti\nal only") on mobile consent buttons */
+@media (min-width: 351px) and (max-width: 780px) and (min-height: 431px) {
+  body .cookie-consent-banner .cookie-consent-banner__inner {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__button.ant-btn {
+    flex: 1 1 auto;
+    min-width: max-content;
+    min-height: 44px !important;
+    padding-inline: 12px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__button.ant-btn:not(.ant-btn-icon-only) > span.shop-button__label {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+  }
+}
+
+@media (min-width: 580px) and (max-width: 780px) and (min-height: 431px) {
+  body .cookie-consent-banner .cookie-consent-banner__inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__actions {
+    flex-wrap: nowrap;
+    width: auto;
+  }
+}
+
+/* Desktop commercial docking: keep cookie consent as a compact bottom-left card
+   so centered Cart, Checkout, and Home primary conversion CTAs remain unobstructed. */
+@media (min-width: 1025px) {
+  .cookie-consent-banner {
+    left: 20px;
+    right: auto;
+    bottom: 20px;
+    max-width: 448px;
+  }
+
+  .cookie-consent-banner__inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    max-width: 448px;
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(16, 47, 34, 0.2);
+  }
+
+  .cookie-consent-banner__copy {
+    gap: 4px;
+  }
+
+  .cookie-consent-banner__text {
+    font-size: 12.5px;
+    line-height: 1.42;
+  }
+
+  .cookie-consent-banner__legal {
+    gap: 4px 8px;
+  }
+
+  .cookie-consent-banner__actions {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+/* Round 3 R3-M2: Compact vertical footprint on portrait phones while keeping >=44px touch targets */
+@media (max-width: 430px) and (min-height: 431px) {
+  body .cookie-consent-banner .cookie-consent-banner__inner {
+    gap: 4px;
+    padding: 8px 10px;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__copy {
+    gap: 2px;
+  }
+
+  body .cookie-consent-banner .cookie-consent-banner__legal {
+    gap: 10px;
+    margin-block: -6px;
+  }
+}
+
+/* Round 3 R3-M2: Hide floating Support FAB while first-visit Cookie Consent banner is open on mobile (loaded eagerly with banner) */
+@media (max-width: 780px) {
+  body.shop-cookie-consent-visible .customer-support-widget__button,
+  body.shop-cookie-consent-visible .shop-app-shell--home .customer-support-widget__button,
+  body.shop-cookie-consent-visible .shop-app-shell .customer-support-widget__button {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}

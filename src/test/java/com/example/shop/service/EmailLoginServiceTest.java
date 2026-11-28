@@ -7,18 +7,30 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class EmailLoginServiceTest {
@@ -188,6 +200,82 @@ class EmailLoginServiceTest {
 
         assertEquals("once@example.com", verifiedUser.getEmail());
         assertEquals("INVALID_CODE", replayFailure.getCode());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyLoginCodeWithRedisUsesAtomicLuaScriptAndEnforcesLockout() {
+        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.increment(anyString())).thenReturn(1L);
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any(), any()))
+                .thenReturn(1L, 0L, -1L);
+        ObjectProvider<StringRedisTemplate> redisProvider = mock(ObjectProvider.class);
+        when(redisProvider.getIfAvailable()).thenReturn(redisTemplate);
+        TestEmailLoginService redisService = new TestEmailLoginService(userService, mailProperties(), redisProvider);
+
+        User user = new User();
+        user.setEmail("redis@example.com");
+        user.setStatus("ACTIVE");
+        when(userService.findByUsernameOrPhoneOrEmail("redis@example.com")).thenReturn(user);
+
+        User verified = redisService.verifyLoginCode("redis@example.com", "123456", "203.0.113.40");
+        assertEquals("redis@example.com", verified.getEmail());
+
+        EmailLoginException replay = assertThrows(
+                EmailLoginException.class,
+                () -> redisService.verifyLoginCode("redis@example.com", "123456", "203.0.113.40"));
+        assertEquals("INVALID_CODE", replay.getCode());
+
+        EmailLoginException lockout = assertThrows(
+                EmailLoginException.class,
+                () -> redisService.verifyLoginCode("redis@example.com", "999999", "203.0.113.40"));
+        assertEquals("TOO_MANY_ATTEMPTS", lockout.getCode());
+
+        verify(redisTemplate, never()).opsForHash();
+    }
+
+    @Test
+    void verifyLoginCodeInMemoryAllowsOnlyOneWinnerUnderConcurrentVerification() throws Exception {
+        seedVerificationCode("race@example.com", "race@example.com", "654321");
+        User user = new User();
+        user.setEmail("race@example.com");
+        user.setStatus("ACTIVE");
+        when(userService.findByUsernameOrPhoneOrEmail("race@example.com")).thenReturn(user);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+        AtomicInteger invalidFailures = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Runnable task = () -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    service.verifyLoginCode("race@example.com", "654321", "203.0.113.41");
+                    successes.incrementAndGet();
+                } catch (EmailLoginException ex) {
+                    if ("INVALID_CODE".equals(ex.getCode())) {
+                        invalidFailures.incrementAndGet();
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            Future<?> first = executor.submit(task);
+            Future<?> second = executor.submit(task);
+            ready.await();
+            start.countDown();
+            first.get();
+            second.get();
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, successes.get());
+        assertEquals(1, invalidFailures.get());
     }
 
     private MailAccountProperties mailProperties() {

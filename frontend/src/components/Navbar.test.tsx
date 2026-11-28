@@ -15,6 +15,7 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   notificationApi: { getUnreadCount: jest.fn() },
   productApi: { getByIds: jest.fn() },
+  searchApi: { suggest: jest.fn(() => Promise.resolve({ data: { keywords: [], categories: [], products: [] } })) },
   userApi: { getProfile: jest.fn(), logout: jest.fn() },
   wishlistApi: { getCount: jest.fn() },
 }));
@@ -355,6 +356,7 @@ describe('Navbar Android app download entry', () => {
 
     expect(announcementStart).toBeGreaterThanOrEqual(0);
     expect(source).toContain('const [announcementPaused, setAnnouncementPaused] = useState(false);');
+    expect(source).toContain('const [announcementDismissed, setAnnouncementDismissed] = useState(false);');
     expect(source).toContain("const announcementClassName = `shop-nav__announcement${announcementPaused ? ' shop-nav__announcement--paused' : ''}`;");
     expect(source).toContain("const announcementToggleLabel = announcementPaused ? t('nav.resumeAnnouncements') : t('nav.pauseAnnouncements');");
     expect(announcementSource).toContain('role="status"');
@@ -364,12 +366,27 @@ describe('Navbar Android app download entry', () => {
     expect(announcementSource).toContain('aria-relevant="additions text"');
     expect(announcementSource).toContain("aria-roledescription={t('nav.announcementTicker')}");
     expect(announcementSource).toContain('className="shop-nav__announcementToggle"');
+    expect(announcementSource).toContain('className="shop-nav__announcementDismiss"');
     expect(announcementSource).toContain('aria-label={announcementToggleLabel}');
     expect(announcementSource).toContain('aria-pressed={announcementPaused}');
     expect(announcementSource).toContain('onClick={() => setAnnouncementPaused((current) => !current)}');
     expect(announcementSource).toContain("announcementPaused ? <ShopIcon path={SI.play} /> : <ShopIcon path={SI.pause} />");
     expect(css).toMatch(/\.shop-nav__announcement:hover \.shop-nav__ticker,[\s\S]*?\.shop-nav__announcement:focus-within \.shop-nav__ticker,[\s\S]*?\.shop-nav__announcement--paused \.shop-nav__ticker\s*\{[\s\S]*?animation-play-state:\s*paused;/);
     expect(css).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.shop-nav__ticker\s*\{[\s\S]*?animation:\s*none;/);
+  });
+
+  it('keeps desktop top bar free of duplicated auth and pet-nav links and removes mobile fade artifact', () => {
+    const source = readNavbarSource();
+    const css = readNavbarCss();
+    const topBarStart = source.indexOf('<div className="shop-nav__top">');
+    const topBarEnd = source.indexOf('<div className="shop-nav__main">', topBarStart);
+    const topBarSource = source.slice(topBarStart, topBarEnd);
+
+    expect(topBarSource).not.toContain('to="/pet-finder"');
+    expect(topBarSource).not.toContain('to="/pet-gallery"');
+    expect(topBarSource).not.toContain('to="/register"');
+    expect(topBarSource).not.toContain('to="/login"');
+    expect(css).toMatch(/@media \(min-width:\s*1061px\)[\s\S]*?body:not\(\.shop-mobile-app\) \.shop-nav \.shop-nav__mega::after\s*\{[\s\S]*?display:\s*none\s*!important;/);
   });
 
   it('keeps the mobile bottom bar storefront-only for non-admin roles', () => {
@@ -814,5 +831,22 @@ describe('Navbar Android app download entry', () => {
     expect(mockLogoutAuthSession).toHaveBeenCalledTimes(1);
     expect(userApi.logout).not.toHaveBeenCalled();
     expect(clearStoredAuthSession).not.toHaveBeenCalled();
+  });
+
+  it('synchronizes the header search input with the /products keyword query param and resets off-catalog', async () => {
+    render(
+      <MemoryRouter initialEntries={['/products?keyword=cat+bed']}>
+        <Navbar />
+        <Link to="/">Back home</Link>
+      </MemoryRouter>,
+    );
+
+    const searchInput = screen.getByRole('combobox', { name: 'Search: Search products' });
+    expect(searchInput).toHaveValue('cat bed');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back home' }));
+    await waitFor(() => {
+      expect(searchInput).toHaveValue('');
+    });
   });
 });

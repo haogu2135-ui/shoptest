@@ -7,6 +7,7 @@ import ShopInput, { ShopPasswordInput } from '../components/ShopInput';
 import { Link } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import { dispatchDomEvent } from '../utils/domEvents';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
@@ -22,6 +23,7 @@ export type ForgotPasswordPanelsProps = {
   t: ForgotPasswordTranslate;
   navigate: NavigateFunction;
   form: FormInstance<ForgotPasswordForm>;
+  newPasswordValue?: string;
   loading: boolean;
   authBannerError: string | null;
   setAuthBannerError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -51,6 +53,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
   t,
   navigate,
   form,
+  newPasswordValue = '',
   loading,
   authBannerError,
   setAuthBannerError,
@@ -75,7 +78,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
   onFinish,
   sendResetCode,
 }) => (
-    <main className="shopee-login-root shopee-login-root--reset">
+    <div className="shopee-login-root shopee-login-root--reset">
       <section className="shopee-login-card shopee-login-card--reset">
         <div className="shopee-login-brand">
           <div className="shopee-login-mark">{t('common.brand')}</div>
@@ -168,7 +171,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
           </div>
         ) : (
           <Form form={form} name="forgotPassword" onFinish={onFinish} onFinishFailed={() => { window.requestAnimationFrame(() => window.requestAnimationFrame(scrollFirstForgotPasswordErrorIntoView)); }} layout="vertical" className="shopee-login-form" validateTrigger={["onChange", "onBlur"]} requiredMark>
-          <Form.Item name="login" rules={[{ required: true, message: t('pages.auth.usernameRequired') }]}>
+          <Form.Item name="login" label={t('pages.auth.username')} rules={[{ required: true, message: t('pages.auth.usernameRequired') }]}>
             <ShopInput
               prefix={<ShopIcon path={SI.user} />}
               placeholder={t('pages.auth.username')}
@@ -181,6 +184,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
           </Form.Item>
           <Form.Item
             name="email"
+            label={t('pages.auth.email')}
             rules={[
               { required: true, message: t('pages.auth.emailRequired') },
               { type: 'email', message: t('pages.auth.emailInvalid') },
@@ -201,6 +205,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
           )}
           <Form.Item
             name="code"
+            label={t('pages.auth.verificationCode')}
             className="shopee-login-form__field shopee-login-form__field--code"
             rules={[
               { required: true, message: t('pages.auth.emailCodeRequired') },
@@ -244,6 +249,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
           </Form.Item>
           <Form.Item
             name="newPassword"
+            label={t('pages.auth.newPassword')}
             rules={[
               { required: true, message: t('pages.auth.newPasswordRequired') },
               { min: STRONG_PASSWORD_MIN_LENGTH, max: STRONG_PASSWORD_MAX_LENGTH, message: t('pages.auth.passwordMin') },
@@ -257,6 +263,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               autoComplete="new-password"
               maxLength={STRONG_PASSWORD_MAX_LENGTH}
               aria-label={resetNewPasswordInputLabel}
+              aria-describedby="forgot-password-strength"
               title={resetNewPasswordInputLabel}
               iconRender={(visible) => (
                 <button
@@ -271,8 +278,10 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               )}
             />
           </Form.Item>
+          <PasswordStrengthMeter id="forgot-password-strength" password={newPasswordValue} />
           <Form.Item
             name="confirmPassword"
+            label={t('pages.auth.confirmPassword')}
             dependencies={['newPassword']}
             rules={[
               { required: true, message: t('pages.auth.confirmRequired') },
@@ -318,5 +327,5 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
           <Link to="/login">{t('pages.auth.backToLogin')}</Link>
         </div>
       </section>
-    </main>
+    </div>
 );

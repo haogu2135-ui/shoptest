@@ -7,6 +7,7 @@ import { clearStoredAuthSession, persistAuthSession, userApi } from '../api/core
 import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';
 
 const useAuthSource = fs.readFileSync(path.resolve(__dirname, 'useAuth.ts'), 'utf8');
 
@@ -27,6 +28,19 @@ jest.mock('../utils/safeStorage', () => ({
 
 jest.mock('../utils/nonBlockingError', () => ({
   reportNonBlockingError: jest.fn(),
+}));
+
+jest.mock('../utils/guestCartMerge', () => ({
+  mergeGuestCartOnSignIn: jest.fn(() => Promise.resolve({
+    outcome: 'empty',
+    requestedLines: 0,
+    requestedQuantity: 0,
+    mergedLines: 0,
+    mergedQuantity: 0,
+    failedItems: [],
+    failureReasons: [],
+    items: [],
+  })),
 }));
 
 jest.mock('../i18n', () => ({
@@ -289,5 +303,69 @@ describe('AuthProvider initial profile cleanup', () => {
     await waitFor(() => expect(getByTestId('login-username').textContent).toBe('jane'));
     expect(getByTestId('login-phone').textContent).toBe('no-phone');
     expect(setLocalStorageItem).not.toHaveBeenCalledWith('phone', expect.anything());
+    expect(mergeGuestCartOnSignIn).not.toHaveBeenCalled();
+  });
+
+  it('merges guest cart atomically after AuthProvider.login persists a session when guest items exist', async () => {
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'shop-guest-cart') {
+        return JSON.stringify([{ id: 1, productId: 501, quantity: 2 }]);
+      }
+      return null;
+    });
+    (userApi.login as jest.Mock).mockResolvedValue({
+      data: {
+        id: 7,
+        username: 'jane',
+        role: 'USER',
+      },
+    });
+    (persistAuthSession as jest.Mock).mockReturnValue('token-1');
+
+    const { getByTestId } = render(<AuthProvider><LoginStateProbe /></AuthProvider>);
+
+    await waitFor(() => expect(getByTestId('login-username').textContent).toBe('jane'));
+    await waitFor(() => expect(mergeGuestCartOnSignIn).toHaveBeenCalledTimes(1));
+    expect(mergeGuestCartOnSignIn).toHaveBeenCalledWith(expect.objectContaining({
+      reportContext: 'useAuth.mergeGuestCart',
+    }));
+  });
+
+  it('captures access and refresh tokens before clearing storage so logout revokes both on the server', async () => {
+    const callOrder: string[] = [];
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'token') return 'access-token-1';
+      if (key === 'refreshToken') return 'refresh-token-1';
+      return null;
+    });
+    (userApi.getProfile as jest.Mock).mockResolvedValue(profileResponse);
+    (userApi.logout as jest.Mock).mockImplementation(() => {
+      callOrder.push('logout');
+      return Promise.resolve({ data: { message: 'Logged out' } });
+    });
+    (clearStoredAuthSession as jest.Mock).mockImplementation(() => {
+      callOrder.push('clear');
+    });
+
+    const LogoutProbe = () => {
+      const { logout, user } = useAuth();
+      return (
+        <div>
+          <span data-testid="logout-user">{user?.username || 'guest'}</span>
+          <button type="button" onClick={logout}>Logout</button>
+        </div>
+      );
+    };
+
+    const { getByRole, getByTestId } = render(<AuthProvider><LogoutProbe /></AuthProvider>);
+    await waitFor(() => expect(getByTestId('logout-user').textContent).toBe('jane'));
+
+    act(() => {
+      getByRole('button', { name: 'Logout' }).click();
+    });
+
+    await waitFor(() => expect(userApi.logout).toHaveBeenCalledWith('refresh-token-1', 'access-token-1'));
+    expect(clearStoredAuthSession).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['logout', 'clear']);
   });
 });

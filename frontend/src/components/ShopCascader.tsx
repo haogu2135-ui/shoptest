@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveDefaultLabel, resolveOverlayPopupZIndex, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import { cancelScheduledAnimationFrame, scheduleAnimationFrame } from '../utils/animationFrame';
 
 export type ShopCascaderOption = {
@@ -67,9 +68,11 @@ const ShopCascader: React.FC<ShopCascaderProps> = ({
   ariaLabel,
   title,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   id,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const resolvedValue = value || EMPTY_PATH;
   const normalizedOptions = useMemo(() => normalizeOptions(options), [options]);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -126,7 +129,7 @@ const ShopCascader: React.FC<ShopCascaderProps> = ({
           minWidth: Math.min(width, window.innerWidth - 16),
           maxWidth: 'calc(100vw - 16px)',
           maxHeight: estimatedHeight,
-          zIndex: safePopupZIndex,
+          zIndex: resolveOverlayPopupZIndex(safePopupZIndex, triggerRef.current),
         });
       });
     };
@@ -173,7 +176,8 @@ const ShopCascader: React.FC<ShopCascaderProps> = ({
 
   const displayLabels = findPathLabels(normalizedOptions, resolvedValue);
   const displayText = displayLabels.length ? displayLabels.join(' / ') : placeholder;
-  const triggerLabel = displayLabels.length ? displayText : ariaLabel || placeholder || 'Select region';
+  const fallbackRegionLabel = resolveDefaultLabel(lang, 'pages.checkout.region', 'Select region');
+  const triggerLabel = displayLabels.length ? displayText : ariaLabel || placeholder || fallbackRegionLabel;
   const showClear = allowClear && resolvedValue.length > 0 && !disabled;
 
   const popup = resolvedOpen && typeof document !== 'undefined'
@@ -182,7 +186,7 @@ const ShopCascader: React.FC<ShopCascaderProps> = ({
           id={listId}
           className={`shop-cascader__popup ${popupClassName}`.trim()}
           role="listbox"
-          aria-label={ariaLabel || placeholder || 'Region'}
+          aria-label={ariaLabel || placeholder || resolveDefaultLabel(lang, 'pages.checkout.region', 'Region')}
           aria-multiselectable="false"
           style={popupStyle}
           tabIndex={-1}
@@ -290,8 +294,8 @@ const ShopCascader: React.FC<ShopCascaderProps> = ({
           <button
             type="button"
             className="shop-cascader__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

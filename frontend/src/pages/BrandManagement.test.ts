@@ -58,4 +58,8 @@ describe('BrandManagement health panel guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
     expect(pageSource).toContain("if (!mountedRef.current) return;\n      message.success(editingBrand ? t('pages.brandAdmin.updated') : t('pages.brandAdmin.created'));");
   });
+
+  it('provides adequate horizontal table scroll width (>= 1040) to prevent cell clipping', () => {
+    expect(pageSource).toContain('scroll={{ x: 1080 }}');
+  });
 });

@@ -19,6 +19,7 @@ import {
   type ActiveResultContextAction,
   type ProductFetchFilters,
   type ProductListTranslate,
+  type ProductListViewMode,
 } from './productListHelpers';
 import {
   ProductListEmptyPanel,
@@ -165,6 +166,8 @@ export type ProductListMainShellProps = {
   quickAddVariants: ProductListModalsProps['quickAddVariants'];
   showMobileFilterHint: boolean;
   dismissMobileFilterHint: () => void;
+  viewMode: ProductListViewMode;
+  onViewModeChange: (mode: ProductListViewMode) => void;
 };
 
 /** Catalog layout shell: breadcrumb, sidebar, hero, toolbar, conversion rails, results composition, drawer, modals. */
@@ -284,6 +287,8 @@ language,
   quickAddVariants,
   showMobileFilterHint,
   dismissMobileFilterHint,
+  viewMode,
+  onViewModeChange,
 }) => {
   const heroHighlights = heroProductHighlights.filter((item): item is string => Boolean(item));
 
@@ -396,12 +401,40 @@ language,
                   title={`${t('pages.productList.defaultSort')}: ${currentSortLabel}`}
                   options={sortOptions}
                   popupClassName="shop-mobile-popup-layer"
-                  popupZIndex={1100}
+                  popupZIndex={2700}
                 />
               </div>
               <div className="product-list__toolbarMetaWrap">
                 <div className="product-list__toolbarMeta">
                   <span className="product-list__text product-list__text--secondary">{productCountLabel}</span>
+                  <div className="product-list__viewToggle" role="group" aria-label={t('pages.productList.viewModeLabel')}>
+                    <button
+                      type="button"
+                      className={`product-list__viewToggleBtn${viewMode === 'grid' ? ' product-list__viewToggleBtn--active' : ''}`}
+                      aria-pressed={viewMode === 'grid'}
+                      aria-label={t('pages.productList.viewGrid')}
+                      title={t('pages.productList.viewGrid')}
+                      onClick={() => onViewModeChange('grid')}
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                        <path fill="currentColor" d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" />
+                      </svg>
+                      <span className="product-list__viewToggleLabel">{t('pages.productList.viewGrid')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`product-list__viewToggleBtn${viewMode === 'list' ? ' product-list__viewToggleBtn--active' : ''}`}
+                      aria-pressed={viewMode === 'list'}
+                      aria-label={t('pages.productList.viewList')}
+                      title={t('pages.productList.viewList')}
+                      onClick={() => onViewModeChange('list')}
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                        <path fill="currentColor" d="M3 5h4v4H3V5zm6 1h12v2H9V6zm-6 4h4v4H3v-4zm6 1h12v2H9v-2zm-6 4h4v4H3v-4zm6 1h12v2H9v-2z" />
+                      </svg>
+                      <span className="product-list__viewToggleLabel">{t('pages.productList.viewList')}</span>
+                    </button>
+                  </div>
                   <div className="product-list__filterControl">
                     <ShopButton className="product-list__filterButton" icon={<ShopIcon path={SI.filter} />} aria-label={openFilterDrawerActionLabel} title={openFilterDrawerActionLabel} onClick={openMobileFilterDrawer}>
                       <span>{t('pages.productList.filters')}</span>
@@ -447,11 +480,11 @@ language,
                   type="link"
                   size="small"
                   className="product-list__activeContextReset"
-                  aria-label={`${t('pages.productList.resetFilters')}: ${t('pages.productList.resultContextLabel')}`}
-                  title={`${t('pages.productList.resetFilters')}: ${t('pages.productList.resultContextLabel')}`}
+                  aria-label={`${t('pages.productList.clearAllFilters')}: ${t('pages.productList.resultContextLabel')}`}
+                  title={`${t('pages.productList.clearAllFilters')}: ${t('pages.productList.resultContextLabel')}`}
                   onClick={resetCatalogView}
                 >
-                  {t('pages.productList.resetFilters')}
+                  {t('pages.productList.clearAllFilters')}
                 </ShopButton>
               </section>
             ) : null}
@@ -621,8 +654,9 @@ language,
                       title={`${t('pages.productList.viewPick')}: ${heroProductName}`}
                       onClick={() => openProductDetail(heroProduct.id)}
                     >
-                      <span>{t('pages.productList.viewPick')}</span>
-                      <strong>{heroProductName}</strong>
+                      <span className="product-list__smartPickPrefix">{t('pages.productList.viewPick')}:</span>
+                      {' '}
+                      <strong className="product-list__smartPickName">{heroProductName}</strong>
                     </ShopButton>
                   ) : null}
                   <ShopButton className="product-list__smartAction" aria-label={shopBestDealsActionLabel} title={shopBestDealsActionLabel} onClick={() => applySort('discount-desc')}>
@@ -633,6 +667,64 @@ language,
                   </ShopButton>
                 </div>
               </section>
+            </>
+          ) : null}
+          {loading ? (
+            <ProductListLoadingPanel t={t} />
+          ) : loadFailed ? (
+            <ProductListLoadRecoveryPanel
+              allCategoriesRecoveryActionLabel={allCategoriesRecoveryActionLabel}
+              couponsRecoveryActionLabel={couponsRecoveryActionLabel}
+              discoveryActions={emptyDiscoveryActions}
+              navigate={navigate}
+              onRetry={() => fetchProducts(keyword, categoryId, discount, buildActiveFetchFilters(Math.max(0, currentPage - 1)))}
+              openSupport={openSupport}
+              refreshCatalogActionLabel={refreshCatalogActionLabel}
+              supportRecoveryActionLabel={supportRecoveryActionLabel}
+              t={t}
+            />
+          ) : paginatedProducts.length === 0 ? (
+            <ProductListEmptyPanel
+              activeFilterCount={activeFilterCount}
+              categoryId={categoryId}
+              collection={collection}
+              discoveryActions={emptyDiscoveryActions}
+              emptyAllCategoriesActionLabel={emptyAllCategoriesActionLabel}
+              emptyCouponsActionLabel={emptyCouponsActionLabel}
+              emptyPetFinderActionLabel={emptyPetFinderActionLabel}
+              emptyResetFiltersActionLabel={emptyResetFiltersActionLabel}
+              keyword={keyword}
+              navigate={navigate}
+              openSupport={openSupport}
+              resetFilters={resetFilters}
+              supportRecoveryActionLabel={supportRecoveryActionLabel}
+              t={t}
+            />
+          ) : (
+            <ProductListResultsGrid
+              alertedStockProductIds={alertedStockProductIds}
+              currentPage={currentPage}
+              formatMoney={formatMoney}
+              handleCompare={handleCompare}
+              handleProductPageChange={handleProductPageChange}
+              handleStockAlert={handleStockAlert}
+              handleWishlistToggle={handleWishlistToggle}
+              isProductCompared={isProductCompared}
+              openProductPreview={openProductPreview}
+              openQuickAdd={openQuickAdd}
+              pageSize={pageSize}
+              paginatedProducts={paginatedProducts}
+              prefetchProduct={prefetchProduct}
+              productCountForUi={productCountForUi}
+              productListProductName={productListProductName}
+              renderSavingsText={renderSavingsText}
+              t={t}
+              viewMode={viewMode}
+              wishlistedProductIds={wishlistedProductIds}
+            />
+          )}
+          {!loading && !loadFailed && filteredProducts.length > 0 ? (
+            <>
               <section className="product-list__insightPanel" aria-label={t('pages.productList.guideTitle')}>
                 <div className="product-list__insightCopy">
                   <span>{t('pages.productList.guideTitle')}</span>
@@ -715,59 +807,6 @@ language,
               ) : null}
             </>
           ) : null}
-          {loading ? (
-            <ProductListLoadingPanel t={t} />
-          ) : loadFailed ? (
-            <ProductListLoadRecoveryPanel
-              allCategoriesRecoveryActionLabel={allCategoriesRecoveryActionLabel}
-              couponsRecoveryActionLabel={couponsRecoveryActionLabel}
-              discoveryActions={emptyDiscoveryActions}
-              navigate={navigate}
-              onRetry={() => fetchProducts(keyword, categoryId, discount, buildActiveFetchFilters(Math.max(0, currentPage - 1)))}
-              openSupport={openSupport}
-              refreshCatalogActionLabel={refreshCatalogActionLabel}
-              supportRecoveryActionLabel={supportRecoveryActionLabel}
-              t={t}
-            />
-          ) : paginatedProducts.length === 0 ? (
-            <ProductListEmptyPanel
-              activeFilterCount={activeFilterCount}
-              categoryId={categoryId}
-              collection={collection}
-              discoveryActions={emptyDiscoveryActions}
-              emptyAllCategoriesActionLabel={emptyAllCategoriesActionLabel}
-              emptyCouponsActionLabel={emptyCouponsActionLabel}
-              emptyPetFinderActionLabel={emptyPetFinderActionLabel}
-              emptyResetFiltersActionLabel={emptyResetFiltersActionLabel}
-              keyword={keyword}
-              navigate={navigate}
-              openSupport={openSupport}
-              resetFilters={resetFilters}
-              supportRecoveryActionLabel={supportRecoveryActionLabel}
-              t={t}
-            />
-          ) : (
-            <ProductListResultsGrid
-              alertedStockProductIds={alertedStockProductIds}
-              currentPage={currentPage}
-              formatMoney={formatMoney}
-              handleCompare={handleCompare}
-              handleProductPageChange={handleProductPageChange}
-              handleStockAlert={handleStockAlert}
-              handleWishlistToggle={handleWishlistToggle}
-              isProductCompared={isProductCompared}
-              openProductPreview={openProductPreview}
-              openQuickAdd={openQuickAdd}
-              pageSize={pageSize}
-              paginatedProducts={paginatedProducts}
-              prefetchProduct={prefetchProduct}
-              productCountForUi={productCountForUi}
-              productListProductName={productListProductName}
-              renderSavingsText={renderSavingsText}
-              t={t}
-              wishlistedProductIds={wishlistedProductIds}
-            />
-          )}
         </div>
       </div>
       <ProductListFilterDrawer

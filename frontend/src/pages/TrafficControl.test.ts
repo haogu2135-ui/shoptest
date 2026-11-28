@@ -50,4 +50,10 @@ describe('TrafficControl source guards', () => {
     expect(pageSource).toContain('disabled: actionDisabled');
     expect(pageSource).toContain('if (mountedRef.current) {\n        setActing(null);\n        setActionPending(false);\n      }');
   });
+
+  it('marks circuit reset confirmations as danger and formats timestamps safely', () => {
+    expect(pageSource).toContain("import { formatSafeDateTime } from '../utils/dateFormat';");
+    expect(pageSource).toContain("formatSafeDateTime(value, dateLocale, '-')");
+    expect(pageSource.match(/okButtonProps=\{\{ danger: true, disabled: actionDisabled/g)?.length).toBe(3);
+  });
 });

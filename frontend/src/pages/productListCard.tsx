@@ -56,6 +56,7 @@ export const ProductListCard = React.memo(({
   index,
   currentPage,
   productName,
+  viewMode = 'grid',
   wishlisted,
   stockAlerted,
   compared,
@@ -69,6 +70,7 @@ export const ProductListCard = React.memo(({
   onWishlistToggle,
   onCompare,
 }: ProductListCardProps) => {
+  const isListView = viewMode === 'list';
   const imageUrl = resolveProductPrimaryImage(product);
   const priorityImage = currentPage === 1 && index < 4;
   const viewDetailsActionLabel = `${t('pages.productList.viewDetails')}: ${productName}`;
@@ -85,6 +87,7 @@ export const ProductListCard = React.memo(({
     <div className="product-list__gridItem">
       <article
         className="product-list__card"
+        data-view-mode={viewMode}
         onMouseEnter={() => onPrefetch(product.id)}
         onFocus={() => onPrefetch(product.id)}
       >
@@ -172,7 +175,15 @@ export const ProductListCard = React.memo(({
             </div>
             <div className="product-list__metaRow">
               {product.brand && <span className="product-list__text product-list__text--secondary product-list__brand">{product.brand}</span>}
+              {isListView ? (
+                <ShopTag color={soldOut ? 'red' : 'green'}>
+                  {soldOut ? t('pages.productList.outOfStockBadge') : t('pages.productList.inStockBadge')}
+                </ShopTag>
+              ) : null}
             </div>
+            {isListView && product.description ? (
+              <p className="product-list__listDescription">{product.description}</p>
+            ) : null}
             <ProductListConfidenceStrip product={product} t={t} />
           </div>
         </div>

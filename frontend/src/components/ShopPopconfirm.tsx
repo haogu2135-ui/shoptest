@@ -2,6 +2,7 @@ import React, { cloneElement, isValidElement, useEffect, useId, useRef, useState
 import { createPortal } from 'react-dom';
 import ShopButton from './ShopButton';
 import { activateFocusTrap } from '../utils/focusTrap';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 
 export type ShopPopconfirmButtonProps = {
@@ -36,8 +37,8 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
   title,
   description,
   onConfirm,
-  okText = 'OK',
-  cancelText = 'Cancel',
+  okText,
+  cancelText,
   okButtonProps,
   cancelButtonProps,
   disabled = false,
@@ -45,8 +46,12 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
   rootClassName = '',
   className = '',
   okDanger = false,
-  dismissLabel = 'Dismiss',
+  dismissLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedOkText = okText ?? resolveDefaultLabel(lang, 'common.confirm', 'OK');
+  const resolvedCancelText = cancelText ?? resolveDefaultLabel(lang, 'common.cancel', 'Cancel');
+  const resolvedDismissLabel = dismissLabel ?? resolveDefaultLabel(lang, 'common.close', 'Dismiss');
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(false);
@@ -112,8 +117,8 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
           <button
             type="button"
             className="shop-popconfirm__mask"
-            aria-label={dismissLabel}
-            title={dismissLabel}
+            aria-label={resolvedDismissLabel}
+            title={resolvedDismissLabel}
             onClick={close}
           />
           <div
@@ -131,21 +136,21 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
               <ShopButton
                 onClick={close}
                 disabled={cancelButtonProps?.disabled}
-                aria-label={cancelButtonProps?.['aria-label'] || (typeof cancelText === 'string' ? cancelText : undefined)}
-                title={cancelButtonProps?.title || (typeof cancelText === 'string' ? cancelText : undefined)}
+                aria-label={cancelButtonProps?.['aria-label'] || (typeof resolvedCancelText === 'string' ? resolvedCancelText : undefined)}
+                title={cancelButtonProps?.title || (typeof resolvedCancelText === 'string' ? resolvedCancelText : undefined)}
               >
-                {cancelText}
+                {resolvedCancelText}
               </ShopButton>
               <ShopButton
                 type="primary"
                 danger={okDanger || okButtonProps?.danger}
                 disabled={okButtonProps?.disabled || confirming}
                 loading={okButtonProps?.loading || confirming}
-                aria-label={okButtonProps?.['aria-label'] || (typeof okText === 'string' ? okText : undefined)}
-                title={okButtonProps?.title || (typeof okText === 'string' ? okText : undefined)}
+                aria-label={okButtonProps?.['aria-label'] || (typeof resolvedOkText === 'string' ? resolvedOkText : undefined)}
+                title={okButtonProps?.title || (typeof resolvedOkText === 'string' ? resolvedOkText : undefined)}
                 onClick={() => { void confirm(); }}
               >
-                {okText}
+                {resolvedOkText}
               </ShopButton>
             </div>
           </div>

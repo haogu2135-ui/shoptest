@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangeSlider from '../components/ShopRangeSlider';
+import ShopSkeleton from '../components/ShopSkeleton';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController, productApi } from '../api';
 import { useLanguage } from '../i18n';
@@ -53,6 +54,23 @@ const keywordMap: Record<Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>, str
   food: ['food', 'treat', 'bowl', 'feeder', 'water', 'litter'],
 };
 
+const multilingualKeywordAliases: Record<Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>, string[]> = {
+  dog: ['perro', 'cachorro', 'correa', 'arnés', 'arnes', '狗', '犬', '幼犬', '牵引绳', '项圈', '胸背'],
+  cat: ['gato', 'gatito', 'arena', 'rascador', 'felino', '猫', '幼猫', '猫砂', '猫抓板'],
+  small: ['mascota pequeña', 'conejo', 'hámster', 'cobayo', 'ave', '小宠', '兔', '仓鼠', '豚鼠', '鸟'],
+  play: ['juguete', 'juego', 'pelota', 'morder', 'interactivo', 'puzzle', '玩具', '咬胶', '互动', '球', '磨牙', '益智'],
+  walk: ['paseo', 'correa', 'arnés', 'arnes', 'viaje', 'transportadora', '遛', '牵引', '出门', '航空箱', '外出包', '出行'],
+  sleep: ['cama', 'manta', 'descanso', 'colchón', 'hamaca', 'sofá', '床', '窝', '毯', '垫', '吊床', '睡眠'],
+  smart: ['inteligente', 'automático', 'automatico', 'programable', 'app', '智能', '自动', '定时', '远程', '传感'],
+  groom: ['cepillo', 'champú', 'champu', 'limpieza', 'toallitas', 'deslanador', 'piel', '护理', '梳', '洗护', '沐浴', '湿巾', '清洁', '除毛'],
+  food: ['alimento', 'premio', 'plato', 'comedero', 'fuente', 'agua', 'salmón', 'atún', '粮', '零食', '碗', '喂食器', '饮水机', '饮水', '主粮'],
+};
+
+const multilingualKeywordsFor = (key: Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>) => [
+  ...keywordMap[key],
+  ...multilingualKeywordAliases[key],
+];
+
 const uniqueFinderKeywords = (keywords: string[]) => {
   const normalized: string[] = [];
   const seen = new Set<string>();
@@ -91,15 +109,24 @@ const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?:
 const readPreferences = () => {
   try {
     const parsed = JSON.parse(getLocalStorageItem(FINDER_STORAGE_KEY) || '{}');
+    const hasCustomBudget = Boolean(parsed.budgetCustomized)
+      || (Array.isArray(parsed.budget) && (Number(parsed.budget[0]) !== DEFAULT_BUDGET[0] || Number(parsed.budget[1]) !== DEFAULT_BUDGET[1]));
     return {
       petType: (parsed.petType || 'all') as PetType,
       need: (parsed.need || 'all') as NeedType,
       priority: (parsed.priority || 'best') as Priority,
       budget: normalizeBudget(parsed.budget),
+      budgetCustomized: hasCustomBudget,
     };
   } catch (error) {
     reportNonBlockingError('PetFinder.readPreferences', error);
-    return { petType: 'all' as PetType, need: 'all' as NeedType, priority: 'best' as Priority, budget: DEFAULT_BUDGET };
+    return {
+      petType: 'all' as PetType,
+      need: 'all' as NeedType,
+      priority: 'best' as Priority,
+      budget: DEFAULT_BUDGET,
+      budgetCustomized: false,
+    };
   }
 };
 
@@ -128,6 +155,7 @@ const PetFinder: React.FC = () => {
   const { formatMoney } = useMarket();
   const stored = useMemo(() => readPreferences(), []);
   const [products, setProducts] = useState<Product[]>([]);
+  const [searchTextByProductId, setSearchTextByProductId] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [usingCatalogFallback, setUsingCatalogFallback] = useState(false);
@@ -135,6 +163,7 @@ const PetFinder: React.FC = () => {
   const [petType, setPetType] = useState<PetType>(stored.petType);
   const [need, setNeed] = useState<NeedType>(stored.need);
   const [budget, setBudget] = useState<[number, number]>(stored.budget);
+  const [budgetCustomized, setBudgetCustomized] = useState<boolean>(stored.budgetCustomized);
   const [priority, setPriority] = useState<Priority>(stored.priority);
   const maxBudget = useMemo(() => {
     const highestPrice = products.reduce((max, product) => Math.max(max, productPrice(product)), DEFAULT_BUDGET[1]);
@@ -157,17 +186,26 @@ const PetFinder: React.FC = () => {
         setLoading(true);
         const liveProducts = await loadLiveFinderProducts(petType, need, abortController.signal);
         if (!isActive()) return;
-        const localizedProducts = liveProducts.map((product) => localizeProduct(product, language));
-        if (localizedProducts.length > 0) {
-          saveProductCatalogSnapshot(liveProducts);
+        const applyFinderCatalog = (rawProducts: Product[]) => {
+          const localizedProducts = rawProducts.map((product) => localizeProduct(product, language));
+          const nextSearchIndex: Record<number, string> = {};
+          rawProducts.forEach((rawProduct, index) => {
+            const localized = localizedProducts[index];
+            nextSearchIndex[rawProduct.id] = `${productText(rawProduct)} ${productText(localized)}`;
+          });
           setProducts(localizedProducts);
+          setSearchTextByProductId(nextSearchIndex);
+        };
+        if (liveProducts.length > 0) {
+          saveProductCatalogSnapshot(liveProducts);
+          applyFinderCatalog(liveProducts);
           setUsingCatalogFallback(false);
         } else {
           const snapshot = loadProductCatalogSnapshot();
           const fallbackProducts = snapshot?.products?.length
             ? snapshot.products
             : loadFallbackProductCatalog();
-          setProducts(fallbackProducts.map((product) => localizeProduct(product, language)));
+          applyFinderCatalog(fallbackProducts);
           setUsingCatalogFallback(fallbackProducts.length > 0);
         }
         setLoadError(false);
@@ -178,7 +216,13 @@ const PetFinder: React.FC = () => {
         const fallbackProducts = snapshot?.products?.length
           ? snapshot.products
           : loadFallbackProductCatalog();
-        setProducts(fallbackProducts.map((product) => localizeProduct(product, language)));
+        const localizedFallback = fallbackProducts.map((product) => localizeProduct(product, language));
+        const fallbackSearchIndex: Record<number, string> = {};
+        fallbackProducts.forEach((rawProduct, index) => {
+          fallbackSearchIndex[rawProduct.id] = `${productText(rawProduct)} ${productText(localizedFallback[index])}`;
+        });
+        setProducts(localizedFallback);
+        setSearchTextByProductId(fallbackSearchIndex);
         setUsingCatalogFallback(fallbackProducts.length > 0);
         setLoadError(fallbackProducts.length === 0);
       } finally {
@@ -195,20 +239,20 @@ const PetFinder: React.FC = () => {
   }, [language, need, petType, reloadKey]);
 
   useEffect(() => {
-    setLocalStorageItem(FINDER_STORAGE_KEY, JSON.stringify({ petType, need, budget, priority }));
-  }, [budget, need, petType, priority]);
+    setLocalStorageItem(FINDER_STORAGE_KEY, JSON.stringify({ petType, need, budget, budgetCustomized, priority }));
+  }, [budget, budgetCustomized, need, petType, priority]);
 
   useEffect(() => {
-    setBudget((current) => normalizeBudget(current, maxBudget));
-  }, [maxBudget]);
+    setBudget((current) => (budgetCustomized ? normalizeBudget(current, maxBudget) : [0, maxBudget]));
+  }, [budgetCustomized, maxBudget]);
 
   const matches = useMemo(() => {
     const selectedKeywords = [
-      ...(petType === 'all' ? [] : keywordMap[petType]),
-      ...(need === 'all' ? [] : keywordMap[need]),
+      ...(petType === 'all' ? [] : multilingualKeywordsFor(petType)),
+      ...(need === 'all' ? [] : multilingualKeywordsFor(need)),
     ];
     const scored = products.reduce<Array<{ product: Product; score: number; keywordHits: number; budgetFit: boolean }>>((entries, product) => {
-      const text = productText(product);
+      const text = searchTextByProductId[product.id] || productText(product);
       const price = productPrice(product);
       const keywordHits = selectedKeywords.reduce((count, keyword) => count + (text.includes(keyword) ? 1 : 0), 0);
       const budgetFit = price >= budget[0] && price <= budget[1];
@@ -228,7 +272,7 @@ const PetFinder: React.FC = () => {
     return scored
       .sort((a, b) => b.score - a.score)
       .slice(0, 12);
-  }, [budget, need, petType, priority, products]);
+  }, [budget, need, petType, priority, products, searchTextByProductId]);
 
   const finderInsights = useMemo(() => {
     const metrics = matches.reduce((acc, match) => {
@@ -285,7 +329,7 @@ const PetFinder: React.FC = () => {
                   ariaLabel={t('pages.petFinder.petType')}
                   title={t('pages.petFinder.petType')}
                   popupClassName="shop-mobile-popup-layer"
-                  popupZIndex={1100}
+                  popupZIndex={2700}
                   options={(['all', 'dog', 'cat', 'small'] as PetType[]).map((value) => ({ value, label: t(`pages.petFinder.petTypes.${value}`) }))}
                 />
               </div>
@@ -298,7 +342,7 @@ const PetFinder: React.FC = () => {
                   ariaLabel={t('pages.petFinder.need')}
                   title={t('pages.petFinder.need')}
                   popupClassName="shop-mobile-popup-layer"
-                  popupZIndex={1100}
+                  popupZIndex={2700}
                   options={(['all', 'play', 'walk', 'sleep', 'smart', 'groom', 'food'] as NeedType[]).map((value) => ({ value, label: t(`pages.petFinder.needs.${value}`) }))}
                 />
               </div>
@@ -314,7 +358,10 @@ const PetFinder: React.FC = () => {
                     `${t('pages.petFinder.budget')} ${formatMoney(budget[0])}`,
                     `${t('pages.petFinder.budget')} ${formatMoney(budget[1])}`,
                   ]}
-                  onChange={(value) => setBudget(normalizeBudget(value, maxBudget))}
+                  onChange={(value) => {
+                    setBudgetCustomized(true);
+                    setBudget(normalizeBudget(value, maxBudget));
+                  }}
                 />
                 <span className="pet-finder-page__text pet-finder-page__text--secondary commerce-atomic">{formatMoney(budget[0])} - {formatMoney(budget[1])}</span>
               </div>
@@ -327,7 +374,7 @@ const PetFinder: React.FC = () => {
                   ariaLabel={t('pages.petFinder.priority')}
                   title={t('pages.petFinder.priority')}
                   popupClassName="shop-mobile-popup-layer"
-                  popupZIndex={1100}
+                  popupZIndex={2700}
                   options={(['best', 'rating', 'deal', 'budget'] as Priority[]).map((value) => ({ value, label: t(`pages.petFinder.priorities.${value}`) }))}
                 />
               </div>
@@ -365,10 +412,11 @@ const PetFinder: React.FC = () => {
             />
           ) : null}
           {!loading && matches.length > 0 ? (
+            <div className="pet-finder-page__summaryStrip" data-pet-finder-summary-strip="true">
             <section className="pet-finder-page__insights" aria-label={t('pages.petFinder.insightTitle')}>
               <div className="pet-finder-page__insightCopy">
                 <span className="pet-finder-page__text pet-finder-page__eyebrow">{t('pages.petFinder.insightEyebrow')}</span>
-                <h4 className="pet-finder-page__title">{t('pages.petFinder.insightTitle')}</h4>
+                <h3 className="pet-finder-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0 }}>{t('pages.petFinder.insightTitle')}</h3>
                 <span className="pet-finder-page__text pet-finder-page__text--secondary">
                   {finderInsights.bestMatch
                     ? t('pages.petFinder.insightBest', { name: finderProductName(finderInsights.bestMatch) })
@@ -393,12 +441,10 @@ const PetFinder: React.FC = () => {
                 </div>
               </div>
             </section>
-          ) : null}
-          {!loading && matches.length > 0 ? (
             <section className="pet-finder-page__nextStep" aria-label={t('pages.petFinder.nextStepTitle')}>
               <div className="pet-finder-page__nextStepCopy">
                 <span className="pet-finder-page__text pet-finder-page__eyebrow">{t('pages.petFinder.nextStepEyebrow')}</span>
-                <h4 className="pet-finder-page__title">{t('pages.petFinder.nextStepTitle')}</h4>
+                <h3 className="pet-finder-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0 }}>{t('pages.petFinder.nextStepTitle')}</h3>
                 <span className="pet-finder-page__text pet-finder-page__text--secondary">
                   {finderInsights.bestMatch
                     ? t('pages.petFinder.nextStepBest', {
@@ -429,6 +475,7 @@ const PetFinder: React.FC = () => {
                 </ShopButton>
               </div>
             </section>
+            </div>
           ) : null}
           {loading ? (
             <div
@@ -438,7 +485,18 @@ const PetFinder: React.FC = () => {
               aria-busy="true"
               aria-label={t('common.loading')}
             >
-              <div className="pet-finder-page__spinner" role="status" aria-label={t('common.loading')} />
+              <div className="pet-finder-page__spinner" aria-hidden="true" />
+              <div className="pet-finder-page__recommendationGrid" aria-hidden="true">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="pet-finder-page__recommendationItem">
+                    <div className="pet-finder-page__productCard">
+                      <div className="pet-finder-page__productBody">
+                        <ShopSkeleton active title={{ width: '75%' }} paragraph={{ rows: 2 }} aria-label={t('common.loading')} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : matches.length === 0 ? (
             loadError ? (

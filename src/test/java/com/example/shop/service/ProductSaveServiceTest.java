@@ -13,7 +13,9 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -180,6 +182,86 @@ class ProductSaveServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.updateStatusByIds(List.of(7L), "ARCHIVED"));
 
         verify(productRepository, never()).updateStatusByIdIn(any(), any());
+    }
+
+    @Test
+    void saveReconcilesVariantStockAndClearsFeaturedWhenVariantsSoldOut() {
+        Product product = validProduct();
+        product.setStock(10);
+        product.setIsFeatured(true);
+        product.setVariants("["
+                + "{\"sku\":\"BOWL-S\",\"options\":{\"Size\":\"S\"},\"price\":19.99,\"stock\":0},"
+                + "{\"sku\":\"BOWL-M\",\"options\":{\"Size\":\"M\"},\"price\":22.99,\"stock\":0}"
+                + "]");
+
+        Product saved = service.save(product);
+
+        assertEquals(0, saved.getStock());
+        assertFalse(Boolean.TRUE.equals(saved.getIsFeatured()));
+    }
+
+    @Test
+    void saveReconcilesVariantStockSumOverridingStaleZeroScalarStockAndClampingOverflow() {
+        Product product = validProduct();
+        product.setStock(0);
+        product.setIsFeatured(true);
+        product.setVariants("["
+                + "{\"sku\":\"BOWL-S\",\"options\":{\"Size\":\"S\"},\"price\":19.99,\"stock\":4},"
+                + "{\"sku\":\"BOWL-M\",\"options\":{\"Size\":\"M\"},\"price\":22.99,\"stock\":6}"
+                + "]");
+
+        Product saved = service.save(product);
+
+        assertEquals(10, saved.getStock());
+        assertTrue(Boolean.TRUE.equals(saved.getIsFeatured()));
+
+        Product overflowProduct = validProduct();
+        overflowProduct.setName("Bulk Bowl");
+        overflowProduct.setStock(0);
+        overflowProduct.setVariants("["
+                + "{\"sku\":\"BULK-1\",\"options\":{\"Size\":\"L\"},\"price\":19.99,\"stock\":2147483640},"
+                + "{\"sku\":\"BULK-2\",\"options\":{\"Size\":\"XL\"},\"price\":22.99,\"stock\":100}"
+                + "]");
+
+        Product savedOverflow = service.save(overflowProduct);
+
+        assertEquals(Integer.MAX_VALUE, savedOverflow.getStock());
+    }
+
+    @Test
+    void mergeProductReconcilesVariantStockAndFeaturedHygiene() {
+        Product existing = validProduct();
+        existing.setStock(15);
+        existing.setIsFeatured(true);
+        Product update = new Product();
+        update.setVariants("[{\"sku\":\"BOWL-S\",\"options\":{\"Size\":\"S\"},\"price\":19.99,\"stock\":0}]");
+
+        Product merged = service.mergeProduct(existing, update);
+
+        assertEquals(0, merged.getStock());
+        assertFalse(Boolean.TRUE.equals(merged.getIsFeatured()));
+
+        Product restockUpdate = new Product();
+        restockUpdate.setStock(0);
+        restockUpdate.setVariants("["
+                + "{\"sku\":\"BOWL-S\",\"options\":{\"Size\":\"S\"},\"price\":19.99,\"stock\":3},"
+                + "{\"sku\":\"BOWL-M\",\"options\":{\"Size\":\"M\"},\"price\":22.99,\"stock\":5}"
+                + "]");
+
+        Product restocked = service.mergeProduct(existing, restockUpdate);
+
+        assertEquals(8, restocked.getStock());
+    }
+
+    @Test
+    void savePreservesScalarStockWhenVariantsOmitStockField() {
+        Product product = validProduct();
+        product.setStock(12);
+        product.setVariants("[{\"sku\":\"BOWL-S\",\"options\":{\"Size\":\"S\"},\"price\":19.99}]");
+
+        Product saved = service.save(product);
+
+        assertEquals(12, saved.getStock());
     }
 
     private Product validProduct() {

@@ -14,6 +14,31 @@ export const LANGUAGE_LABELS: Record<Language, string> = {
   en: 'English',
 };
 
+const HTML_LANG_BY_LANGUAGE: Record<Language, string> = {
+  es: 'es-MX',
+  en: 'en-US',
+  zh: 'zh-CN',
+};
+
+const OG_LOCALE_BY_LANGUAGE: Record<Language, string> = {
+  es: 'es_MX',
+  en: 'en_US',
+  zh: 'zh_CN',
+};
+
+export const syncDocumentLocale = (language: Language) => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = HTML_LANG_BY_LANGUAGE[language];
+  if (!document.head) return;
+  let ogLocaleMeta = document.head.querySelector('meta[property="og:locale"]') as HTMLMetaElement | null;
+  if (!ogLocaleMeta) {
+    ogLocaleMeta = document.createElement('meta');
+    ogLocaleMeta.setAttribute('property', 'og:locale');
+    document.head.appendChild(ogLocaleMeta);
+  }
+  ogLocaleMeta.setAttribute('content', OG_LOCALE_BY_LANGUAGE[language]);
+};
+
 type TranslationMap = {
   [key: string]: string | TranslationMap;
 };
@@ -234,6 +259,10 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [packRevision, setPackRevision] = useState(0);
 
   useEffect(() => {
+    syncDocumentLocale(language);
+  }, [language]);
+
+  useEffect(() => {
     let cancelled = false;
     // Only bump packRevision when a pack actually becomes available for the first time.
     // Re-bumping an already-loaded English pack remints `t` and retriggers storefront fetches.
@@ -272,6 +301,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };
+
+export const useOptionalLanguage = () => useContext(LanguageContext);
 
 export const useLanguage = () => {
   const context = useContext(LanguageContext);

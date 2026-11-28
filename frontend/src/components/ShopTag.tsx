@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 
 export type ShopTagProps = {
   color?: string;
@@ -30,7 +31,7 @@ const ShopTag: React.FC<ShopTagProps> = ({
   style,
   title,
   closable = false,
-  closeLabel = 'Close',
+  closeLabel,
   onClose,
   onClick,
   onKeyDown,
@@ -38,6 +39,8 @@ const ShopTag: React.FC<ShopTagProps> = ({
   tabIndex,
   'aria-label': ariaLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedCloseLabel = closeLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const [closed, setClosed] = React.useState(false);
   if (closed) return null;
 
@@ -70,8 +73,8 @@ const ShopTag: React.FC<ShopTagProps> = ({
         <button
           type="button"
           className="shop-tag__close ant-tag-close-icon"
-          aria-label={closeLabel}
-          title={closeLabel}
+          aria-label={resolvedCloseLabel}
+          title={resolvedCloseLabel}
           onClick={(event) => {
             event.stopPropagation();
             onClose?.(event);

@@ -1,19 +1,36 @@
 import React from 'react';
-import type { ProductPublic as Product, CategoryPublic } from '../types';
+import type { BrandPublic, ProductPublic as Product, CategoryPublic } from '../types';
 import { getProductOptionGroups, getProductVariants } from '../utils/productOptions';
 import { conversionConfig, getLowStockCount } from '../utils/conversionConfig';
 import { resolveProductImage } from '../utils/productMedia';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
-import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import {
-  getLocalStorageItem,
-  setLocalStorageItem,
-} from '../utils/safeStorage';
+  MAX_SEARCH_HISTORY,
+  MAX_SEARCH_LENGTH,
+  normalizeSearchValue,
+  readSearchHistory,
+  SEARCH_HISTORY_KEY,
+  writeSearchHistory,
+} from '../utils/searchHistory';
 
 export const PRODUCT_LIST_FILTER_HINT_KEY = 'shop-product-list-filter-hint-dismissed';
-export const SEARCH_HISTORY_KEY = 'shop-product-search-history';
-export const MAX_SEARCH_HISTORY = 6;
-export const MAX_SEARCH_LENGTH = 80;
+export const PRODUCT_LIST_VIEW_MODE_KEY = 'shop-product-list-view-mode';
+export type ProductListViewMode = 'grid' | 'list';
+export const readProductListViewMode = (): ProductListViewMode => (
+  getLocalStorageItem(PRODUCT_LIST_VIEW_MODE_KEY) === 'list' ? 'list' : 'grid'
+);
+export const writeProductListViewMode = (mode: ProductListViewMode) => {
+  setLocalStorageItem(PRODUCT_LIST_VIEW_MODE_KEY, mode);
+};
+export {
+  MAX_SEARCH_HISTORY,
+  MAX_SEARCH_LENGTH,
+  normalizeSearchValue,
+  readSearchHistory,
+  SEARCH_HISTORY_KEY,
+  writeSearchHistory,
+};
 export const PRODUCT_LIST_PAGE_SIZE = 12;
 export const PRODUCT_LIST_FETCH_SIZE = PRODUCT_LIST_PAGE_SIZE * 8;
 export const CATEGORY_CACHE_TTL = 5 * 60 * 1000;
@@ -46,28 +63,6 @@ export const eagerImagePriorityProps = { fetchpriority: 'high' } as unknown as R
 export const lazyImagePriorityProps = { fetchpriority: 'auto' } as unknown as React.ImgHTMLAttributes<HTMLImageElement>;
 export const shouldShowCatalogFallbackToast = process.env.NODE_ENV !== 'production';
 
-export const readSearchHistory = () => {
-  try {
-    const parsed = JSON.parse(getLocalStorageItem(SEARCH_HISTORY_KEY) || '[]');
-    if (!Array.isArray(parsed)) return [];
-    const history: string[] = [];
-    parsed.forEach((value: unknown) => {
-      if (history.length >= MAX_SEARCH_HISTORY) return;
-      const normalized = String(value);
-      if (normalized) history.push(normalized);
-    });
-    return history;
-  } catch (error) {
-    reportNonBlockingError('ProductList.readSearchHistory', error);
-    return [];
-  }
-};
-
-export const writeSearchHistory = (history: string[]) => {
-  setLocalStorageItem(SEARCH_HISTORY_KEY, JSON.stringify(history.slice(0, MAX_SEARCH_HISTORY)));
-};
-
-export const normalizeSearchValue = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, MAX_SEARCH_LENGTH);
 export const normalizeSortValue = (value: string | null | undefined) =>
   value && VALID_SORT_VALUES.has(value) ? value : 'default';
 export const normalizePetSizeValue = (value: string | null | undefined) =>
@@ -109,6 +104,16 @@ export const parsePriceParam = (value: string | null) => {
   }
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+};
+export const normalizeBrandValue = (value: string | null | undefined) =>
+  String(value || '').trim().slice(0, 80);
+export const parseMinRatingParam = (value: string | null | undefined): number | undefined => {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return undefined;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return undefined;
+  return Math.round(parsed * 10) / 10;
 };
 
 export const DEFAULT_CATALOG_TITLE_BY_LANGUAGE = {
@@ -178,6 +183,8 @@ export const notifyCatalogFallback = (text: string) => {
 
 let categoryCache: { expiresAt: number; items: CategoryPublic[] } | null = null;
 let categoryCacheRequest: Promise<CategoryPublic[]> | null = null;
+let brandCache: { expiresAt: number; items: BrandPublic[] } | null = null;
+let brandCacheRequest: Promise<BrandPublic[]> | null = null;
 
 export const getCategoryCache = () => categoryCache;
 export const setCategoryCache = (value: { expiresAt: number; items: CategoryPublic[] } | null) => {
@@ -187,10 +194,20 @@ export const getCategoryCacheRequest = () => categoryCacheRequest;
 export const setCategoryCacheRequest = (value: Promise<CategoryPublic[]> | null) => {
   categoryCacheRequest = value;
 };
+export const getBrandCache = () => brandCache;
+export const setBrandCache = (value: { expiresAt: number; items: BrandPublic[] } | null) => {
+  brandCache = value;
+};
+export const getBrandCacheRequest = () => brandCacheRequest;
+export const setBrandCacheRequest = (value: Promise<BrandPublic[]> | null) => {
+  brandCacheRequest = value;
+};
 
 export const clearProductListSessionCaches = () => {
   categoryCache = null;
   categoryCacheRequest = null;
+  brandCache = null;
+  brandCacheRequest = null;
 };
 
 export type ProductListUrlOverrides = Partial<{
@@ -199,6 +216,9 @@ export type ProductListUrlOverrides = Partial<{
   categoryId?: number;
   discount: boolean;
   sortBy: string;
+  brand: string;
+  inStockOnly: boolean;
+  minRating?: number;
   petSizes: string[];
   materials: string[];
   colors: string[];
@@ -210,6 +230,9 @@ export type ProductListUrlOverrides = Partial<{
 export type ProductFetchFilters = {
   minPrice?: number;
   maxPrice?: number;
+  brand?: string;
+  inStockOnly?: boolean;
+  minRating?: number;
   petSizes?: string[];
   materials?: string[];
   colors?: string[];
@@ -234,6 +257,7 @@ export type ProductListCardProps = {
   index: number;
   currentPage: number;
   productName: string;
+  viewMode?: ProductListViewMode;
   wishlisted: boolean;
   stockAlerted: boolean;
   compared: boolean;
@@ -277,6 +301,9 @@ export const buildProductListBadges = (product: Product, t: ProductListTranslate
 export type ProductListRefinementFilters = {
   priceFilterActive: boolean;
   displayedPriceRange: [number, number];
+  brand?: string;
+  inStockOnly?: boolean;
+  minRating?: number;
   petSizes: string[];
   materials: string[];
   colors: string[];
@@ -353,10 +380,26 @@ export const resolveActiveFilterCount = (
   petSizes: string[],
   materials: string[],
   colors: string[],
+  brand = '',
+  inStockOnly = false,
+  minRating?: number,
 ) => Number(priceFilterActive)
   + Number(petSizes.length > 0)
   + Number(materials.length > 0)
-  + Number(colors.length > 0);
+  + Number(colors.length > 0)
+  + Number(Boolean(normalizeBrandValue(brand)))
+  + Number(Boolean(inStockOnly))
+  + Number(minRating !== undefined && minRating > 0);
+
+export const resolveProductRatingScore = (product: Product): number => {
+  if (Number.isFinite(Number(product.averageRating)) && Number(product.averageRating) > 0) {
+    return Number(product.averageRating);
+  }
+  if (Number.isFinite(Number(product.positiveRate)) && Number(product.positiveRate) > 0) {
+    return Number(product.positiveRate) / 20;
+  }
+  return 0;
+};
 
 export const filterProductsByRefinements = (
   products: Product[],
@@ -365,6 +408,9 @@ export const filterProductsByRefinements = (
   const petSizes = filters.petSizes.map((size) => size.toLowerCase());
   const materials = filters.materials.map((material) => material.toLowerCase());
   const colors = filters.colors.map((color) => color.toLowerCase());
+  const normalizedBrand = normalizeBrandValue(filters.brand).toLowerCase();
+  const inStockOnly = Boolean(filters.inStockOnly);
+  const minRating = filters.minRating;
   const hasSpecFilters = petSizes.length > 0 || materials.length > 0 || colors.length > 0;
   return products.filter((product) => {
     const price = getPrice(product);
@@ -376,11 +422,15 @@ export const filterProductsByRefinements = (
     const productName = colors.length > 0 ? product.name.toLowerCase() : '';
     const matchPrice = !filters.priceFilterActive
       || (price >= filters.displayedPriceRange[0] && price <= filters.displayedPriceRange[1]);
+    const matchBrand = !normalizedBrand
+      || String(product.brand || '').trim().toLowerCase() === normalizedBrand;
+    const matchInStock = !inStockOnly || !isProductSoldOut(product);
+    const matchRating = minRating === undefined || resolveProductRatingScore(product) >= minRating;
     const matchSize = petSizes.length === 0 || petSizes.some((size) => specText.includes(size));
     const matchMaterial = materials.length === 0 || materials.some((material) => specText.includes(material));
     const matchColor = colors.length === 0
       || colors.some((color) => specText.includes(color) || productName.includes(color));
-    return matchPrice && matchSize && matchMaterial && matchColor;
+    return matchPrice && matchBrand && matchInStock && matchRating && matchSize && matchMaterial && matchColor;
   });
 };
 
@@ -707,13 +757,16 @@ export const buildProductListSortOptions = (t: ProductListTranslate) => ([
 export type ProductListRefinementTagData = {
   key: string;
   label: string;
-  kind: 'category' | 'price' | 'size' | 'material' | 'color';
+  kind: 'category' | 'brand' | 'inStock' | 'minRating' | 'price' | 'size' | 'material' | 'color';
   value?: string;
 };
 
 export const buildProductListActiveRefinementTagData = (params: {
   t: ProductListTranslate;
   selectedCategory?: { id: number; title: string } | null;
+  brand?: string;
+  inStockOnly?: boolean;
+  minRating?: number;
   priceFilterActive: boolean;
   displayedPriceRange: [number, number];
   formatMoney: (value: number) => string;
@@ -728,6 +781,30 @@ export const buildProductListActiveRefinementTagData = (params: {
       key: `category-${params.selectedCategory.id}`,
       label: params.selectedCategory.title,
       kind: 'category',
+    });
+  }
+  const normalizedBrand = normalizeBrandValue(params.brand);
+  if (normalizedBrand) {
+    tags.push({
+      key: `brand-${normalizedBrand}`,
+      label: `${params.t('pages.productList.filterBrand')}: ${normalizedBrand}`,
+      kind: 'brand',
+      value: normalizedBrand,
+    });
+  }
+  if (params.inStockOnly) {
+    tags.push({
+      key: 'in-stock-only',
+      label: params.t('pages.productList.inStockOnly'),
+      kind: 'inStock',
+    });
+  }
+  if (params.minRating !== undefined && params.minRating > 0) {
+    tags.push({
+      key: `min-rating-${params.minRating}`,
+      label: `${params.t('pages.productList.filterMinRating')}: ${params.t('pages.productList.ratingAndUp', { rating: params.minRating })}`,
+      kind: 'minRating',
+      value: String(params.minRating),
     });
   }
   if (params.priceFilterActive) {

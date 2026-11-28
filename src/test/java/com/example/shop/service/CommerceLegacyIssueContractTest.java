@@ -126,7 +126,9 @@ class CommerceLegacyIssueContractTest {
         assertFalse(couponService.contains("redisTemplate"));
         assertFalse(couponService.contains("getAvailableCoupons"));
         assertFalse(couponService.contains("isCouponCodeExists"));
-        assertFalse(couponEntity.contains("private String code;"));
+        assertTrue(couponEntity.contains("@Column(name = \"code\", length = 64, unique = true)"));
+        assertTrue(couponService.contains("couponRepository.findByCodeIgnoreCase(code)"));
+        assertTrue(couponService.contains("couponRepository.existsByCodeIgnoreCase(normalizedCode)"));
 
         String productService = Files.readString(Path.of("src/main/java/com/example/shop/service/impl/ProductServiceImpl.java"));
         assertTrue(productService.contains("private final ConcurrentMap<String, ProductSearchCacheEntry> productSearchCache"));

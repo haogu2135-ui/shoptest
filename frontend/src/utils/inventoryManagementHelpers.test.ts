@@ -1,8 +1,10 @@
 import {
   deriveInventoryHealth,
   getStockLevel,
+  normalizeBatchProductIds,
   normalizeInventorySummary,
   resolveAdjustedStock,
+  toBatchStockApiMode,
 } from '../pages/inventoryManagementHelpers';
 import type { Product } from '../types';
 
@@ -28,5 +30,12 @@ describe('InventoryManagement commercial inventory contracts', () => {
     expect(normalizeInventorySummary({ score: 140, totalUnits: -10 })).toEqual({
       outOfStock: 0, critical: 0, low: 0, healthy: 0, totalUnits: 0, score: 100,
     });
+  });
+
+  it('maps batch stock modes and deduplicates positive product IDs safely', () => {
+    expect(toBatchStockApiMode('set')).toBe('SET');
+    expect(toBatchStockApiMode('increase')).toBe('INCREASE');
+    expect(toBatchStockApiMode('decrease')).toBe('DECREASE');
+    expect(normalizeBatchProductIds([3, '5', 3, -1, 0, 'invalid', 8], 2)).toEqual([3, 5]);
   });
 });

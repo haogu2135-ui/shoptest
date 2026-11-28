@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import ShopModal from './ShopModal';
 import ShopDropdown from './ShopDropdown';
 
 describe('ShopDropdown', () => {
@@ -105,5 +106,19 @@ describe('ShopDropdown', () => {
     );
     expect(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
     jest.useRealTimers();
+  });
+
+  it('elevates menu popup z-index above ShopModal when rendered inside a modal', async () => {
+    render(
+      <ShopModal open title="Quick actions" onClose={jest.fn()}>
+        <ShopDropdown open items={[{ key: 'a', label: 'Duplicate' }]}>
+          <button type="button">Actions</button>
+        </ShopDropdown>
+      </ShopModal>,
+    );
+    const menu = screen.getByRole('menu');
+    await waitFor(() => {
+      expect(Number(menu.style.zIndex)).toBeGreaterThanOrEqual(9600);
+    });
   });
 });

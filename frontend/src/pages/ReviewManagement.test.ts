@@ -71,4 +71,15 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) await fetchReviews(pageState.page, pageState.size);');
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
   });
+
+  it('wires clickable quick-filter KPI cards for Low Rating, Needs Reply, and Approved reviews', () => {
+    expect(pageSource).toContain("type ReviewQuickFilter = 'LOW_RATING' | 'NEEDS_REPLY';");
+    expect(pageSource).toContain("toggleQuickFilter('LOW_RATING')");
+    expect(pageSource).toContain("toggleQuickFilter('NEEDS_REPLY')");
+    expect(pageSource).toContain('toggleApprovedQuickFilter');
+    expect(pageSource).toContain('dataSource={visibleReviews}');
+    expect(pageSource).toContain('aria-pressed={quickFilter === \'LOW_RATING\'}');
+    expect(pageSource).toContain('aria-pressed={quickFilter === \'NEEDS_REPLY\'}');
+    expect(pageSource).toContain('aria-pressed={statusFilter === \'APPROVED\' && !quickFilter}');
+  });
 });

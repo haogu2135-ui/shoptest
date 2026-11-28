@@ -19,9 +19,11 @@ class NavbarGuestStockAlertContractTest {
 
         int tokenGuardIndex = refreshAlertCount.indexOf("if (!token) {");
         int readAlertsIndex = refreshAlertCount.indexOf("const alerts = readStockAlerts();");
-        int fetchProductsIndex = refreshAlertCount.indexOf("productApi.getByIds(productIds)");
+        int fetchProductsIndex = refreshAlertCount.indexOf("productApi.getByIds(productIds");
 
         assertTrue(tokenGuardIndex >= 0, "Stock alert refresh should explicitly guard guest users");
+        assertTrue(readAlertsIndex >= 0, "Stock alert refresh should read persisted stock alerts after guest guard");
+        assertTrue(fetchProductsIndex >= 0, "Stock alert refresh should fetch alerted products after guest guard");
         assertTrue(refreshAlertCount.contains("setAlertCount(0);"),
                 "Guest stock alert refresh should clear stale badge counts");
         assertTrue(tokenGuardIndex < readAlertsIndex,

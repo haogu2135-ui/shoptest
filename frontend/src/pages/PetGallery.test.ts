@@ -100,6 +100,7 @@ describe('PetGallery mobile layout source contracts', () => {
     expect(source).toContain("description={t('pages.petGallery.sampleFallbackDescription')}");
     expect(source).toContain("onClick={() => refreshGallery(true)}");
     expect(source).toContain("navigate('/products?keyword=pet')");
+    expect(source).not.toContain('<h4 className="pet-gallery-page__title">');
   });
 });
 
@@ -123,5 +124,24 @@ describe('PetGallery action lifecycle guards', () => {
     expect(page).toMatch(/finally \{\s*uploadingRef\.current = false;\s*if \(mountedRef\.current\) setUploading\(false\);/);
     expect(page).toMatch(/await petGalleryApi\.like\(item\.photo\.id\);\s*if \(!mountedRef\.current\) return;/);
     expect(page).toMatch(/await petGalleryApi\.delete\(photo\.id\);\s*if \(!mountedRef\.current\) return;/);
+  });
+
+  it('reflects persisted localLikes state on sample gallery items', () => {
+    const page = readPetGallerySource();
+    expect(page).toContain('const localLikeSet = new Set(localLikes);');
+    expect(page).toContain('const liked = localLikeSet.has(item.key);');
+    expect(page).toContain('likeCount: liked ? 1 : 0,');
+    expect(page).toContain('likedByMe: liked,');
+    expect(page).toContain('}, [loadError, localLikes, photos]);');
+  });
+
+  it('places the photo grid above secondary community proof sections and aligns desktop hero stats horizontally', () => {
+    const page = readPetGallerySource();
+    const css = readPetGalleryCss();
+    const gridPos = page.indexOf('<div className="pet-gallery-grid">');
+    const insightsPos = page.indexOf('<section className="pet-gallery-insights"');
+    expect(gridPos).toBeGreaterThan(-1);
+    expect(insightsPos).toBeGreaterThan(gridPos);
+    expect(css).toMatch(/@media \(min-width:\s*901px\)[\s\S]*?\.pet-gallery-hero__stats\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
   });
 });

@@ -13,21 +13,30 @@ class HomeQuickAddEventContractTest {
 
     @Test
     void homeQuickAddDoesNotUseFakeMouseEvents() throws Exception {
-        String source = Files.readString(Path.of("frontend/src/pages/Home.tsx"), StandardCharsets.UTF_8);
-        String quickAdd = sliceBetween(source,
-                "const handleQuickAddToCart = async",
-                "const handleQuickWishlist = async");
+        String homeActions = Files.readString(Path.of("frontend/src/hooks/useHomeProductActions.ts"), StandardCharsets.UTF_8);
+        String home = Files.readString(Path.of("frontend/src/pages/Home.tsx"), StandardCharsets.UTF_8);
+        String firstFold = Files.readString(Path.of("frontend/src/pages/homeFirstFoldPanels.tsx"), StandardCharsets.UTF_8);
+        String productPanels = Files.readString(Path.of("frontend/src/pages/homeProductPanels.tsx"), StandardCharsets.UTF_8);
+        String quickAdd = sliceBetween(homeActions,
+                "const handleQuickAddToCart = useCallback(async",
+                "const handleQuickWishlist = useCallback(async");
 
         assertTrue(quickAdd.contains("event: React.MouseEvent | undefined"),
                 "Quick-add handler should accept missing events from non-event callers");
         assertTrue(quickAdd.contains("event?.stopPropagation();"),
                 "Quick-add should only stop propagation when a real event exists");
-        assertTrue(source.contains("handleQuickAddToCart(undefined, heroFeaturedProduct)"),
+        assertTrue(firstFold.contains("onQuickAdd(undefined, heroFeaturedProduct)"),
                 "Hero quick-add should call without fabricating a MouseEvent");
-        assertTrue(source.contains("handleQuickAddToCart(undefined, bestSellers[0])"),
+        assertTrue(productPanels.contains("onQuickAdd(undefined, bestSellers[0])"),
                 "Editorial quick-add should call without fabricating a MouseEvent");
-        assertFalse(source.contains("{ stopPropagation() {} } as React.MouseEvent"),
+        assertFalse(home.contains("{ stopPropagation() {} } as React.MouseEvent"),
                 "Home quick-add must not cast incomplete object literals to React.MouseEvent");
+        assertFalse(homeActions.contains("{ stopPropagation() {} } as React.MouseEvent"),
+                "Home actions quick-add must not cast incomplete object literals to React.MouseEvent");
+        assertFalse(firstFold.contains("{ stopPropagation() {} } as React.MouseEvent"),
+                "Home first-fold panels must not cast incomplete object literals to React.MouseEvent");
+        assertFalse(productPanels.contains("{ stopPropagation() {} } as React.MouseEvent"),
+                "Home product panels must not cast incomplete object literals to React.MouseEvent");
     }
 
     private static String sliceBetween(String source, String startMarker, String endMarker) {

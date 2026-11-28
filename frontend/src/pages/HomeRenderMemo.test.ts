@@ -122,4 +122,15 @@ describe('Home render memoization contracts', () => {
     // The real count status region above the grid stays the announced surface.
     expect(panels).toContain('className="shopee-discovery__status"');
   });
+
+  it('uses ShopPopconfirm instead of native window.confirm and avoids nested main landmarks on Home', () => {
+    const panels = fs.readFileSync(path.join(__dirname, 'homeProductPanels.tsx'), 'utf8');
+    const shellStates = fs.readFileSync(path.join(__dirname, 'homeShellStates.tsx'), 'utf8');
+
+    expect(homePageSource).not.toContain('window.confirm');
+    expect(homePageSource).not.toContain('<main');
+    expect(shellStates).not.toContain('<main');
+    expect(panels).toContain('<ShopPopconfirm');
+    expect(panels).toContain("title={t('home.clearRecentlyViewedConfirm')}");
+  });
 });

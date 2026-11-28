@@ -166,7 +166,7 @@ const isBugAttachmentHref = (value?: string) => {
       return '';
     }
   })();
-  return /^\/(?:api\/)?admin\/bugs\/attachments\/[0-9a-f-]{36}\.(?:jpg|png)$/i.test(path);
+  return /^\/(?:api\/)?admin\/bugs\/attachments\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|gif|webp)$/i.test(path);
 };
 
 const renderBugAttachmentLink = (value: string, onOpen: (value: string) => void) => {

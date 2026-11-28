@@ -1754,3 +1754,102 @@ body .pet-finder-page .shop-select {
     text-align: center;
   }
 }
+
+/* Round 2 SF-4: Compact desktop hero controls & proof strip so recommended products appear above the 900px fold */
+@media (min-width: 992px) {
+  .pet-finder-page {
+    padding: 12px 0 24px;
+  }
+
+  .pet-finder-page__layout {
+    gap: 12px;
+  }
+
+  .pet-finder-page__finderCard {
+    padding: 12px 16px;
+    border: 1px solid #e4ebe4;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  .pet-finder-page__finderShell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .pet-finder-page__introStack {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+  }
+
+  .pet-finder-page__finderIntro h1.pet-finder-page__title {
+    font-size: 22px;
+  }
+
+  .pet-finder-page__finderControls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+
+  .pet-finder-page__control {
+    gap: 4px;
+  }
+
+  .pet-finder-page__fieldControl {
+    margin-top: 2px;
+  }
+
+  .pet-finder-page__resultsCard {
+    padding: 12px 16px;
+  }
+
+  .pet-finder-page__summaryStrip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 10px;
+    margin-bottom: 12px;
+    align-items: stretch;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__insights,
+  .pet-finder-page__summaryStrip .pet-finder-page__nextStep {
+    margin-bottom: 0;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__insights {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__signalGrid {
+    gap: 6px;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__signal {
+    min-height: 48px;
+    padding: 6px 8px;
+    gap: 2px;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__signal strong {
+    font-size: 17px;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__nextStep {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .pet-finder-page__summaryStrip .pet-finder-page__nextStepMeta {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .pet-finder-page__productImage {
+    height: 152px;
+  }
+}

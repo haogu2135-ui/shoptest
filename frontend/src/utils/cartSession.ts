@@ -10,7 +10,7 @@ const normalizeCheckoutCartItemIds = <T>(
 ): number[] => {
   const ids: number[] = [];
   const seen = new Set<number>();
-  for (const value of values) {
+  for (const value of Array.from(values)) {
     const id = Number(getId(value));
     if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
     seen.add(id);

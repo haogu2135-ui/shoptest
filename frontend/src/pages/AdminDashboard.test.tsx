@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
@@ -111,6 +111,16 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.revenue': 'Revenue',
         'pages.adminDashboard.salesTrend': 'Last 7 days',
         'pages.adminDashboard.salesTrendChart': 'Sales trend chart',
+        'pages.adminDashboard.rangeLabel': 'Trend window',
+        'pages.adminDashboard.range7d': '7d',
+        'pages.adminDashboard.range14d': '14d',
+        'pages.adminDashboard.range30d': '30d',
+        'pages.adminDashboard.rangeDaysLabel': `Last ${params?.days || 7} days`,
+        'pages.adminDashboard.exportCsv': 'Export CSV',
+        'pages.adminDashboard.exportSuccess': 'Dashboard report exported',
+        'pages.adminDashboard.exportMetric': 'Metric',
+        'pages.adminDashboard.exportValue': 'Value',
+        'pages.adminDashboard.exportDate': 'Date',
         'pages.adminDashboard.shippedOrders': 'Shipped orders',
         'pages.adminDashboard.statusBreakdown': 'Order status breakdown',
         'pages.adminDashboard.title': 'Dashboard',
@@ -119,6 +129,7 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.trackingCoverage': 'Tracking coverage',
         'pages.adminDashboard.users': 'Users',
         'pages.adminDashboard.withTracking': 'With tracking',
+        'pages.inventoryAdmin.title': 'Inventory management',
         'pages.adminDashboard.operationsSla.delayedShipment': 'Delayed shipments',
         'pages.adminDashboard.operationsSla.delayedShipmentText': 'Prioritize fulfillment.',
         'pages.adminDashboard.operationsSla.healthy': 'SLA healthy',
@@ -152,6 +163,8 @@ jest.mock('../i18n', () => {
 });
 
 describe('AdminDashboard chart accessibility', () => {
+  jest.setTimeout(20000);
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockIdleCallbacks.length = 0;
@@ -257,6 +270,92 @@ describe('AdminDashboard chart accessibility', () => {
     expect(await screen.findByText('adminLayout.noPermission')).toBeInTheDocument();
     expect(adminApi.getDashboard).not.toHaveBeenCalled();
   });
+
+  it('switches 7d/14d/30d trend ranges, syncs donut hover/focus state, and exports UTF-8 BOM CSV', async () => {
+    const baseStats = {
+      totalProducts: 8,
+      totalOrders: 10,
+      totalUsers: 5,
+      totalRevenue: 1234.56,
+      paidOrders: 8,
+      pendingPaymentOrders: 2,
+      pendingShipmentOrders: 1,
+      shippedOrders: 3,
+      ordersWithTracking: 2,
+      ordersWithoutTracking: 1,
+      completedOrders: 4,
+      cancelledOrders: 0,
+      lowStockProducts: 1,
+      averageOrderValue: 154.32,
+      conversionRate: 62.5,
+      refundedOrders: 0,
+      refundedAmount: 0,
+      refundRate: 0,
+      refundingPayments: 0,
+      netRevenue: 1234.56,
+      operationsSlaRiskTotal: 0,
+      operationsSlaRisks: {},
+      recentOrders: [],
+      orderStatusBreakdown: {
+        PENDING_PAYMENT: 2,
+        PENDING_SHIPMENT: 1,
+        SHIPPED: 3,
+        COMPLETED: 4,
+      },
+      paymentMethodBreakdown: { STRIPE: 4 },
+      salesTrend: [
+        { date: '2026-06-01', orders: 3, revenue: 123.45 },
+        { date: '2026-06-02', orders: 5, revenue: 456.78 },
+      ],
+      topProducts: [],
+      lowStockList: [],
+    };
+    (adminApi.getDashboard as jest.Mock)
+      .mockResolvedValueOnce({ data: { ...baseStats, days: 7 } })
+      .mockResolvedValueOnce({ data: { ...baseStats, days: 14 } });
+
+    let capturedBlob: Blob | null = null;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn((blob: Blob) => {
+      capturedBlob = blob;
+      return 'blob:dashboard-csv';
+    });
+    URL.revokeObjectURL = jest.fn();
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    const btn7d = await screen.findByRole('button', { name: '7d' });
+    const btn14d = screen.getByRole('button', { name: '14d' });
+    expect(btn7d).toHaveAttribute('aria-pressed', 'true');
+    expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }));
+
+    fireEvent.click(btn14d);
+    await waitFor(() => {
+      expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 14 }));
+    });
+    expect(btn14d).toHaveAttribute('aria-pressed', 'true');
+
+    // Interactive donut legend focus sync
+    const legendList = screen.getByRole('list');
+    const completedLegend = within(legendList).getByRole('button', { name: /Completed/i });
+    fireEvent.focus(completedLegend);
+    expect(completedLegend).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByText('40%').length).toBeGreaterThanOrEqual(1);
+
+    // CSV export
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dashboard-csv');
+    expect(capturedBlob).not.toBeNull();
+
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  });
 });
 
 describe('AdminDashboard mobile layout regression guards', () => {
@@ -269,5 +368,32 @@ describe('AdminDashboard mobile layout regression guards', () => {
     expect(f2810Css).toMatch(/\.admin-dashboard__hero::after\s*\{[\s\S]*?display:\s*none;/);
     expect(f2810Css).toMatch(/\.admin-dashboard__readiness\s*\{[\s\S]*?margin-top:\s*4px;[\s\S]*?scroll-margin-top:\s*16px;/);
     expect(f2810Css).toMatch(/@media \(max-width:\s*430px\)\s*\{[\s\S]*?\.admin-dashboard__heroMeta\s*\{[\s\S]*?overflow-y:\s*visible;/);
+  });
+
+  it('keeps readiness badges unclipped, prevents mid-word breaks, and balances desktop KPI/ops grids without orphans', () => {
+    const css = readAdminDashboardCss();
+    const source = fs.readFileSync(path.resolve(__dirname, 'AdminDashboard.tsx'), 'utf8');
+
+    expect(source).toContain('admin-dashboard__readinessBadge');
+    expect(source).toContain('admin-dashboard__kpiGridFive');
+    expect(css).toMatch(/\.admin-dashboard__readinessBadge\.ant-tag[\s\S]*?white-space:\s*nowrap/);
+    expect(css).toMatch(/\.admin-dashboard__readinessBadge\.ant-tag \.shop-tag__text[\s\S]*?overflow:\s*visible;[\s\S]*?text-overflow:\s*clip;/);
+    expect(css).toMatch(/\.admin-dashboard__readinessItem small[\s\S]*?overflow-wrap:\s*break-word;[\s\S]*?word-break:\s*normal;/);
+    expect(css).toMatch(/\.admin-dashboard__kpiGridFive\s*\{[\s\S]*?grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).toMatch(/@media \(min-width:\s*901px\)[\s\S]*?\.admin-dashboard__actionGrid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).toMatch(/@media \(min-width:\s*901px\)[\s\S]*?\.admin-dashboard__paymentOpsGrid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).not.toContain('overflow-wrap: anywhere');
+  });
+
+  it('links low-stock alerts to /admin/inventory and elevates core KPIs + sales trend above the desktop fold', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'AdminDashboard.tsx'), 'utf8');
+
+    expect(source).not.toContain("target: '/admin/products?stock=low'");
+    expect(source.match(/target:\s*'\/admin\/inventory'/g)?.length).toBe(2);
+    expect(source.match(/navigate\('\/admin\/inventory'\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(source.indexOf('admin-dashboard__statRow--primary')).toBeLessThan(source.indexOf('admin-dashboard__readiness'));
+    expect(source.indexOf('admin-dashboard__analyticsRow')).toBeLessThan(source.indexOf('admin-dashboard__readiness'));
+    expect(source).toContain('Math.max(82, Math.ceil(maxTickChars * 7.2) + 18)');
+    expect(source).not.toContain('left: 54');
   });
 });

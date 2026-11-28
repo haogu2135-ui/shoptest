@@ -2,18 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { cartApi, clearStoredAuthCredentials, persistAuthSession, userApi } from '../api';
+import { clearStoredAuthCredentials, persistAuthSession, userApi } from '../api';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useCountdownTicker } from '../hooks/useCountdownTicker';
 import { getPostLoginRedirectTarget } from '../utils/authRedirect';
-import { getGuestCartItems, replaceGuestCartItems } from '../utils/guestCart';
+import { getGuestCartItems } from '../utils/guestCart';
+import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';
 import { getSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
-import { reportNonBlockingError } from '../utils/nonBlockingError';
-import type { CartItem } from '../types';
 import {
   apiErrorCode,
   apiErrorData,
@@ -157,37 +156,6 @@ const Login: React.FC = () => {
     return fallback;
   };
 
-  const mergeGuestCart = async (userId: number, guestItems: CartItem[]) => {
-    if (!mountedRef.current || guestItems.length === 0) return;
-
-    const mergeTasks: Array<Promise<{ item: CartItem; mergedQuantity: number; failed: boolean }>> = [];
-    for (const item of guestItems) {
-      mergeTasks.push((async () => {
-        try {
-          await cartApi.addItem(userId, item.productId, item.quantity, item.selectedSpecs);
-          return { item, mergedQuantity: item.quantity, failed: false };
-        } catch (error) {
-          reportNonBlockingError('Login.mergeGuestCartItem', error);
-          return { item, mergedQuantity: 0, failed: true };
-        }
-      })());
-    }
-    const mergeResults = await Promise.all(mergeTasks);
-    const failedItems: CartItem[] = [];
-    let mergedCount = 0;
-    for (const result of mergeResults) {
-      if (result.failed) failedItems.push(result.item);
-      mergedCount += result.mergedQuantity;
-    }
-    replaceGuestCartItems(failedItems);
-    if (!mountedRef.current) return;
-    if (mergedCount > 0 && failedItems.length === 0) {
-      announceAccessibleMessage(t('pages.auth.cartMerged', { count: mergedCount }), 'success');
-    } else if (mergedCount > 0) {
-      announceAccessibleMessage(t('pages.auth.cartMergePartial', { count: mergedCount }), 'warning');
-    }
-  };
-
   const completeLogin = async (responseData: LoginSessionResponse) => {
     if (!mountedRef.current) return;
     setAuthBannerError(null);
@@ -200,7 +168,11 @@ const Login: React.FC = () => {
     if (!token) {
       throw new Error(t('pages.auth.loginFailed'));
     }
-    await mergeGuestCart(Number(id), guestCartItemsSnapshot);
+    await mergeGuestCartOnSignIn({
+      t,
+      shouldAnnounce: () => mountedRef.current,
+      reportContext: 'Login.mergeGuestCart',
+    });
     if (!mountedRef.current) return;
     announceAccessibleMessage(t('pages.auth.loginSuccess'), 'success');
     navigate(postLoginRedirectTarget, { replace: true });

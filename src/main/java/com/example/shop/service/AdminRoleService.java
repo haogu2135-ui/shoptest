@@ -14,12 +14,10 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +36,7 @@ public class AdminRoleService {
     public static final String SUPPORT_CLOSE_PERMISSION = "support:close";
     public static final String SUPPORT_REOPEN_PERMISSION = "support:reopen";
     public static final String SUPPORT_READ_STATE_PERMISSION = "support:read-state";
+    public static final String PRODUCTS_PAGE_PERMISSION = "products";
     public static final String PRODUCTS_WRITE_PERMISSION = "products:write";
     public static final String PRODUCTS_DELETE_PERMISSION = "products:delete";
     public static final String PRODUCTS_STATUS_PERMISSION = "products:status";
@@ -89,6 +88,8 @@ public class AdminRoleService {
     public static final String REVIEWS_DELETE_PERMISSION = "reviews:delete";
     public static final String QUESTIONS_ANSWER_PERMISSION = "questions:answer";
     public static final String QUESTIONS_DELETE_PERMISSION = "questions:delete";
+    public static final String SECKILL_WRITE_PERMISSION = "seckill:write";
+    public static final String SECKILL_STATUS_PERMISSION = "seckill:status";
 
     public static final List<String> ADMIN_PAGES = List.of(
             "dashboard", "products", "brands", "categories", "orders", "logistics-carriers",
@@ -153,8 +154,28 @@ public class AdminRoleService {
             REVIEWS_REPLY_PERMISSION,
             REVIEWS_DELETE_PERMISSION,
             QUESTIONS_ANSWER_PERMISSION,
-            QUESTIONS_DELETE_PERMISSION);
+            QUESTIONS_DELETE_PERMISSION,
+            SECKILL_WRITE_PERMISSION,
+            SECKILL_STATUS_PERMISSION);
     private static final List<String> ALL_ADMIN_PERMISSIONS = allAdminPermissions();
+    private static final List<String> DEFAULT_ADMIN_PERMISSIONS = defaultAdminPermissions();
+    private static final List<String> CUSTOMER_SERVICE_PERMISSIONS = List.of(
+            "dashboard",
+            "orders",
+            "support",
+            "reviews",
+            "questions",
+            ORDER_STATUS_PERMISSION,
+            ORDER_FULFILLMENT_PERMISSION,
+            ORDER_REFUND_PERMISSION,
+            SUPPORT_REPLY_PERMISSION,
+            SUPPORT_ASSIGN_PERMISSION,
+            SUPPORT_CLOSE_PERMISSION,
+            SUPPORT_REOPEN_PERMISSION,
+            SUPPORT_READ_STATE_PERMISSION,
+            REVIEWS_MODERATE_PERMISSION,
+            REVIEWS_REPLY_PERMISSION,
+            QUESTIONS_ANSWER_PERMISSION);
     private static final Set<String> BUG_PERMISSION_KEYS = Set.of(
             BUGS_PAGE_PERMISSION,
             BUGS_READ_PERMISSION,
@@ -232,9 +253,8 @@ public class AdminRoleService {
                 "ALTER TABLE admin_role_permissions ADD CONSTRAINT fk_admin_role_permissions_role_code "
                         + "FOREIGN KEY (role_code) REFERENCES admin_roles(code) ON DELETE CASCADE");
         seedRole(SUPER_ADMIN, "Super admin", "Full backend access", ALL_ADMIN_PERMISSIONS);
-        seedRole(ADMIN, "Admin", "Full operator access", ALL_ADMIN_PERMISSIONS);
-        seedRole(CUSTOMER_SERVICE, "Customer service", "Full operator access", ALL_ADMIN_PERMISSIONS);
-        grantAllPermissionsToActiveAdminRoles();
+        seedRole(ADMIN, "Admin", "Operator access without role management", DEFAULT_ADMIN_PERMISSIONS);
+        seedRole(CUSTOMER_SERVICE, "Customer service", "Order, support, review and Q&A operations", CUSTOMER_SERVICE_PERMISSIONS);
         jdbcTemplate.update("UPDATE users SET role = ? WHERE role_code = ?",
                 SUPER_ADMIN,
                 SUPER_ADMIN);
@@ -277,7 +297,7 @@ public class AdminRoleService {
                 String.class,
                 roleCode);
         if (permissions.isEmpty() && ADMIN.equals(role) && ADMIN.equals(roleCode)) {
-            return ALL_ADMIN_PERMISSIONS;
+            return DEFAULT_ADMIN_PERMISSIONS;
         }
         return permissions;
     }
@@ -392,7 +412,7 @@ public class AdminRoleService {
             jdbcTemplate.update("INSERT INTO admin_roles (code, name, description, status, created_at, updated_at) VALUES (?, ?, ?, 'ACTIVE', NOW(), NOW())",
                     code, name, description);
             replacePermissions(code, permissions);
-        } else if (SUPER_ADMIN.equals(code) || ADMIN.equals(code) || CUSTOMER_SERVICE.equals(code)) {
+        } else if (SUPER_ADMIN.equals(code) || ADMIN.equals(code)) {
             jdbcTemplate.update("UPDATE admin_roles SET name = ?, description = ?, status = 'ACTIVE', updated_at = NOW() WHERE code = ?",
                     name, description, code);
             addMissingPermissions(code, permissions);
@@ -535,58 +555,6 @@ public class AdminRoleService {
         }
         jdbcTemplate.batchUpdate(
                 "INSERT INTO admin_role_permissions (role_code, permission_key) VALUES (?, ?)", arguments);
-    }
-
-    private void grantAllPermissionsToActiveAdminRoles() {
-        List<String> roleRows = jdbcTemplate.queryForList("SELECT code FROM admin_roles WHERE status = 'ACTIVE'", String.class);
-        Set<String> uniqueRoleCodes = new LinkedHashSet<>(roleRows.size());
-        for (String roleRow : roleRows) {
-            String code = normalize(roleRow);
-            if (!code.isEmpty() && !"USER".equals(code)) {
-                uniqueRoleCodes.add(code);
-            }
-        }
-        List<String> roleCodes = new ArrayList<>(uniqueRoleCodes);
-        if (roleCodes.isEmpty()) {
-            return;
-        }
-
-        List<Map<String, Object>> existingRows = jdbcTemplate.queryForList(
-                "SELECT role_code, permission_key FROM admin_role_permissions");
-        Map<String, Set<String>> existingByRole = new LinkedHashMap<>(existingRows.size());
-        for (Map<String, Object> row : existingRows) {
-            String roleCode = mapString(row, "role_code");
-            String permission = mapString(row, "permission_key");
-            if (!roleCode.isEmpty() && !permission.isEmpty()) {
-                existingByRole.computeIfAbsent(normalize(roleCode), ignored -> new LinkedHashSet<>()).add(permission);
-            }
-        }
-
-        List<Object[]> missingPermissions = new ArrayList<>(roleCodes.size() * ALL_ADMIN_PERMISSIONS.size());
-        for (String code : roleCodes) {
-            Set<String> existingPermissions = existingByRole.computeIfAbsent(code, ignored -> new LinkedHashSet<>());
-            for (String permission : ALL_ADMIN_PERMISSIONS) {
-                if (existingPermissions.add(permission)) {
-                    missingPermissions.add(new Object[]{code, permission});
-                }
-            }
-        }
-        if (!missingPermissions.isEmpty()) {
-            jdbcTemplate.batchUpdate(
-                    "INSERT INTO admin_role_permissions (role_code, permission_key) VALUES (?, ?)",
-                    missingPermissions);
-        }
-    }
-
-    private String mapString(Map<String, Object> row, String key) {
-        if (row == null || row.isEmpty()) {
-            return "";
-        }
-        Object value = row.get(key);
-        if (value == null) {
-            value = row.get(key.toUpperCase(Locale.ROOT));
-        }
-        return value == null ? "" : value.toString().trim();
     }
 
     private void normalizeActiveUserRoles() {

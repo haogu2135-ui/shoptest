@@ -219,6 +219,8 @@ export const CartRecentRecoveryPanel: React.FC<CartRecentRecoveryPanelProps> = (
                 <img
                   src={resolveCartImage(product.imageUrl)}
                   alt={productName}
+                  width={120}
+                  height={120}
                   loading="lazy"
                   decoding="async"
                   onError={(event) => {

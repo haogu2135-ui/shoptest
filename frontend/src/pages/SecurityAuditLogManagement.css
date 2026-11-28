@@ -117,6 +117,36 @@
   color: #b42318;
 }
 
+.audit-log-page__analyticsDetails {
+  margin-bottom: 14px;
+  border: 1px solid #dce9df;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(18, 71, 52, 0.04);
+}
+
+.audit-log-page__analyticsSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.audit-log-page__analyticsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.audit-log-page__analyticsBody {
+  padding: 0 14px 14px;
+}
+
 .audit-log-page__toolbar {
   margin-bottom: 16px;
 }

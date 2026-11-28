@@ -85,6 +85,7 @@ export interface DashboardStats {
     lowStockProducts?: number;
     averageOrderValue?: number;
     conversionRate?: number;
+    days?: number;
     recentOrders: Order[];
     orderStatusBreakdown: Record<string, number>;
     paymentMethodBreakdown?: Record<string, number>;
@@ -560,6 +561,25 @@ export interface AdminInventorySummary {
     score: number;
 }
 
+export type AdminBatchStockMode = 'SET' | 'INCREASE' | 'DECREASE';
+
+export type InventoryLevelFilter = 'out' | 'critical' | 'low' | 'healthy';
+
+export interface AdminProductBatchStockRequest {
+    productIds: number[];
+    mode: AdminBatchStockMode;
+    amount: number;
+}
+
+export interface AdminProductBatchStockResponse {
+    success: number;
+    failed: number;
+    requested: number;
+    max: number;
+    updatedIds: number[];
+    failedIds: number[];
+}
+
 export interface ProductPublic {
     id: number;
     name: string;
@@ -818,6 +838,29 @@ export interface CartItem {
     selectedSpecs?: string;
 }
 
+export interface CartMergeItemPayload {
+    productId: number;
+    quantity: number;
+    selectedSpecs?: string;
+    variantKey?: string;
+    sku?: string;
+}
+
+export interface CartMergeFailure {
+    index: number;
+    productId?: number | null;
+    selectedSpecs?: string | null;
+    error: string;
+}
+
+export interface CartMergeResponse {
+    requested: number;
+    merged: number;
+    failed: number;
+    failures: CartMergeFailure[];
+    items: CartItem[];
+}
+
 export interface Order {
     id: number;
     orderNo?: string;
@@ -836,6 +879,7 @@ export interface Order {
     couponName?: string;
     status: string;
     shippingAddress?: string;
+    customerNote?: string | null;
     recipientName?: string;
     recipientPhone?: string;
     contactEmail?: string;
@@ -873,6 +917,7 @@ export interface OrderCustomer {
     couponName?: string;
     status: string;
     shippingAddress?: string;
+    customerNote?: string | null;
     recipientName?: string;
     recipientPhone?: string;
     contactEmail?: string;
@@ -966,6 +1011,7 @@ export interface LogisticsCarrier {
 export interface CouponPublic {
     id: number;
     name: string;
+    code?: string | null;
     couponType: 'FULL_REDUCTION' | 'DISCOUNT';
     thresholdAmount?: number;
     reductionAmount?: number;
@@ -1035,6 +1081,7 @@ export interface PetBirthdayCouponConfig {
 export interface UserCoupon {
     id: number;
     couponId: number;
+    code?: string | null;
     status: string;
     claimedAt?: string;
     usedAt?: string;
@@ -1177,6 +1224,8 @@ export interface Review {
     orderId?: number;
     adminReply?: string;
     repliedAt?: string;
+    helpfulCount?: number;
+    userHasVoted?: boolean;
     user?: User;
     product?: Product;
 }
@@ -1191,7 +1240,60 @@ export interface PublicReview {
     createdAt: string;
     adminReply?: string;
     repliedAt?: string;
+    helpfulCount?: number;
+    userHasVoted?: boolean;
     editableByCurrentUser?: boolean;
+}
+
+export interface ReviewRatingDistribution {
+    '5': number;
+    '4': number;
+    '3': number;
+    '2': number;
+    '1': number;
+    [key: string]: number;
+}
+
+export interface ReviewStatsSummary {
+    productId: number;
+    totalCount: number;
+    averageRating: number;
+    withPhotosCount: number;
+    distribution: ReviewRatingDistribution;
+}
+
+export interface ReviewHelpfulToggleResponse {
+    reviewId: number;
+    helpfulCount: number;
+    voted: boolean;
+}
+
+export type ReviewSortOption = 'newest' | 'highest' | 'lowest' | 'helpful';
+
+export interface SearchSuggestCategory {
+    id: number;
+    name: string;
+    iconUrl?: string | null;
+    productCount: number;
+}
+
+export interface SearchSuggestProduct {
+    id: number;
+    name: string;
+    price: number;
+    originalPrice?: number | null;
+    effectivePrice: number;
+    imageUrl?: string | null;
+    brand?: string | null;
+    rating: number;
+    averageRating: number;
+    stock: number;
+}
+
+export interface SearchSuggestResponse {
+    keywords: string[];
+    categories: SearchSuggestCategory[];
+    products: SearchSuggestProduct[];
 }
 
 export interface ReviewableOrder {
@@ -1261,6 +1363,7 @@ export interface AdminPayment extends PaymentCustomer {
 export interface PaymentChannel {
     code: string;
     displayName: string;
+    name?: string;
     labelKey?: string;
     descriptionKey?: string;
     market?: 'CN' | 'MX' | 'GLOBAL' | string;

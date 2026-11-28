@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './ShopTreeSelect.css';
 import { cancelScheduledAnimationFrame, scheduleAnimationFrame } from '../utils/animationFrame';
+import { resolveDefaultLabel, resolveOverlayPopupZIndex, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 
 export type ShopTreeSelectOption = {
   value: string | number;
@@ -104,13 +105,15 @@ const ShopTreeSelect: React.FC<ShopTreeSelectProps> = ({
   popupMaxHeight = 320,
   disabled = false,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   treeDefaultExpandAll = false,
   id,
   ariaLabel,
   title,
   placeholder = '',
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = typeof open === 'boolean';
   const resolvedOpen = isControlled ? Boolean(open) : uncontrolledOpen;
@@ -195,7 +198,7 @@ const ShopTreeSelect: React.FC<ShopTreeSelectProps> = ({
           left,
           minWidth: width,
           maxHeight: safePopupMaxHeight,
-          zIndex: safePopupZIndex,
+          zIndex: resolveOverlayPopupZIndex(safePopupZIndex, triggerRef.current),
         });
       });
     };
@@ -231,7 +234,7 @@ const ShopTreeSelect: React.FC<ShopTreeSelectProps> = ({
   }, [listId, resolvedOpen]);
 
   const displayLabel = selected ? optionText(selected) : placeholder;
-  const triggerLabel = selected ? optionText(selected) : ariaLabel || placeholder || 'Tree select';
+  const triggerLabel = selected ? optionText(selected) : ariaLabel || placeholder || resolveDefaultLabel(lang, 'common.select', 'Tree select');
   const showClear = allowClear && value !== undefined && value !== null && value !== '' && !disabled;
 
   const moveActive = (direction: 1 | -1, edge?: 'start' | 'end') => {
@@ -345,7 +348,7 @@ const ShopTreeSelect: React.FC<ShopTreeSelectProps> = ({
         >
           {treeData.length === 0 ? (
             <div className="shop-tree-select__empty" role="presentation">
-              No options
+              {resolveDefaultLabel(lang, 'common.noData', 'No options')}
             </div>
           ) : (
             renderNodes(treeData, 0)
@@ -390,8 +393,8 @@ const ShopTreeSelect: React.FC<ShopTreeSelectProps> = ({
           <button
             type="button"
             className="shop-tree-select__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

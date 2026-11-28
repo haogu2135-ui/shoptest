@@ -1669,6 +1669,57 @@ class ProductImportServiceTest {
         assertFalse(validateImportedProduct.contains("requireLength(product.getDescription(), 2000, \"description\");"));
     }
 
+    @Test
+    void csvImportReconcilesVariantStockAndOutOfStockFeaturedHygieneOnCreateAndUpdate() {
+        when(runtimeConfig.getInt("product.import.max-rows", 1000)).thenReturn(10);
+        Product existing = new Product();
+        existing.setId(42L);
+        existing.setName("Existing Harness");
+        existing.setPrice(new BigDecimal("29.99"));
+        existing.setStock(10);
+        existing.setCategoryId(1L);
+        existing.setIsFeatured(true);
+        existing.setStatus("ACTIVE");
+        when(productRepository.findAllById(any())).thenReturn(List.of(existing));
+
+        MockMultipartFile createSoldOut = new MockMultipartFile(
+                "file",
+                "products.csv",
+                "text/csv",
+                ("name,price,stock,categoryId,isFeatured,variants\n"
+                        + "SoldOutBed,39.99,10,1,true,\"[{\"\"sku\"\":\"\"BED-S\"\",\"\"options\"\":{\"\"Size\"\":\"\"S\"\"},\"\"price\"\":39.99,\"\"stock\"\":0}]\"\n"
+                        + "InStockBed,49.99,0,1,true,\"[{\"\"sku\"\":\"\"BED-M\"\",\"\"options\"\":{\"\"Size\"\":\"\"M\"\"},\"\"price\"\":49.99,\"\"stock\"\":4},{\"\"sku\"\":\"\"BED-L\"\",\"\"options\"\":{\"\"Size\"\":\"\"L\"\"},\"\"price\"\":54.99,\"\"stock\"\":6}]\"\n")
+                        .getBytes(StandardCharsets.UTF_8)
+        );
+
+        ProductImportResult createResult = service.importCsv(createSoldOut);
+        assertEquals(ProductImportResult.STATUS_APPLIED, createResult.getStatus());
+        assertEquals(2, createResult.getCreated());
+
+        ArgumentCaptor<Product> createCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository, times(2)).save(createCaptor.capture());
+        List<Product> createdProducts = createCaptor.getAllValues();
+        assertEquals(0, createdProducts.get(0).getStock());
+        assertFalse(Boolean.TRUE.equals(createdProducts.get(0).getIsFeatured()));
+        assertEquals(10, createdProducts.get(1).getStock());
+        assertTrue(Boolean.TRUE.equals(createdProducts.get(1).getIsFeatured()));
+
+        MockMultipartFile updateVariantsOnly = new MockMultipartFile(
+                "file",
+                "update.csv",
+                "text/csv",
+                ("id,variants\n"
+                        + "42,\"[{\"\"sku\"\":\"\"HAR-0\"\",\"\"options\"\":{\"\"Size\"\":\"\"S\"\"},\"\"price\"\":29.99,\"\"stock\"\":0}]\"\n")
+                        .getBytes(StandardCharsets.UTF_8)
+        );
+
+        ProductImportResult updateResult = service.importCsv(updateVariantsOnly);
+        assertEquals(ProductImportResult.STATUS_APPLIED, updateResult.getStatus());
+        assertEquals(1, updateResult.getUpdated());
+        assertEquals(0, existing.getStock());
+        assertFalse(Boolean.TRUE.equals(existing.getIsFeatured()));
+    }
+
     private void assertImportTrace(ProductImportResult result) {
         assertNotNull(result.getImportId());
         assertTrue(result.getImportId().matches("[0-9a-fA-F-]{36}"));

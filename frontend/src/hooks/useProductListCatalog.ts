@@ -12,11 +12,13 @@ import {
   PRODUCT_LIST_FETCH_SIZE,
   VALID_MATERIALS,
   VALID_COLORS,
+  normalizeBrandValue,
   normalizeSearchValue,
   normalizeSortValue,
   normalizePetSizeValues,
   normalizeOptionValues,
   normalizeCollectionValue,
+  parseMinRatingParam,
   parsePositiveId,
   normalizePageNumber,
   parsePageParam,
@@ -35,6 +37,9 @@ type UseProductListCatalogArgs = {
   products: Product[];
   priceFilterTouched: boolean;
   priceRange: [number, number];
+  brand: string;
+  inStockOnly: boolean;
+  minRating?: number;
   petSizes: string[];
   materials: string[];
   colors: string[];
@@ -54,6 +59,9 @@ type UseProductListCatalogArgs = {
   setCategoryId: Dispatch<SetStateAction<number | undefined>>;
   setDiscount: Dispatch<SetStateAction<boolean>>;
   setSortBy: Dispatch<SetStateAction<string>>;
+  setBrand: Dispatch<SetStateAction<string>>;
+  setInStockOnly: Dispatch<SetStateAction<boolean>>;
+  setMinRating: Dispatch<SetStateAction<number | undefined>>;
   setPetSizes: Dispatch<SetStateAction<string[]>>;
   setMaterials: Dispatch<SetStateAction<string[]>>;
   setColors: Dispatch<SetStateAction<string[]>>;
@@ -68,6 +76,9 @@ export const useProductListCatalog = ({
   products,
   priceFilterTouched,
   priceRange,
+  brand,
+  inStockOnly,
+  minRating,
   petSizes,
   materials,
   colors,
@@ -87,6 +98,9 @@ export const useProductListCatalog = ({
   setCategoryId,
   setDiscount,
   setSortBy,
+  setBrand,
+  setInStockOnly,
+  setMinRating,
   setPetSizes,
   setMaterials,
   setColors,
@@ -133,7 +147,21 @@ export const useProductListCatalog = ({
           localizedProducts = pageData.items.map((product) => localizeProduct(product, language));
         }
       }
-      if (localizedProducts.length === 0 && pageData.total === 0 && !kw && !cid && !disc) {
+      const hasActiveRefinementFilters = Boolean(
+        kw
+        || cid
+        || disc
+        || filters.collection
+        || filters.brand
+        || filters.inStockOnly
+        || filters.minRating !== undefined
+        || filters.minPrice !== undefined
+        || filters.maxPrice !== undefined
+        || (filters.petSizes && filters.petSizes.length > 0)
+        || (filters.materials && filters.materials.length > 0)
+        || (filters.colors && filters.colors.length > 0),
+      );
+      if (localizedProducts.length === 0 && pageData.total === 0 && !hasActiveRefinementFilters) {
         const snapshot = loadProductCatalogSnapshot();
         const snapshotProducts = snapshot?.products?.length
           ? snapshot.products.map((product) => localizeProduct(product, language))
@@ -277,6 +305,9 @@ export const useProductListCatalog = ({
   const buildActiveFetchFilters = useCallback((page = 0): ProductFetchFilters => ({
     minPrice: priceFilterTouched ? priceRange[0] : undefined,
     maxPrice: priceFilterTouched ? priceRange[1] : undefined,
+    brand: normalizeBrandValue(brand) || undefined,
+    inStockOnly: inStockOnly ? true : undefined,
+    minRating,
     petSizes,
     materials,
     colors,
@@ -285,7 +316,7 @@ export const useProductListCatalog = ({
     sort: sortBy,
     page,
     size: pageSize,
-  }), [categoryId, collection, colors, materials, pageSize, petSizes, priceFilterTouched, priceRange, sortBy]);
+  }), [brand, categoryId, collection, colors, inStockOnly, materials, minRating, pageSize, petSizes, priceFilterTouched, priceRange, sortBy]);
 
   useEffect(() => {
     const kw = normalizeSearchValue(searchParams.get('keyword') || '');
@@ -293,6 +324,9 @@ export const useProductListCatalog = ({
     const disc = searchParams.get('discount') === 'true';
     const activeCollection = normalizeCollectionValue(searchParams.get('collection'));
     const requestedSort = normalizeSortValue(searchParams.get('sort'));
+    const requestedBrand = normalizeBrandValue(searchParams.get('brand'));
+    const requestedInStockOnly = searchParams.get('inStockOnly') === 'true';
+    const requestedMinRating = parseMinRatingParam(searchParams.get('minRating'));
     const requestedPetSizes = normalizePetSizeValues(searchParams.getAll('petSize').length ? searchParams.getAll('petSize') : [searchParams.get('petSize')]);
     const requestedMaterials = normalizeOptionValues(searchParams.getAll('material'), VALID_MATERIALS);
     const requestedColors = normalizeOptionValues(searchParams.getAll('color'), VALID_COLORS);
@@ -308,6 +342,9 @@ export const useProductListCatalog = ({
     setCategoryId(cid);
     setDiscount(disc);
     setSortBy(requestedSort);
+    setBrand(requestedBrand);
+    setInStockOnly(requestedInStockOnly);
+    setMinRating(requestedMinRating);
     setPetSizes(requestedPetSizes);
     setMaterials(requestedMaterials);
     setColors(requestedColors);
@@ -319,10 +356,14 @@ export const useProductListCatalog = ({
     fetchProducts(kw, cid, disc, {
       minPrice: requestedMinPrice,
       maxPrice: requestedMaxPrice,
+      brand: requestedBrand || undefined,
+      inStockOnly: requestedInStockOnly ? true : undefined,
+      minRating: requestedMinRating,
       petSizes: requestedPetSizes,
       materials: requestedMaterials,
       colors: requestedColors,
       collection: activeCollection || undefined,
+      includeChildren: cid ? true : undefined,
       sort: requestedSort,
       page: requestedPage - 1,
       size: pageSize,

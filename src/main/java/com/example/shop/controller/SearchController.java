@@ -3,6 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicPageResponse;
+import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.entity.Product;
 import com.example.shop.service.ProductService;
 import com.example.shop.util.ProductListQueryValidator;
@@ -25,8 +26,21 @@ public class SearchController {
     private static final int DEFAULT_SEARCH_PAGE = 0;
     private static final int DEFAULT_SEARCH_PAGE_SIZE = 24;
     private static final int MAX_SEARCH_PAGE_SIZE = 100;
+    private static final int DEFAULT_SUGGEST_LIMIT = 8;
+    private static final int MAX_SUGGEST_LIMIT = 20;
 
     private final ProductService productService;
+
+    @GetMapping("/search/suggest")
+    public ResponseEntity<SearchSuggestResponse> suggestProducts(
+            @RequestParam(required = false, name = "q") String q,
+            @RequestParam(required = false) Integer limit) {
+        if (q == null || q.isBlank()) {
+            return ResponseEntity.ok(SearchSuggestResponse.empty());
+        }
+        int safeLimit = limit == null ? DEFAULT_SUGGEST_LIMIT : Math.max(1, Math.min(limit, MAX_SUGGEST_LIMIT));
+        return ResponseEntity.ok(productService.suggest(q, safeLimit));
+    }
 
     @GetMapping("/search")
     public ResponseEntity<ProductPublicPageResponse> searchProducts(
@@ -37,6 +51,9 @@ public class SearchController {
             @RequestParam(required = false) Boolean includeChildren,
             @RequestParam(required = false) Boolean discount,
             @RequestParam(required = false) Boolean featured,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) Boolean inStockOnly,
+            @RequestParam(required = false) BigDecimal minRating,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false, name = "price_min") BigDecimal priceMin,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -44,6 +61,7 @@ public class SearchController {
             @RequestParam(required = false) List<String> petSize,
             @RequestParam(required = false) List<String> material,
             @RequestParam(required = false) List<String> color,
+            @RequestParam(required = false) String collection,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort) {
@@ -51,7 +69,7 @@ public class SearchController {
         int safePage = validateSearchPage(page);
         int safeSize = validateSearchPageSize(size);
         validateExplicitBlankSearch(q, keyword, search, resolvedKeyword, categoryId, discount, featured,
-                minPrice, priceMin, maxPrice, priceMax, petSize, material, color);
+                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color, collection);
 
         ProductListQuery query = new ProductListQuery();
         query.setKeyword(resolvedKeyword);
@@ -59,11 +77,15 @@ public class SearchController {
         query.setIncludeChildren(includeChildren);
         query.setDiscount(discount);
         query.setFeatured(featured);
+        query.setBrand(brand);
+        query.setInStockOnly(inStockOnly);
+        query.setMinRating(minRating);
         query.setMinPrice(minPrice == null ? priceMin : minPrice);
         query.setMaxPrice(maxPrice == null ? priceMax : maxPrice);
         query.setPetSizes(petSize);
         query.setMaterials(material);
         query.setColors(color);
+        query.setCollection(collection);
         query.setPage(safePage);
         query.setSize(safeSize);
         query.setSort(sort);
@@ -124,18 +146,22 @@ public class SearchController {
                                              Long categoryId,
                                              Boolean discount,
                                              Boolean featured,
+                                             String brand,
+                                             Boolean inStockOnly,
+                                             BigDecimal minRating,
                                              BigDecimal minPrice,
                                              BigDecimal priceMin,
                                              BigDecimal maxPrice,
                                              BigDecimal priceMax,
                                              List<String> petSize,
                                              List<String> material,
-                                             List<String> color) {
+                                             List<String> color,
+                                             String collection) {
         if (resolvedKeyword != null || (!isExplicitBlank(q) && !isExplicitBlank(keyword) && !isExplicitBlank(search))) {
             return;
         }
-        if (hasSearchFilter(categoryId, discount, featured, minPrice, priceMin, maxPrice, priceMax,
-                petSize, material, color)) {
+        if (hasSearchFilter(categoryId, discount, featured, brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
+                petSize, material, color, collection)) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "search query is required");
@@ -144,23 +170,31 @@ public class SearchController {
     private boolean hasSearchFilter(Long categoryId,
                                     Boolean discount,
                                     Boolean featured,
+                                    String brand,
+                                    Boolean inStockOnly,
+                                    BigDecimal minRating,
                                     BigDecimal minPrice,
                                     BigDecimal priceMin,
                                     BigDecimal maxPrice,
                                     BigDecimal priceMax,
                                     List<String> petSize,
                                     List<String> material,
-                                    List<String> color) {
+                                    List<String> color,
+                                    String collection) {
         return categoryId != null
                 || Boolean.TRUE.equals(discount)
                 || featured != null
+                || (brand != null && !brand.isBlank())
+                || Boolean.TRUE.equals(inStockOnly)
+                || minRating != null
                 || minPrice != null
                 || priceMin != null
                 || maxPrice != null
                 || priceMax != null
                 || hasAnyValue(petSize)
                 || hasAnyValue(material)
-                || hasAnyValue(color);
+                || hasAnyValue(color)
+                || (collection != null && !collection.isBlank());
     }
 
     private boolean isExplicitBlank(String value) {

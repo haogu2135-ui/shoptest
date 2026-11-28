@@ -179,4 +179,45 @@ describe('PaymentInstructions step readability guards', () => {
     expect(pageShellSource).toContain('sanitized.delete(\'email\')');
   });
 
+  it('paginates authenticated order lookups beyond the first 20 orders and avoids nested main landmarks', () => {
+    expect(pageShellSource).toContain('orderApi.getMineByOrderNo');
+    expect(pageShellSource).toContain('orderApi.getMinePage');
+    expect(pageShellSource).toContain('PAYMENT_ORDER_LOOKUP_MAX_PAGES');
+    expect(pageShellSource).toContain('<div className="payment-instructions-page">');
+    expect(pageShellSource).not.toContain('<main className="payment-instructions-page">');
+  });
+
+  it('localizes payment channel and status labels instead of showing raw backend enums', () => {
+    expect(pageShellSource).toContain("import { paymentMethodLabel } from '../utils/paymentMethods';");
+    expect(pageShellSource).toContain('paymentMethodLabel(normalizedChannel, t)');
+    expect(pageShellSource).toContain('findChannelCurrency(paymentChannels, normalizedChannel)');
+    expect(pageShellSource).toContain('const paymentStatusLabel = paymentStatus && KNOWN_PAYMENT_STATUS_KEYS.has(paymentStatus)');
+    expect(pageShellSource).toContain('paymentStatusLabel={paymentStatusLabel}');
+    expect(pageSource).toContain("{paymentStatusLabel || paymentStatus || t('pages.paymentInstructions.pendingTitle')}");
+  });
+
+  it('treats CANCELLED orders as terminal, stops polling, hides open-payment CTA, and formats timestamps safely', () => {
+    expect(pageShellSource).toContain("const isCancelled = orderStatusCode === 'CANCELLED' || paymentStatus === 'CANCELLED';");
+    expect(pageShellSource).toContain('const isExpiredOrFailed = recovery.isExpired || isFailed || isCancelled;');
+    expect(pageShellSource).toContain('&& !isCancelled');
+    expect(pageShellSource).toContain('if (isCancelled || isExpiredOrFailed) {');
+    expect(pageSource).toContain('!recovery.isExpired && !isCancelled');
+    expect(pageShellSource).toContain("import { formatSafeDateTime } from '../utils/dateFormat';");
+    expect(pageShellSource).toContain("formatSafeDateTime(payment.refundedAt, dateLocale, '')");
+    expect(pageShellSource).not.toContain('new Date(payment.refundedAt).toLocaleString');
+  });
+
+  it('includes live expiry countdown timer and one-click copy order number button', () => {
+    expect(pageShellSource).toContain('export const formatPaymentCountdown');
+    expect(pageShellSource).toContain('window.setInterval');
+    expect(pageShellSource).toContain('window.clearInterval(timerId)');
+    expect(pageShellSource).toContain('copyOrderNo');
+    expect(pageShellSource).toContain('navigator.clipboard?.writeText');
+    expect(pageSource).toContain('data-payment-copy-order-no="true"');
+    expect(pageSource).toContain('data-payment-countdown="active"');
+    expect(pageSource).toContain('data-payment-countdown="expired"');
+    expect(cssSource).toContain('.payment-instructions-page__countdown');
+    expect(cssSource).toContain('.payment-instructions-page__copyBtn');
+  });
+
 });

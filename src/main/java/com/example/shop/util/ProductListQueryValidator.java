@@ -13,6 +13,8 @@ import java.util.List;
  */
 public final class ProductListQueryValidator {
     public static final int MAX_KEYWORD_LENGTH = 120;
+    public static final int MAX_BRAND_LENGTH = 120;
+    public static final BigDecimal MAX_RATING = new BigDecimal("5.0");
     public static final int MAX_FILTER_VALUE_COUNT = 32;
     public static final int MAX_FILTER_VALUE_LENGTH = 64;
     public static final int MAX_COLLECTION_LENGTH = 80;
@@ -28,6 +30,8 @@ public final class ProductListQueryValidator {
         }
         requireMaxLength(query.getKeyword(), MAX_KEYWORD_LENGTH, "keyword");
         requirePositive(query.getCategoryId(), "categoryId");
+        requireMaxLength(query.getBrand(), MAX_BRAND_LENGTH, "brand");
+        requireRatingRange(query.getMinRating(), "minRating");
         requireNonNegative(query.getMinPrice(), "minPrice");
         requireNonNegative(query.getMaxPrice(), "maxPrice");
         validateFilterValues(query.getPetSizes(), "petSize");
@@ -36,6 +40,15 @@ public final class ProductListQueryValidator {
         requireMaxLength(query.getCollection(), MAX_COLLECTION_LENGTH, "collection");
         requireMaxLength(query.getStatus(), MAX_STATUS_LENGTH, "status");
         requireMaxLength(query.getSort(), MAX_SORT_LENGTH, "sort");
+    }
+
+    private static void requireRatingRange(BigDecimal value, String field) {
+        if (value == null) {
+            return;
+        }
+        if (value.compareTo(BigDecimal.ZERO) < 0 || value.compareTo(MAX_RATING) > 0) {
+            throw new IllegalArgumentException(field + " must be between 0 and 5");
+        }
     }
 
     private static void validateFilterValues(List<String> values, String field) {

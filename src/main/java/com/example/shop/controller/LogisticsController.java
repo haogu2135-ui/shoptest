@@ -7,6 +7,7 @@ import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,22 +24,19 @@ import java.util.Map;
 @RestController
 @RequestMapping("/logistics")
 @RequiredArgsConstructor
+@Slf4j
 public class LogisticsController {
     private final LogisticsService logisticsService;
     @Autowired
     private GuestAccessRateLimitService guestAccessRateLimitService;
 
     @GetMapping("/track")
-    public ResponseEntity<?> track(@RequestParam String trackingNumber,
+    public ResponseEntity<?> track(@RequestParam(required = false) String trackingNumber,
                                    @RequestParam(required = false) String carrier,
                                    @RequestParam(required = false) Long orderId,
                                    Authentication authentication) {
-        try {
-            LogisticsTrackResponse response = logisticsService.track(trackingNumber, carrier, orderId, null, null, authentication);
-            return ResponseEntity.ok(response);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+        LogisticsTrackResponse response = logisticsService.track(trackingNumber, carrier, orderId, null, null, authentication);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/track")
@@ -66,8 +64,6 @@ public class LogisticsController {
                 recordGuestAccessFailure("logistics", body.getOrderNo(), body.getGuestEmail(), request);
             }
             throw e;
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
@@ -91,7 +87,7 @@ public class LogisticsController {
                 return ((org.springframework.web.context.request.ServletRequestAttributes) attributes).getRequest();
             }
         } catch (IllegalStateException ignored) {
-            // Direct service-level calls do not have a servlet request context.
+            log.debug("No active servlet request attributes while resolving logistics tracking context", ignored);
         }
         return null;
     }

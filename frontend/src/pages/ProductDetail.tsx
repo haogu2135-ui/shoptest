@@ -1,11 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { productApi, wishlistApi } from '../api';
-import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
-import type { CartItem, ProductPublic as Product, PublicReview, ProductQuestionPublic, ReviewableOrder } from '../types';
+import type {
+  CartItem,
+  CouponPublic,
+  ProductPublic as Product,
+  PublicReview,
+  ProductQuestionPublic,
+  ReviewStatsSummary,
+  ReviewableOrder,
+} from '../types';
+import type { ProductReviewQueryFilters } from '../hooks/useProductDetailNonCriticalContent';
 import { useMarket } from '../hooks/useMarket';
+import { convertMxnToMarketAmount } from '../utils/market';
 import { localizeProduct } from '../utils/localizedProduct';
 import { getBundleInfo } from '../utils/bundle';
 import { recordProductView } from '../utils/productViewPreferences';
@@ -81,7 +90,7 @@ import {
   ProductDetailMainShell,
 } from './productDetailShell';
 import { ProductDetailSizeGuideModal } from './productDetailSummary';
-import { useProductDetailNonCriticalContent } from '../hooks/useProductDetailNonCriticalContent';
+import { PRODUCT_REVIEW_PAGE_SIZE, useProductDetailNonCriticalContent } from '../hooks/useProductDetailNonCriticalContent';
 import { useProductDetailGallery } from '../hooks/useProductDetailGallery';
 import { useProductDetailPurchaseActions } from '../hooks/useProductDetailPurchaseActions';
 import { useProductDetailEngagementActions } from '../hooks/useProductDetailEngagementActions';
@@ -92,6 +101,7 @@ import './ProductDetail.css';
 
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDetailTab = normalizeProductDetailTab(searchParams.get('tab'));
@@ -106,6 +116,17 @@ const ProductDetail: React.FC = () => {
   const [activeMobileImageIndex, setActiveMobileImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [reviews, setReviews] = useState<PublicReview[]>([]);
+  const [reviewTotal, setReviewTotal] = useState(0);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewSummary, setReviewSummary] = useState<ReviewStatsSummary | null>(null);
+  const [reviewFilters, setReviewFilters] = useState<ProductReviewQueryFilters>({
+    rating: null,
+    withPhotos: false,
+    sort: 'newest',
+  });
+  const [availableCoupons, setAvailableCoupons] = useState<CouponPublic[]>([]);
+  const [claimedCouponIds, setClaimedCouponIds] = useState<number[]>([]);
   const [reviewableOrders, setReviewableOrders] = useState<ReviewableOrder[]>([]);
   const [averageRating, setAverageRating] = useState(0);
   const [isWishlisted, setIsWishlisted] = useState(false);
@@ -133,8 +154,10 @@ const ProductDetail: React.FC = () => {
   const [isAlerted, setIsAlerted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
   const [authSessionVersion, setAuthSessionVersion] = useState(0);
+  const [desktopStickyBarVisible, setDesktopStickyBarVisible] = useState(false);
   const detailContentRef = useRef<HTMLDivElement | null>(null);
   const optionsSectionRef = useRef<HTMLDivElement | null>(null);
+  const purchaseActionsRef = useRef<HTMLDivElement | null>(null);
   const { t, language } = useLanguage();
   const productDetailLocalizationRef = useRef({ t, language });
   productDetailLocalizationRef.current = { t, language };
@@ -143,6 +166,8 @@ const ProductDetail: React.FC = () => {
     fetchQuestions,
     fetchReviewableOrders,
     fetchReviews,
+    handleReviewFilterChange,
+    handleReviewPageChange,
     isCurrentNonCriticalRequest,
     nonCriticalLoadedRef,
     nonCriticalRequestSeqRef,
@@ -150,15 +175,29 @@ const ProductDetail: React.FC = () => {
   } = useProductDetailNonCriticalContent({
     id,
     language,
+    reviewFilters,
+    setAvailableCoupons,
     setAverageRating,
+    setClaimedCouponIds,
     setPendingQuestions,
     setQuestions,
     setRecommendations,
     setRecommendationsLoadFailed,
     setRecommendationsLoading,
+    setReviewFilters,
+    setReviewPage,
+    setReviewSummary,
+    setReviewTotal,
     setReviewableOrders,
     setReviews,
+    setReviewsLoading,
   });
+
+  const handleReviewHelpfulUpdated = useCallback((reviewId: number, helpfulCount: number, voted: boolean) => {
+    setReviews((current) => current.map((item) => (
+      item.id === reviewId ? { ...item, helpfulCount, userHasVoted: voted } : item
+    )));
+  }, []);
   const pageTitle = resolveProductDetailPageTitle({
     t,
     productName: product?.name,
@@ -181,6 +220,7 @@ const ProductDetail: React.FC = () => {
   });
   const productJsonLd = useMemo(() => {
     if (!product) return null;
+    const rawPrice = product.effectivePrice ?? product.price;
     const productData = buildProductStructuredData({
       id: product.id,
       name: product.name,
@@ -188,7 +228,7 @@ const ProductDetail: React.FC = () => {
       imageUrl: productSeoImage || product.imageUrl,
       images: product.images,
       brand: product.brand,
-      price: product.effectivePrice ?? product.price,
+      price: rawPrice != null ? convertMxnToMarketAmount(rawPrice, currency) : undefined,
       currency,
       stock: product.stock,
       path: `/products/${product.id}`,
@@ -234,7 +274,8 @@ const ProductDetail: React.FC = () => {
 
   useEffect(() => {
     if (typeof document === 'undefined' || loading) return;
-    const hash = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const rawHash = location.hash || window.location.hash || '';
+    const hash = String(rawHash).replace(/^#/, '').toLowerCase();
     if (!hash) return;
     const targetId = hash === 'reviews' || hash === 'review'
       ? 'product-reviews-card'
@@ -252,14 +293,47 @@ const ProductDetail: React.FC = () => {
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [id, loading, openProductDetailTab, product?.id]);
+  }, [id, loading, location.hash, openProductDetailTab, product?.id]);
+
+  useEffect(() => {
+    setDesktopStickyBarVisible(false);
+    if (loading || !product) return;
+    const ctaNode = purchaseActionsRef.current;
+    if (!ctaNode || typeof window === 'undefined') return;
+
+    if (typeof window.IntersectionObserver === 'function') {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.top <= 0;
+          setDesktopStickyBarVisible(scrolledPast);
+        },
+        { threshold: 0 },
+      );
+      observer.observe(ctaNode);
+      return () => observer.disconnect();
+    }
+
+    const syncStickyBar = () => {
+      const rect = purchaseActionsRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setDesktopStickyBarVisible(rect.bottom < 0);
+    };
+    const cleanup = addAppScrollListener(syncStickyBar, { passive: true });
+    syncStickyBar();
+    return () => {
+      if (typeof cleanup === 'function') cleanup();
+    };
+  }, [loading, product]);
 
   const detailProductName = useCallback((item: Pick<Product, 'id' | 'name'>) =>
     (item.name || '').trim() || t('pages.profile.productFallback', { id: item.id }), [t]);
   const trustBadges = conversionConfig.productTrustBadges.enabled ? conversionConfig.productTrustBadges.badges : [];
+  const deliveryLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const deliveryPromise = useMemo(
-    () => getDeliveryPromise({ currency, locale: market.locale }),
-    [currency, market.locale],
+    () => getDeliveryPromise({ currency, locale: deliveryLocale }),
+    [currency, deliveryLocale],
   );
   const heroImage = useMemo(() => getOptimizedImageUrl(selectedImage || fallbackProductImage, 900), [selectedImage]);
   const heroImageSrcSet = useMemo(() => buildResponsiveImageSrcSet(selectedImage || fallbackProductImage, [480, 720, 900, 1200]), [selectedImage]);
@@ -416,6 +490,7 @@ const ProductDetail: React.FC = () => {
       clearProductDetailSessionCaches();
       nonCriticalLoadedRef.current = false;
       setIsWishlisted(false);
+      setClaimedCouponIds([]);
       setReviewableOrders([]);
       setRecommendations([]);
       setRecommendationsLoading(false);
@@ -436,6 +511,13 @@ const ProductDetail: React.FC = () => {
     nonCriticalRequestSeqRef.current = nonCriticalRequestSeq;
     nonCriticalLoadedRef.current = false;
     setReviews([]);
+    setReviewTotal(0);
+    setReviewPage(1);
+    setReviewsLoading(false);
+    setReviewSummary(null);
+    setReviewFilters({ rating: null, withPhotos: false, sort: 'newest' });
+    setAvailableCoupons([]);
+    setClaimedCouponIds([]);
     setQuestions([]);
     setPendingQuestions([]);
     setQuestionText('');
@@ -507,7 +589,7 @@ const ProductDetail: React.FC = () => {
     }
     const target = detailContentRef.current;
     let observer: IntersectionObserver | null = null;
-    if (target && 'IntersectionObserver' in window) {
+    if (target && typeof window.IntersectionObserver === 'function') {
       observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           warmNonCritical();
@@ -578,8 +660,11 @@ const ProductDetail: React.FC = () => {
   }, [id]);
 
   const {
+    claimingCouponId,
+    handleClaimCoupon,
     handleCompare,
     handleFavorite,
+    handleShare,
     handleStockAlert,
   } = useProductDetailEngagementActions({
     id,
@@ -587,6 +672,7 @@ const ProductDetail: React.FC = () => {
     language,
     navigate,
     product,
+    setClaimedCouponIds,
     setIsAlerted,
     setIsCompared,
     setIsWishlisted,
@@ -662,6 +748,7 @@ const ProductDetail: React.FC = () => {
     stockAlertActionLabel,
     favoriteActionLabel,
     compareActionLabel,
+    shareActionLabel,
     homeActionLabel,
     sizeGuideActionLabel,
     resetSelectedOptionsActionLabel,
@@ -772,6 +859,15 @@ const ProductDetail: React.FC = () => {
     sizeCalculatorWeight,
     hasCompleteOptions,
   });
+  const handleSetSelectedOptions: React.Dispatch<React.SetStateAction<Record<string, string>>> = (next) => {
+    setSelectedOptions(next);
+    if (typeof next !== 'function' && Object.keys(next).length === 0) {
+      const primaryImage = normalizeProductImages(product)[0];
+      if (primaryImage) {
+        selectGalleryImage(primaryImage, 0);
+      }
+    }
+  };
   const selectOptionValue = (groupName: string, value: string) => {
     const nextOptions = selectCompatibleProductOption(optionGroups, variants, selectedOptions, groupName, value);
     setSelectedOptions(nextOptions);
@@ -883,15 +979,19 @@ const ProductDetail: React.FC = () => {
     activeMobileImageIndex,
     addToCartActionLabel,
     addToCartBlocked,
+    availableCoupons,
     bundleInfo,
     bundleSavings,
     buyNowBlocked,
     buyNowBlockedReason,
+    claimedCouponIds,
+    claimingCouponId,
     compareActionLabel,
     completeSetItems,
     decisionChecklist,
     decreaseQuantityLabel,
     deliveryPromise,
+    desktopStickyBarVisible,
     detailActiveTab,
     detailContentRef,
     detailProductName,
@@ -908,12 +1008,16 @@ const ProductDetail: React.FC = () => {
     handleAddToCart,
     handleAskQuestion,
     handleBuyNow,
+    handleClaimCoupon,
     handleCompare,
     handleFavorite,
     handleGalleryKeyDown,
     handleGalleryTouchStart,
     handleMobileGalleryScroll,
     handleQuantityChange,
+    handleReviewFilterChange,
+    handleReviewHelpfulUpdated,
+    handleShare,
     handleStockAlert,
     hasCompleteOptions,
     hasUnavailableSelectedVariant,
@@ -956,6 +1060,7 @@ const ProductDetail: React.FC = () => {
     productImages,
     productName,
     productShippingText,
+    purchaseActionsRef,
     purchaseMode,
     purchaseModeActionLabel,
     purchaseModeLabel,
@@ -986,9 +1091,17 @@ const ProductDetail: React.FC = () => {
     resetSelectedOptionsActionLabel,
     resumeImageRotation,
     retryRecommendations,
+    reviewFilters,
+    reviewPage,
+    reviewPageSize: PRODUCT_REVIEW_PAGE_SIZE,
+    reviewSummary,
+    reviewTotal,
     reviewableOrders,
     reviews,
+    reviewsLoading,
+    handleReviewPageChange,
     scheduleImageRotationResume,
+    selectAdjacentGalleryImage,
     selectGalleryImage,
     selectOptionValue,
     selectedImage,
@@ -1001,10 +1114,11 @@ const ProductDetail: React.FC = () => {
     setPurchaseMode,
     setQuestionText,
     setSelectedImage,
-    setSelectedOptions,
+    setSelectedOptions: handleSetSelectedOptions,
     setSizeCalculatorBreed,
     setSizeCalculatorWeight,
     setSizeGuideOpen,
+    shareActionLabel,
     shouldShowDecisionChecklist,
     sizeBreedInputLabel,
     sizeCalculatorBreed,

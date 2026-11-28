@@ -215,12 +215,13 @@ class CouponServiceTest {
         coupon.setId(6L);
         coupon.setCouponId(5L);
         coupon.setStatus("USED");
+        coupon.setOrderId(42L);
         when(userCouponMapper.findById(6L)).thenReturn(coupon);
-        when(userCouponMapper.releaseUsed(6L)).thenReturn(1);
+        when(userCouponMapper.releaseUsed(6L, 42L)).thenReturn(1);
 
-        service.releaseUsedCoupon(6L);
+        service.releaseUsedCoupon(6L, 42L);
 
-        verify(userCouponMapper).releaseUsed(6L);
+        verify(userCouponMapper).releaseUsed(6L, 42L);
         verify(couponRepository).decrementUsedCount(5L);
     }
 
@@ -232,9 +233,40 @@ class CouponServiceTest {
         coupon.setStatus("UNUSED");
         when(userCouponMapper.findById(6L)).thenReturn(coupon);
 
-        service.releaseUsedCoupon(6L);
+        service.releaseUsedCoupon(6L, 42L);
 
-        verify(userCouponMapper, never()).releaseUsed(6L);
+        verify(userCouponMapper, never()).releaseUsed(any(), any());
+        verify(couponRepository, never()).decrementUsedCount(5L);
+    }
+
+    @Test
+    void releaseUsedCouponDoesNotReleaseCouponReusedOnAnotherOrder() {
+        UserCoupon coupon = new UserCoupon();
+        coupon.setId(6L);
+        coupon.setCouponId(5L);
+        coupon.setStatus("USED");
+        coupon.setOrderId(202L);
+        when(userCouponMapper.findById(6L)).thenReturn(coupon);
+
+        service.releaseUsedCoupon(6L, 101L);
+
+        verify(userCouponMapper, never()).releaseUsed(any(), any());
+        verify(couponRepository, never()).decrementUsedCount(5L);
+    }
+
+    @Test
+    void releaseUsedCouponDoesNotDecrementUsageWhenMapperGuardRejectsOrderMismatch() {
+        UserCoupon coupon = new UserCoupon();
+        coupon.setId(6L);
+        coupon.setCouponId(5L);
+        coupon.setStatus("USED");
+        coupon.setOrderId(101L);
+        when(userCouponMapper.findById(6L)).thenReturn(coupon);
+        when(userCouponMapper.releaseUsed(6L, 101L)).thenReturn(0);
+
+        service.releaseUsedCoupon(6L, 101L);
+
+        verify(userCouponMapper).releaseUsed(6L, 101L);
         verify(couponRepository, never()).decrementUsedCount(5L);
     }
 
@@ -377,6 +409,57 @@ class CouponServiceTest {
         item.setQuantity(1);
 
         assertThrows(IllegalStateException.class, () -> service.quote(3L, List.of(item), 6L));
+    }
+
+    @Test
+    void quoteAutoSelectsBestCouponByDefaultAndSkipsAutoSelectWhenOptedOut() {
+        UserCoupon coupon = new UserCoupon();
+        coupon.setId(6L);
+        coupon.setCouponId(5L);
+        coupon.setCouponName("Save 15");
+        coupon.setStatus("UNUSED");
+        coupon.setCouponStatus("ACTIVE");
+        coupon.setCouponType("FULL_REDUCTION");
+        coupon.setThresholdAmount(new BigDecimal("50.00"));
+        coupon.setReductionAmount(new BigDecimal("15.00"));
+        when(userCouponMapper.findUnusedByUserIdLimited(eq(3L), eq(100))).thenReturn(Collections.singletonList(coupon));
+
+        CartItem item = new CartItem();
+        item.setPrice(new BigDecimal("100.00"));
+        item.setQuantity(1);
+
+        com.example.shop.dto.CouponQuoteResponse defaultQuote = service.quote(3L, List.of(item), null);
+        assertEquals(6L, defaultQuote.getSelectedUserCouponId());
+        assertEquals(new BigDecimal("15.00"), defaultQuote.getDiscountAmount());
+        assertEquals(new BigDecimal("85.00"), defaultQuote.getPayableAmount());
+        assertEquals(1, defaultQuote.getAvailableCoupons().size());
+
+        com.example.shop.dto.CouponQuoteResponse optedOutQuote = service.quote(3L, List.of(item), null, false);
+        org.junit.jupiter.api.Assertions.assertNull(optedOutQuote.getSelectedUserCouponId());
+        assertEquals(0, optedOutQuote.getDiscountAmount().compareTo(BigDecimal.ZERO));
+        assertEquals(new BigDecimal("100.00"), optedOutQuote.getPayableAmount());
+        assertEquals(1, optedOutQuote.getAvailableCoupons().size());
+    }
+
+    @Test
+    void couponGrantRequestValidatesNonEmptyBoundedPositiveUserIds() throws Exception {
+        javax.validation.Validator validator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        com.example.shop.dto.CouponGrantRequest emptyRequest = new com.example.shop.dto.CouponGrantRequest();
+        emptyRequest.setUserIds(List.of());
+        org.junit.jupiter.api.Assertions.assertFalse(validator.validate(emptyRequest).isEmpty());
+
+        com.example.shop.dto.CouponGrantRequest invalidIdRequest = new com.example.shop.dto.CouponGrantRequest();
+        invalidIdRequest.setUserIds(List.of(0L));
+        org.junit.jupiter.api.Assertions.assertFalse(validator.validate(invalidIdRequest).isEmpty());
+
+        com.example.shop.dto.CouponGrantRequest validRequest = new com.example.shop.dto.CouponGrantRequest();
+        validRequest.setUserIds(List.of(1L, 2L));
+        org.junit.jupiter.api.Assertions.assertTrue(validator.validate(validRequest).isEmpty());
+
+        String adminController = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/example/shop/controller/AdminController.java"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                adminController.contains("@Valid @RequestBody(required = false) CouponGrantRequest request"));
     }
 
     private Coupon activePublicCoupon() {

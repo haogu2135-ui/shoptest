@@ -11,7 +11,14 @@ import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { useCartQuantitySync } from '../hooks/useCartQuantitySync';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
-import { addGuestCartItem, getGuestCartItems, removeGuestCartItem, removeGuestCartItems, updateGuestCartQuantity } from '../utils/guestCart';
+import {
+  addGuestCartItem,
+  getGuestCartItems,
+  reconcileGuestCartWithProducts,
+  removeGuestCartItem,
+  removeGuestCartItems,
+  updateGuestCartQuantity,
+} from '../utils/guestCart';
 import { getSavedForLaterItems, replaceSavedForLaterItems, saveCartItemForLater } from '../utils/saveForLater';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
 import { paymentMethodLabel } from '../utils/paymentMethods';
@@ -101,6 +108,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
   ), [t]);
   const closeDrawer = useCallback(() => setOpen(false), []);
+  const closeAndGo = useCallback((path: string) => {
+    setOpen(false);
+    navigate(path);
+  }, [navigate]);
 
   useNativeBackHandler(open, () => {
     closeDrawer();
@@ -115,12 +126,29 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     loadCartAbortRef.current = abortController;
     const authenticated = hasAuthenticatedCartSession();
     if (!authenticated) {
+      const guestItems = getGuestCartItems();
       if (mountedRef.current && loadCartRequestRef.current === requestId) {
-        setItems(getGuestCartItems());
+        setItems(guestItems);
         setLoadError('');
         setLoading(false);
       }
-      if (loadCartAbortRef.current === abortController) loadCartAbortRef.current = null;
+      if (guestItems.length === 0 || typeof reconcileGuestCartWithProducts !== 'function') {
+        if (loadCartAbortRef.current === abortController) loadCartAbortRef.current = null;
+        return;
+      }
+      try {
+        const reconciled = await reconcileGuestCartWithProducts({ signal: abortController.signal });
+        if (!mountedRef.current || abortController.signal.aborted || loadCartRequestRef.current !== requestId) return;
+        if (Array.isArray(reconciled)) {
+          setItems(reconciled);
+          setLoadError('');
+        }
+      } catch (error: unknown) {
+        if (abortController.signal.aborted) return;
+        reportNonBlockingError('CartDrawer.reconcileGuestCart', error);
+      } finally {
+        if (loadCartAbortRef.current === abortController) loadCartAbortRef.current = null;
+      }
       return;
     }
     if (mountedRef.current) setLoading(true);
@@ -619,7 +647,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           ? renderDrawerAmountText(t('pages.cart.nextActionGiftText', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount))
           : renderDrawerAmountText(t('pages.cart.nextActionShippingText', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount)),
         label: t('pages.cart.nextActionFindAddOn'),
-        onClick: () => navigate('/products'),
+        onClick: () => closeAndGo('/products'),
       };
     }
 
@@ -639,10 +667,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const emptyDrawerCouponsActionLabel = `${t('nav.coupons')}: ${t('pages.cart.empty')}`;
   const emptyDrawerPetFinderActionLabel = `${t('nav.petFinder')}: ${t('pages.cart.empty')}`;
   const emptyDrawerHistoryActionLabel = `${t('nav.history')}: ${t('pages.cart.recentRecoveryTitle')}`;
-  const closeAndGo = (path: string) => {
-    setOpen(false);
-    navigate(path);
-  };
 
   return (
     <ShopDrawer
@@ -658,15 +682,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       extra={<span className="cart-drawer__text cart-drawer__text--strong commerce-money">{formatMoney(subtotal)}</span>}
     >
       <div className="cart-drawer__content">
-        <section className="cart-drawer__hero">
-          {drawerHighlights.map((item) => (
-            <article key={item.key} className="cart-drawer__heroStat">
-              <strong>{item.title}</strong>
-              <span className={item.key === 'subtotal' ? 'commerce-money' : 'commerce-atomic'}>{item.text}</span>
-            </article>
-          ))}
-        </section>
-
         <div className={`cart-drawer__shipping${drawerReady ? ' cart-drawer__shipping--ready' : ''}`} role="status" aria-live="polite">
           <div className="cart-drawer__shippingHeader">
             <ShopIcon path={SI.checkCircle} className={`cart-drawer__shippingIcon${drawerReady ? ' cart-drawer__shippingIcon--ready' : ''}`} />
@@ -693,47 +708,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           ) : null}
         </div>
 
-        {drawerNextAction ? (
-          <section className={`cart-drawer__nextAction cart-drawer__nextAction--${drawerNextAction.tone}`} aria-label={t('pages.cart.nextActionEyebrow')}>
-            <span className="cart-drawer__nextActionIcon">{drawerNextAction.icon}</span>
-            <span className="cart-drawer__nextActionCopy">
-              <span className="cart-drawer__text cart-drawer__text--strong">{drawerNextAction.title}</span>
-              <span className="cart-drawer__text cart-drawer__text--secondary">{drawerNextAction.text}</span>
-            </span>
-            {drawerNextAction.tone === 'attention' ? (
-              <ShopPopconfirm
-                rootClassName='shop-mobile-popup-layer cart-drawer-popconfirm'
-                title={t('pages.cart.drawerClearBlockedConfirm', { count: blockedCount })}
-                onConfirm={drawerNextAction.onClick}
-                okText={t('pages.cart.drawerClearBlocked')}
-                cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true, 'aria-label': clearBlockedActionLabel, title: clearBlockedActionLabel }}
-                cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearBlockedActionLabel}`, title: `${t('common.cancel')}: ${clearBlockedActionLabel}` }}
-              >
-                <ShopButton
-                  size="small"
-                  aria-label={clearBlockedActionLabel}
-                  title={clearBlockedActionLabel}
-                  disabled={checkoutSubmitting || hasStaleCartData}
-                >
-                  {drawerNextAction.label}
-                </ShopButton>
-              </ShopPopconfirm>
-            ) : (
-              <ShopButton
-                size="small"
-                type={drawerNextAction.tone === 'ready' ? 'primary' : 'default'}
-                aria-label={`${drawerNextAction.label}: ${drawerNextAction.title}`}
-                title={`${drawerNextAction.label}: ${drawerNextAction.title}`}
-                onClick={drawerNextAction.onClick}
-                disabled={checkoutSubmitting}
-              >
-                {drawerNextAction.label}
-              </ShopButton>
-            )}
-          </section>
-        ) : null}
-
         {blockedCount > 0 ? (
           <div className="cart-drawer__unavailable">
             <span className="cart-drawer__text cart-drawer__text--secondary">{t('pages.cart.unavailableSummary', { count: blockedCount })}</span>
@@ -749,52 +723,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
               <ShopButton size="small" aria-label={clearBlockedActionLabel} title={clearBlockedActionLabel} disabled={hasStaleCartData}>{t('pages.cart.drawerClearBlocked')}</ShopButton>
             </ShopPopconfirm>
           </div>
-        ) : null}
-
-        {checkoutItems.length > 0 && benefitTarget && !hasStaleCartData ? (
-          <Suspense fallback={null}>
-            <AddOnAssistant
-              cartProductIds={checkoutItems.map((item) => item.productId)}
-              remainingAmount={benefitTarget.remainingAmount}
-              reason={benefitTarget.reason}
-              onAdd={addSuggestedProduct}
-            />
-          </Suspense>
-        ) : null}
-
-        {items.length > 0 ? (
-          <details className="cart-drawer__boostPanel">
-            <summary>
-              <span>
-                <span className="cart-drawer__text cart-drawer__text--strong">{t('pages.checkout.expressCheckout')}</span>
-                <span className="cart-drawer__text cart-drawer__text--secondary">{expressHint}</span>
-              </span>
-              {benefitTarget ? <ShopTag color="orange">{t('pages.cart.nextActionFindAddOn')}</ShopTag> : null}
-            </summary>
-            <div className="cart-drawer__expressWrap">
-              <div className="cart-drawer__express cart-drawer__expressCompact">
-                {expressPaymentCodes.map((code) => (
-                  (() => {
-                    const paymentLabel = paymentMethodLabel(code, t);
-                    const expressPaymentActionLabel = `${t('pages.checkout.expressCheckout')}: ${paymentLabel}, ${formatMoney(subtotal)}`;
-                    return (
-                      <ShopButton
-                        key={code}
-                        disabled={!drawerReady || checkoutSubmitting}
-                        loading={checkoutPaymentSubmitting === code}
-                        icon={expressPaymentIcon(code)}
-                        aria-label={expressPaymentActionLabel}
-                        title={expressPaymentActionLabel}
-                        onClick={() => goCheckout(code)}
-                      >
-                        {paymentLabel}
-                      </ShopButton>
-                    );
-                  })()
-                ))}
-              </div>
-            </div>
-          </details>
         ) : null}
 
         {loadError ? (
@@ -943,6 +871,93 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           </div>
         ) : null}
 
+        {drawerNextAction ? (
+          <section className={`cart-drawer__nextAction cart-drawer__nextAction--${drawerNextAction.tone}`} aria-label={t('pages.cart.nextActionEyebrow')}>
+            <span className="cart-drawer__nextActionIcon">{drawerNextAction.icon}</span>
+            <span className="cart-drawer__nextActionCopy">
+              <span className="cart-drawer__text cart-drawer__text--strong">{drawerNextAction.title}</span>
+              <span className="cart-drawer__text cart-drawer__text--secondary">{drawerNextAction.text}</span>
+            </span>
+            {drawerNextAction.tone === 'attention' ? (
+              <ShopPopconfirm
+                rootClassName='shop-mobile-popup-layer cart-drawer-popconfirm'
+                title={t('pages.cart.drawerClearBlockedConfirm', { count: blockedCount })}
+                onConfirm={drawerNextAction.onClick}
+                okText={t('pages.cart.drawerClearBlocked')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true, 'aria-label': clearBlockedActionLabel, title: clearBlockedActionLabel }}
+                cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearBlockedActionLabel}`, title: `${t('common.cancel')}: ${clearBlockedActionLabel}` }}
+              >
+                <ShopButton
+                  size="small"
+                  aria-label={clearBlockedActionLabel}
+                  title={clearBlockedActionLabel}
+                  disabled={checkoutSubmitting || hasStaleCartData}
+                >
+                  {drawerNextAction.label}
+                </ShopButton>
+              </ShopPopconfirm>
+            ) : (
+              <ShopButton
+                size="small"
+                type={drawerNextAction.tone === 'ready' ? 'primary' : 'default'}
+                aria-label={`${drawerNextAction.label}: ${drawerNextAction.title}`}
+                title={`${drawerNextAction.label}: ${drawerNextAction.title}`}
+                onClick={drawerNextAction.onClick}
+                disabled={checkoutSubmitting}
+              >
+                {drawerNextAction.label}
+              </ShopButton>
+            )}
+          </section>
+        ) : null}
+
+        {checkoutItems.length > 0 && benefitTarget && !hasStaleCartData ? (
+          <Suspense fallback={null}>
+            <AddOnAssistant
+              cartProductIds={checkoutItems.map((item) => item.productId)}
+              remainingAmount={benefitTarget.remainingAmount}
+              reason={benefitTarget.reason}
+              onAdd={addSuggestedProduct}
+            />
+          </Suspense>
+        ) : null}
+
+        {items.length > 0 ? (
+          <details className="cart-drawer__boostPanel">
+            <summary>
+              <span>
+                <span className="cart-drawer__text cart-drawer__text--strong">{t('pages.checkout.expressCheckout')}</span>
+                <span className="cart-drawer__text cart-drawer__text--secondary">{expressHint}</span>
+              </span>
+              {benefitTarget ? <ShopTag color="orange">{t('pages.cart.nextActionFindAddOn')}</ShopTag> : null}
+            </summary>
+            <div className="cart-drawer__expressWrap">
+              <div className="cart-drawer__express cart-drawer__expressCompact">
+                {expressPaymentCodes.map((code) => (
+                  (() => {
+                    const paymentLabel = paymentMethodLabel(code, t);
+                    const expressPaymentActionLabel = `${t('pages.checkout.expressCheckout')}: ${paymentLabel}, ${formatMoney(subtotal)}`;
+                    return (
+                      <ShopButton
+                        key={code}
+                        disabled={!drawerReady || checkoutSubmitting}
+                        loading={checkoutPaymentSubmitting === code}
+                        icon={expressPaymentIcon(code)}
+                        aria-label={expressPaymentActionLabel}
+                        title={expressPaymentActionLabel}
+                        onClick={() => goCheckout(code)}
+                      >
+                        {paymentLabel}
+                      </ShopButton>
+                    );
+                  })()
+                ))}
+              </div>
+            </div>
+          </details>
+        ) : null}
+
         {open && items.length > 0 && !hasStaleCartData ? (
           <Suspense fallback={null}>
             <PetPersonalizedAssistant
@@ -952,6 +967,15 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
             />
           </Suspense>
         ) : null}
+
+        <section className="cart-drawer__hero">
+          {drawerHighlights.map((item) => (
+            <article key={item.key} className="cart-drawer__heroStat">
+              <strong>{item.title}</strong>
+              <span className={item.key === 'subtotal' ? 'commerce-money' : 'commerce-atomic'}>{item.text}</span>
+            </article>
+          ))}
+        </section>
       </div>
 
       <div className="cart-drawer__footer">

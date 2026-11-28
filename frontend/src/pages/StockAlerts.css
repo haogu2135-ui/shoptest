@@ -677,3 +677,8 @@ body .stock-alerts-popconfirm.shop-popconfirm {
     animation-duration: 1.8s;
   }
 }
+
+.stock-alerts-page__title--section {
+  font-size: 1rem;
+  line-height: 1.25;
+}

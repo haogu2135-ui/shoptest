@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -49,11 +50,36 @@ class TokenBlacklistServiceTest {
         String username = service.consumeRefreshToken("refresh-token");
 
         assertEquals("mia", username);
-        verify(valueOperations).set("refresh:refresh-token", "mia", 7L, TimeUnit.DAYS);
+        ArgumentCaptor<String> storedPayload = ArgumentCaptor.forClass(String.class);
+        verify(valueOperations).set(eq("refresh:refresh-token"), storedPayload.capture(), eq(7L), eq(TimeUnit.DAYS));
+        assertTrue(storedPayload.getValue().startsWith("mia\n"));
+        TokenBlacklistService.RefreshTokenRecord parsed =
+                TokenBlacklistService.parseRefreshTokenPayload(storedPayload.getValue());
+        assertEquals("mia", parsed.getUsername());
+        assertTrue(parsed.getIssuedAtMillis() != null && parsed.getIssuedAtMillis() > 0L);
         verify(redis).execute(anyRedisScript(), org.mockito.ArgumentMatchers.eq(List.of("refresh:refresh-token")));
         verify(redis, never()).delete("refresh:refresh-token");
         assertFalse(Files.exists(Path.of("src/main/java/com/example/shop/entity/RefreshToken.java")));
         assertFalse(Files.exists(Path.of("src/main/java/com/example/shop/service/RefreshTokenService.java")));
+    }
+
+    @Test
+    void consumeRefreshTokenRecordParsesTimestampedAndLegacyPayloads() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(anyRedisScript(), eq(List.of("refresh:timestamped"))))
+                .thenReturn("mia\n1700000000123");
+        when(redis.execute(anyRedisScript(), eq(List.of("refresh:legacy"))))
+                .thenReturn("mia");
+        TokenBlacklistService service = new TokenBlacklistService(
+                redisProvider(redis), mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
+
+        TokenBlacklistService.RefreshTokenRecord timestamped = service.consumeRefreshTokenRecord("timestamped");
+        TokenBlacklistService.RefreshTokenRecord legacy = service.consumeRefreshTokenRecord("legacy");
+
+        assertEquals("mia", timestamped.getUsername());
+        assertEquals(1700000000123L, timestamped.getIssuedAtMillis());
+        assertEquals("mia", legacy.getUsername());
+        assertNull(legacy.getIssuedAtMillis());
     }
 
     @Test
@@ -72,7 +98,7 @@ class TokenBlacklistServiceTest {
         when(redis.opsForValue()).thenReturn(valueOperations);
         org.mockito.Mockito.doThrow(new RuntimeException("redis unavailable"))
                 .when(valueOperations)
-                .set("refresh:refresh-token", "mia", 7L, TimeUnit.DAYS);
+                .set(eq("refresh:refresh-token"), anyString(), eq(7L), eq(TimeUnit.DAYS));
         TokenBlacklistService service = new TokenBlacklistService(
                 redisProvider(redis), mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
 
@@ -216,6 +242,70 @@ class TokenBlacklistServiceTest {
         assertEquals("login:ip:*", options.getValue().getPattern());
         assertEquals(2L, options.getValue().getCount());
         verify(cursor).close();
+    }
+
+    @Test
+    void loginRateLimitAndAccountLockoutEnforceLocalFallbackWhenRedisAbsent() {
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getInt("security.ip-blacklist.login-failure-threshold", 5)).thenReturn(3);
+        when(runtimeConfig.getInt("security.login.account-failure-threshold", 10)).thenReturn(4);
+        when(runtimeConfig.getLong("security.ip-blacklist.window-minutes", 15L)).thenReturn(15L);
+        when(runtimeConfig.getLong("security.login.account-lockout-minutes", 30L)).thenReturn(30L);
+        TokenBlacklistService service = new TokenBlacklistService(redisProvider(null), runtimeConfig, mock(ClientIpResolver.class));
+
+        service.recordLoginFailure("203.0.113.50", "Alice@Example.com");
+        service.recordLoginFailure("203.0.113.50", "alice@example.com");
+        assertFalse(service.isLoginRateLimited("203.0.113.50"));
+        assertEquals(1L, service.getLoginAttemptsRemaining("203.0.113.50"));
+
+        service.recordLoginFailure("203.0.113.50", "alice@example.com");
+        assertTrue(service.isLoginRateLimited("203.0.113.50"));
+        assertEquals(0L, service.getLoginAttemptsRemaining("203.0.113.50"));
+        assertFalse(service.isAccountLocked("alice@example.com"));
+
+        service.recordLoginFailure("203.0.113.51", "alice@example.com");
+        assertTrue(service.isAccountLocked("alice@example.com"));
+
+        List<TokenBlacklistService.LoginIpFailureSnapshot> snapshots = service.findLoginIpFailures();
+        assertTrue(snapshots.stream().anyMatch(s -> "203.0.113.50".equals(s.getIpAddress()) && s.getFailureCount() == 3 && s.isLocked()));
+
+        service.clearLoginFailures("203.0.113.50");
+        service.clearAccountFailures("alice@example.com");
+        assertFalse(service.isLoginRateLimited("203.0.113.50"));
+        assertFalse(service.isAccountLocked("alice@example.com"));
+        assertEquals(3L, service.getLoginAttemptsRemaining("203.0.113.50"));
+    }
+
+    @Test
+    void loginProtectionNeverThrows500AndFallsBackLocallyDuringRedisOutage() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOperations = mockValueOperations();
+        when(redis.opsForValue()).thenReturn(valueOperations);
+        when(redis.execute(org.mockito.ArgumentMatchers.<RedisScript<Long>>any(), org.mockito.ArgumentMatchers.anyList(), anyString()))
+                .thenThrow(new RuntimeException("redis down"));
+        when(valueOperations.get(anyString())).thenThrow(new RuntimeException("redis down"));
+        when(redis.delete(anyString())).thenThrow(new RuntimeException("redis down"));
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getInt("security.ip-blacklist.login-failure-threshold", 5)).thenReturn(2);
+        when(runtimeConfig.getInt("security.login.account-failure-threshold", 10)).thenReturn(2);
+        when(runtimeConfig.getLong("security.ip-blacklist.window-minutes", 15L)).thenReturn(15L);
+        when(runtimeConfig.getLong("security.login.account-lockout-minutes", 30L)).thenReturn(30L);
+        TokenBlacklistService service = new TokenBlacklistService(redisProvider(redis), runtimeConfig, mock(ClientIpResolver.class));
+
+        assertFalse(service.isLoginRateLimited("198.51.100.20"));
+        assertFalse(service.isAccountLocked("bob@example.com"));
+
+        service.recordLoginFailure("198.51.100.20", "bob@example.com");
+        service.recordLoginFailure("198.51.100.20", "bob@example.com");
+
+        assertTrue(service.isLoginRateLimited("198.51.100.20"));
+        assertTrue(service.isAccountLocked("bob@example.com"));
+        assertEquals(0L, service.getLoginAttemptsRemaining("198.51.100.20"));
+
+        service.clearLoginFailures("198.51.100.20");
+        service.clearAccountFailures("bob@example.com");
+        assertFalse(service.isLoginRateLimited("198.51.100.20"));
+        assertFalse(service.isAccountLocked("bob@example.com"));
     }
 
     @SuppressWarnings("unchecked")

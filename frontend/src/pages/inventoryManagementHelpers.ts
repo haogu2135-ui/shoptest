@@ -1,12 +1,17 @@
-import type { AdminInventorySummary, Product } from '../types';
+import type { AdminBatchStockMode, AdminInventorySummary, Product } from '../types';
 
 /** Mirrors the backend dashboard low-stock rule (`stock < 10`). */
 export const LOW_STOCK_THRESHOLD = 10;
 /** Stock at or below this level is treated as an imminent stockout. */
 export const CRITICAL_STOCK_THRESHOLD = 5;
+/** Backend batch stock adjust upper bound per request. */
+export const MAX_BATCH_STOCK_ITEMS = 100;
+/** Backend batch stock adjust upper bound for amount. */
+export const MAX_BATCH_STOCK_AMOUNT = 1_000_000;
 
 export type StockLevel = 'out' | 'critical' | 'low' | 'healthy';
 export type StockAdjustMode = 'set' | 'increase' | 'decrease';
+export type BatchStockApiMode = AdminBatchStockMode;
 
 export type InventoryHealth = {
   outOfStock: number;
@@ -76,5 +81,27 @@ export const normalizeInventorySummary = (summary?: Partial<AdminInventorySummar
   totalUnits: normalizeStockUnits(summary?.totalUnits),
   score: Math.max(0, Math.min(100, Math.trunc(Number(summary?.score ?? 100) || 0))),
 });
+
+export const toBatchStockApiMode = (mode: StockAdjustMode): BatchStockApiMode => {
+  if (mode === 'increase') return 'INCREASE';
+  if (mode === 'decrease') return 'DECREASE';
+  return 'SET';
+};
+
+export const normalizeBatchProductIds = (
+  ids: Array<number | string>,
+  maxItems = MAX_BATCH_STOCK_ITEMS,
+): number[] => {
+  const seen = new Set<number>();
+  const normalized: number[] = [];
+  for (const raw of ids) {
+    const value = Math.trunc(Number(raw));
+    if (!Number.isFinite(value) || value < 1 || seen.has(value)) continue;
+    seen.add(value);
+    normalized.push(value);
+    if (normalized.length >= maxItems) break;
+  }
+  return normalized;
+};
 
 const normalizeStockUnits = (value?: number | null) => Math.max(0, Math.trunc(Number(value ?? 0) || 0));

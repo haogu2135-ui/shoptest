@@ -6,6 +6,7 @@ import ShopModal from '../components/ShopModal';
 import ShopSelect from '../components/ShopSelect';
 import ShopTag from '../components/ShopTag';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { paymentMethodLabel, type PaymentMethodDetail, type PaymentMethodOption } from '../utils/paymentMethods';
 import { navigateToCommercialPaymentUrl, formatPaymentUrlLabel, getPaymentRecoveryState } from '../utils/paymentRecovery';
@@ -89,7 +90,7 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
         onClose={() => setPaymentModalVisible(false)}
         className="profile-mobile-safe-modal profile-payment-modal"
         footer={[
-          selectedPayment?.status === 'PENDING' && selectedPayment.paymentUrl && (
+          selectedPayment?.status === 'PENDING' && selectedPayment.paymentUrl && !selectedPaymentRecovery.isExpired && !selectedPaymentExpiredOrFailed && (
             <ShopButton
               key="pay"
               type="primary"
@@ -248,18 +249,18 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
               </div>
               <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.profile.paymentExpiresAt')}</dt>
-                <dd className="profile-page__descValue">{selectedPayment.expiresAt ? new Date(selectedPayment.expiresAt).toLocaleString(dateLocale) : '-'}</dd>
+                <dd className="profile-page__descValue">{formatSafeDateTime(selectedPayment.expiresAt, dateLocale, '-')}</dd>
               </div>
               {selectedPayment.paidAt ? (
                 <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.profile.paidAt')}</dt>
-                <dd className="profile-page__descValue">{new Date(selectedPayment.paidAt).toLocaleString(dateLocale)}</dd>
+                <dd className="profile-page__descValue">{formatSafeDateTime(selectedPayment.paidAt, dateLocale, '-')}</dd>
               </div>
               ) : null}
               {selectedPayment.refundedAt ? (
                 <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.profile.refundedAt')}</dt>
-                <dd className="profile-page__descValue">{new Date(selectedPayment.refundedAt).toLocaleString(dateLocale)}</dd>
+                <dd className="profile-page__descValue">{formatSafeDateTime(selectedPayment.refundedAt, dateLocale, '-')}</dd>
               </div>
               ) : null}
               {selectedPayment.transactionId && (
@@ -279,9 +280,7 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
                   : t('pages.profile.paymentRefundingTitle')}
                 description={normalizeStatusCode(selectedPayment.status) === 'REFUNDED'
                   ? t('pages.profile.paymentRefundedText', {
-                    date: selectedPayment.refundedAt
-                      ? new Date(selectedPayment.refundedAt).toLocaleString(dateLocale)
-                      : t('common.unknown'),
+                    date: formatSafeDateTime(selectedPayment.refundedAt, dateLocale, t('common.unknown')),
                   })
                   : t('pages.profile.paymentRefundingText')}
               />
@@ -339,16 +338,16 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
                         {payment.amount ? <span className="profile-page__text profile-page__text--secondary commerce-money">{formatMoney(payment.amount)}</span> : null}
                       </div>
                       <span className="profile-page__text profile-page__text--secondary profile-payment-history__time">
-                        {payment.createdAt ? new Date(payment.createdAt).toLocaleString(dateLocale) : ''}
+                        {formatSafeDateTime(payment.createdAt, dateLocale, '')}
                       </span>
                       {payment.paidAt ? (
                         <span className="profile-page__text profile-page__text--secondary profile-payment-history__time">
-                          {t('pages.profile.paidAt')}: {new Date(payment.paidAt).toLocaleString(dateLocale)}
+                          {t('pages.profile.paidAt')}: {formatSafeDateTime(payment.paidAt, dateLocale, '-')}
                         </span>
                       ) : null}
                       {payment.refundedAt ? (
                         <span className="profile-page__text profile-page__text--secondary profile-payment-history__time">
-                          {t('pages.profile.refundedAt')}: {new Date(payment.refundedAt).toLocaleString(dateLocale)}
+                          {t('pages.profile.refundedAt')}: {formatSafeDateTime(payment.refundedAt, dateLocale, '-')}
                         </span>
                       ) : null}
                     </div>

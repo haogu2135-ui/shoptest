@@ -33,6 +33,37 @@ const statusColors: Record<string, string> = {
   EXTERNAL: 'blue',
 };
 
+const formatLogisticsStatusLabel = (
+  status: string,
+  t: (key: string, params?: Record<string, string | number>) => string,
+) => {
+  const normalized = String(status || '').trim().toUpperCase();
+  if (!normalized) return t('common.status');
+  switch (normalized) {
+    case 'DELIVERED':
+      return t('status.DELIVERED');
+    case 'IN_TRANSIT':
+    case 'DISPATCHING':
+      return t('pages.orderTracking.stepInTransit');
+    case 'PICKED_UP':
+      return t('status.SHIPPED');
+    case 'PROBLEM':
+      return t('pages.orderTracking.trackingFailed');
+    case 'RETURNED':
+      return t('status.RETURNED');
+    case 'RETURNING':
+      return t('status.RETURN_SHIPPED');
+    case 'EXTERNAL_EMPTY':
+      return t('pages.orderTracking.noTrackingData');
+    case 'TRACKING_UNAVAILABLE':
+      return t('pages.orderTracking.trackingUnavailable');
+    case 'EXTERNAL':
+      return t('pages.orderTracking.logistics');
+    default:
+      return t('common.status');
+  }
+};
+
 const formatEventTime = (value: string | undefined, locale: string) => {
   if (!value) return '';
   const date = new Date(value);
@@ -279,7 +310,23 @@ const SeventeenTrackWidget: React.FC<SeventeenTrackWidgetProps> = ({
         aria-busy={loading}
       >
         {loading && !result && !error ? (
-          <span className="seventeen-track-widget__muted">{t('common.loading')}</span>
+          <div
+            className="seventeen-track-widget__loading"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            aria-label={t('common.loading')}
+          >
+            <div className="seventeen-track-widget__loadingHeader">
+              <span className="seventeen-track-widget__spinner" aria-hidden="true" />
+              <span className="seventeen-track-widget__muted">{t('common.loading')}</span>
+            </div>
+            <div className="seventeen-track-widget__skeleton" aria-hidden="true">
+              <span className="seventeen-track-widget__skeletonLine seventeen-track-widget__skeletonLine--short" />
+              <span className="seventeen-track-widget__skeletonLine" />
+              <span className="seventeen-track-widget__skeletonLine seventeen-track-widget__skeletonLine--medium" />
+            </div>
+          </div>
         ) : error ? (
           <div className="seventeen-track-widget__recovery">
             <ShopAlert
@@ -298,7 +345,7 @@ const SeventeenTrackWidget: React.FC<SeventeenTrackWidgetProps> = ({
           <div className="seventeen-track-widget__content">
             <div className="seventeen-track-widget__summary">
               <div className="seventeen-track-widget__summaryMeta">
-                <ShopTag color={statusColors[status] || 'default'}>{status || t('common.status')}</ShopTag>
+                <ShopTag color={statusColors[status] || 'default'}>{formatLogisticsStatusLabel(status, t)}</ShopTag>
                 {result.carrier ? <ShopTag>{result.carrier}</ShopTag> : null}
                 <strong className="seventeen-track-widget__trackingNo">{result.trackingNumber}</strong>
               </div>

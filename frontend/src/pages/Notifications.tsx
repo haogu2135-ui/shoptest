@@ -137,9 +137,9 @@ const Notifications: React.FC = () => {
     setMutationPending(true);
     try {
       await notificationApi.markAsRead(id);
+      notifyNavbarChanged();
       if (!mountedRef.current) return;
       setNotifications((current) => current.map(n => n.id === id ? { ...n, isRead: true } : n));
-      notifyNavbarChanged();
     } catch (error) {
       if (!mountedRef.current) return;
       reportNonBlockingError('Notifications.handleMarkAsRead', error);
@@ -204,10 +204,10 @@ const Notifications: React.FC = () => {
     if (related.kind !== 'path') {
       return;
     }
-    navigate(related.path);
     if (related.markRead) {
       void handleMarkAsRead(item.id);
     }
+    navigate(related.path);
   }, [handleMarkAsRead, navigate]);
 
   const actionPlanDescriptor = useMemo(

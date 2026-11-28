@@ -130,6 +130,17 @@
   overflow-wrap: anywhere;
 }
 
+.product-question-management-page__emptyState {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.product-question-management-page__showAllBtn {
+  margin-top: 4px;
+}
+
 .product-question-management-page--es,
 .product-question-management-page--es .ant-btn,
 .product-question-management-page--es .ant-select,

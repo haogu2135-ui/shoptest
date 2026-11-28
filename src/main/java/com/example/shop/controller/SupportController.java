@@ -151,7 +151,7 @@ public class SupportController {
     public ResponseEntity<SupportSessionCustomerResponse> getGuestSession(@Valid @RequestBody(required = false) GuestOrderAccessRequest body,
                                                                           HttpServletRequest request) {
         GuestOrderAccessRequest access = requireGuestAccessRequest(body);
-        Order order = requireGuestOrder(access.getOrderNo(), access.getGuestEmail(), request);
+        Order order = requireGuestOrder(access.getOrderNo(), access.getGuestEmail(), access.getGuestAccessToken(), request);
         SupportSession session = supportService.findOpenSession(order.getUserId(), guestSupportContextKey(order));
         if (session == null) {
             return ResponseEntity.noContent().build();
@@ -162,9 +162,10 @@ public class SupportController {
     @PostMapping("/support/guest/session")
     public SupportSessionCustomerResponse createGuestSession(@RequestBody(required = false) Map<String, Object> body,
                                                              HttpServletRequest request) {
-        String orderNo = body == null ? null : String.valueOf(body.get("orderNo"));
+        String orderNo = stringFromBody(body, "orderNo");
         String email = guestEmailFromBody(body);
-        Order order = requireGuestOrder(orderNo, email, request);
+        String guestAccessToken = guestAccessTokenFromBody(body);
+        Order order = requireGuestOrder(orderNo, email, guestAccessToken, request);
         return SupportSessionCustomerResponse.from(supportService.getOrCreateOpenSession(order.getUserId(), guestSupportContextKey(order)));
     }
 
@@ -173,7 +174,7 @@ public class SupportController {
                                               @Valid @RequestBody(required = false) GuestSupportMessagesRequest body,
                                               HttpServletRequest request) {
         GuestSupportMessagesRequest access = requireGuestMessagesRequest(body);
-        Order order = requireGuestOrder(access.getOrderNo(), access.getGuestEmail(), request);
+        Order order = requireGuestOrder(access.getOrderNo(), access.getGuestEmail(), access.getGuestAccessToken(), request);
         assertGuestSessionAccess(sessionId, order, request);
         return ResponseEntity.ok(toCustomerMessages(supportService.getMessages(sessionId, access.getLimit(), access.getAfterId())));
     }
@@ -181,9 +182,10 @@ public class SupportController {
     @PostMapping("/support/guest/messages")
     public ResponseEntity<?> sendGuestMessage(@RequestBody(required = false) Map<String, Object> body,
                                               HttpServletRequest request) {
-        String orderNo = body == null ? null : String.valueOf(body.get("orderNo"));
+        String orderNo = stringFromBody(body, "orderNo");
         String email = guestEmailFromBody(body);
-        Order order = requireGuestOrder(orderNo, email, request);
+        String guestAccessToken = guestAccessTokenFromBody(body);
+        Order order = requireGuestOrder(orderNo, email, guestAccessToken, request);
         Long sessionId = toLong(body == null ? null : body.get("sessionId"));
         if (sessionId != null) {
             assertGuestSessionAccess(sessionId, order, request);
@@ -200,9 +202,10 @@ public class SupportController {
     public ResponseEntity<?> markGuestMessagesRead(@PathVariable Long sessionId,
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
-        String orderNo = body == null ? null : String.valueOf(body.get("orderNo"));
+        String orderNo = stringFromBody(body, "orderNo");
         String email = guestEmailFromBody(body);
-        Order order = requireGuestOrder(orderNo, email, request);
+        String guestAccessToken = guestAccessTokenFromBody(body);
+        Order order = requireGuestOrder(orderNo, email, guestAccessToken, request);
         assertGuestSessionAccess(sessionId, order, request);
         supportService.markRead(sessionId, "USER");
         return ResponseEntity.ok(Map.of("message", "OK"));
@@ -536,11 +539,11 @@ public class SupportController {
         return body;
     }
 
-    private Order requireGuestOrder(String orderNo, String email, HttpServletRequest request) {
+    private Order requireGuestOrder(String orderNo, String email, String bodyAccessToken, HttpServletRequest request) {
         assertGuestAccessAllowed("support", orderNo, email, request);
         try {
-            String accessToken = request == null ? null : request.getHeader(GuestAccessTokenService.HEADER_NAME);
-            if (accessToken != null && !accessToken.trim().isEmpty() && guestAccessTokenService != null) {
+            String accessToken = resolveGuestAccessToken(bodyAccessToken, request);
+            if (accessToken != null && guestAccessTokenService != null) {
                 Order tokenOrder = orderService.getTrackableGuestOrderByOrderNo(orderNo);
                 String orderEmail = orderService.guestOrderEmailFingerprintValue(tokenOrder);
                 if (tokenOrder != null && isGuestSupportOrder(tokenOrder)
@@ -565,15 +568,36 @@ public class SupportController {
         }
     }
 
+    private String resolveGuestAccessToken(String bodyAccessToken, HttpServletRequest request) {
+        if (hasText(bodyAccessToken)) {
+            return bodyAccessToken.trim();
+        }
+        String headerToken = request == null ? null : request.getHeader(GuestAccessTokenService.HEADER_NAME);
+        return hasText(headerToken) ? headerToken.trim() : null;
+    }
+
+    private String stringFromBody(Map<String, Object> body, String key) {
+        if (body == null || key == null) {
+            return null;
+        }
+        Object value = body.get(key);
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    private String guestAccessTokenFromBody(Map<String, Object> body) {
+        return stringFromBody(body, "guestAccessToken");
+    }
+
     private String guestEmailFromBody(Map<String, Object> body) {
         if (body == null) {
             return null;
         }
-        Object value = body.get("guestEmail");
-        if (value == null) {
-            value = body.get("email");
-        }
-        return value == null ? null : String.valueOf(value);
+        String guestEmail = stringFromBody(body, "guestEmail");
+        return guestEmail != null ? guestEmail : stringFromBody(body, "email");
     }
 
     private boolean isGuestSupportOrder(Order order) {

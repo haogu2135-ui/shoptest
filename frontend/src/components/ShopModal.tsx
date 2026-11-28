@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import ShopButton from './ShopButton';
 import { ShopIcon, SI } from './ShopIcon';
 import { activateFocusTrap } from '../utils/focusTrap';
@@ -46,8 +47,8 @@ const ShopModal: React.FC<ShopModalProps> = ({
   title,
   footer,
   onOk,
-  okText = 'OK',
-  cancelText = 'Cancel',
+  okText,
+  cancelText,
   okButtonProps,
   cancelButtonProps,
   width,
@@ -56,11 +57,15 @@ const ShopModal: React.FC<ShopModalProps> = ({
   children,
   ariaLabel,
   titleAriaLabel,
-  closeLabel = 'Close',
+  closeLabel,
   maskClosable = true,
   closable = true,
   confirmLoading = false,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedOkText = okText ?? resolveDefaultLabel(lang, 'common.confirm', 'OK');
+  const resolvedCancelText = cancelText ?? resolveDefaultLabel(lang, 'common.cancel', 'Cancel');
+  const resolvedCloseLabel = closeLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
@@ -68,17 +73,25 @@ const ShopModal: React.FC<ShopModalProps> = ({
   const labelledBy = !ariaLabel && !titleAriaLabel && hasTitle ? titleId : undefined;
   const resolvedAriaLabel = ariaLabel
     || titleAriaLabel
-    || (!hasTitle ? closeLabel : (typeof title === 'string' ? title : closeLabel));
+    || (!hasTitle ? resolvedCloseLabel : (typeof title === 'string' ? title : resolvedCloseLabel));
 
   useEffect(() => {
     if (!open) return;
     return activateFocusTrap({
       getPanel: () => panelRef.current,
-      getInitialFocus: () => (
-        closeRef.current
-        || panelRef.current?.querySelector<HTMLElement>('[data-shop-modal-initial-focus="true"]')
-        || null
-      ),
+      getInitialFocus: () => {
+        const panel = panelRef.current;
+        if (panel) {
+          const candidates = panel.querySelectorAll<HTMLElement>('[data-shop-modal-initial-focus="true"]');
+          for (let index = 0; index < candidates.length; index += 1) {
+            const candidate = candidates[index];
+            if (candidate !== closeRef.current) {
+              return candidate;
+            }
+          }
+        }
+        return closeRef.current || null;
+      },
       onEscape: (closable || maskClosable) ? onClose : undefined,
       escapeEnabled: closable || maskClosable,
       excludeClassNames: ['shop-modal__mask'],
@@ -93,10 +106,10 @@ const ShopModal: React.FC<ShopModalProps> = ({
       <ShopButton
         onClick={onClose}
         disabled={cancelButtonProps?.disabled}
-        aria-label={cancelButtonProps?.['aria-label'] || (typeof cancelText === 'string' ? cancelText : closeLabel)}
-        title={cancelButtonProps?.title || (typeof cancelText === 'string' ? cancelText : closeLabel)}
+        aria-label={cancelButtonProps?.['aria-label'] || (typeof resolvedCancelText === 'string' ? resolvedCancelText : resolvedCloseLabel)}
+        title={cancelButtonProps?.title || (typeof resolvedCancelText === 'string' ? resolvedCancelText : resolvedCloseLabel)}
       >
-        {cancelText}
+        {resolvedCancelText}
       </ShopButton>
       <ShopButton
         type="primary"
@@ -106,10 +119,10 @@ const ShopModal: React.FC<ShopModalProps> = ({
         }}
         disabled={okButtonProps?.disabled}
         loading={okButtonProps?.loading || confirmLoading}
-        aria-label={okButtonProps?.['aria-label'] || (typeof okText === 'string' ? okText : undefined)}
-        title={okButtonProps?.title || (typeof okText === 'string' ? okText : undefined)}
+        aria-label={okButtonProps?.['aria-label'] || (typeof resolvedOkText === 'string' ? resolvedOkText : undefined)}
+        title={okButtonProps?.title || (typeof resolvedOkText === 'string' ? resolvedOkText : undefined)}
       >
-        {okText}
+        {resolvedOkText}
       </ShopButton>
     </>
   );
@@ -124,8 +137,8 @@ const ShopModal: React.FC<ShopModalProps> = ({
         <button
           type="button"
           className="shop-modal__mask"
-          aria-label={closeLabel}
-          title={closeLabel}
+          aria-label={resolvedCloseLabel}
+          title={resolvedCloseLabel}
           tabIndex={-1}
           onClick={onClose}
         />
@@ -149,8 +162,8 @@ const ShopModal: React.FC<ShopModalProps> = ({
                 ref={closeRef}
                 type="button"
                 className="shop-modal__close"
-                aria-label={closeLabel}
-                title={closeLabel}
+                aria-label={resolvedCloseLabel}
+                title={resolvedCloseLabel}
                 data-shop-modal-initial-focus="true"
                 onClick={onClose}
               >

@@ -320,9 +320,10 @@ public class UserService {
     }
 
     public List<User> searchPage(String keyword, String role, String status, int page, int size) {
-        int safeSize = Math.max(1, size);
+        int safeSize = Math.max(1, Math.min(size, 500));
         int safePage = Math.max(1, page);
-        int offset = Math.max(0, (safePage - 1) * safeSize);
+        long offsetLong = (long) (safePage - 1) * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
         return userMapper.searchPage(
                 searchLikeTerm(keyword),
                 normalizeText(role, 40),

@@ -13,4 +13,6 @@ public class CouponQuoteRequest {
     private List<Long> cartItemIds;
 
     private Long userCouponId;
+
+    private Boolean autoSelectCoupon;
 }

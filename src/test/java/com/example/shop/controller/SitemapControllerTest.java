@@ -23,6 +23,7 @@ class SitemapControllerTest {
         assertTrue(source.contains("MediaType.APPLICATION_XML_VALUE"));
         assertTrue(source.contains("productService.findPublicProductPage"));
         assertTrue(source.contains("/products/\""));
+        assertTrue(source.contains("\"/seckill\""));
         assertTrue(source.contains("\"/privacy\""));
         assertTrue(source.contains("\"/terms\""));
         assertTrue(source.contains("MAX_PRODUCT_URLS"));

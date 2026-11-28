@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { ProductPublic as Product } from '../types';
 import type { ProductViewPreferences } from '../utils/productViewPreferences';
 import {
@@ -28,6 +28,9 @@ type UseProductListDerivedCatalogArgs = {
   keyword: string;
   priceRange: [number, number];
   priceFilterTouched: boolean;
+  brand?: string;
+  inStockOnly?: boolean;
+  minRating?: number;
   petSizes: string[];
   materials: string[];
   colors: string[];
@@ -47,6 +50,9 @@ export const useProductListDerivedCatalog = ({
   keyword,
   priceRange,
   priceFilterTouched,
+  brand = '',
+  inStockOnly = false,
+  minRating,
   petSizes,
   materials,
   colors,
@@ -61,10 +67,28 @@ export const useProductListDerivedCatalog = ({
     [collection, keyword, products, usingServerPagination],
   );
 
-  const maxCatalogPrice = useMemo(
-    () => resolveMaxCatalogPrice(collectionProducts),
-    [collectionProducts],
-  );
+  const highWaterMaxPriceRef = useRef(0);
+  const hasRefinementSelections = priceFilterTouched
+    || Boolean(brand)
+    || Boolean(inStockOnly)
+    || minRating !== undefined
+    || petSizes.length > 0
+    || materials.length > 0
+    || colors.length > 0;
+
+  const maxCatalogPrice = useMemo(() => {
+    const pageMaxPrice = resolveMaxCatalogPrice(collectionProducts);
+    if (!hasRefinementSelections && collectionProducts.length > 0) {
+      highWaterMaxPriceRef.current = pageMaxPrice;
+      return pageMaxPrice;
+    }
+    const requestedCeiling = priceFilterTouched && Number.isFinite(priceRange[1]) && priceRange[1] > 0
+      ? Math.ceil(priceRange[1] / 10) * 10
+      : 0;
+    const nextCeiling = Math.max(pageMaxPrice, highWaterMaxPriceRef.current, requestedCeiling);
+    highWaterMaxPriceRef.current = nextCeiling;
+    return nextCeiling;
+  }, [collectionProducts, hasRefinementSelections, priceFilterTouched, priceRange]);
 
   const priceStep = resolvePriceStep(maxCatalogPrice);
 
@@ -74,18 +98,23 @@ export const useProductListDerivedCatalog = ({
   );
 
   const priceFilterActive = isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
-  const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors);
+  const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors, brand, inStockOnly, minRating);
   const activeRefinementCount = activeFilterCount + (categoryId ? 1 : 0);
 
   const filteredProducts = useMemo(
-    () => filterProductsByRefinements(collectionProducts, {
-      priceFilterActive,
-      displayedPriceRange,
-      petSizes,
-      materials,
-      colors,
-    }),
-    [collectionProducts, colors, displayedPriceRange, materials, petSizes, priceFilterActive],
+    () => (usingServerPagination
+      ? collectionProducts
+      : filterProductsByRefinements(collectionProducts, {
+        priceFilterActive,
+        displayedPriceRange,
+        brand,
+        inStockOnly,
+        minRating,
+        petSizes,
+        materials,
+        colors,
+      })),
+    [brand, collectionProducts, colors, displayedPriceRange, inStockOnly, materials, minRating, petSizes, priceFilterActive, usingServerPagination],
   );
 
   const personalizedSortContext = useMemo(

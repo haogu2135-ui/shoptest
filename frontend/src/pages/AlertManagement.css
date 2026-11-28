@@ -577,7 +577,7 @@
 
 @media (max-width: 900px), (max-height: 640px) {
   .alert-management__table .ant-table {
-    min-width: 1180px !important;
+    min-width: 1280px !important;
     table-layout: fixed;
   }
 

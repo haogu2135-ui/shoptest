@@ -120,7 +120,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
           <section className="stock-alerts__assistant" aria-label={t('pages.stockAlerts.assistantTitle')}>
             <div className="stock-alerts__assistantCopy">
               <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.assistantEyebrow')}</span>
-              <h4 className="stock-alerts-page__title">{t('pages.stockAlerts.assistantTitle')}</h4>
+              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{t('pages.stockAlerts.assistantTitle')}</h2>
               <span className="stock-alerts-page__text stock-alerts-page__text--secondary">{assistantSubtitle}</span>
             </div>
             <div className="stock-alerts__signalGrid">
@@ -147,7 +147,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
           <section className="stock-alerts__recovery" aria-label={t('pages.stockAlerts.recoveryTitle')}>
             <div>
               <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.recoveryEyebrow')}</span>
-              <h4 className="stock-alerts-page__title">{t('pages.stockAlerts.recoveryTitle')}</h4>
+              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{t('pages.stockAlerts.recoveryTitle')}</h2>
               <span className="stock-alerts-page__text stock-alerts-page__text--secondary">
                 {visibleStockAlertInsights.bestReadyItem?.product
                   ? t('pages.stockAlerts.recoverySubtitleBest', {
@@ -186,7 +186,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
           <section className={`stock-alerts__nextAction stock-alerts__nextAction--${restockNextAction.tone}`} aria-label={t('pages.stockAlerts.nextActionEyebrow')}>
             <div>
               <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.nextActionEyebrow')}</span>
-              <h4 className="stock-alerts-page__title">{restockNextAction.title}</h4>
+              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{restockNextAction.title}</h2>
               <span className="stock-alerts-page__text stock-alerts-page__text--secondary">{restockNextAction.text}</span>
             </div>
             <div className="stock-alerts__nextActionMeta">

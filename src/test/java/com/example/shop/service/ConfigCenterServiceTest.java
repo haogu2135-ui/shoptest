@@ -43,7 +43,7 @@ class ConfigCenterServiceTest {
         ConfigCenterPublishRequest request = request(
                 "order.default-shipping-fee=49.00\n"
                         + "announcement.active-max-rows=8\n"
-                        + "payment.callback-secret=super-secret-value-1234567890\n");
+                        + "logistics.api-key=super-secret-value-1234567890\n");
 
         ConfigCenterSnapshotResponse response = service.apply(request);
 
@@ -51,10 +51,10 @@ class ConfigCenterServiceTest {
         assertTrue(response.isRuntimeApplied());
         assertEquals("49.00", environment.getProperty("order.default-shipping-fee"));
         assertEquals("8", environment.getProperty("announcement.active-max-rows"));
-        assertEquals("super-secret-value-1234567890", environment.getProperty("payment.callback-secret"));
+        assertEquals("super-secret-value-1234567890", environment.getProperty("logistics.api-key"));
         assertFalse(response.getContent().contains("super-secret-value-1234567890"));
-        assertFalse(response.getProperties().get("payment.callback-secret").contains("super-secret-value-1234567890"));
-        assertTrue(response.getSensitiveKeys().contains("payment.callback-secret"));
+        assertFalse(response.getProperties().get("logistics.api-key").contains("super-secret-value-1234567890"));
+        assertTrue(response.getSensitiveKeys().contains("logistics.api-key"));
         assertTrue(response.getAllowedKeyPrefixes().contains("order."));
         assertTrue(response.getAllowedKeyPrefixes().contains("announcement."));
         assertTrue(response.getAllowedKeyPrefixes().contains("admin.announcements."));
@@ -111,16 +111,16 @@ class ConfigCenterServiceTest {
     @Test
     void preservesMaskedSensitivePlaceholderFromCurrentNacosContent() throws Exception {
         when(configService.getConfig("shop-backend.properties", "DEFAULT_GROUP", 3000))
-                .thenReturn("payment.callback-secret=super-secret-value-1234567890\n"
+                .thenReturn("logistics.api-key=super-secret-value-1234567890\n"
                         + "order.default-shipping-fee=39.00\n");
-        ConfigCenterPublishRequest request = request("payment.callback-secret=su****90\n");
-        request.setContent("payment.callback-secret=su****90\norder.default-shipping-fee=49.00\n");
+        ConfigCenterPublishRequest request = request("logistics.api-key=su****90\n");
+        request.setContent("logistics.api-key=su****90\norder.default-shipping-fee=49.00\n");
 
         ConfigCenterSnapshotResponse response = service.apply(request);
 
         assertTrue(response.getErrors().isEmpty());
         assertTrue(response.isRuntimeApplied());
-        assertEquals("super-secret-value-1234567890", environment.getProperty("payment.callback-secret"));
+        assertEquals("super-secret-value-1234567890", environment.getProperty("logistics.api-key"));
         assertEquals("49.00", environment.getProperty("order.default-shipping-fee"));
         assertFalse(response.getContent().contains("super-secret-value-1234567890"));
         assertTrue(response.getWarnings().stream().anyMatch(warning -> warning.contains("Nacos 原值")));
@@ -129,13 +129,61 @@ class ConfigCenterServiceTest {
     @Test
     void rejectsMaskedSensitivePlaceholderWhenOriginalValueCannotBeRead() throws Exception {
         when(configService.getConfig("shop-backend.properties", "DEFAULT_GROUP", 3000)).thenReturn("");
-        ConfigCenterPublishRequest request = request("payment.callback-secret=su****90\n");
+        ConfigCenterPublishRequest request = request("logistics.api-key=su****90\n");
 
         ConfigCenterSnapshotResponse response = service.apply(request);
 
         assertFalse(response.getErrors().isEmpty());
         assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("脱敏占位符")));
         assertFalse(response.isRuntimeApplied());
+    }
+
+    @Test
+    void rejectsProtectedPaymentSimulationSecretsAndIpBlacklistGuardrailKeys() {
+        environment.setProperty("admin.config-center.max-properties", "20");
+        ConfigCenterPublishRequest request = request(
+                "payment.callback-secret=forged-callback-secret-0123456789012345\n"
+                        + "payment.mercado-pago.access-token=APP_USR-forged\n"
+                        + "payment.mercado-pago.webhook-secret=forged-mp-secret\n"
+                        + "payment.simulation-enabled=true\n"
+                        + "payment.simulation-allow-production=true\n"
+                        + "payment.gateway-allow-local=true\n"
+                        + "logistics.gateway-allow-local=true\n"
+                        + "security.ip-blacklist.enabled=false\n"
+                        + "security.ip-blacklist.trusted-ips=0.0.0.0/0\n"
+                        + "order.default-shipping-fee=59.00\n");
+
+        ConfigCenterSnapshotResponse response = service.apply(request);
+
+        assertFalse(response.getErrors().isEmpty());
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.callback-secret")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.mercado-pago.access-token")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.mercado-pago.webhook-secret")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.simulation-enabled")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.simulation-allow-production")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("payment.gateway-allow-local")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("logistics.gateway-allow-local")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("security.ip-blacklist.enabled")));
+        assertTrue(response.getErrors().stream().anyMatch(error -> error.contains("security.ip-blacklist.trusted-ips")));
+        assertFalse(response.isRuntimeApplied());
+        assertEquals(null, environment.getProperty("order.default-shipping-fee"));
+    }
+
+    @Test
+    void defaultTemplateOmitsProtectedPaymentAndIpBlacklistKeys() throws Exception {
+        environment.setProperty("admin.config-center.max-content-bytes", "65536");
+        environment.setProperty("admin.config-center.max-properties", "120");
+        when(configService.getConfig("shop-backend.properties", "DEFAULT_GROUP", 3000)).thenReturn("");
+
+        ConfigCenterSnapshotResponse snapshot = service.snapshot(null, null, null);
+
+        assertFalse(snapshot.getProperties().containsKey("payment.simulation-enabled"));
+        assertFalse(snapshot.getProperties().containsKey("payment.simulation-allow-production"));
+        assertFalse(snapshot.getProperties().containsKey("payment.callback-secret"));
+        assertFalse(snapshot.getProperties().containsKey("payment.gateway-allow-local"));
+        assertFalse(snapshot.getProperties().containsKey("security.ip-blacklist.enabled"));
+        assertFalse(snapshot.getProperties().containsKey("security.ip-blacklist.trusted-ips"));
+        assertTrue(snapshot.getProperties().containsKey("order.default-shipping-fee"));
     }
 
     @Test
@@ -213,9 +261,9 @@ class ConfigCenterServiceTest {
 
     @Test
     void startupApplyRejectsMaskedSensitivePlaceholder() {
-        service.applyNacosRuntimeContentOnStartup("payment.callback-secret=su****90\norder.default-shipping-fee=39.00\n");
+        service.applyNacosRuntimeContentOnStartup("logistics.api-key=su****90\norder.default-shipping-fee=39.00\n");
 
-        assertEquals(null, environment.getProperty("payment.callback-secret"));
+        assertEquals(null, environment.getProperty("logistics.api-key"));
         assertEquals(null, environment.getProperty("order.default-shipping-fee"));
     }
 

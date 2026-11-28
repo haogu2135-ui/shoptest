@@ -7,7 +7,7 @@ import { getApiErrorMessage, isAuthExpiredError } from '../utils/apiError';
 import { clearCheckoutCartItemIds, hasAuthenticatedCartSession } from '../utils/cartSession';
 import { canCartItemCheckout as canCheckout } from '../utils/cartUi';
 import { conversionConfig } from '../utils/conversionConfig';
-import { getGuestCartItems } from '../utils/guestCart';
+import { getGuestCartItems, reconcileGuestCartWithProducts } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
@@ -106,7 +106,25 @@ export const useCartSessionData = ({
       setCartItems(guestItems);
       setSelectedIds(guestItems.filter(canCheckout).map((item) => item.id));
       if (isCurrentCartSnapshotRequest(requestId)) setLoading(false);
-      if (cartSnapshotAbortRef.current === abortController) cartSnapshotAbortRef.current = null;
+      if (guestItems.length === 0 || typeof reconcileGuestCartWithProducts !== 'function') {
+        if (cartSnapshotAbortRef.current === abortController) cartSnapshotAbortRef.current = null;
+        return;
+      }
+      try {
+        const reconciled = await reconcileGuestCartWithProducts({ signal: abortController.signal });
+        if (abortController.signal.aborted || !isCurrentCartSnapshotRequest(requestId) || !Array.isArray(reconciled)) return;
+        const reconciledItems = normalizeCartItems(reconciled);
+        if (reconciledItems.length === 0) {
+          resetCheckoutStateAfterCartMutation();
+        }
+        setCartItems(reconciledItems);
+        setSelectedIds(reconciledItems.filter(canCheckout).map((item) => item.id));
+      } catch (reconcileError: unknown) {
+        if (abortController.signal.aborted) return;
+        reportNonBlockingError('Cart.reconcileGuestCart', reconcileError);
+      } finally {
+        if (cartSnapshotAbortRef.current === abortController) cartSnapshotAbortRef.current = null;
+      }
       return;
     }
     try {

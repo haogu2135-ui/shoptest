@@ -27,8 +27,11 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -45,8 +48,11 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.HashMap;
@@ -56,6 +62,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 @Slf4j
@@ -78,6 +85,9 @@ public class PaymentService {
     private static final int HARD_GATEWAY_HTTP_MAX_ATTEMPTS = 5;
     private static final long DEFAULT_GATEWAY_HTTP_RETRY_INITIAL_DELAY_MS = 500L;
     private static final long DEFAULT_GATEWAY_HTTP_RETRY_MAX_DELAY_MS = 5000L;
+    private static final String DEFAULT_MERCADO_PAGO_API_BASE_URL = "https://api.mercadopago.com";
+    private static final long STRIPE_CHECKOUT_MIN_EXPIRE_MINUTES = 30L;
+    private static final long STRIPE_CHECKOUT_MAX_EXPIRE_MINUTES = 1440L;
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -91,6 +101,8 @@ public class PaymentService {
     private RuntimeConfigService runtimeConfig;
     @Autowired
     private CircuitBreakerService circuitBreakerService;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -182,6 +194,7 @@ public class PaymentService {
             }
             throw new IllegalStateException("Payment state update failed");
         }
+        cancelSiblingPendingPayments(payment);
         return paymentRepository.findById(paymentId);
     }
 
@@ -269,6 +282,7 @@ public class PaymentService {
                 }
                 throw new IllegalStateException("Payment state update failed");
             }
+            cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Payment callback marked payment paid", payment, PAID);
         } else if (FAILED.equals(callbackStatus)) {
             if (EXPIRED.equals(payment.getStatus())) {
@@ -276,6 +290,11 @@ public class PaymentService {
             }
             if (!PENDING.equals(payment.getStatus())) {
                 throw new IllegalStateException("Payment is not pending");
+            }
+            if (isStaleFailureCallback(payment, callbackAt)) {
+                log.info("Payment callback ignored stale failure predating payment refresh: paymentId={}, orderId={}, orderNo={}, channel={}",
+                        payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel());
+                return payment;
             }
             paymentRepository.markFailed(payment.getId());
             logPaymentLifecycle("Payment callback marked payment failed", payment, FAILED);
@@ -362,6 +381,7 @@ public class PaymentService {
                 }
                 throw new IllegalStateException("Stripe payment state update failed");
             }
+            cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Stripe webhook marked payment paid", payment, PAID);
         } else if (PENDING.equals(payment.getStatus())) {
             expirePayment(payment);
@@ -418,9 +438,7 @@ public class PaymentService {
         }
 
         String normalizedTopic = String.valueOf(topic == null ? "" : topic).trim().toLowerCase(Locale.ROOT);
-        boolean paymentTopic = normalizedTopic.isEmpty()
-                || normalizedTopic.contains("payment")
-                || "merchant_order".equals(normalizedTopic);
+        boolean paymentTopic = normalizedTopic.isEmpty() || normalizedTopic.contains("payment");
         if (!paymentTopic) {
             log.debug("Mercado Pago webhook ignored unsupported topic: topic={}, dataId={}", topic, dataId);
             return null;
@@ -500,12 +518,18 @@ public class PaymentService {
                 }
                 throw new IllegalStateException("Mercado Pago payment state update failed");
             }
+            cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Mercado Pago webhook marked payment paid", payment, PAID);
             return paymentRepository.findById(payment.getId());
         }
 
         if (("rejected".equals(status) || "cancelled".equals(status) || "canceled".equals(status))
                 && PENDING.equals(payment.getStatus())) {
+            if (isStaleMercadoPagoFailure(payment, providerReference, providerPayment)) {
+                log.info("Mercado Pago webhook ignored stale failure for refreshed pending payment: paymentId={}, providerReference={}",
+                        payment.getId(), providerReference);
+                return payment;
+            }
             paymentRepository.markFailed(payment.getId());
             Payment latest = paymentRepository.findById(payment.getId());
             logPaymentLifecycle("Mercado Pago webhook marked payment failed", latest == null ? payment : latest, FAILED);
@@ -637,7 +661,7 @@ public class PaymentService {
 
     private void expirePendingPaymentRow(Payment payment) {
         try {
-            expireSinglePendingPayment(payment.getId());
+            expireSinglePendingPaymentInNewTransaction(payment.getId());
         } catch (RuntimeException ex) {
             // Keep scheduler healthy; single-row conflicts should not fail the whole batch.
             log.warn(
@@ -647,6 +671,16 @@ public class PaymentService {
                     payment.getOrderNo(),
                     ex);
         }
+    }
+
+    private void expireSinglePendingPaymentInNewTransaction(Long paymentId) {
+        if (transactionManager == null) {
+            expireSinglePendingPayment(paymentId);
+            return;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(status -> expireSinglePendingPayment(paymentId));
     }
 
     private Long lastPaymentId(Long fallback, List<Payment> payments) {
@@ -730,7 +764,7 @@ public class PaymentService {
         if (cancelOrder) {
             try {
                 if (!orderService.cancelOrderForPaymentExpiry(payment.getOrderId())) {
-                    return;
+                    cancelOrder = false;
                 }
             } catch (IllegalStateException ex) {
                 // Order may already have moved on due to another idempotent callback.
@@ -740,7 +774,7 @@ public class PaymentService {
                         payment.getOrderId(),
                         payment.getOrderNo(),
                         ex.getMessage());
-                return;
+                cancelOrder = false;
             }
         }
         int updated = paymentRepository.markExpired(payment.getId());
@@ -753,6 +787,52 @@ public class PaymentService {
         logPaymentLifecycle("Payment expiry marked payment expired", payment, EXPIRED);
         if (cancelOrder) {
             paymentRepository.markPendingCancelledByOrderId(payment.getOrderId());
+        }
+    }
+
+    private void cancelSiblingPendingPayments(Payment payment) {
+        if (payment != null && payment.getOrderId() != null) {
+            paymentRepository.markPendingCancelledByOrderId(payment.getOrderId());
+        }
+    }
+
+    private boolean isStaleFailureCallback(Payment payment, LocalDateTime callbackAtUtc) {
+        if (payment == null || callbackAtUtc == null || payment.getUpdatedAt() == null) {
+            return false;
+        }
+        if (payment.getCreatedAt() != null && !payment.getUpdatedAt().isAfter(payment.getCreatedAt())) {
+            return false;
+        }
+        Instant callbackInstant = callbackAtUtc.toInstant(ZoneOffset.UTC);
+        Instant updatedInstant = payment.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant();
+        return callbackInstant.isBefore(updatedInstant);
+    }
+
+    private boolean isStaleMercadoPagoFailure(Payment payment, String providerReference, JsonNode providerPayment) {
+        if (payment == null) {
+            return false;
+        }
+        String currentReference = trimToNull(payment.getProviderReference());
+        String incomingReference = trimToNull(providerReference);
+        if (currentReference != null && incomingReference != null && !currentReference.equals(incomingReference)) {
+            return true;
+        }
+        if (payment.getUpdatedAt() == null
+                || (payment.getCreatedAt() != null && !payment.getUpdatedAt().isAfter(payment.getCreatedAt()))) {
+            return false;
+        }
+        String providerTimestamp = firstNonBlank(
+                readText(providerPayment, "date_last_updated"),
+                readText(providerPayment, "date_created"));
+        if (isBlank(providerTimestamp)) {
+            return false;
+        }
+        try {
+            Instant eventInstant = OffsetDateTime.parse(providerTimestamp).toInstant();
+            Instant updatedInstant = payment.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant();
+            return eventInstant.isBefore(updatedInstant);
+        } catch (DateTimeParseException ex) {
+            return false;
         }
     }
 
@@ -1217,11 +1297,18 @@ public class PaymentService {
 
     private SessionCreateParams buildStripeCheckoutSession(Order order, PaymentChannelConfig.Channel channelConfig) {
         long amountInMinorUnit = toStripeMinorUnit(order.getTotalAmount(), resolveCurrency(channelConfig));
+        long configuredMinutes = resolveTimeoutMinutes(channelConfig, stripeCheckoutExpireMinutes());
+        long effectiveMinutes = configuredMinutes > 0 ? configuredMinutes : STRIPE_CHECKOUT_MAX_EXPIRE_MINUTES;
+        long clampedMinutes = Math.max(
+                STRIPE_CHECKOUT_MIN_EXPIRE_MINUTES,
+                Math.min(STRIPE_CHECKOUT_MAX_EXPIRE_MINUTES, effectiveMinutes));
+        long expiresAtEpochSeconds = Instant.now().plusSeconds(clampedMinutes * 60L).getEpochSecond();
         Map<String, String> metadata = new HashMap<>();
         metadata.put("orderId", String.valueOf(order.getId()));
         metadata.put("orderNo", order.getOrderNo());
         return SessionCreateParams.builder()
                 .setMode(SessionCreateParams.Mode.PAYMENT)
+                .setExpiresAt(expiresAtEpochSeconds)
                 .setSuccessUrl(contextualStripeSuccessUrl(order))
                 .setCancelUrl(contextualStripeCancelUrl(order))
                 .setPaymentIntentData(SessionCreateParams.PaymentIntentData.builder()
@@ -1234,7 +1321,7 @@ public class PaymentService {
                                 .setCurrency(resolveCurrency(channelConfig).toLowerCase(Locale.ROOT))
                                 .setUnitAmount(amountInMinorUnit)
                                 .setProductData(SessionCreateParams.LineItem.PriceData.ProductData.builder()
-                                        .setName("ShopMX order " + order.getOrderNo())
+                                        .setName(storeBrandName() + " order " + order.getOrderNo())
                                         .build())
                                 .build())
                         .build())
@@ -1293,6 +1380,7 @@ public class PaymentService {
                     }
                     throw new IllegalStateException("Stripe payment state update failed");
                 }
+                cancelSiblingPendingPayments(payment);
                 Payment syncedPaid = paymentRepository.findById(payment.getId());
                 logPaymentLifecycle("Stripe sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
                 return syncedPaid;
@@ -1733,7 +1821,7 @@ public class PaymentService {
     }
 
     private boolean paymentGatewayAllowLocal() {
-        return runtimeConfig.getBoolean("payment.gateway-allow-local", false);
+        return runtimeConfig != null && runtimeConfig.getBoolean("payment.gateway-allow-local", false);
     }
 
     private int paymentHttpConnectTimeoutMs() {
@@ -1788,6 +1876,7 @@ public class PaymentService {
             return false;
         }
         String requestId = firstNonBlank(requestIdHeader, "");
+        dataId = dataId.toLowerCase(Locale.ROOT);
         String manifest = "id:" + dataId + ";request-id:" + requestId + ";ts:" + ts + ";";
         String expected = hmacSha256Hex(manifest, secret);
         return MessageDigest.isEqual(
@@ -1796,16 +1885,20 @@ public class PaymentService {
     }
 
     private JsonNode fetchMercadoPagoPayment(String paymentId, String accessToken) {
-        String url = "https://api.mercadopago.com/v1/payments/" + urlEncode(paymentId);
+        String rawUrl = mercadoPagoApiBaseUrl() + "/v1/payments/" + urlEncode(paymentId);
+        String safeUrl = GatewayUrlValidator.requireOutboundHttpUrl(
+                rawUrl,
+                paymentGatewayAllowLocal(),
+                "Mercado Pago payment lookup URL");
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(accessToken);
             headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-            ResponseEntity<String> response = restTemplate.exchange(
-                    url,
+            ResponseEntity<String> response = executeMercadoPagoLookup(() -> restTemplate.exchange(
+                    safeUrl,
                     HttpMethod.GET,
                     new HttpEntity<>(headers),
-                    String.class);
+                    String.class));
             if (!response.getStatusCode().is2xxSuccessful() || isBlank(response.getBody())) {
                 throw new IllegalStateException("Mercado Pago payment lookup failed");
             }
@@ -1839,9 +1932,25 @@ public class PaymentService {
                 return null;
             }
             throw new IllegalStateException("Mercado Pago payment lookup failed", e);
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalStateException("Mercado Pago payment lookup failed", e);
         }
+    }
+
+    private <T> T executeMercadoPagoLookup(Supplier<T> supplier) {
+        if (circuitBreakerService == null) {
+            return supplier.get();
+        }
+        return circuitBreakerService.execute("payment-lookup-MERCADO_PAGO", supplier);
+    }
+
+    private String mercadoPagoApiBaseUrl() {
+        String configured = runtimeConfig == null
+                ? null
+                : trimToNull(runtimeConfig.getString("payment.mercado-pago.api-base-url", DEFAULT_MERCADO_PAGO_API_BASE_URL));
+        return (configured == null ? DEFAULT_MERCADO_PAGO_API_BASE_URL : configured).replaceAll("/+$", "");
     }
 
     private void validateMercadoPagoPaidPayment(Payment payment, JsonNode providerPayment) {
@@ -1913,6 +2022,16 @@ public class PaymentService {
     private String storefrontBaseUrl() {
         String configured = trimToNull(runtimeConfig.getString("app.storefront-base-url", DEFAULT_STOREFRONT_BASE_URL));
         return (configured == null ? DEFAULT_STOREFRONT_BASE_URL : configured).replaceAll("/+$", "");
+    }
+
+    private String storeBrandName() {
+        if (runtimeConfig == null) {
+            return "ShopMX";
+        }
+        return firstNonBlank(
+                runtimeConfig.getString("shop.brand.name", ""),
+                runtimeConfig.getString("app.mail.brand-name", ""),
+                "ShopMX");
     }
 
     private String stripeSuccessUrl() {

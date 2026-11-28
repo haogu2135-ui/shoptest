@@ -29,19 +29,33 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(f2756Css).toMatch(/\.cart-drawer__root \.cart-drawer__trustRow span\s*\{[^}]*justify-content:\s*flex-start;[^}]*white-space:\s*normal;[^}]*word-break:\s*normal;/);
   });
 
-  it('keeps the mobile drawer wrapper from using scrollbar-inclusive viewport width', () => {
+  it('keeps the desktop drawer capped at 420px and mobile full-width without scrollbar-inclusive viewport units', () => {
     const css = readCartDrawerCss();
     const drawerWrapperRules = Array.from(
       css.matchAll(/\.cart-drawer\.shop-drawer__panel\s*\{(?<rules>[^}]*)\}/g),
       (match) => match.groups?.rules ?? '',
     ).filter((rules) => /width\s*:/.test(rules));
 
-    expect(drawerWrapperRules.length).toBeGreaterThan(0);
+    expect(drawerWrapperRules.length).toBeGreaterThanOrEqual(2);
+    expect(drawerWrapperRules.some((rules) => (
+      rules.includes('width: min(420px, 100%) !important;')
+      && rules.includes('max-width: min(420px, 100%);')
+    ))).toBe(true);
+    expect(css).toMatch(/@media \(max-width:\s*520px\)\s*\{\s*\.cart-drawer\.shop-drawer__panel\s*\{[^}]*width:\s*100%\s*!important;[^}]*max-width:\s*100%;/);
     drawerWrapperRules.forEach((rules) => {
-      expect(rules).toContain('width: 100% !important;');
-      expect(rules).toContain('max-width: 100%;');
       expect(rules).not.toContain('100vw');
     });
+  });
+
+  it('renders cart line items ahead of secondary conversion panels so items stay visible above the fold', () => {
+    const source = readCartDrawerSource();
+    const listIndex = source.indexOf('cart-drawer__listWrap');
+    const addOnIndex = source.indexOf('<AddOnAssistant');
+    const boostIndex = source.indexOf('cart-drawer__boostPanel');
+
+    expect(listIndex).toBeGreaterThan(-1);
+    expect(addOnIndex).toBeGreaterThan(listIndex);
+    expect(boostIndex).toBeGreaterThan(listIndex);
   });
 
   it('keeps compact mobile delete actions on a commercial touch target', () => {
@@ -89,5 +103,29 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(addSource).toContain('cartApi.addItem(0, productId, 1);');
     expect(addSource).toContain('const addedItem = addGuestCartItem(productWithSafeId, 1);');
     expect(addSource).toContain('if (!addedItem) {');
+  });
+
+  it('layers desktop/tablet CartDrawer above floating controls, closes on add-on navigation, and reconciles guest cart', () => {
+    const source = readCartDrawerSource();
+    const css = readCartDrawerCss();
+    const gate100Css = css.slice(css.indexOf('Gate100:'));
+
+    expect(gate100Css).toMatch(/\.cart-drawer__root\.shop-drawer\s*\{[^}]*z-index:\s*var\(--shop-z-modal,\s*9400\);/);
+    expect(gate100Css).toMatch(/body \.cart-drawer-popconfirm\.shop-popconfirm\s*\{[^}]*z-index:\s*10050\s*!important;/);
+    expect(source).toContain("label: t('pages.cart.nextActionFindAddOn'),");
+    expect(source).toContain("onClick: () => closeAndGo('/products'),");
+    expect(source).not.toContain("onClick: () => navigate('/products'),");
+    expect(source).toContain('reconcileGuestCartWithProducts({ signal: abortController.signal })');
+  });
+
+  it('prevents flex-shrink overlap on cart items and wraps boostPanel/nextAction amount phrases cleanly', () => {
+    const css = readCartDrawerCss();
+    const r2Css = css.slice(css.indexOf('Round 2 visual QA:'));
+
+    expect(r2Css).toMatch(/\.cart-drawer__content > \*\s*\{[^}]*flex-shrink:\s*0;/);
+    expect(r2Css).toMatch(/\.cart-drawer__listWrap\s*\{[^}]*flex:\s*0 0 auto;[^}]*min-height:\s*0;/);
+    expect(r2Css).toMatch(/\.cart-drawer__item\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+    expect(r2Css).toMatch(/\.cart-drawer__boostPanel > summary \.cart-drawer__amountPhrase\s*\{[^}]*display:\s*inline\s*!important;[^}]*white-space:\s*normal\s*!important;/);
+    expect(r2Css).toMatch(/\.cart-drawer__boostPanel > summary \.shop-tag\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/);
   });
 });

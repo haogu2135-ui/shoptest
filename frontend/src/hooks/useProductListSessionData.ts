@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { CategoryPublic, ProductPublic as Product } from '../types';
+import type { BrandPublic, CategoryPublic, ProductPublic as Product } from '../types';
 import { categoryApi, createApiAbortController, productApi, wishlistApi } from '../api';
+import { brandApi } from '../api';
 import { localizeProduct } from '../utils/localizedProduct';
 import {
   buildProductCatalogFallbackCategories,
@@ -11,12 +12,17 @@ import {
 import { readStockAlerts } from '../utils/stockAlerts';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import type { Language } from '../i18n';
 import {
   CATEGORY_CACHE_TTL,
   clearProductListSessionCaches,
+  getBrandCache,
+  getBrandCacheRequest,
   getCategoryCache,
   getCategoryCacheRequest,
+  setBrandCache,
+  setBrandCacheRequest,
   setCategoryCache,
   setCategoryCacheRequest,
 } from '../pages/productListHelpers';
@@ -28,6 +34,7 @@ type UseProductListSessionDataArgs = {
   authSessionVersion: number;
   setAuthSessionVersion: Dispatch<SetStateAction<number>>;
   setCategories: Dispatch<SetStateAction<CategoryPublic[]>>;
+  setBrands?: Dispatch<SetStateAction<BrandPublic[]>>;
   setWishlistedProductIds: Dispatch<SetStateAction<Set<number>>>;
   setPersonalizedProducts: Dispatch<SetStateAction<Product[]>>;
   setAlertedStockProductIds: Dispatch<SetStateAction<Set<number>>>;
@@ -41,6 +48,7 @@ export const useProductListSessionData = ({
   authSessionVersion,
   setAuthSessionVersion,
   setCategories,
+  setBrands,
   setWishlistedProductIds,
   setPersonalizedProducts,
   setAlertedStockProductIds,
@@ -97,6 +105,47 @@ export const useProductListSessionData = ({
       abortController.abort();
     };
   }, [authSessionVersion, setCategories, t]);
+
+  useEffect(() => {
+    if (!setBrands) return;
+    const cachedBrands = getBrandCache();
+    if (cachedBrands && cachedBrands.expiresAt > Date.now()) {
+      setBrands(cachedBrands.items);
+      return;
+    }
+    if (typeof brandApi?.getAll !== 'function') {
+      setBrands([]);
+      return;
+    }
+    let active = true;
+    const abortController = createApiAbortController();
+    let brandRequest = getBrandCacheRequest();
+    if (!brandRequest) {
+      brandRequest = brandApi.getAll({ activeOnly: true }, { signal: abortController.signal })
+        .then((res) => {
+          const items = Array.isArray(res?.data) ? res.data : [];
+          setBrandCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items });
+          return items;
+        })
+        .finally(() => {
+          setBrandCacheRequest(null);
+        });
+      setBrandCacheRequest(brandRequest);
+    }
+    brandRequest
+      .then((items) => {
+        if (active && !abortController.signal.aborted) setBrands(items);
+      })
+      .catch((error) => {
+        if (!active || abortController.signal.aborted) return;
+        reportNonBlockingError('ProductList.fetchBrands', error);
+        setBrands([]);
+      });
+    return () => {
+      active = false;
+      abortController.abort();
+    };
+  }, [authSessionVersion, setBrands]);
 
   useEffect(() => {
     if (!isAuthenticated) {

@@ -11,7 +11,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @AutoConfigureWebTestClient
 @TestPropertySource(properties = {
     "spring.cloud.nacos.discovery.enabled=false",
-    "spring.cloud.gateway.discovery.locator.enabled=false"
+    "spring.cloud.gateway.discovery.locator.enabled=false",
+    "shop.gateway.diagnostics.token=test-internal-diag-token-123"
 })
 class GatewayDiagnosticsControllerTest {
 
@@ -19,9 +20,44 @@ class GatewayDiagnosticsControllerTest {
     private WebTestClient webTestClient;
 
     @Test
-    void exposesGatewayStatusWithConfiguredRoutes() {
+    void unauthenticatedGatewayStatusRedactsInternalDiagnostics() {
         webTestClient.get()
             .uri("/gateway/status")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.applicationName").isEqualTo("shop-gateway")
+            .jsonPath("$.status").isEqualTo("DEGRADED")
+            .jsonPath("$.healthy").isEqualTo(false)
+            .jsonPath("$.readiness.ready").isEqualTo(false)
+            .jsonPath("$.readiness.httpStatus").isEqualTo(503)
+            .jsonPath("$.nacos").doesNotExist()
+            .jsonPath("$.backendService").doesNotExist()
+            .jsonPath("$.routes").doesNotExist()
+            .jsonPath("$.diagnostics").doesNotExist()
+            .jsonPath("$.serverPort").doesNotExist()
+            .jsonPath("$.profiles").doesNotExist();
+    }
+
+    @Test
+    void rejectsWrongDiagnosticsTokenAndStillRedactsDetails() {
+        webTestClient.get()
+            .uri("/gateway/status")
+            .header(GatewayDiagnosticsController.DIAGNOSTICS_TOKEN_HEADER, "wrong-token")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.status").isEqualTo("DEGRADED")
+            .jsonPath("$.nacos").doesNotExist()
+            .jsonPath("$.backendService").doesNotExist()
+            .jsonPath("$.routes").doesNotExist();
+    }
+
+    @Test
+    void exposesFullGatewayStatusWhenAuthorizedWithDiagnosticsToken() {
+        webTestClient.get()
+            .uri("/gateway/status")
+            .header(GatewayDiagnosticsController.DIAGNOSTICS_TOKEN_HEADER, "test-internal-diag-token-123")
             .exchange()
             .expectStatus().isOk()
             .expectBody()
@@ -48,7 +84,7 @@ class GatewayDiagnosticsControllerTest {
     }
 
     @Test
-    void readinessUsesHttpStatusForDeploymentChecks() {
+    void readinessUsesHttpStatusForDeploymentChecksAndRedactsByDefault() {
         webTestClient.get()
             .uri("/gateway/status/readiness")
             .exchange()
@@ -57,6 +93,25 @@ class GatewayDiagnosticsControllerTest {
             .jsonPath("$.status").isEqualTo("DEGRADED")
             .jsonPath("$.healthy").isEqualTo(false)
             .jsonPath("$.readiness.ready").isEqualTo(false)
-            .jsonPath("$.readiness.httpStatus").isEqualTo(503);
+            .jsonPath("$.readiness.httpStatus").isEqualTo(503)
+            .jsonPath("$.nacos").doesNotExist()
+            .jsonPath("$.backendService").doesNotExist()
+            .jsonPath("$.routes").doesNotExist();
+    }
+
+    @Test
+    void actuatorGatewayRoutesIsNotExposedByDefaultWhileHealthRemainsAvailable() {
+        webTestClient.get()
+            .uri("/actuator/gateway/routes")
+            .exchange()
+            .expectStatus().isNotFound();
+
+        webTestClient.get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
+            .expectHeader().valueEquals("X-Frame-Options", "SAMEORIGIN")
+            .expectHeader().valueEquals("Referrer-Policy", "strict-origin-when-cross-origin");
     }
 }

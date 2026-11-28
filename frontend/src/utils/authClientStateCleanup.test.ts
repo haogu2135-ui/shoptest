@@ -33,6 +33,9 @@ describe('authClientStateCleanup', () => {
     sessionStorage.setItem('checkoutCartItemIds:auth:42', JSON.stringify([10]));
     sessionStorage.setItem('checkoutPaymentMethod', 'OXXO');
     sessionStorage.setItem('checkoutGuestDraft', JSON.stringify({ email: 'buyer@example.com' }));
+    sessionStorage.setItem('checkoutIdempotencyKey', 'checkout-key-user-42');
+    sessionStorage.setItem('checkoutPendingOrder', JSON.stringify({ order: { id: 88, orderNo: 'SO88' }, savedAt: Date.now() }));
+    localStorage.setItem('checkoutPaymentPollResult:88', JSON.stringify({ orderId: 88, updatedAt: Date.now() }));
 
     clearAuthClientState();
 
@@ -48,10 +51,13 @@ describe('authClientStateCleanup', () => {
     expect(localStorage.getItem('shop-save-for-later')).toBe('[]');
     expect(localStorage.getItem('shop-guest-support-context')).toBeNull();
     expect(localStorage.getItem('shop-pet-gallery-local-likes')).toBeNull();
+    expect(localStorage.getItem('checkoutPaymentPollResult:88')).toBeNull();
     expect(localStorage.getItem('shop-guest-cart')).toBe(JSON.stringify([{ productId: 99, quantity: 1 }]));
     expect(sessionStorage.getItem('checkoutCartItemIds:auth:42')).toBeNull();
     expect(sessionStorage.getItem('checkoutPaymentMethod')).toBeNull();
     expect(sessionStorage.getItem('checkoutGuestDraft')).toBeNull();
+    expect(sessionStorage.getItem('checkoutIdempotencyKey')).toBeNull();
+    expect(sessionStorage.getItem('checkoutPendingOrder')).toBeNull();
   });
 
   it('does not throw when browser storage operations are unavailable', () => {

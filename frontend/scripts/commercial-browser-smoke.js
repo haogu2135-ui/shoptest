@@ -544,7 +544,7 @@ async function main() {
           if (!/\.js$/.test(entry.name)) continue;
           const body = fs.readFileSync(full, 'utf8');
           if (body.includes('trycloudflare.com')) hasTrycloudflare = true;
-          if (body.includes('pet.686888666.xyz')) hasProductionHost = true;
+          if (body.includes('petsanything.com')) hasProductionHost = true;
           if (body.includes('/payment/') || body.includes('"/payment"') || body.includes("'/payment'")) hasPaymentPath = true;
         }
       };

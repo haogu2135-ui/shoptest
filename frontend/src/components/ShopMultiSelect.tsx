@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cancelScheduledAnimationFrame, scheduleAnimationFrame } from '../utils/animationFrame';
+import { resolveDefaultLabel, resolveOverlayPopupZIndex, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopMultiSelect.css';
 
 export type ShopMultiSelectOption = {
@@ -68,7 +69,7 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
   disabled = false,
   loading = false,
   allowClear = false,
-  clearLabel = 'Clear',
+  clearLabel,
   showSearch = true,
   filterOption = true,
   mode = 'multiple',
@@ -80,6 +81,8 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
   searchPlaceholder = '',
   emptyContent,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const isControlled = typeof open === 'boolean';
@@ -169,7 +172,7 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
           left,
           minWidth: width,
           maxHeight: safePopupMaxHeight + searchOffset,
-          zIndex: safePopupZIndex,
+          zIndex: resolveOverlayPopupZIndex(safePopupZIndex, triggerRef.current),
         });
       });
     };
@@ -213,9 +216,9 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
   }, [resolvedOpen, showSearch]);
 
   const isDisabled = disabled || loading;
-  const resolvedSearchPlaceholder = searchPlaceholder || placeholder || 'Search';
+  const resolvedSearchPlaceholder = searchPlaceholder || placeholder || resolveDefaultLabel(lang, 'common.search', 'Search');
   const displayText = selectedLabels.length > 0 ? selectedLabels.join(', ') : placeholder;
-  const triggerLabel = selectedLabels.length > 0 ? selectedLabels.join(', ') : ariaLabel || placeholder || 'Select';
+  const triggerLabel = selectedLabels.length > 0 ? selectedLabels.join(', ') : ariaLabel || placeholder || resolveDefaultLabel(lang, 'common.select', 'Select');
   const showClear = allowClear && selectedValues.length > 0 && !disabled && !loading;
   const atMax = safeMaxCount !== undefined && selectedValues.length >= safeMaxCount;
 
@@ -341,7 +344,11 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
           ) : null}
           {filteredOptions.length === 0 ? (
             <div className="shop-multi-select__empty" role="presentation">
-              {emptyContent ?? (loading ? 'Loading…' : (mode === 'tags' && searchQuery.trim() ? 'Press Enter to add' : 'No options'))}
+              {emptyContent ?? (loading
+                ? resolveDefaultLabel(lang, 'common.loading', 'Loading…')
+                : (mode === 'tags' && searchQuery.trim()
+                  ? 'Press Enter to add'
+                  : resolveDefaultLabel(lang, 'common.noData', 'No options')))}
             </div>
           ) : (
             filteredOptions.map((option) => {
@@ -409,8 +416,8 @@ const ShopMultiSelect: React.FC<ShopMultiSelectProps> = ({
           <button
             type="button"
             className="shop-multi-select__clear"
-            aria-label={clearLabel}
-            title={clearLabel}
+            aria-label={resolvedClearLabel}
+            title={resolvedClearLabel}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

@@ -386,3 +386,40 @@ export const buildCartShippingPresentation = (params: {
     savedValueHighlightAmount: params.savedItemsCount > 0 ? params.savedItemsTotalMoney : undefined,
   };
 };
+
+type CartItemWithOptionalOriginalPrice = CartItem & { originalPrice?: number | null };
+
+export type CartSavingsBreakdown = {
+  originalSubtotal: number;
+  itemSavings: number;
+  shippingSavings: number;
+  estimatedSavings: number;
+};
+
+export const deriveCartSavingsBreakdown = (
+  selectedItems: CartItem[],
+  selectedTotal: number,
+  freeShippingUnlocked: boolean,
+  defaultShippingFee = 0,
+): CartSavingsBreakdown => {
+  let rawOriginalSubtotal = 0;
+  for (const item of selectedItems) {
+    const qty = getCartLineQuantity(item.quantity);
+    const currentPrice = Number(item.price || 0);
+    const rawOriginal = Number((item as CartItemWithOptionalOriginalPrice).originalPrice);
+    const unitOriginal = Number.isFinite(rawOriginal) && rawOriginal > currentPrice ? rawOriginal : currentPrice;
+    rawOriginalSubtotal += unitOriginal * qty;
+  }
+  const originalSubtotal = roundCartMoney(Math.max(selectedTotal, rawOriginalSubtotal));
+  const itemSavings = roundCartMoney(Math.max(0, originalSubtotal - selectedTotal));
+  const shippingSavings = freeShippingUnlocked && selectedTotal > 0 && Number.isFinite(defaultShippingFee) && defaultShippingFee > 0
+    ? roundCartMoney(defaultShippingFee)
+    : 0;
+  const estimatedSavings = roundCartMoney(itemSavings + shippingSavings);
+  return {
+    originalSubtotal,
+    itemSavings,
+    shippingSavings,
+    estimatedSavings,
+  };
+};

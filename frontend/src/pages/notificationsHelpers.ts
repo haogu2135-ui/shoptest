@@ -15,11 +15,12 @@ export const typeColors: Record<string, string> = {
 export const NOTIFICATION_TYPE_KEYS = new Set(['ORDER', 'PROMOTION', 'SYSTEM', 'DELIVERY']);
 export const NOTIFICATION_PAGE_SIZE = 50;
 const NOTIFICATION_ORDER_PATTERNS = [
-  /\border\s+([A-Za-z0-9_-]{4,})/i,
-  /\bpedido\s+([A-Za-z0-9_-]{4,})/i,
-  /\b订单\s*([A-Za-z0-9_-]{4,})/i,
-  /\border\s*#?\s*([A-Za-z0-9_-]{4,})/i,
+  /\b((?:SO|SQ)[A-Z0-9]{8,})\b/i,
   /\b(SO\d{6,})\b/i,
+  /\border\s+((?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{4,})/i,
+  /\bpedido\s+((?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{4,})/i,
+  /\b订单\s*((?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{4,})/i,
+  /\border\s*#?\s*((?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{4,})/i,
 ];
 
 export const extractOrderNoFromNotification = (item: Pick<AppNotification, 'title' | 'message' | 'type'>) => {

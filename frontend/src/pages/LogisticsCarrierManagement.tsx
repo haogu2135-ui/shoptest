@@ -425,7 +425,7 @@ const LogisticsCarrierManagement: React.FC = () => {
         loading={loading}
         dataSource={filteredCarriers}
         bordered
-        scroll={{ x: 640 }}
+        scroll={{ x: 920 }}
         columns={[
           { title: t('pages.logisticsCarriers.name'), dataIndex: 'name', key: 'name' },
           { title: t('pages.logisticsCarriers.trackingCode'), dataIndex: 'trackingCode', key: 'trackingCode', width: 180 },

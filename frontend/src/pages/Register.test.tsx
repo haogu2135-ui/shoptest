@@ -326,4 +326,35 @@ describe('Register modularization', () => {
     expect(panels).toContain('data-register-error-recovery');
     expect(panels).toContain('data-register-recovery-actions');
   });
+
+  it('keeps mobile register footer and legal links on 44px touch targets', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, 'Register.css'), 'utf8');
+    expect(css).toMatch(/@media \(max-width:\s*430px\)\s*\{\s*\.register-page__footer a,\s*\.register-page__legalNotice a\s*\{[^}]*min-height:\s*44px/);
+  });
+
+  it('restores card padding, vertical form layout, non-duplicated privacy hint, and live password strength meter', () => {
+    const css = readRegisterCss();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'registerPanels.tsx'), 'utf8');
+
+    expect(css).toMatch(/\.register-page__card\s*\{[^}]*padding:\s*28px 28px 24px;/);
+    expect(css).toMatch(/\.register-page \.shop-input__addon\s*\{[^}]*width:\s*auto;[^}]*flex:\s*0 0 auto;/);
+    expect(css).toMatch(/\.register-page__featureCard span,\s*\.register-page__trustGrid \.ant-tag\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*word-break:\s*normal;/);
+    expect(panels).toContain('layout="vertical"');
+    expect(panels).toContain('<PasswordStrengthMeter');
+    expect(panels).not.toContain('register-page__footerHint');
+    expect((panels.match(/pages\.auth\.registerPrivacyHint/g) || []).length).toBeLessThanOrEqual(2);
+
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    const passwordInput = screen.getByLabelText('Create account: Password');
+    expect(passwordInput).toHaveAttribute('aria-describedby', 'register-password-strength');
+    expect(document.querySelector('[data-password-strength="empty"]')).toBeTruthy();
+
+    fireEvent.change(passwordInput, { target: { value: 'StrongPass123!' } });
+    expect(document.querySelector('[data-password-strength="strong"]')).toBeTruthy();
+  });
 });

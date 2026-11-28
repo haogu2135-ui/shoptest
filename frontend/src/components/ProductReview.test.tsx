@@ -1,6 +1,44 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { ProductReview } from './ProductReview';
+import { reviewApi } from '../api';
+import type { PublicReview, ReviewStatsSummary } from '../types';
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+  reviewApi: {
+    toggleHelpful: jest.fn(),
+    uploadImage: jest.fn(),
+  },
+}));
+
+jest.mock('../i18n', () => ({
+  useLanguage: () => ({
+    language: 'en',
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (typeof params?.defaultValue === 'string') return params.defaultValue;
+      let text = key;
+      Object.entries(params || {}).forEach(([name, value]) => {
+        text += `:${name}=${String(value)}`;
+      });
+      return text;
+    },
+  }),
+}));
+
 const readProductReviewSource = () => require('fs').readFileSync(require('path').resolve(__dirname, 'ProductReview.tsx'), 'utf8') as string;
 
-export {};
+const makeReviews = (prefix: string, count: number): PublicReview[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: index + 1,
+    productId: 1,
+    userId: index + 10,
+    username: `${prefix}-user-${index + 1}`,
+    rating: 5,
+    comment: `${prefix}-comment-${index + 1}`,
+    createdAt: '2026-09-01T10:00:00Z',
+  }));
 
 describe('ProductReview source contracts', () => {
   it('keeps review comments aligned to the backend limit', () => {
@@ -44,5 +82,368 @@ describe('ProductReview source contracts', () => {
     expect(source).toContain('if (!mountedRef.current || abortController.signal.aborted) return;');
     expect(source).toContain('if (mountedRef.current) setUploadingImage(false);');
     expect(source).toContain('if (mountedRef.current) setSubmitting(false);');
+  });
+
+  it('uses mobile-safe popup z-index, localized rating aria labels, and explicit image dimensions', () => {
+    const source = readProductReviewSource();
+    expect(source).toContain('popupZIndex={2700}');
+    expect(source).not.toContain('popupZIndex={2400}');
+    expect(source).toContain('ariaLabel={reviewRatingLabel}');
+    expect(source).toContain("ariaLabel={`${t('pages.productDetail.rating')}: ${review.rating}`}");
+    expect(source).not.toContain('ariaLabel="review-rating"');
+    expect(source.match(/width=\{82\}\s+height=\{82\}\s+loading="lazy"\s+decoding="async"/g)?.length).toBe(2);
+  });
+});
+
+describe('ProductReview pagination behavior', () => {
+  it('resets reviewPage to 1 when switching products so short review lists are never blank', () => {
+    const productAReviews = makeReviews('prodA', 10);
+    const productBReviews = makeReviews('prodB', 2);
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ProductReview
+          productId={101}
+          reviews={productAReviews}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('prodA-comment-9')).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ProductReview
+          productId={202}
+          reviews={productBReviews}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('prodB-comment-1')).toBeInTheDocument();
+    expect(screen.getByText('prodB-comment-2')).toBeInTheDocument();
+  });
+
+  it('delegates server-side review pagination via totalReviews and onPageChange', () => {
+    const onPageChange = jest.fn();
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={303}
+          reviews={makeReviews('srv', 8)}
+          totalReviews={22}
+          currentPage={1}
+          pageSize={8}
+          onPageChange={onPageChange}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
+  it('clears draft comment when navigating to a different product and resets uncontrolled page to 1 after submit', async () => {
+    window.localStorage.setItem('token', 'user-token');
+    const onAddReview = jest.fn().mockResolvedValue(undefined);
+    const reviewableOrders = [{ id: 55, orderNo: 'SO-2026-55' }];
+    const productAReviews = makeReviews('prodA', 10);
+
+    try {
+      const { rerender } = render(
+        <MemoryRouter>
+          <ProductReview
+            productId={101}
+            reviews={productAReviews}
+            reviewableOrders={reviewableOrders}
+            onAddReview={onAddReview}
+          />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(screen.getByText('prodA-comment-9')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Write a review' }));
+      const textarea = screen.getByPlaceholderText('pages.review.placeholder') as HTMLTextAreaElement;
+      fireEvent.change(textarea, { target: { value: 'Draft for product 101' } });
+      expect(textarea.value).toBe('Draft for product 101');
+
+      rerender(
+        <MemoryRouter>
+          <ProductReview
+            productId={202}
+            reviews={productAReviews}
+            reviewableOrders={reviewableOrders}
+            onAddReview={onAddReview}
+          />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Write a review' }));
+      expect((screen.getByPlaceholderText('pages.review.placeholder') as HTMLTextAreaElement).value).toBe('');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(screen.getByText('prodA-comment-9')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByPlaceholderText('pages.review.placeholder'), {
+        target: { value: 'Great pet carrier for product 202' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /pages\.review\.submit/i }));
+
+      await waitFor(() => expect(onAddReview).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByText('prodA-comment-1')).toBeInTheDocument());
+    } finally {
+      window.localStorage.removeItem('token');
+    }
+  });
+});
+
+describe('ProductReview GIF/WebP image validation and collapsible composer (SF-4)', () => {
+  it('accepts jpg, jpeg, png, gif, and webp review image URLs and uploads', async () => {
+    const source = readProductReviewSource();
+    expect(source).toContain('(?:jpg|jpeg|png|gif|webp)');
+    expect(source).toContain("'image/webp'");
+    expect(source).toContain('accept="image/jpeg,image/png,image/gif,image/webp"');
+
+    window.localStorage.setItem('token', 'user-token');
+    const onAddReview = jest.fn().mockResolvedValue(undefined);
+    const gifUrl = '/uploads/reviews/123e4567-e89b-12d3-a456-426614174000.gif';
+    const webpUrl = '/uploads/reviews/223e4567-e89b-12d3-a456-426614174000.webp';
+    (reviewApi.uploadImage as jest.Mock)
+      .mockResolvedValueOnce({ data: { imageUrl: gifUrl } })
+      .mockResolvedValueOnce({ data: { imageUrl: webpUrl } });
+
+    try {
+      const { container } = render(
+        <MemoryRouter>
+          <ProductReview
+            productId={707}
+            reviews={[]}
+            reviewableOrders={[{ id: 88, orderNo: 'SO-2026-88' }]}
+            onAddReview={onAddReview}
+          />
+        </MemoryRouter>,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      expect(fileInput).toBeTruthy();
+
+      const gifFile = new File(['gif-bytes'], 'happy-dog.gif', { type: 'image/gif' });
+      fireEvent.change(fileInput, { target: { files: [gifFile] } });
+      await waitFor(() => expect(screen.getByAltText('pages.review.imageAlt:index=1')).toBeInTheDocument());
+      await waitFor(() => expect(fileInput).not.toBeDisabled());
+
+      const webpFile = new File(['webp-bytes'], 'happy-cat.webp', { type: 'image/webp' });
+      fireEvent.change(fileInput, { target: { files: [webpFile] } });
+      await waitFor(() => expect(screen.getByAltText('pages.review.imageAlt:index=2')).toBeInTheDocument());
+      await waitFor(() => expect(fileInput).not.toBeDisabled());
+      expect(reviewApi.uploadImage).toHaveBeenCalledTimes(2);
+
+      fireEvent.change(screen.getByPlaceholderText('pages.review.placeholder'), {
+        target: { value: 'GIF and WebP photos work smoothly!' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /pages\.review\.submit/i }));
+
+      await waitFor(() => {
+        expect(onAddReview).toHaveBeenCalledWith(
+          88,
+          5,
+          'GIF and WebP photos work smoothly!',
+          [gifUrl, webpUrl],
+          expect.objectContaining({ signal: expect.anything() }),
+        );
+      });
+    } finally {
+      window.localStorage.removeItem('token');
+    }
+  });
+
+  it('collapses the review composer by default when reviews exist and toggles open on click', () => {
+    window.localStorage.setItem('token', 'user-token');
+    try {
+      render(
+        <MemoryRouter>
+          <ProductReview
+            productId={808}
+            reviews={makeReviews('existing', 2)}
+            reviewableOrders={[{ id: 91, orderNo: 'SO-2026-91' }]}
+            onAddReview={jest.fn().mockResolvedValue(undefined)}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByText('existing-comment-1')).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('pages.review.placeholder')).not.toBeInTheDocument();
+
+      const toggleBtn = screen.getByRole('button', { name: 'Write a review' });
+      expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(toggleBtn);
+      expect(screen.getByPlaceholderText('pages.review.placeholder')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close review form' })).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      window.localStorage.removeItem('token');
+    }
+  });
+
+  it('guards unanswered product Q&A items against blank Answer labels', () => {
+    const qaSource = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../pages/productDetailContent.tsx'),
+      'utf8',
+    ) as string;
+    expect(qaSource).toContain("const trimmedAnswer = String(q.answer || '').trim();");
+    expect(qaSource).toContain('trimmedAnswer ? (');
+    expect(qaSource).toContain("t('pages.ask.pendingAnswer')");
+  });
+});
+
+describe('ProductReview social proof, helpful upvote, and lightbox', () => {
+  const sampleReviews: PublicReview[] = [
+    {
+      id: 11,
+      productId: 50,
+      username: 'alice',
+      rating: 5,
+      comment: 'Loved the build quality!',
+      imageUrls: ['/uploads/reviews/photo-1.jpg', '/uploads/reviews/photo-2.jpg'],
+      helpfulCount: 3,
+      userHasVoted: false,
+      createdAt: '2026-09-01T10:00:00Z',
+    },
+    {
+      id: 12,
+      productId: 50,
+      username: 'bob',
+      rating: 2,
+      comment: 'Too small for my retriever.',
+      imageUrls: [],
+      helpfulCount: 7,
+      userHasVoted: false,
+      createdAt: '2026-09-02T10:00:00Z',
+    },
+  ];
+
+  const sampleSummary: ReviewStatsSummary = {
+    productId: 50,
+    totalCount: 2,
+    averageRating: 3.5,
+    withPhotosCount: 1,
+    distribution: { '5': 1, '4': 0, '3': 0, '2': 1, '1': 0 },
+  };
+
+  it('renders 5-to-1 rating histogram, filters by star or photos, and supports sort changes', () => {
+    const onFilterChange = jest.fn();
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={50}
+          reviews={sampleReviews}
+          reviewSummary={sampleSummary}
+          onFilterChange={onFilterChange}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('3.5')).toBeInTheDocument();
+    const fiveStarRow = screen.getByRole('button', { name: /filterStarRowLabel:star=5:count=1/i });
+    fireEvent.click(fiveStarRow);
+    expect(onFilterChange).toHaveBeenCalledWith({ rating: 5, withPhotos: false, sort: 'newest' });
+
+    const withPhotosPill = screen.getByRole('button', { name: /filterWithPhotos:count=1/i });
+    fireEvent.click(withPhotosPill);
+    expect(onFilterChange).toHaveBeenCalledWith({ rating: null, withPhotos: true, sort: 'newest' });
+  });
+
+  it('filters reviews client-side when uncontrolled and allows clearing empty filters', () => {
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={50}
+          reviews={sampleReviews}
+          reviewSummary={sampleSummary}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /filterStarRowLabel:star=5:count=1/i }));
+    expect(screen.getByText('Loved the build quality!')).toBeInTheDocument();
+    expect(screen.queryByText('Too small for my retriever.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /filterStarRowLabel:star=1:count=0/i }));
+    expect(screen.getByText('pages.review.emptyFiltered')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'pages.review.clearFilter' }));
+    expect(screen.getByText('Too small for my retriever.')).toBeInTheDocument();
+  });
+
+  it('toggles helpful upvote for logged-in users and updates live count', async () => {
+    window.localStorage.setItem('token', 'user-token');
+    (reviewApi.toggleHelpful as jest.Mock).mockResolvedValue({
+      data: { reviewId: 11, helpfulCount: 4, voted: true },
+    });
+
+    try {
+      render(
+        <MemoryRouter>
+          <ProductReview
+            productId={50}
+            reviews={sampleReviews}
+            reviewSummary={sampleSummary}
+            reviewableOrders={[]}
+            onAddReview={jest.fn().mockResolvedValue(undefined)}
+          />
+        </MemoryRouter>,
+      );
+
+      const helpfulBtn = screen.getByRole('button', { name: /helpfulCount:count=3/i });
+      fireEvent.click(helpfulBtn);
+      await waitFor(() => expect(reviewApi.toggleHelpful).toHaveBeenCalledWith(11));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /helpfulCount:count=4/i })).toHaveAttribute('aria-pressed', 'true');
+      });
+    } finally {
+      window.localStorage.removeItem('token');
+    }
+  });
+
+  it('opens click-to-zoom image lightbox with keyboard navigation and Escape close', () => {
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={50}
+          reviews={sampleReviews}
+          reviewSummary={sampleSummary}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    const firstPhotoBtn = screen.getByRole('button', { name: /lightboxTitle:current=1:total=2/i });
+    fireEvent.click(firstPhotoBtn);
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('pages.review.lightboxTitle:current=1:total=2')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByText('pages.review.lightboxTitle:current=2:total=2')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByText('pages.review.lightboxTitle:current=1:total=2')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

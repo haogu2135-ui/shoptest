@@ -165,7 +165,7 @@ Architecture:
 
 - Frontend machine: Nginx only, serving `artifacts/frontend-build`
 - Backend machine: Spring Boot on `:8081`, plus database or a private database connection
-- Browser URL: still one storefront domain, for example `https://pet.686888666.xyz`
+- Browser URL: still one storefront domain, for example `https://petsanything.com`
 - Internal proxy: `/api/**`, `/ws/**`, and `/uploads/**` go from Nginx to Spring Cloud Gateway
 
 ### Frontend Machine
@@ -180,7 +180,7 @@ rsync -av --delete artifacts/frontend-build/ user@frontend-server:/opt/shoptest/
 Create `/opt/shoptest/deploy/.env`:
 
 ```bash
-SERVER_NAME=pet.686888666.xyz
+SERVER_NAME=petsanything.com
 BACKEND_ORIGIN=http://gateway.internal.example:8080
 CLIENT_MAX_BODY_SIZE=6m
 # Only needed when runtime-config.js uses absolute cross-origin API/WS URLs.

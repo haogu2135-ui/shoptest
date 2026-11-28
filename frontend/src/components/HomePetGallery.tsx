@@ -7,6 +7,15 @@ import { buildResponsiveImageSrcSet, getOptimizedImageUrl, imageFallbacks } from
 
 const petGalleryImageSizes = '(max-width: 575px) 50vw, (max-width: 991px) 25vw, 180px';
 const petGalleryImageFallback = imageFallbacks.media;
+const LOCAL_PET_GALLERY_ASSET_PATTERN = /^\/assets\/[a-zA-Z0-9/_.-]+$/;
+
+const resolveHomePetGallerySrc = (imageUrl: string, width: number) => {
+  const optimized = getOptimizedImageUrl(imageUrl, width);
+  if (optimized) return optimized;
+  const trimmed = String(imageUrl || '').trim();
+  if (LOCAL_PET_GALLERY_ASSET_PATTERN.test(trimmed)) return trimmed;
+  return petGalleryImageFallback;
+};
 
 type HomeTranslate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -106,7 +115,7 @@ const HomePetGallery: React.FC<HomePetGalleryProps> = ({
                 onClick={() => onPreviewItem(item)}
               >
                 <img
-                  src={getOptimizedImageUrl(item.image, 360)}
+                  src={resolveHomePetGallerySrc(item.image, 360)}
                   srcSet={buildResponsiveImageSrcSet(item.image, [240, 360, 520])}
                   sizes={petGalleryImageSizes}
                   alt={t('home.petUgcImageAlt', { count: index + 1 })}
@@ -171,7 +180,7 @@ const HomePetGallery: React.FC<HomePetGalleryProps> = ({
       {previewItem ? (
         <figure className="pet-ugc-preview__figure">
           <img
-            src={getOptimizedImageUrl(previewItem.image, 960)}
+            src={resolveHomePetGallerySrc(previewItem.image, 960)}
             srcSet={buildResponsiveImageSrcSet(previewItem.image, [720, 960, 1200])}
             sizes="min(720px, 100vw)"
             alt={previewItem.label}

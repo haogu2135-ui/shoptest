@@ -17,7 +17,7 @@ public interface UserCouponMapper {
     List<UserCoupon> findUnusedByUserIdLimited(@Param("userId") Long userId, @Param("limit") int limit);
     int insert(UserCoupon userCoupon);
     int markUsed(@Param("id") Long id, @Param("orderId") Long orderId);
-    int releaseUsed(@Param("id") Long id);
+    int releaseUsed(@Param("id") Long id, @Param("orderId") Long orderId);
     int countUsedByCouponId(@Param("couponId") Long couponId);
     int deleteUnusedByCouponId(@Param("couponId") Long couponId);
     int deleteUnusedByCouponIdAndUserId(@Param("couponId") Long couponId, @Param("userId") Long userId);

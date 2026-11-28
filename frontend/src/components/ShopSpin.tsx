@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopSpin.css';
 
 export type ShopSpinSize = 'small' | 'default' | 'large';
@@ -22,6 +23,9 @@ const ShopSpin: React.FC<ShopSpinProps> = ({
   children,
   'aria-label': ariaLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const defaultLoadingLabel = resolveDefaultLabel(lang, 'common.loading', 'Loading');
+  const resolvedAriaLabel = ariaLabel || (typeof tip === 'string' ? tip : defaultLoadingLabel);
   const hasChildren = children != null && children !== false;
   const sizeClass =
     size === 'small' ? 'shop-spin--small ant-spin-sm' : size === 'large' ? 'shop-spin--large ant-spin-lg' : 'shop-spin--default';
@@ -45,7 +49,7 @@ const ShopSpin: React.FC<ShopSpinProps> = ({
         role="status"
         aria-live="polite"
         aria-busy={spinning || undefined}
-        aria-label={ariaLabel || (typeof tip === 'string' ? tip : 'Loading')}
+        aria-label={resolvedAriaLabel}
       >
         {indicator}
       </span>
@@ -63,7 +67,7 @@ const ShopSpin: React.FC<ShopSpinProps> = ({
           role="status"
           aria-live="polite"
           aria-busy="true"
-          aria-label={ariaLabel || (typeof tip === 'string' ? tip : 'Loading')}
+          aria-label={resolvedAriaLabel}
         >
           {indicator}
         </div>

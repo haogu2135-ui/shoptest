@@ -569,7 +569,7 @@ const BrandManagement: React.FC = () => {
         loading={loading}
         bordered
         size="middle"
-        scroll={{ x: 860 }}
+        scroll={{ x: 1080 }}
       />
         </>
       ) : null}

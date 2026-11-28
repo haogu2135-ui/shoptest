@@ -108,7 +108,7 @@
 .admin-seckill__campaignHeader h4 {
   margin: 8px 0 4px;
   color: #173f2b;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-seckill__window {
@@ -290,7 +290,7 @@
 
 .admin-seckill__draftItemFooter .ant-typography {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: 12px;
 }
 
@@ -314,6 +314,11 @@
   .admin-seckill__hero .ant-btn {
     width: 100%;
     justify-content: center;
+  }
+
+  .admin-seckill .ant-btn {
+    min-height: 44px;
+    touch-action: manipulation;
   }
 
   .admin-seckill__stats {

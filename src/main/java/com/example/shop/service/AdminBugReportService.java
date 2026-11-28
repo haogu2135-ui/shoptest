@@ -98,11 +98,16 @@ public class AdminBugReportService {
         int safePage = Math.max(0, page);
         Filter filter = buildFilter(status, severity, module, keyword, scanQueueOnly);
         long total = count(filter);
-        int totalPages = total <= 0 ? 0 : (int) Math.ceil((double) total / safeSize);
-        if (totalPages > 0 && safePage >= totalPages) {
+        if (total <= 0) {
+            return AdminBugReportPageResponse.of(List.of(), 0L, safePage, safeSize);
+        }
+        long totalPagesLong = (total + safeSize - 1L) / safeSize;
+        int totalPages = totalPagesLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) totalPagesLong;
+        if (safePage >= totalPages) {
             safePage = totalPages - 1;
         }
-        int offset = safePage * safeSize;
+        long offsetLong = (long) safePage * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
         List<Object> args = new ArrayList<>(filter.args);
         args.add(safeSize);
         args.add(offset);

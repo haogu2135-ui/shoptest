@@ -114,4 +114,11 @@ describe('SystemMonitor mobile diagnostics guards', () => {
     }
   });
 
+  it('localizes payment channel names and refund mode labels in the production readiness checklist', () => {
+    expect(pageSource).toContain("import { paymentMethodLabel } from '../utils/paymentMethods';");
+    expect(pageSource).toContain('paymentMethodLabel(channel.code, t)');
+    expect(pageSource).toContain("t('pages.systemMonitor.refundModeManual')");
+    expect(pageSource).toContain("t('pages.systemMonitor.refundModeApi')");
+  });
+
 });

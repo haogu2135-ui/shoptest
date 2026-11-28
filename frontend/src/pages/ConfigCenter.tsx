@@ -4,13 +4,14 @@ import { Form, Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopCheckbox from '../components/ShopCheckbox';
 import ShopPopconfirm from '../components/ShopPopconfirm';
-import { CheckCircleOutlined, CloudSyncOutlined, CodeOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CloudSyncOutlined, CodeOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminConfigCenterSnapshot } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import {
   CONFIG_CENTER_APPLY_PERMISSION,
   CONFIG_CENTER_PUBLISH_PERMISSION,
@@ -63,8 +64,10 @@ const ConfigCenter: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [propertyKeyword, setPropertyKeyword] = useState('');
   const [currentRole, setCurrentRole] = useState('');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const mountedRef = useRef(true);
   const snapshotAbortRef = useRef<AbortController | null>(null);
   const permissionsAbortRef = useRef<AbortController | null>(null);
@@ -72,6 +75,7 @@ const ConfigCenter: React.FC = () => {
   const applyingRef = useRef(false);
   const canApplyConfig = hasAdminPermission(adminPermissions, currentRole, CONFIG_CENTER_APPLY_PERMISSION);
   const canPublishConfig = hasAdminPermission(adminPermissions, currentRole, CONFIG_CENTER_PUBLISH_PERMISSION);
+  const canEditConfig = canApplyConfig || canPublishConfig;
   const actionDisabled = !snapshot || loading || Boolean(loadError);
 
   const loadSnapshot = useCallback(async (params?: Partial<FormValues>) => {
@@ -236,6 +240,23 @@ const ConfigCenter: React.FC = () => {
 
   const propertyRows = useMemo(() => rowsFromRecord(snapshot?.properties), [snapshot]);
   const effectiveRows = useMemo(() => rowsFromRecord(snapshot?.effectiveProperties), [snapshot]);
+  const normalizedPropertyKeyword = propertyKeyword.trim().toLowerCase();
+  const filteredPropertyRows = useMemo(() => {
+    if (!normalizedPropertyKeyword) return propertyRows;
+    return propertyRows.filter((row) => (
+      row.name.toLowerCase().includes(normalizedPropertyKeyword)
+      || String(row.value || '').toLowerCase().includes(normalizedPropertyKeyword)
+    ));
+  }, [normalizedPropertyKeyword, propertyRows]);
+  const filteredEffectiveRows = useMemo(() => {
+    if (!normalizedPropertyKeyword) return effectiveRows;
+    return effectiveRows.filter((row) => (
+      row.name.toLowerCase().includes(normalizedPropertyKeyword)
+      || String(row.value || '').toLowerCase().includes(normalizedPropertyKeyword)
+    ));
+  }, [effectiveRows, normalizedPropertyKeyword]);
+  const propertySearchInputLabel = `${t('common.search')}: ${t('pages.configCenter.key')}`;
+  const formattedLastSyncedAt = formatSafeDateTime(snapshot?.lastSyncedAt, dateLocale, '-');
   const configTargetDataId = String(watchedDataId || snapshot?.dataId || 'shop-backend.properties');
   const configTargetGroup = String(watchedGroup || snapshot?.group || 'DEFAULT_GROUP');
   const configTargetNamespace = String(watchedNamespace || snapshot?.namespace || '').trim();
@@ -358,22 +379,35 @@ const ConfigCenter: React.FC = () => {
           />
         ) : null}
 
-        {loadError && !snapshot ? null : <div className="config-center__stats">
-          <ShopCard>
-            <ShopStatistic title={t('pages.configCenter.nacosAddress')} value={snapshot?.nacosServerAddr || '-'} prefix={<CloudSyncOutlined />} />
-          </ShopCard>
-          <ShopCard>
-            <ShopStatistic title={t('pages.configCenter.properties')} value={snapshot?.propertyCount || 0} prefix={<CodeOutlined />} />
-          </ShopCard>
-          <ShopCard>
-            <ShopStatistic
-              title={t('pages.configCenter.runtimeApply')}
-              value={snapshot?.runtimeApplied ? t('pages.configCenter.applied') : t('pages.configCenter.notApplied')}
-              valueStyle={{ color: snapshot?.runtimeApplied ? '#1f8a4c' : '#8c6b20' }}
-              prefix={<CheckCircleOutlined />}
-            />
-          </ShopCard>
-        </div>}
+        {loadError && !snapshot ? null : (
+          <details className="config-center__summaryDetails">
+            <summary className="config-center__summaryToggle">
+              <span>{t('pages.configCenter.nacosAddress')}: {snapshot?.nacosServerAddr || '-'}</span>
+              <ShopSpace size={8} wrap>
+                <ShopTag color="blue">{t('pages.configCenter.properties')}: {snapshot?.propertyCount || 0}</ShopTag>
+                <ShopTag color={snapshot?.runtimeApplied ? 'green' : 'gold'}>
+                  {snapshot?.runtimeApplied ? t('pages.configCenter.applied') : t('pages.configCenter.notApplied')}
+                </ShopTag>
+              </ShopSpace>
+            </summary>
+            <div className="config-center__stats">
+              <ShopCard>
+                <ShopStatistic title={t('pages.configCenter.nacosAddress')} value={snapshot?.nacosServerAddr || '-'} prefix={<CloudSyncOutlined />} />
+              </ShopCard>
+              <ShopCard>
+                <ShopStatistic title={t('pages.configCenter.properties')} value={snapshot?.propertyCount || 0} prefix={<CodeOutlined />} />
+              </ShopCard>
+              <ShopCard>
+                <ShopStatistic
+                  title={t('pages.configCenter.runtimeApply')}
+                  value={snapshot?.runtimeApplied ? t('pages.configCenter.applied') : t('pages.configCenter.notApplied')}
+                  valueStyle={{ color: snapshot?.runtimeApplied ? '#1f8a4c' : '#8c6b20' }}
+                  prefix={<CheckCircleOutlined />}
+                />
+              </ShopCard>
+            </div>
+          </details>
+        )}
 
         {(snapshot?.errors || []).map((error) => (
           <ShopAlert key={error} className="config-center__alert" type="error" showIcon message={error} />
@@ -406,7 +440,7 @@ const ConfigCenter: React.FC = () => {
               ) : null}
             </div>
             <ShopDescriptions column={1} size="small" bordered className="config-center__meta">
-              <ShopDescriptions.Item label={t('pages.configCenter.lastSynced')}>{snapshot?.lastSyncedAt || '-'}</ShopDescriptions.Item>
+              <ShopDescriptions.Item label={t('pages.configCenter.lastSynced')}>{formattedLastSyncedAt}</ShopDescriptions.Item>
               <ShopDescriptions.Item label={t('pages.configCenter.publishStatus')}>
                 <ShopTag color={snapshot?.nacosPublished ? 'green' : 'default'}>
                   {snapshot?.nacosPublished ? t('pages.configCenter.publishedStatus') : t('pages.configCenter.pendingReadOrPublish')}
@@ -424,16 +458,29 @@ const ConfigCenter: React.FC = () => {
               rules={[{ required: true, message: t('pages.configCenter.contentRequired') }]}
               className="config-center__contentItem"
             >
-              <ShopTextArea spellCheck={false} rows={18} className="config-center__editor" aria-label={configContentEditorLabel} title={configContentEditorLabel} />
+              <ShopTextArea spellCheck={false} rows={14} readOnly={!canEditConfig} className="config-center__editor" aria-label={configContentEditorLabel} title={configContentEditorLabel} />
             </Form.Item>
           </ShopCard>
         </Form>}
 
-        {loadError && !snapshot ? null : <ShopCard title={t('pages.configCenter.parseResult')} className="config-center__card">
-          {propertyRows.length ? (
+        {loadError && !snapshot ? null : <ShopCard title={t('pages.configCenter.parseResult')}
+          className="config-center__card"
+          extra={(
+            <ShopInput
+              allowClear
+              prefix={<SearchOutlined />}
+              value={propertyKeyword}
+              onChange={(event) => setPropertyKeyword(event.target.value)}
+              placeholder={t('common.search')}
+              aria-label={propertySearchInputLabel}
+              title={propertySearchInputLabel}
+            />
+          )}
+        >
+          {filteredPropertyRows.length ? (
             <Table
               rowKey="key"
-              dataSource={propertyRows}
+              dataSource={filteredPropertyRows}
               pagination={{ pageSize: 8, hideOnSinglePage: true }}
               scroll={{ x: 620 }}
               columns={[
@@ -446,11 +493,24 @@ const ConfigCenter: React.FC = () => {
           )}
         </ShopCard>}
 
-        {loadError && !snapshot ? null : <ShopCard title={t('pages.configCenter.effectiveRuntimeValues')} className="config-center__card">
-          {effectiveRows.length ? (
+        {loadError && !snapshot ? null : <ShopCard title={t('pages.configCenter.effectiveRuntimeValues')}
+          className="config-center__card"
+          extra={(
+            <ShopInput
+              allowClear
+              prefix={<SearchOutlined />}
+              value={propertyKeyword}
+              onChange={(event) => setPropertyKeyword(event.target.value)}
+              placeholder={t('common.search')}
+              aria-label={propertySearchInputLabel}
+              title={propertySearchInputLabel}
+            />
+          )}
+        >
+          {filteredEffectiveRows.length ? (
             <Table
               rowKey="key"
-              dataSource={effectiveRows}
+              dataSource={filteredEffectiveRows}
               pagination={false}
               scroll={{ x: 620 }}
               columns={[

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopRangePicker.css';
 
 export type ShopRangeValue = [Dayjs | null, Dayjs | null] | null;
@@ -53,16 +54,18 @@ const ShopRangePicker: React.FC<ShopRangePickerProps> = ({
   title,
   startAriaLabel,
   endAriaLabel,
-  clearLabel = 'Clear',
+  clearLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedClearLabel = clearLabel ?? resolveDefaultLabel(lang, 'common.clear', 'Clear');
   const start = value?.[0] ?? null;
   const end = value?.[1] ?? null;
   const startValue = toInputValue(start, showTime);
   const endValue = toInputValue(end, showTime);
   const inputType = showTime ? 'datetime-local' : 'date';
-  const startLabel = startAriaLabel || placeholder?.[0] || 'Start';
-  const endLabel = endAriaLabel || placeholder?.[1] || 'End';
-  const groupLabel = ariaLabel || title || 'Date range';
+  const startLabel = startAriaLabel || placeholder?.[0] || resolveDefaultLabel(lang, 'common.start', 'Start');
+  const endLabel = endAriaLabel || placeholder?.[1] || resolveDefaultLabel(lang, 'common.end', 'End');
+  const groupLabel = ariaLabel || title || resolveDefaultLabel(lang, 'common.dateRange', 'Date range');
   const hasValue = Boolean(startValue || endValue);
 
   const emit = (nextStart: Dayjs | null, nextEnd: Dayjs | null) => {
@@ -105,8 +108,8 @@ const ShopRangePicker: React.FC<ShopRangePickerProps> = ({
         <button
           type="button"
           className="shop-range-picker__clear"
-          aria-label={clearLabel}
-          title={clearLabel}
+          aria-label={resolvedClearLabel}
+          title={resolvedClearLabel}
           onClick={() => onChange?.(null)}
         >
           ×

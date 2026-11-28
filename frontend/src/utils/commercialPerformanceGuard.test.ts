@@ -621,9 +621,9 @@ describe('commercial performance contracts', () => {
     expect(checkout).toContain('checkout-page__paymentUnavailableActions');
     expect(checkout).toContain('checkout-page__paymentRecoveryActions');
     expect(checkout).toContain('checkout-page__stack');
-    expect(checkout).toContain('checkout-page__giftModal');
-    expect(checkout).toContain('ShopModal');
-    expect(checkout).toContain('checkout-page__giftCelebrationModal');
+    expect(checkout).toContain('checkout-page__giftBanner');
+    expect(checkout).toContain('data-checkout-gift-reward-banner="true"');
+    expect(checkout).toContain('ShopConfirm');
     expect(checkout).toContain('checkout-page__addressHeader');
     expect(checkout).not.toMatch(/\bSpace\b/);
     expect(checkout).not.toMatch(/import \{[^}]*\bSpace\b[^}]*\} from 'antd'/);

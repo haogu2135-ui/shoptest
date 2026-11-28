@@ -5,6 +5,8 @@ import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
 import ShopDrawer from '../components/ShopDrawer';
 import ShopPagination from '../components/ShopPagination';
 import ShopRangeSlider from '../components/ShopRangeSlider';
+import ShopSelect from '../components/ShopSelect';
+import ShopSwitch from '../components/ShopSwitch';
 import ShopTag from '../components/ShopTag';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import PageEmpty from '../components/PageEmpty';
@@ -12,7 +14,7 @@ import PageError from '../components/PageError';
 import { ProductCardSkeleton, StatsStripSkeleton } from '../components/SkeletonLoader';
 import type { CategoryPublic, ProductPublic as Product } from '../types';
 import { ProductListCard } from './productListCard';
-import type { ProductListTranslate } from './productListHelpers';
+import type { ProductListTranslate, ProductListViewMode } from './productListHelpers';
 
 export type ProductListDiscoveryAction = {
   key: string;
@@ -86,14 +88,18 @@ export const ProductListCategoryPanel: React.FC<{
 
 /** Shared refinement controls for desktop sidebar and mobile filter drawer. */
 export const ProductListFilterPanel: React.FC<{
+  brand: string;
+  brandOptions: ProductListFilterOption[];
   colors: string[];
   colorOptions: ProductListFilterOption[];
   commitPriceRange: (value: [number, number]) => void;
   displayedPriceRange: [number, number];
   formatMoney: (value?: number | null) => string;
+  inStockOnly: boolean;
   materials: string[];
   materialOptions: ProductListFilterOption[];
   maxCatalogPrice: number;
+  minRating?: number;
   petSizeOptions: ProductListFilterOption[];
   petSizes: string[];
   priceStep: number;
@@ -101,18 +107,25 @@ export const ProductListFilterPanel: React.FC<{
   setPriceFilterTouched: (touched: boolean) => void;
   setPriceRange: (value: [number, number]) => void;
   t: ProductListTranslate;
+  updateBrand: (value: string) => void;
   updateColors: (values: string[]) => void;
+  updateInStockOnly: (checked: boolean) => void;
   updateMaterials: (values: string[]) => void;
+  updateMinRating: (rating?: number) => void;
   updatePetSizes: (values: string[]) => void;
 }> = ({
+  brand,
+  brandOptions,
   colors,
   colorOptions,
   commitPriceRange,
   displayedPriceRange,
   formatMoney,
+  inStockOnly,
   materials,
   materialOptions,
   maxCatalogPrice,
+  minRating,
   petSizeOptions,
   petSizes,
   priceStep,
@@ -120,8 +133,11 @@ export const ProductListFilterPanel: React.FC<{
   setPriceFilterTouched,
   setPriceRange,
   t,
+  updateBrand,
   updateColors,
+  updateInStockOnly,
   updateMaterials,
+  updateMinRating,
   updatePetSizes,
 }) => (
   <div className="product-list__filterStack">
@@ -145,6 +161,61 @@ export const ProductListFilterPanel: React.FC<{
         onChangeComplete={(value) => commitPriceRange(value)}
       />
       <span className="product-list__text product-list__text--secondary commerce-atomic">{formatMoney(displayedPriceRange[0])} - {formatMoney(displayedPriceRange[1])}</span>
+    </div>
+    <div className="product-list__filterGroup">
+      <div className="product-list__stockToggleRow">
+        <span className="product-list__stockToggleLabel">{t('pages.productList.inStockOnly')}</span>
+        <ShopSwitch
+          checked={inStockOnly}
+          onChange={updateInStockOnly}
+          ariaLabel={t('pages.productList.inStockOnly')}
+          title={t('pages.productList.inStockOnly')}
+        />
+      </div>
+    </div>
+    <div className="product-list__filterGroup">
+      <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('pages.productList.filterBrand')}</span>
+      <ShopSelect
+        value={brand}
+        onChange={(value) => updateBrand(value || '')}
+        className="product-list__brandSelect"
+        ariaLabel={t('pages.productList.filterBrand')}
+        title={t('pages.productList.filterBrand')}
+        options={[
+          { value: '', label: t('pages.productList.allBrands') },
+          ...brandOptions.map((option) => ({ value: option.value, label: option.label })),
+        ]}
+        popupClassName="shop-mobile-popup-layer"
+        popupZIndex={2700}
+      />
+    </div>
+    <div className="product-list__filterGroup">
+      <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('pages.productList.filterMinRating')}</span>
+      <div className="product-list__ratingFilterList" role="group" aria-label={t('pages.productList.filterMinRating')}>
+        {[
+          { value: undefined as number | undefined, label: t('pages.productList.ratingAll') },
+          { value: 4, label: t('pages.productList.ratingAndUp', { rating: 4 }) },
+          { value: 3, label: t('pages.productList.ratingAndUp', { rating: 3 }) },
+        ].map((option) => {
+          const isSelected = option.value === undefined ? minRating === undefined : minRating === option.value;
+          return (
+            <button
+              key={option.value === undefined ? 'all' : String(option.value)}
+              type="button"
+              className={`product-list__ratingOption${isSelected ? ' product-list__ratingOption--active' : ''}`}
+              aria-pressed={isSelected}
+              onClick={() => updateMinRating(option.value)}
+            >
+              <span>{option.label}</span>
+              {option.value !== undefined ? (
+                <span className="product-list__ratingStars" aria-hidden="true">
+                  <ShopIcon path={SI.star} />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
     <div>
       <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('pages.productList.filterSize')}</span>
@@ -390,6 +461,7 @@ export const ProductListResultsGrid: React.FC<{
   productListProductName: (product: Product) => string;
   renderSavingsText: (amount: number) => React.ReactNode;
   t: ProductListTranslate;
+  viewMode?: ProductListViewMode;
   wishlistedProductIds: Set<number>;
   isProductCompared: (productId: number) => boolean;
 }> = ({
@@ -409,11 +481,12 @@ export const ProductListResultsGrid: React.FC<{
   productListProductName,
   renderSavingsText,
   t,
+  viewMode = 'grid',
   wishlistedProductIds,
   isProductCompared,
 }) => (
   <>
-    <div className="product-list__grid">
+    <div className={`product-list__grid${viewMode === 'list' ? ' product-list__grid--list' : ''}`} data-view-mode={viewMode}>
       {paginatedProducts.map((product, index) => (
         <ProductListCard
           key={product.id}
@@ -421,6 +494,7 @@ export const ProductListResultsGrid: React.FC<{
           index={index}
           currentPage={currentPage}
           productName={productListProductName(product)}
+          viewMode={viewMode}
           wishlisted={wishlistedProductIds.has(product.id)}
           stockAlerted={alertedStockProductIds.has(product.id)}
           compared={isProductCompared(product.id)}

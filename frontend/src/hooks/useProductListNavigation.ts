@@ -6,12 +6,14 @@ import {
   MAX_SEARCH_HISTORY,
   VALID_COLORS,
   VALID_MATERIALS,
+  normalizeBrandValue,
   normalizeCollectionValue,
   normalizeOptionValues,
   normalizePageNumber,
   normalizePetSizeValues,
   normalizeSearchValue,
   normalizeSortValue,
+  parseMinRatingParam,
   writeSearchHistory,
   type ProductListUrlOverrides,
 } from '../pages/productListHelpers';
@@ -23,6 +25,9 @@ type UseProductListNavigationArgs = {
   colors: string[];
   discount: boolean;
   keyword: string;
+  brand: string;
+  inStockOnly: boolean;
+  minRating?: number;
   materials: string[];
   petSizes: string[];
   priceFilterTouched: boolean;
@@ -35,6 +40,9 @@ type UseProductListNavigationArgs = {
   usingServerPagination: boolean;
   priceRangeMaxRef: MutableRefObject<number>;
   setCategoryId: Dispatch<SetStateAction<number | undefined>>;
+  setBrand: Dispatch<SetStateAction<string>>;
+  setInStockOnly: Dispatch<SetStateAction<boolean>>;
+  setMinRating: Dispatch<SetStateAction<number | undefined>>;
   setColors: Dispatch<SetStateAction<string[]>>;
   setCurrentPage: Dispatch<SetStateAction<number>>;
   setFilterDrawerOpen: Dispatch<SetStateAction<boolean>>;
@@ -54,6 +62,9 @@ export const useProductListNavigation = ({
   colors,
   discount,
   keyword,
+  brand,
+  inStockOnly,
+  minRating,
   materials,
   petSizes,
   priceFilterTouched,
@@ -66,6 +77,9 @@ export const useProductListNavigation = ({
   usingServerPagination,
   priceRangeMaxRef,
   setCategoryId,
+  setBrand,
+  setInStockOnly,
+  setMinRating,
   setColors,
   setCurrentPage,
   setFilterDrawerOpen,
@@ -85,6 +99,13 @@ export const useProductListNavigation = ({
       : categoryId;
     const nextDiscount = overrides.discount ?? discount;
     const nextSort = normalizeSortValue(overrides.sortBy ?? sortBy);
+    const nextBrand = normalizeBrandValue(
+      Object.prototype.hasOwnProperty.call(overrides, 'brand') ? overrides.brand : brand,
+    );
+    const nextInStockOnly = overrides.inStockOnly ?? inStockOnly;
+    const nextMinRating = Object.prototype.hasOwnProperty.call(overrides, 'minRating')
+      ? (overrides.minRating !== undefined ? parseMinRatingParam(String(overrides.minRating)) : undefined)
+      : minRating;
     const nextPetSizes = normalizePetSizeValues(overrides.petSizes ?? petSizes);
     const nextMaterials = normalizeOptionValues(overrides.materials ?? materials, VALID_MATERIALS);
     const nextColors = normalizeOptionValues(overrides.colors ?? colors, VALID_COLORS);
@@ -97,6 +118,9 @@ export const useProductListNavigation = ({
     if (nextCategoryId) params.set('categoryId', nextCategoryId.toString());
     if (nextDiscount) params.set('discount', 'true');
     if (nextSort !== 'default') params.set('sort', nextSort);
+    if (nextBrand) params.set('brand', nextBrand);
+    if (nextInStockOnly) params.set('inStockOnly', 'true');
+    if (nextMinRating !== undefined) params.set('minRating', String(nextMinRating));
     nextPetSizes.forEach((size) => params.append('petSize', size));
     nextMaterials.forEach((material) => params.append('material', material));
     nextColors.forEach((color) => params.append('color', color));
@@ -106,7 +130,27 @@ export const useProductListNavigation = ({
     }
     if (nextPage > 1) params.set('page', String(nextPage));
     return `/products${params.toString() ? '?' + params.toString() : ''}`;
-  }, [categoryId, collection, colors, discount, keyword, materials, petSizes, priceFilterTouched, priceRange, sortBy]);
+  }, [brand, categoryId, collection, colors, discount, inStockOnly, keyword, materials, minRating, petSizes, priceFilterTouched, priceRange, sortBy]);
+
+  const updateBrand = useCallback((nextBrand: string) => {
+    const normalizedBrand = normalizeBrandValue(nextBrand);
+    setBrand(normalizedBrand);
+    setCurrentPage(1);
+    navigate(buildProductsUrl({ brand: normalizedBrand }));
+  }, [buildProductsUrl, navigate, setBrand, setCurrentPage]);
+
+  const updateInStockOnly = useCallback((nextInStockOnly: boolean) => {
+    setInStockOnly(nextInStockOnly);
+    setCurrentPage(1);
+    navigate(buildProductsUrl({ inStockOnly: nextInStockOnly }));
+  }, [buildProductsUrl, navigate, setCurrentPage, setInStockOnly]);
+
+  const updateMinRating = useCallback((nextMinRating?: number) => {
+    const normalizedRating = nextMinRating !== undefined ? parseMinRatingParam(String(nextMinRating)) : undefined;
+    setMinRating(normalizedRating);
+    setCurrentPage(1);
+    navigate(buildProductsUrl({ minRating: normalizedRating }));
+  }, [buildProductsUrl, navigate, setCurrentPage, setMinRating]);
 
   const updatePetSizes = useCallback((nextSizes: string[]) => {
     const normalizedSizes = normalizePetSizeValues(nextSizes);
@@ -149,15 +193,18 @@ export const useProductListNavigation = ({
           : normalizedRange;
       }
       const previousMax = priceRangeMaxRef.current;
-      const followsCatalogMax = currentRange[1] === previousMax || currentRange[1] >= previousMax;
-      const nextMin = Math.min(currentRange[0], maxCatalogPrice);
-      const nextMax = followsCatalogMax ? maxCatalogPrice : Math.min(currentRange[1], maxCatalogPrice);
+      const effectiveCeiling = Math.max(maxCatalogPrice, currentRange[1]);
+      const followsCatalogMax = previousMax > 0 && currentRange[1] >= previousMax && maxCatalogPrice > previousMax;
+      const nextMin = Math.min(currentRange[0], effectiveCeiling);
+      const nextMax = followsCatalogMax ? effectiveCeiling : Math.min(currentRange[1], effectiveCeiling);
       const normalizedRange: [number, number] = [nextMin, Math.max(nextMin, nextMax)];
       return normalizedRange[0] === currentRange[0] && normalizedRange[1] === currentRange[1]
         ? currentRange
         : normalizedRange;
     });
-    priceRangeMaxRef.current = maxCatalogPrice;
+    priceRangeMaxRef.current = priceFilterTouched
+      ? Math.max(priceRangeMaxRef.current, maxCatalogPrice)
+      : maxCatalogPrice;
   }, [maxCatalogPrice, priceFilterTouched, priceRangeMaxRef, setPriceRange]);
 
   const applySort = useCallback((nextSort: string) => {
@@ -191,11 +238,17 @@ export const useProductListNavigation = ({
   const resetFilters = useCallback(() => {
     setPriceRange([0, maxCatalogPrice]);
     setPriceFilterTouched(false);
+    setBrand('');
+    setInStockOnly(false);
+    setMinRating(undefined);
     setPetSizes([]);
     setMaterials([]);
     setColors([]);
     setCurrentPage(1);
     navigate(buildProductsUrl({
+      brand: '',
+      inStockOnly: false,
+      minRating: undefined,
       petSizes: [],
       materials: [],
       colors: [],
@@ -206,9 +259,12 @@ export const useProductListNavigation = ({
     buildProductsUrl,
     maxCatalogPrice,
     navigate,
+    setBrand,
     setColors,
     setCurrentPage,
+    setInStockOnly,
     setMaterials,
+    setMinRating,
     setPetSizes,
     setPriceFilterTouched,
     setPriceRange,
@@ -247,6 +303,9 @@ export const useProductListNavigation = ({
 
   return {
     buildProductsUrl,
+    updateBrand,
+    updateInStockOnly,
+    updateMinRating,
     updatePetSizes,
     updateMaterials,
     updateColors,

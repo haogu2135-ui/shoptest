@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopSkeleton.css';
 
 export type ShopSkeletonParagraph = {
@@ -23,6 +24,8 @@ const ShopSkeleton: React.FC<ShopSkeletonProps> = ({
   style,
   'aria-label': ariaLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedAriaLabel = ariaLabel || resolveDefaultLabel(lang, 'common.loading', 'Loading');
   const paragraphConfig: ShopSkeletonParagraph =
     paragraph === false ? { rows: 0 } : paragraph === true ? { rows: 3 } : paragraph;
   const rows = Math.max(0, Number(paragraphConfig.rows ?? 3));
@@ -40,7 +43,7 @@ const ShopSkeleton: React.FC<ShopSkeletonProps> = ({
       role="status"
       aria-busy="true"
       aria-live="polite"
-      aria-label={ariaLabel || 'Loading'}
+      aria-label={resolvedAriaLabel}
     >
       <div className="shop-skeleton__content ant-skeleton-content">
         {showTitle ? (

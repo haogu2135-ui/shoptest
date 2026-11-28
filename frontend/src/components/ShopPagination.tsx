@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ShopPagination.css';
 
 export type ShopPaginationProps = {
@@ -36,10 +37,14 @@ const ShopPagination: React.FC<ShopPaginationProps> = ({
   onChange,
   showTotal,
   className = '',
-  prevLabel = 'Previous page',
-  nextLabel = 'Next page',
-  ariaLabel = 'Pagination',
+  prevLabel,
+  nextLabel,
+  ariaLabel,
 }) => {
+  const lang = useSafeOptionalLanguage();
+  const resolvedPrevLabel = prevLabel ?? resolveDefaultLabel(lang, 'common.previousPage', 'Previous page');
+  const resolvedNextLabel = nextLabel ?? resolveDefaultLabel(lang, 'common.nextPage', 'Next page');
+  const resolvedAriaLabel = ariaLabel ?? resolveDefaultLabel(lang, 'common.pagination', 'Pagination');
   const safeTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
   const safePageSize = Number.isFinite(pageSize) && pageSize > 0 ? Math.floor(pageSize) : 10;
   const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
@@ -50,15 +55,15 @@ const ShopPagination: React.FC<ShopPaginationProps> = ({
   if (safeTotal <= safePageSize) return null;
 
   return (
-    <nav className={`shop-pagination ${className}`.trim()} aria-label={ariaLabel}>
+    <nav className={`shop-pagination ${className}`.trim()} aria-label={resolvedAriaLabel}>
       {showTotal ? <div className="shop-pagination__total">{showTotal(safeTotal)}</div> : null}
       <ul className="shop-pagination__list" role="list">
         <li className={`shop-pagination__prev${safeCurrent <= 1 ? ' shop-pagination__item--disabled' : ''}`}>
           <button
             type="button"
             className="shop-pagination__control"
-            aria-label={prevLabel}
-            title={prevLabel}
+            aria-label={resolvedPrevLabel}
+            title={resolvedPrevLabel}
             disabled={safeCurrent <= 1}
             onClick={() => onChange(safeCurrent - 1)}
           >
@@ -98,8 +103,8 @@ const ShopPagination: React.FC<ShopPaginationProps> = ({
           <button
             type="button"
             className="shop-pagination__control"
-            aria-label={nextLabel}
-            title={nextLabel}
+            aria-label={resolvedNextLabel}
+            title={resolvedNextLabel}
             disabled={safeCurrent >= totalPages}
             onClick={() => onChange(safeCurrent + 1)}
           >

@@ -177,4 +177,19 @@ class ProductQuestionServiceTest {
         verify(questionRepository).summarizeAdminQuestionMetrics(
                 eq(false), eq("puppy harness"), any(LocalDateTime.class));
     }
+
+    @Test
+    void stripsHtmlAndScriptMarkupFromQuestionsAndAnswers() {
+        ProductQuestion savedQuestion = service.ask(
+                7L, 3L, "<script>alert(1)</script><b>Is this waterproof?</b>");
+        assertEquals("Is this waterproof?", savedQuestion.getQuestion());
+
+        ProductQuestion existing = new ProductQuestion();
+        existing.setId(11L);
+        when(questionRepository.findById(11L)).thenReturn(Optional.of(existing));
+
+        ProductQuestion answered = service.answer(
+                11L, 99L, "<!-- comment --><style>body{}</style><p>Yes, IP67 rated.</p>");
+        assertEquals("Yes, IP67 rated.", answered.getAnswer());
+    }
 }

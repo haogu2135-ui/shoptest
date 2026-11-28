@@ -1,0 +1,389 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import Seckill from './Seckill';
+import { addressApi, paymentApi, seckillApi, userApi } from '../api';
+import { useAuth } from '../hooks/useAuth';
+import { useNativeBackHandler } from '../utils/nativeBack';
+
+const mockNavigate = jest.fn();
+const mockUseDocumentMeta = jest.fn();
+const mockUseMarket = jest.fn();
+
+jest.mock('react-router-dom', () => {
+  const actual = jest.requireActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+jest.mock('../api', () => ({
+  addressApi: { getByUser: jest.fn() },
+  createApiAbortController: () => new AbortController(),
+  paymentApi: { getChannels: jest.fn() },
+  seckillApi: {
+    getCampaigns: jest.fn(),
+    purchase: jest.fn(),
+  },
+  userApi: { getProfile: jest.fn() },
+}));
+
+jest.mock('../hooks/useAuth', () => ({
+  useAuth: jest.fn(),
+}));
+
+jest.mock('../hooks/useDocumentMeta', () => ({
+  useDocumentMeta: (...args: unknown[]) => mockUseDocumentMeta(...args),
+}));
+
+jest.mock('../hooks/useDocumentVisibility', () => ({
+  useDocumentVisibility: () => true,
+}));
+
+jest.mock('../hooks/usePageTitle', () => ({
+  usePageTitle: () => undefined,
+}));
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => mockUseMarket(),
+}));
+
+jest.mock('../i18n', () => {
+  const labels: Record<string, string> = {
+    'common.close': 'Close',
+    'common.loading': 'Loading...',
+    'common.siteTitle': 'ShopMX',
+    'common.subtotal': 'Subtotal',
+    'messages.retry': 'Retry',
+    'nav.ariaHome': 'Home',
+    'nav.coupons': 'Coupons',
+    'pages.cart.browse': 'Browse products',
+    'pages.cart.shippingCalculatedAtCheckout': 'Shipping calculated at checkout',
+    'pages.checkout.address': 'Shipping address',
+    'pages.checkout.defaultAddress': 'Default',
+    'pages.checkout.shippingPolicyFreeApplied': 'Free shipping applies to this order.',
+    'pages.checkout.shippingPolicyStandardWithThreshold': 'Standard shipping is {fee}; free shipping starts at {threshold}.',
+    'pages.checkout.useNewAddress': 'Use new address',
+    'pages.productDetail.freeShipping': 'Free shipping',
+    'pages.profile.addresses': 'Addresses ({count})',
+    'pages.seckill.buyNow': 'Buy now',
+    'pages.seckill.chooseOption': 'Choose an option',
+    'pages.seckill.choosePayment': 'Choose a method',
+    'pages.seckill.confirmPurchase': 'Confirm purchase',
+    'pages.seckill.contactEmail': 'Contact email',
+    'pages.seckill.countdownDayOne': '1d',
+    'pages.seckill.countdownDays': '{count}d',
+    'pages.seckill.discountBadge': '-{percent}% OFF',
+    'pages.seckill.emptyText': 'Come back soon for new campaigns.',
+    'pages.seckill.emptyTitle': 'No flash sales yet',
+    'pages.seckill.ended': 'Ended',
+    'pages.seckill.endsIn': 'Ends in',
+    'pages.seckill.estimatedShipping': 'Estimated shipping',
+    'pages.seckill.eyebrow': 'Limited-time special price',
+    'pages.seckill.limit': 'Limit {count}',
+    'pages.seckill.liveCount': '{count} active campaigns',
+    'pages.seckill.liveNow': 'active now',
+    'pages.seckill.loadFailed': 'Could not load flash sales',
+    'pages.seckill.notStarted': 'Not started',
+    'pages.seckill.ongoing': 'Live',
+    'pages.seckill.orderCreated': 'Order created',
+    'pages.seckill.paused': 'Unavailable',
+    'pages.seckill.paymentLoading': 'Loading payment methods...',
+    'pages.seckill.paymentMethod': 'Payment method',
+    'pages.seckill.paymentRequired': 'Choose a payment method',
+    'pages.seckill.paymentRetry': 'Retry payment methods',
+    'pages.seckill.paymentUnavailable': 'Payment methods unavailable',
+    'pages.seckill.paymentUnavailableDescription': 'Payment channel unavailable.',
+    'pages.seckill.paymentUnavailableEmpty': 'No payment method available.',
+    'pages.seckill.product': 'Product',
+    'pages.seckill.purchaseEyebrow': 'Confirm flash-sale purchase',
+    'pages.seckill.purchaseFailed': 'Could not complete the purchase',
+    'pages.seckill.quantity': 'Quantity',
+    'pages.seckill.recipientName': 'Recipient name',
+    'pages.seckill.recipientPhone': 'Phone',
+    'pages.seckill.remaining': '{count} left',
+    'pages.seckill.seoDescription': 'Flash sales',
+    'pages.seckill.shippingAddress': 'Shipping address',
+    'pages.seckill.shippingCalculated': 'Calculated at payment',
+    'pages.seckill.soldOut': 'Sold out',
+    'pages.seckill.soldProgress': 'Sold {sold} of {quota}',
+    'pages.seckill.startsIn': 'Starts in',
+    'pages.seckill.subtitle': 'Limited stock',
+    'pages.seckill.title': 'Flash sale',
+    'pages.seckill.totalPayable': 'Total payable',
+    'pages.seckill.upcoming': 'Upcoming',
+    'pages.seckill.windowClosed': 'Window closed',
+  };
+  const t = (key: string, params?: Record<string, string | number>) => {
+    let text = labels[key] || key;
+    Object.entries(params || {}).forEach(([name, value]) => {
+      text = text.replace(`{${name}}`, String(value));
+    });
+    return text;
+  };
+  return {
+    useLanguage: () => ({ language: 'en', t }),
+  };
+});
+
+jest.mock('../utils/accessibleMessage', () => ({
+  announceAccessibleMessage: jest.fn(),
+}));
+
+jest.mock('../utils/apiError', () => ({
+  getApiErrorMessage: (err: unknown, fallback: string) => (
+    err instanceof Error && err.message ? err.message : fallback
+  ),
+}));
+
+jest.mock('../utils/authRedirect', () => ({
+  buildLoginUrlFromWindow: () => '/login?redirect=%2Fseckill',
+}));
+
+jest.mock('../utils/mediaAssets', () => ({
+  resolveApiAssetUrl: (url?: string) => url || '',
+}));
+
+jest.mock('../utils/nativeBack', () => ({
+  useNativeBackHandler: jest.fn(),
+}));
+
+jest.mock('../utils/nonBlockingError', () => ({
+  reportNonBlockingError: jest.fn(),
+}));
+
+jest.mock('../utils/productMedia', () => ({
+  productImageFallback: '/fallback.png',
+  resolveProductImage: (url?: string) => url || '/fallback.png',
+}));
+
+const sampleCampaign = {
+  id: 1,
+  title: 'Weekend Flash Deal',
+  subtitle: 'Save while stock lasts',
+  status: 'PUBLISHED',
+  state: 'ONGOING',
+  startAt: new Date(Date.now() - 60_000).toISOString(),
+  endAt: new Date(Date.now() + 3_600_000).toISOString(),
+  items: [
+    {
+      id: 10,
+      productId: 501,
+      productName: 'Deluxe Cat Tree',
+      imageUrl: '/tree.png',
+      originalPrice: 120,
+      seckillPrice: 69,
+      quota: 20,
+      sold: 15,
+      remaining: 5,
+      limitPerUser: 2,
+    },
+  ],
+};
+
+const renderSeckill = () => render(
+  <MemoryRouter initialEntries={['/seckill']}>
+    <Seckill />
+  </MemoryRouter>,
+);
+
+describe('Seckill page', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNavigate.mockReset();
+    mockUseMarket.mockReturnValue({
+      currency: 'USD',
+      market: { locale: 'en-US', freeShippingThreshold: 100, defaultShippingFee: 8 },
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    (useAuth as jest.Mock).mockReturnValue({ token: 'jwt-token', loading: false });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe' }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 101,
+          recipientName: 'Ana Lopez',
+          phone: '5512345678',
+          address: 'Av. Reforma 123, CDMX',
+          isDefault: true,
+        },
+        {
+          id: 102,
+          recipientName: 'Carlos Ruiz',
+          phone: '5587654321',
+          address: 'Calle Norte 45, Monterrey',
+          isDefault: false,
+        },
+      ],
+    });
+    (userApi.getProfile as jest.Mock).mockResolvedValue({
+      data: {
+        id: 7,
+        username: 'ana',
+        email: 'ana@example.com',
+        phone: '5512345678',
+        role: 'CUSTOMER',
+      },
+    });
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [sampleCampaign] });
+  });
+
+  it('renders breadcrumb, skeleton loading without nested main, and mutually exclusive PageError with retry', async () => {
+    (seckillApi.getCampaigns as jest.Mock)
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce({ data: [] });
+
+    const { container } = renderSeckill();
+
+    expect(container.querySelector('main')).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'Flash sale' })).toBeInTheDocument();
+    expect(container.querySelector('.product-skeleton')).toBeInTheDocument();
+
+    expect(await screen.findByText('Could not load flash sales')).toBeInTheDocument();
+    expect(screen.queryByText('No flash sales yet')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No flash sales yet')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browse products' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/products');
+  });
+
+  it('prefills saved address and profile, shows inline modal error with stock refresh, and navigates via router on purchase', async () => {
+    (seckillApi.getCampaigns as jest.Mock)
+      .mockResolvedValueOnce({ data: [sampleCampaign] })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            ...sampleCampaign,
+            items: [{ ...sampleCampaign.items[0], remaining: 2, sold: 18 }],
+          },
+        ],
+      });
+    (seckillApi.purchase as jest.Mock)
+      .mockRejectedValueOnce(new Error('Insufficient flash-sale stock'))
+      .mockResolvedValueOnce({ data: { orderNo: 'SK-2026-001' } });
+
+    renderSeckill();
+
+    const productLinks = await screen.findAllByRole('link', { name: 'Deluxe Cat Tree' });
+    expect(productLinks).toHaveLength(2);
+    productLinks.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/products/501');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(useNativeBackHandler).toHaveBeenLastCalledWith(true, expect.any(Function));
+
+    // Default address & profile email prefilled
+    expect(within(dialog).getByLabelText('Recipient name')).toHaveValue('Ana Lopez');
+    expect(within(dialog).getByLabelText('Phone')).toHaveValue('5512345678');
+    expect(within(dialog).getByLabelText('Shipping address')).toHaveValue('Av. Reforma 123, CDMX');
+    expect(within(dialog).getByLabelText('Contact email')).toHaveValue('ana@example.com');
+    expect(within(dialog).getByText('Standard shipping is $8.00; free shipping starts at $100.00.')).toBeInTheDocument();
+
+    // Switch saved address inside modal
+    fireEvent.change(within(dialog).getByLabelText('Addresses (2)'), {
+      target: { value: '102' },
+    });
+    expect(within(dialog).getByLabelText('Recipient name')).toHaveValue('Carlos Ruiz');
+    expect(within(dialog).getByLabelText('Shipping address')).toHaveValue('Calle Norte 45, Monterrey');
+
+    // First submit fails -> inline error inside dialog + campaign stock refreshed to 2 left
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+
+    expect(await within(dialog).findByText('Insufficient flash-sale stock')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(dialog).getByText(/2 left/)).toBeInTheDocument();
+    });
+
+    // Second submit succeeds -> SPA navigation to /payment/SK-2026-001
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-2026-001');
+    });
+  });
+
+  it('uses SPA navigation to login when unauthenticated user clicks Buy now', async () => {
+    (useAuth as jest.Mock).mockReturnValue({ token: null, loading: false });
+    renderSeckill();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/login?redirect=%2Fseckill');
+  });
+
+  it('shows free shipping policy when threshold is 0, validates option groups, and attaches Breadcrumb + ItemList JSON-LD', async () => {
+    mockUseMarket.mockReturnValue({
+      currency: 'USD',
+      market: { locale: 'en-US', freeShippingThreshold: 0, defaultShippingFee: 8 },
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({
+      data: [
+        {
+          ...sampleCampaign,
+          items: [
+            {
+              ...sampleCampaign.items[0],
+              optionGroups: [{ name: 'Size', values: ['S', 'L'] }],
+            },
+          ],
+        },
+      ],
+    });
+
+    renderSeckill();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Free shipping applies to this order.')).toBeInTheDocument();
+
+    const lastMeta = mockUseDocumentMeta.mock.calls[mockUseDocumentMeta.mock.calls.length - 1]?.[0];
+    expect(lastMeta?.jsonLdId).toBe('seckill-structured-data');
+    expect(Array.isArray(lastMeta?.jsonLd)).toBe(true);
+    expect(lastMeta.jsonLd.some((node: Record<string, unknown>) => node['@type'] === 'BreadcrumbList')).toBe(true);
+    expect(lastMeta.jsonLd.some((node: Record<string, unknown>) => node['@type'] === 'ItemList')).toBe(true);
+
+    // Programmatic form submit without choosing required Size option is blocked client-side.
+    const formElement = dialog.querySelector('form');
+    expect(formElement).toBeTruthy();
+    fireEvent.submit(formElement!);
+    expect(await within(dialog).findByText('Size: Choose an option')).toBeInTheDocument();
+    expect(seckillApi.purchase).not.toHaveBeenCalled();
+  });
+
+  it('renders percent-off savings badge, filters foreign CN rails for MXN, and displays estimated shipping + total payable', async () => {
+    mockUseMarket.mockReturnValue({
+      currency: 'MXN',
+      market: { locale: 'es-MX', freeShippingThreshold: 100, defaultShippingFee: 8 },
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [
+        { code: 'MERCADO_PAGO', displayName: 'Mercado Pago', market: 'MX' },
+        { code: 'ALIPAY', displayName: 'Alipay', market: 'CN' },
+      ],
+    });
+
+    renderSeckill();
+
+    expect(await screen.findByText('-43% OFF')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const paymentSelect = within(dialog).getByLabelText('Payment method') as HTMLSelectElement;
+    const optionValues = Array.from(paymentSelect.options).map((option) => option.value);
+    expect(optionValues).toContain('MERCADO_PAGO');
+    expect(optionValues).not.toContain('ALIPAY');
+
+    expect(within(dialog).getByText('Estimated shipping')).toBeInTheDocument();
+    expect(within(dialog).getByText('$8.00')).toBeInTheDocument();
+    expect(within(dialog).getByText('Total payable')).toBeInTheDocument();
+    expect(within(dialog).getByText('$77.00')).toBeInTheDocument();
+  });
+});

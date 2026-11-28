@@ -1,5 +1,4 @@
 import React from 'react';
-import message from 'antd/es/message';
 import {
   extractAccessibleMessageText,
   installAccessibleMessageAnnouncer,
@@ -8,14 +7,16 @@ import {
   type AccessibleMessageAnnouncement,
 } from './accessibleMessage';
 
+type MockAntdMessage = {
+  open: jest.Mock;
+  success: jest.Mock;
+  error: jest.Mock;
+  warning: jest.Mock;
+  info: jest.Mock;
+};
+
 jest.mock('antd/es/message', () => {
-  const mockMessage: {
-    open: jest.Mock;
-    success?: jest.Mock;
-    error?: jest.Mock;
-    warning?: jest.Mock;
-    info?: jest.Mock;
-  } = {
+  const mockMessage: Partial<MockAntdMessage> & { open: jest.Mock } = {
     open: jest.fn(),
   };
   mockMessage.success = jest.fn((content: unknown) => mockMessage.open({ type: 'success', content }));
@@ -25,6 +26,11 @@ jest.mock('antd/es/message', () => {
   return { __esModule: true, default: mockMessage };
 });
 
+const getMockMessage = async (): Promise<MockAntdMessage> => {
+  const mod = await import('antd/es/message');
+  return mod.default as unknown as MockAntdMessage;
+};
+
 describe('accessible AntD message announcer', () => {
   it('extracts readable text from supported AntD message content shapes', () => {
     expect(extractAccessibleMessageText(' Saved   changes ')).toBe('Saved changes');
@@ -33,6 +39,7 @@ describe('accessible AntD message announcer', () => {
   });
 
   it('announces static message helpers once even when they delegate through message.open', async () => {
+    const message = await getMockMessage();
     const announcements: AccessibleMessageAnnouncement[] = [];
     const unsubscribe = subscribeAccessibleMessages((announcement) => announcements.push(announcement));
     await installAccessibleMessageAnnouncer();
@@ -46,6 +53,7 @@ describe('accessible AntD message announcer', () => {
   });
 
   it('announces message.open config content', async () => {
+    const message = await getMockMessage();
     const announcements: AccessibleMessageAnnouncement[] = [];
     const unsubscribe = subscribeAccessibleMessages((announcement) => announcements.push(announcement));
     await installAccessibleMessageAnnouncer();
@@ -59,6 +67,7 @@ describe('accessible AntD message announcer', () => {
   });
 
   it('allows local live regions to suppress the global announcement', async () => {
+    const message = await getMockMessage();
     const announcements: AccessibleMessageAnnouncement[] = [];
     const unsubscribe = subscribeAccessibleMessages((announcement) => announcements.push(announcement));
     await installAccessibleMessageAnnouncer();

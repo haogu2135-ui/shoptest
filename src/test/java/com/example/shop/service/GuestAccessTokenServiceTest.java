@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -88,5 +90,22 @@ class GuestAccessTokenServiceTest {
         assertTrue(fingerprint.matches("[0-9a-f]{64}"));
         assertTrue(fingerprint.equals(service.fingerprint("guest@example.com")));
         assertNull(service.fingerprint(null));
+    }
+
+    @Test
+    void matchesFingerprintUsesConstantTimeComparison() throws Exception {
+        String token = service.issue("SO202608160001", "Guest@Example.com");
+        String fingerprint = service.fingerprint("guest@example.com");
+        String wrongFingerprint = service.fingerprint("other@example.com");
+
+        assertTrue(service.matchesFingerprint(token, "SO202608160001", fingerprint));
+        assertFalse(service.matchesFingerprint(token, "SO202608160001", wrongFingerprint));
+        assertFalse(service.matchesFingerprint(token, "SO202608160001", null));
+
+        String source = Files.readString(
+                Path.of("src/main/java/com/example/shop/service/GuestAccessTokenService.java"),
+                StandardCharsets.UTF_8);
+        assertTrue(source.contains("MessageDigest.isEqual("));
+        assertFalse(source.contains("access.getEmailFingerprint().equals("));
     }
 }

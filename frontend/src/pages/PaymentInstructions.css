@@ -693,6 +693,85 @@
   overflow-wrap: anywhere;
 }
 
+.payment-instructions-page__orderNoValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.payment-instructions-page__orderNoText {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-instructions-page__copyBtn.ant-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border-color: #cfe0d5;
+  background: #f5fbf7;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.payment-instructions-page__copyBtn.ant-btn:hover,
+.payment-instructions-page__copyBtn.ant-btn:focus-visible {
+  border-color: #124734;
+  background: #e8f5ee;
+  color: #124734;
+}
+
+.payment-instructions-page__copyBtn--copied.ant-btn {
+  border-color: #237804;
+  background: #edf9ee;
+  color: #1e6b05;
+}
+
+.payment-instructions-page__expiresValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.payment-instructions-page__countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid #d5e6dc;
+  border-radius: 999px;
+  background: #f2f9f5;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.payment-instructions-page__countdown--urgent {
+  border-color: #ffd591;
+  background: #fff7e6;
+  color: #ad4e00;
+}
+
+.payment-instructions-page__countdown--expired {
+  border-color: #ffccc7;
+  background: #fff2f0;
+  color: #a8071a;
+}
+
+@media (max-width: 780px) {
+  .payment-instructions-page__copyBtn.ant-btn {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+}
+
 /* Keep the guest verification controls inside the payment card after the
    shared flex rules above have loaded. ShopInput has an intrinsic content
    width, so the form must opt out of flex min-content sizing on narrow phones. */

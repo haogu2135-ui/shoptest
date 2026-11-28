@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
+import javax.validation.Valid;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +58,7 @@ public class BrandController {
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> create(@RequestBody(required = false) Brand brand,
+    public ResponseEntity<?> create(@Valid @RequestBody(required = false) Brand brand,
                                     Authentication authentication,
                                     HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.BRANDS_WRITE_PERMISSION,
@@ -68,6 +69,7 @@ public class BrandController {
             return ResponseEntity.badRequest().body(Map.of("error", "Brand payload is required"));
         }
         try {
+            brand.setId(null);
             Brand savedBrand = brandService.save(brand);
             auditLogService.record("BRAND_CREATE", "SUCCESS", authentication, "BRAND", savedBrand.getId(), request,
                     "Brand created", brandAuditMetadata(savedBrand));
@@ -82,7 +84,7 @@ public class BrandController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> update(@PathVariable Long id,
-                                    @RequestBody(required = false) Brand brand,
+                                    @Valid @RequestBody(required = false) Brand brand,
                                     Authentication authentication,
                                     HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.BRANDS_WRITE_PERMISSION,

@@ -9,11 +9,14 @@ import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +30,8 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/gateway/status")
 public class GatewayDiagnosticsController {
+
+    public static final String DIAGNOSTICS_TOKEN_HEADER = "X-Gateway-Diagnostics-Token";
 
     private static final Set<String> REQUIRED_ROUTE_IDS = new LinkedHashSet<>(List.of(
         "shop-app",
@@ -75,6 +80,12 @@ public class GatewayDiagnosticsController {
     @Value("${shop.gateway.backend-service-id:shop-backend}")
     private String backendServiceId;
 
+    @Value("${shop.gateway.diagnostics.token:}")
+    private String diagnosticsToken;
+
+    @Value("${shop.gateway.diagnostics.expose-details:false}")
+    private boolean exposeDetails;
+
     public GatewayDiagnosticsController(
         RouteLocator routeLocator,
         Environment environment,
@@ -86,16 +97,17 @@ public class GatewayDiagnosticsController {
     }
 
     @GetMapping
-    public Mono<Map<String, Object>> getGatewayStatus() {
+    public Mono<Map<String, Object>> getGatewayStatus(ServerHttpRequest request) {
+        boolean authorized = isDiagnosticsAuthorized(request);
         return routeLocator.getRoutes()
             .collectList()
-            .map((routes) -> buildPayload(routes, null))
-            .onErrorResume((error) -> Mono.just(buildPayload(Collections.emptyList(), error)));
+            .map((routes) -> buildPayload(routes, null, authorized))
+            .onErrorResume((error) -> Mono.just(buildPayload(Collections.emptyList(), error, authorized)));
     }
 
     @GetMapping("/readiness")
-    public Mono<ResponseEntity<Map<String, Object>>> getGatewayReadiness() {
-        return getGatewayStatus()
+    public Mono<ResponseEntity<Map<String, Object>>> getGatewayReadiness(ServerHttpRequest request) {
+        return getGatewayStatus(request)
             .map((payload) -> {
                 boolean ready = Boolean.TRUE.equals(payload.get("healthy"));
                 return ResponseEntity
@@ -104,7 +116,7 @@ public class GatewayDiagnosticsController {
             });
     }
 
-    private Map<String, Object> buildPayload(List<Route> routes, Throwable routeError) {
+    private Map<String, Object> buildPayload(List<Route> routes, Throwable routeError, boolean includeDetails) {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         if (routeError != null) {
@@ -128,10 +140,14 @@ public class GatewayDiagnosticsController {
         String status = resolveStatus(errors, missingRequiredRouteIds, discoverySnapshot.backendMissing);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("applicationName", applicationName);
-        response.put("serverPort", serverPort);
-        response.put("profiles", List.of(environment.getActiveProfiles()));
         response.put("status", status);
         response.put("healthy", "UP".equals(status));
+        if (!includeDetails) {
+            response.put("readiness", publicReadinessPayload(status));
+            return response;
+        }
+        response.put("serverPort", serverPort);
+        response.put("profiles", List.of(environment.getActiveProfiles()));
         response.put("nacos", nacosPayload());
         response.put("httpClient", httpClientPayload());
         response.put("backendService", discoverySnapshot.payload);
@@ -144,6 +160,33 @@ public class GatewayDiagnosticsController {
         response.put("readiness", readinessPayload(status));
         response.put("diagnostics", diagnosticsPayload());
         return response;
+    }
+
+    private boolean isDiagnosticsAuthorized(ServerHttpRequest request) {
+        if (exposeDetails) {
+            return true;
+        }
+        String expected = diagnosticsToken == null ? "" : diagnosticsToken.trim();
+        if (expected.isEmpty() || request == null) {
+            return false;
+        }
+        String provided = request.getHeaders().getFirst(DIAGNOSTICS_TOKEN_HEADER);
+        if (provided == null || provided.trim().isEmpty()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+            expected.getBytes(StandardCharsets.UTF_8),
+            provided.trim().getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    private Map<String, Object> publicReadinessPayload(String status) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ready", "UP".equals(status));
+        payload.put("status", status);
+        payload.put("httpStatus", "UP".equals(status) ? HttpStatus.OK.value() : HttpStatus.SERVICE_UNAVAILABLE.value());
+        payload.put("checkedAt", Instant.now().toString());
+        return payload;
     }
 
     private String resolveStatus(

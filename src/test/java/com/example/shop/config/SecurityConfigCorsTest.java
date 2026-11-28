@@ -192,6 +192,7 @@ class SecurityConfigCorsTest {
         assertTrue(source.contains("\"/support/guest/sessions/*/messages\", \"/support/guest/sessions/**/messages\").permitAll()"));
         assertTrue(source.contains(".antMatchers(HttpMethod.POST, \"/errors\").permitAll()"));
         assertTrue(source.contains(".antMatchers(HttpMethod.GET, \"/home/products\", \"/home/products/**\").permitAll()"));
+        assertTrue(source.contains(".antMatchers(HttpMethod.GET, \"/payment\", \"/payment/\", \"/payments\", \"/payments/\").permitAll()"));
     }
 
     @Test

@@ -177,11 +177,16 @@ public class SupportService {
         Long safeAssignedAdminId = assignedAdminId != null && assignedAdminId > 0 ? assignedAdminId : null;
         Boolean safeNeedsReply = Boolean.TRUE.equals(needsReply) ? Boolean.TRUE : null;
         long total = supportSessionMapper.countAdminPage(safeStatus, safeNeedsReply, safeAssignedAdminId, safeSearch);
-        int totalPages = total <= 0 ? 0 : (int) Math.ceil((double) total / safeSize);
-        if (totalPages > 0 && safePage > totalPages) {
+        if (total <= 0) {
+            return SupportAdminSessionPageResponse.of(List.of(), 0L, safePage, safeSize);
+        }
+        long totalPagesLong = (total + safeSize - 1L) / safeSize;
+        int totalPages = totalPagesLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) totalPagesLong;
+        if (safePage > totalPages) {
             safePage = totalPages;
         }
-        int offset = (safePage - 1) * safeSize;
+        long offsetLong = (long) (safePage - 1) * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
         List<SupportSession> items = supportSessionMapper.findAdminPage(
                 safeStatus, safeNeedsReply, safeAssignedAdminId, safeSearch, safeSize, offset);
         return SupportAdminSessionPageResponse.of(items, total, safePage, safeSize);

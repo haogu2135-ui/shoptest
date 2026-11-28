@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction, TouchEvent as ReactTouchEvent } from 'react';
 import ShopModal from '../components/ShopModal';
 import ShopTag from '../components/ShopTag';
@@ -46,9 +46,12 @@ type ProductDetailGalleryProps = {
 };
 
 type ProductDetailImagePreviewModalProps = {
+  activeMobileImageIndex?: number;
+  galleryImages?: string[];
   isModalVisible: boolean;
   productImages: string[];
   productName: string;
+  selectAdjacentGalleryImage?: (direction: -1 | 1, fromIndex?: number) => void;
   selectedImage: string;
   setIsModalVisible: Dispatch<SetStateAction<boolean>>;
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -287,37 +290,106 @@ export const ProductDetailGallery: React.FC<ProductDetailGalleryProps> = ({
  * Full-screen product image preview for conversion-safe media inspection.
  */
 export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewModalProps> = ({
+  activeMobileImageIndex = 0,
+  galleryImages,
   isModalVisible,
   productImages,
   productName,
+  selectAdjacentGalleryImage,
   selectedImage,
   setIsModalVisible,
   t,
-}) => (
-  <ShopModal
-    open={isModalVisible}
-    footer={null}
-    onClose={() => setIsModalVisible(false)}
-    width="min(800px, calc(100vw - 24px))"
-    className="profile-mobile-safe-modal product-detail__imageModal"
-    rootClassName="product-detail__imageModalRoot"
-    closeLabel={t('common.close', { defaultValue: 'Close' })}
-    ariaLabel={productName}
-  >
-    <img
-      className="product-detail__imageModalImg"
-      src={getOptimizedImageUrl(selectedImage, 1200)}
-      srcSet={buildResponsiveImageSrcSet(selectedImage, [480, 720, 960, 1200, 1600])}
-      sizes="min(800px, calc(100vw - 24px))"
-      alt={productName}
-      width={1200}
-      height={1200}
-      decoding="async"
-      onError={(event) => {
-        applyImageFallback(event, productImages[productImages.length - 1]);
-      }}
-    />
-  </ShopModal>
-);
+}) => {
+  const modalImages = galleryImages && galleryImages.length > 0
+    ? galleryImages
+    : productImages.slice(0, Math.max(productImages.length - 1, 1));
+  const selectedIndex = modalImages.indexOf(selectedImage);
+  const currentIndex = selectedIndex >= 0
+    ? selectedIndex
+    : Math.min(Math.max(activeMobileImageIndex, 0), Math.max(modalImages.length - 1, 0));
+  const canNavigate = modalImages.length > 1 && typeof selectAdjacentGalleryImage === 'function';
+
+  useEffect(() => {
+    if (!isModalVisible || !canNavigate || !selectAdjacentGalleryImage) return;
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        selectAdjacentGalleryImage(-1, currentIndex);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        selectAdjacentGalleryImage(1, currentIndex);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [canNavigate, currentIndex, isModalVisible, selectAdjacentGalleryImage]);
+
+  const prevLabel = t('common.previousPage', { defaultValue: 'Previous' });
+  const nextLabel = t('common.nextPage', { defaultValue: 'Next' });
+
+  return (
+    <ShopModal
+      open={isModalVisible}
+      footer={null}
+      onClose={() => setIsModalVisible(false)}
+      width="min(800px, calc(100vw - 24px))"
+      className="profile-mobile-safe-modal product-detail__imageModal"
+      rootClassName="product-detail__imageModalRoot"
+      closeLabel={t('common.close', { defaultValue: 'Close' })}
+      ariaLabel={productName}
+    >
+      <div className="product-detail__imageModalStage">
+        {canNavigate ? (
+          <button
+            type="button"
+            className="product-detail__imageModalNav product-detail__imageModalNav--prev"
+            aria-label={prevLabel}
+            title={prevLabel}
+            onClick={() => selectAdjacentGalleryImage?.(-1, currentIndex)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+            </svg>
+          </button>
+        ) : null}
+        <img
+          className="product-detail__imageModalImg"
+          src={getOptimizedImageUrl(selectedImage, 1200)}
+          srcSet={buildResponsiveImageSrcSet(selectedImage, [480, 720, 960, 1200, 1600])}
+          sizes="min(800px, calc(100vw - 24px))"
+          alt={modalImages.length > 1
+            ? t('pages.productDetail.imageThumb', { index: currentIndex + 1, total: modalImages.length, name: productName })
+            : productName}
+          width={1200}
+          height={1200}
+          decoding="async"
+          onError={(event) => {
+            applyImageFallback(event, productImages[productImages.length - 1]);
+          }}
+        />
+        {canNavigate ? (
+          <button
+            type="button"
+            className="product-detail__imageModalNav product-detail__imageModalNav--next"
+            aria-label={nextLabel}
+            title={nextLabel}
+            onClick={() => selectAdjacentGalleryImage?.(1, currentIndex)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+      {modalImages.length > 1 ? (
+        <div className="product-detail__imageModalCounter" aria-live="polite">
+          {currentIndex + 1} / {modalImages.length}
+        </div>
+      ) : null}
+    </ShopModal>
+  );
+};
 
 export default ProductDetailGallery;

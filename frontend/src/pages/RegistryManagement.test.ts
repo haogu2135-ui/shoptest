@@ -36,5 +36,8 @@ describe('RegistryManagement async state guards', () => {
     expect(loadBody).toContain('if (!isCurrentRequest()) return;\n      setStatus(response.data);');
     expect(loadBody).toMatch(/const shouldUpdateLoading = isCurrentRequest\(\);[\s\S]*?if \(shouldUpdateLoading\) \{\s*setLoading\(false\);/);
     expect(loadBody).not.toMatch(/\}\s*catch \(error: unknown\) \{\s*const errorMessage/);
+    expect(pageSource).not.toContain('ShopTextArea');
+    expect(pageSource).not.toContain('label="DiscoveryClient"');
+    expect(pageSource).toContain('className="registry-management__configDetails"');
   });
 });

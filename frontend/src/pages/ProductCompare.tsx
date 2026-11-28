@@ -155,7 +155,11 @@ const ProductCompare: React.FC = () => {
     const directReadyProducts: Product[] = [];
     products.forEach((product) => {
       comparedIds.push(product.id);
-      if ((product.stock === undefined || product.stock > 0) && !needsOptionSelection(product)) {
+      if (
+        (product.status === undefined || product.status === 'ACTIVE')
+        && (product.stock === undefined || product.stock > 0)
+        && !needsOptionSelection(product)
+      ) {
         directReadyProducts.push(product);
       }
     });
@@ -185,8 +189,16 @@ const ProductCompare: React.FC = () => {
       announceAccessibleMessage(t('pages.compare.staleDataWarning'), 'warning');
       return;
     }
+    if (product.status !== undefined && product.status !== 'ACTIVE') {
+      announceAccessibleMessage(t('pages.cart.unavailable'), 'warning');
+      return;
+    }
     if (product.stock !== undefined && product.stock <= 0) {
       announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
+      return;
+    }
+    if (needsOptionSelection(product)) {
+      navigate(`/products/${product.id}`);
       return;
     }
     inFlightCartProductIds.current.add(product.id);

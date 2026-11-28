@@ -22,28 +22,24 @@ const SkeletonLoader: React.FC<SkeletonLoaderProps> = ({
   type = 'card',
   className = '',
 }) => {
+  const imageSize = typeof height === 'number' ? height : 80;
+  const imageStyle = imageSize !== 80
+    ? ({ '--skeleton-image-size': `${imageSize}px` } as React.CSSProperties)
+    : undefined;
+
   const content = (
     <div className={`skeleton skeleton--${type} ${className}`} aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="skeleton__row">
           {avatar && <div className="skeleton__avatar shimmer" />}
-          <div
-            className="skeleton__lines"
-            style={{ flex: 1 }}
-          >
-            <div
-              className="skeleton__line skeleton__line--title shimmer"
-              style={{ width: `${titleWidths[i % titleWidths.length]}%` }}
-            />
-            <div
-              className="skeleton__line skeleton__line--meta shimmer"
-              style={{ width: `${metaWidths[i % metaWidths.length]}%` }}
-            />
+          <div className="skeleton__lines">
+            <div className={`skeleton__line skeleton__line--title skeleton__line--w${titleWidths[i % titleWidths.length]} shimmer`} />
+            <div className={`skeleton__line skeleton__line--meta skeleton__line--w${metaWidths[i % metaWidths.length]} shimmer`} />
           </div>
           {height && (
             <div
               className="skeleton__image shimmer"
-              style={{ width: typeof height === 'number' ? height : 80, height: typeof height === 'number' ? height : 80 }}
+              style={imageStyle}
             />
           )}
         </div>
@@ -67,7 +63,7 @@ export const HeroSkeleton: React.FC<{ className?: string }> = ({ className = '' 
       </div>
     </div>
     <div className="hero-skeleton__right">
-      <div className="shimmer" style={{ width: '100%', height: '100%', borderRadius: 18 }} />
+      <div className="shimmer hero-skeleton__media" />
     </div>
   </div>
 );
@@ -92,7 +88,7 @@ export const ProductCardSkeleton: React.FC<{ count?: number }> = ({ count = 8 })
 export const StatsStripSkeleton: React.FC<{ cols?: number }> = ({ cols = 3 }) => (
   <div className="stats-strip-skeleton" aria-hidden="true">
     {Array.from({ length: cols }).map((_, i) => (
-      <div key={i} className="shimmer" style={{ height: 92, borderRadius: 16 }} />
+      <div key={i} className="shimmer stats-strip-skeleton__tile" />
     ))}
   </div>
 );

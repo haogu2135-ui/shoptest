@@ -28,10 +28,16 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Currency;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Slf4j
@@ -40,6 +46,7 @@ public class RefundService {
     private static final String STATUS_RECONCILE_REQUIRED = "RECONCILE_REQUIRED";
     private static final String STATUS_REFUNDED = "REFUNDED";
     private static final String STATUS_REFUNDING = "REFUNDING";
+    private static final long DEFAULT_REFUND_IN_FLIGHT_GUARD_SECONDS = 120L;
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -52,6 +59,7 @@ public class RefundService {
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Set<Long> inFlightRefundPaymentIds = ConcurrentHashMap.newKeySet();
 
     @Autowired
     public void setRestTemplate(RestTemplate restTemplate) {
@@ -77,6 +85,7 @@ public class RefundService {
             }
             Payment latest = paymentRepository.findLatestByOrderId(order.getId());
             if (latest != null && STATUS_REFUNDING.equals(latest.getStatus())) {
+                assertRefundingNotActivelyInFlight(latest);
                 return completeRefundingPayment(order, latest, normalizedReason, normalizedManualReference, false);
             }
             throw new IllegalStateException("No paid payment found for refund");
@@ -90,7 +99,9 @@ public class RefundService {
             }
             if (STATUS_REFUNDING.equals(latestStatus)) {
                 Payment latest = paymentRepository.findById(payment.getId());
-                return completeRefundingPayment(order, latest == null ? payment : latest, normalizedReason, normalizedManualReference, false);
+                Payment target = latest == null ? payment : latest;
+                assertRefundingNotActivelyInFlight(target);
+                return completeRefundingPayment(order, target, normalizedReason, normalizedManualReference, false);
             }
             throw new IllegalStateException("Refund state claim failed");
         }
@@ -102,27 +113,69 @@ public class RefundService {
     }
 
     private Payment completeRefundingPayment(Order order, Payment payment, String normalizedReason, String normalizedManualReference, boolean newlyClaimed, String claimedStatus) {
-        PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-        String refundReference = null;
+        Long paymentId = payment.getId();
+        if (paymentId != null && !inFlightRefundPaymentIds.add(paymentId)) {
+            throw new IllegalStateException("Refund is already in progress for this payment");
+        }
         try {
-            if (shouldRefundViaStripe(payment, channel)) {
-                refundReference = refundStripePayment(order, payment);
-            } else if (shouldRefundViaGenericApi(channel)) {
-                refundReference = refundGenericApiPayment(order, payment, channel, normalizedReason);
-            } else {
-                refundReference = firstNonBlank(normalizedManualReference, "MANUAL-" + order.getId() + "-" + payment.getId());
+            PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            String refundReference = null;
+            try {
+                if (shouldRefundViaStripe(payment, channel)) {
+                    refundReference = refundStripePayment(order, payment);
+                } else if (shouldRefundViaGenericApi(channel)) {
+                    refundReference = refundGenericApiPayment(order, payment, channel, normalizedReason);
+                } else if (shouldRefundViaMercadoPago(payment, channel)) {
+                    refundReference = refundMercadoPagoPayment(order, payment);
+                } else {
+                    refundReference = firstNonBlank(normalizedManualReference, "MANUAL-" + order.getId() + "-" + payment.getId());
+                }
+            } catch (RuntimeException e) {
+                if (newlyClaimed) {
+                    paymentRepository.revertRefunding(payment.getId(), claimedStatus);
+                }
+                throw e;
             }
-        } catch (RuntimeException e) {
-            if (newlyClaimed) {
-                paymentRepository.revertRefunding(payment.getId(), claimedStatus);
+            int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
+            if (updated == 0 && !STATUS_REFUNDED.equals(resolveLatestPaymentStatus(payment.getId()))) {
+                throw new IllegalStateException("Refund state update failed");
             }
-            throw e;
+            return paymentRepository.findById(payment.getId());
+        } finally {
+            if (paymentId != null) {
+                inFlightRefundPaymentIds.remove(paymentId);
+            }
         }
-        int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
-        if (updated == 0 && !STATUS_REFUNDED.equals(resolveLatestPaymentStatus(payment.getId()))) {
-            throw new IllegalStateException("Refund state update failed");
+    }
+
+    private void assertRefundingNotActivelyInFlight(Payment payment) {
+        if (payment == null) {
+            return;
         }
-        return paymentRepository.findById(payment.getId());
+        Long paymentId = payment.getId();
+        if ((paymentId != null && inFlightRefundPaymentIds.contains(paymentId)) || isRecentlyClaimedRefunding(payment)) {
+            throw new IllegalStateException("Refund is already in progress for this payment");
+        }
+    }
+
+    private boolean isRecentlyClaimedRefunding(Payment payment) {
+        LocalDateTime updatedAt = payment.getUpdatedAt();
+        if (updatedAt == null) {
+            return false;
+        }
+        long guardSeconds = refundInFlightGuardSeconds();
+        if (guardSeconds <= 0) {
+            return false;
+        }
+        return !updatedAt.isBefore(LocalDateTime.now().minusSeconds(guardSeconds));
+    }
+
+    private long refundInFlightGuardSeconds() {
+        if (runtimeConfig == null) {
+            return DEFAULT_REFUND_IN_FLIGHT_GUARD_SECONDS;
+        }
+        long configured = runtimeConfig.getLong("refund.in-flight-guard-seconds", DEFAULT_REFUND_IN_FLIGHT_GUARD_SECONDS);
+        return configured > 0 ? configured : DEFAULT_REFUND_IN_FLIGHT_GUARD_SECONDS;
     }
 
     private Payment findLatestRefundablePayment(Long orderId) {
@@ -150,6 +203,132 @@ public class RefundService {
         return channel != null
                 && "GENERIC_API".equalsIgnoreCase(channel.getRefundMode())
                 && !isBlank(channel.getRefundUrl());
+    }
+
+    private boolean isMercadoPagoChannel(Payment payment, PaymentChannelConfig.Channel channel) {
+        if (channel != null) {
+            return "MERCADO_PAGO".equals(channel.getCode())
+                    || "MERCADO_PAGO".equalsIgnoreCase(channel.getProvider())
+                    || "MERCADO_PAGO".equalsIgnoreCase(channel.getRefundMode());
+        }
+        return payment != null && "MERCADO_PAGO".equalsIgnoreCase(trimToNull(payment.getChannel()));
+    }
+
+    private boolean requiresMercadoPagoApiRefund(PaymentChannelConfig.Channel channel) {
+        return channel != null
+                && ("MERCADO_PAGO".equalsIgnoreCase(channel.getRefundMode())
+                || "MERCADO_PAGO".equalsIgnoreCase(channel.getProvider()));
+    }
+
+    private boolean shouldRefundViaMercadoPago(Payment payment, PaymentChannelConfig.Channel channel) {
+        if (!isMercadoPagoChannel(payment, channel) || shouldRefundViaGenericApi(channel)) {
+            return false;
+        }
+        if (requiresMercadoPagoApiRefund(channel)) {
+            return true;
+        }
+        return !isBlank(mercadoPagoAccessToken());
+    }
+
+    private String refundMercadoPagoPayment(Order order, Payment payment) {
+        String accessToken = mercadoPagoAccessToken();
+        if (isBlank(accessToken)) {
+            throw new IllegalStateException("Mercado Pago access token is not configured");
+        }
+        String providerPaymentId = firstNonBlank(payment.getProviderReference(), payment.getTransactionId());
+        if (isBlank(providerPaymentId)) {
+            throw new IllegalStateException("Mercado Pago payment reference is missing");
+        }
+        BigDecimal paymentAmount = payment.getAmount();
+        if (paymentAmount == null || paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("Payment amount is invalid");
+        }
+        String baseUrl = mercadoPagoApiBaseUrl().replaceAll("/+$", "");
+        String rawRefundUrl = baseUrl + "/v1/payments/"
+                + URLEncoder.encode(providerPaymentId, StandardCharsets.UTF_8)
+                + "/refunds";
+        boolean allowLocal = runtimeConfig != null && runtimeConfig.getBoolean("payment.gateway-allow-local", false);
+        String safeRefundUrl = GatewayUrlValidator.requireOutboundHttpUrl(rawRefundUrl, allowLocal, "Mercado Pago refund URL");
+
+        String idempotencyKey = refundIdempotencyKey(order, payment);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+        headers.setBearerAuth(accessToken);
+        headers.set("X-Idempotency-Key", idempotencyKey);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("amount", paymentAmount.setScale(2, RoundingMode.HALF_UP));
+
+        ResponseEntity<String> response;
+        try {
+            response = circuitBreakerService.execute("payment-refund-MERCADO_PAGO", () -> restTemplate.exchange(
+                    safeRefundUrl,
+                    HttpMethod.POST,
+                    new HttpEntity<>(payload, headers),
+                    String.class));
+        } catch (RestClientException e) {
+            log.warn("Mercado Pago refund request failed: orderId={}, paymentId={}", order.getId(), payment.getId(), e);
+            throw new IllegalStateException("Mercado Pago refund failed. Payment provider is temporarily unavailable", e);
+        }
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new IllegalStateException("Mercado Pago refund failed with status " + response.getStatusCodeValue());
+        }
+        return parseMercadoPagoRefundReference(response.getBody(), payment);
+    }
+
+    private String parseMercadoPagoRefundReference(String responseBody, Payment payment) {
+        if (isBlank(responseBody)) {
+            throw new IllegalStateException("Mercado Pago refund response is empty");
+        }
+        try {
+            JsonNode root = objectMapper.readTree(responseBody);
+            String status = readText(root, "status");
+            if (status == null || !"approved".equalsIgnoreCase(status.trim())) {
+                throw new IllegalStateException("Mercado Pago refund is not completed");
+            }
+            String amountText = readText(root, "amount");
+            if (amountText == null) {
+                throw new IllegalStateException("Mercado Pago refund response is missing refunded amount");
+            }
+            BigDecimal refundedAmount;
+            try {
+                refundedAmount = new BigDecimal(amountText);
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException("Mercado Pago refund response amount is invalid");
+            }
+            BigDecimal expectedAmount = payment.getAmount();
+            if (expectedAmount == null || refundedAmount.compareTo(expectedAmount) != 0) {
+                throw new IllegalStateException("Mercado Pago refund amount mismatch");
+            }
+            String reference = readText(root, "id");
+            if (reference == null) {
+                throw new IllegalStateException("Mercado Pago refund response is missing refund reference");
+            }
+            return reference;
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Mercado Pago refund response is invalid");
+        }
+    }
+
+    private String mercadoPagoAccessToken() {
+        if (runtimeConfig == null) {
+            return "";
+        }
+        String token = firstNonBlank(
+                runtimeConfig.getString("payment.mercado-pago.access-token", ""),
+                runtimeConfig.getString("mercadopago.access-token", ""));
+        return token == null ? "" : token;
+    }
+
+    private String mercadoPagoApiBaseUrl() {
+        if (runtimeConfig == null) {
+            return "https://api.mercadopago.com";
+        }
+        String configured = trimToNull(runtimeConfig.getString("payment.mercado-pago.api-base-url", "https://api.mercadopago.com"));
+        return configured == null ? "https://api.mercadopago.com" : configured;
     }
 
     private String refundStripePayment(Order order, Payment payment) {

@@ -149,4 +149,22 @@ describe('ForgotPassword modularization', () => {
     expect(panels).toContain('data-forgot-password-unavailable');
     expect(panels).toContain('data-forgot-password-unavailable-actions');
   });
+
+  it('keeps visible labels on all five forgot-password fields and wires PasswordStrengthMeter', () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'forgotPasswordPanels.tsx'), 'utf8');
+    const labelledFields: Array<[string, string]> = [
+      ['login', "label={t('pages.auth.username')}"],
+      ['email', "label={t('pages.auth.email')}"],
+      ['code', "label={t('pages.auth.verificationCode')}"],
+      ['newPassword', "label={t('pages.auth.newPassword')}"],
+      ['confirmPassword', "label={t('pages.auth.confirmPassword')}"],
+    ];
+
+    labelledFields.forEach(([name, label]) => {
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(panels).toMatch(new RegExp(`<Form\\.Item[\\s\\S]{0,160}name="${name}"[\\s\\S]{0,160}${escaped}`));
+    });
+    expect(panels).toContain('<PasswordStrengthMeter id="forgot-password-strength" password={newPasswordValue} />');
+    expect(panels).toContain('aria-describedby="forgot-password-strength"');
+  });
 });

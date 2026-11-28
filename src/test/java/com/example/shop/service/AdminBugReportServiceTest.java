@@ -91,6 +91,19 @@ class AdminBugReportServiceTest {
     }
 
     @Test
+    void searchShortCircuitsWhenTotalIsZeroWithoutOverflowingOffset() {
+        when(jdbcTemplate.queryForObject(startsWith("SELECT COUNT(*)"), eq(Long.class), any(Object[].class)))
+                .thenReturn(0L);
+
+        AdminBugReportPageResponse empty = service.search(Integer.MAX_VALUE, 100, null, null, null, null, false);
+
+        assertEquals(0, empty.getTotal());
+        assertEquals(0, empty.getTotalPages());
+        assertTrue(empty.getItems().isEmpty());
+        verify(jdbcTemplate, org.mockito.Mockito.never()).query(anyString(), any(RowMapper.class), any(), any());
+    }
+
+    @Test
     void findByIdUsesExplicitDetailProjectionForExpandedRows() {
         AdminBugReport existing = existingBug(42L);
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(42L))).thenReturn(List.of(existing));

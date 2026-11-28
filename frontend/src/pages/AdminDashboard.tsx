@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Col, Row, Table } from 'antd';
 import {
-  ShopOutlined, ShoppingOutlined, TeamOutlined, DollarOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, RiseOutlined, TruckOutlined,
+  ShopOutlined, ShoppingOutlined, TeamOutlined, DollarOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, RiseOutlined, TruckOutlined, DownloadOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -13,6 +13,7 @@ import { useMarket } from '../hooks/useMarket';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import PageError from '../components/PageError';
 import { resolveProductImage } from '../utils/productMedia';
 import { isAdminRole } from '../utils/roles';
@@ -27,6 +28,7 @@ import ShopTag from '../components/ShopTag';
 import ShopSpace from '../components/ShopSpace';
 import ShopTypography from '../components/ShopTypography';
 import ShopCard from '../components/ShopCard';
+import message from '../components/ShopMessage';
 import './AdminDashboard.css';
 
 const Title = ShopTypography.Title;
@@ -73,10 +75,7 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
   }
 
   const width = 720;
-  const height = 260;
-  const padding = { top: 20, right: 26, bottom: 42, left: 54 };
-  const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
+  const height = 216;
   const maxima = data.reduce((current, item) => {
     current.revenue = Math.max(current.revenue, Number(item.revenue || 0));
     current.orders = Math.max(current.orders, Number(item.orders || 0));
@@ -84,10 +83,21 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
   }, { revenue: 0, orders: 0 });
   const maxRevenue = Math.max(maxima.revenue, 1);
   const maxOrders = Math.max(maxima.orders, 1);
-  const step = data.length > 1 ? chartWidth / (data.length - 1) : chartWidth;
+  const yAxisTicks = [0, 0.5, 1].map((ratio) => ({
+    ratio,
+    label: formatMoney(maxRevenue * ratio),
+  }));
+  const maxTickChars = yAxisTicks.reduce((longest, tick) => Math.max(longest, tick.label.length), 0);
+  const leftPadding = Math.min(124, Math.max(82, Math.ceil(maxTickChars * 7.2) + 18));
+  const padding = { top: 16, right: 24, bottom: 36, left: leftPadding };
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
   const barWidth = Math.max(12, Math.min(28, chartWidth / data.length * 0.42));
+  const plotInset = data.length > 1 ? Math.max(16, Math.ceil(barWidth / 2) + 6) : 0;
+  const plotWidth = Math.max(1, chartWidth - plotInset * 2);
+  const step = data.length > 1 ? plotWidth / (data.length - 1) : chartWidth;
   const revenuePoints = data.map((item, index) => {
-    const x = padding.left + (data.length > 1 ? index * step : chartWidth / 2);
+    const x = padding.left + (data.length > 1 ? plotInset + index * step : chartWidth / 2);
     const y = padding.top + chartHeight - (Number(item.revenue || 0) / maxRevenue) * chartHeight;
     return { x, y, item };
   });
@@ -105,20 +115,22 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
       >
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={padding.top + chartHeight} stroke="#e8e8e8" />
         <line x1={padding.left} y1={padding.top + chartHeight} x2={padding.left + chartWidth} y2={padding.top + chartHeight} stroke="#e8e8e8" />
-        {[0, 0.5, 1].map((ratio) => {
+        {yAxisTicks.map(({ ratio, label }) => {
           const y = padding.top + chartHeight - ratio * chartHeight;
           return (
             <g key={ratio}>
               <line x1={padding.left} y1={y} x2={padding.left + chartWidth} y2={y} stroke="#f2f2f2" />
-              <text x={padding.left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#8c8c8c">
-                {formatMoney(maxRevenue * ratio)}
+              <text x={padding.left - 10} y={y + 4} textAnchor="end" fontSize="11" fill="#8c8c8c">
+                {label}
               </text>
             </g>
           );
         })}
         {data.map((item, index) => {
-          const x = padding.left + (data.length > 1 ? index * step : chartWidth / 2);
+          const x = padding.left + (data.length > 1 ? plotInset + index * step : chartWidth / 2);
           const barHeight = (Number(item.orders || 0) / maxOrders) * chartHeight;
+          const tickStride = data.length > 18 ? 5 : data.length > 10 ? 2 : 1;
+          const showDateTick = index === 0 || index === data.length - 1 || index % tickStride === 0;
           return (
             <g key={item.date}>
               <rect
@@ -129,9 +141,11 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                 rx={4}
                 fill="#91caff"
               />
-              <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#666">
-                {item.date.slice(5)}
-              </text>
+              {showDateTick ? (
+                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#666">
+                  {item.date.slice(5)}
+                </text>
+              ) : null}
             </g>
           );
         })}
@@ -222,8 +236,10 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
 const TrendChart = React.memo(TrendChartComponent);
 TrendChart.displayName = 'TrendChart';
 
+type DonutChartTone = 'pending-payment' | 'pending-shipment' | 'shipped' | 'completed' | 'cancelled';
+
 type DonutChartProps = {
-  data: Array<{ label: string; value: number; color: string }>;
+  data: Array<{ label: string; value: number; color: string; tone: DonutChartTone }>;
   labels: {
     noOrderData: string;
     orderStatusChart: string;
@@ -232,6 +248,7 @@ type DonutChartProps = {
 };
 
 const DonutChartComponent: React.FC<DonutChartProps> = ({ data, labels }) => {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const total = data.reduce((sum, item) => sum + item.value, 0);
   if (!total) {
     return <div className="admin-dashboard__chartEmpty admin-dashboard__chartEmpty--compact">{labels.noOrderData}</div>;
@@ -239,44 +256,95 @@ const DonutChartComponent: React.FC<DonutChartProps> = ({ data, labels }) => {
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
+  const activeItem = activeIndex !== null ? data[activeIndex] || null : null;
+  const activePercent = activeItem ? Math.round((activeItem.value / total) * 100) : null;
 
   return (
     <ShopSpace align="center" className="admin-dashboard__donutChart">
-      <svg width="128" height="128" viewBox="0 0 128 128" role="img" aria-label={labels.orderStatusChart}>
-        <circle cx="64" cy="64" r={radius} fill="none" stroke="#f0f0f0" strokeWidth="18" />
-        {data.reduce<React.ReactNode[]>((circles, item) => {
+      <svg
+        width="136"
+        height="136"
+        viewBox="0 0 136 136"
+        role="img"
+        aria-label={labels.orderStatusChart}
+        className="admin-dashboard__donutSvg"
+        onMouseLeave={() => setActiveIndex(null)}
+      >
+        <circle cx="68" cy="68" r={radius} fill="none" stroke="#f0f0f0" strokeWidth="18" />
+        {data.reduce<React.ReactNode[]>((circles, item, index) => {
           if (item.value <= 0) return circles;
           const dash = (item.value / total) * circumference;
+          const isActive = activeIndex === index;
+          const isDimmed = activeIndex !== null && !isActive;
+          const percent = Math.round((item.value / total) * 100);
           circles.push(
             <circle
               key={item.label}
-              cx="64"
-              cy="64"
+              cx="68"
+              cy="68"
               r={radius}
               fill="none"
               stroke={item.color}
-              strokeWidth="18"
+              strokeWidth={isActive ? 22 : 18}
               strokeDasharray={`${dash} ${circumference - dash}`}
               strokeDashoffset={-offset}
               strokeLinecap="round"
-              transform="rotate(-90 64 64)"
+              transform="rotate(-90 68 68)"
+              className={`admin-dashboard__donutSegment${isActive ? ' admin-dashboard__donutSegment--active' : ''}${isDimmed ? ' admin-dashboard__donutSegment--dimmed' : ''}`}
+              tabIndex={0}
+              role="button"
+              aria-label={`${item.label}: ${item.value} (${percent}%)`}
+              onMouseEnter={() => setActiveIndex(index)}
+              onFocus={() => setActiveIndex(index)}
+              onBlur={() => setActiveIndex((current) => (current === index ? null : current))}
+              onClick={() => setActiveIndex((current) => (current === index ? null : index))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setActiveIndex((current) => (current === index ? null : index));
+                }
+                if (event.key === 'Escape') {
+                  setActiveIndex(null);
+                }
+              }}
             />,
           );
           offset += dash;
           return circles;
         }, [])}
-        <text x="64" y="60" textAnchor="middle" fontSize="20" fontWeight="700" fill="#222">{total}</text>
-        <text x="64" y="78" textAnchor="middle" fontSize="11" fill="#888">{labels.orderUnit}</text>
+        <text x="68" y="64" textAnchor="middle" fontSize="20" fontWeight="700" fill="#222">
+          {activeItem ? activeItem.value : total}
+        </text>
+        <text x="68" y="82" textAnchor="middle" fontSize="11" fill="#627064">
+          {activeItem && activePercent !== null ? `${activePercent}%` : labels.orderUnit}
+        </text>
       </svg>
-      <ShopSpace direction="vertical" size={6}>
-        {data.map((item) => (
-          <ShopSpace key={item.label}>
-            <span className="admin-dashboard__donutSwatch" style={{ background: item.color }} />
-            <span>{item.label}</span>
-            <strong>{item.value}</strong>
-          </ShopSpace>
-        ))}
-      </ShopSpace>
+      <div className="admin-dashboard__donutLegend" role="list">
+        {data.map((item, index) => {
+          const isActive = activeIndex === index;
+          const isDimmed = activeIndex !== null && !isActive;
+          const percent = Math.round((item.value / total) * 100);
+          return (
+            <div key={item.label} role="listitem">
+              <button
+                type="button"
+                className={`admin-dashboard__donutLegendItem${isActive ? ' admin-dashboard__donutLegendItem--active' : ''}${isDimmed ? ' admin-dashboard__donutLegendItem--dimmed' : ''}`}
+                aria-pressed={isActive}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
+                onFocus={() => setActiveIndex(index)}
+                onBlur={() => setActiveIndex((current) => (current === index ? null : current))}
+                onClick={() => setActiveIndex((current) => (current === index ? null : index))}
+              >
+                <span className={`admin-dashboard__donutSwatch admin-dashboard__donutSwatch--${item.tone}`} />
+                <span className="admin-dashboard__donutLegendLabel">{item.label}</span>
+                <strong className="admin-dashboard__donutLegendValue">{item.value}</strong>
+                <span className="admin-dashboard__donutLegendPercent">{percent}%</span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </ShopSpace>
   );
 };
@@ -284,11 +352,22 @@ const DonutChartComponent: React.FC<DonutChartProps> = ({ data, labels }) => {
 const DonutChart = React.memo(DonutChartComponent);
 DonutChart.displayName = 'DonutChart';
 
+const DASHBOARD_TREND_RANGES = [7, 14, 30] as const;
+type DashboardTrendRange = (typeof DASHBOARD_TREND_RANGES)[number];
+
+const escapeDashboardCsvCell = (value: string | number | null | undefined): string => {
+  const raw = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
 const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { user, token, loading: authLoading } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [rangeLoading, setRangeLoading] = useState(false);
+  const [trendDays, setTrendDays] = useState<DashboardTrendRange>(7);
   const [loadError, setLoadError] = useState('');
   const [deferredPanelsReady, setDeferredPanelsReady] = useState(false);
   const { t, language } = useLanguage();
@@ -359,11 +438,11 @@ const AdminDashboard: React.FC = () => {
   const statusChartData = useMemo<DonutChartProps['data']>(() => {
     if (!stats) return [];
     return [
-      { label: t('status.PENDING_PAYMENT'), value: Number(stats.pendingPaymentOrders || 0), color: '#faad14' },
-      { label: t('status.PENDING_SHIPMENT'), value: Number(stats.pendingShipmentOrders || 0), color: '#1677ff' },
-      { label: t('status.SHIPPED'), value: Number(stats.shippedOrders || 0), color: '#13c2c2' },
-      { label: t('status.COMPLETED'), value: Number(stats.completedOrders || 0), color: '#52c41a' },
-      { label: t('status.CANCELLED'), value: Number(stats.cancelledOrders || 0), color: '#ff4d4f' },
+      { label: t('status.PENDING_PAYMENT'), value: Number(stats.pendingPaymentOrders || 0), color: '#faad14', tone: 'pending-payment' },
+      { label: t('status.PENDING_SHIPMENT'), value: Number(stats.pendingShipmentOrders || 0), color: '#1677ff', tone: 'pending-shipment' },
+      { label: t('status.SHIPPED'), value: Number(stats.shippedOrders || 0), color: '#13c2c2', tone: 'shipped' },
+      { label: t('status.COMPLETED'), value: Number(stats.completedOrders || 0), color: '#52c41a', tone: 'completed' },
+      { label: t('status.CANCELLED'), value: Number(stats.cancelledOrders || 0), color: '#ff4d4f', tone: 'cancelled' },
     ];
   }, [stats, t]);
   const salesTrendData = useMemo<TrendChartProps['data']>(
@@ -373,6 +452,7 @@ const AdminDashboard: React.FC = () => {
 
   const accessDeniedHandledRef = useRef(false);
   const dashboardAbortRef = useRef<AbortController | null>(null);
+  const hasLoadedStatsRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
@@ -389,14 +469,19 @@ const AdminDashboard: React.FC = () => {
           setStats(null);
           setLoadError(t('adminLayout.noPermission'));
           setLoading(false);
+          setRangeLoading(false);
           navigate('/', { replace: true });
         }
         return;
       }
       accessDeniedHandledRef.current = false;
+      if (hasLoadedStatsRef.current) {
+        setRangeLoading(true);
+      }
       try {
-        const res = await adminApi.getDashboard({ signal: abortController.signal });
+        const res = await adminApi.getDashboard({ days: trendDays, signal: abortController.signal });
         if (disposed || abortController.signal.aborted || dashboardAbortRef.current !== abortController) return;
+        hasLoadedStatsRef.current = true;
         setStats(res.data);
         setLoadError('');
       } catch (error: unknown) {
@@ -408,6 +493,7 @@ const AdminDashboard: React.FC = () => {
         }
         if (!disposed && !abortController.signal.aborted) {
           setLoading(false);
+          setRangeLoading(false);
         }
       }
     };
@@ -419,7 +505,7 @@ const AdminDashboard: React.FC = () => {
       }
       abortController.abort();
     };
-  }, [authLoading, language, navigate, t, token, user?.role]);
+  }, [authLoading, language, navigate, t, token, trendDays, user?.role]);
 
   useEffect(() => {
     if (!stats) {
@@ -509,7 +595,7 @@ const AdminDashboard: React.FC = () => {
       title: t('common.time'),
       dataIndex: 'createdAt',
       key: 'createdAt',
-      render: (v: string) => v ? new Date(v).toLocaleString(language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US') : '-',
+      render: (v: string) => formatSafeDateTime(v, language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US', '-'),
     },
   ];
 
@@ -647,7 +733,7 @@ const AdminDashboard: React.FC = () => {
       title: t('pages.adminDashboard.actionLowStock'),
       text: t('pages.adminDashboard.actionLowStockText'),
       tone: lowStockProducts > 0 ? 'danger' : 'calm',
-      target: '/admin/products?stock=low',
+      target: '/admin/inventory',
     },
     {
       key: 'tracking',
@@ -696,7 +782,7 @@ const AdminDashboard: React.FC = () => {
       icon: <ShopOutlined />,
       label: t('pages.adminDashboard.commercialReadiness.stock'),
       value: lowStockProducts,
-      target: '/admin/products?stock=low',
+      target: '/admin/inventory',
       tone: lowStockProducts > 0 ? 'watch' : 'ready',
     },
     {
@@ -738,12 +824,89 @@ const AdminDashboard: React.FC = () => {
     },
   ];
 
+  const handleExportCsv = () => {
+    const kpiRows: Array<[string, string | number]> = [
+      [t('pages.adminDashboard.rangeLabel'), t('pages.adminDashboard.rangeDaysLabel', { days: trendDays })],
+      [t('pages.adminDashboard.products'), Number(stats.totalProducts || 0)],
+      [t('pages.adminDashboard.orders'), Number(stats.totalOrders || 0)],
+      [t('pages.adminDashboard.users'), Number(stats.totalUsers || 0)],
+      [t('pages.adminDashboard.revenue'), Number(stats.totalRevenue || 0).toFixed(2)],
+      [t('pages.adminDashboard.netRevenue'), netRevenue.toFixed(2)],
+      [t('pages.adminDashboard.paidOrders'), Number(stats.paidOrders || 0)],
+      [t('pages.adminDashboard.pendingPayment'), pendingPaymentOrders],
+      [t('pages.adminDashboard.lowStock'), lowStockProducts],
+      [t('pages.adminDashboard.conversionRate'), `${Number(stats.conversionRate || 0).toFixed(2)}%`],
+      [t('pages.adminDashboard.averageOrderValue'), Number(stats.averageOrderValue || 0).toFixed(2)],
+      [t('pages.adminDashboard.refundedOrders'), refundedOrders],
+      [t('pages.adminDashboard.refundedAmount'), refundedAmount.toFixed(2)],
+      [t('pages.adminDashboard.refundRate'), `${refundRate.toFixed(2)}%`],
+      [t('pages.adminDashboard.trackingCoverage'), `${trackingCoverage}%`],
+    ];
+    const csvLines: string[] = [
+      [t('pages.adminDashboard.exportMetric'), t('pages.adminDashboard.exportValue')].map(escapeDashboardCsvCell).join(','),
+      ...kpiRows.map(([metric, value]) => [metric, value].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [t('pages.adminDashboard.exportDate'), t('pages.adminDashboard.orders'), t('pages.adminDashboard.revenue')].map(escapeDashboardCsvCell).join(','),
+      ...salesTrendData.map((row) => [
+        row.date,
+        Number(row.orders || 0),
+        Number(row.revenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
+    ];
+    const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(blob)
+      : '';
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `shopmx-dashboard-${trendDays}d-${dateStamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+    message.success(t('pages.adminDashboard.exportSuccess'));
+  };
+
   return (
     <div className={`admin-dashboard admin-dashboard--${language}`}>
       <div className="admin-dashboard__hero">
-        <div>
-          <ShopTypography.Text className="admin-dashboard__eyebrow">{t('adminLayout.dashboard')}</ShopTypography.Text>
-          <Title level={3}>{t('pages.adminDashboard.title')}</Title>
+        <div className="admin-dashboard__heroIntro">
+          <div className="admin-dashboard__heroHeading">
+            <ShopTypography.Text className="admin-dashboard__eyebrow">{t('adminLayout.dashboard')}</ShopTypography.Text>
+            <Title level={3}>{t('pages.adminDashboard.title')}</Title>
+          </div>
+          <div className="admin-dashboard__heroControls">
+            <div
+              className="admin-dashboard__rangeSwitch"
+              role="group"
+              aria-label={t('pages.adminDashboard.rangeLabel')}
+            >
+              {DASHBOARD_TREND_RANGES.map((daysOption) => (
+                <button
+                  key={daysOption}
+                  type="button"
+                  className={`admin-dashboard__rangeButton${trendDays === daysOption ? ' admin-dashboard__rangeButton--active' : ''}`}
+                  aria-pressed={trendDays === daysOption}
+                  disabled={rangeLoading && trendDays === daysOption}
+                  onClick={() => setTrendDays(daysOption)}
+                >
+                  {t(`pages.adminDashboard.range${daysOption}d`)}
+                </button>
+              ))}
+            </div>
+            <ShopButton
+              size="small"
+              icon={<DownloadOutlined />}
+              className="admin-dashboard__exportButton"
+              onClick={handleExportCsv}
+            >
+              {t('pages.adminDashboard.exportCsv')}
+            </ShopButton>
+          </div>
         </div>
         <div className="admin-dashboard__heroMeta">
           <span>
@@ -757,11 +920,97 @@ const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      <Row gutter={[14, 14]} className="admin-dashboard__statRow admin-dashboard__statRow--primary">
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+            <ShopStatistic title={t('pages.adminDashboard.revenue')} value={Number(stats.totalRevenue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--orders">
+            <ShopStatistic title={t('pages.adminDashboard.orders')} value={stats.totalOrders} prefix={<ShoppingOutlined />} />
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--catalog">
+            <ShopStatistic title={t('pages.adminDashboard.products')} value={stats.totalProducts} prefix={<ShopOutlined />} />
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--users">
+            <ShopStatistic title={t('pages.adminDashboard.users')} value={stats.totalUsers} prefix={<TeamOutlined />} />
+          </ShopCard>
+        </Col>
+      </Row>
+
+      <Row gutter={[14, 14]} className="admin-dashboard__contentRow admin-dashboard__analyticsRow">
+        <Col xs={24} lg={16}>
+          <ShopCard
+            className={`admin-dashboard__panel admin-dashboard__trendPanel${rangeLoading ? ' admin-dashboard__trendPanel--loading' : ''}`}
+            title={t('pages.adminDashboard.rangeDaysLabel', { days: trendDays })}
+          >
+            {deferredPanelsReady ? (
+              <div className="admin-dashboard__trendPanelBody" aria-busy={rangeLoading}>
+                <TrendChart
+                  data={salesTrendData}
+                  formatMoney={formatMoney}
+                  labels={trendChartLabels}
+                />
+              </div>
+            ) : (
+              <div className="admin-dashboard__deferredPanelPlaceholder admin-dashboard__deferredPanelPlaceholder--trend" aria-hidden="true" />
+            )}
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={8}>
+          <ShopCard className="admin-dashboard__panel" title={t('pages.adminDashboard.orderStatus')}>
+            <DonutChart
+              data={statusChartData}
+              labels={donutChartLabels}
+            />
+          </ShopCard>
+        </Col>
+      </Row>
+
+      <Row gutter={[14, 14]} className="admin-dashboard__statRow">
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--success">
+            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={stats.paidOrders || 0} prefix={<CheckCircleOutlined />} />
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className={pendingPaymentOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+            <ShopStatistic title={t('pages.adminDashboard.pendingPayment')} value={stats.pendingPaymentOrders || 0} prefix={<ClockCircleOutlined />} />
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className={lowStockProducts > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--danger admin-dashboard__statCard--interactive' : 'admin-dashboard__statCard admin-dashboard__statCard--calm admin-dashboard__statCard--interactive'}>
+            <button
+              type="button"
+              className="admin-dashboard__statCardButton"
+              aria-label={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
+              title={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
+              onClick={() => navigate('/admin/inventory')}
+            >
+              <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
+            </button>
+          </ShopCard>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--growth">
+            <ShopStatistic title={t('pages.adminDashboard.conversionRate')} value={stats.conversionRate || 0} suffix="%" prefix={<RiseOutlined />} precision={2} />
+          </ShopCard>
+        </Col>
+      </Row>
+
       <section className={`admin-dashboard__readiness admin-dashboard__readiness--${commercialReadinessTone}`} aria-label={commercialReadinessTitle}>
         <div className="admin-dashboard__readinessScore">
-          <span>{t('pages.adminDashboard.commercialReadiness.eyebrow')}</span>
+          <span className="admin-dashboard__readinessEyebrow">{t('pages.adminDashboard.commercialReadiness.eyebrow')}</span>
           <strong>{commercialReadinessScore}</strong>
-          <ShopTag color={commercialReadinessTone === 'ready' ? 'green' : commercialReadinessTone === 'watch' ? 'orange' : 'red'}>
+          <ShopTag
+            className="admin-dashboard__readinessBadge"
+            color={commercialReadinessTone === 'ready' ? 'green' : commercialReadinessTone === 'watch' ? 'orange' : 'red'}
+          >
             {commercialReadinessLabel}
           </ShopTag>
         </div>
@@ -824,6 +1073,24 @@ const AdminDashboard: React.FC = () => {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="admin-dashboard__statRow admin-dashboard__kpiGridFive">
+        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+          <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={stats.averageOrderValue || 0} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
+        </ShopCard>
+        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+          <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={netRevenue} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+        </ShopCard>
+        <ShopCard className={refundedAmount > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={refundedAmount} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+        </ShopCard>
+        <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<WarningOutlined />} />
+        </ShopCard>
+        <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<RiseOutlined />} precision={2} />
+        </ShopCard>
       </div>
 
       <section className={`admin-dashboard__paymentOps admin-dashboard__paymentOps--${paymentReturnRiskScore === 0 ? 'ready' : paymentReturnRiskScore >= 6 ? 'risk' : 'watch'}`} aria-label={paymentRefundCopy.title}>
@@ -892,89 +1159,7 @@ const AdminDashboard: React.FC = () => {
         </div>
       </section>
 
-      <Row gutter={[16, 16]} className="admin-dashboard__statRow">
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--catalog">
-            <ShopStatistic title={t('pages.adminDashboard.products')} value={stats.totalProducts} prefix={<ShopOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--orders">
-            <ShopStatistic title={t('pages.adminDashboard.orders')} value={stats.totalOrders} prefix={<ShoppingOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--users">
-            <ShopStatistic title={t('pages.adminDashboard.users')} value={stats.totalUsers} prefix={<TeamOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
-            <ShopStatistic title={t('pages.adminDashboard.revenue')} value={Number(stats.totalRevenue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
-          </ShopCard>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} className="admin-dashboard__statRow">
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--success">
-            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={stats.paidOrders || 0} prefix={<CheckCircleOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={pendingPaymentOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-            <ShopStatistic title={t('pages.adminDashboard.pendingPayment')} value={stats.pendingPaymentOrders || 0} prefix={<ClockCircleOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={lowStockProducts > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--danger' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-            <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--growth">
-            <ShopStatistic title={t('pages.adminDashboard.conversionRate')} value={stats.conversionRate || 0} suffix="%" prefix={<RiseOutlined />} precision={2} />
-          </ShopCard>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} className="admin-dashboard__statRow">
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
-            <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={stats.averageOrderValue || 0} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
-            <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={netRevenue} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={refundedAmount > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-            <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={refundedAmount} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-            <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<WarningOutlined />} />
-          </ShopCard>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-            <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<RiseOutlined />} precision={2} />
-          </ShopCard>
-        </Col>
-      </Row>
-
       <Row gutter={[16, 16]} className="admin-dashboard__contentRow">
-        <Col xs={24} lg={8}>
-          <ShopCard className="admin-dashboard__panel" title={t('pages.adminDashboard.orderStatus')}>
-            <DonutChart
-              data={statusChartData}
-              labels={donutChartLabels}
-            />
-          </ShopCard>
-        </Col>
         <Col xs={24} lg={8}>
           <ShopCard className={trackingCoverage < 80 ? 'admin-dashboard__panel admin-dashboard__panel--watch' : 'admin-dashboard__panel admin-dashboard__panel--ready'} title={t('pages.adminDashboard.logisticsHealth')}>
             <ShopStatistic title={t('pages.adminDashboard.trackingCoverage')} value={trackingCoverage} suffix="%" prefix={<TruckOutlined />} />
@@ -996,31 +1181,6 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ShopCard className="admin-dashboard__panel admin-dashboard__trackingPanel" title={t('pages.adminDashboard.trackShipment')}>
-            {deferredPanelsReady ? (
-              <SeventeenTrackWidget height={420} />
-            ) : (
-              <div className="admin-dashboard__deferredPanelPlaceholder" aria-hidden="true" />
-            )}
-          </ShopCard>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} className="admin-dashboard__contentRow">
-        <Col xs={24} lg={16}>
-          <ShopCard className="admin-dashboard__panel admin-dashboard__trendPanel" title={t('pages.adminDashboard.salesTrend')}>
-            {deferredPanelsReady ? (
-              <TrendChart
-                data={salesTrendData}
-                formatMoney={formatMoney}
-                labels={trendChartLabels}
-              />
-            ) : (
-              <div className="admin-dashboard__deferredPanelPlaceholder admin-dashboard__deferredPanelPlaceholder--trend" aria-hidden="true" />
-            )}
-          </ShopCard>
-        </Col>
-        <Col xs={24} lg={8}>
           <ShopCard className="admin-dashboard__panel" title={t('pages.adminDashboard.paymentMethods')}>
             <ShopSpace direction="vertical" className="admin-dashboard__paymentMethods">
               {Object.entries(stats.paymentMethodBreakdown || {}).map(([method, count]) => (
@@ -1036,6 +1196,15 @@ const AdminDashboard: React.FC = () => {
                 <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.noOrderData')}</div>
               )}
             </ShopSpace>
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={8}>
+          <ShopCard className="admin-dashboard__panel admin-dashboard__trackingPanel" title={t('pages.adminDashboard.trackShipment')}>
+            {deferredPanelsReady ? (
+              <SeventeenTrackWidget height={420} />
+            ) : (
+              <div className="admin-dashboard__deferredPanelPlaceholder" aria-hidden="true" />
+            )}
           </ShopCard>
         </Col>
       </Row>
@@ -1082,7 +1251,20 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ShopCard className={lowStockProducts > 0 ? 'admin-dashboard__panel admin-dashboard__panel--watch' : 'admin-dashboard__panel admin-dashboard__panel--ready'} title={t('pages.adminDashboard.lowStockList')}>
+          <ShopCard
+            className={lowStockProducts > 0 ? 'admin-dashboard__panel admin-dashboard__panel--watch' : 'admin-dashboard__panel admin-dashboard__panel--ready'}
+            title={t('pages.adminDashboard.lowStockList')}
+            extra={(
+              <ShopButton
+                size="small"
+                type="link"
+                className="admin-dashboard__panelAction"
+                onClick={() => navigate('/admin/inventory')}
+              >
+                {t('pages.inventoryAdmin.title')}
+              </ShopButton>
+            )}
+          >
             <ShopList
               className="admin-dashboard__lowStockList"
               dataSource={stats.lowStockList || []}

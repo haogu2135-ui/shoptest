@@ -91,6 +91,52 @@
   color: #9e2f20;
 }
 
+.seckill-page__errorAlert {
+  margin-bottom: 16px;
+}
+
+.seckill-page__loading {
+  padding: 18px;
+  border: 1px solid #dfe9e1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(18, 71, 52, 0.05);
+}
+
+.seckill-page__errorState,
+.seckill-page__emptyState {
+  border: 1px solid #dfe9e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.seckill-page__emptyIcon {
+  font-size: 34px;
+  color: #d44c32;
+}
+
+.seckill-page__emptyCopy {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.seckill-page__emptyCopy h2,
+.seckill-page__emptyCopy p {
+  margin: 0;
+}
+
+.seckill-page__emptyCopy h2 {
+  color: #173f2b;
+  font-size: 20px;
+}
+
+.seckill-page__emptyCopy p {
+  max-width: 440px;
+  color: #68756d;
+  line-height: 1.5;
+}
+
 .seckill-page__state,
 .seckill-page__empty {
   min-height: 220px;
@@ -289,8 +335,9 @@
 
 .seckill-item__priceRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px 7px;
   min-width: 0;
 }
 
@@ -303,6 +350,20 @@
 .seckill-item__priceRow del {
   color: #839087;
   font-size: 12px;
+}
+
+.seckill-item__discountBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid #f7c5b6;
+  border-radius: 999px;
+  background: #fff1ed;
+  color: #b83217;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .seckill-item__progress {
@@ -492,15 +553,62 @@
   min-height: 44px;
 }
 
+.seckill-purchase__error {
+  margin-bottom: 12px;
+}
+
+.seckill-purchase__costBreakdown {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #dfe9e1;
+  border-radius: 8px;
+  background: #f8fcf9;
+}
+
+.seckill-purchase__costRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #52695a;
+  font-size: 13px;
+}
+
+.seckill-purchase__costRow strong {
+  color: #173f2b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .seckill-purchase__total {
   align-items: center;
-  padding: 12px 0 2px;
+  padding: 0;
   color: #52695a;
 }
 
 .seckill-purchase__total strong {
   color: #173f2b;
+  font-size: 16px;
+}
+
+.seckill-purchase__total--payable {
+  padding-top: 8px;
+  border-top: 1px dashed #cfe0d4;
+  color: #173f2b;
+  font-weight: 800;
+}
+
+.seckill-purchase__total--payable strong {
+  color: #d44c32;
   font-size: 20px;
+}
+
+.seckill-purchase__shippingNote {
+  margin: -4px 0 2px;
+  color: #52695a;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 @media (max-width: 980px) {

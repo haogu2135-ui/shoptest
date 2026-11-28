@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --login-surface: #ffffff;
   --login-surface-rgb: 255, 255, 255;
   --login-surface-card: #fbfefb;
@@ -222,7 +222,7 @@
   background: rgba(var(--login-surface-rgb), 0.08) !important;
 }
 
-/* 鈹€鈹€ Login card 鈹€鈹€ */
+/* -- Login card -- */
 .shopee-login-card {
   width: 100%;
   max-width: 420px;
@@ -353,9 +353,21 @@
   color: var(--login-brand);
 }
 
-/* 鈹€鈹€ Form inputs 鈹€鈹€ */
+/* -- Form inputs -- */
 .shopee-login-form {
   width: 100%;
+}
+
+.shopee-login-form .ant-form-item-label {
+  padding: 0 0 4px;
+}
+
+.shopee-login-form .ant-form-item-label > label {
+  height: auto;
+  color: var(--login-brand-deep);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .shopee-login-tabs {
@@ -424,7 +436,7 @@
   min-width: 0;
   flex: 1 1 0;
   margin: 0 !important;
-  padding: 9px 10px;
+  padding: 8px 6px;
   border-radius: 8px;
   justify-content: center;
   font-weight: 700;
@@ -435,7 +447,10 @@
   color: var(--login-text-soft);
   width: 100%;
   text-align: center;
-  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .shopee-login-tabs .shopee-login-tabs__tab--active .shopee-login-tabs__tabLabel {
@@ -600,7 +615,8 @@
 }
 
 .shopee-login-codeButton {
-  width: 112px;
+  min-width: 112px;
+  width: auto;
   height: 44px;
   min-height: 44px;
   padding: 0 14px;
@@ -609,6 +625,7 @@
   color: var(--login-brand);
   font-weight: 800;
   line-height: 44px;
+  white-space: nowrap;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
@@ -659,7 +676,7 @@
   box-shadow: 0 12px 26px rgba(var(--login-accent-rgb), 0.3);
 }
 
-/* 鈹€鈹€ Quick links 鈹€鈹€ */
+/* -- Quick links -- */
 .shopee-login-quickLinks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2484,15 +2501,15 @@
   .shopee-login-shell > .shopee-login-card {
     display: flex !important;
     flex-direction: column !important;
-    overflow: hidden !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
   }
 
   .shopee-login-tabs {
-    flex: 1 1 auto !important;
+    flex: 0 0 auto !important;
     min-height: 0 !important;
-    overflow-y: auto !important;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
+    overflow: visible !important;
   }
 }
 
@@ -2946,9 +2963,13 @@ h1.shopee-login-subtitle,
 
 /* Gate125 shop input densify */
 .shopee-login-form .shop-input,
-.shopee-login-form .shop-input__shell,
-.shopee-login-form .shop-input__addon {
+.shopee-login-form .shop-input__shell {
   width: 100%;
+  min-height: 44px;
+}
+.shopee-login-form .shop-input__addon {
+  width: auto;
+  flex: 0 0 auto;
   min-height: 44px;
 }
 .shopee-login-form .shop-input--large .shop-input__shell,
@@ -2982,6 +3003,7 @@ h1.shopee-login-subtitle,
   min-width: 0;
 }
 .shopee-login-form__field--code .shop-input__addon {
+  width: auto;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: stretch;
@@ -2995,29 +3017,30 @@ h1.shopee-login-subtitle,
 @media (max-width: 640px) {
   .shopee-login-form__field--code .shop-input {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 76px;
+    grid-template-columns: minmax(0, 1fr) minmax(92px, auto);
     align-items: stretch;
   }
   .shopee-login-form__field--code .shop-input__shell {
     min-width: 0;
   }
   .shopee-login-form__field--code .shop-input__addon {
-    width: 76px;
-    min-width: 76px;
+    width: auto;
+    min-width: 92px;
   }
   .shopee-login-form__field--code .shop-input__addon .shopee-login-codeButton,
   .shopee-login-form__field--code .shop-input__addon .ant-btn {
     width: 100%;
     min-width: 0;
+    padding: 0 10px;
   }
 }
 @media (max-width: 380px) {
   .shopee-login-form__field--code .shop-input {
-    grid-template-columns: minmax(0, 1fr) 72px;
+    grid-template-columns: minmax(0, 1fr) minmax(80px, auto);
   }
   .shopee-login-form__field--code .shop-input__addon {
-    width: 72px;
-    min-width: 72px;
+    width: auto;
+    min-width: 80px;
   }
 }
 @media (max-width: 360px) {

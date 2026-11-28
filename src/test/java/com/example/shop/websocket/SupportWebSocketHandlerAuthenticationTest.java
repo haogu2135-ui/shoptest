@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketExtension;
 import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -161,6 +162,63 @@ class SupportWebSocketHandlerAuthenticationTest {
         assertTrue(supportServiceSource.contains("supportMessageMapper.insert(message);"));
         assertTrue(supportServiceSource.indexOf("String normalizedContent = normalizeContent(content);")
                 < supportServiceSource.indexOf("supportMessageMapper.insert(message);"));
+    }
+
+    @Test
+    void rateLimitsPerSessionWebSocketFramesAndClosesOnSustainedFlood() throws Exception {
+        when(runtimeConfig.getInt("support.websocket.max-frames-per-minute", 120)).thenReturn(2);
+        TestWebSocketSession session = new TestWebSocketSession();
+        session.getAttributes().put("userId", 12L);
+        session.getAttributes().put("role", "USER");
+
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"PING\"}"));
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"PING\"}"));
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"PING\"}"));
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"PING\"}"));
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"PING\"}"));
+
+        assertEquals(5, session.sentMessages().size());
+        assertTrue(session.sentMessages().get(2).contains("\"type\":\"ERROR\""));
+        assertFalse(session.isOpen());
+        assertEquals(CloseStatus.POLICY_VIOLATION.getCode(), session.closeStatus().getCode());
+    }
+
+    @Test
+    void rateLimitsCustomerReadFramesBeforeBroadcasting() throws Exception {
+        when(runtimeConfig.getInt("support.websocket.max-read-frames-per-minute", 30)).thenReturn(1);
+        TestWebSocketSession session = new TestWebSocketSession();
+        session.getAttributes().put("userId", 12L);
+        session.getAttributes().put("role", "USER");
+
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"READ\",\"sessionId\":99}"));
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"READ\",\"sessionId\":99}"));
+
+        assertTrue(session.sentMessages().get(1).contains("Too many read updates"));
+    }
+
+    @Test
+    void supportMessageLengthDefaultsAlignWithFrontendLimitOf4000Chars() throws Exception {
+        String applicationProperties = Files.readString(Path.of("src/main/resources/application.properties"));
+        assertTrue(applicationProperties.contains("support.websocket.max-message-chars=${SUPPORT_WEBSOCKET_MAX_MESSAGE_CHARS:4000}"));
+        assertTrue(applicationProperties.contains("support.message.max-chars=${SUPPORT_MESSAGE_MAX_CHARS:${support.websocket.max-message-chars}}"));
+        assertTrue(applicationProperties.contains("support.websocket.max-text-message-bytes=${SUPPORT_WEBSOCKET_MAX_TEXT_MESSAGE_BYTES:32768}"));
+
+        java.lang.reflect.Method normalizeContent = SupportWebSocketHandler.class
+                .getDeclaredMethod("normalizeContent", String.class);
+        normalizeContent.setAccessible(true);
+        String maxAllowed = "a".repeat(4000);
+        assertEquals(maxAllowed, normalizeContent.invoke(handler, maxAllowed));
+
+        java.lang.reflect.InvocationTargetException tooLong = org.junit.jupiter.api.Assertions.assertThrows(
+                java.lang.reflect.InvocationTargetException.class,
+                () -> normalizeContent.invoke(handler, "a".repeat(4001)));
+        assertTrue(tooLong.getCause() instanceof IllegalArgumentException);
+        assertEquals("Message is too long", tooLong.getCause().getMessage());
+
+        java.lang.reflect.Method maxTextBytes = SupportWebSocketHandler.class
+                .getDeclaredMethod("maxTextMessageBytes");
+        maxTextBytes.setAccessible(true);
+        assertEquals(32768, maxTextBytes.invoke(handler));
     }
 
     private User activeCustomer() {
