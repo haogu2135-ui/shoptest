@@ -1383,4 +1383,21 @@ describe('ProductDetail polish and server review pagination', () => {
     fireEvent.keyDown(mobileThumbs[0], { key: 'ArrowLeft' });
     await waitFor(() => expect(mobileThumbs[2]).toHaveAttribute('aria-pressed', 'true'));
   });
+
+  it('keeps 320px mobile buybar price untruncated and prevents 768px tablet variant-pill clipping', () => {
+    const css = readProductDetailCss();
+    const addendumStart = css.lastIndexOf('Round 4 P0 addendum (#190 #4)');
+    expect(addendumStart).toBeGreaterThan(-1);
+    const addendumCss = css.slice(addendumStart);
+
+    expect(css).toMatch(/@media \(min-width: 900px\)\s*\{\s*\.product-detail__layout\s*\{/);
+    expect(addendumCss).toContain('.product-mobile-buybar__meta strong');
+    expect(addendumCss).toContain('flex: 0 0 auto !important;');
+    expect(addendumCss).toContain('max-width: none !important;');
+    expect(addendumCss).toContain('overflow: visible !important;');
+    expect(addendumCss).toContain('text-overflow: clip !important;');
+    expect(addendumCss).toContain('flex: 1 1 0 !important;');
+    expect(addendumCss).toContain('.product-detail-page .product-option-radio');
+    expect(addendumCss).toContain('flex-wrap: wrap !important;');
+  });
 });

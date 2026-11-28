@@ -5,7 +5,7 @@ import { Form } from 'antd';
 import ShopButton from '../components/ShopButton';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
-import { couponApi } from '../api';
+import { addressApi, couponApi } from '../api';
 import type { CartItem, CouponQuote, OrderCustomer, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
 import { useLanguage, type Language } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -75,6 +75,7 @@ import {
   isValidCheckoutPostalCode,
   mergeDefinedCheckoutFields,
   normalizeCheckoutEmail,
+  normalizeCheckoutPhone,
   normalizeCheckoutPostalCode,
   normalizeCheckoutText,
   normalizeLikelyCheckoutPhone,
@@ -142,6 +143,13 @@ const areCheckoutFieldErrorMapsEqual = (current: Record<string, string>, next: R
     && currentKeys.every((key) => current[key] === next[key]);
 };
 
+const isCheckoutFormValidationError = (error: unknown): error is { errorFields: CheckoutValidationField[] } => (
+  typeof error === 'object'
+  && error !== null
+  && 'errorFields' in error
+  && Array.isArray((error as { errorFields?: unknown }).errorFields)
+);
+
 type CheckoutFormInstance = FormInstance<CheckoutFormValues>;
 
 type CheckoutContentProps = {
@@ -159,6 +167,12 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [cartLoadError, setCartLoadError] = useState<string | null>(null);
   const [checkoutReloadKey, setCheckoutReloadKey] = useState(0);
   const [selectedAddressId, setSelectedAddressId] = useState<number | 'new'>('new');
+  const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
+  const [editingAddressIsDefault, setEditingAddressIsDefault] = useState(false);
+  const [savingEditedAddress, setSavingEditedAddress] = useState(false);
+  const [deletingAddressId, setDeletingAddressId] = useState<number | null>(null);
+  const savingEditedAddressRef = React.useRef(false);
+  const deletingAddressIdsRef = React.useRef(new Set<number>());
   const [saveNewAddressToBook, setSaveNewAddressToBook] = useState(false);
   const [setNewAddressAsDefault, setSetNewAddressAsDefault] = useState(false);
   const initialPendingOrderRef = React.useRef<CheckoutPendingOrderSnapshot | null>(null);
@@ -408,10 +422,15 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       target?.focus();
     });
   }, []);
+  const handleSelectAddress = useCallback((addressId: number | 'new') => {
+    setEditingAddressId(null);
+    setEditingAddressIsDefault(false);
+    setSelectedAddressId(addressId);
+  }, []);
   const handleCheckoutAddressKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>, addressId: number | 'new') => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      setSelectedAddressId(addressId);
+      handleSelectAddress(addressId);
       return;
     }
 
@@ -423,9 +442,9 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     if (nextAddressId === null) return;
 
     event.preventDefault();
-    setSelectedAddressId(nextAddressId);
+    handleSelectAddress(nextAddressId);
     focusCheckoutAddressChoice(nextAddressId);
-  }, [addresses, focusCheckoutAddressChoice]);
+  }, [addresses, focusCheckoutAddressChoice, handleSelectAddress]);
   const handleCheckoutPhoneBlur = useCallback((event: React.FocusEvent<HTMLInputElement>) => {
     form.setFieldValue('phone', normalizeLikelyCheckoutPhone(event.target.value));
     window.setTimeout(() => {
@@ -537,6 +556,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
 
   useCheckoutAddressHydrate({
     addresses,
+    editingAddressId,
     form,
     hasCheckoutItems,
     isGuestCheckout,
@@ -544,6 +564,128 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     selectedAddressId,
     setFormHydrationRevision,
   });
+
+  const handleStartEditAddress = useCallback((address: UserAddress) => {
+    if (savingEditedAddressRef.current) return;
+    setSelectedAddressId(address.id);
+    setEditingAddressId(address.id);
+    setEditingAddressIsDefault(Boolean(address.isDefault));
+    void loadCheckoutRegionOptions();
+  }, [loadCheckoutRegionOptions]);
+
+  const handleCancelEditAddress = useCallback(() => {
+    if (savingEditedAddressRef.current) return;
+    setEditingAddressId(null);
+    setEditingAddressIsDefault(false);
+  }, []);
+
+  const handleSaveEditedAddress = useCallback(async () => {
+    if (!mountedRef.current || editingAddressId === null || savingEditedAddressRef.current) return;
+    if (typeof addressApi?.update !== 'function') {
+      showCheckoutMessage('error', t('pages.checkout.addressUpdateFailed'));
+      return;
+    }
+    savingEditedAddressRef.current = true;
+    try {
+      const values = await form.validateFields(['recipientName', 'phone', 'region', 'shippingAddress', 'postalCode']);
+      if (!mountedRef.current) return;
+      setSavingEditedAddress(true);
+      const regionPath = (Array.isArray(values.region) ? values.region : [])
+        .map((segment) => normalizeCheckoutText(segment, 120))
+        .filter(Boolean);
+      const recipientName = normalizeCheckoutText(values.recipientName, 80);
+      const phone = normalizeCheckoutPhone(values.phone);
+      const postalCode = normalizeCheckoutPostalCode(values.postalCode);
+      const detailAddress = normalizeCheckoutText(values.shippingAddress, 260);
+      const fullAddress = [regionPath.join(' '), postalCode, detailAddress].filter(Boolean).join(' ');
+      const payload = {
+        recipientName,
+        phone,
+        region: regionPath,
+        postalCode,
+        detailAddress,
+        address: fullAddress,
+        isDefault: Boolean(editingAddressIsDefault),
+      };
+      const response = await addressApi.update(editingAddressId, payload);
+      if (!mountedRef.current) return;
+      const existing = addresses.find((item) => item.id === editingAddressId);
+      const updatedAddress: UserAddress = {
+        ...(existing || { id: editingAddressId }),
+        ...(response?.data || {}),
+        ...payload,
+        id: response?.data?.id ?? editingAddressId,
+      };
+      setAddresses((current) => current.map((item) => {
+        if (item.id === updatedAddress.id) return updatedAddress;
+        return updatedAddress.isDefault ? { ...item, isDefault: false } : item;
+      }));
+      setSelectedAddressId(updatedAddress.id);
+      setEditingAddressId(null);
+      setEditingAddressIsDefault(false);
+      setCheckoutValidationAnnouncement('');
+      showCheckoutMessage('success', t('pages.checkout.addressUpdatedSuccess'));
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      if (isCheckoutFormValidationError(error)) {
+        updateCheckoutValidationAnnouncement(error.errorFields);
+        focusFirstCheckoutValidationError(error.errorFields);
+        return;
+      }
+      showCheckoutMessage('error', getApiErrorMessage(error, t('pages.checkout.addressUpdateFailed'), language));
+    } finally {
+      savingEditedAddressRef.current = false;
+      if (mountedRef.current) {
+        setSavingEditedAddress(false);
+      }
+    }
+  }, [
+    addresses,
+    editingAddressId,
+    editingAddressIsDefault,
+    form,
+    language,
+    setCheckoutValidationAnnouncement,
+    showCheckoutMessage,
+    t,
+    updateCheckoutValidationAnnouncement,
+  ]);
+
+  const handleDeleteSavedAddress = useCallback(async (addressId: number) => {
+    if (!mountedRef.current || deletingAddressIdsRef.current.has(addressId)) return;
+    if (typeof addressApi?.delete !== 'function') {
+      showCheckoutMessage('error', t('pages.checkout.addressDeleteFailed'));
+      return;
+    }
+    deletingAddressIdsRef.current.add(addressId);
+    setDeletingAddressId(addressId);
+    try {
+      await addressApi.delete(addressId);
+      if (!mountedRef.current) return;
+      const remaining = addresses.filter((item) => item.id !== addressId);
+      setAddresses(remaining);
+      if (editingAddressId === addressId) {
+        setEditingAddressId(null);
+        setEditingAddressIsDefault(false);
+      }
+      if (String(selectedAddressId) === String(addressId)) {
+        const fallback = remaining.find((item) => item.isDefault && isCompleteSavedAddress(item))
+          || remaining.find((item) => isCompleteSavedAddress(item))
+          || remaining.find((item) => item.isDefault)
+          || remaining[0];
+        setSelectedAddressId(fallback ? fallback.id : 'new');
+      }
+      showCheckoutMessage('success', t('pages.checkout.addressDeletedSuccess'));
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      showCheckoutMessage('error', getApiErrorMessage(error, t('pages.checkout.addressDeleteFailed'), language));
+    } finally {
+      deletingAddressIdsRef.current.delete(addressId);
+      if (mountedRef.current) {
+        setDeletingAddressId((current) => (current === addressId ? null : current));
+      }
+    }
+  }, [addresses, editingAddressId, language, selectedAddressId, showCheckoutMessage, t]);
 
   useCheckoutGuestDraft({
     checkoutFormSnapshotRef,
@@ -753,11 +895,13 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     postalCode: currentPostalCode,
     shippingAddress: currentShippingAddress,
   });
-  const selectedAddressReady = resolveCheckoutSelectedAddressReady({
-    selectedAddressId,
-    newAddressReady,
-    selectedSavedAddress,
-  });
+  const selectedAddressReady = editingAddressId !== null
+    ? false
+    : resolveCheckoutSelectedAddressReady({
+      selectedAddressId,
+      newAddressReady,
+      selectedSavedAddress,
+    });
   const shippingStepDone = selectedAddressReady && (!isGuestCheckout || isLikelyCheckoutEmail(currentGuestEmail));
   const paymentStepDone = Boolean(watchedPaymentMethod && paymentMethodsAvailable);
 
@@ -1154,6 +1298,15 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     addresses,
     addressLoadFailed,
     selectedAddressId,
+    editingAddressId,
+    editingAddressIsDefault,
+    savingEditedAddress,
+    deletingAddressId,
+    onStartEditAddress: handleStartEditAddress,
+    onCancelEditAddress: handleCancelEditAddress,
+    onSaveEditedAddress: handleSaveEditedAddress,
+    onToggleEditingAddressIsDefault: setEditingAddressIsDefault,
+    onDeleteAddress: handleDeleteSavedAddress,
     saveNewAddressToBook,
     setNewAddressAsDefault,
     onToggleSaveNewAddressToBook: (checked: boolean) => {
@@ -1169,7 +1322,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     checkoutRegionInputLabel,
     checkoutRegionCascaderOpen,
     setCheckoutReloadKey,
-    setSelectedAddressId,
+    setSelectedAddressId: handleSelectAddress,
     handleCheckoutAddressKeyDown,
     loadCheckoutRegionOptions,
     setCheckoutRegionCascaderVisibility,

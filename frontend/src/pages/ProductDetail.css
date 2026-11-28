@@ -6909,7 +6909,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   gap: 16px;
   align-items: start;
 }
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .product-detail__layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 24px;
@@ -7884,4 +7884,46 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
 .product-mobile-gallery__trigger:focus-visible {
   outline: 3px solid rgba(238, 77, 45, 0.72);
   outline-offset: -3px;
+}
+
+/* Round 4 P0 addendum (#190 #4): preserve full 320px mobile buybar price and prevent 768px tablet variant-pill clipping */
+@media (max-width: 780px) {
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__meta strong,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__meta strong,
+  .product-detail-page .product-summary-card .product-mobile-buybar__meta strong,
+  .product-mobile-buybar__meta strong {
+    flex: 0 0 auto !important;
+    max-width: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+  }
+
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  body:not(.shop-mobile-app) .product-detail-page .product-summary-card .product-mobile-buybar__status--attention,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page .product-summary-card .product-mobile-buybar__status--attention,
+  .product-detail-page .product-summary-card .product-mobile-buybar__status,
+  .product-detail-page .product-summary-card .product-mobile-buybar__status--attention {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 899px) {
+  .product-detail-page .product-option-radio {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: visible !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+
+  .product-detail-page .product-option-radio__option {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+  }
 }

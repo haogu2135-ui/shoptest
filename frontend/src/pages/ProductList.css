@@ -6092,3 +6092,97 @@ body .product-list__quickAddPopup.shop-select__popup {
     white-space: nowrap;
   }
 }
+
+/* Round 4 Slice E: Fix 768px-899px tablet sidebar collision, hero stats overlap, view-toggle clipping, and discovery rail */
+@media (min-width: 768px) and (max-width: 899px) {
+  .product-list__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .product-list__sidebar {
+    display: none;
+  }
+
+  .product-list__filterButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 104px;
+  }
+
+  .product-list__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .product-list__heroStats {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 8px;
+  }
+
+  .product-list__heroStats span {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  .product-list__toolbarRow {
+    grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+
+  .product-list__toolbarMeta {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .product-list__toolbarMeta .product-list__text {
+    flex: 0 0 auto;
+    overflow: visible;
+    white-space: nowrap;
+  }
+
+  .product-list__viewToggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    flex-wrap: nowrap;
+  }
+
+  .product-list__viewToggleBtn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+    min-height: 44px;
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+
+  .product-list__mobileDiscovery {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .product-list__mobileDiscovery::-webkit-scrollbar {
+    display: none;
+  }
+
+  .product-list__mobileDiscoveryButton {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 44px;
+    padding: 0 12px !important;
+    white-space: nowrap;
+  }
+}

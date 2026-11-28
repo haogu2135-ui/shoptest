@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import Checkout, { buildCheckoutValidationAnnouncement, estimateCouponDiscount, formatCheckoutDateTime, getCheckoutCouponErrorMessage, getNextCheckoutAddressChoiceId, isValidCheckoutPostalCode, normalizeCheckoutText, toSafeMoney } from './Checkout';
@@ -62,7 +62,7 @@ const expectDescribedByText = (field: HTMLElement, expectedText: string) => {
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
-  addressApi: { getByUser: jest.fn(), create: jest.fn() },
+  addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
   appConfigApi: { get: jest.fn() },
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
   couponApi: { quote: jest.fn(), redeemCode: jest.fn() },
@@ -161,6 +161,23 @@ jest.mock('../i18n', () => {
     'pages.checkout.orderNoteCounter': '{count}/{max} characters',
     'pages.checkout.saveToAddressBook': 'Save this address to my address book',
     'pages.checkout.setAsDefaultAddress': 'Set as default shipping address',
+    'pages.checkout.manageAddresses': 'Manage addresses',
+    'pages.checkout.editAddress': 'Edit',
+    'pages.checkout.editingAddressTitle': 'Edit saved address',
+    'pages.checkout.saveAddressChanges': 'Save address changes',
+    'pages.checkout.cancelEditAddress': 'Cancel edit',
+    'pages.checkout.addressIncompleteTag': 'Incomplete',
+    'pages.checkout.addressIncompleteAlertTitle': 'This saved address needs more details before checkout',
+    'pages.checkout.addressIncompleteAlertDescription': 'Update the missing phone, region, postal code, or street details to unlock shipping.',
+    'pages.checkout.completeAddressAction': 'Complete address',
+    'pages.checkout.deleteAddressConfirm': 'Delete this saved address?',
+    'pages.checkout.addressUpdatedSuccess': 'Saved address updated.',
+    'pages.checkout.addressUpdateFailed': 'Failed to update saved address.',
+    'pages.checkout.addressDeletedSuccess': 'Saved address deleted.',
+    'pages.checkout.addressDeleteFailed': 'Failed to delete saved address.',
+    'common.delete': 'Delete',
+    'common.confirm': 'Confirm',
+    'common.cancel': 'Cancel',
     'pages.checkout.mexicoPostalCodeHint': '5-digit Mexico postal code (CP), e.g. 06600',
     'pages.checkout.mexicoPhoneHint': '10-digit Mexico phone number, e.g. 55 1234 5678',
     'pages.checkout.shippingFeeCalculating': 'Calculating shipping with the server',
@@ -1705,5 +1722,139 @@ describe('Checkout payment availability', () => {
     expect(mainShellSource).toContain('bestCouponSuggestion={bestCouponSuggestion}');
     expect(checkoutSource).toContain('handleApplyBestCoupon');
     expect(checkoutSource).toContain('handleRetryCouponQuote');
+  });
+
+  it('surfaces inline edit recovery for incomplete saved addresses and saves updates via addressApi.update', async () => {
+    const incompleteAddress = {
+      id: 11,
+      userId: 7,
+      recipientName: 'Maria',
+      phone: '5512345678',
+      region: ['Mexico', 'Mexico City', 'Cuauhtémoc', 'Centro'],
+      postalCode: '',
+      detailAddress: 'Av Reforma 222',
+      address: 'Mexico Mexico City Cuauhtémoc Centro Av Reforma 222',
+      isDefault: true,
+    };
+    const updatedAddress = {
+      ...incompleteAddress,
+      postalCode: '06600',
+      address: 'Mexico Mexico City Cuauhtémoc Centro 06600 Av Reforma 222',
+    };
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [incompleteAddress] });
+    (addressApi.update as jest.Mock).mockResolvedValue({ data: updatedAddress });
+
+    renderCheckout();
+
+    const manageLink = await screen.findByRole('link', { name: 'Manage addresses' });
+    expect(manageLink).toHaveAttribute('href', '/profile?tab=addresses');
+
+    const incompleteAlert = await screen.findByText('This saved address needs more details before checkout');
+    expect(incompleteAlert).toBeInTheDocument();
+
+    const editTrigger = document.querySelector<HTMLButtonElement>('[data-checkout-complete-selected-address="true"]');
+    expect(editTrigger).not.toBeNull();
+    expect(editTrigger?.closest('[role="radio"]')).toBeNull();
+
+    await runCheckoutFormEvent(() => fireEvent.click(editTrigger as HTMLButtonElement));
+    expect(await screen.findByText('Edit saved address')).toBeInTheDocument();
+
+    const postalInput = screen.getByPlaceholderText('Postal code');
+    await runCheckoutFormEvent(() => fireEvent.change(postalInput, { target: { value: '06600' } }));
+
+    const saveBtn = document.querySelector<HTMLButtonElement>('[data-checkout-save-edited-address="true"]');
+    expect(saveBtn).not.toBeNull();
+    await runCheckoutFormEvent(() => fireEvent.click(saveBtn as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(addressApi.update).toHaveBeenCalledWith(11, expect.objectContaining({
+        recipientName: 'Maria',
+        postalCode: '06600',
+        detailAddress: 'Av Reforma 222',
+        isDefault: true,
+      }));
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-checkout-incomplete-address-alert="true"]')).toBeNull();
+    });
+  });
+
+  it('deletes a saved address from checkout with confirmation and falls back cleanly', async () => {
+    const firstAddress = {
+      id: 21,
+      userId: 7,
+      recipientName: 'Alex',
+      phone: '5512345678',
+      region: ['China', 'Beijing'],
+      postalCode: '100000',
+      detailAddress: '100 Pet Commerce St',
+      address: 'China Beijing 100000 100 Pet Commerce St',
+      isDefault: true,
+    };
+    const secondAddress = {
+      id: 22,
+      userId: 7,
+      recipientName: 'Morgan',
+      phone: '5512345679',
+      region: ['China', 'Shanghai'],
+      postalCode: '200000',
+      detailAddress: '200 Pet Commerce St',
+      address: 'China Shanghai 200000 200 Pet Commerce St',
+      isDefault: false,
+    };
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [firstAddress, secondAddress] });
+    (addressApi.delete as jest.Mock).mockResolvedValue({ data: { deleted: true } });
+
+    renderCheckout();
+
+    const firstRadio = await screen.findByRole('radio', { name: /Alex/ });
+    expect(firstRadio).toHaveAttribute('aria-checked', 'true');
+
+    const deleteTrigger = document.querySelector<HTMLButtonElement>('[data-checkout-delete-address="21"]');
+    expect(deleteTrigger).not.toBeNull();
+    expect(deleteTrigger?.closest('[role="radio"]')).toBeNull();
+
+    await runCheckoutFormEvent(() => fireEvent.click(deleteTrigger as HTMLButtonElement));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    const confirmDelete = within(confirmDialog).getByRole('button', { name: /Delete: Alex/i });
+    await runCheckoutFormEvent(() => fireEvent.click(confirmDelete));
+
+    await waitFor(() => {
+      expect(addressApi.delete).toHaveBeenCalledWith(21);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('radio', { name: /Alex/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /Morgan/ })).toHaveAttribute('aria-checked', 'true');
+    });
+  });
+
+  it('keeps checkout saved-address management locale keys in 100% parity across en, es, and zh', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const keys = [
+      'manageAddresses',
+      'editAddress',
+      'editingAddressTitle',
+      'saveAddressChanges',
+      'cancelEditAddress',
+      'addressIncompleteTag',
+      'addressIncompleteAlertTitle',
+      'addressIncompleteAlertDescription',
+      'completeAddressAction',
+      'deleteAddressConfirm',
+      'addressUpdatedSuccess',
+      'addressUpdateFailed',
+      'addressDeletedSuccess',
+      'addressDeleteFailed',
+    ];
+    for (const locale of ['en', 'es', 'zh']) {
+      const data = JSON.parse(
+        fs.readFileSync(path.resolve(__dirname, `../locales/${locale}.json`), 'utf8'),
+      ) as { pages?: { checkout?: Record<string, string> } };
+      for (const key of keys) {
+        expect(data.pages?.checkout?.[key]).toBeTruthy();
+      }
+    }
   });
 });

@@ -4204,3 +4204,28 @@ body .cart-page-popconfirm.shop-popconfirm {
     grid-column: 1 / -1;
   }
 }
+
+/* Round 4 Slice E: Switch Cart to card layout at <=860px (fixes 768px tablet 820px table overflow) and brand desktop table product links */
+.cart-page__table .cart-page__tableCol--product a {
+  color: #124734;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cart-page__table .cart-page__tableCol--product a:hover,
+.cart-page__table .cart-page__tableCol--product a:focus-visible {
+  color: #ee4d2d;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .cart-page__table {
+    display: none;
+  }
+
+  .cart-page__mobileList {
+    display: grid;
+    gap: 10px;
+  }
+}

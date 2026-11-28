@@ -1197,3 +1197,21 @@ body.shop-mobile-app .admin-layout__menu.ant-menu-dark {
     white-space: nowrap !important;
   }
 }
+
+/* Round 4 Slice E: Prevent truncated "Ad..." and "DA..." labels in collapsed 72px tablet/desktop sider */
+.admin-layout__sider.ant-layout-sider-collapsed .admin-layout__brand {
+  margin-inline: 8px;
+  padding-inline: 4px;
+  justify-content: center;
+}
+
+.admin-layout__sider.ant-layout-sider-collapsed .admin-layout__brand h4.ant-typography {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-overflow: clip;
+  text-align: center;
+}
+
+.admin-layout__sider.ant-layout-sider-collapsed .ant-menu-item-group-title {
+  display: none;
+}

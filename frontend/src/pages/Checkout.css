@@ -5023,3 +5023,123 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Round 4: Checkout saved-address management (Edit/Delete/Manage + incomplete-address prompt) */
+.checkout-page__addressPanelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.checkout-page__manageAddressesLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #124734;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.checkout-page__manageAddressesLink:hover,
+.checkout-page__manageAddressesLink:focus-visible {
+  color: #0b3324;
+  outline-offset: 2px;
+}
+
+.checkout-page__incompleteAddressAlert {
+  margin-bottom: 12px;
+}
+
+.checkout-page__addressCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.checkout-page__addressCard .checkout-page__addressChoice {
+  margin-bottom: 0;
+}
+
+.checkout-page__addressCard--incomplete .checkout-page__addressChoice {
+  border-color: #d97706;
+}
+
+.checkout-page__addressCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 2px 4px;
+}
+
+.checkout-page__editAddressForm {
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid #d5e2d9;
+  border-radius: 10px;
+  background: #f9fcfa;
+}
+
+.checkout-page__editAddressHeader {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.checkout-page__editAddressFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.checkout-page__editAddressActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .checkout-page__manageAddressesLink {
+    min-height: 44px;
+    padding: 6px 2px;
+    font-size: 13px;
+  }
+
+  .checkout-page__addressCardActions {
+    justify-content: flex-start;
+  }
+
+  .checkout-page__addressCardActions .shop-button,
+  .checkout-page__addressCardActions .ant-btn,
+  .checkout-page__editAddressActions .shop-button,
+  .checkout-page__editAddressActions .ant-btn {
+    min-height: 44px;
+    font-size: 13px;
+    touch-action: manipulation;
+  }
+
+  .checkout-page__editAddressActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .checkout-page__editAddressActions .shop-button,
+  .checkout-page__editAddressActions .ant-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .checkout-page__editAddressActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

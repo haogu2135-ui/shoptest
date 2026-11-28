@@ -500,9 +500,9 @@ const AdminLayout: React.FC = () => {
         width={268}
         className="admin-layout__sider"
       >
-        <div className="admin-layout__brand">
-          <Title level={4}>
-            {collapsed ? t('adminLayout.titleShort') : t('adminLayout.title')}
+        <div className="admin-layout__brand" title={t('adminLayout.title')}>
+          <Title level={4} aria-label={collapsed ? t('adminLayout.titleShort') : undefined}>
+            {collapsed ? 'SMX' : t('adminLayout.title')}
           </Title>
         </div>
         <ErrorBoundary homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>

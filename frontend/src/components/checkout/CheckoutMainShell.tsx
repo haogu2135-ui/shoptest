@@ -147,7 +147,7 @@ export type CheckoutMainShellProps = {
   checkoutRegionInputLabel: string;
   checkoutRegionCascaderOpen: boolean;
   setCheckoutReloadKey: React.Dispatch<React.SetStateAction<number>>;
-  setSelectedAddressId: React.Dispatch<React.SetStateAction<number | 'new'>>;
+  setSelectedAddressId: (value: number | 'new') => void;
   handleCheckoutAddressKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, addressId: number | 'new') => void;
   loadCheckoutRegionOptions: () => void | Promise<unknown>;
   setCheckoutRegionCascaderVisibility: (open: boolean) => void;

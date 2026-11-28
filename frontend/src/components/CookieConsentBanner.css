@@ -603,3 +603,19 @@
     pointer-events: none !important;
   }
 }
+
+/* Round 4 Slice E: Keep cookie banner ultra-compact on 320px-tall landscape phones while preserving >=44px links & buttons */
+@media (max-width: 900px) and (max-height: 360px) {
+  .cookie-consent-banner {
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cookie-consent-banner__inner {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .cookie-consent-banner__eyebrow {
+    display: none;
+  }
+}

@@ -6684,3 +6684,54 @@ body .shopee-home-popconfirm.shop-popconfirm {
     word-break: normal !important;
   }
 }
+
+/* Round 4 Slice E: Fix coupon-entry 24px pseudo-element overflow clip and ultra-short landscape hero clearance above cookie banner */
+.shopee-coupon-entry::after {
+  right: 0;
+  bottom: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 54px 0 0 0;
+}
+
+@media (max-width: 900px) and (max-height: 430px) {
+  .shopee-home .shopee-hero__actions {
+    width: min(100%, 400px) !important;
+    max-width: 400px !important;
+  }
+
+  .shopee-home .shopee-hero__actions .ant-btn,
+  .shopee-home .shopee-hero__actions .home-btn {
+    padding: 6px 12px !important;
+    white-space: nowrap !important;
+  }
+}
+
+@media (max-width: 900px) and (max-height: 360px) {
+  .shopee-home .shopee-hero {
+    padding: 4px 0 6px !important;
+  }
+
+  .shopee-home .shopee-hero__main {
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 8px 12px !important;
+  }
+
+  .shopee-home .shopee-hero__eyebrow {
+    display: none !important;
+  }
+
+  .shopee-home .shopee-hero h1 {
+    max-width: none !important;
+    font-size: 20px !important;
+    line-height: 1.08 !important;
+    margin: 0 !important;
+  }
+
+  .shopee-home .shopee-hero__actions {
+    margin-top: 6px !important;
+    width: min(100%, 380px) !important;
+    max-width: 380px !important;
+  }
+}

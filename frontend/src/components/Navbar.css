@@ -4468,3 +4468,56 @@ body .shop-nav__dropdown-popup.shop-dropdown__popup {
     background: linear-gradient(90deg, rgba(13, 54, 39, 0) 0%, #0d3627 42%, #0d3627 100%);
   }
 }
+
+/* Round 4 Slice E: Prevent ShopDropdown flex-shrink pill/icon overlap on <=780px, restore mobile task-flow mega hiding, and offset 320px bottom-nav cart badge */
+@media (max-width: 780px) {
+  body:not(.shop-mobile-app) .shop-nav .shop-nav__mega > .shop-dropdown,
+  body:not(.shop-mobile-app) .shop-nav .shop-nav__mega > .shop-nav__pet-dropdown,
+  body.shop-mobile-app .shop-nav .shop-nav__mega > .shop-dropdown,
+  body.shop-mobile-app .shop-nav .shop-nav__mega > .shop-nav__pet-dropdown,
+  .shop-nav .shop-nav__mega > .shop-dropdown {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .shop-nav .shop-nav__actions > .shop-dropdown {
+    flex: 0 0 44px !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body:not(.shop-mobile-app) .shop-app-shell--product-detail .shop-nav .shop-nav__mega,
+  body:not(.shop-mobile-app) .shop-app-shell--cart .shop-nav .shop-nav__mega,
+  body:not(.shop-mobile-app) .shop-app-shell--checkout-flow .shop-nav .shop-nav__mega,
+  body:not(.shop-mobile-app) .shop-app-shell--order-tracking-flow .shop-nav .shop-nav__mega,
+  body:not(.shop-mobile-app) .shop-app-shell--auth-flow .shop-nav .shop-nav__mega {
+    display: none !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .shop-nav__bottomBar .shop-nav__bottomItem .ant-badge,
+  .shop-nav__bottomBar .shop-nav__bottomItem .shop-badge {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: visible !important;
+  }
+
+  .shop-nav__bottomBar .shop-nav__bottomItem .ant-badge-count,
+  .shop-nav__bottomBar .shop-nav__bottomItem .shop-badge__count {
+    position: absolute !important;
+    top: -7px !important;
+    right: -11px !important;
+    transform: none !important;
+    inset-inline-end: -11px !important;
+  }
+}
