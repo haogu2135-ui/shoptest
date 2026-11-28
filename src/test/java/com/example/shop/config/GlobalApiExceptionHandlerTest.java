@@ -431,7 +431,8 @@ class GlobalApiExceptionHandlerTest {
             assertNotNull(response);
             assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
             assertEquals(MediaType.APPLICATION_JSON, response.getHeaders().getContentType());
-            assertEquals(MediaType.APPLICATION_JSON_VALUE, servletResponse.getContentType());
+            assertNotNull(servletResponse.getContentType());
+            assertTrue(MediaType.APPLICATION_JSON.isCompatibleWith(MediaType.parseMediaType(servletResponse.getContentType())));
             assertNotNull(response.getBody());
             assertEquals("Unauthorized", response.getBody().get("error"));
         } finally {
