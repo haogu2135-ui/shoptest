@@ -181,7 +181,37 @@ const executeGuestCartMerge = async (
     }
   }
 
-  replaceGuestCartItems(failedItems);
+  // Reconcile against the current local cart before replacing it. The shopper
+  // can add or edit a guest line in another tab while sign-in merge requests
+  // are in flight; replacing with only the original failures would otherwise
+  // silently delete those newer local changes.
+  const currentGuestItems = getGuestCartItems();
+  const originalById = new Map<number, CartItem>();
+  for (const item of guestItems) originalById.set(item.id, item);
+  const failedIds = new Set(failedItems.map((item) => item.id));
+  const remainingGuestItems: CartItem[] = [];
+  for (const current of currentGuestItems) {
+    const original = originalById.get(current.id);
+    if (!original) {
+      remainingGuestItems.push(current);
+      continue;
+    }
+    if (failedIds.has(current.id)) {
+      remainingGuestItems.push(current);
+      continue;
+    }
+    const sameSelection = current.productId === original.productId
+      && (current.selectedSpecs || '') === (original.selectedSpecs || '');
+    const currentQuantity = normalizeItemQuantity(current.quantity);
+    const originalQuantity = normalizeItemQuantity(original.quantity);
+    if (!sameSelection || currentQuantity > originalQuantity) {
+      remainingGuestItems.push({
+        ...current,
+        quantity: sameSelection ? currentQuantity - originalQuantity : currentQuantity,
+      });
+    }
+  }
+  replaceGuestCartItems(remainingGuestItems);
   if (mergedQuantity > 0) {
     clearCheckoutCartItemIds();
     dispatchDomEvent('shop:cart-updated', latestItems.length > 0 ? { items: latestItems } : undefined);

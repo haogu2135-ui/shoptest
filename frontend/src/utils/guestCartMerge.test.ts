@@ -237,4 +237,35 @@ describe('mergeGuestCartOnSignIn', () => {
     expect(firstResult.outcome).toBe('merged');
     expect(announcements).toHaveLength(1);
   });
+
+  it('preserves a newer local line added while merge is in flight', async () => {
+    const original = makeGuestItem({ id: 1, productId: 501, quantity: 2 });
+    const newer = makeGuestItem({ id: 2, productId: 502, quantity: 1 });
+    let resolveMerge: (value: { data: CartMergeResponse }) => void = () => undefined;
+    let currentItems = [original];
+    (getGuestCartItems as jest.Mock).mockImplementation(() => currentItems);
+    (cartApi.merge as jest.Mock).mockReturnValueOnce(new Promise((resolve) => { resolveMerge = resolve; }));
+
+    const mergePromise = mergeGuestCartOnSignIn();
+    currentItems = [original, newer];
+    resolveMerge({ data: { requested: 1, merged: 1, failed: 0, failures: [], items: [] } });
+    await mergePromise;
+
+    expect(replaceGuestCartItems).toHaveBeenCalledWith([newer]);
+  });
+
+  it('keeps only the quantity added locally after the merge request started', async () => {
+    const original = makeGuestItem({ id: 1, productId: 501, quantity: 2 });
+    let currentItems = [original];
+    (getGuestCartItems as jest.Mock).mockImplementation(() => currentItems);
+    (cartApi.merge as jest.Mock).mockResolvedValueOnce({
+      data: { requested: 1, merged: 1, failed: 0, failures: [], items: [] },
+    });
+
+    const mergePromise = mergeGuestCartOnSignIn();
+    currentItems = [{ ...original, quantity: 5 }];
+    await mergePromise;
+
+    expect(replaceGuestCartItems).toHaveBeenCalledWith([{ ...original, quantity: 3 }]);
+  });
 });
