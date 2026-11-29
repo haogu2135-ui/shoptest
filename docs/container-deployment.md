@@ -28,3 +28,5 @@ docker compose -f deploy/docker-compose.container.yml down
 ```
 
 生产环境应先在隔离环境执行前后端测试、类型检查、镜像构建及真实支付沙箱、订单、退款、上传和 WebSocket 回归，并检查数据库迁移与备份。镜像构建不运行测试；前端构建跳过 webpack 内置 TypeScript 检查，CI 必须独立运行 `npx tsc --noEmit`。新方案不自动发布，也不包含数据库、Redis 的高可用和备份策略。
+
+不依赖 Docker 的代理路由回归可运行 `scripts/run-bounded-task.sh python3 scripts/test-container-nginx.py`，需要本机安装 nginx。该检查使用临时端口和模拟 API，不验证镜像构建或外部服务连接。
