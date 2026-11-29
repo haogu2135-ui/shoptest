@@ -1,9 +1,5 @@
 package com.example.shop.module.order;
 
-import com.example.shop.dto.CheckoutRequest;
-import com.example.shop.dto.CouponQuoteRequest;
-import com.example.shop.dto.CouponQuoteResponse;
-import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
@@ -18,12 +14,7 @@ import java.util.List;
  * implementation remains in the modular monolith, while this boundary keeps
  * the HTTP layer ready for an independently deployed order module later.
  */
-public interface OrderModule {
-    Order checkout(CheckoutRequest request, String idempotencyKey);
-
-    Order guestCheckout(GuestCheckoutRequest request, String idempotencyKey);
-
-    CouponQuoteResponse quoteCheckout(CouponQuoteRequest request);
+public interface OrderModule extends CheckoutModule {
 
     OrderTrackResponse trackOrder(String orderNo, String email);
 

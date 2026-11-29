@@ -5,6 +5,7 @@ import com.example.shop.controller.OrderController;
 import com.example.shop.controller.PaymentController;
 import com.example.shop.controller.SupportController;
 import com.example.shop.module.order.OrderModule;
+import com.example.shop.module.order.CheckoutModule;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.PaymentService;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ModuleBoundaryContractTest {
     private static final List<Class<?>> ORDER_FACING_CONTROLLERS = List.of(
             OrderController.class,
-            CouponController.class,
             PaymentController.class,
             SupportController.class);
 
@@ -40,6 +40,13 @@ class ModuleBoundaryContractTest {
     void paymentImplementationConsumesTheOrderContract() {
         Field orderDependency = findField(PaymentService.class, "orderService");
         assertEquals(OrderModule.class, orderDependency.getType());
+    }
+
+    @Test
+    void couponControllerUsesTheNarrowCheckoutContract() {
+        Field checkoutDependency = findField(CouponController.class, "orderService");
+        assertEquals(CheckoutModule.class, checkoutDependency.getType());
+        assertTrue(CheckoutModule.class.isAssignableFrom(OrderService.class));
     }
 
     @Test
