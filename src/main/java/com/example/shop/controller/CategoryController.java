@@ -2,9 +2,9 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.CategoryPublicResponse;
 import com.example.shop.entity.Category;
+import com.example.shop.module.catalog.CategoryModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.AdminRoleService;
-import com.example.shop.service.CategoryService;
 import com.example.shop.service.SecurityAuditLogService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -24,7 +24,7 @@ import java.util.List;
 public class CategoryController {
 
     @Autowired
-    private CategoryService categoryService;
+    private CategoryModule categoryService;
 
     @Autowired
     private SecurityAuditLogService auditLogService;

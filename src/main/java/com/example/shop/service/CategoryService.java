@@ -1,10 +1,11 @@
 package com.example.shop.service;
 
 import com.example.shop.entity.Category;
+import com.example.shop.module.catalog.CategoryModule;
 import java.util.List;
 import java.util.Optional;
 
-public interface CategoryService {
+public interface CategoryService extends CategoryModule {
     List<Category> findAll();
     List<Category> findAll(int maxRows);
     List<Category> findByParentId(Long parentId);
