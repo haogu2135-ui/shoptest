@@ -151,7 +151,9 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const quickViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - quick action - ${tileContextLabel}`;
   const titleViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - ${tileContextLabel}`;
   const productDetailPath = `/products/${product.id}`;
-  const cartActionLabel = `${t('pages.productList.addToCart')}: ${card.productName}`;
+  const cartActionLabel = card.isSoldOut
+    ? `${t('pages.productList.soldOut')}: ${card.productName}`
+    : `${t('pages.productList.addToCart')}: ${card.productName}`;
   const wishlistActionLabel = `${isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}: ${card.productName}`;
 
   return (
@@ -208,6 +210,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             type="button"
             aria-label={cartActionLabel}
             title={cartActionLabel}
+            aria-disabled={card.isSoldOut}
             disabled={card.isSoldOut}
             onClick={(event) => handleQuickAddToCart(event, product)}
           >

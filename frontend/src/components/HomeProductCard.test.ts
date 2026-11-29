@@ -12,6 +12,8 @@ describe('HomeProductCard commerce tile contract', () => {
     expect(source).toContain('aria-label={imageViewActionLabel}');
     expect(source).toContain('aria-label={quickViewActionLabel}');
     expect(source).toContain('aria-label={cartActionLabel}');
+    expect(source).toContain("const cartActionLabel = card.isSoldOut");
+    expect(source).toContain('aria-disabled={card.isSoldOut}');
     expect(source).toContain('aria-label={wishlistActionLabel}');
     expect(source).toContain('title={titleViewActionLabel}');
     expect(source).toContain('buildResponsiveImageSrcSet(card.primaryImage, card.imageWidths)');
