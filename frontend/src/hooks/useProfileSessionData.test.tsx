@@ -154,4 +154,45 @@ describe('useProfileSessionData cross-tab auth session sync', () => {
     await waitFor(() => expect(latest.user?.username).toBe('bob'));
     expect(userApi.getProfile).toHaveBeenCalledTimes(2);
   });
+
+  it('ignores late profile, address and pet responses from the previous account', async () => {
+    window.localStorage.setItem('token', 'token-user-1');
+    window.localStorage.setItem('userId', '101');
+    let resolveOldUser!: (value: unknown) => void;
+    let resolveOldAddresses!: (value: unknown) => void;
+    let resolveOldPets!: (value: unknown) => void;
+    (userApi.getProfile as jest.Mock)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldUser = resolve; }))
+      .mockResolvedValueOnce({ data: { id: 202, username: 'bob' } });
+    (addressApi.getByUser as jest.Mock)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldAddresses = resolve; }))
+      .mockResolvedValueOnce({ data: [{ id: 22, recipientName: 'Bob' }] });
+    (petProfileApi.getMine as jest.Mock)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldPets = resolve; }))
+      .mockResolvedValueOnce({ data: [{ id: 32, name: 'Bob pet' }] });
+    (orderApi.getMinePage as jest.Mock).mockResolvedValue({
+      data: { items: [], total: 0, page: 0, size: 20, hasNext: false },
+    });
+
+    let latest: Snapshot = { authRequired: false, user: null, orders: [], addresses: [], petProfiles: [] };
+    render(<Harness onSnapshot={(snapshot) => { latest = snapshot; }} />);
+    await waitFor(() => expect(userApi.getProfile).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      window.localStorage.setItem('token', 'token-user-2');
+      window.localStorage.setItem('userId', '202');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: 'token-user-2' }));
+    });
+    await waitFor(() => expect(latest.user?.username).toBe('bob'));
+    await waitFor(() => expect(latest.petProfiles[0]?.name).toBe('Bob pet'));
+
+    await act(async () => {
+      resolveOldUser({ data: { id: 101, username: 'alice' } });
+      resolveOldAddresses({ data: [{ id: 11, recipientName: 'Alice' }] });
+      resolveOldPets({ data: [{ id: 31, name: 'Alice pet' }] });
+    });
+    expect(latest.user?.username).toBe('bob');
+    expect(latest.addresses.map((address) => address.recipientName)).toEqual(['Bob']);
+    expect(latest.petProfiles.map((pet) => pet.name)).toEqual(['Bob pet']);
+  });
 });

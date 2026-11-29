@@ -142,12 +142,12 @@ export const useProfileSessionData = ({
     userAbortRef.current = abortController;
     try {
       const response = await userApi.getProfile({ signal: abortController.signal });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted || userAbortRef.current !== abortController) return;
       setUser(response.data);
     } catch (error) {
       if (abortController.signal.aborted) return;
       reportNonBlockingError('Profile.fetchUserInfo', error);
-      if (mountedRef.current) {
+      if (mountedRef.current && userAbortRef.current === abortController) {
         announceAccessibleMessage(profileLocalizationRef.current.t('pages.profile.fetchUserFailed'), 'error');
       }
     } finally {
@@ -235,13 +235,13 @@ export const useProfileSessionData = ({
     addressesAbortRef.current = abortController;
     try {
       const response = await addressApi.getByUser(0, { signal: abortController.signal });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted || addressesAbortRef.current !== abortController) return;
       setAddresses(response.data);
       setAddressesLoadFailed(false);
     } catch (error) {
       if (abortController.signal.aborted) return;
       reportNonBlockingError('Profile.fetchAddresses', error);
-      if (mountedRef.current) {
+      if (mountedRef.current && addressesAbortRef.current === abortController) {
         setAddressesLoadFailed(true);
       }
     } finally {
@@ -255,12 +255,12 @@ export const useProfileSessionData = ({
     petsAbortRef.current = abortController;
     try {
       const response = await petProfileApi.getMine({ signal: abortController.signal });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted || petsAbortRef.current !== abortController) return;
       setPetProfiles(response.data || []);
     } catch (error) {
       if (abortController.signal.aborted) return;
       reportNonBlockingError('Profile.fetchPetProfiles', error);
-      if (mountedRef.current) {
+      if (mountedRef.current && petsAbortRef.current === abortController) {
         setPetProfiles([]);
         announceAccessibleMessage(profileLocalizationRef.current.t('pages.profile.fetchPetProfilesFailed'), 'error');
       }
