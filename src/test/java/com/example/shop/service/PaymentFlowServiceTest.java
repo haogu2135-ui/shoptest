@@ -520,6 +520,51 @@ class PaymentFlowServiceTest {
     }
 
     @Test
+    void staleProviderExpiryDoesNotExpireARefreshedPaymentSession() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        Payment stale = expiredPendingPayment(9L, 42L, "SO-42");
+        stale.setProviderReference("old-session");
+        Payment refreshed = new Payment();
+        refreshed.setId(9L);
+        refreshed.setOrderId(42L);
+        refreshed.setStatus("PENDING");
+        refreshed.setProviderReference("new-session");
+        refreshed.setExpiresAt(LocalDateTime.now().plusMinutes(20));
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of(refreshed));
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.invokeMethod(service, "expirePayment", stale, true);
+
+        verify(paymentRepository, never()).markExpired(9L);
+        verify(orderService, never()).cancelOrderForPaymentExpiry(42L);
+    }
+
+    @Test
+    void providerExpiryStillExpiresTheCurrentActiveSession() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        Payment payment = new Payment();
+        payment.setId(9L);
+        payment.setOrderId(42L);
+        payment.setStatus("PENDING");
+        payment.setProviderReference("current-session");
+        payment.setExpiresAt(LocalDateTime.now().plusMinutes(20));
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of(payment));
+        when(paymentRepository.markExpired(9L)).thenReturn(1);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.invokeMethod(service, "expirePayment", payment, true);
+
+        verify(orderService).cancelOrderForPaymentExpiry(42L);
+        verify(paymentRepository).markExpired(9L);
+    }
+
+    @Test
     void expiringLastPendingPaymentClaimsOrderBeforeMarkingPaymentExpired() {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         OrderRepository orderRepository = mock(OrderRepository.class);

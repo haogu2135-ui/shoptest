@@ -60,6 +60,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -770,9 +771,14 @@ public class PaymentService {
         orderService.getOrderByIdForUpdate(payment.getOrderId());
         List<Payment> activePendingRows = paymentRepository.findActivePendingByOrderIdForUpdate(payment.getOrderId());
         long activePendingPayments = activePendingRows.size();
-        if (!providerConfirmed && activePendingRows.stream().anyMatch(active -> active != null
-                && payment.getId() != null
-                && payment.getId().equals(active.getId()))) {
+        Payment activeVersion = activePendingRows.stream()
+                .filter(active -> active != null
+                        && payment.getId() != null
+                        && payment.getId().equals(active.getId()))
+                .findFirst()
+                .orElse(null);
+        if (activeVersion != null && (!providerConfirmed
+                || !Objects.equals(payment.getProviderReference(), activeVersion.getProviderReference()))) {
             // A stale expiry read can refer to a payment that was refreshed
             // while this transaction waited for the order lock.
             return;
