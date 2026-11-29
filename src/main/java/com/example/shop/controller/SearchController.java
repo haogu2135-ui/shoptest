@@ -5,7 +5,7 @@ import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicPageResponse;
 import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.entity.Product;
-import com.example.shop.service.ProductService;
+import com.example.shop.module.catalog.CatalogModule;
 import com.example.shop.util.ProductListQueryValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -29,7 +29,7 @@ public class SearchController {
     private static final int DEFAULT_SUGGEST_LIMIT = 8;
     private static final int MAX_SUGGEST_LIMIT = 20;
 
-    private final ProductService productService;
+    private final CatalogModule productService;
 
     @GetMapping("/search/suggest")
     public ResponseEntity<SearchSuggestResponse> suggestProducts(
