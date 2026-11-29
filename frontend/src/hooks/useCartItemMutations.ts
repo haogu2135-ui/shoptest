@@ -87,14 +87,14 @@ export const useCartItemMutations = ({
   const removeItem = useCallback(async (itemId: number) => {
     if (hasStaleCartData) return;
     if (removingItemIds.includes(itemId)) return;
-    invalidateCartSnapshotRequests();
+    const mutationRequestId = invalidateCartSnapshotRequests();
     cancelPendingQuantitySync([itemId]);
     try {
       setRemovingItemIds((ids) => Array.from(new Set([...ids, itemId])));
       const authenticated = hasAuthenticatedCartSession();
       if (authenticated) {
         await cartApi.removeItem(itemId);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
         setCartItems((items) => normalizeCartItems(items).filter((item) => item.id !== itemId));
       } else {
         setCartItems(normalizeCartItems(removeGuestCartItem(itemId)));
@@ -128,7 +128,7 @@ export const useCartItemMutations = ({
   const saveForLater = useCallback(async (item: CartItem) => {
     if (hasStaleCartData) return;
     if (removingItemIds.includes(item.id)) return;
-    invalidateCartSnapshotRequests();
+    const mutationRequestId = invalidateCartSnapshotRequests();
     cancelPendingQuantitySync([item.id]);
     const previousSavedItems = getSavedForLaterItemsSnapshot();
     const savedItem = saveCartItemForLater(item);
@@ -142,7 +142,7 @@ export const useCartItemMutations = ({
       const authenticated = hasAuthenticatedCartSession();
       if (authenticated) {
         await cartApi.removeItem(item.id);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
         setCartItems((items) => normalizeCartItems(items).filter((cartItem) => cartItem.id !== item.id));
       } else {
         setCartItems(normalizeCartItems(removeGuestCartItem(item.id)));
@@ -192,7 +192,7 @@ export const useCartItemMutations = ({
           setCartItems(nextItems);
           clearRecentProductsCache();
           setSelectedIds(getCheckoutableItemIds(nextItems, canCheckout));
-        }
+        } else return;
       } else {
         addGuestCartItem(
           {
@@ -213,7 +213,7 @@ export const useCartItemMutations = ({
             reportNonBlockingError('Cart.reconcileRestoredSavedGuestItem', reconcileError);
           }
         }
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
         setCartItems(nextItems);
         clearRecentProductsCache();
         setSelectedIds(getCheckoutableItemIds(nextItems, canCheckout));
@@ -262,7 +262,7 @@ export const useCartItemMutations = ({
           targetItems,
           (item) => cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs),
         );
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
         restoredItems = targetItems.filter((_, index) => results[index].status === 'fulfilled');
         const failedResult = results.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
         if (restoredItems.length === 0) {
@@ -276,7 +276,7 @@ export const useCartItemMutations = ({
           setCartItems(nextItems);
           clearRecentProductsCache();
           setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
-        }
+        } else return;
       } else {
         for (const item of targetItems) {
           addGuestCartItem(
@@ -299,7 +299,7 @@ export const useCartItemMutations = ({
             reportNonBlockingError('Cart.reconcileRestoredSavedGuestItems', reconcileError);
           }
         }
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
         setCartItems(nextItems);
         clearRecentProductsCache();
         setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
@@ -349,7 +349,7 @@ export const useCartItemMutations = ({
       normalizedIdSet.add(itemId);
       normalizedIds.push(itemId);
     }
-    invalidateCartSnapshotRequests();
+    const mutationRequestId = invalidateCartSnapshotRequests();
     cancelPendingQuantitySync(normalizedIds);
     try {
       setRemovingItemIds((ids) => {
@@ -362,7 +362,7 @@ export const useCartItemMutations = ({
       const authenticated = hasAuthenticatedCartSession();
       if (authenticated) {
         await cartApi.removeItems(normalizedIds);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
         setCartItems((items) => normalizeCartItems(items).filter((item) => !normalizedIds.includes(item.id)));
       } else {
         setCartItems(normalizeCartItems(removeGuestCartItems(normalizedIds)));
@@ -401,7 +401,7 @@ export const useCartItemMutations = ({
       navigate?.(buildLoginUrlFromWindow());
       return;
     }
-    invalidateCartSnapshotRequests();
+    const mutationRequestId = invalidateCartSnapshotRequests();
     cancelPendingQuantitySync([item.id]);
     setRemovingItemIds((ids) => Array.from(new Set([...ids, item.id])));
     try {
@@ -414,7 +414,7 @@ export const useCartItemMutations = ({
         await wishlistApi.toggle(0, item.productId);
       }
       await cartApi.removeItem(item.id);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
       setCartItems((items) => normalizeCartItems(items).filter((cartItem) => cartItem.id !== item.id));
       setSelectedIds((ids) => ids.filter((id) => id !== item.id));
       resetCheckoutStateAfterCartMutation();
