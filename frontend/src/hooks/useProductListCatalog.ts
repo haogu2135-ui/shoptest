@@ -214,6 +214,11 @@ export const useProductListCatalog = ({
           setCurrentPage(1);
           return;
         } catch (fallbackError) {
+          // A newer filter request may have superseded this request while the
+          // broad fallback was in flight. Abort and sequence checks above only
+          // protect the successful response path; guard the recovery path too
+          // so an old fallback cannot overwrite the newer catalog results.
+          if (!isCurrentRequest() || abortController.signal.aborted) return;
           reportNonBlockingError('ProductList.loadFilteredFallback', fallbackError);
         }
       }

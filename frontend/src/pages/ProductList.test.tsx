@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageProvider } from '../i18n';
 import { brandApi, categoryApi, productApi } from '../api';
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { clearProductListSessionCaches } from './productListHelpers';
+import { loadProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import ProductList from './ProductList';
 
 const readProductListSource = () => fs.readFileSync(path.resolve(__dirname, 'ProductList.tsx'), 'utf8');
@@ -572,6 +573,45 @@ describe('ProductList active result context', () => {
       expect.objectContaining({ signal: expect.any(Object) }),
     ));
     expect(screen.queryByText('Smart feeder bowl')).not.toBeInTheDocument();
+  });
+
+  it('ignores a failed fallback from an older search after newer results arrive', async () => {
+    let rejectOldFallback!: (error: Error) => void;
+    (productApi.getPage as jest.Mock)
+      .mockRejectedValueOnce(new Error('Old search failed'))
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ ...catalogProduct, id: 202, name: 'Fresh chew toy' }],
+          page: 0,
+          size: 12,
+          total: 1,
+        },
+      });
+    (productApi.getAll as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      rejectOldFallback = reject;
+    }));
+    const NavigateToNewSearch = () => {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/products?keyword=chew')}>New search</button>;
+    };
+
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/products?keyword=feeder']}>
+          <ProductList />
+          <NavigateToNewSearch />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+    await waitFor(() => expect(productApi.getAll).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'New search' }));
+    await screen.findAllByText('Fresh chew toy');
+
+    await act(async () => rejectOldFallback(new Error('Old fallback failed')));
+
+    expect(screen.getAllByText('Fresh chew toy').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Smart feeder bowl')).not.toBeInTheDocument();
+    expect(loadProductCatalogSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not fall back to cached snapshot when a price or color refinement returns zero results', async () => {
