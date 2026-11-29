@@ -480,6 +480,7 @@ class PaymentFlowServiceTest {
 
         when(paymentRepository.findById(9L)).thenReturn(payment);
         when(paymentRepository.markExpired(9L)).thenReturn(1);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(1L);
 
         PaymentService service = new PaymentService();
@@ -488,8 +489,33 @@ class PaymentFlowServiceTest {
 
         service.expireSinglePendingPayment(9L);
 
+        InOrder locks = inOrder(orderService, paymentRepository);
+        locks.verify(orderService).getOrderByIdForUpdate(42L);
+        locks.verify(paymentRepository).findActivePendingByOrderIdForUpdate(42L);
         verify(paymentRepository).markExpired(9L);
         verify(orderService, never()).cancelOrder(42L);
+        verify(orderService, never()).cancelOrderForPaymentExpiry(42L);
+    }
+
+    @Test
+    void staleExpiryDoesNotExpireTheSamePaymentAfterItWasRefreshed() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        OrderService orderService = mock(OrderService.class);
+        Payment stale = expiredPendingPayment(9L, 42L, "SO-42");
+        Payment refreshed = new Payment();
+        refreshed.setId(9L);
+        refreshed.setOrderId(42L);
+        refreshed.setStatus("PENDING");
+        refreshed.setExpiresAt(LocalDateTime.now().plusMinutes(20));
+        when(paymentRepository.findById(9L)).thenReturn(stale);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of(refreshed));
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        service.expireSinglePendingPayment(9L);
+
+        verify(paymentRepository, never()).markExpired(9L);
         verify(orderService, never()).cancelOrderForPaymentExpiry(42L);
     }
 
@@ -510,6 +536,7 @@ class PaymentFlowServiceTest {
         order.setStatus("PENDING_PAYMENT");
 
         when(paymentRepository.findById(9L)).thenReturn(payment);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of());
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(0L);
         when(orderRepository.findById(42L)).thenReturn(order);
         when(orderRepository.updateStatusIfCurrent(42L, "PENDING_PAYMENT", "CANCELLED")).thenReturn(1);
@@ -552,7 +579,9 @@ class PaymentFlowServiceTest {
         when(paymentRepository.findExpiredPending(isNull(), eq(500))).thenReturn(List.of(failedPayment, nextPayment));
         when(paymentRepository.findById(9L)).thenReturn(failedPayment);
         when(paymentRepository.findById(10L)).thenReturn(nextPayment);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenThrow(new IllegalStateException("database unavailable"));
         when(paymentRepository.countActivePendingByOrderId(42L)).thenThrow(new IllegalStateException("database unavailable"));
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(43L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(43L)).thenReturn(1L);
         when(paymentRepository.markExpired(10L)).thenReturn(1);
 
@@ -584,8 +613,11 @@ class PaymentFlowServiceTest {
         when(paymentRepository.findById(1L)).thenReturn(firstPayment);
         when(paymentRepository.findById(2L)).thenReturn(secondPayment);
         when(paymentRepository.findById(3L)).thenReturn(thirdPayment);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(101L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(101L)).thenReturn(1L);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(102L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(102L)).thenReturn(1L);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(103L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(103L)).thenReturn(1L);
         when(paymentRepository.markExpired(1L)).thenReturn(1);
         when(paymentRepository.markExpired(2L)).thenReturn(1);
@@ -618,6 +650,7 @@ class PaymentFlowServiceTest {
         payment.setExpiresAt(LocalDateTime.now().minusMinutes(2));
 
         when(paymentRepository.findById(9L)).thenReturn(payment);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of());
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(0L);
         when(paymentRepository.markExpired(9L)).thenReturn(1);
         doThrow(new IllegalStateException("Order is not pending payment"))
@@ -649,6 +682,7 @@ class PaymentFlowServiceTest {
 
         when(orderRepository.findByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getLong("order.unpaid-timeout-minutes", 30)).thenReturn(30L);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(42L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(1L);
 
         OrderService service = new OrderService();
@@ -2797,7 +2831,9 @@ class PaymentFlowServiceTest {
         when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(tx1, tx2);
         when(paymentRepository.findById(21L)).thenReturn(first);
         when(paymentRepository.findById(22L)).thenReturn(second);
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(301L)).thenThrow(new IllegalStateException("transient row lock"));
         when(paymentRepository.countActivePendingByOrderId(301L)).thenThrow(new IllegalStateException("transient row lock"));
+        when(paymentRepository.findActivePendingByOrderIdForUpdate(302L)).thenReturn(List.of(new Payment()));
         when(paymentRepository.countActivePendingByOrderId(302L)).thenReturn(1L);
         when(paymentRepository.markExpired(22L)).thenReturn(1);
 

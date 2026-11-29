@@ -18,6 +18,7 @@ public interface PaymentRepository {
     Payment findLatestPaidByOrderId(Long orderId);
     Payment findLatestReconcileRequiredByOrderId(Long orderId);
     Payment findLatestRefundedByOrderId(Long orderId);
+    List<Payment> findActivePendingByOrderIdForUpdate(Long orderId);
     long countActivePendingByOrderId(Long orderId);
     List<Payment> findByOrderId(Long orderId);
     List<Payment> findExpiredPending(@Param("afterId") Long afterId, @Param("limit") int limit);

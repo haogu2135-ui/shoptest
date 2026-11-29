@@ -387,7 +387,7 @@ public class PaymentService {
             cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Stripe webhook marked payment paid", payment, PAID);
         } else if (PENDING.equals(payment.getStatus())) {
-            expirePayment(payment);
+            expirePayment(payment, true);
         }
         return paymentRepository.findById(payment.getId());
     }
@@ -759,7 +759,24 @@ public class PaymentService {
     }
 
     private void expirePayment(Payment payment) {
-        long activePendingPayments = paymentRepository.countActivePendingByOrderId(payment.getOrderId());
+        expirePayment(payment, false);
+    }
+
+    private void expirePayment(Payment payment, boolean providerConfirmed) {
+        // Use the same order lock as payment creation before deciding whether
+        // this expiry is allowed to cancel the order. The locking payment read
+        // is a current read under MySQL repeatable-read transactions, so a
+        // payment committed while the expiry worker waited is visible here.
+        orderService.getOrderByIdForUpdate(payment.getOrderId());
+        List<Payment> activePendingRows = paymentRepository.findActivePendingByOrderIdForUpdate(payment.getOrderId());
+        long activePendingPayments = activePendingRows.size();
+        if (!providerConfirmed && activePendingRows.stream().anyMatch(active -> active != null
+                && payment.getId() != null
+                && payment.getId().equals(active.getId()))) {
+            // A stale expiry read can refer to a payment that was refreshed
+            // while this transaction waited for the order lock.
+            return;
+        }
         if (PENDING.equals(payment.getStatus()) && !isExpired(payment)) {
             activePendingPayments = Math.max(0, activePendingPayments - 1);
         }
@@ -1389,7 +1406,7 @@ public class PaymentService {
                 return syncedPaid;
             }
             if ("expired".equals(sessionStatus)) {
-                expirePayment(payment);
+                expirePayment(payment, true);
                 Payment expired = paymentRepository.findById(payment.getId());
                 logPaymentLifecycle("Stripe sync marked payment expired", expired == null ? payment : expired, EXPIRED);
                 return expired;

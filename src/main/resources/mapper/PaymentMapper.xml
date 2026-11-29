@@ -77,6 +77,14 @@
         LIMIT 1
     </select>
 
+    <select id="findActivePendingByOrderIdForUpdate" resultMap="paymentMap">
+        SELECT * FROM payments
+        WHERE order_id = #{orderId}
+          AND status = 'PENDING'
+          AND (expires_at IS NULL OR expires_at &gt; NOW())
+        FOR UPDATE
+    </select>
+
     <select id="countActivePendingByOrderId" resultType="long">
         SELECT COUNT(*) FROM payments
         WHERE order_id = #{orderId}
