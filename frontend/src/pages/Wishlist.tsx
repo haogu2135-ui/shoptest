@@ -10,6 +10,7 @@ import { useMarket } from '../hooks/useMarket';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { hasStoredValue } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
@@ -130,8 +131,15 @@ const Wishlist: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const syncFromExternalUpdate = () => {
+    const syncFromExternalUpdate = (event?: Event) => {
       if (suppressSelfWishlistEventRef.current || !mountedRef.current) return;
+      const storageEvent = event?.type === 'storage' ? event as StorageEvent : null;
+      const authChanged = event?.type === AUTH_SESSION_CHANGED_EVENT
+        || (storageEvent && (storageEvent.key === null || AUTH_SESSION_STORAGE_KEYS.includes(storageEvent.key || '')));
+      if (authChanged) {
+        wishlistFetchSeqRef.current += 1;
+        wishlistFetchAbortRef.current?.abort();
+      }
       if (!hasStoredValue('token')) {
         setAuthRequired(true);
         setLoading(false);
@@ -153,7 +161,13 @@ const Wishlist: React.FC = () => {
       fetchWishlist();
     }
     window.addEventListener('shop:wishlist-updated', syncFromExternalUpdate);
-    return () => window.removeEventListener('shop:wishlist-updated', syncFromExternalUpdate);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, syncFromExternalUpdate);
+    window.addEventListener('storage', syncFromExternalUpdate);
+    return () => {
+      window.removeEventListener('shop:wishlist-updated', syncFromExternalUpdate);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, syncFromExternalUpdate);
+      window.removeEventListener('storage', syncFromExternalUpdate);
+    };
   }, [fetchWishlist]);
 
   const handleRemove = async (productId: number) => {
@@ -163,12 +177,13 @@ const Wishlist: React.FC = () => {
     }
     if (removingProductIdsRef.current.has(productId)) return;
     wishlistFetchSeqRef.current += 1;
+    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     removingProductIdsRef.current.add(productId);
     setRemovingProductIds((current) => current.includes(productId) ? current : [...current, productId]);
     try {
       await wishlistApi.remove(0, productId);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
       setItems((current) => current.filter(item => item.productId !== productId));
       dispatchWishlistUpdated();
       announceAccessibleMessage(t('pages.wishlist.removed'), 'success');
@@ -192,11 +207,12 @@ const Wishlist: React.FC = () => {
     }
     if (addingProductIdsRef.current.has(productId)) return;
     wishlistFetchSeqRef.current += 1;
+    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     addingProductIdsRef.current.add(productId);
     try {
       await cartApi.addItem(0, productId, 1);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:cart-updated');
       dispatchDomEvent('shop:open-cart');
@@ -221,6 +237,7 @@ const Wishlist: React.FC = () => {
     }
     addingAllToCartRef.current = true;
     wishlistFetchSeqRef.current += 1;
+    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     setAddingAllToCart(true);
     try {
@@ -228,7 +245,7 @@ const Wishlist: React.FC = () => {
         directAddItems,
         (item) => cartApi.addItem(0, item.productId, 1),
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
       let added = 0;
       for (const result of results) {
         if (result.status === 'fulfilled') added += 1;
@@ -257,13 +274,14 @@ const Wishlist: React.FC = () => {
     if (clearingUnavailableRef.current) return;
     clearingUnavailableRef.current = true;
     wishlistFetchSeqRef.current += 1;
+    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     try {
       const results = await allSettledWithConcurrency(
         wishlistGroups.unavailableItems,
         (item) => wishlistApi.remove(0, item.productId),
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
       const removedProductIds = new Set<number>();
       wishlistGroups.unavailableItems.forEach((item, index) => {
         if (results[index]?.status === 'fulfilled') removedProductIds.add(item.productId);
