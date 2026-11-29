@@ -6,6 +6,8 @@
 
 需要 Docker Engine、Compose v2、可访问的 MySQL 8 和 Redis。数据库应提前创建，确保账号有 Flyway 迁移和应用运行所需权限，生产连接应启用并验证 TLS。按 `deploy/backend.container.env.example` 创建 `deploy/backend.container.env`，填写数据库、Redis、独立随机密钥和实际 HTTPS 域名。该文件被 Git 和 Docker 构建上下文忽略，不要放入镜像或提交仓库。首次管理员初始化使用临时 `ADMIN_BOOTSTRAP_TOKEN`，完成后清空并重建 API 容器；支付渠道、邮件和其他生产配置参见 `deploy/backend.env.example` 和支付部署文档。
 
+Java 后端和 Gateway 镜像使用支持 ARM64 与 AMD64 的 Debian Temurin 11 JRE 基础镜像，并以非 root 的 `shoptest` 用户运行。部署到 ARM64 主机时，至少验证 `docker image inspect` 的 `Architecture` 为 `arm64`，以及容器配置的运行用户为 `shoptest`；不要改回不提供 ARM64 manifest 的 Alpine Java 标签。
+
 ```sh
 cp deploy/backend.container.env.example deploy/backend.container.env
 # 编辑 deploy/backend.container.env
