@@ -122,8 +122,8 @@ describe('PetGallery action lifecycle guards', () => {
     expect(page).toContain('deletingPhotoIdsRef.current.delete(photo.id);');
     expect(page).toMatch(/catch \(error\) \{\s*if \(mountedRef\.current\) \{[\s\S]*?getApiErrorMessage\(error, t\('home\.petUgcUploadFailed'\), language\)/);
     expect(page).toMatch(/finally \{\s*uploadingRef\.current = false;\s*if \(mountedRef\.current\) setUploading\(false\);/);
-    expect(page).toMatch(/await petGalleryApi\.like\(item\.photo\.id\);\s*if \(!mountedRef\.current\) return;/);
-    expect(page).toMatch(/await petGalleryApi\.delete\(photo\.id\);\s*if \(!mountedRef\.current\) return;/);
+    expect(page).toMatch(/await petGalleryApi\.like\(item\.photo\.id\);\s*if \(!mountedRef\.current \|\| galleryRefreshSeqRef\.current !== mutationSeq\) return;/);
+    expect(page).toMatch(/await petGalleryApi\.delete\(photo\.id\);\s*if \(!mountedRef\.current \|\| galleryRefreshSeqRef\.current !== mutationSeq\) return;/);
   });
 
   it('reflects persisted localLikes state on sample gallery items', () => {

@@ -377,10 +377,11 @@ const PetGallery: React.FC = () => {
     }
 
     uploadingRef.current = true;
+    const mutationSeq = galleryRefreshSeqRef.current;
     setUploading(true);
     try {
       const response = await petGalleryApi.upload(file);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || galleryRefreshSeqRef.current !== mutationSeq) return;
       setPhotos((current) => [response.data, ...current.filter((photo) => photo.id !== response.data.id)].slice(0, 24));
       announceAccessibleMessage(t('home.petUgcUploadSuccess'), 'success');
       await refreshGallery(true);
@@ -417,9 +418,10 @@ const PetGallery: React.FC = () => {
     }
     if (likingPhotoIdsRef.current.has(item.photo.id)) return;
     likingPhotoIdsRef.current.add(item.photo.id);
+    const mutationSeq = galleryRefreshSeqRef.current;
     try {
       const response = await petGalleryApi.like(item.photo.id);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || galleryRefreshSeqRef.current !== mutationSeq) return;
       setPhotos((current) => current.map((photo) => photo.id === response.data.id ? response.data : photo));
       announceAccessibleMessage(t('home.petUgcLiked'), 'success');
     } catch (error) {
@@ -438,9 +440,10 @@ const PetGallery: React.FC = () => {
       return;
     }
     deletingPhotoIdsRef.current.add(photo.id);
+    const mutationSeq = galleryRefreshSeqRef.current;
     try {
       await petGalleryApi.delete(photo.id);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || galleryRefreshSeqRef.current !== mutationSeq) return;
       setPhotos((current) => current.filter((item) => item.id !== photo.id));
       announceAccessibleMessage(t('home.petUgcDeleted'), 'success');
       await refreshGallery(true);
