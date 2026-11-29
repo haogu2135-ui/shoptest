@@ -563,6 +563,11 @@ export const useCheckoutOrderActions = ({
 
   const handleRollbackConfirm = async () => {
     if (!createdOrder || createdOrder.status !== 'PENDING_PAYMENT') return;
+    if (submittedCartAuthenticatedRef.current === true && !hasAuthenticatedCartSession()) {
+      showCheckoutMessage('error', t('pages.checkout.authExpired'));
+      navigate(buildLoginUrlFromWindow());
+      return;
+    }
     setCancelingPayment(true);
     try {
       await orderApi.cancel(createdOrder.id, guestPaymentEmail, guestPaymentEmail ? createdOrder.orderNo : undefined);
