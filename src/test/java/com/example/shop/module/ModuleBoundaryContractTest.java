@@ -1,0 +1,56 @@
+package com.example.shop.module;
+
+import com.example.shop.controller.CouponController;
+import com.example.shop.controller.OrderController;
+import com.example.shop.controller.PaymentController;
+import com.example.shop.controller.SupportController;
+import com.example.shop.module.order.OrderModule;
+import com.example.shop.service.OrderService;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ModuleBoundaryContractTest {
+    private static final List<Class<?>> ORDER_FACING_CONTROLLERS = List.of(
+            OrderController.class,
+            CouponController.class,
+            PaymentController.class,
+            SupportController.class);
+
+    @Test
+    void orderServiceProvidesTheStorefrontOrderModuleContract() {
+        assertTrue(OrderModule.class.isAssignableFrom(OrderService.class));
+
+        for (Class<?> controllerType : ORDER_FACING_CONTROLLERS) {
+            Field orderDependency = findField(controllerType, "orderService");
+            assertEquals(OrderModule.class, orderDependency.getType(),
+                    () -> controllerType.getSimpleName() + " must depend on OrderModule");
+        }
+    }
+
+    @Test
+    void storefrontControllersDoNotReintroduceConcreteOrderServiceCoupling() throws Exception {
+        for (Class<?> controllerType : ORDER_FACING_CONTROLLERS) {
+            Path sourcePath = Path.of("src/main/java/com/example/shop/controller/"
+                    + controllerType.getSimpleName() + ".java");
+            String source = Files.readString(sourcePath);
+            assertFalse(source.contains("import com.example.shop.service.OrderService;"),
+                    () -> controllerType.getSimpleName() + " imports the concrete OrderService");
+        }
+    }
+
+    private Field findField(Class<?> type, String name) {
+        try {
+            return type.getDeclaredField(name);
+        } catch (NoSuchFieldException ex) {
+            throw new AssertionError("Missing field " + name + " on " + type.getName(), ex);
+        }
+    }
+}

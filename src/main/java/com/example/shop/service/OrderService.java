@@ -21,6 +21,7 @@ import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserRepository;
+import com.example.shop.module.order.OrderModule;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -63,7 +64,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
-public class OrderService {
+public class OrderService implements OrderModule {
     private static final String RETURN_REFUNDING = "RETURN_REFUNDING";
     private static final String GUEST_ADDRESS_PREFIX = "[Guest]";
     private static final Pattern CHECKOUT_PHONE_PATTERN = Pattern.compile("^(?=(?:.*\\d){6,20})\\+?[\\d\\s().-]{6,40}$");

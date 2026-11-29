@@ -15,7 +15,7 @@ import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import com.example.shop.service.IpBlacklistService;
-import com.example.shop.service.OrderService;
+import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.PaymentChannelRecommendationService;
 import com.example.shop.module.payment.PaymentModule;
 import com.example.shop.service.PaymentWebhookEvidenceService;
@@ -42,7 +42,7 @@ import java.util.Objects;
 public class PaymentController {
     private final PaymentModule paymentService;
     private final PaymentWebhookEvidenceService webhookEvidenceService;
-    private final OrderService orderService;
+    private final OrderModule orderService;
     private final SecurityAuditLogService auditLogService;
     private final PaymentChannelConfig paymentChannelConfig;
     private final PaymentChannelRecommendationService paymentChannelRecommendationService;

@@ -6,7 +6,7 @@ import com.example.shop.dto.CouponRedeemCodeRequest;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.CouponService;
-import com.example.shop.service.OrderService;
+import com.example.shop.module.order.OrderModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,7 +28,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CouponController {
     private final CouponService couponService;
-    private final OrderService orderService;
+    private final OrderModule orderService;
 
     @GetMapping("/public")
     public ResponseEntity<List<CouponPublicResponse>> publicCoupons() {

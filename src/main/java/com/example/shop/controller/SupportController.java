@@ -16,7 +16,7 @@ import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.SupportService;
-import com.example.shop.service.OrderService;
+import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.PetBirthdayCouponService;
 import com.example.shop.service.SecurityAuditLogService;
@@ -47,7 +47,7 @@ public class SupportController {
     private final SupportService supportService;
     private final AdminRoleService adminRoleService;
     private final PetBirthdayCouponService petBirthdayCouponService;
-    private final OrderService orderService;
+    private final OrderModule orderService;
     private final IpBlacklistService ipBlacklistService;
     private final SecurityAuditLogService auditLogService;
     private final SupportWebSocketTicketService supportWebSocketTicketService;

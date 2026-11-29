@@ -19,7 +19,7 @@ import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import com.example.shop.service.OrderItemService;
-import com.example.shop.service.OrderService;
+import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
@@ -49,7 +49,7 @@ public class OrderController {
     private static final int DEFAULT_CUSTOMER_ORDER_PAGE_SIZE = 20;
     private static final int HARD_CUSTOMER_ORDER_PAGE_SIZE_LIMIT = 100;
 
-    private final OrderService orderService;
+    private final OrderModule orderService;
     private final OrderItemService orderItemService;
     private final SecurityAuditLogService auditLogService;
     private final IpBlacklistService ipBlacklistService;
