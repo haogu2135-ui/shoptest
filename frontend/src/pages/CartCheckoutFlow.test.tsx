@@ -778,6 +778,23 @@ describe('cart to checkout flows', () => {
     });
   });
 
+  it('reloads the cart when the signed-in account changes', async () => {
+    mockLocalStorage.token = 'first-account';
+    (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [memberCartItem] });
+    renderWithRouter(<Cart />, '/cart');
+    await screen.findAllByText('Member Kibble');
+
+    (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [secondMemberCartItem] });
+    act(() => {
+      mockLocalStorage.token = 'second-account';
+      window.dispatchEvent(new CustomEvent('auth-session-changed'));
+    });
+
+    await screen.findAllByText('Member Treats');
+    expect(screen.queryByText('Member Kibble')).not.toBeInTheDocument();
+    expect(cartApi.getItems).toHaveBeenCalledTimes(2);
+  });
+
   it('shows item-level free shipping as unlocked in the cart below the global threshold', async () => {
     mockGuestCartItems = [{ ...guestCartItem, freeShipping: true }];
 
@@ -1204,7 +1221,7 @@ ${recoveryAdds}`;
     const session = readCartSessionDataSource();
     const storageStart = session.indexOf('const refreshStoredState = (event: Event) => {');
     const storageEffectStart = session.lastIndexOf('useEffect(() => {', storageStart);
-    const storageEffectEnd = session.indexOf('}, [resetCheckoutStateAfterCartMutation', storageStart);
+    const storageEffectEnd = session.indexOf('}, [fetchCartItems, resetCheckoutStateAfterCartMutation', storageStart);
     const storageSource = session.slice(storageEffectStart, storageEffectEnd);
 
     expect(saveForLaterSource).toContain("export const SAVE_FOR_LATER_STORAGE_KEY = 'shop-save-for-later';");

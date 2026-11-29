@@ -10,6 +10,7 @@ import { conversionConfig } from '../utils/conversionConfig';
 import { getGuestCartItems, reconcileGuestCartWithProducts } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { getLocalStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import {
@@ -60,6 +61,7 @@ export const useCartSessionData = ({
   const mountedRef = useRef(true);
   const cartSnapshotRequestRef = useRef(0);
   const cartSnapshotAbortRef = useRef<AbortController | null>(null);
+  const cartSessionKeyRef = useRef(`${getLocalStorageItem('token') || ''}|${getLocalStorageItem('userId') || ''}`);
   const cartFetchErrorFallbackRef = useRef(t('pages.cart.fetchFailed'));
   const cartFetchErrorLanguageRef = useRef(language);
 
@@ -306,6 +308,22 @@ export const useCartSessionData = ({
       const isStorageEvent = event.type === 'storage';
       const storageEvent = isStorageEvent ? event as StorageEvent : null;
       const allStorageCleared = storageEvent?.key === null;
+      const authSessionChanged = event.type === AUTH_SESSION_CHANGED_EVENT
+        || (isStorageEvent && (allStorageCleared || AUTH_SESSION_STORAGE_KEYS.includes(storageEvent?.key || '')));
+      if (authSessionChanged) {
+        const nextSessionKey = `${getLocalStorageItem('token') || ''}|${getLocalStorageItem('userId') || ''}`;
+        if (cartSessionKeyRef.current === nextSessionKey && !allStorageCleared) return;
+        cartSessionKeyRef.current = nextSessionKey;
+        // Abort and sequence-gate the previous snapshot before loading the
+        // account that is now active. This prevents a cart from another tab
+        // or account from remaining visible after login/logout.
+        if (allStorageCleared) setSavedItems(getSavedForLaterItemsSnapshot());
+        setCartItems([]);
+        setSelectedIds([]);
+        setLoading(true);
+        void fetchCartItems();
+        return;
+      }
       const savedItemsChanged = event.type === 'shop:save-for-later-updated'
         || (isStorageEvent && (allStorageCleared || storageEvent?.key === SAVE_FOR_LATER_STORAGE_KEY));
       if (savedItemsChanged) {
@@ -324,13 +342,15 @@ export const useCartSessionData = ({
     };
     window.addEventListener('shop:save-for-later-updated', refreshStoredState);
     window.addEventListener('shop:cart-updated', refreshStoredState);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, refreshStoredState);
     window.addEventListener('storage', refreshStoredState);
     return () => {
       window.removeEventListener('shop:save-for-later-updated', refreshStoredState);
       window.removeEventListener('shop:cart-updated', refreshStoredState);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, refreshStoredState);
       window.removeEventListener('storage', refreshStoredState);
     };
-  }, [resetCheckoutStateAfterCartMutation, setCartItems, setLoading, setSavedItems, setSelectedIds]);
+  }, [fetchCartItems, resetCheckoutStateAfterCartMutation, setCartItems, setLoading, setSavedItems, setSelectedIds]);
 
   return {
     beginCartSnapshotRequest,
