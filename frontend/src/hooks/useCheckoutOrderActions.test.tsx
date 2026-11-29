@@ -1,0 +1,101 @@
+import { act, renderHook } from '@testing-library/react';
+import { useCheckoutOrderActions } from './useCheckoutOrderActions';
+import { cartApi, orderApi, paymentApi } from '../api';
+import { persistCheckoutPendingOrder, clearCheckoutPendingOrder } from '../utils/checkoutHelpers';
+import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
+
+jest.mock('../api', () => ({
+  cartApi: { addItem: jest.fn(), getItems: jest.fn() },
+  orderApi: { checkout: jest.fn() },
+  paymentApi: { create: jest.fn() },
+  addressApi: {},
+  productApi: {},
+  clearStoredAuthSession: jest.fn(),
+  createApiAbortController: () => new AbortController(),
+}));
+jest.mock('../utils/cartSession', () => ({
+  hasAuthenticatedCartSession: () => true,
+  clearCheckoutCartItemIds: jest.fn(),
+  syncCheckoutCartItemIds: jest.fn(),
+}));
+jest.mock('../utils/domEvents', () => ({ dispatchDomEvent: jest.fn() }));
+jest.mock('../utils/paymentRecovery', () => ({ navigateToCommercialPaymentUrl: jest.fn() }));
+jest.mock('../utils/checkoutHelpers', () => ({
+  ...jest.requireActual('../utils/checkoutHelpers'),
+  buildCheckoutShippingAddressLine: () => 'Test address',
+  buildCheckoutRecipientPayload: () => ({ recipientName: 'Alex', recipientPhone: '5512345678' }),
+  getOrCreateCheckoutIdempotencyKey: () => 'test-key',
+  resolveCheckoutCartSubmitGuard: () => null,
+  resolveCheckoutContactSubmitGuard: () => null,
+  persistCheckoutPendingOrder: jest.fn(),
+  clearCheckoutPendingOrder: jest.fn(),
+  clearCheckoutIdempotencyKey: jest.fn(),
+}));
+
+const makeParams = () => ({
+  addresses: [], cartItems: [{ id: 1, productId: 2, quantity: 1, productName: 'Food', price: 10, imageUrl: '', stock: 5 }],
+  checkoutCartItemName: () => 'Food', getCheckoutRegionValue: () => [], getCheckoutTextValue: () => '',
+  closeCheckoutRegionCascader: jest.fn(), createdOrder: null, language: 'en', mountedRef: { current: true },
+  navigate: jest.fn(), payment: null, paymentCreateRequestSeqRef: { current: 0 }, paymentMethodsAvailable: true,
+  paymentMethodDetails: [{ value: 'STRIPE' }], paymentRetryingRef: { current: false }, paymentSimulatingRef: { current: false },
+  pendingPaymentMethod: 'STRIPE', requiresBackendShippingQuote: false, selectedAddressId: 'new', selectedSavedAddress: null,
+  selectedSavedAddressDetail: '', selectedSavedAddressPostalCode: '', selectedSavedAddressRegion: [], selectedUserCouponId: null,
+  setAddresses: jest.fn(), setCancelingPayment: jest.fn(), setCartItems: jest.fn(), setCouponQuote: jest.fn(),
+  setCreatedOrder: jest.fn(), setGuestPaymentEmail: jest.fn(), setPaying: jest.fn(), setPayment: jest.fn(),
+  setPaymentCreateError: jest.fn(), setPendingPaymentMethod: jest.fn(), setRollbackConfirmOpen: jest.fn(),
+  setSelectedAddressId: jest.fn(), setSelectedUserCouponId: jest.fn(), setSimulatingPayment: jest.fn(),
+  setSubmitting: jest.fn(), setCheckoutValidationAnnouncement: jest.fn(), shippingQuoteReady: true,
+  shippingQuoteUnavailable: false, showCheckoutMessage: jest.fn(), submittedCartItemsRef: { current: [] },
+  submittingRef: { current: false }, t: (key: string) => key, readGuestCartSnapshot: () => [],
+} as unknown as Parameters<typeof useCheckoutOrderActions>[0]);
+
+const deferred = () => {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise<unknown>((finish) => { resolve = finish; });
+  return { promise, resolve };
+};
+
+beforeEach(() => jest.clearAllMocks());
+
+test('retains an order completed after checkout unmounts without initiating payment', async () => {
+  const request = deferred();
+  (orderApi.checkout as jest.Mock).mockReturnValueOnce(request.promise);
+  const params = makeParams();
+  const { result, unmount } = renderHook(() => useCheckoutOrderActions(params));
+  let submission!: Promise<void>;
+  act(() => { submission = result.current.handleSubmit({ paymentMethod: 'STRIPE' }); });
+  params.mountedRef.current = false;
+  unmount();
+  await act(async () => { request.resolve({ data: { id: 99, orderNo: 'SO-99' } }); await submission; });
+  expect(persistCheckoutPendingOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 99 }), 'STRIPE', undefined, expect.any(Array));
+  expect(paymentApi.create).not.toHaveBeenCalled();
+  expect(params.setCreatedOrder).not.toHaveBeenCalled();
+});
+
+test('does not redirect or discard recovery when payment returns after unmount', async () => {
+  const request = deferred();
+  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 99, orderNo: 'SO-99' } });
+  (paymentApi.create as jest.Mock).mockReturnValueOnce(request.promise);
+  const params = makeParams();
+  const { result, unmount } = renderHook(() => useCheckoutOrderActions(params));
+  let submission!: Promise<void>;
+  await act(async () => { submission = result.current.handleSubmit({ paymentMethod: 'STRIPE' }); await Promise.resolve(); });
+  expect(paymentApi.create).toHaveBeenCalled();
+  params.mountedRef.current = false;
+  unmount();
+  await act(async () => { request.resolve({ data: { paymentUrl: 'https://pay.example/checkout' } }); await submission; });
+  expect(navigateToCommercialPaymentUrl).not.toHaveBeenCalled();
+  expect(clearCheckoutPendingOrder).not.toHaveBeenCalled();
+  expect(params.setPayment).not.toHaveBeenCalled();
+});
+
+test('passes the lifecycle abort signal to recommendation cart writes', async () => {
+  (cartApi.addItem as jest.Mock).mockResolvedValueOnce({});
+  (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [] });
+  const params = makeParams();
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => { await result.current.addSuggestedProduct({ id: 4 } as Parameters<typeof result.current.addSuggestedProduct>[0]); });
+  const options = (cartApi.addItem as jest.Mock).mock.calls[0][4];
+  expect(options.signal).toBeInstanceOf(AbortSignal);
+  expect(cartApi.getItems).toHaveBeenCalledWith(0, { signal: options.signal });
+});
