@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
 import type { CategoryPublic, PetGalleryPhotoPublic, PetGalleryQuota, ProductPublic as Product } from '../types';
@@ -10,6 +10,7 @@ import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { loadGuestSupportContext } from '../utils/guestSupportContext';
 import { hasStoredValue } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { openCartDrawerWithSnapshot } from '../utils/cartDrawer';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -121,6 +122,19 @@ const Home: React.FC = () => {
 
   const openDiscountProducts = () => navigate('/products?discount=true');
   const isAuthenticated = hasStoredValue('token');
+  const [, setAuthSessionTick] = useState(0);
+  useEffect(() => {
+    const refreshAuthState = () => setAuthSessionTick((tick) => tick + 1);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key || '')) refreshAuthState();
+    };
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
   const homeLanguageClass = `shopee-home shopee-home--${language}`;
   const openSupport = () => {
     if (!isAuthenticated) {
