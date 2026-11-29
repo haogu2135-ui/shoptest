@@ -382,6 +382,7 @@ export type CheckoutPendingOrderSnapshot = {
   paymentMethod: string;
   guestPaymentEmail?: string;
   cartItems: CartItem[];
+  authenticated?: boolean;
   savedAt: number;
 };
 
@@ -483,6 +484,7 @@ export const parseCheckoutPendingOrderSnapshot = (
       paymentMethod,
       guestPaymentEmail: guestPaymentEmail || undefined,
       cartItems,
+      authenticated: typeof parsed?.authenticated === 'boolean' ? parsed.authenticated : undefined,
       savedAt,
     };
   } catch (error) {
@@ -606,12 +608,14 @@ export const persistCheckoutPendingOrder = (
   paymentMethod: string,
   guestPaymentEmail: string | undefined,
   cartItems: CartItem[],
+  authenticated?: boolean,
 ) => {
   setSessionStorageItem(CHECKOUT_PENDING_ORDER_KEY, JSON.stringify({
     order,
     paymentMethod,
     guestPaymentEmail,
     cartItems,
+    authenticated,
     savedAt: Date.now(),
   }));
 };

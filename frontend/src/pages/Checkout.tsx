@@ -185,6 +185,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [guestPaymentEmail, setGuestPaymentEmail] = useState<string | undefined>(() => initialPendingOrder?.guestPaymentEmail);
   const [pendingPaymentMethod, setPendingPaymentMethod] = useState<string>(() => initialPendingOrder?.paymentMethod || 'STRIPE');
   const submittedCartItemsRef = React.useRef<CartItem[]>(initialPendingOrder?.cartItems || []);
+  const submittedCartAuthenticated = initialPendingOrder?.authenticated;
   const [paymentCreateError, setPaymentCreateError] = useState<string | null>(null);
   const paymentCreateRequestSeqRef = React.useRef(0);
   // Commercial: never enable in production builds. Opt-in only for local/dev QA.
@@ -1072,6 +1073,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setSelectedUserCouponId,
     setSimulatingPayment,
     setSubmitting,
+    submittedCartAuthenticated,
     setCheckoutValidationAnnouncement,
     shippingQuoteReady,
     shippingQuoteUnavailable,

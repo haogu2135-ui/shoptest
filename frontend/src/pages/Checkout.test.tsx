@@ -1165,7 +1165,7 @@ describe('Checkout payment availability', () => {
     expect(source).toContain("const submittedCartItemsRef = React.useRef<CartItem[]>(initialPendingOrder?.cartItems || []);");
     expect(submitSource).toContain('const submittedCartItems = cartItems.map((item) => ({ ...item }));');
     expect(submitSource).toContain('submittedCartItemsRef.current = submittedCartItems;');
-    expect(submitSource).toContain('persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);');
+    expect(submitSource).toContain('persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems, hasToken);');
     expect(restoreSource).toContain('const submittedCartItems = submittedCartItemsRef.current.length > 0 ? submittedCartItemsRef.current : cartItems;');
     expect(restoreSource).toContain('submittedCartItems,');
     expect(restoreSource).toContain('submittedCartItems.map((item) => item.productId)');

@@ -83,6 +83,7 @@ type UseCheckoutOrderActionsParams = {
   setSelectedUserCouponId: Dispatch<SetStateAction<number | null>>;
   setSimulatingPayment: Dispatch<SetStateAction<boolean>>;
   setSubmitting: Dispatch<SetStateAction<boolean>>;
+  submittedCartAuthenticated?: boolean;
   setCheckoutValidationAnnouncement: Dispatch<SetStateAction<string>>;
   shippingQuoteReady: boolean;
   shippingQuoteUnavailable: boolean;
@@ -148,6 +149,7 @@ export const useCheckoutOrderActions = ({
   setSelectedUserCouponId,
   setSimulatingPayment,
   setSubmitting,
+  submittedCartAuthenticated,
   setCheckoutValidationAnnouncement,
   shippingQuoteReady,
   shippingQuoteUnavailable,
@@ -161,6 +163,9 @@ export const useCheckoutOrderActions = ({
   const simulatePaymentAbortRef = useRef<AbortController | null>(null);
   const restoreProductsAbortRef = useRef<AbortController | null>(null);
   const submittedCartAuthenticatedRef = useRef<boolean | null>(null);
+  if (submittedCartAuthenticatedRef.current === null && submittedCartAuthenticated !== undefined) {
+    submittedCartAuthenticatedRef.current = submittedCartAuthenticated;
+  }
 
   useEffect(() => () => {
     suggestedProductCartAbortRef.current?.abort();
@@ -345,7 +350,7 @@ export const useCheckoutOrderActions = ({
             reportNonBlockingError('Checkout.saveNewAddress', saveAddressError);
           });
         }
-        persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);
+        persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems, hasToken);
         if (mountedRef.current) {
           setCreatedOrder(orderRes.data);
           setPendingPaymentMethod(normalizedPaymentMethod);

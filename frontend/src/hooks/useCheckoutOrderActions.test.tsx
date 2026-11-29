@@ -67,7 +67,7 @@ test('retains an order completed after checkout unmounts without initiating paym
   params.mountedRef.current = false;
   unmount();
   await act(async () => { request.resolve({ data: { id: 99, orderNo: 'SO-99' } }); await submission; });
-  expect(persistCheckoutPendingOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 99 }), 'STRIPE', undefined, expect.any(Array));
+  expect(persistCheckoutPendingOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 99 }), 'STRIPE', undefined, expect.any(Array), true);
   expect(paymentApi.create).not.toHaveBeenCalled();
   expect(params.setCreatedOrder).not.toHaveBeenCalled();
 });
