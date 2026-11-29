@@ -17,7 +17,7 @@ import com.example.shop.service.GuestAccessTokenService;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.PaymentChannelRecommendationService;
-import com.example.shop.service.PaymentService;
+import com.example.shop.module.payment.PaymentModule;
 import com.example.shop.service.PaymentWebhookEvidenceService;
 import com.example.shop.service.SecurityAuditLogService;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +40,7 @@ import java.util.Objects;
 @RequestMapping({"/payments", "/payment"})
 @RequiredArgsConstructor
 public class PaymentController {
-    private final PaymentService paymentService;
+    private final PaymentModule paymentService;
     private final PaymentWebhookEvidenceService webhookEvidenceService;
     private final OrderService orderService;
     private final SecurityAuditLogService auditLogService;

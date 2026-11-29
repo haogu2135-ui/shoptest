@@ -4,6 +4,7 @@ import com.example.shop.config.HttpClientConfig;
 import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.PaymentCallbackRequest;
 import com.example.shop.dto.PaymentCreateRequest;
+import com.example.shop.module.payment.PaymentModule;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
 import com.example.shop.repository.PaymentRepository;
@@ -67,7 +68,7 @@ import java.util.function.Supplier;
 
 @Service
 @Slf4j
-public class PaymentService {
+public class PaymentService implements PaymentModule {
     private static final String DEFAULT_STOREFRONT_BASE_URL = "https://petsanything.com";
     private static final String PENDING = "PENDING";
     private static final String PAID = "PAID";
