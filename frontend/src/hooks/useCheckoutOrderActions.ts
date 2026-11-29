@@ -160,6 +160,7 @@ export const useCheckoutOrderActions = ({
   const suggestedProductCartAbortRef = useRef<AbortController | null>(null);
   const simulatePaymentAbortRef = useRef<AbortController | null>(null);
   const restoreProductsAbortRef = useRef<AbortController | null>(null);
+  const submittedCartAuthenticatedRef = useRef<boolean | null>(null);
 
   useEffect(() => () => {
     suggestedProductCartAbortRef.current?.abort();
@@ -320,6 +321,7 @@ export const useCheckoutOrderActions = ({
             }, { idempotencyKey: checkoutIdempotencyKey });
         const submittedCartItems = cartItems.map((item) => ({ ...item }));
         submittedCartItemsRef.current = submittedCartItems;
+        submittedCartAuthenticatedRef.current = hasToken;
         if (mountedRef.current && hasToken && selectedAddressId === 'new' && saveNewAddressToBook && typeof addressApi?.create === 'function') {
           const regionPath = (getCheckoutRegionValue(values) || [])
             .map((segment) => normalizeCheckoutText(segment, 120))
@@ -497,7 +499,11 @@ export const useCheckoutOrderActions = ({
   };
 
   const restoreSubmittedCartItems = async () => {
-    const hasToken = hasAuthenticatedCartSession();
+    const submittedWasAuthenticated = submittedCartAuthenticatedRef.current;
+    const hasToken = submittedWasAuthenticated === null
+      ? hasAuthenticatedCartSession()
+      : submittedWasAuthenticated;
+    if (hasToken && !hasAuthenticatedCartSession()) return false;
     const submittedCartItems = submittedCartItemsRef.current.length > 0 ? submittedCartItemsRef.current : cartItems;
     if (hasToken) {
       const results = await allSettledWithConcurrency(
@@ -567,6 +573,7 @@ export const useCheckoutOrderActions = ({
       if (!restored || !mountedRef.current) return;
       clearCheckoutIdempotencyKey();
       clearCheckoutPendingOrder();
+      submittedCartAuthenticatedRef.current = null;
       setPayment(null);
       setCreatedOrder(null);
       setPaymentCreateError(null);
