@@ -4,8 +4,8 @@ import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponPublicResponse;
 import com.example.shop.dto.CouponRedeemCodeRequest;
 import com.example.shop.dto.UserCouponResponse;
+import com.example.shop.module.coupon.CouponModule;
 import com.example.shop.security.SecurityUtils;
-import com.example.shop.service.CouponService;
 import com.example.shop.module.order.CheckoutModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,7 +27,7 @@ import java.util.Map;
 @RequestMapping("/coupons")
 @RequiredArgsConstructor
 public class CouponController {
-    private final CouponService couponService;
+    private final CouponModule couponService;
     private final CheckoutModule orderService;
 
     @GetMapping("/public")

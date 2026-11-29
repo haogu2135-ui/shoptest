@@ -8,6 +8,7 @@ import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Coupon;
 import com.example.shop.entity.UserCoupon;
+import com.example.shop.module.coupon.CouponModule;
 import com.example.shop.repository.CouponRepository;
 import com.example.shop.repository.UserCouponMapper;
 import com.example.shop.repository.UserMapper;
@@ -38,7 +39,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class CouponService {
+public class CouponService implements CouponModule {
     private static final String UNUSED = "UNUSED";
     private static final String FULL_REDUCTION = "FULL_REDUCTION";
     private static final String DISCOUNT = "DISCOUNT";
