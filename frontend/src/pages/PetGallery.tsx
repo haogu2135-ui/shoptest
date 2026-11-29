@@ -19,6 +19,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 import PageEmpty from '../components/PageEmpty';
 import { isSupportedPetGalleryImageFile } from '../utils/petGalleryUpload';
 import { getLocalStorageItem, hasStoredValue, setLocalStorageItem } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
 import './PetGallery.css';
@@ -117,6 +118,19 @@ const PetGallery: React.FC = () => {
   const deletingPhotoIdsRef = useRef(new Set<number>());
 
   const isAuthenticated = hasStoredValue('token');
+  const [, setAuthSessionTick] = useState(0);
+  useEffect(() => {
+    const refreshAuthState = () => setAuthSessionTick((tick) => tick + 1);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key || '')) refreshAuthState();
+    };
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   const refreshGallery = useCallback(async (force = false) => {
     const requestSeq = galleryRefreshSeqRef.current + 1;
