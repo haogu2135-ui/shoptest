@@ -185,6 +185,7 @@ let categoryCache: { expiresAt: number; items: CategoryPublic[] } | null = null;
 let categoryCacheRequest: Promise<CategoryPublic[]> | null = null;
 let brandCache: { expiresAt: number; items: BrandPublic[] } | null = null;
 let brandCacheRequest: Promise<BrandPublic[]> | null = null;
+let productListSessionCacheGeneration = 0;
 
 export const getCategoryCache = () => categoryCache;
 export const setCategoryCache = (value: { expiresAt: number; items: CategoryPublic[] } | null) => {
@@ -202,8 +203,10 @@ export const getBrandCacheRequest = () => brandCacheRequest;
 export const setBrandCacheRequest = (value: Promise<BrandPublic[]> | null) => {
   brandCacheRequest = value;
 };
+export const getProductListSessionCacheGeneration = () => productListSessionCacheGeneration;
 
 export const clearProductListSessionCaches = () => {
+  productListSessionCacheGeneration += 1;
   categoryCache = null;
   categoryCacheRequest = null;
   brandCache = null;

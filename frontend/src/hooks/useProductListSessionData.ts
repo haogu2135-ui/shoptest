@@ -21,6 +21,7 @@ import {
   getBrandCacheRequest,
   getCategoryCache,
   getCategoryCacheRequest,
+  getProductListSessionCacheGeneration,
   setBrandCache,
   setBrandCacheRequest,
   setCategoryCache,
@@ -75,25 +76,31 @@ export const useProductListSessionData = ({
       return;
     }
     let active = true;
-    const abortController = createApiAbortController();
+    const cacheGeneration = getProductListSessionCacheGeneration();
     let categoryRequest = getCategoryCacheRequest();
     if (!categoryRequest) {
-      categoryRequest = categoryApi.getTopLevel({ signal: abortController.signal })
+      // The request is shared across mounted consumers, so one consumer's
+      // cleanup must not abort it for the others. The API timeout bounds it.
+      const abortController = createApiAbortController();
+      const request = categoryApi.getTopLevel({ signal: abortController.signal })
         .then((res) => {
-          setCategoryCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items: res.data });
+          if (cacheGeneration === getProductListSessionCacheGeneration()) {
+            setCategoryCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items: res.data });
+          }
           return res.data;
         })
         .finally(() => {
-          setCategoryCacheRequest(null);
+          if (getCategoryCacheRequest() === request) setCategoryCacheRequest(null);
         });
+      categoryRequest = request;
       setCategoryCacheRequest(categoryRequest);
     }
     categoryRequest
       .then((items) => {
-        if (active && !abortController.signal.aborted) setCategories(items);
+        if (active && cacheGeneration === getProductListSessionCacheGeneration()) setCategories(items);
       })
       .catch(() => {
-        if (!active || abortController.signal.aborted) return;
+        if (!active || cacheGeneration !== getProductListSessionCacheGeneration()) return;
         const snapshot = loadProductCatalogSnapshot();
         const fallbackCategories = buildProductCatalogFallbackCategories(
           snapshot?.products?.length ? snapshot.products : loadFallbackProductCatalog(),
@@ -102,7 +109,6 @@ export const useProductListSessionData = ({
       });
     return () => {
       active = false;
-      abortController.abort();
     };
   }, [authSessionVersion, setCategories, t]);
 
@@ -118,32 +124,35 @@ export const useProductListSessionData = ({
       return;
     }
     let active = true;
-    const abortController = createApiAbortController();
+    const cacheGeneration = getProductListSessionCacheGeneration();
     let brandRequest = getBrandCacheRequest();
     if (!brandRequest) {
-      brandRequest = brandApi.getAll({ activeOnly: true }, { signal: abortController.signal })
+      const abortController = createApiAbortController();
+      const request = brandApi.getAll({ activeOnly: true }, { signal: abortController.signal })
         .then((res) => {
           const items = Array.isArray(res?.data) ? res.data : [];
-          setBrandCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items });
+          if (cacheGeneration === getProductListSessionCacheGeneration()) {
+            setBrandCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items });
+          }
           return items;
         })
         .finally(() => {
-          setBrandCacheRequest(null);
+          if (getBrandCacheRequest() === request) setBrandCacheRequest(null);
         });
+      brandRequest = request;
       setBrandCacheRequest(brandRequest);
     }
     brandRequest
       .then((items) => {
-        if (active && !abortController.signal.aborted) setBrands(items);
+        if (active && cacheGeneration === getProductListSessionCacheGeneration()) setBrands(items);
       })
       .catch((error) => {
-        if (!active || abortController.signal.aborted) return;
+        if (!active || cacheGeneration !== getProductListSessionCacheGeneration()) return;
         reportNonBlockingError('ProductList.fetchBrands', error);
         setBrands([]);
       });
     return () => {
       active = false;
-      abortController.abort();
     };
   }, [authSessionVersion, setBrands]);
 
