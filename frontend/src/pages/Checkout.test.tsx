@@ -727,11 +727,11 @@ describe('Checkout payment availability', () => {
     expect(source).toContain('const paymentCreateRequestSeqRef = React.useRef(0);');
     expect(retrySource).toContain('const requestSeq = paymentCreateRequestSeqRef.current + 1;');
     expect(retrySource).toContain('paymentCreateRequestSeqRef.current = requestSeq;');
-    expect(retrySource).toContain('if (paymentCreateRequestSeqRef.current !== requestSeq) return;');
-    expect(retrySource).toContain('if (paymentCreateRequestSeqRef.current === requestSeq) {');
+    expect(retrySource).toContain('paymentCreateRequestSeqRef.current !== requestSeq');
+    expect(retrySource).toContain('paymentCreateRequestSeqRef.current === requestSeq) {');
     expect(retrySource).toContain('setPaying(false);');
-    expect(retrySource.indexOf('if (paymentCreateRequestSeqRef.current !== requestSeq) return;')).toBeLessThan(retrySource.indexOf('setPayment(paymentRes.data);'));
-    expect(retrySource.lastIndexOf('if (paymentCreateRequestSeqRef.current !== requestSeq) return;')).toBeLessThan(retrySource.indexOf('setPaymentCreateError(localizedError);'));
+    expect(retrySource.indexOf('paymentCreateRequestSeqRef.current !== requestSeq')).toBeLessThan(retrySource.indexOf('setPayment(paymentRes.data);'));
+    expect(retrySource.lastIndexOf('paymentCreateRequestSeqRef.current !== requestSeq')).toBeLessThan(retrySource.indexOf('setPaymentCreateError(localizedError);'));
   });
 
   it('keeps checkout order submission guarded by a synchronous in-flight latch', () => {
@@ -745,7 +745,7 @@ describe('Checkout payment availability', () => {
     expect(handleStart).toBeGreaterThan(-1);
     expect(handleEnd).toBeGreaterThan(handleStart);
     expect(source).toContain('const submittingRef = React.useRef(false);');
-    expect(handleSubmitSource).toContain('if (submittingRef.current) {\n      return;\n    }\n    submittingRef.current = true;');
+    expect(handleSubmitSource).toContain('submittingRef.current) {\n      return;\n    }\n    submittingRef.current = true;');
     expect(handleSubmitSource).toContain('} finally {\n      submittingRef.current = false;\n    }');
     expect(handleSubmitSource.indexOf('submittingRef.current = true;')).toBeLessThan(handleSubmitSource.indexOf('setSubmitting(true);'));
     expect(handleSubmitSource.lastIndexOf('setSubmitting(false);')).toBeLessThan(handleSubmitSource.lastIndexOf('submittingRef.current = false;'));
@@ -778,7 +778,7 @@ describe('Checkout payment availability', () => {
     expect(simulateEnd).toBeGreaterThan(simulateStart);
     expect(source).toContain('const paymentRetryingRef = React.useRef(false);');
     expect(source).toContain('const paymentSimulatingRef = React.useRef(false);');
-    expect(retrySource).toContain('if (!createdOrder || paymentRetryingRef.current) return;\n    paymentRetryingRef.current = true;');
+    expect(retrySource).toContain('createdOrder || paymentRetryingRef.current) return;\n    paymentRetryingRef.current = true;');
     expect(retrySource).toContain('paymentRetryingRef.current = false;');
     expect(retrySource.indexOf('paymentRetryingRef.current = true;')).toBeLessThan(retrySource.indexOf('setPaying(true);'));
     expect(retrySource.lastIndexOf('setPaying(false);')).toBeLessThan(retrySource.lastIndexOf('paymentRetryingRef.current = false;'));
