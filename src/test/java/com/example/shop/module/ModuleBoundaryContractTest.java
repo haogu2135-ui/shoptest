@@ -7,8 +7,11 @@ import com.example.shop.controller.SupportController;
 import com.example.shop.module.order.OrderModule;
 import com.example.shop.module.order.CheckoutModule;
 import com.example.shop.module.catalog.CategoryModule;
+import com.example.shop.module.catalog.BrandModule;
 import com.example.shop.controller.CategoryController;
+import com.example.shop.controller.BrandController;
 import com.example.shop.service.CategoryService;
+import com.example.shop.service.BrandService;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.PaymentService;
 import org.junit.jupiter.api.Test;
@@ -57,6 +60,13 @@ class ModuleBoundaryContractTest {
         Field categoryDependency = findField(CategoryController.class, "categoryService");
         assertEquals(CategoryModule.class, categoryDependency.getType());
         assertTrue(CategoryModule.class.isAssignableFrom(CategoryService.class));
+    }
+
+    @Test
+    void brandControllerUsesTheCatalogBrandContract() throws Exception {
+        Field brandDependency = findField(BrandController.class, "brandService");
+        assertEquals(BrandModule.class, brandDependency.getType());
+        assertTrue(BrandModule.class.isAssignableFrom(BrandService.class));
     }
 
     @Test

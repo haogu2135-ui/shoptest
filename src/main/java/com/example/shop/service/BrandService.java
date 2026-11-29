@@ -3,6 +3,7 @@ package com.example.shop.service;
 import lombok.extern.slf4j.Slf4j;
 
 import com.example.shop.entity.Brand;
+import com.example.shop.module.catalog.BrandModule;
 import com.example.shop.repository.BrandRepository;
 import com.example.shop.util.ImageUrlValidator;
 import org.springframework.cache.annotation.CacheEvict;
@@ -19,7 +20,7 @@ import java.util.Set;
 
 @Service
 @Slf4j
-public class BrandService {
+public class BrandService implements BrandModule {
     private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "INACTIVE");
     private static final int DEFAULT_LEGACY_BRAND_LIST_LIMIT = 500;
     private static final int HARD_BRAND_REFERENCE_LIST_LIMIT = 1_000;

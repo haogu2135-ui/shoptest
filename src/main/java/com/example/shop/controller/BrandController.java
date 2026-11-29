@@ -2,9 +2,9 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.BrandPublicResponse;
 import com.example.shop.entity.Brand;
+import com.example.shop.module.catalog.BrandModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.AdminRoleService;
-import com.example.shop.service.BrandService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
 import org.springframework.http.HttpStatus;
@@ -28,12 +28,12 @@ public class BrandController {
     private static final int HARD_PUBLIC_BRAND_LIMIT = 500;
     private static final String PUBLIC_BRAND_LIMIT_KEY = "brand.public-list-max-rows";
 
-    private final BrandService brandService;
+    private final BrandModule brandService;
     private final SecurityAuditLogService auditLogService;
     private final AdminRoleService adminRoleService;
     private final RuntimeConfigService runtimeConfig;
 
-    public BrandController(BrandService brandService,
+    public BrandController(BrandModule brandService,
                            SecurityAuditLogService auditLogService,
                            AdminRoleService adminRoleService,
                            RuntimeConfigService runtimeConfig) {
