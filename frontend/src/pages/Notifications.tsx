@@ -8,6 +8,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { hasStoredValue } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import {
   NOTIFICATION_PAGE_SIZE,
   buildNotificationQuickFilterLabels,
@@ -115,16 +116,31 @@ const Notifications: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!hasStoredValue('token')) {
-      setAuthRequired(true);
-      setLoading(false);
-      setNotifications([]);
-      setFetchError('');
-      return;
-    }
-    setAuthRequired(false);
-    setLoading(true);
-    fetchNotifications();
+    const syncAuthSession = () => {
+      notificationFetchSeqRef.current += 1;
+      notificationAbortRef.current?.abort();
+      if (!hasStoredValue('token')) {
+        setAuthRequired(true);
+        setLoading(false);
+        setNotifications([]);
+        setFetchError('');
+        setHasMoreNotifications(false);
+        return;
+      }
+      setAuthRequired(false);
+      setLoading(true);
+      void fetchNotifications();
+    };
+    syncAuthSession();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key || '')) syncAuthSession();
+    };
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, syncAuthSession);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, syncAuthSession);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, [fetchNotifications]);
 
   const handleMarkAsRead = useCallback(async (id: number) => {
