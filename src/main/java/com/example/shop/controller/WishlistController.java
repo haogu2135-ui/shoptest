@@ -2,9 +2,9 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.WishlistItemResponse;
 import com.example.shop.entity.Wishlist;
+import com.example.shop.module.wishlist.WishlistModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
-import com.example.shop.service.WishlistService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/wishlist")
 @RequiredArgsConstructor
 public class WishlistController {
-    private final WishlistService wishlistService;
+    private final WishlistModule wishlistService;
 
     @GetMapping
     public List<WishlistItemResponse> getWishlist(@RequestParam(required = false) Long userId, Authentication authentication) {

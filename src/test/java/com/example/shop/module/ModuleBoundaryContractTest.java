@@ -15,6 +15,9 @@ import com.example.shop.service.BrandService;
 import com.example.shop.controller.CartController;
 import com.example.shop.module.cart.CartModule;
 import com.example.shop.service.CartService;
+import com.example.shop.controller.WishlistController;
+import com.example.shop.module.wishlist.WishlistModule;
+import com.example.shop.service.WishlistService;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.PaymentService;
 import org.junit.jupiter.api.Test;
@@ -77,6 +80,13 @@ class ModuleBoundaryContractTest {
         Field cartDependency = findField(CartController.class, "cartService");
         assertEquals(CartModule.class, cartDependency.getType());
         assertTrue(CartModule.class.isAssignableFrom(CartService.class));
+    }
+
+    @Test
+    void wishlistControllerUsesTheWishlistModuleContract() {
+        Field wishlistDependency = findField(WishlistController.class, "wishlistService");
+        assertEquals(WishlistModule.class, wishlistDependency.getType());
+        assertTrue(WishlistModule.class.isAssignableFrom(WishlistService.class));
     }
 
     @Test

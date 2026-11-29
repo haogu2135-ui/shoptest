@@ -1,0 +1,18 @@
+package com.example.shop.module.wishlist;
+
+import com.example.shop.entity.Wishlist;
+
+import java.util.List;
+
+/** Storefront wishlist boundary used by customer-facing endpoints. */
+public interface WishlistModule {
+    List<Wishlist> getWishlist(Long userId);
+
+    boolean isWishlisted(Long userId, Long productId);
+
+    boolean toggleWishlist(Long userId, Long productId);
+
+    void removeFromWishlist(Long userId, Long productId);
+
+    int getCount(Long userId);
+}

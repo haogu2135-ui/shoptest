@@ -2,6 +2,7 @@ package com.example.shop.service;
 
 import com.example.shop.entity.Wishlist;
 import com.example.shop.entity.Product;
+import com.example.shop.module.wishlist.WishlistModule;
 import com.example.shop.repository.WishlistMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.util.ProductStatusUtils;
@@ -21,7 +22,7 @@ import java.util.Set;
 
 @Service
 @Slf4j
-public class WishlistService {
+public class WishlistService implements WishlistModule {
     private static final int DEFAULT_MAX_ITEMS_PER_USER = 500;
     private static final int HARD_MAX_ITEMS_PER_USER = 1000;
 
