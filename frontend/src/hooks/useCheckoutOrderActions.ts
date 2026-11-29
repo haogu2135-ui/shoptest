@@ -208,7 +208,7 @@ export const useCheckoutOrderActions = ({
       suggestedProductCartAbortRef.current?.abort();
       suggestedProductCartAbortRef.current = abortController;
       try {
-        await cartApi.addItem(0, productId, 1);
+        await cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
         const response = await cartApi.getItems(0, { signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
@@ -237,7 +237,7 @@ export const useCheckoutOrderActions = ({
 
   const handleSubmit = async (values: CheckoutFormValues) => {
     closeCheckoutRegionCascader();
-    if (submittingRef.current) {
+    if (!mountedRef.current || submittingRef.current) {
       return;
     }
     submittingRef.current = true;
@@ -320,7 +320,7 @@ export const useCheckoutOrderActions = ({
             }, { idempotencyKey: checkoutIdempotencyKey });
         const submittedCartItems = cartItems.map((item) => ({ ...item }));
         submittedCartItemsRef.current = submittedCartItems;
-        if (hasToken && selectedAddressId === 'new' && saveNewAddressToBook && typeof addressApi?.create === 'function') {
+        if (mountedRef.current && hasToken && selectedAddressId === 'new' && saveNewAddressToBook && typeof addressApi?.create === 'function') {
           const regionPath = (getCheckoutRegionValue(values) || [])
             .map((segment) => normalizeCheckoutText(segment, 120))
             .filter(Boolean);
@@ -344,9 +344,11 @@ export const useCheckoutOrderActions = ({
           });
         }
         persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);
-        setCreatedOrder(orderRes.data);
-        setPendingPaymentMethod(normalizedPaymentMethod);
-        setGuestPaymentEmail(normalizedGuestEmail);
+        if (mountedRef.current) {
+          setCreatedOrder(orderRes.data);
+          setPendingPaymentMethod(normalizedPaymentMethod);
+          setGuestPaymentEmail(normalizedGuestEmail);
+        }
         if (!hasToken && normalizedGuestEmail && orderRes.data.orderNo) {
           saveGuestSupportContext({ orderNo: orderRes.data.orderNo, email: normalizedGuestEmail });
         }
@@ -358,6 +360,10 @@ export const useCheckoutOrderActions = ({
           dispatchDomEvent('shop:cart-updated');
         }
         dispatchDomEvent('shop:coupons-updated');
+        // The order may have been committed while the shopper was leaving.
+        // Keep the recovery snapshot, but do not create a payment or redirect
+        // from a checkout page that is no longer active.
+        if (!mountedRef.current) return;
         setPaymentCreateError(null);
         let paymentRes;
         try {
@@ -368,11 +374,13 @@ export const useCheckoutOrderActions = ({
             hasToken ? undefined : orderRes.data.orderNo,
           );
         } catch (paymentError: unknown) {
+          if (!mountedRef.current) return;
           setPayment(null);
           setPaymentCreateError(getApiErrorMessage(paymentError, t('pages.payment.createFailed'), language));
           showCheckoutMessage('warning', t('pages.checkout.orderCreatedPaymentPending'));
           return;
         }
+        if (!mountedRef.current) return;
         setPayment(paymentRes.data);
         clearCheckoutIdempotencyKey();
         clearCheckoutPendingOrder();
@@ -383,6 +391,7 @@ export const useCheckoutOrderActions = ({
           }
         }
       } catch (error: unknown) {
+        if (!mountedRef.current) return;
         if (hasToken && isAuthExpiredError(error)) {
           clearExpiredCheckoutSession();
           clearCheckoutIdempotencyKey();
@@ -404,7 +413,7 @@ export const useCheckoutOrderActions = ({
         }
         showCheckoutMessage('error', getApiErrorMessage(error, t('pages.checkout.orderCreateFailed'), language));
       } finally {
-        setSubmitting(false);
+        if (mountedRef.current) setSubmitting(false);
       }
     } finally {
       submittingRef.current = false;
@@ -412,7 +421,7 @@ export const useCheckoutOrderActions = ({
   };
 
   const retryCreatePayment = async () => {
-    if (!createdOrder || paymentRetryingRef.current) return;
+    if (!mountedRef.current || !createdOrder || paymentRetryingRef.current) return;
     paymentRetryingRef.current = true;
     const requestSeq = paymentCreateRequestSeqRef.current + 1;
     paymentCreateRequestSeqRef.current = requestSeq;
@@ -420,7 +429,7 @@ export const useCheckoutOrderActions = ({
     try {
       const guestOrderNo = guestPaymentEmail ? createdOrder.orderNo : undefined;
       const paymentRes = await paymentApi.create(createdOrder.id, pendingPaymentMethod, guestPaymentEmail, guestOrderNo);
-      if (paymentCreateRequestSeqRef.current !== requestSeq) return;
+      if (!mountedRef.current || paymentCreateRequestSeqRef.current !== requestSeq) return;
       setPayment(paymentRes.data);
       clearCheckoutIdempotencyKey();
       clearCheckoutPendingOrder();
@@ -430,12 +439,12 @@ export const useCheckoutOrderActions = ({
         showCheckoutMessage('error', t('pages.payment.failed'));
       }
     } catch (error: unknown) {
-      if (paymentCreateRequestSeqRef.current !== requestSeq) return;
+      if (!mountedRef.current || paymentCreateRequestSeqRef.current !== requestSeq) return;
       const localizedError = getApiErrorMessage(error, t('pages.payment.createFailed'), language);
       setPaymentCreateError(localizedError);
       showCheckoutMessage('error', localizedError);
     } finally {
-      if (paymentCreateRequestSeqRef.current === requestSeq) {
+      if (mountedRef.current && paymentCreateRequestSeqRef.current === requestSeq) {
         setPaying(false);
       }
       paymentRetryingRef.current = false;
