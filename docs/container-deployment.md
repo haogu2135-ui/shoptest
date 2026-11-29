@@ -19,6 +19,18 @@ curl -fsS http://127.0.0.1:8088/healthz
 curl -fsS http://127.0.0.1:8088/api/actuator/health
 ```
 
+构建镜像后、启动生产服务前，可用只读检查确认三个镜像的架构、Java 容器非 root 用户和前端 `/healthz` 健康检查：
+
+```sh
+./scripts/verify-container-images.sh \
+  --backend shoptest-backend:verification \
+  --gateway shop-gateway:verification \
+  --frontend shoptest-frontend:verification \
+  --compose deploy/docker-compose.container.yml
+```
+
+脚本不会构建或启动容器；部署到其他架构时用 `--arch amd64` 或 `--arch arm64` 明确目标架构。
+
 默认仅监听本机 `127.0.0.1:8088`，供已有 HTTPS 反向代理接入；可通过 `SHOP_BIND_IP` 和 `SHOP_HTTP_PORT` 修改。容器本身不终止 TLS；公开销售前应在可信代理配置有效证书、HTTPS 跳转、请求体大小、WebSocket 升级及超时，确保代理覆盖客户端传入的 `X-Forwarded-Proto` 和 `X-Forwarded-For`，且容器端口不可绕过该代理直接访问。根据实际 Docker 网络和可信代理地址配置 API 的 `TRUSTED_PROXY_IPS`，否则限流和审计可能将代理当成客户端；不要信任互联网来源的转发头。
 
 前端以 `/api`、`/ws` 和 `/uploads` 同源访问 API；静态资源打包进镜像，API 上传文件保存在 `uploads` 命名卷。备份数据库与该卷，并测试恢复；更新镜像不会删除上传文件，`docker compose down -v` 会删除它。多实例部署需要共享文件存储和粘性 WebSocket 路由，并验证邮件、限流、支付回调和数据库事务；不要仅增加副本数就认定支持水平扩容。
