@@ -29,6 +29,9 @@ public interface OrderModule {
 
     Order getOrderById(Long id);
 
+    /** Reads and locks an order row for payment state transitions. */
+    Order getOrderByIdForUpdate(Long id);
+
     Order getOrderByOrderNoForUser(Long userId, String orderNo);
 
     Order getTrackableGuestOrderByOrderNo(String orderNo);
@@ -44,6 +47,9 @@ public interface OrderModule {
     int countAdminOrders(String status, String search, String quick);
 
     boolean cancelOrder(Long id);
+
+    /** Cancels an expired unpaid order without closing a concurrently refreshed payment. */
+    boolean cancelOrderForPaymentExpiry(Long id);
 
     Payment confirmPayment(Long id, String transactionId);
 

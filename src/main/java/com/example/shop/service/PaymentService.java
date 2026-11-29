@@ -4,6 +4,7 @@ import com.example.shop.config.HttpClientConfig;
 import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.PaymentCallbackRequest;
 import com.example.shop.dto.PaymentCreateRequest;
+import com.example.shop.module.order.OrderModule;
 import com.example.shop.module.payment.PaymentModule;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
@@ -94,7 +95,7 @@ public class PaymentService implements PaymentModule {
     @Autowired
     private PaymentRepository paymentRepository;
     @Autowired
-    private OrderService orderService;
+    private OrderModule orderService;
     @Autowired
     private PaymentChannelConfig paymentChannelConfig;
     @Autowired

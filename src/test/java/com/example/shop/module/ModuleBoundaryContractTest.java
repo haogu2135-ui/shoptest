@@ -6,6 +6,7 @@ import com.example.shop.controller.PaymentController;
 import com.example.shop.controller.SupportController;
 import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.OrderService;
+import com.example.shop.service.PaymentService;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -33,6 +34,12 @@ class ModuleBoundaryContractTest {
             assertEquals(OrderModule.class, orderDependency.getType(),
                     () -> controllerType.getSimpleName() + " must depend on OrderModule");
         }
+    }
+
+    @Test
+    void paymentImplementationConsumesTheOrderContract() {
+        Field orderDependency = findField(PaymentService.class, "orderService");
+        assertEquals(OrderModule.class, orderDependency.getType());
     }
 
     @Test
