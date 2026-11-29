@@ -8,7 +8,7 @@ RUN mvn -B -ntp -DskipTests package
 
 FROM eclipse-temurin:11-jre
 WORKDIR /app
-RUN addgroup -S shoptest && adduser -S shoptest -G shoptest \
+RUN groupadd --system shoptest && useradd --system --gid shoptest --create-home shoptest \
     && mkdir -p /app/uploads && chown shoptest:shoptest /app/uploads
 COPY --from=build --chown=shoptest:shoptest /workspace/target/shop-0.0.1-SNAPSHOT.jar /app/shop.jar
 USER shoptest

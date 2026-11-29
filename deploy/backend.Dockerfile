@@ -2,7 +2,7 @@ FROM eclipse-temurin:11-jre
 
 WORKDIR /app
 
-RUN addgroup -S shoptest && adduser -S shoptest -G shoptest
+RUN groupadd --system shoptest && useradd --system --gid shoptest --create-home shoptest
 
 COPY target/shop-0.0.1-SNAPSHOT.jar /app/shop.jar
 
