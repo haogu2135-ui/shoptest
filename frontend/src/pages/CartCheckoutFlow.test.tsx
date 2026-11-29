@@ -1676,7 +1676,7 @@ ${recoveryAdds}`;
       },
     });
 
-    renderWithRouter(<Checkout />, '/checkout');
+    const checkoutView = renderWithRouter(<Checkout />, '/checkout');
 
     await screen.findAllByText('Guest Bowl');
     fireEvent.change(screen.getByLabelText('Postal code'), { target: { value: '100000' } });
@@ -1710,9 +1710,18 @@ ${recoveryAdds}`;
     expect(paymentApi.create).toHaveBeenCalledWith(1001, 'MERCADO_PAGO', 'guest@example.com', 'GUEST-1001');
     await waitForCondition(() => {
       expect(mockSessionStorage['checkoutIdempotencyKey']).toBeUndefined();
-      expect(mockSessionStorage['checkoutPendingOrder']).toBeUndefined();
+      expect(mockSessionStorage['checkoutPendingOrder']).toEqual(expect.any(String));
       expect(window.sessionStorage.getItem('checkoutIdempotencyKey')).toBeNull();
-      expect(window.sessionStorage.getItem('checkoutPendingOrder')).toBeNull();
+      expect(window.sessionStorage.getItem('checkoutPendingOrder')).toEqual(mockSessionStorage['checkoutPendingOrder']);
+    });
+    checkoutView.unmount();
+    (paymentApi.getLatestByOrder as jest.Mock).mockResolvedValueOnce({
+      data: { id: 3002, orderId: 1001, orderNo: 'GUEST-1001', amount: 55, channel: 'MERCADO_PAGO', status: 'PENDING' },
+    });
+    renderWithRouter(<Checkout />, '/checkout');
+    await waitForCondition(() => {
+      expect(paymentApi.getLatestByOrder).toHaveBeenCalledWith(1001, 'guest@example.com', 'GUEST-1001', expect.objectContaining({ signal: expect.anything() }));
+      expect(mockSessionStorage['checkoutPendingOrder']).toEqual(expect.any(String));
     });
   });
 
@@ -1821,7 +1830,7 @@ ${recoveryAdds}`;
     expect(paymentApi.create).not.toHaveBeenCalled();
   });
 
-  it('recovers a pending guest order after refresh and clears recovery storage when retry creates payment', async () => {
+  it('recovers a pending guest order after refresh and keeps recovery until payment is paid', async () => {
     const pendingSnapshot = JSON.stringify({
       order: {
         id: 1001,
@@ -1860,9 +1869,9 @@ ${recoveryAdds}`;
     });
     await waitForCondition(() => {
       expect(mockSessionStorage['checkoutIdempotencyKey']).toBeUndefined();
-      expect(mockSessionStorage['checkoutPendingOrder']).toBeUndefined();
+      expect(mockSessionStorage['checkoutPendingOrder']).toEqual(expect.any(String));
       expect(window.sessionStorage.getItem('checkoutIdempotencyKey')).toBeNull();
-      expect(window.sessionStorage.getItem('checkoutPendingOrder')).toBeNull();
+      expect(window.sessionStorage.getItem('checkoutPendingOrder')).toEqual(mockSessionStorage['checkoutPendingOrder']);
     });
   });
 

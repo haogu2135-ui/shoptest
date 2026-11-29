@@ -43,7 +43,8 @@ type UseCheckoutPaymentLifecycleParams = {
 
 /**
  * Commercial checkout payment lifecycle:
- * - clear pending/idempotency once payment exists
+ * - clear idempotency once payment exists, and keep pending-order recovery
+ *   until the payment is paid or refunded
  * - clear guest draft after successful guest payment
  * - recover latest payment when order exists without payment payload
  * - multi-tab-safe pending payment poll with Web Locks + storage lock fallback
@@ -66,12 +67,16 @@ export const useCheckoutPaymentLifecycle = ({
   if (!paymentPollOwnerIdRef.current) {
     paymentPollOwnerIdRef.current = createCheckoutPaymentPollOwnerId();
   }
+  const paymentId = payment?.id;
+  const recoveryStatus = normalizeStatusCode(payment?.status);
 
   useEffect(() => {
-    if (!payment?.id) return;
+    if (!paymentId) return;
     clearCheckoutIdempotencyKey();
-    clearCheckoutPendingOrder();
-  }, [payment?.id]);
+    if (recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED') {
+      clearCheckoutPendingOrder();
+    }
+  }, [paymentId, recoveryStatus]);
 
   useEffect(() => {
     if (guestPaymentEmail && normalizeStatusCode(paymentStatus) === 'PAID') {

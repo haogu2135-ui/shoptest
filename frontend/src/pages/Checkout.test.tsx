@@ -823,6 +823,8 @@ describe('Checkout payment availability', () => {
     expect(lifecycle).toContain(paidCleanup);
     expect(source).toContain('useCheckoutPaymentLifecycle({');
     expect(source).toContain('const paymentStatus = payment?.status;');
+    expect(lifecycle).toContain("if (recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED') {");
+    expect(lifecycle).toContain('clearCheckoutIdempotencyKey();');
   });
 
   it('keeps checkout bootstrap independent of address and payment field state changes', () => {

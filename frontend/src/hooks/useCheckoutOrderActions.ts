@@ -383,7 +383,6 @@ export const useCheckoutOrderActions = ({
         if (!mountedRef.current) return;
         setPayment(paymentRes.data);
         clearCheckoutIdempotencyKey();
-        clearCheckoutPendingOrder();
         showCheckoutMessage('success', t('pages.checkout.orderCreated'));
         if (paymentRes.data.paymentUrl) {
           if (!navigateToCommercialPaymentUrl(paymentRes.data.paymentUrl)) {
@@ -432,7 +431,6 @@ export const useCheckoutOrderActions = ({
       if (!mountedRef.current || paymentCreateRequestSeqRef.current !== requestSeq) return;
       setPayment(paymentRes.data);
       clearCheckoutIdempotencyKey();
-      clearCheckoutPendingOrder();
       setPaymentCreateError(null);
       showCheckoutMessage('success', t('pages.checkout.paymentReady'));
       if (paymentRes.data.paymentUrl && !navigateToCommercialPaymentUrl(paymentRes.data.paymentUrl)) {
