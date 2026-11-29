@@ -2,8 +2,8 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.NotificationResponse;
 import com.example.shop.entity.Notification;
+import com.example.shop.module.notification.NotificationModule;
 import com.example.shop.security.SecurityUtils;
-import com.example.shop.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -26,7 +26,7 @@ import java.util.function.Function;
 public class NotificationController {
     private static final Function<Notification, NotificationResponse> NOTIFICATION_RESPONSE_FACTORY = NotificationResponse::from;
 
-    private final NotificationService notificationService;
+    private final NotificationModule notificationService;
 
     @GetMapping
     public List<NotificationResponse> getNotifications(@RequestParam Long userId,

@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.entity.Notification;
+import com.example.shop.module.notification.NotificationModule;
 import com.example.shop.repository.NotificationMapper;
 import com.example.shop.repository.UserMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +25,7 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class NotificationService {
+public class NotificationService implements NotificationModule {
     private final NotificationMapper notificationMapper;
     private final UserMapper userMapper;
     private final TransactionTemplate transactionTemplate;
