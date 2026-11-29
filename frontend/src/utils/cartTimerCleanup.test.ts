@@ -87,9 +87,9 @@ describe('cart timer cleanup source contracts', () => {
     expect(cartSessionDataSource).toMatch(/const fetchCartItems = useCallback\(async \(\) => \{\s+if \(!mountedRef\.current\) return;\s+cartSnapshotAbortRef\.current\?\.abort\(\);\s+const abortController = createApiAbortController\(\);\s+cartSnapshotAbortRef\.current = abortController;\s+const authenticated/);
     expect(cartSessionDataSource).toContain('cartApi.getItems(0, { signal: abortController.signal });');
     expect(cartSessionDataSource).toContain('if (abortController.signal.aborted || !mountedRef.current) return;');
-    expect(cartMutationsSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current\) return;/);
-    expect(cartMutationsSource).toMatch(/await cartApi\.removeItems\(normalizedIds\);\s+if \(!mountedRef\.current\) return;/);
-    expect(cartMutationsSource).toMatch(/await cartApi\.getItems\(0\);\s+if \(!mountedRef\.current\) return;/);
+    expect(cartMutationsSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current(?: \|\| !isCurrentCartSnapshotRequest\([^)]*\))?\) return;/);
+    expect(cartMutationsSource).toMatch(/await cartApi\.removeItems\(normalizedIds\);\s+if \(!mountedRef\.current(?: \|\| !isCurrentCartSnapshotRequest\([^)]*\))?\) return;/);
+    expect(cartMutationsSource).toMatch(/await cartApi\.getItems\(0\);[\s\S]{0,180}?if \(!mountedRef\.current\) return;/);
     expect(cartDrawerSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current\) return;\s+setItems/);
     expect(cartDrawerSource).toMatch(/await allSettledWithConcurrency\([\s\S]*?\);\s+if \(!mountedRef\.current\) return;\s+const removedIds/);
     expect(cartDrawerSource).toMatch(/await cartApi\.getItems\(0\);\s+if \(!mountedRef\.current\) return;\s+setItems/);

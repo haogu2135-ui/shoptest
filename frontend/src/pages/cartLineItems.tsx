@@ -200,7 +200,7 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
 
   useEffect(() => {
     const element = tableRef.current;
-    if (!element) return undefined;
+    if (!element) return;
     const updateScrollableState = () => {
       const scrollable = element.scrollWidth > element.clientWidth + 2;
       setTableScrollable(scrollable);
