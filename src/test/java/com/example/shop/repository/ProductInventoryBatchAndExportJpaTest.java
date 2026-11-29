@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -36,6 +37,33 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class ProductInventoryBatchAndExportJpaTest {
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    void atomicReservationKeepsFeaturedWhileStockRemainsAndClearsItAtZero() {
+        Product product = saveProduct("Featured Stock", "BrandA", 1L, 3);
+        product.setIsFeatured(true);
+        productRepository.saveAndFlush(product);
+        Long id = product.getId();
+
+        assertEquals(1, productRepository.decreaseStock(id, 2));
+        entityManager.clear();
+        Product remaining = productRepository.findById(id).orElseThrow();
+        assertEquals(1, remaining.getStock());
+        assertEquals(Boolean.TRUE, remaining.getIsFeatured());
+
+        assertEquals(0, productRepository.decreaseStock(id, 2));
+        entityManager.clear();
+        assertEquals(1, productRepository.findById(id).orElseThrow().getStock());
+
+        assertEquals(1, productRepository.decreaseStock(id, 1));
+        entityManager.clear();
+        Product soldOut = productRepository.findById(id).orElseThrow();
+        assertEquals(0, soldOut.getStock());
+        assertEquals(Boolean.FALSE, soldOut.getIsFeatured());
+    }
 
     @Test
     void inventoryExportSpecificationFiltersAllLevelsKeywordCategoryAndOrdersLowStockFirst() {

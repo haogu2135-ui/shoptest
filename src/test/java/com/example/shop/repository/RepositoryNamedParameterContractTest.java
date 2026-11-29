@@ -36,10 +36,18 @@ class RepositoryNamedParameterContractTest {
         String petGalleryPhotoRepository = read("PetGalleryPhotoRepository.java");
 
         assertTrue(productRepository.contains("stock = stock - :quantity"));
-        assertTrue(productRepository.contains("is_featured = case when (stock - :quantity) <= 0 then false else is_featured end"));
+        assertTrue(productRepository.contains("is_featured = case when stock <= :quantity then false else is_featured end"));
+        assertTrue(productRepository.indexOf("is_featured = case when stock <= :quantity")
+                < productRepository.indexOf("stock = stock - :quantity"),
+                "MySQL evaluates single-table UPDATE assignments left-to-right");
         assertTrue(productRepository.contains("where id = :productId and stock >= :quantity"));
         assertTrue(productRepository.contains("@Param(\"productId\") Long productId"));
         assertTrue(productRepository.contains("@Param(\"quantity\") Integer quantity"));
+
+        String productMapper = Files.readString(Path.of("src/main/resources/mapper/ProductMapper.xml"), StandardCharsets.UTF_8);
+        assertTrue(productMapper.indexOf("is_featured = CASE WHEN stock &lt;= #{quantity}")
+                < productMapper.indexOf("stock = stock - #{quantity}"),
+                "MyBatis stock update must evaluate featured status before changing stock");
 
         assertTrue(couponRepository.contains("where c.id = :couponId and c.status = 'ACTIVE'"));
         assertTrue(couponRepository.contains("where id = :couponId"));

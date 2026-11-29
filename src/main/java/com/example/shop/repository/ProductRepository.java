@@ -109,8 +109,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Product findByIdForUpdate(@Param("id") Long id);
 
     @Modifying
-    @Query(value = "update products set stock = stock - :quantity,"
-            + " is_featured = case when (stock - :quantity) <= 0 then false else is_featured end,"
+    @Query(value = "update products set is_featured = case when stock <= :quantity then false else is_featured end,"
+            + " stock = stock - :quantity,"
             + " updated_at = current_timestamp"
             + " where id = :productId and stock >= :quantity",
             nativeQuery = true)

@@ -85,8 +85,8 @@
 
     <update id="decreaseStock">
         UPDATE products
-        SET stock = stock - #{quantity},
-            is_featured = CASE WHEN (stock - #{quantity}) &lt;= 0 THEN FALSE ELSE is_featured END
+        SET is_featured = CASE WHEN stock &lt;= #{quantity} THEN FALSE ELSE is_featured END,
+            stock = stock - #{quantity}
         WHERE id = #{productId} AND stock &gt;= #{quantity}
     </update>
 
