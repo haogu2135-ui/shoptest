@@ -13,6 +13,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 import { getGuestCartItems } from '../utils/guestCart';
 import { getCouponUiText } from '../utils/couponUiText';
 import { getLocalStorageItem } from '../utils/safeStorage';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import PageError from '../components/PageError';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
@@ -76,12 +77,25 @@ const CouponCenter: React.FC = () => {
   });
   const token = getLocalStorageItem('token') || '';
   const isAuthenticated = Boolean(token);
+  const [, setAuthSessionTick] = useState(0);
   const mountedRef = useRef(true);
   const loadCouponsRequestRef = useRef(0);
   const loadCouponsAbortRef = useRef<AbortController | null>(null);
   const cartSyncRequestRef = useRef(0);
   const cartSyncAbortRef = useRef<AbortController | null>(null);
   const suppressSelfCouponEventRef = useRef(false);
+  useEffect(() => {
+    const refreshAuthState = () => setAuthSessionTick((tick) => tick + 1);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key || '')) refreshAuthState();
+    };
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, refreshAuthState);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
   const priorityDragRef = useRef({
     dragging: false,
     moved: false,
