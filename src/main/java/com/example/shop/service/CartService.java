@@ -2,6 +2,8 @@ package com.example.shop.service;
 
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Product;
+import com.example.shop.module.cart.CartMergeItem;
+import com.example.shop.module.cart.CartModule;
 import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.security.SecurityUtils;
@@ -30,7 +32,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class CartService {
+public class CartService implements CartModule {
     public static final int MAX_MERGE_ITEMS = 50;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final int DEFAULT_MAX_QUANTITY_PER_LINE = 99;
@@ -115,7 +117,7 @@ public class CartService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public CartMergeResult mergeGuestCart(Long userId, List<MergeItem> items) {
+    public CartMergeResult mergeGuestCart(Long userId, List<? extends CartMergeItem> items) {
         if (items == null) {
             throw new IllegalArgumentException("Cart merge items are required");
         }
@@ -128,7 +130,7 @@ public class CartService {
         int mergedCount = 0;
         List<CartMergeFailure> failures = new ArrayList<>();
         for (int index = 0; index < items.size(); index++) {
-            MergeItem item = items.get(index);
+            CartMergeItem item = items.get(index);
             if (item == null || item.getProductId() == null || item.getProductId() < 1) {
                 failures.add(new CartMergeFailure(
                         index,
@@ -153,7 +155,7 @@ public class CartService {
         return new CartMergeResult(items.size(), mergedCount, failures.size(), Collections.unmodifiableList(failures));
     }
 
-    private String resolveMergeSelectedSpecs(MergeItem item) {
+    private String resolveMergeSelectedSpecs(CartMergeItem item) {
         if (item.getSelectedSpecs() != null && !item.getSelectedSpecs().isBlank()) {
             return item.getSelectedSpecs();
         }
@@ -204,72 +206,27 @@ public class CartService {
         throw new IllegalArgumentException("Selected product variant is unavailable");
     }
 
-    @Data
-    public static class MergeItem {
-        private Long productId;
-        private Integer quantity;
-        private String selectedSpecs;
-        private String variantKey;
-        private String sku;
+    /** @deprecated use {@link CartMergeItem} through {@link CartModule}. */
+    @Deprecated
+    public static class MergeItem extends CartMergeItem {
     }
 
-    public static final class CartMergeFailure {
-        private final int index;
-        private final Long productId;
-        private final String selectedSpecs;
-        private final String error;
-
+    /** @deprecated use {@link CartMergeFailure} through {@link CartModule}. */
+    @Deprecated
+    public static final class CartMergeFailure extends com.example.shop.module.cart.CartMergeFailure {
         public CartMergeFailure(int index, Long productId, String selectedSpecs, String error) {
-            this.index = index;
-            this.productId = productId;
-            this.selectedSpecs = selectedSpecs;
-            this.error = error;
-        }
-
-        public int getIndex() {
-            return index;
-        }
-
-        public Long getProductId() {
-            return productId;
-        }
-
-        public String getSelectedSpecs() {
-            return selectedSpecs;
-        }
-
-        public String getError() {
-            return error;
+            super(index, productId, selectedSpecs, error);
         }
     }
 
-    public static final class CartMergeResult {
-        private final int requested;
-        private final int merged;
-        private final int failed;
-        private final List<CartMergeFailure> failures;
-
-        public CartMergeResult(int requested, int merged, int failed, List<CartMergeFailure> failures) {
-            this.requested = requested;
-            this.merged = merged;
-            this.failed = failed;
-            this.failures = failures == null ? List.of() : failures;
-        }
-
-        public int getRequested() {
-            return requested;
-        }
-
-        public int getMerged() {
-            return merged;
-        }
-
-        public int getFailed() {
-            return failed;
-        }
-
-        public List<CartMergeFailure> getFailures() {
-            return failures;
+    /** @deprecated use {@link CartMergeResult} through {@link CartModule}. */
+    @Deprecated
+    public static final class CartMergeResult extends com.example.shop.module.cart.CartMergeResult {
+        public CartMergeResult(int requested,
+                               int merged,
+                               int failed,
+                               List<? extends com.example.shop.module.cart.CartMergeFailure> failures) {
+            super(requested, merged, failed, failures);
         }
     }
 

@@ -3,9 +3,11 @@ package com.example.shop.controller;
 import com.example.shop.dto.CartAddRequest;
 import com.example.shop.dto.CartItemResponse;
 import com.example.shop.entity.CartItem;
+import com.example.shop.module.cart.CartMergeItem;
+import com.example.shop.module.cart.CartMergeResult;
+import com.example.shop.module.cart.CartModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
-import com.example.shop.service.CartService;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.ResponseEntity;
@@ -30,7 +32,7 @@ public class CartController {
     private static final int MAX_CART_REQUEST_QUANTITY = 999;
     private static final int MAX_SELECTED_SPECS_LENGTH = 1000;
 
-    private final CartService cartService;
+    private final CartModule cartService;
 
     @GetMapping
     public List<CartItemResponse> getCartItems(@RequestParam(required = false) Long userId, Authentication authentication) {
@@ -94,7 +96,7 @@ public class CartController {
             return ResponseEntity.badRequest().body(Map.of("error", "Cart merge items are required"));
         }
         try {
-            CartService.CartMergeResult result = cartService.mergeGuestCart(userId, request.getItems());
+            CartMergeResult result = cartService.mergeGuestCart(userId, request.getItems());
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("requested", result.getRequested());
             body.put("merged", result.getMerged());
@@ -199,12 +201,12 @@ public class CartController {
     }
 
     public static class CartMergeRequest {
-        private List<CartService.MergeItem> items;
+        private List<CartMergeItem> items;
 
         public CartMergeRequest() {
         }
 
-        public CartMergeRequest(List<CartService.MergeItem> items) {
+        public CartMergeRequest(List<CartMergeItem> items) {
             this.items = items;
         }
 
@@ -222,14 +224,14 @@ public class CartController {
             return new CartMergeRequest(null);
         }
 
-        private static List<CartService.MergeItem> parseMergeItems(JsonNode arrayNode) {
-            List<CartService.MergeItem> parsed = new ArrayList<>(arrayNode.size());
+        private static List<CartMergeItem> parseMergeItems(JsonNode arrayNode) {
+            List<CartMergeItem> parsed = new ArrayList<>(arrayNode.size());
             for (JsonNode element : arrayNode) {
                 if (element == null || element.isNull() || !element.isObject()) {
                     parsed.add(null);
                     continue;
                 }
-                CartService.MergeItem item = new CartService.MergeItem();
+                CartMergeItem item = new CartMergeItem();
                 if (element.hasNonNull("productId") && element.get("productId").canConvertToLong()) {
                     item.setProductId(element.get("productId").asLong());
                 }
@@ -253,11 +255,11 @@ public class CartController {
             return parsed;
         }
 
-        public List<CartService.MergeItem> getItems() {
+        public List<CartMergeItem> getItems() {
             return items;
         }
 
-        public void setItems(List<CartService.MergeItem> items) {
+        public void setItems(List<CartMergeItem> items) {
             this.items = items;
         }
     }

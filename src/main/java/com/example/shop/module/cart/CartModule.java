@@ -1,0 +1,25 @@
+package com.example.shop.module.cart;
+
+import com.example.shop.entity.CartItem;
+import org.springframework.security.core.Authentication;
+
+import java.util.List;
+
+/** Storefront cart boundary independent of the cart persistence service. */
+public interface CartModule {
+    List<CartItem> getCartItems(Long userId);
+
+    CartItem getCartItem(Long cartItemId);
+
+    void addToCart(Long userId, Long productId, Integer quantity, String selectedSpecs);
+
+    CartMergeResult mergeGuestCart(Long userId, List<? extends CartMergeItem> items);
+
+    boolean updateQuantity(Long cartItemId, Integer quantity);
+
+    void removeFromCart(Long cartItemId);
+
+    void removeFromCart(List<Long> cartItemIds, Authentication authentication);
+
+    void clearCart(Long userId);
+}
