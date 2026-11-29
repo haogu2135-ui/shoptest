@@ -119,7 +119,10 @@ public class PaymentService {
         if (request == null || request.getOrderId() == null || request.getOrderId() <= 0) {
             throw new IllegalArgumentException("Order id is required");
         }
-        Order order = orderService.getOrderById(request.getOrderId());
+        // Serialize payment creation with cancellation/expiry transitions. A
+        // non-locking read can observe PENDING_PAYMENT and then insert a
+        // payment after another transaction has already cancelled the order.
+        Order order = orderService.getOrderByIdForUpdate(request.getOrderId());
         if (order == null) {
             throw new IllegalArgumentException("Order not found");
         }

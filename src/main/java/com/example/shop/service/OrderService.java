@@ -1732,7 +1732,13 @@ public class OrderService {
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
     public ExpiredOrderCancellationStatus cancelSingleExpiredOrder(Long orderId) {
-        Order order = orderRepository.findById(orderId);
+        // Lock before checking pending payments. Otherwise payment creation can
+        // commit between the pre-check and cancellation, leaving a paid order
+        // marked cancelled with its stock already restored.
+        Order order = orderRepository.findByIdForUpdate(orderId);
+        if (order == null) {
+            order = orderRepository.findById(orderId);
+        }
         if (order == null || !"PENDING_PAYMENT".equals(order.getStatus())) {
             return ExpiredOrderCancellationStatus.SKIPPED;
         }

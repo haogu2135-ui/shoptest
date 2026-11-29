@@ -208,7 +208,7 @@ class PaymentFlowServiceTest {
         order.setStatus("PENDING_PAYMENT");
         order.setTotalAmount(new BigDecimal("88.00"));
 
-        when(orderService.getOrderById(42L)).thenReturn(order);
+        when(orderService.getOrderByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
         when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(false);
         when(runtimeConfig.getLong("payment.timeout-minutes", 30)).thenReturn(30L);
@@ -263,7 +263,7 @@ class PaymentFlowServiceTest {
         order.setStatus("PENDING_PAYMENT");
         order.setTotalAmount(new BigDecimal("88.00"));
 
-        when(orderService.getOrderById(42L)).thenReturn(order);
+        when(orderService.getOrderByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
         when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(false);
         when(runtimeConfig.getLong("payment.timeout-minutes", 30)).thenReturn(30L);
@@ -326,7 +326,7 @@ class PaymentFlowServiceTest {
         order.setStatus("PENDING_PAYMENT");
         order.setTotalAmount(new BigDecimal("88.00"));
 
-        when(orderService.getOrderById(42L)).thenReturn(order);
+        when(orderService.getOrderByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
         when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(false);
         when(runtimeConfig.getLong("payment.timeout-minutes", 30)).thenReturn(30L);
@@ -390,7 +390,7 @@ class PaymentFlowServiceTest {
         racedPayment.setChannel("OXXO");
         racedPayment.setStatus("PENDING");
 
-        when(orderService.getOrderById(42L)).thenReturn(order);
+        when(orderService.getOrderByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
         when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(false);
         when(runtimeConfig.getString("payment.success-url", "http://localhost:3000/profile?payment=success")).thenReturn("https://shop.example.com/profile?payment=success");
@@ -647,7 +647,7 @@ class PaymentFlowServiceTest {
         order.setStatus("PENDING_PAYMENT");
         order.setCreatedAt(LocalDateTime.now().minusMinutes(40));
 
-        when(orderRepository.findById(42L)).thenReturn(order);
+        when(orderRepository.findByIdForUpdate(42L)).thenReturn(order);
         when(runtimeConfig.getLong("order.unpaid-timeout-minutes", 30)).thenReturn(30L);
         when(paymentRepository.countActivePendingByOrderId(42L)).thenReturn(1L);
 
@@ -658,8 +658,34 @@ class PaymentFlowServiceTest {
 
         service.cancelSingleExpiredOrder(42L);
 
+        InOrder checks = inOrder(orderRepository, paymentRepository);
+        checks.verify(orderRepository).findByIdForUpdate(42L);
+        checks.verify(paymentRepository).countActivePendingByOrderId(42L);
         verify(orderRepository, never()).updateStatusIfCurrent(eq(42L), eq("PENDING_PAYMENT"), eq("CANCELLED"));
         verify(paymentRepository, never()).findPendingByOrderId(42L);
+    }
+
+    @Test
+    void paymentCreationRejectsAnOrderCancelledBeforeItsLockIsAcquired() {
+        OrderService orderService = mock(OrderService.class);
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        Order cancelled = new Order();
+        cancelled.setId(42L);
+        cancelled.setOrderNo("SO-CANCELLED-42");
+        cancelled.setTotalAmount(new BigDecimal("88.00"));
+        cancelled.setStatus("CANCELLED");
+        when(orderService.getOrderByIdForUpdate(42L)).thenReturn(cancelled);
+
+        PaymentService service = new PaymentService();
+        ReflectionTestUtils.setField(service, "orderService", orderService);
+        ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
+        PaymentCreateRequest request = new PaymentCreateRequest();
+        request.setOrderId(42L);
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> service.createPayment(request));
+        assertEquals("Only pending-payment orders can create payment", error.getMessage());
+        verify(orderService, never()).getOrderById(42L);
+        verifyNoInteractions(paymentRepository);
     }
 
     @Test
