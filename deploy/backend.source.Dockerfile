@@ -6,7 +6,7 @@ RUN mvn -B -ntp dependency:go-offline
 COPY src ./src
 RUN mvn -B -ntp -DskipTests package
 
-FROM eclipse-temurin:11-jre-alpine
+FROM eclipse-temurin:11-jre
 WORKDIR /app
 RUN addgroup -S shoptest && adduser -S shoptest -G shoptest \
     && mkdir -p /app/uploads && chown shoptest:shoptest /app/uploads
