@@ -1017,6 +1017,7 @@
       "product": "Product",
       "unitPrice": "Unit price",
       "selectedSummary": "Selected: {count} items",
+      "scrollHint": "Swipe horizontally to view all cart details",
       "checkout": "Checkout",
       "recentRecoveryTitle": "Pick up where you left off",
       "recentRecoverySubtitle": "Recently viewed favorites are ready when your cart is empty.",

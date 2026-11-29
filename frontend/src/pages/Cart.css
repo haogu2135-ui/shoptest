@@ -3474,6 +3474,21 @@
   display: none;
 }
 
+.cart-page__tableScrollHint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 0;
+  color: #365c49;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+@media (max-width: 860px) {
+  .cart-page__tableScrollHint { display: none; }
+}
+
 @media (max-width: 1024px) and (min-width: 781px) {
   .cart-page__table {
     box-shadow:

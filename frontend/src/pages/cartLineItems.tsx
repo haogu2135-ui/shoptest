@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CartItem } from '../types';
 import ShopButton from '../components/ShopButton';
@@ -193,13 +193,42 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
   updateQuantity,
   updatingItemIds,
   removeItem,
-}) => (
+}) => {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [tableScrollable, setTableScrollable] = useState(false);
+  const [tableScrollHintVisible, setTableScrollHintVisible] = useState(true);
+
+  useEffect(() => {
+    const element = tableRef.current;
+    if (!element) return undefined;
+    const updateScrollableState = () => {
+      const scrollable = element.scrollWidth > element.clientWidth + 2;
+      setTableScrollable(scrollable);
+      setTableScrollHintVisible(scrollable && element.scrollLeft <= 8);
+    };
+    updateScrollableState();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScrollableState) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', updateScrollableState);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollableState);
+    };
+  }, [cartItems.length, loading]);
+
+  return (
   <>
     <div
+      ref={tableRef}
       className="cart-page__table"
       role="table"
       aria-label={t('pages.cart.title')}
       aria-busy={loading}
+      tabIndex={tableScrollable ? 0 : undefined}
+      onScroll={(event) => {
+        const element = event.currentTarget;
+        setTableScrollHintVisible(element.scrollLeft <= 8);
+      }}
     >
       <div className="cart-page__tableHead" role="row">
         <div className="cart-page__tableHeadCell cart-page__tableCol--select" role="columnheader">
@@ -344,6 +373,12 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
         })}
       </div>
     </div>
+    {tableScrollable && tableScrollHintVisible ? (
+      <div className="cart-page__tableScrollHint" role="status" aria-live="polite">
+        <span aria-hidden="true">↔</span>
+        {t('pages.cart.scrollHint')}
+      </div>
+    ) : null}
     <div className="cart-page__mobileList" role="list" aria-label={t('pages.cart.title')}>
       {cartItems.map((item) => {
         const itemName = getCartItemName(item);
@@ -453,4 +488,5 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
       })}
     </div>
   </>
-);
+  );
+};

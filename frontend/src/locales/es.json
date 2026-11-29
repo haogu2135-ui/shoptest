@@ -696,6 +696,7 @@
       "product": "Producto",
       "unitPrice": "Precio unitario",
       "selectedSummary": "Seleccionados: {count}",
+      "scrollHint": "Desliza horizontalmente para ver todos los detalles del carrito",
       "checkout": "Pagar",
       "recentRecoveryTitle": "Retoma donde lo dejaste",
       "recentRecoverySubtitle": "Tus productos vistos recientemente están listos cuando el carrito está vacío.",

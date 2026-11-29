@@ -928,6 +928,7 @@
       "product": "商品",
       "unitPrice": "单价",
       "selectedSummary": "已选：{count} 件商品",
+      "scrollHint": "左右滑动查看购物车全部信息",
       "checkout": "结算",
       "recentRecoveryTitle": "继续刚才看过的商品",
       "recentRecoverySubtitle": "购物车为空时，可快速回到最近浏览的宠物好物。",
