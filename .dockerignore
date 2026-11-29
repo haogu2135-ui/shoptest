@@ -1,5 +1,11 @@
 .git
 .claude
+.env
+.env.*
+deploy/*.env
+config/*.local.properties
+uploads
+logs
 .mvn/wrapper/maven-wrapper.jar
 
 frontend/node_modules

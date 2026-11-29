@@ -1,0 +1,9 @@
+node_modules
+build
+build.next
+build.next.staging
+coverage
+.git
+.env
+.env.*
+*.log
