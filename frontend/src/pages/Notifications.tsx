@@ -150,11 +150,12 @@ const Notifications: React.FC = () => {
       || notificationMutationRef.current.has(actionKey)
       || notificationMutationRef.current.has(`delete:${id}`)) return;
     notificationMutationRef.current.add(actionKey);
+    const mutationSeq = notificationFetchSeqRef.current;
     setMutationPending(true);
     try {
       await notificationApi.markAsRead(id);
       notifyNavbarChanged();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.map(n => n.id === id ? { ...n, isRead: true } : n));
     } catch (error) {
       if (!mountedRef.current) return;
@@ -169,10 +170,11 @@ const Notifications: React.FC = () => {
   const handleMarkAllAsRead = async () => {
     if (!mountedRef.current || notificationMutationRef.current.size > 0) return;
     notificationMutationRef.current.add('mark-all');
+    const mutationSeq = notificationFetchSeqRef.current;
     setMutationPending(true);
     try {
       await notificationApi.markAllAsRead();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.map(n => ({ ...n, isRead: true })));
       notifyNavbarChanged();
       announceAccessibleMessage(t('pages.notifications.allRead'), 'success');
@@ -193,10 +195,11 @@ const Notifications: React.FC = () => {
       || notificationMutationRef.current.has(actionKey)
       || notificationMutationRef.current.has(`read:${id}`)) return;
     notificationMutationRef.current.add(actionKey);
+    const mutationSeq = notificationFetchSeqRef.current;
     setMutationPending(true);
     try {
       await notificationApi.delete(id);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.filter(n => n.id !== id));
       notifyNavbarChanged();
       announceAccessibleMessage(t('messages.deleteSuccess'), 'success');
