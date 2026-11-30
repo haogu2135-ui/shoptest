@@ -43,6 +43,8 @@ describe('SecurityAuditLogManagement i18n labels', () => {
     expect(pageSource).not.toContain(' - start`');
     expect(pageSource).not.toContain(' - end`');
     expect(pageSource).toContain('className="audit-log-page__analyticsDetails"');
+    expect(pageSource).toContain('const [logsResult, summaryResult] = await Promise.allSettled([');
+    expect(pageSource).toContain("reportNonBlockingError('SecurityAuditLogManagement.fetchSummary', summaryResult.reason);");
 
     expect(localeString(zhLocale, ['pages', 'auditLogs', 'actionLabels', 'PAYMENT_CALLBACK'])).toBe('支付回调');
     expect(localeString(esLocale, ['pages', 'auditLogs', 'actionLabels', 'REFUND_COMPLETE'])).toBe('Reembolso completado');

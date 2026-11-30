@@ -14,6 +14,7 @@ import { useLanguage } from '../i18n';
 import type { TranslateFn } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { AUDIT_LOGS_EXPORT_PERMISSION, AUDIT_LOGS_PURGE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
@@ -599,14 +600,24 @@ const SecurityAuditLogManagement: React.FC = () => {
       && !abortController.signal.aborted;
     setLoading(true);
     try {
-      const [logResponse, summaryResponse] = await Promise.all([
+      const [logsResult, summaryResult] = await Promise.allSettled([
         adminApi.getAuditLogs(queryParams, { signal: abortController.signal }),
         adminApi.getAuditLogSummary({ ...queryParams, topLimit: 6 }, { signal: abortController.signal }),
       ]);
       if (!isCurrentRequest()) return;
+      if (logsResult.status === 'rejected') {
+        throw logsResult.reason;
+      }
+      const logResponse = logsResult.value;
       setLoadError(null);
       setLogs(logResponse.data || []);
-      setSummary(summaryResponse.data || null);
+      if (summaryResult.status === 'fulfilled') {
+        setSummary(summaryResult.value.data || null);
+      } else {
+        reportNonBlockingError('SecurityAuditLogManagement.fetchSummary', summaryResult.reason);
+        setSummary(null);
+        setLoadError(getApiErrorMessage(summaryResult.reason, t('pages.auditLogs.loadFailed'), language));
+      }
       setAuditSnapshotLoaded(true);
     } catch (error: unknown) {
       if (!isCurrentRequest()) return;

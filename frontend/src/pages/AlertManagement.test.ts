@@ -10,6 +10,9 @@ describe('AlertManagement responsive table guard', () => {
     expect(pageSource).toContain("getApiErrorMessage(error, t('pages.alertAdmin.loadFailed'), language)");
     expect(pageSource).toContain("getApiErrorMessage(error, t('pages.alertAdmin.selfCheckFailed'), language)");
     expect(pageSource).toContain("getApiErrorMessage(error, t('pages.alertAdmin.batchResolveFailed'), language)");
+    expect(pageSource).toContain('const [alertsResult, summaryResult] = await Promise.allSettled([');
+    expect(pageSource).toContain("reportNonBlockingError('AlertManagement.fetchSummary', summaryResult.reason);");
+    expect(pageSource).toContain('setSummary(null);');
     expect(pageSource).not.toMatch(/\bany\b/);
     expect(pageSource).not.toContain('catch (error: any)');
     expect(pageSource).not.toContain('catch (err: any)');

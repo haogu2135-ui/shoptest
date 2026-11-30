@@ -13,6 +13,7 @@ import type { SystemAlert, SystemAlertSummary } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibility';
 import {
   ALERTS_ACKNOWLEDGE_PERMISSION,
@@ -144,7 +145,7 @@ const AlertManagement: React.FC = () => {
     setLoading(true);
     try {
       setLoadError(null);
-      const [alertResponse, summaryResponse] = await Promise.all([
+      const [alertsResult, summaryResult] = await Promise.allSettled([
         adminApi.getAlerts({
           status: status === 'ALL' ? undefined : status,
           severity: severity === 'ALL' ? undefined : severity,
@@ -154,8 +155,19 @@ const AlertManagement: React.FC = () => {
         adminApi.getAlertSummary({ signal: abortController.signal }),
       ]);
       if (!isCurrentRequest()) return;
+      if (alertsResult.status === 'rejected') {
+        throw alertsResult.reason;
+      }
+      const alertResponse = alertsResult.value;
       setAlerts(alertResponse.data);
-      setSummary(summaryResponse.data);
+      if (summaryResult.status === 'fulfilled') {
+        setSummary(summaryResult.value.data);
+        setLoadError(null);
+      } else {
+        reportNonBlockingError('AlertManagement.fetchSummary', summaryResult.reason);
+        setSummary(null);
+        setLoadError(getApiErrorMessage(summaryResult.reason, t('pages.alertAdmin.loadFailed'), language));
+      }
       const availableAlertIds = new Set<number>();
       for (const alert of alertResponse.data) availableAlertIds.add(alert.id);
       setSelectedAlertIds((ids) => ids.filter((id) => availableAlertIds.has(id)));
