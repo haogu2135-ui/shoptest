@@ -20,6 +20,7 @@ import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { getEffectiveRole, hasAdminPermission, PRODUCTS_WRITE_PERMISSION } from '../utils/roles';
 import ShopAlert from '../components/ShopAlert';
@@ -157,13 +158,8 @@ const InventoryManagement: React.FC = () => {
         throw productsResult.reason || summaryResult.reason || new Error('Inventory requests failed');
       }
       if (productsResult.status === 'rejected') {
-        const errorMessage = getApiErrorMessage(productsResult.reason, t('pages.inventoryAdmin.fetchFailed'), language);
-        if (!snapshotLoaded) throw productsResult.reason;
-        setLoadError(errorMessage);
-        if (summaryResult.status === 'fulfilled') {
-          setHealth(normalizeInventorySummary(summaryResult.value.data));
-        }
-        return;
+        reportNonBlockingError('Inventory.fetchProducts', productsResult.reason);
+        throw productsResult.reason;
       }
       setProducts(productsResult.value.data.items);
       setTotal(productsResult.value.data.total);
@@ -171,6 +167,7 @@ const InventoryManagement: React.FC = () => {
         setHealth(normalizeInventorySummary(summaryResult.value.data));
         setLoadError(null);
       } else {
+        reportNonBlockingError('Inventory.fetchSummary', summaryResult.reason);
         setLoadError(getApiErrorMessage(summaryResult.reason, t('pages.inventoryAdmin.fetchFailed'), language));
       }
       setSnapshotLoaded(true);

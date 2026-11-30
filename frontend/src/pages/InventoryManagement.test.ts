@@ -9,6 +9,7 @@ describe('InventoryManagement commercial inventory contracts', () => {
     expect(source).toContain('setHealth(normalizeInventorySummary(summaryResult.value.data));');
     expect(source).toContain('const [productsResult, summaryResult] = await Promise.allSettled([');
     expect(source).toContain('setLoadError(getApiErrorMessage(summaryResult.reason, t(\'pages.inventoryAdmin.fetchFailed\'), language));');
+    expect(source).toContain("reportNonBlockingError('Inventory.fetchSummary', summaryResult.reason);");
     expect(source).not.toContain('deriveInventoryHealth(products)');
     expect(source).toContain('updatedAt: adjustTarget.updatedAt');
   });
