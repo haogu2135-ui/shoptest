@@ -12,10 +12,10 @@ import com.example.shop.dto.GuestSupportMessagesRequest;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.SupportMessage;
 import com.example.shop.entity.SupportSession;
+import com.example.shop.module.support.SupportModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
-import com.example.shop.service.SupportService;
 import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.PetBirthdayCouponService;
@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
 public class SupportController {
     private static final String ADMIN_SUPPORT_PATH = "/admin/support";
 
-    private final SupportService supportService;
+    private final SupportModule supportService;
     private final AdminRoleService adminRoleService;
     private final PetBirthdayCouponService petBirthdayCouponService;
     private final OrderModule orderService;
