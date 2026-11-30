@@ -400,7 +400,7 @@ const PaymentInstructions: React.FC = () => {
     };
   }, [guestEmail, isAuthenticated, normalizedOrderNo, reloadToken, t]);
 
-  const refreshPaymentStatus = useCallback(async () => {
+  const refreshPaymentStatus = useCallback(async (syncWithProvider = false) => {
     if (!order?.id) {
       setReloadToken((value) => value + 1);
       return;
@@ -418,7 +418,7 @@ const PaymentInstructions: React.FC = () => {
     const guestEmailParam = guestEmail || undefined;
     const requestOrderNo = order.orderNo || normalizedOrderNo;
     try {
-      if (payment?.id) {
+      if (payment?.id && syncWithProvider) {
         const response = await paymentApi.sync(payment.id, guestEmailParam, requestOrderNo, { signal: abortController.signal });
         if (!isCurrentRequest()) return;
         setPayment(response.data);

@@ -28,7 +28,7 @@ export type PaymentInstructionsStickyBarsProps = {
   recoveryIsExpired: boolean;
   refreshStatusActionLabel: string;
   refreshing: boolean;
-  refreshPaymentStatus: () => void | Promise<void>;
+  refreshPaymentStatus: (syncWithProvider?: boolean) => void | Promise<void>;
   statusTitle: string;
   supportActionLabel: string;
   t: Translate;
@@ -84,7 +84,7 @@ export const PaymentInstructionsStickyBars: React.FC<PaymentInstructionsStickyBa
                 loading={refreshing || verifying}
                 aria-label={refreshStatusActionLabel}
                 title={refreshStatusActionLabel}
-                onClick={() => { void refreshPaymentStatus(); }}
+                onClick={() => { void refreshPaymentStatus(true); }}
               >
                 {t('pages.paymentInstructions.stickyRefresh')}
               </ShopButton>

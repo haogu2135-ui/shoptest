@@ -49,7 +49,7 @@ export type PaymentInstructionsPanelsProps = {
   recoveryIsExpired: boolean;
   refreshStatusActionLabel: string;
   refreshing: boolean;
-  refreshPaymentStatus: () => void | Promise<void>;
+  refreshPaymentStatus: (syncWithProvider?: boolean) => void | Promise<void>;
   retryVerifyActionLabel: string;
   setGuestEmailInput: (value: string) => void;
   setReloadToken: React.Dispatch<React.SetStateAction<number>>;
@@ -373,7 +373,7 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                       loading={refreshing || verifying}
                       aria-label={refreshStatusActionLabel}
                       title={refreshStatusActionLabel}
-                      onClick={() => { void refreshPaymentStatus(); }}
+                      onClick={() => { void refreshPaymentStatus(true); }}
                     >
                       {t('pages.paymentInstructions.refreshStatus')}
                     </ShopButton>

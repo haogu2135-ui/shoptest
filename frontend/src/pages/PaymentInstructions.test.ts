@@ -79,10 +79,12 @@ describe('PaymentInstructions step readability guards', () => {
     expect(pageSource).toContain("t('pages.paymentInstructions.refreshStatus')");
     expect(pageSource).toContain('getPaymentRecoveryState(payment)');
     expect(pageSource).toContain('paymentApi.sync');
+    expect(pageSource).toContain('paymentApi.getLatestByOrder(order.id');
     expect(pageSource).toContain('PAYMENT_STATUS_POLL_MS');
     expect(pageSource).toContain('useVisiblePolling({');
     expect(pageSource).toContain('intervalMs: PAYMENT_STATUS_POLL_MS');
     expect(pageSource).toContain('run: refreshPaymentStatus');
+    expect(pageSource).toContain('refreshPaymentStatus(true)');
     expect(pageSource).toContain('runImmediately: false');
     expect(pageSource).toContain('ShopBreadcrumb');
     expect(pageSource).toContain('payment-instructions-page__status--');
