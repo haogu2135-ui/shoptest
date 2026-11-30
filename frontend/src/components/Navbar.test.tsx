@@ -658,6 +658,7 @@ describe('Navbar Android app download entry', () => {
     expect(couponApi.getAvailableByUser).not.toHaveBeenCalled();
     expect(announcementApi.getActive).not.toHaveBeenCalled();
     expect(fetchLatestMobileRelease).not.toHaveBeenCalled();
+    expect(userApi.getProfile).not.toHaveBeenCalled();
   });
 
   it('keeps cart badge rendering shared across Navbar cart entry points', () => {

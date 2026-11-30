@@ -458,6 +458,9 @@ const Navbar: React.FC = () => {
       setAdminPath('/admin');
       return;
     }
+    if (isPaymentInstructionsRoute) {
+      return undefined;
+    }
     let disposed = false;
     let activeAbortController: AbortController | null = null;
     const refreshAdminAccess = () => {
@@ -513,7 +516,7 @@ const Navbar: React.FC = () => {
       activeAbortController = null;
       window.removeEventListener('shop:admin-permissions-updated', refreshAdminAccess);
     };
-  }, [token]);
+  }, [isPaymentInstructionsRoute, token]);
 
   useEffect(() => {
     const refreshCompareCount = () => setCompareCount(readCompareProductIds().length);
