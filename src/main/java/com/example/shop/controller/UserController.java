@@ -4,6 +4,7 @@ import com.example.shop.dto.UpdateProfileRequest;
 import com.example.shop.dto.UpdatePasswordRequest;
 import com.example.shop.dto.UserProfileResponse;
 import com.example.shop.entity.User;
+import com.example.shop.module.user.UserModule;
 import com.example.shop.config.AdminBootstrapTokenPolicy;
 import com.example.shop.service.ClientIpResolver;
 import com.example.shop.service.EmailLoginService;
@@ -11,7 +12,6 @@ import com.example.shop.service.EmailLoginService.EmailLoginException;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
-import com.example.shop.service.UserService;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import org.springframework.http.HttpStatus;
@@ -37,7 +37,7 @@ import java.util.Map;
 public class UserController {
     private static final String ADMIN_BOOTSTRAP_FAILURE_MESSAGE = "Admin bootstrap failed";
 
-    private final UserService userService;
+    private final UserModule userService;
     private final RuntimeConfigService runtimeConfig;
     private final SecurityAuditLogService auditLogService;
     private final EmailLoginService emailLoginService;

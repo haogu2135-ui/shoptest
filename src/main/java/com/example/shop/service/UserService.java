@@ -2,6 +2,7 @@ package com.example.shop.service;
 
 import com.example.shop.dto.UserAdminSummaryResponse;
 import com.example.shop.entity.User;
+import com.example.shop.module.user.UserModule;
 import com.example.shop.repository.UserMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class UserService {
+public class UserService implements UserModule {
     public static final String REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE =
             "Registration could not be completed with the supplied account details";
 

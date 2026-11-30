@@ -30,6 +30,9 @@ import com.example.shop.controller.ReviewController;
 import com.example.shop.controller.LogisticsController;
 import com.example.shop.module.logistics.LogisticsModule;
 import com.example.shop.service.LogisticsService;
+import com.example.shop.controller.UserController;
+import com.example.shop.module.user.UserModule;
+import com.example.shop.service.UserService;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.PaymentService;
 import org.junit.jupiter.api.Test;
@@ -127,6 +130,13 @@ class ModuleBoundaryContractTest {
         Field logisticsDependency = LogisticsController.class.getDeclaredField("logisticsService");
         assertEquals(LogisticsModule.class, logisticsDependency.getType());
         assertTrue(LogisticsModule.class.isAssignableFrom(LogisticsService.class));
+    }
+
+    @Test
+    void userControllerUsesTheUserModuleContract() throws Exception {
+        Field userDependency = UserController.class.getDeclaredField("userService");
+        assertEquals(UserModule.class, userDependency.getType());
+        assertTrue(UserModule.class.isAssignableFrom(UserService.class));
     }
 
     @Test
