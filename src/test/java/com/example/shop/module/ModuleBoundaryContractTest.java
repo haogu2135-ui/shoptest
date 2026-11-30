@@ -8,10 +8,13 @@ import com.example.shop.module.order.OrderModule;
 import com.example.shop.module.order.CheckoutModule;
 import com.example.shop.module.catalog.CategoryModule;
 import com.example.shop.module.catalog.BrandModule;
+import com.example.shop.module.catalog.ProductQuestionModule;
 import com.example.shop.controller.CategoryController;
 import com.example.shop.controller.BrandController;
+import com.example.shop.controller.ProductQuestionController;
 import com.example.shop.service.CategoryService;
 import com.example.shop.service.BrandService;
+import com.example.shop.service.ProductQuestionService;
 import com.example.shop.controller.CartController;
 import com.example.shop.module.cart.CartModule;
 import com.example.shop.service.CartService;
@@ -98,6 +101,13 @@ class ModuleBoundaryContractTest {
         Field brandDependency = findField(BrandController.class, "brandService");
         assertEquals(BrandModule.class, brandDependency.getType());
         assertTrue(BrandModule.class.isAssignableFrom(BrandService.class));
+    }
+
+    @Test
+    void productQuestionControllerUsesTheCatalogQuestionContract() throws Exception {
+        Field questionDependency = ProductQuestionController.class.getDeclaredField("questionService");
+        assertEquals(ProductQuestionModule.class, questionDependency.getType());
+        assertTrue(ProductQuestionModule.class.isAssignableFrom(ProductQuestionService.class));
     }
 
     @Test

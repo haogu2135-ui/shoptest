@@ -2,8 +2,8 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.ProductQuestion;
+import com.example.shop.module.catalog.ProductQuestionModule;
 import com.example.shop.security.SecurityUtils;
-import com.example.shop.service.ProductQuestionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -15,7 +15,7 @@ import java.util.Map;
 @RequestMapping("/product-questions")
 @RequiredArgsConstructor
 public class ProductQuestionController {
-    private final ProductQuestionService questionService;
+    private final ProductQuestionModule questionService;
 
     @GetMapping("/product/{productId}")
     public ResponseEntity<?> getQuestions(@PathVariable Long productId) {
