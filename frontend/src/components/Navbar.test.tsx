@@ -211,6 +211,12 @@ const renderNavbar = (children?: React.ReactNode) => render(
   </MemoryRouter>,
 );
 
+const renderNavbarAt = (path: string) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <Navbar />
+  </MemoryRouter>,
+);
+
 // Navbar debounces same-badge refreshes by NAV_BADGE_REFRESH_DEBOUNCE_MS (350ms);
 // wait past it so the queued refresh actually fires.
 const NAV_BADGE_DEBOUNCE_WAIT_MS = 400;
@@ -627,6 +633,29 @@ describe('Navbar Android app download entry', () => {
     expect(initialSource).not.toContain('queueIdleRefresh(refreshWishlistCount');
     expect(initialSource).not.toContain('queueIdleRefresh(refreshCouponCount');
     expect(initialSource).not.toContain('queueIdleRefresh(refreshAlertCount, token ? 1900 : 900)');
+  });
+
+  it('keeps payment instructions badge bootstrap to the cart request', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: 12, username: 'Mia', role: 'USER' },
+      token: 'member-token',
+      login: mockLoginAuthSession,
+      logout: mockLogoutAuthSession,
+      loading: false,
+    });
+    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
+    (notificationApi.getUnreadCount as jest.Mock).mockResolvedValue({ data: { count: 3 } });
+    (wishlistApi.getCount as jest.Mock).mockResolvedValue({ data: { count: 4 } });
+    (couponApi.getAvailableByUser as jest.Mock).mockResolvedValue({ data: [{ id: 1 }] });
+
+    renderNavbarAt('/payment/ORD-1001');
+    await flushScheduledIdleTasks();
+
+    await waitFor(() => expect(scheduleIdleTask).toHaveBeenCalled());
+    expect(cartApi.getItems).not.toHaveBeenCalled();
+    expect(notificationApi.getUnreadCount).not.toHaveBeenCalled();
+    expect(wishlistApi.getCount).not.toHaveBeenCalled();
+    expect(couponApi.getAvailableByUser).not.toHaveBeenCalled();
   });
 
   it('keeps cart badge rendering shared across Navbar cart entry points', () => {

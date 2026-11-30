@@ -124,6 +124,7 @@ const Navbar: React.FC = () => {
   const isCartActive = isPathActive(['/cart']);
   const isCouponsActive = isPathActive(['/coupons']);
   const isSeckillActive = isPathActive(['/seckill']);
+  const isPaymentInstructionsRoute = location.pathname.startsWith('/payment/');
   const isAccountActive = isPathActive(['/profile', '/login', '/register']);
   const navSearchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const urlSearchKeyword = location.pathname === '/products'
@@ -652,6 +653,11 @@ const Navbar: React.FC = () => {
       }
     };
     const refreshAccountBadgeCounts = async () => {
+      // Payment instructions already perform order/payment verification and
+      // polling. Keep the credentialed payment surface free of optional
+      // account-counter requests. The account badges refresh when the user
+      // navigates to another route or triggers their update events.
+      if (isPaymentInstructionsRoute) return;
       await refreshCartCount();
       if (disposed) return;
       await refreshUnreadCount();
@@ -706,7 +712,7 @@ const Navbar: React.FC = () => {
       window.removeEventListener('shop:coupons-updated', refreshCouponCountFromEvent);
       window.removeEventListener('storage', refreshLocalCountsFromStorage);
     };
-  }, [showBadgeLoadWarning, token]);
+  }, [isPaymentInstructionsRoute, showBadgeLoadWarning, token]);
 
   const handleLogout = () => {
     const loginUrl = buildLoginUrlFromWindow();
