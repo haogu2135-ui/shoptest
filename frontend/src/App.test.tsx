@@ -253,9 +253,9 @@ describe('AuthStartupGate', () => {
     );
 
     expect(source).toContain("const isPaymentInstructionsRoute = location.pathname.startsWith('/payment/');");
-    expect(cartHostSource).toContain('if (isPaymentInstructionsRoute) return undefined;');
+    expect(cartHostSource).toContain('if (isPaymentInstructionsRoute) return;');
     expect(cartHostSource).toContain('if (isPaymentInstructionsRoute && !openRequest) return null;');
-    expect(supportHostSource).toContain('if (isPaymentInstructionsRoute) return undefined;');
+    expect(supportHostSource).toContain('if (isPaymentInstructionsRoute) return;');
     expect(supportHostSource).toContain('if (isPaymentInstructionsRoute && !openRequest) {');
   });
 });

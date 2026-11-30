@@ -459,7 +459,7 @@ const Navbar: React.FC = () => {
       return;
     }
     if (isPaymentInstructionsRoute) {
-      return undefined;
+      return;
     }
     let disposed = false;
     let activeAbortController: AbortController | null = null;

@@ -866,7 +866,7 @@ const LazyCartDrawerHost: React.FC = () => {
 
   // Commercial conversion: idle-preload mini-cart so first open is not blocked on chunk download.
   useEffect(() => {
-    if (isPaymentInstructionsRoute) return undefined;
+    if (isPaymentInstructionsRoute) return;
     let cancelled = false;
     let idleHandle: number | null = null;
     let timeoutHandle: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -988,7 +988,7 @@ const LazySupportWidgetHost: React.FC = () => {
 
   // Commercial conversion: idle-preload support widget so first open is not blocked on chunk download.
   useEffect(() => {
-    if (isPaymentInstructionsRoute) return undefined;
+    if (isPaymentInstructionsRoute) return;
     let cancelled = false;
     let idleHandle: number | null = null;
     let timeoutHandle: ReturnType<typeof globalThis.setTimeout> | null = null;
