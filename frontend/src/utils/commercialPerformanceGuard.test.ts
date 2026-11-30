@@ -298,7 +298,7 @@ describe('commercial performance contracts', () => {
     const home = readHomeSurface();
     expect(card).toContain('priority?: boolean');
     expect(card).toContain("loading={priority ? 'eager' : 'lazy'}");
-    expect(card).toContain("fetchPriority={priority ? 'high' : 'auto'}");
+    expect(card).toContain("fetchpriority: priority ? 'high' : 'auto'");
     expect(home).toContain('priority={index < 2}');
   });
 

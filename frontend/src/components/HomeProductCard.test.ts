@@ -20,7 +20,7 @@ describe('HomeProductCard commerce tile contract', () => {
     expect(source).toContain('onError={(event) => applyProductImageFallback(event, card.fallbackImage)}');
     expect(source).toContain("loading={priority ? 'eager' : 'lazy'}");
     expect(source).toContain('decoding="async"');
-    expect(source).toContain("fetchPriority={priority ? 'high' : 'auto'}");
+    expect(source).toContain("fetchpriority: priority ? 'high' : 'auto'");
   });
 
   it('uses local product placeholders instead of third-party fallback hosts', () => {

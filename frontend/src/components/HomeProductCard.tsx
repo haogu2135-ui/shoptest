@@ -183,7 +183,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             height={card.imageWidth}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            fetchPriority={priority ? 'high' : 'auto'}
+            {...({ fetchpriority: priority ? 'high' : 'auto' } as React.ImgHTMLAttributes<HTMLImageElement>)}
             onError={(event) => applyProductImageFallback(event, card.fallbackImage)}
           />
           {card.discountPercent > 0 ? (
