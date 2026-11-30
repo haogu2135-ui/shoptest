@@ -777,20 +777,38 @@ export const paymentApi = {
         const loadOptions = cacheLoaderOptions(options);
         const load = () => api.get<PaymentChannel[]>('/payments/channels', anonymousGetConfig(undefined, loadOptions))
             .then(withArrayData);
-        if (!canShare) return withAbortSignal(load(), options?.signal);
+        if (!canShare) {
+            // A user-triggered refresh must replace the shared session snapshot
+            // so later checkout surfaces do not immediately read stale channels.
+            const requestSeq = paymentChannelRuntime.requestSeq + 1;
+            paymentChannelRuntime.requestSeq = requestSeq;
+            paymentChannelRuntime.request = null;
+            const refreshed = load().then((response) => {
+                if (paymentChannelRuntime.requestSeq === requestSeq) {
+                    paymentChannelRuntime.cache = { response, expiresAt: Date.now() + PAYMENT_CHANNEL_CACHE_MS };
+                }
+                return response;
+            });
+            return withAbortSignal(refreshed, options?.signal);
+        }
         if (paymentChannelRuntime.cache && paymentChannelRuntime.cache.expiresAt > Date.now()) {
             return withAbortSignal(Promise.resolve(paymentChannelRuntime.cache.response), options?.signal);
         }
         if (paymentChannelRuntime.request) return withAbortSignal(paymentChannelRuntime.request, options?.signal);
-        paymentChannelRuntime.request = load()
+        const requestSeq = paymentChannelRuntime.requestSeq + 1;
+        paymentChannelRuntime.requestSeq = requestSeq;
+        const request = load()
             .then((response) => {
-                paymentChannelRuntime.cache = { response, expiresAt: Date.now() + PAYMENT_CHANNEL_CACHE_MS };
+                if (paymentChannelRuntime.requestSeq === requestSeq) {
+                    paymentChannelRuntime.cache = { response, expiresAt: Date.now() + PAYMENT_CHANNEL_CACHE_MS };
+                }
                 return response;
             })
             .finally(() => {
-                paymentChannelRuntime.request = null;
+                if (paymentChannelRuntime.request === request) paymentChannelRuntime.request = null;
             });
-        return withAbortSignal(paymentChannelRuntime.request, options?.signal);
+        paymentChannelRuntime.request = request;
+        return withAbortSignal(request, options?.signal);
     },
     create: (orderId: number, channel: string, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => api.post<PaymentCustomer>('/payments', {
         orderId: toPathId(orderId),

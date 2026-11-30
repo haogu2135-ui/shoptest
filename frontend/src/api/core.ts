@@ -904,6 +904,7 @@ const announcementRequests = new Map<string, Promise<AxiosResponse<SiteAnnouncem
 export const paymentChannelRuntime = {
     cache: null as { expiresAt: number; response: AxiosResponse<PaymentChannel[]> } | null,
     request: null as Promise<AxiosResponse<PaymentChannel[]>> | null,
+    requestSeq: 0,
 };
 let appConfigCache: { expiresAt: number; response: AxiosResponse<AppConfig> } | null = null;
 let appConfigRequest: Promise<AxiosResponse<AppConfig>> | null = null;

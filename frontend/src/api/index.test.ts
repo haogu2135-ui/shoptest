@@ -1276,6 +1276,43 @@ const { adminApi } = require('./admin');
     expect(mockGet.mock.calls[0][1]).not.toHaveProperty('signal');
   });
 
+  it('writes bypassed payment channel refreshes back to the shared cache', async () => {
+    jest.resetModules();
+    mockGet
+      .mockResolvedValueOnce({ data: [{ code: 'STRIPE', displayName: 'Stripe' }] })
+      .mockResolvedValueOnce({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    const { paymentApi } = require('./index');
+
+    await paymentApi.getChannels();
+    await paymentApi.getChannels({ bypassCache: true });
+    await paymentApi.getChannels();
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect((await paymentApi.getChannels()).data).toEqual([{ code: 'PAYPAL', displayName: 'PayPal' }]);
+  });
+
+  it('does not let an older shared channel request overwrite a bypass refresh', async () => {
+    jest.resetModules();
+    let resolveShared!: (value: unknown) => void;
+    let resolveRefresh!: (value: unknown) => void;
+    mockGet
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveShared = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }));
+    const { paymentApi } = require('./index');
+
+    const sharedRequest = paymentApi.getChannels();
+    const refreshRequest = paymentApi.getChannels({ bypassCache: true });
+    resolveRefresh({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    await expect(refreshRequest).resolves.toEqual({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    resolveShared({ data: [{ code: 'STRIPE', displayName: 'Stripe' }] });
+    await expect(sharedRequest).resolves.toEqual({ data: [{ code: 'STRIPE', displayName: 'Stripe' }] });
+
+    await expect(paymentApi.getChannels()).resolves.toEqual({
+      data: [{ code: 'PAYPAL', displayName: 'PayPal' }],
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
   it('unwraps paged payment channel response envelopes before caching', async () => {
     jest.resetModules();
     mockGet.mockResolvedValueOnce({
