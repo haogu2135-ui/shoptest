@@ -1,0 +1,8 @@
+.docker-management { display: grid; gap: 16px; min-width: 0; }
+.docker-management__hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px; border: 1px solid rgba(44,77,92,.14); border-radius: 18px; background: linear-gradient(135deg,#f8fbff,#f7fff9); box-shadow: 0 16px 36px rgba(38,67,85,.08); }
+.docker-management__hero h2 { margin: 4px 0 6px; color: #173b46; font-weight: 900; }
+.docker-management__eyebrow { color: #287c9b; font-size: 12px; font-weight: 900; text-transform: uppercase; }
+.docker-management__stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+.docker-management__stats .ant-card, .docker-management > .ant-card { border-color: rgba(44,77,92,.12); border-radius: 14px; box-shadow: 0 10px 24px rgba(38,67,85,.06); }
+.docker-management__loading { min-height: 260px; }
+@media (max-width: 720px) { .docker-management__hero { align-items: flex-start; flex-direction: column; padding: 14px; } .docker-management__stats { display: flex; overflow-x: auto; } .docker-management__stats .ant-card { min-width: 160px; } }

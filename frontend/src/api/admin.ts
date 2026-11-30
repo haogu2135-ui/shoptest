@@ -43,6 +43,8 @@ import type {
   AdminOrderBatchShipResponse,
   AdminRegistryStatus,
   AdminSystemStatus,
+  AdminDockerStatus,
+  AdminDockerActionResponse,
   AdminConfigCenterPublishRequest,
   AdminConfigCenterSnapshot,
   AdminLogDebugRequest,
@@ -249,6 +251,10 @@ export const adminApi = {
         api.get<AdminRegistryStatus>('/admin/registry', withRequestOptions({}, options)),
     getSystemStatus: (options?: ApiRequestOptions) =>
         api.get<AdminSystemStatus>('/admin/system/status', withRequestOptions({}, options)),
+    getDockerContainers: (options?: ApiRequestOptions) =>
+        api.get<AdminDockerStatus>('/admin/docker/containers', withRequestOptions({}, options)),
+    dockerContainerAction: (container: string, action: 'start' | 'stop' | 'restart', options?: ApiRequestOptions) =>
+        postWithOptions<AdminDockerActionResponse>(`/admin/docker/containers/${encodeURIComponent(container)}/${action}`, null, options),
     getConfigCenter: (params?: { dataId?: string; group?: string; namespace?: string }, options?: ApiRequestOptions) =>
         api.get<AdminConfigCenterSnapshot>('/admin/config-center', withRequestOptions({ params }, options)),
     publishConfigCenter: (payload: AdminConfigCenterPublishRequest, options?: ApiRequestOptions) =>

@@ -97,6 +97,7 @@ const Cart = lazy(() => import('./pages/Cart'));
 const CategoryManagement = lazy(() => import('./pages/CategoryManagement'));
 const Checkout = lazy(() => import('./pages/Checkout'));
 const ConfigCenter = lazy(() => import('./pages/ConfigCenter'));
+const DockerManagement = lazy(() => import('./pages/DockerManagement'));
 const CouponCenter = lazy(() => import('./pages/CouponCenter'));
 const CouponManagement = lazy(() => import('./pages/CouponManagement'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
@@ -1498,6 +1499,7 @@ const App: React.FC = () => {
                 <Route path="pet-gallery" element={adminRouteElement('admin-pet-gallery', <PetGalleryManagement />)} />
                 <Route path="registry" element={adminRouteElement('admin-registry', <RegistryManagement />)} />
                 <Route path="config-center" element={adminRouteElement('admin-config-center', <ConfigCenter />)} />
+                <Route path="docker" element={adminRouteElement('admin-docker', <DockerManagement />)} />
                 <Route path="traffic-control" element={adminRouteElement('admin-traffic-control', <TrafficControl />)} />
                 <Route path="system" element={adminRouteElement('admin-system', <SystemMonitor />)} />
                 <Route path="*" element={adminRouteElement('admin-not-found', <NotFound />)} />

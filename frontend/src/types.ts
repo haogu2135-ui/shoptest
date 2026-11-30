@@ -242,6 +242,32 @@ export interface AdminSystemStatus {
     };
 }
 
+export interface AdminDockerContainer {
+    id: string;
+    name: string;
+    image: string;
+    state: string;
+    status: string;
+    health: string;
+    ports: string;
+    createdAt: string;
+}
+
+export interface AdminDockerStatus {
+    available: boolean;
+    message?: string;
+    checkedAt?: string;
+    containers: AdminDockerContainer[];
+}
+
+export interface AdminDockerActionResponse {
+    success: boolean;
+    action: string;
+    container: string;
+    message?: string;
+    checkedAt?: string;
+}
+
 export interface AdminConfigCenterSnapshot {
     dataId: string;
     group: string;

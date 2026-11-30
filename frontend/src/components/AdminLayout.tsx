@@ -84,6 +84,7 @@ const ADMIN_ROUTE_GROUP_MAP: Record<string, AdminMenuGroupKey> = {
   '/admin/logs': 'group:system',
   '/admin/registry': 'group:system',
   '/admin/config-center': 'group:system',
+  '/admin/docker': 'group:system',
   '/admin/traffic-control': 'group:system',
   '/admin/system': 'group:system',
 };
@@ -146,6 +147,7 @@ const AdminLayout: React.FC = () => {
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <CameraOutlined />, label: t('adminLayout.petGallery') } : null,
       canSee('registry') ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
       canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />, label: t('adminLayout.configCenter') } : null,
+      canSee('docker') ? { key: '/admin/docker', icon: <CloudSyncOutlined />, label: t('adminLayout.docker') } : null,
       canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ThunderboltOutlined />, label: t('adminLayout.trafficControl') } : null,
       canSee('system') ? { key: '/admin/system', icon: <SettingOutlined />, label: t('adminLayout.system') } : null,
       canSee('support') ? {

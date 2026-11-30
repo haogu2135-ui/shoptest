@@ -90,6 +90,8 @@ export const TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION = 'traffic-control:circuit
 export const CONFIG_CENTER_APPLY_PERMISSION = 'config-center:apply';
 export const CONFIG_CENTER_PUBLISH_PERMISSION = 'config-center:publish';
 export const SYSTEM_STATUS_PERMISSION = 'system:status';
+export const DOCKER_READ_PERMISSION = 'docker:read';
+export const DOCKER_ACTION_PERMISSION = 'docker:action';
 export const REGISTRY_STATUS_PERMISSION = 'registry:status';
 export const ORDER_STATUS_PERMISSION = 'orders:status';
 export const ORDER_FULFILLMENT_PERMISSION = 'orders:fulfillment';
@@ -164,6 +166,8 @@ export const ADMIN_ACTION_PERMISSIONS = [
   CONFIG_CENTER_APPLY_PERMISSION,
   CONFIG_CENTER_PUBLISH_PERMISSION,
   SYSTEM_STATUS_PERMISSION,
+  DOCKER_READ_PERMISSION,
+  DOCKER_ACTION_PERMISSION,
   REGISTRY_STATUS_PERMISSION,
   PRODUCTS_WRITE_PERMISSION,
   PRODUCTS_DELETE_PERMISSION,
@@ -223,6 +227,7 @@ export const ADMIN_NAV_PAGE_PERMISSIONS = [
   CONFIG_CENTER_PAGE_PERMISSION,
   TRAFFIC_CONTROL_PAGE_PERMISSION,
   SYSTEM_PAGE_PERMISSION,
+  'docker',
 ];
 
 export const ADMIN_PAGE_PERMISSIONS = [
@@ -287,6 +292,8 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   [CONFIG_CENTER_APPLY_PERMISSION]: 'configCenterApplyActions',
   [CONFIG_CENTER_PUBLISH_PERMISSION]: 'configCenterPublishActions',
   [SYSTEM_STATUS_PERMISSION]: 'systemStatusActions',
+  [DOCKER_READ_PERMISSION]: 'dockerReadActions',
+  [DOCKER_ACTION_PERMISSION]: 'dockerActionActions',
   [REGISTRY_STATUS_PERMISSION]: 'registryStatusActions',
   [ORDER_EXPORT_PERMISSION]: 'orderExportActions',
   [SUPPORT_REPLY_PERMISSION]: 'supportReplyActions',
@@ -329,6 +336,8 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
 export const ADMIN_PERMISSION_FALLBACK_LABELS: Record<string, string> = {
   [SYSTEM_STATUS_PERMISSION]: 'System status',
   [REGISTRY_STATUS_PERMISSION]: 'Registry status',
+  [DOCKER_READ_PERMISSION]: 'Docker inventory',
+  [DOCKER_ACTION_PERMISSION]: 'Docker lifecycle actions',
 };
 
 export const adminPermissionLabelKey = (permission: string) => {
