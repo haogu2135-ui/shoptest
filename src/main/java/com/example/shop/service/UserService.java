@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 @Slf4j
 public class UserService implements UserModule {
     public static final String REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE =
-            "Registration could not be completed with the supplied account details";
+            UserModule.REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE;
 
     private static final int USER_PHONE_MAX_CHARS = 20;
     private static final int PASSWORD_MIN_CHARS = 12;

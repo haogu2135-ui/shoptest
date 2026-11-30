@@ -32,7 +32,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
     private static final String PUBLIC_REGISTRATION_UNAVAILABLE_MESSAGE =
-            UserService.REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE;
+            UserModule.REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE;
 
     private final UserModule userService;
     private final EmailLoginService emailLoginService;
