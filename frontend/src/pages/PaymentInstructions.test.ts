@@ -24,6 +24,7 @@ describe('PaymentInstructions step readability guards', () => {
     expect(effectSource).toContain('let disposed = false;');
     expect(effectSource).toContain('verifyRequestSeqRef.current');
     expect(effectSource).toContain('if (disposed || verifyRequestSeqRef.current !== requestSeq) return;');
+    expect(effectSource).toContain('if (disposed || abortController.signal.aborted || verifyRequestSeqRef.current !== requestSeq) return;');
     expect(effectSource).toContain('setOrder(nextOrder);');
     expect(effectSource).toContain('setPayment(paymentResponse.data)');
     expect(effectSource).toContain('responseStatus === 404');

@@ -356,6 +356,7 @@ const PaymentInstructions: React.FC = () => {
           const paymentResponse = await paymentApi.getLatestByOrder(nextOrder.id, guestEmailParam, requestOrderNo, { signal: abortController.signal });
           nextPayment = paymentResponse.data;
         } catch (error) {
+          if (disposed || abortController.signal.aborted || verifyRequestSeqRef.current !== requestSeq) return;
           const responseStatus = Number((error as { response?: { status?: number } })?.response?.status);
           const paymentMethod = String(nextOrder.paymentMethod || '').trim();
           const canCreatePendingPayment = responseStatus === 404
