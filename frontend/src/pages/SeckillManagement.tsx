@@ -105,7 +105,7 @@ const SeckillManagement: React.FC = () => {
     setLoading(true);
     setProductsLoading(true);
     try {
-      const [campaignResponse, productResponse, permissionsResponse] = await Promise.all([
+      const [campaignsResult, productsResult, permissionsResult] = await Promise.allSettled([
         adminApi.getSeckillCampaigns({ signal: abortController.signal }),
         adminApi.getProducts({ page: 0, size: 500 }, { signal: abortController.signal }),
         adminApi.getMyPermissions({ signal: abortController.signal }).catch((permError: unknown) => {
@@ -114,8 +114,18 @@ const SeckillManagement: React.FC = () => {
         }),
       ]);
       if (!isCurrentRequest()) return;
-      setCampaigns(Array.isArray(campaignResponse.data) ? campaignResponse.data : []);
-      setProducts(productResponse.data.items || []);
+      if (campaignsResult.status === 'rejected') {
+        throw campaignsResult.reason;
+      }
+      setCampaigns(Array.isArray(campaignsResult.value.data) ? campaignsResult.value.data : []);
+      if (productsResult.status === 'fulfilled') {
+        setProducts(productsResult.value.data.items || []);
+      } else {
+        reportNonBlockingError('SeckillManagement.loadProducts', productsResult.reason);
+        setProducts([]);
+        setError(getApiErrorMessage(productsResult.reason, t('pages.adminSeckill.loadFailed'), language));
+      }
+      const permissionsResponse = permissionsResult.status === 'fulfilled' ? permissionsResult.value : null;
       if (permissionsResponse) {
         setCurrentRole(getEffectiveRole(permissionsResponse.data.role, permissionsResponse.data.roleCode));
         setAdminPermissions(permissionsResponse.data.permissions || []);
@@ -125,7 +135,7 @@ const SeckillManagement: React.FC = () => {
         setAdminPermissions([]);
         setPermissionsReady(false);
       }
-      setError('');
+      if (productsResult.status === 'fulfilled') setError('');
     } catch (requestError: unknown) {
       if (!isCurrentRequest()) return;
       setError(getApiErrorMessage(requestError, t('pages.adminSeckill.loadFailed'), language));
