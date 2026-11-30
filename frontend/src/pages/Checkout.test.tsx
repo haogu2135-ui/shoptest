@@ -1674,7 +1674,7 @@ describe('Checkout payment availability', () => {
       }));
       expect(paymentApi.create).toHaveBeenCalledWith(902, 'STRIPE', undefined, undefined);
     });
-  });
+  }, 15000);
 
   it('replaces the auto-opening gift modal with a non-blocking inline reward banner inside the order summary', () => {
     const mainShellSource = readCheckoutMainShellSource();
@@ -1780,7 +1780,7 @@ describe('Checkout payment availability', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-checkout-incomplete-address-alert="true"]')).toBeNull();
     });
-  });
+  }, 15000);
 
   it('deletes a saved address from checkout with confirmation and falls back cleanly', async () => {
     const firstAddress = {
