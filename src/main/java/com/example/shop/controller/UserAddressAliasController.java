@@ -3,7 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.dto.UserAddressResponse;
 import com.example.shop.entity.UserAddress;
 import com.example.shop.security.SecurityUtils;
-import com.example.shop.service.UserAddressService;
+import com.example.shop.module.user.AddressModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +15,7 @@ import java.util.ArrayList;
 @RestController
 @RequiredArgsConstructor
 public class UserAddressAliasController {
-    private final UserAddressService userAddressService;
+    private final AddressModule userAddressService;
 
     @GetMapping("/user/addresses")
     public List<UserAddressResponse> getMyAddresses(Authentication authentication) {
