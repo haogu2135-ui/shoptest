@@ -142,7 +142,7 @@ const InventoryManagement: React.FC = () => {
     inventoryAbortRef.current = abortController;
     setLoading(true);
     try {
-      const [productsResponse, summaryResponse] = await Promise.all([
+      const [productsResult, summaryResult] = await Promise.allSettled([
         adminApi.getProducts({
           keyword: debouncedKeyword || undefined,
           categoryId,
@@ -153,10 +153,26 @@ const InventoryManagement: React.FC = () => {
         adminApi.getInventorySummary({ signal: abortController.signal }),
       ]);
       if (!mountedRef.current || abortController.signal.aborted || inventoryRequestSeqRef.current !== requestSeq) return;
-      setProducts(productsResponse.data.items);
-      setTotal(productsResponse.data.total);
-      setHealth(normalizeInventorySummary(summaryResponse.data));
-      setLoadError(null);
+      if (productsResult.status === 'rejected' && summaryResult.status === 'rejected') {
+        throw productsResult.reason || summaryResult.reason || new Error('Inventory requests failed');
+      }
+      if (productsResult.status === 'rejected') {
+        const errorMessage = getApiErrorMessage(productsResult.reason, t('pages.inventoryAdmin.fetchFailed'), language);
+        if (!snapshotLoaded) throw productsResult.reason;
+        setLoadError(errorMessage);
+        if (summaryResult.status === 'fulfilled') {
+          setHealth(normalizeInventorySummary(summaryResult.value.data));
+        }
+        return;
+      }
+      setProducts(productsResult.value.data.items);
+      setTotal(productsResult.value.data.total);
+      if (summaryResult.status === 'fulfilled') {
+        setHealth(normalizeInventorySummary(summaryResult.value.data));
+        setLoadError(null);
+      } else {
+        setLoadError(getApiErrorMessage(summaryResult.reason, t('pages.inventoryAdmin.fetchFailed'), language));
+      }
       setSnapshotLoaded(true);
     } catch (error: unknown) {
       if (!mountedRef.current || abortController.signal.aborted || inventoryRequestSeqRef.current !== requestSeq) return;
