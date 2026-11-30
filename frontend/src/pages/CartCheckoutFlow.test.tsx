@@ -1199,20 +1199,20 @@ ${recoveryAdds}`;
     expect(removeEnd).toBeGreaterThan(removeStart);
     expect(removeSource).toContain('if (removingItemIds.includes(itemId)) return;');
     expect(removeSource).toContain('setRemovingItemIds((ids) => Array.from(new Set([...ids, itemId])));');
-    expect(removeSource.indexOf('await cartApi.removeItem(itemId);')).toBeLessThan(removeSource.indexOf('setCartItems((items) => normalizeCartItems(items).filter((item) => item.id !== itemId));'));
+    expect(removeSource.indexOf('await cartApi.removeItem(itemId);')).toBeLessThan(removeSource.indexOf('const nextItems = cartItemsRef.current.filter((item) => item.id !== itemId);'));
     expect(removeCatchSource).toContain("announceAccessibleMessage(getApiErrorMessage(err, t('messages.deleteFailed'), language), 'error');");
     expect(removeCatchSource).not.toContain('setCartItems');
     expect(saveStart).toBeGreaterThan(-1);
     expect(saveEnd).toBeGreaterThan(saveStart);
     expect(saveSource).toContain('const previousSavedItems = getSavedForLaterItemsSnapshot();');
     expect(saveSource).toContain('const savedItem = saveCartItemForLater(item);');
-    expect(saveSource.indexOf('await cartApi.removeItem(item.id);')).toBeLessThan(saveSource.indexOf('setCartItems((items) => normalizeCartItems(items).filter((cartItem) => cartItem.id !== item.id));'));
+    expect(saveSource.indexOf('await cartApi.removeItem(item.id);')).toBeLessThan(saveSource.indexOf('const nextItems = cartItemsRef.current.filter((cartItem) => cartItem.id !== item.id);'));
     expect(saveCatchSource).toContain('replaceSavedForLaterItems(previousSavedItems);');
     expect(saveCatchSource).toContain('setSavedItems(previousSavedItems);');
     expect(saveCatchSource).not.toContain('setCartItems');
     expect(removeItemsStart).toBeGreaterThan(-1);
     expect(removeItemsEnd).toBeGreaterThan(removeItemsStart);
-    expect(removeItemsSource.indexOf('await cartApi.removeItems(normalizedIds);')).toBeLessThan(removeItemsSource.indexOf('setCartItems((items) => normalizeCartItems(items).filter((item) => !normalizedIds.includes(item.id)));'));
+    expect(removeItemsSource.indexOf('await cartApi.removeItems(normalizedIds);')).toBeLessThan(removeItemsSource.indexOf('const nextItems = cartItemsRef.current.filter((item) => !normalizedIds.includes(item.id));'));
   });
 
   it('keeps saved-for-later and guest-cart storage changes synchronized across tabs', () => {
@@ -2050,7 +2050,7 @@ ${recoveryAdds}`;
     expect(restoreEnd).toBeGreaterThan(restoreStart);
     expect(restoreSource).toContain('reconcileGuestCartWithProducts({ bypassCache: true })');
     expect(restoreSource).not.toContain("if (authenticated) dispatchDomEvent('shop:cart-updated');");
-    expect((restoreSource.match(/dispatchDomEvent\('shop:cart-updated'\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((restoreSource.match(/dispatchDomEvent\('shop:cart-updated', \{ items: cartItemsRef\.current \}\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 
   it('moves an authenticated cart item to wishlist and shows savings breakdown in summary', async () => {
