@@ -32,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.validation.Valid;
 import javax.servlet.http.HttpServletRequest;
+import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -306,6 +307,7 @@ public class PaymentController {
     public ResponseEntity<List<PaymentCustomerResponse>> findGuestByOrderId(@PathVariable Long orderId,
                                                                             @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
                                                                             HttpServletRequest request) {
+        requireSecurePaymentTransport(request);
         GuestOrderAccessRequest access = requireGuestAccessRequest(body);
         assertCanSeeGuestOrder(orderId, access.getGuestEmail(), access.getOrderNo(), access.getGuestAccessToken(), request);
         return ResponseEntity.ok(customerPaymentResponses(paymentService.findStoredByOrderId(orderId)));
@@ -323,6 +325,7 @@ public class PaymentController {
     public ResponseEntity<PaymentCustomerResponse> findLatestGuestByOrderId(@PathVariable Long orderId,
                                                                             @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
                                                                             HttpServletRequest request) {
+        requireSecurePaymentTransport(request);
         GuestOrderAccessRequest access = requireGuestAccessRequest(body);
         assertCanSeeGuestOrder(orderId, access.getGuestEmail(), access.getOrderNo(), access.getGuestAccessToken(), request);
         Payment payment = paymentService.findStoredLatestByOrderId(orderId);
@@ -459,10 +462,24 @@ public class PaymentController {
             return;
         }
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
-        if (forwardedProto != null && "https".equalsIgnoreCase(forwardedProto.split(",", 2)[0].trim())) {
+        if (forwardedProto != null
+                && "https".equalsIgnoreCase(forwardedProto.split(",", 2)[0].trim())
+                && isTrustedForwardingProxy(request.getRemoteAddr())) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Secure payment transport is required");
+    }
+
+    private boolean isTrustedForwardingProxy(String remoteAddress) {
+        if (remoteAddress == null || remoteAddress.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(remoteAddress.trim());
+            return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private boolean isProductionRuntime() {
