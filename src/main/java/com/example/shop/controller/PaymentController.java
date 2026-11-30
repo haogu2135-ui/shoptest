@@ -19,6 +19,7 @@ import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.PaymentChannelRecommendationService;
 import com.example.shop.module.payment.PaymentModule;
 import com.example.shop.service.PaymentWebhookEvidenceService;
+import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,8 @@ public class PaymentController {
     private GuestAccessRateLimitService guestAccessRateLimitService;
     @Autowired(required = false)
     private GuestAccessTokenService guestAccessTokenService;
+    @Autowired(required = false)
+    private RuntimeConfigService runtimeConfigService;
 
     @GetMapping("/channels")
     public List<PaymentChannelResponse> channels(HttpServletRequest request) {
@@ -86,6 +89,7 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment request is required");
         }
         try {
+            requireSecurePaymentTransport(httpRequest);
             assertGuestAccessAllowed("payment-create", request.getOrderNo(), request.getGuestEmail(), httpRequest);
             assertCanCreatePayment(request, authentication, httpRequest);
             Payment payment = paymentService.createPayment(request);
@@ -161,6 +165,7 @@ public class PaymentController {
                                          Authentication authentication,
                                          HttpServletRequest request) {
         try {
+            requireSecurePaymentTransport(request);
             String guestEmail = body != null ? body.get("guestEmail") : null;
             String orderNo = body != null ? body.get("orderNo") : null;
             String guestAccessToken = body != null ? body.get("guestAccessToken") : null;
@@ -216,6 +221,7 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment callback payload is required");
         }
         try {
+            requireSecurePaymentTransport(httpRequest);
             Payment payment = paymentService.handleCallback(request);
             auditLogService.record("PAYMENT_CALLBACK", "SUCCESS", null, null, null, "PAYMENT", payment.getId(), httpRequest,
                     "Payment callback accepted",
@@ -238,6 +244,7 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stripe webhook payload is required");
         }
         try {
+            requireSecurePaymentTransport(request);
             Payment payment = paymentService.handleStripeWebhook(payload, signatureHeader);
             String evidenceMetadata = webhookEvidenceService.sourceMetadata(request);
             auditLogService.record("STRIPE_WEBHOOK", "SUCCESS", null, null, null,
@@ -265,6 +272,7 @@ public class PaymentController {
             @RequestParam(value = "data.id", required = false) String dataIdAlt,
             HttpServletRequest request) {
         try {
+            requireSecurePaymentTransport(request);
             Payment payment = paymentService.handleMercadoPagoWebhook(
                     payload,
                     signatureHeader,
@@ -441,6 +449,28 @@ public class PaymentController {
         if (guestAccessRateLimitService != null) {
             guestAccessRateLimitService.assertAllowed(scope, orderNo, email, request);
         }
+    }
+
+    private void requireSecurePaymentTransport(HttpServletRequest request) {
+        if (!isProductionRuntime() || request == null) {
+            return;
+        }
+        if (request.isSecure()) {
+            return;
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedProto != null && "https".equalsIgnoreCase(forwardedProto.split(",", 2)[0].trim())) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Secure payment transport is required");
+    }
+
+    private boolean isProductionRuntime() {
+        if (runtimeConfigService == null) {
+            return false;
+        }
+        String mode = runtimeConfigService.getString("app.runtime-mode", "production");
+        return "production".equalsIgnoreCase(mode) || "prod".equalsIgnoreCase(mode);
     }
 
     private void recordGuestAccessFailure(String scope, String orderNo, String email, HttpServletRequest request) {
