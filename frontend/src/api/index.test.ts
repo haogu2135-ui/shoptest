@@ -1313,6 +1313,27 @@ const { adminApi } = require('./admin');
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('does not serve the old channel cache while a bypass refresh is pending', async () => {
+    jest.resetModules();
+    let resolveRefresh!: (value: unknown) => void;
+    let resolveLatest!: (value: unknown) => void;
+    mockGet
+      .mockResolvedValueOnce({ data: [{ code: 'STRIPE', displayName: 'Stripe' }] })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveLatest = resolve; }));
+    const { paymentApi } = require('./index');
+
+    await paymentApi.getChannels();
+    const refreshRequest = paymentApi.getChannels({ bypassCache: true });
+    const latestRequest = paymentApi.getChannels();
+
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    resolveRefresh({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    resolveLatest({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    await expect(refreshRequest).resolves.toEqual({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+    await expect(latestRequest).resolves.toEqual({ data: [{ code: 'PAYPAL', displayName: 'PayPal' }] });
+  });
+
   it('unwraps paged payment channel response envelopes before caching', async () => {
     jest.resetModules();
     mockGet.mockResolvedValueOnce({

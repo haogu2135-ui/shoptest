@@ -783,6 +783,7 @@ export const paymentApi = {
             const requestSeq = paymentChannelRuntime.requestSeq + 1;
             paymentChannelRuntime.requestSeq = requestSeq;
             paymentChannelRuntime.request = null;
+            paymentChannelRuntime.cache = null;
             const refreshed = load().then((response) => {
                 if (paymentChannelRuntime.requestSeq === requestSeq) {
                     paymentChannelRuntime.cache = { response, expiresAt: Date.now() + PAYMENT_CHANNEL_CACHE_MS };
