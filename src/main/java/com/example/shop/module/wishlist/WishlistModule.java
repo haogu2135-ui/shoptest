@@ -10,6 +10,8 @@ public interface WishlistModule {
 
     boolean isWishlisted(Long userId, Long productId);
 
+    boolean addToWishlist(Long userId, Long productId);
+
     boolean toggleWishlist(Long userId, Long productId);
 
     void removeFromWishlist(Long userId, Long productId);
