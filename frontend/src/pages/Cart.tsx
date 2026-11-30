@@ -167,6 +167,7 @@ const Cart: React.FC = () => {
     saveForLater,
   } = useCartItemMutations({
     canCheckout,
+    cartItems,
     cancelPendingQuantitySync,
     clearRecentProductsCache,
     getCartItemName,

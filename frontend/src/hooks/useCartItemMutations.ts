@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { cartApi, wishlistApi } from '../api';
 import type { Language } from '../i18n';
@@ -35,6 +35,7 @@ const getCheckoutableItemIds = (items: CartItem[], canCheckout: (item: CartItem)
 
 type UseCartItemMutationsParams = {
   canCheckout: (item: CartItem) => boolean;
+  cartItems: CartItem[];
   cancelPendingQuantitySync: (itemIds: number[]) => void;
   clearRecentProductsCache: () => void;
   getCartItemName: (item: Pick<CartItem, 'productId' | 'productName'>) => string;
@@ -63,6 +64,7 @@ type UseCartItemMutationsParams = {
  */
 export const useCartItemMutations = ({
   canCheckout,
+  cartItems,
   cancelPendingQuantitySync,
   clearRecentProductsCache,
   getCartItemName,
@@ -84,6 +86,8 @@ export const useCartItemMutations = ({
   setSelectedIds,
   t,
 }: UseCartItemMutationsParams) => {
+  const cartItemsRef = useRef<CartItem[]>(cartItems);
+  cartItemsRef.current = cartItems;
   const removeItem = useCallback(async (itemId: number) => {
     if (hasStaleCartData) return;
     if (removingItemIds.includes(itemId)) return;
@@ -95,14 +99,18 @@ export const useCartItemMutations = ({
       if (authenticated) {
         await cartApi.removeItem(itemId);
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
-        setCartItems((items) => normalizeCartItems(items).filter((item) => item.id !== itemId));
+        const nextItems = cartItemsRef.current.filter((item) => item.id !== itemId);
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       } else {
-        setCartItems(normalizeCartItems(removeGuestCartItem(itemId)));
+        const nextItems = normalizeCartItems(removeGuestCartItem(itemId));
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       }
       announceAccessibleMessage(t('messages.deleteSuccess'), 'success');
       setSelectedIds((ids) => ids.filter((id) => id !== itemId));
       resetCheckoutStateAfterCartMutation();
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.deleteFailed'), language), 'error');
@@ -144,14 +152,18 @@ export const useCartItemMutations = ({
       if (authenticated) {
         await cartApi.removeItem(item.id);
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
-        setCartItems((items) => normalizeCartItems(items).filter((cartItem) => cartItem.id !== item.id));
+        const nextItems = cartItemsRef.current.filter((cartItem) => cartItem.id !== item.id);
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       } else {
-        setCartItems(normalizeCartItems(removeGuestCartItem(item.id)));
+        const nextItems = normalizeCartItems(removeGuestCartItem(item.id));
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       }
       setSelectedIds((ids) => ids.filter((id) => id !== item.id));
       resetCheckoutStateAfterCartMutation();
       announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (error: unknown) {
       replaceSavedForLaterItems(previousSavedItems);
       if (!mountedRef.current) return;
@@ -191,6 +203,7 @@ export const useCartItemMutations = ({
         if (!mountedRef.current) return;
         if (isCurrentCartSnapshotRequest(cartSnapshotRequestId)) {
           const nextItems = normalizeCartItems(response.data);
+          cartItemsRef.current = nextItems;
           setCartItems(nextItems);
           clearRecentProductsCache();
           setSelectedIds(getCheckoutableItemIds(nextItems, canCheckout));
@@ -216,6 +229,7 @@ export const useCartItemMutations = ({
           }
         }
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+        cartItemsRef.current = nextItems;
         setCartItems(nextItems);
         clearRecentProductsCache();
         setSelectedIds(getCheckoutableItemIds(nextItems, canCheckout));
@@ -223,7 +237,7 @@ export const useCartItemMutations = ({
       removeSavedForLaterProduct(item.productId, item.selectedSpecs);
       setSavedItems(getSavedForLaterItemsSnapshot());
       announceAccessibleMessage(t('pages.cart.movedToCart'), 'success');
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
@@ -275,6 +289,7 @@ export const useCartItemMutations = ({
         if (!mountedRef.current) return;
         if (isCurrentCartSnapshotRequest(cartSnapshotRequestId)) {
           const nextItems = normalizeCartItems(response.data);
+          cartItemsRef.current = nextItems;
           setCartItems(nextItems);
           clearRecentProductsCache();
           setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
@@ -302,6 +317,7 @@ export const useCartItemMutations = ({
           }
         }
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+        cartItemsRef.current = nextItems;
         setCartItems(nextItems);
         clearRecentProductsCache();
         setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
@@ -313,7 +329,7 @@ export const useCartItemMutations = ({
       } else {
         announceAccessibleMessage(t('pages.cart.movedSavedBatchPartial', { count: restoredItems.length, failed: targetItems.length - restoredItems.length }), 'warning');
       }
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
@@ -365,14 +381,18 @@ export const useCartItemMutations = ({
       if (authenticated) {
         await cartApi.removeItems(normalizedIds);
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
-        setCartItems((items) => normalizeCartItems(items).filter((item) => !normalizedIds.includes(item.id)));
+        const nextItems = cartItemsRef.current.filter((item) => !normalizedIds.includes(item.id));
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       } else {
-        setCartItems(normalizeCartItems(removeGuestCartItems(normalizedIds)));
+        const nextItems = normalizeCartItems(removeGuestCartItems(normalizedIds));
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
       }
       setSelectedIds((ids) => ids.filter((id) => !normalizedIdSet.has(id)));
       resetCheckoutStateAfterCartMutation();
       announceAccessibleMessage(successMessage, 'success');
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.deleteFailed'), language), 'error');
@@ -418,12 +438,14 @@ export const useCartItemMutations = ({
       }
       await cartApi.removeItem(item.id);
       if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
-      setCartItems((items) => normalizeCartItems(items).filter((cartItem) => cartItem.id !== item.id));
+      const nextItems = cartItemsRef.current.filter((cartItem) => cartItem.id !== item.id);
+      cartItemsRef.current = nextItems;
+      setCartItems(nextItems);
       setSelectedIds((ids) => ids.filter((id) => id !== item.id));
       resetCheckoutStateAfterCartMutation();
       announceAccessibleMessage(t('pages.cart.movedToWishlist'), 'success');
       dispatchDomEvent('shop:wishlist-updated');
-      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:cart-updated', { items: cartItemsRef.current });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('pages.cart.moveToWishlistFailed'), language), 'error');
