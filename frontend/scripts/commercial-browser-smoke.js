@@ -26,6 +26,11 @@ const isBrowserUnavailable = (error) => /Executable doesn't exist|does not suppo
   String(error && error.message ? error.message : error),
 );
 
+const browserLaunchDisposition = (error, requireBrowser) => {
+  if (!isBrowserUnavailable(error)) return 'fail';
+  return requireBrowser ? 'fail' : 'soft-skip';
+};
+
 const check = (name, pass, detail = '') => {
   results.push({ name, pass: Boolean(pass), detail: String(detail || '').slice(0, 240) });
   logLine(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
@@ -65,7 +70,7 @@ async function main() {
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
     });
   } catch (error) {
-    if (!requireBrowser && isBrowserUnavailable(error)) {
+    if (browserLaunchDisposition(error, requireBrowser) === 'soft-skip') {
       logLine(`SOFT browser launch — ${error.message || error} (set SHOPTEST_REQUIRE_BROWSER=1 to hard-fail)`);
       logLine(`SUMMARY 0/0 @ ${base}`);
       return;
@@ -1606,7 +1611,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  logError('BROWSER_SMOKE_CRASH', error);
-  process.exit(2);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    logError('BROWSER_SMOKE_CRASH', error);
+    process.exit(2);
+  });
+}
+
+module.exports = { browserLaunchDisposition, isBrowserUnavailable };

@@ -29,6 +29,11 @@ const isBrowserUnavailable = (error) => /Executable doesn't exist|does not suppo
   String(error && error.message ? error.message : error),
 );
 
+const browserLaunchDisposition = (error, requireBrowser) => {
+  if (!isBrowserUnavailable(error)) return 'fail';
+  return requireBrowser ? 'fail' : 'soft-skip';
+};
+
 const VIEWPORTS = [
   { name: '320x568', width: 320, height: 568 },
   { name: '360x740', width: 360, height: 740 },
@@ -445,7 +450,7 @@ async function main() {
       const probe = await chromium.launch(browserLaunchOptions);
       await probe.close();
     } catch (error) {
-      if (!requireBrowser && isBrowserUnavailable(error)) {
+      if (browserLaunchDisposition(error, requireBrowser) === 'soft-skip') {
         logLine(`SOFT browser launch — ${error.message || error} (set SHOPTEST_REQUIRE_BROWSER=1 to hard-fail)`);
         logLine(`SUMMARY 0/0 @ ${base}`);
         return;
@@ -752,7 +757,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  logError('MOBILE_DEVICE_SMOKE_CRASH', error);
-  process.exit(2);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    logError('MOBILE_DEVICE_SMOKE_CRASH', error);
+    process.exit(2);
+  });
+}
+
+module.exports = { browserLaunchDisposition, isBrowserUnavailable };
