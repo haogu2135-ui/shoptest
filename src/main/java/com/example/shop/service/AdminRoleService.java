@@ -81,6 +81,8 @@ public class AdminRoleService {
     public static final String CONFIG_CENTER_APPLY_PERMISSION = "config-center:apply";
     public static final String CONFIG_CENTER_PUBLISH_PERMISSION = "config-center:publish";
     public static final String SYSTEM_STATUS_PERMISSION = "system:status";
+    public static final String DOCKER_READ_PERMISSION = "docker:read";
+    public static final String DOCKER_ACTION_PERMISSION = "docker:action";
     public static final String REGISTRY_STATUS_PERMISSION = "registry:status";
     public static final String PET_GALLERY_DELETE_PERMISSION = "pet-gallery:delete";
     public static final String REVIEWS_MODERATE_PERMISSION = "reviews:moderate";
@@ -93,7 +95,7 @@ public class AdminRoleService {
 
     public static final List<String> ADMIN_PAGES = List.of(
             "dashboard", "products", "brands", "categories", "orders", "logistics-carriers",
-            "users", "permissions", "reviews", "questions", "coupons", "notifications", "announcements", "seckill", "audit-logs", "alerts", BUGS_PAGE_PERMISSION, "ip-blacklist", "logs", "support", "pet-gallery", "registry", "config-center", "traffic-control", "system");
+            "users", "permissions", "reviews", "questions", "coupons", "notifications", "announcements", "seckill", "audit-logs", "alerts", BUGS_PAGE_PERMISSION, "ip-blacklist", "logs", "support", "pet-gallery", "registry", "config-center", "traffic-control", "docker", "system");
     public static final List<String> ADMIN_ACTION_PERMISSIONS = List.of(
             ORDER_STATUS_PERMISSION,
             ORDER_FULFILLMENT_PERMISSION,
@@ -148,6 +150,8 @@ public class AdminRoleService {
             CONFIG_CENTER_APPLY_PERMISSION,
             CONFIG_CENTER_PUBLISH_PERMISSION,
             SYSTEM_STATUS_PERMISSION,
+            DOCKER_READ_PERMISSION,
+            DOCKER_ACTION_PERMISSION,
             REGISTRY_STATUS_PERMISSION,
             PET_GALLERY_DELETE_PERMISSION,
             REVIEWS_MODERATE_PERMISSION,
@@ -209,6 +213,7 @@ public class AdminRoleService {
             Map.entry("/registry", "registry"),
             Map.entry("/config-center", "config-center"),
             Map.entry("/traffic-control", "traffic-control"),
+            Map.entry("/docker", "docker"),
             Map.entry("/system", "system"),
             Map.entry("/pet-birthday-coupons", "coupons")
     );

@@ -125,6 +125,10 @@ describe('ProductCompare action lifecycle guards', () => {
 
     expect(page).toContain('const inFlightCartProductIds = useRef(new Set<number>());');
     expect(page).toContain('const addingDirectReadyRef = useRef(false);');
+    expect(page).toContain('const compareCartAbortControllersRef = useRef(new Map<number, AbortController>());');
+    expect(page).toContain('const compareBulkCartAbortRef = useRef<AbortController | null>(null);');
+    expect(page).toContain('compareCartAbortControllersRef.current.forEach((controller) => controller.abort());');
+    expect(page).toContain('compareBulkCartAbortRef.current?.abort();');
     expect(page).toContain('if (!mountedRef.current || inFlightCartProductIds.current.has(product.id)) return;');
     expect(page).toContain('inFlightCartProductIds.current.add(product.id);');
     expect(page).toContain('inFlightCartProductIds.current.delete(product.id);');
@@ -137,12 +141,12 @@ describe('ProductCompare action lifecycle guards', () => {
   it('suppresses cart side effects and errors after unmount', () => {
     const page = readProductComparePage();
 
-    expect(page).toMatch(/await cartApi\.addItem\(0, product\.id, 1\);\s*if \(!mountedRef\.current\) return;\s*dispatchDomEvent\('shop:cart-updated'\);/);
-    expect(page).toMatch(/if \(!mountedRef\.current\) return;\s*announceAccessibleMessage\(t\('messages\.addCartSuccess'/);
-    expect(page).toMatch(/catch \(error\) \{\s*if \(mountedRef\.current\) \{[\s\S]*?reportNonBlockingError\('ProductCompare\.addToCart', error\)/);
-    expect(page).toMatch(/const results = await allSettledWithConcurrency\([\s\S]*?\);\s*if \(!mountedRef\.current\) return;\s*const added/);
-    expect(page).toMatch(/if \(!mountedRef\.current\) return;\s*dispatchDomEvent\('shop:open-cart'\);/);
-    expect(page).toMatch(/productsToAdd\.forEach\(\(product\) => inFlightCartProductIds\.current\.delete\(product\.id\)\);\s*addingDirectReadyRef\.current = false;/);
+    expect(page).toMatch(/await cartApi\.addItem\(0, product\.id, 1, undefined, \{ signal: abortController\.signal \}\);\s*if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return;\s*dispatchDomEvent\('shop:cart-updated'\);/);
+    expect(page).toMatch(/if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return;\s*announceAccessibleMessage\(t\('messages\.addCartSuccess'/);
+    expect(page).toMatch(/catch \(error\) \{\s*if \(mountedRef\.current && !abortController\.signal\.aborted\) \{[\s\S]*?reportNonBlockingError\('ProductCompare\.addToCart', error\)/);
+    expect(page).toMatch(/const results = await allSettledWithConcurrency\([\s\S]*?\);\s*if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return;\s*const added/);
+    expect(page).toMatch(/if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return;\s*dispatchDomEvent\('shop:open-cart'\);/);
+    expect(page).toMatch(/productsToAdd\.forEach\(\(product\) => inFlightCartProductIds\.current\.delete\(product\.id\)\);[\s\S]*?addingDirectReadyRef\.current = false;/);
   });
 
   it('guards addToCart and directReadyProducts against inactive products and required option selection', () => {
