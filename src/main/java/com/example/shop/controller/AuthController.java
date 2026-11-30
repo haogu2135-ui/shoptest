@@ -6,7 +6,7 @@ import com.example.shop.service.ClientIpResolver;
 import com.example.shop.service.EmailLoginService;
 import com.example.shop.service.EmailLoginService.EmailLoginException;
 import com.example.shop.service.IpBlacklistService;
-import com.example.shop.service.UserService;
+import com.example.shop.module.user.UserModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,7 +34,7 @@ public class AuthController {
     private static final String PUBLIC_REGISTRATION_UNAVAILABLE_MESSAGE =
             UserService.REGISTRATION_ACCOUNT_DETAILS_UNAVAILABLE_MESSAGE;
 
-    private final UserService userService;
+    private final UserModule userService;
     private final EmailLoginService emailLoginService;
     private final ClientIpResolver clientIpResolver;
     private final IpBlacklistService ipBlacklistService;

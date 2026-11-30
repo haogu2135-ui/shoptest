@@ -9,7 +9,7 @@ import com.example.shop.service.EmailLoginService.EmailLoginException;
 import com.example.shop.service.ClientIpResolver;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.TokenBlacklistService;
-import com.example.shop.service.UserService;
+import com.example.shop.module.user.UserModule;
 import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.security.JwtService;
 import com.example.shop.security.UserAccountStatusPolicy;
@@ -37,7 +37,7 @@ public class LoginController {
     private static final String INVALID_LOGIN_MESSAGE = "Invalid username or password";
 
     private final AuthenticationManager authenticationManager;
-    private final UserService userService;
+    private final UserModule userService;
     private final JwtService jwtService;
     private final SecurityAuditLogService auditLogService;
     private final EmailLoginService emailLoginService;

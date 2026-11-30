@@ -171,6 +171,14 @@ class ModuleBoundaryContractTest {
     }
 
     @Test
+    void authenticationControllersUseTheUserModuleContract() throws Exception {
+        assertEquals(UserModule.class, Class.forName("com.example.shop.controller.AuthController")
+                .getDeclaredField("userService").getType());
+        assertEquals(UserModule.class, Class.forName("com.example.shop.controller.LoginController")
+                .getDeclaredField("userService").getType());
+    }
+
+    @Test
     void supportControllerUsesTheSupportModuleContract() throws Exception {
         Field supportDependency = SupportController.class.getDeclaredField("supportService");
         assertEquals(SupportModule.class, supportDependency.getType());
