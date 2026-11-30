@@ -17,6 +17,27 @@ import java.util.Optional;
 import java.math.BigDecimal;
 
 public interface ProductService extends CatalogModule {
+    /**
+     * Keep the storefront contract visible to existing service consumers while
+     * the narrower CatalogModule boundary is used by new controllers.
+     */
+    @Override
+    Page<Product> findPublicProductPage(ProductListQuery query);
+    @Override
+    List<Product> findPublicFeaturedProducts(int limit);
+    @Override
+    List<Product> findPublicByIds(List<Long> ids);
+    @Override
+    Optional<Product> findPublicById(Long id);
+    @Override
+    List<Product> findRelatedProducts(Long productId, Long categoryId);
+    @Override
+    List<Product> findAddOnCandidates(BigDecimal targetAmount, List<Long> excludedProductIds, int limit);
+    @Override
+    List<Product> findFinderCandidates(List<String> keywords, int limit);
+    @Override
+    List<Product> findPersonalizedRecommendations(Long userId);
+
     List<Product> findAll();
     List<Product> findPublicProducts();
     List<Product> findPublicProducts(ProductListQuery query);
