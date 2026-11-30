@@ -9,7 +9,6 @@ import { dispatchDomEvent } from '../utils/domEvents';
 export const DEFAULT_CART_QUANTITY_SYNC_DELAY_MS = 350;
 
 type UseCartQuantitySyncOptions = {
-  getCartItems?: () => CartItem[];
   isMounted: () => boolean;
   onQuantitySyncError: (error: unknown) => void | Promise<void>;
   setQuantityPending: (itemId: number, pending: boolean) => void;
@@ -18,7 +17,6 @@ type UseCartQuantitySyncOptions = {
 };
 
 export const useCartQuantitySync = ({
-  getCartItems,
   isMounted,
   onQuantitySyncError,
   setQuantityPending,
@@ -26,7 +24,7 @@ export const useCartQuantitySync = ({
   syncDelayMs = DEFAULT_CART_QUANTITY_SYNC_DELAY_MS,
 }: UseCartQuantitySyncOptions) => {
   const quantityTimersRef = useRef<Record<number, number>>({});
-  const quantityRequestPromisesRef = useRef<Record<number, Promise<void> | undefined>>({});
+  const quantityRequestsRef = useRef<Record<number, { quantity: number; promise: Promise<boolean> } | undefined>>({});
   const quantityRequestVersionRef = useRef<Record<number, number>>({});
   const disposedRef = useRef(false);
 
@@ -60,7 +58,7 @@ export const useCartQuantitySync = ({
     itemIds.forEach((itemId) => {
       clearQuantityTimer(itemId);
       quantityRequestVersionRef.current[itemId] = (quantityRequestVersionRef.current[itemId] || 0) + 1;
-      delete quantityRequestPromisesRef.current[itemId];
+      delete quantityRequestsRef.current[itemId];
     });
     if (isLifecycleActive()) clearQuantityPending(itemIds);
   }, [clearQuantityPending, clearQuantityTimer, isLifecycleActive]);
@@ -73,31 +71,29 @@ export const useCartQuantitySync = ({
     setQuantityPending(itemId, true);
     quantityTimersRef.current[itemId] = window.setTimeout(() => {
       delete quantityTimersRef.current[itemId];
-      const previousRequest = quantityRequestPromisesRef.current[itemId];
-      const syncPromise = Promise.resolve(previousRequest)
+      const previousRequest = quantityRequestsRef.current[itemId];
+      const syncPromise = Promise.resolve(previousRequest?.promise)
         .catch(() => undefined)
-        .then(() => {
-          if (disposedRef.current || !isMounted() || quantityRequestVersionRef.current[itemId] !== requestVersion) return;
-          return cartApi.updateQuantity(itemId, quantity);
-        })
-        .then(() => {
-          if (!isActive(itemId, requestVersion)) return;
-          const items = getCartItems?.();
-          dispatchDomEvent('shop:cart-updated', Array.isArray(items) ? { items } : undefined);
+        .then(async () => {
+          if (!isActive(itemId, requestVersion)) return false;
+          await cartApi.updateQuantity(itemId, quantity);
+          if (isActive(itemId, requestVersion)) dispatchDomEvent('shop:cart-updated');
+          return true;
         })
         .catch((error: unknown) => {
-          if (!isActive(itemId, requestVersion)) return;
+          if (!isActive(itemId, requestVersion)) return false;
           void Promise.resolve(onQuantitySyncError(error)).catch(() => undefined);
+          return false;
         })
         .finally(() => {
           if (quantityRequestVersionRef.current[itemId] === requestVersion) {
-            delete quantityRequestPromisesRef.current[itemId];
+            delete quantityRequestsRef.current[itemId];
           }
           if (isActive(itemId, requestVersion)) {
             setQuantityPending(itemId, false);
           }
         });
-      quantityRequestPromisesRef.current[itemId] = syncPromise;
+      quantityRequestsRef.current[itemId] = { quantity, promise: syncPromise };
       void syncPromise.catch(() => undefined);
     }, syncDelayMs);
   }, [clearQuantityTimer, isActive, isLifecycleActive, onQuantitySyncError, setQuantityPending, syncDelayMs]);
@@ -105,15 +101,17 @@ export const useCartQuantitySync = ({
   const flushPendingQuantityUpdates = useCallback(async (checkoutSnapshot: CartItem[]) => {
     if (!isLifecycleActive() || !hasAuthenticatedCartSession()) return;
     const affectedIds = new Set<number>();
-    const inFlightPromises = checkoutSnapshot
-      .map((item) => {
-        const promise = quantityRequestPromisesRef.current[item.id];
-        if (promise) affectedIds.add(item.id);
-        return promise;
-      })
-      .filter((promise): promise is Promise<void> => Boolean(promise));
+    const confirmedIds = new Set<number>();
+    const inFlightPromises: Promise<void>[] = [];
 
     checkoutSnapshot.forEach((item) => {
+      const request = quantityRequestsRef.current[item.id];
+      if (request) {
+        affectedIds.add(item.id);
+        inFlightPromises.push(request.promise.then((synced) => {
+          if (synced && request.quantity === normalizeCartQuantity(item, item.quantity)) confirmedIds.add(item.id);
+        }));
+      }
       if (quantityTimersRef.current[item.id] !== undefined) {
         affectedIds.add(item.id);
         clearQuantityTimer(item.id);
@@ -126,10 +124,14 @@ export const useCartQuantitySync = ({
     }
     if (!isLifecycleActive()) return;
 
-    const itemsToSync = checkoutSnapshot.filter((item) => affectedIds.has(item.id));
+    const itemsToSync = checkoutSnapshot.filter((item) => affectedIds.has(item.id) && !confirmedIds.has(item.id));
+    if (itemsToSync.length === 0) {
+      clearQuantityPending(Array.from(affectedIds));
+      return;
+    }
     itemsToSync.forEach((item) => {
       quantityRequestVersionRef.current[item.id] = (quantityRequestVersionRef.current[item.id] || 0) + 1;
-      delete quantityRequestPromisesRef.current[item.id];
+      delete quantityRequestsRef.current[item.id];
     });
 
     try {
@@ -142,17 +144,16 @@ export const useCartQuantitySync = ({
       if (failed) {
         throw failed.reason;
       }
-      const items = getCartItems?.();
-      dispatchDomEvent('shop:cart-updated', Array.isArray(items) ? { items } : undefined);
+      dispatchDomEvent('shop:cart-updated');
     } catch (error: unknown) {
       if (!isLifecycleActive()) return;
       await onQuantitySyncError(error);
       if (!isLifecycleActive()) return;
       throw error;
     } finally {
-      if (isLifecycleActive()) clearQuantityPending(itemsToSync.map((item) => item.id));
+      if (isLifecycleActive()) clearQuantityPending(Array.from(affectedIds));
     }
-  }, [clearQuantityPending, clearQuantityTimer, getCartItems, isLifecycleActive, onQuantitySyncError]);
+  }, [clearQuantityPending, clearQuantityTimer, isLifecycleActive, onQuantitySyncError]);
 
   useEffect(() => {
     disposedRef.current = false;
@@ -160,7 +161,7 @@ export const useCartQuantitySync = ({
       disposedRef.current = true;
       Object.values(quantityTimersRef.current).forEach((timerId) => window.clearTimeout(timerId));
       quantityTimersRef.current = {};
-      quantityRequestPromisesRef.current = {};
+      quantityRequestsRef.current = {};
       quantityRequestVersionRef.current = {};
     };
   }, []);

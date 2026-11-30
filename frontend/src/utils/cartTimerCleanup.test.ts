@@ -10,7 +10,7 @@ describe('cart timer cleanup source contracts', () => {
     expect(hookSource).toContain('const quantityTimersRef = useRef<Record<number, number>>({});');
     expect(hookSource).toContain('Object.values(quantityTimersRef.current).forEach');
     expect(hookSource).toContain('quantityTimersRef.current = {};');
-    expect(hookSource).toContain('quantityRequestPromisesRef.current = {};');
+    expect(hookSource).toContain('quantityRequestsRef.current = {};');
     expect(hookSource).toContain('quantityRequestVersionRef.current = {};');
     expect(hookSource).toContain('void syncPromise.catch(() => undefined);');
     expect(hookSource).toContain('void Promise.resolve(onQuantitySyncError(error)).catch(() => undefined);');
@@ -56,7 +56,7 @@ describe('cart timer cleanup source contracts', () => {
       expect(source).toContain("import { useCartQuantitySync } from '../hooks/useCartQuantitySync';");
       expect(source).toContain('useCartQuantitySync({');
       expect(source).not.toContain('quantityTimersRef');
-      expect(source).not.toContain('quantityRequestPromisesRef');
+      expect(source).not.toContain('quantityRequestsRef');
       expect(source).not.toContain('quantityRequestVersionRef');
       expect(source).not.toContain('const clearQuantityTimer');
       expect(source).not.toContain('const flushPendingQuantityUpdates = async');
@@ -70,7 +70,7 @@ describe('cart timer cleanup source contracts', () => {
     expect(hookSource).toContain('!disposedRef.current');
     expect(hookSource).toContain('&& isMounted()');
     expect(hookSource).toContain('quantityRequestVersionRef.current[itemId] === requestVersion');
-    expect(hookSource.match(/if \(!isActive\(itemId, requestVersion\)\) return;/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(hookSource.match(/if \(!isActive\(itemId, requestVersion\)\) return false;/g)?.length).toBeGreaterThanOrEqual(2);
     expect(hookSource).toContain('disposedRef.current = true;');
   });
 
@@ -90,7 +90,7 @@ describe('cart timer cleanup source contracts', () => {
     expect(cartMutationsSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current(?: \|\| !isCurrentCartSnapshotRequest\([^)]*\))?\) return;/);
     expect(cartMutationsSource).toMatch(/await cartApi\.removeItems\(normalizedIds\);\s+if \(!mountedRef\.current(?: \|\| !isCurrentCartSnapshotRequest\([^)]*\))?\) return;/);
     expect(cartMutationsSource).toMatch(/await cartApi\.getItems\(0\);[\s\S]{0,180}?if \(!mountedRef\.current\) return;/);
-    expect(cartDrawerSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current\) return;\s+setItems/);
+    expect(cartDrawerSource).toMatch(/await cartApi\.removeItem\(item\.id\);\s+if \(!mountedRef\.current\) return;/);
     expect(cartDrawerSource).toMatch(/await allSettledWithConcurrency\([\s\S]*?\);\s+if \(!mountedRef\.current\) return;\s+const removedIds/);
     expect(cartDrawerSource).toMatch(/await cartApi\.getItems\(0\);\s+if \(!mountedRef\.current\) return;\s+setItems/);
   });

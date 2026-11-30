@@ -663,7 +663,7 @@ describe('Navbar Android app download entry', () => {
     expect(userApi.getProfile).not.toHaveBeenCalled();
   });
 
-  it('uses an authenticated cart snapshot event without refetching the cart', async () => {
+  it('uses the cart snapshot ahead of queued and in-flight cart badge reads', async () => {
     mockUseAuth.mockReturnValue({
       user: { id: 12, username: 'Mia', role: 'USER' },
       token: 'member-token',
@@ -671,13 +671,18 @@ describe('Navbar Android app download entry', () => {
       logout: mockLogoutAuthSession,
       loading: false,
     });
-    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
+    let resolveOlderCart: () => void = () => undefined;
+    (cartApi.getItems as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+      resolveOlderCart = () => resolve({ data: [{ id: 1, quantity: 1 }] });
+    }));
 
     renderNavbar();
     await flushScheduledIdleTasks();
-    (cartApi.getItems as jest.Mock).mockClear();
+    await waitFor(() => expect(cartApi.getItems).toHaveBeenCalledTimes(1));
+    const { signal } = (cartApi.getItems as jest.Mock).mock.calls[0][1];
 
     await act(async () => {
+      window.dispatchEvent(new Event('shop:cart-updated'));
       window.dispatchEvent(new CustomEvent('shop:cart-updated', {
         detail: {
           items: [
@@ -686,10 +691,13 @@ describe('Navbar Android app download entry', () => {
           ],
         },
       }));
-      await Promise.resolve();
+      resolveOlderCart();
+      await new Promise((resolve) => { setTimeout(resolve, NAV_BADGE_DEBOUNCE_WAIT_MS); });
     });
 
-    expect(cartApi.getItems).not.toHaveBeenCalled();
+    expect(signal.aborted).toBe(true);
+    expect(cartApi.getItems).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Cart: 5' })).toBeInTheDocument();
   });
 
   it('keeps cart badge rendering shared across Navbar cart entry points', () => {

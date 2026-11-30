@@ -39,10 +39,8 @@ const SyncProbe = React.forwardRef<CartQuantitySyncApi, {
   mounted?: boolean;
   onError?: jest.Mock;
   setPending?: jest.Mock;
-  getCartItems?: () => CartItem[];
-}>(({ clearPending = jest.fn(), mounted = true, onError = jest.fn(), setPending = jest.fn(), getCartItems }, ref) => {
+}>(({ clearPending = jest.fn(), mounted = true, onError = jest.fn(), setPending = jest.fn() }, ref) => {
   const api = useCartQuantitySync({
-    getCartItems,
     isMounted: () => mounted,
     onQuantitySyncError: onError,
     setQuantityPending: setPending,
@@ -88,20 +86,26 @@ describe('useCartQuantitySync', () => {
     expect(setPending).toHaveBeenLastCalledWith(10, false);
   });
 
-  it('publishes the latest cart snapshot after a quantity sync', async () => {
+  it.each([5, 7])('waits for the in-flight write before checkout with quantity %i', async (quantity) => {
+    const pending = deferred<unknown>();
+    mockUpdateQuantity.mockReturnValueOnce(pending.promise);
     const ref = React.createRef<CartQuantitySyncApi>();
-    const snapshot = [cartItem({ quantity: 5 })];
-    render(<SyncProbe ref={ref} getCartItems={() => snapshot} />);
+    render(<SyncProbe ref={ref} />);
 
-    act(() => {
+    await act(async () => {
       ref.current?.scheduleQuantitySync(10, 5);
       jest.advanceTimersByTime(350);
     });
+    expect(mockUpdateQuantity.mock.calls).toEqual([[10, 5]]);
+
     await act(async () => {
-      await Promise.resolve();
+      const flush = ref.current?.flushPendingQuantityUpdates([cartItem({ quantity })]);
+      expect(mockUpdateQuantity).toHaveBeenCalledTimes(1);
+      pending.resolve({ data: {} });
+      await flush;
     });
 
-    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated', { items: snapshot });
+    expect(mockUpdateQuantity.mock.calls).toEqual(quantity === 5 ? [[10, 5]] : [[10, 5], [10, 7]]);
   });
 
   it('clears pending timers on unmount before they can sync', () => {

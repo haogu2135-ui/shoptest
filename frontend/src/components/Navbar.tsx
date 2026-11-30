@@ -550,11 +550,15 @@ const Navbar: React.FC = () => {
         if (!disposed) void callback();
       }, timeout));
     };
-    const queueMergedRefresh = (key: string, callback: () => void | Promise<void>) => {
+    const cancelMergedRefresh = (key: string) => {
       const existingTimer = refreshTimers[key];
       if (existingTimer !== undefined) {
         window.clearTimeout(existingTimer);
+        delete refreshTimers[key];
       }
+    };
+    const queueMergedRefresh = (key: string, callback: () => void | Promise<void>) => {
+      cancelMergedRefresh(key);
       refreshTimers[key] = window.setTimeout(() => {
         delete refreshTimers[key];
         if (!disposed) void callback();
@@ -687,6 +691,9 @@ const Navbar: React.FC = () => {
     const refreshCartCountFromEvent = (event: Event) => {
       const detail = (event as CustomEvent<{ items?: CartItem[] }>).detail;
       if (Array.isArray(detail?.items)) {
+        cancelMergedRefresh('cart');
+        badgeAbortControllers.cart?.abort();
+        delete badgeAbortControllers.cart;
         const count = detail.items.reduce((sum, item) => sum + normalizeBadgeCount(item.quantity), 0);
         setCartCount(count);
         return;
