@@ -4,7 +4,7 @@ import com.example.shop.dto.PetProfileResponse;
 import com.example.shop.entity.PetProfile;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
-import com.example.shop.service.PetProfileService;
+import com.example.shop.module.user.PetProfileModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +23,7 @@ import java.util.function.Function;
 public class PetProfileController {
     private static final Function<PetProfile, PetProfileResponse> PROFILE_RESPONSE_FACTORY = PetProfileResponse::from;
 
-    private final PetProfileService petProfileService;
+    private final PetProfileModule petProfileService;
 
     @GetMapping
     public ResponseEntity<List<PetProfileResponse>> mine(Authentication authentication) {

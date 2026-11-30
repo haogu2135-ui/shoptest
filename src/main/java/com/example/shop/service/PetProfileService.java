@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.entity.PetProfile;
+import com.example.shop.module.user.PetProfileModule;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.UserMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +18,7 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PetProfileService {
+public class PetProfileService implements PetProfileModule {
     private static final Set<String> SUPPORTED_PET_TYPES = Set.of("DOG", "CAT", "SMALL_PET");
     private static final Set<String> SUPPORTED_SIZES = Set.of("SMALL", "MEDIUM", "LARGE");
     private static final java.math.BigDecimal DEFAULT_MAX_WEIGHT_KG = new java.math.BigDecimal("200");
