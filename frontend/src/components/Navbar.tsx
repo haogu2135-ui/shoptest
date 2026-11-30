@@ -232,6 +232,10 @@ const Navbar: React.FC = () => {
   }, [syncAuthSnapshot]);
 
   useEffect(() => {
+    if (isPaymentInstructionsRoute) {
+      setAnnouncements([]);
+      return;
+    }
     let disposed = false;
     const abortController = createApiAbortController();
     announcementApi.getActive(4, { signal: abortController.signal })
@@ -250,9 +254,13 @@ const Navbar: React.FC = () => {
       disposed = true;
       abortController.abort();
     };
-  }, []);
+  }, [isPaymentInstructionsRoute]);
 
   useEffect(() => {
+    if (isPaymentInstructionsRoute) {
+      setMobileRelease(null);
+      return;
+    }
     if (isNativeMobileApp() && !isNativeAndroidApp()) {
       setMobileRelease(null);
       return;
@@ -267,7 +275,7 @@ const Navbar: React.FC = () => {
     return () => {
       disposed = true;
     };
-  }, []);
+  }, [isPaymentInstructionsRoute]);
 
   useEffect(() => {
     const refreshNativeBottomNav = () => {
