@@ -896,7 +896,6 @@ const LazyCartDrawerHost: React.FC = () => {
   }, [isPaymentInstructionsRoute]);
 
   useEffect(() => {
-    if (isPaymentInstructionsRoute) return undefined;
     if (drawerReady) return;
     const handleOpenCart = (event: Event) => {
       const detailItems = (event as CustomEvent<{ items?: CartItem[] }>).detail?.items;
@@ -921,7 +920,8 @@ const LazyCartDrawerHost: React.FC = () => {
 
   const handleDrawerReady = useCallback(() => setDrawerReady(true), []);
 
-  if (isPaymentInstructionsRoute || !loaded) return null;
+  if (isPaymentInstructionsRoute && !openRequest) return null;
+  if (!loaded) return null;
 
   return (
     <FloatingOverlayBoundary
@@ -1039,7 +1039,6 @@ const LazySupportWidgetHost: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (isPaymentInstructionsRoute) return undefined;
     if (widgetReady) return;
     window.addEventListener('shop:open-support', openSupport);
     return () => window.removeEventListener('shop:open-support', openSupport);
@@ -1047,7 +1046,10 @@ const LazySupportWidgetHost: React.FC = () => {
 
   const handleWidgetReady = useCallback(() => setWidgetReady(true), []);
 
-  if (isPaymentInstructionsRoute || !loaded) {
+  if (isPaymentInstructionsRoute && !openRequest) {
+    return <SupportLauncherButton onOpen={openSupport} onPreload={preloadSupport} />;
+  }
+  if (!loaded) {
     return <SupportLauncherButton onOpen={openSupport} onPreload={preloadSupport} />;
   }
 
