@@ -67,6 +67,13 @@ describe('StockAlerts mobile action layout', () => {
     expect(source).toContain('loading={isAddingReady}');
     expect(source).toContain('aria-label={t(\'pages.stockAlerts.nextActionEyebrow\')}');
   });
+
+  it('cancels stock-alert cart writes when the page unmounts', () => {
+    expect(source).toContain('const stockAlertCartAbortControllersRef = useRef(new Map<number, AbortController>());');
+    expect(source).toContain('stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());');
+    expect(source).toContain('cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal })');
+    expect(source).toContain('if (mountedRef.current && !abortController.signal.aborted)');
+  });
 });
 describe('StockAlerts modularization', () => {
   it('keeps stock alerts helpers and panels modularized outside the page shell', () => {

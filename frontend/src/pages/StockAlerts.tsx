@@ -55,6 +55,7 @@ const StockAlerts: React.FC = () => {
   const [addingReady, setAddingReady] = useState(false);
   const [addingProductIds, setAddingProductIds] = useState<Set<number>>(() => new Set());
   const inFlightCartProductIds = useRef(new Set<number>());
+  const stockAlertCartAbortControllersRef = useRef(new Map<number, AbortController>());
   const addingReadyRef = useRef(false);
   const productFetchSeqRef = useRef(0);
   const productFetchAbortRef = useRef<AbortController | null>(null);
@@ -85,6 +86,8 @@ const StockAlerts: React.FC = () => {
     productFetchSeqRef.current += 1;
     productFetchAbortRef.current?.abort();
     productFetchAbortRef.current = null;
+    stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());
+    stockAlertCartAbortControllersRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -167,27 +170,33 @@ const StockAlerts: React.FC = () => {
     inFlightCartProductIds.current.add(product.id);
     setAddingProductIds((current) => new Set(current).add(product.id));
     const token = getLocalStorageItem('token');
+    const abortController = createApiAbortController();
+    stockAlertCartAbortControllersRef.current.set(product.id, abortController);
     try {
       if (token) {
-        await cartApi.addItem(0, product.id, 1);
-        if (!mountedRef.current) return false;
+        await cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal });
+        if (!mountedRef.current || abortController.signal.aborted) return false;
         dispatchDomEvent('shop:cart-updated');
       } else {
-        addGuestCartItem({ ...product, imageUrl: resolveStockAlertImage(product.imageUrl) }, 1, undefined, product.effectivePrice ?? product.price);
+        const addedItem = addGuestCartItem({ ...product, imageUrl: resolveStockAlertImage(product.imageUrl) }, 1, undefined, product.effectivePrice ?? product.price);
+        if (!addedItem) return false;
       }
-      if (!mountedRef.current) return false;
+      if (!mountedRef.current || abortController.signal.aborted) return false;
       if (!quiet) {
         announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
         dispatchDomEvent('shop:open-cart');
       }
       return true;
     } catch (error: unknown) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !abortController.signal.aborted) {
         announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
       }
       return false;
     } finally {
       inFlightCartProductIds.current.delete(product.id);
+      if (stockAlertCartAbortControllersRef.current.get(product.id) === abortController) {
+        stockAlertCartAbortControllersRef.current.delete(product.id);
+      }
       if (mountedRef.current) {
         setAddingProductIds((current) => {
           const next = new Set(current);
