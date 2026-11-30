@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import { cartApi } from '../api';
+import { cartApi, createApiAbortController } from '../api';
 import type { Language } from '../i18n';
 import type { ProductPublic as Product } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
@@ -34,6 +34,7 @@ export const useProductDetailRecommendationActions = ({
 }: UseProductDetailRecommendationActionsParams) => {
   const [recommendationAddingId, setRecommendationAddingId] = useState<number | null>(null);
   const recommendationRequestIdsRef = useRef<Set<number>>(new Set());
+  const recommendationAbortControllersRef = useRef<Map<number, AbortController>>(new Map());
   const scopeSeqRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -43,14 +44,18 @@ export const useProductDetailRecommendationActions = ({
       mountedRef.current = false;
       scopeSeqRef.current += 1;
       recommendationRequestIdsRef.current.clear();
+      recommendationAbortControllersRef.current.forEach((controller) => controller.abort());
+      recommendationAbortControllersRef.current.clear();
     };
   }, []);
 
   useEffect(() => {
     if (mountedRef.current) setRecommendationAddingId(null);
     return () => {
-    scopeSeqRef.current += 1;
-    recommendationRequestIdsRef.current.clear();
+      scopeSeqRef.current += 1;
+      recommendationRequestIdsRef.current.clear();
+      recommendationAbortControllersRef.current.forEach((controller) => controller.abort());
+      recommendationAbortControllersRef.current.clear();
     };
   }, [scopeKey]);
 
@@ -75,30 +80,49 @@ export const useProductDetailRecommendationActions = ({
 
     const token = getLocalStorageItem('token');
     const scopeSeq = scopeSeqRef.current;
+    const abortController = createApiAbortController();
     try {
       recommendationRequestIdsRef.current.add(recommendationId);
+      recommendationAbortControllersRef.current.set(recommendationId, abortController);
       setRecommendationAddingId(recommendationId);
       if (token) {
-        await cartApi.addItem(0, recommendationId, 1);
-        if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+        await cartApi.addItem(0, recommendationId, 1, undefined, {
+          signal: abortController.signal,
+        });
+        if (!mountedRef.current || scopeSeqRef.current !== scopeSeq || abortController.signal.aborted) return;
         dispatchDomEvent('shop:cart-updated');
       } else {
-        addGuestCartItem(item as Product, 1, undefined, item.effectivePrice ?? item.price);
+        const addedItem = addGuestCartItem(
+          item as Product,
+          1,
+          undefined,
+          item.effectivePrice ?? item.price
+        );
+        if (!addedItem) throw new Error(t('messages.addFailed'));
       }
-      if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+      if (!mountedRef.current || scopeSeqRef.current !== scopeSeq || abortController.signal.aborted) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:open-cart');
     } catch (err: unknown) {
-      if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+      if (
+        !mountedRef.current ||
+        scopeSeqRef.current !== scopeSeq ||
+        abortController.signal.aborted
+      ) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.addFailed'), language), 'error');
     } finally {
       recommendationRequestIdsRef.current.delete(recommendationId);
+      if (recommendationAbortControllersRef.current.get(recommendationId) === abortController) {
+        recommendationAbortControllersRef.current.delete(recommendationId);
+      }
       if (mountedRef.current && scopeSeqRef.current === scopeSeq) setRecommendationAddingId(null);
     }
   };
 
   const resetRecommendationCartState = useCallback(() => {
     recommendationRequestIdsRef.current.clear();
+    recommendationAbortControllersRef.current.forEach((controller) => controller.abort());
+    recommendationAbortControllersRef.current.clear();
     if (mountedRef.current) setRecommendationAddingId(null);
   }, []);
 
