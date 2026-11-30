@@ -69,6 +69,7 @@ describe('StockAlerts mobile action layout', () => {
   });
 
   it('cancels stock-alert cart writes when the page unmounts', () => {
+    const source = readStockAlertsSource();
     expect(source).toContain('const stockAlertCartAbortControllersRef = useRef(new Map<number, AbortController>());');
     expect(source).toContain('stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());');
     expect(source).toContain('cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal })');
@@ -108,10 +109,10 @@ describe('StockAlerts action lifecycle guards', () => {
     const page = readStockAlertsPage();
 
     expect(page).toContain('if (!mountedRef.current) return false;');
-    expect(page).toMatch(/await cartApi\.addItem\(0, product\.id, 1\);\s*if \(!mountedRef\.current\) return false;\s*dispatchDomEvent\('shop:cart-updated'\);/);
-    expect(page).toMatch(/if \(!mountedRef\.current\) return false;\s*if \(!quiet\) \{/);
-    expect(page).toMatch(/catch \(error: unknown\) \{\s*if \(mountedRef\.current\) \{[\s\S]*?getApiErrorMessage\(error, t\('messages\.addFailed'\), language\)/);
-    expect(page).toMatch(/inFlightCartProductIds\.current\.delete\(product\.id\);\s*if \(mountedRef\.current\) \{\s*setAddingProductIds/);
+    expect(page).toMatch(/await cartApi\.addItem\(0, product\.id, 1, undefined, \{ signal: abortController\.signal \}\);\s*if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return false;\s*dispatchDomEvent\('shop:cart-updated'\);/);
+    expect(page).toMatch(/if \(!mountedRef\.current \|\| abortController\.signal\.aborted\) return false;\s*if \(!quiet\) \{/);
+    expect(page).toMatch(/catch \(error: unknown\) \{\s*if \(mountedRef\.current && !abortController\.signal\.aborted\) \{[\s\S]*?getApiErrorMessage\(error, t\('messages\.addFailed'\), language\)/);
+    expect(page).toMatch(/inFlightCartProductIds\.current\.delete\(product\.id\);[\s\S]*?if \(mountedRef\.current\) \{\s*setAddingProductIds/);
     expect(page).toMatch(/if \(mountedRef\.current && added > 0\) \{[\s\S]*?dispatchDomEvent\('shop:open-cart'\);/);
     expect(page).toContain('if (mountedRef.current) setAddingReady(false);');
   });
