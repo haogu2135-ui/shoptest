@@ -255,6 +255,17 @@ const PaymentInstructions: React.FC = () => {
   }, [location.pathname, navigate, normalizedOrderNo, searchQuery]);
 
   useEffect(() => {
+    // Payment responses already carry the currency in normal checkout flows.
+    // Defer the channel catalogue request until it is actually needed to
+    // resolve a legacy order that omitted currency metadata.
+    const rawChannel = String(payment?.channel || order?.paymentMethod || '').trim();
+    const hasCurrency = Boolean(String(payment?.currency || order?.currency || '').trim());
+    if (!rawChannel || hasCurrency) {
+      channelAbortRef.current?.abort();
+      channelAbortRef.current = null;
+      setPaymentChannels((current) => (current.length === 0 ? current : []));
+      return;
+    }
     const abortController = createApiAbortController();
     channelAbortRef.current?.abort();
     channelAbortRef.current = abortController;
@@ -272,7 +283,7 @@ const PaymentInstructions: React.FC = () => {
       abortController.abort();
       if (channelAbortRef.current === abortController) channelAbortRef.current = null;
     };
-  }, []);
+  }, [normalizedOrderNo, order?.currency, order?.paymentMethod, payment?.channel, payment?.currency]);
 
   useEffect(() => {
     if (!normalizedOrderNo || (!guestEmail && !isAuthenticated)) {
