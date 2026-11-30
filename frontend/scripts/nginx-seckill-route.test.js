@@ -48,6 +48,8 @@ for (const configPath of configPaths) {
     `${configPath}: public order/legal routes are missing`,
   );
   assert(adminRoutes.every((line) => /\|seckill\)/.test(line)), `${configPath}: admin /seckill route is missing`);
+  assert(adminRoutes.every((line) => /\|inventory\|/.test(line)), `${configPath}: admin /inventory route is missing`);
+  assert(adminRoutes.every((line) => /\|docker\|/.test(line)), `${configPath}: admin /docker route is missing`);
   assert(source.includes('location /api/'), `${configPath}: API proxy route is missing`);
 
   const expectedServerCount = configPath.endsWith('shoptest-edge.conf.template') ? 2 : 1;

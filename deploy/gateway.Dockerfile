@@ -1,8 +1,8 @@
-FROM eclipse-temurin:11-jre
+FROM eclipse-temurin:11-jre-alpine
 
 WORKDIR /app
 
-RUN groupadd --system shoptest && useradd --system --gid shoptest --create-home shoptest
+RUN addgroup -S shoptest && adduser -S -G shoptest -h /home/shoptest shoptest
 
 ARG JAR_FILE=shop-gateway/target/shop-gateway-0.0.1-SNAPSHOT.jar
 COPY ${JAR_FILE} /app/app.jar
