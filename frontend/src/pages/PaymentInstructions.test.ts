@@ -80,6 +80,8 @@ describe('PaymentInstructions step readability guards', () => {
     expect(pageSource).toContain('getPaymentRecoveryState(payment)');
     expect(pageSource).toContain('paymentApi.sync');
     expect(pageSource).toContain('paymentApi.getLatestByOrder(order.id');
+    expect(pageSource).toContain('payment?.id && syncWithProvider');
+    expect(pageSource).toContain('const refreshPaymentStatus = useCallback(async (syncWithProvider = false)');
     expect(pageSource).toContain('PAYMENT_STATUS_POLL_MS');
     expect(pageSource).toContain('useVisiblePolling({');
     expect(pageSource).toContain('intervalMs: PAYMENT_STATUS_POLL_MS');
