@@ -240,6 +240,24 @@ describe('AuthStartupGate', () => {
     expect(supportHostSource.indexOf('<FloatingOverlayBoundary')).toBeLessThan(supportHostSource.indexOf('<LazyCustomerSupportWidget'));
     expect(supportHostSource.indexOf('</FloatingOverlayBoundary>')).toBeGreaterThan(supportHostSource.indexOf('<LazyCustomerSupportWidget'));
   });
+
+  it('keeps payment instructions free of optional floating overlay preload work', () => {
+    const source = readAppSource();
+    const cartHostSource = source.slice(
+      source.indexOf('const LazyCartDrawerHost'),
+      source.indexOf('type SupportOpenDetail'),
+    );
+    const supportHostSource = source.slice(
+      source.indexOf('const LazySupportWidgetHost'),
+      source.indexOf('const StorefrontLayout'),
+    );
+
+    expect(source).toContain("const isPaymentInstructionsRoute = location.pathname.startsWith('/payment/');");
+    expect(cartHostSource).toContain('if (isPaymentInstructionsRoute) return undefined;');
+    expect(cartHostSource).toContain('if (isPaymentInstructionsRoute || !loaded) return null;');
+    expect(supportHostSource).toContain('if (isPaymentInstructionsRoute) return undefined;');
+    expect(supportHostSource).toContain('if (isPaymentInstructionsRoute || !loaded) {');
+  });
 });
 
 describe('App chunking contracts', () => {

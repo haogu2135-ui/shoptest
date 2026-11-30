@@ -857,6 +857,8 @@ const NativeBackNavigation: React.FC = () => {
 };
 
 const LazyCartDrawerHost: React.FC = () => {
+  const location = useLocation();
+  const isPaymentInstructionsRoute = location.pathname.startsWith('/payment/');
   const [loaded, setLoaded] = useState(false);
   const [drawerReady, setDrawerReady] = useState(false);
   const [openRequest, setOpenRequest] = useState<CartDrawerOpenRequest | null>(null);
@@ -864,6 +866,7 @@ const LazyCartDrawerHost: React.FC = () => {
 
   // Commercial conversion: idle-preload mini-cart so first open is not blocked on chunk download.
   useEffect(() => {
+    if (isPaymentInstructionsRoute) return undefined;
     let cancelled = false;
     let idleHandle: number | null = null;
     let timeoutHandle: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -890,9 +893,10 @@ const LazyCartDrawerHost: React.FC = () => {
         globalThis.clearTimeout(timeoutHandle);
       }
     };
-  }, []);
+  }, [isPaymentInstructionsRoute]);
 
   useEffect(() => {
+    if (isPaymentInstructionsRoute) return undefined;
     if (drawerReady) return;
     const handleOpenCart = (event: Event) => {
       const detailItems = (event as CustomEvent<{ items?: CartItem[] }>).detail?.items;
@@ -913,11 +917,11 @@ const LazyCartDrawerHost: React.FC = () => {
       window.removeEventListener('shop:open-cart', handleOpenCart);
       window.removeEventListener('shop:cart-updated', preloadCart);
     };
-  }, [drawerReady]);
+  }, [drawerReady, isPaymentInstructionsRoute]);
 
   const handleDrawerReady = useCallback(() => setDrawerReady(true), []);
 
-  if (!loaded) return null;
+  if (isPaymentInstructionsRoute || !loaded) return null;
 
   return (
     <FloatingOverlayBoundary
@@ -975,6 +979,8 @@ const SupportLauncherButton: React.FC<{ loading?: boolean; onOpen: () => void; o
 };
 
 const LazySupportWidgetHost: React.FC = () => {
+  const location = useLocation();
+  const isPaymentInstructionsRoute = location.pathname.startsWith('/payment/');
   const [loaded, setLoaded] = useState(false);
   const [widgetReady, setWidgetReady] = useState(false);
   const [openRequest, setOpenRequest] = useState<SupportOpenRequest | null>(null);
@@ -982,6 +988,7 @@ const LazySupportWidgetHost: React.FC = () => {
 
   // Commercial conversion: idle-preload support widget so first open is not blocked on chunk download.
   useEffect(() => {
+    if (isPaymentInstructionsRoute) return undefined;
     let cancelled = false;
     let idleHandle: number | null = null;
     let timeoutHandle: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -1008,7 +1015,7 @@ const LazySupportWidgetHost: React.FC = () => {
         globalThis.clearTimeout(timeoutHandle);
       }
     };
-  }, []);
+  }, [isPaymentInstructionsRoute]);
 
   const openSupport = useCallback((event?: Event) => {
     const eventDetail = getSupportOpenDetail(event);
@@ -1032,14 +1039,15 @@ const LazySupportWidgetHost: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (isPaymentInstructionsRoute) return undefined;
     if (widgetReady) return;
     window.addEventListener('shop:open-support', openSupport);
     return () => window.removeEventListener('shop:open-support', openSupport);
-  }, [openSupport, widgetReady]);
+  }, [isPaymentInstructionsRoute, openSupport, widgetReady]);
 
   const handleWidgetReady = useCallback(() => setWidgetReady(true), []);
 
-  if (!loaded) {
+  if (isPaymentInstructionsRoute || !loaded) {
     return <SupportLauncherButton onOpen={openSupport} onPreload={preloadSupport} />;
   }
 
