@@ -479,6 +479,10 @@ it('keeps main product fetch cleanup-bound', () => {
     expect(engagement).toContain('const scopeSeqRef = useRef(0);');
     expect(engagement).toContain('if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;');
     expect(recommendation).toContain('const scopeSeqRef = useRef(0);');
+    expect(recommendation).toContain('const recommendationAbortControllersRef = useRef<Map<number, AbortController>>(new Map());');
+    expect(recommendation).toContain('cartApi.addItem(0, recommendationId, 1, undefined, {');
+    expect(recommendation).toContain('const abortControllers = recommendationAbortControllersRef.current;');
+    expect(recommendation).toContain('abortControllers.forEach((controller) => controller.abort());');
     expect(recommendation).toContain('scopeKey?: string;');
     expect(recommendation).toContain('if (mountedRef.current && scopeSeqRef.current === scopeSeq) setRecommendationAddingId(null);');
   });

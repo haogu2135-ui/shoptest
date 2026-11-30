@@ -40,22 +40,26 @@ export const useProductDetailRecommendationActions = ({
 
   useEffect(() => {
     mountedRef.current = true;
+    const requestIds = recommendationRequestIdsRef.current;
+    const abortControllers = recommendationAbortControllersRef.current;
     return () => {
       mountedRef.current = false;
       scopeSeqRef.current += 1;
-      recommendationRequestIdsRef.current.clear();
-      recommendationAbortControllersRef.current.forEach((controller) => controller.abort());
-      recommendationAbortControllersRef.current.clear();
+      requestIds.clear();
+      abortControllers.forEach((controller) => controller.abort());
+      abortControllers.clear();
     };
   }, []);
 
   useEffect(() => {
     if (mountedRef.current) setRecommendationAddingId(null);
+    const requestIds = recommendationRequestIdsRef.current;
+    const abortControllers = recommendationAbortControllersRef.current;
     return () => {
       scopeSeqRef.current += 1;
-      recommendationRequestIdsRef.current.clear();
-      recommendationAbortControllersRef.current.forEach((controller) => controller.abort());
-      recommendationAbortControllersRef.current.clear();
+      requestIds.clear();
+      abortControllers.forEach((controller) => controller.abort());
+      abortControllers.clear();
     };
   }, [scopeKey]);
 
