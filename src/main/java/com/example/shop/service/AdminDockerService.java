@@ -6,6 +6,8 @@ import com.example.shop.dto.AdminDockerStatusResponse;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -80,23 +82,46 @@ public class AdminDockerService {
     }
 
     private CommandResult execute(List<String> command, int timeoutSeconds) {
-        Process process = null;
         try {
-            process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            Thread outputReader = new Thread(() -> drainOutput(process.getInputStream(), output), "shop-docker-command-output");
+            outputReader.setDaemon(true);
+            outputReader.start();
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
+                joinOutputReader(outputReader);
                 return new CommandResult(-1, "Docker command timed out");
             }
-            byte[] bytes = process.getInputStream().readAllBytes();
-            String output = new String(bytes, StandardCharsets.UTF_8);
-            return new CommandResult(process.exitValue(), limit(output, MAX_OUTPUT_LENGTH));
+            joinOutputReader(outputReader);
+            return new CommandResult(process.exitValue(), output.toString(StandardCharsets.UTF_8.name()));
         } catch (IOException e) {
             return new CommandResult(-1, "Docker is unavailable");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new CommandResult(-1, "Docker command interrupted");
         }
+    }
+
+    private void drainOutput(InputStream input, ByteArrayOutputStream output) {
+        byte[] buffer = new byte[8192];
+        int captured = 0;
+        try (InputStream stream = input) {
+            int read;
+            while ((read = stream.read(buffer)) >= 0) {
+                if (captured >= MAX_OUTPUT_LENGTH) continue;
+                int writable = Math.min(read, MAX_OUTPUT_LENGTH - captured);
+                output.write(buffer, 0, writable);
+                captured += writable;
+            }
+        } catch (IOException ignored) {
+            // The process may close its output stream while it is being terminated.
+        }
+    }
+
+    private void joinOutputReader(Thread outputReader) throws InterruptedException {
+        outputReader.join(1000);
     }
 
     private String safeMessage(String output) {
