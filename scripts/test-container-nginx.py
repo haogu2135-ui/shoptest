@@ -98,7 +98,11 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertEqual((status, body), (200, 'shop-shell'))
         self.assertIn('no-store', headers['Cache-Control'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        self.assertIn("camera=()", headers['Permissions-Policy'])
+        self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
         self.assertIn('immutable', self.request('/static/app.js')[1]['Cache-Control'])
+        static_headers = self.request('/static/app.js')[1]
+        self.assertIn("object-src 'none'", static_headers['Content-Security-Policy'])
         status, headers, _ = self.request('/static/missing.js')
         self.assertEqual(status, 404)
         self.assertNotIn('immutable', headers.get('Cache-Control', ''))
