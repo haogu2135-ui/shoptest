@@ -3,8 +3,8 @@ package com.example.shop.controller;
 import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.ProductReviewsResponse;
 import com.example.shop.dto.PublicReviewResponse;
+import com.example.shop.module.review.ReviewModule;
 import com.example.shop.security.UserDetailsImpl;
-import com.example.shop.service.ReviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +24,7 @@ import java.util.Locale;
 @Validated
 @RequiredArgsConstructor
 public class ProductReviewAliasController {
-    private final ReviewService reviewService;
+    private final ReviewModule reviewService;
 
     @GetMapping("/products/{productId}/reviews")
     public ResponseEntity<ProductReviewsResponse> getProductReviews(@Positive @PathVariable Long productId,

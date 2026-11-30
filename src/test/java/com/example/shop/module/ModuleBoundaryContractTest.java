@@ -27,6 +27,7 @@ import com.example.shop.controller.CouponController;
 import com.example.shop.module.review.ReviewModule;
 import com.example.shop.service.ReviewService;
 import com.example.shop.controller.ReviewController;
+import com.example.shop.controller.ProductReviewAliasController;
 import com.example.shop.controller.LogisticsController;
 import com.example.shop.module.logistics.LogisticsModule;
 import com.example.shop.service.LogisticsService;
@@ -127,6 +128,13 @@ class ModuleBoundaryContractTest {
     @Test
     void reviewControllerUsesTheReviewModuleContract() throws Exception {
         Field reviewDependency = ReviewController.class.getDeclaredField("reviewService");
+        assertEquals(ReviewModule.class, reviewDependency.getType());
+        assertTrue(ReviewModule.class.isAssignableFrom(ReviewService.class));
+    }
+
+    @Test
+    void reviewAliasControllerUsesTheReviewModuleContract() throws Exception {
+        Field reviewDependency = ProductReviewAliasController.class.getDeclaredField("reviewService");
         assertEquals(ReviewModule.class, reviewDependency.getType());
         assertTrue(ReviewModule.class.isAssignableFrom(ReviewService.class));
     }
