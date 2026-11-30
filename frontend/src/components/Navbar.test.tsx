@@ -243,6 +243,8 @@ describe('Navbar Android app download entry', () => {
     expect(source).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
     expect(source).toContain('productApi.getByIds(productIds, { signal })');
     expect(source).toContain('cartApi.getItems(0, { signal })');
+    expect(source).toContain('if (Array.isArray(detail?.items))');
+    expect(source).toContain('const count = detail.items.reduce((sum, item) => sum + normalizeBadgeCount(item.quantity), 0);');
     expect(source).toContain('notificationApi.getUnreadCount(0, false, { signal })');
     expect(source).toContain('Object.values(badgeAbortControllers).forEach((controller) => controller?.abort());');
   });
@@ -659,6 +661,35 @@ describe('Navbar Android app download entry', () => {
     expect(announcementApi.getActive).not.toHaveBeenCalled();
     expect(fetchLatestMobileRelease).not.toHaveBeenCalled();
     expect(userApi.getProfile).not.toHaveBeenCalled();
+  });
+
+  it('uses an authenticated cart snapshot event without refetching the cart', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: 12, username: 'Mia', role: 'USER' },
+      token: 'member-token',
+      login: mockLoginAuthSession,
+      logout: mockLogoutAuthSession,
+      loading: false,
+    });
+    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
+
+    renderNavbar();
+    await flushScheduledIdleTasks();
+    (cartApi.getItems as jest.Mock).mockClear();
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('shop:cart-updated', {
+        detail: {
+          items: [
+            { id: 1, productId: 101, quantity: 2 },
+            { id: 2, productId: 102, quantity: 3 },
+          ],
+        },
+      }));
+      await Promise.resolve();
+    });
+
+    expect(cartApi.getItems).not.toHaveBeenCalled();
   });
 
   it('keeps cart badge rendering shared across Navbar cart entry points', () => {

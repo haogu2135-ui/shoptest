@@ -684,7 +684,15 @@ const Navbar: React.FC = () => {
       if (event.key === 'shop-stock-alerts') queueMergedRefresh('alerts', refreshAlertCount);
       if (event.key === 'shop-guest-cart') queueMergedRefresh('cart', refreshCartCount);
     };
-    const refreshCartCountFromEvent = () => queueMergedRefresh('cart', refreshCartCount);
+    const refreshCartCountFromEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ items?: CartItem[] }>).detail;
+      if (Array.isArray(detail?.items)) {
+        const count = detail.items.reduce((sum, item) => sum + normalizeBadgeCount(item.quantity), 0);
+        setCartCount(count);
+        return;
+      }
+      queueMergedRefresh('cart', refreshCartCount);
+    };
     const refreshAlertCountFromEvent = () => queueMergedRefresh('alerts', refreshAlertCount);
     const refreshUnreadCountFromEvent = () => queueMergedRefresh('unread', refreshUnreadCount);
     const refreshWishlistCountFromEvent = () => queueMergedRefresh('wishlist', refreshWishlistCount);
