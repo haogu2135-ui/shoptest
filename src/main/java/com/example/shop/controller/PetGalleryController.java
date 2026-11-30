@@ -3,9 +3,9 @@ package com.example.shop.controller;
 import com.example.shop.dto.PetGalleryQuota;
 import com.example.shop.dto.PetGalleryPhotoPublicResponse;
 import com.example.shop.entity.PetGalleryPhoto;
+import com.example.shop.module.gallery.PetGalleryModule;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.ClientIpResolver;
-import com.example.shop.service.PetGalleryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +24,7 @@ import java.util.Map;
 @RequestMapping("/pet-gallery")
 @RequiredArgsConstructor
 public class PetGalleryController {
-    private final PetGalleryService petGalleryService;
+    private final PetGalleryModule petGalleryService;
     private final ClientIpResolver clientIpResolver;
 
     @GetMapping

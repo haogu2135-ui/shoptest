@@ -1,0 +1,23 @@
+package com.example.shop.module.gallery;
+
+import com.example.shop.dto.PetGalleryQuota;
+import com.example.shop.entity.PetGalleryPhoto;
+import org.springframework.data.domain.Page;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+/** Customer pet-gallery boundary for public browsing and user uploads. */
+public interface PetGalleryModule {
+    List<PetGalleryPhoto> findPublicPhotos(Long viewerId, String ipAddress);
+
+    Page<PetGalleryPhoto> findPublicPhotos(Long viewerId, String ipAddress, int page, int size);
+
+    PetGalleryQuota getQuota(Long userId, String ipAddress);
+
+    PetGalleryPhoto upload(Long userId, String username, String ipAddress, MultipartFile file);
+
+    PetGalleryPhoto like(Long photoId, Long userId, String ipAddress);
+
+    void deleteOwnUpload(Long photoId, Long userId);
+}

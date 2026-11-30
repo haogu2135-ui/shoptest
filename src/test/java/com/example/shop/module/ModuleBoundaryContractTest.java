@@ -37,10 +37,13 @@ import com.example.shop.service.LogisticsService;
 import com.example.shop.controller.UserController;
 import com.example.shop.module.user.UserModule;
 import com.example.shop.module.user.PetProfileModule;
+import com.example.shop.module.gallery.PetGalleryModule;
 import com.example.shop.service.UserService;
 import com.example.shop.service.PetProfileService;
+import com.example.shop.service.PetGalleryService;
 import com.example.shop.controller.UserAddressController;
 import com.example.shop.controller.PetProfileController;
+import com.example.shop.controller.PetGalleryController;
 import com.example.shop.controller.UserAliasController;
 import com.example.shop.controller.UserAddressAliasController;
 import com.example.shop.controller.FavoritesController;
@@ -196,6 +199,13 @@ class ModuleBoundaryContractTest {
         Field profileDependency = PetProfileController.class.getDeclaredField("petProfileService");
         assertEquals(PetProfileModule.class, profileDependency.getType());
         assertTrue(PetProfileModule.class.isAssignableFrom(PetProfileService.class));
+    }
+
+    @Test
+    void petGalleryControllerUsesThePetGalleryModuleContract() throws Exception {
+        Field galleryDependency = PetGalleryController.class.getDeclaredField("petGalleryService");
+        assertEquals(PetGalleryModule.class, galleryDependency.getType());
+        assertTrue(PetGalleryModule.class.isAssignableFrom(PetGalleryService.class));
     }
 
     @Test

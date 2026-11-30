@@ -2,6 +2,7 @@ package com.example.shop.service;
 
 import com.example.shop.dto.PetGalleryQuota;
 import com.example.shop.entity.PetGalleryPhoto;
+import com.example.shop.module.gallery.PetGalleryModule;
 import com.example.shop.repository.PetGalleryPhotoLikeRepository;
 import com.example.shop.repository.PetGalleryPhotoRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PetGalleryService {
+public class PetGalleryService implements PetGalleryModule {
     private static final String ACTIVE_STATUS = "ACTIVE";
     private static final String DELETED_STATUS = "DELETED";
     private static final String USER_UPLOAD_SOURCE = "USER_UPLOAD";
