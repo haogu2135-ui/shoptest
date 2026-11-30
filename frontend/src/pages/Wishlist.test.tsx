@@ -201,6 +201,14 @@ describe('Wishlist async lifecycle', () => {
     expect(source).toContain('disabled={removing || actionsDisabledByStaleData}');
   });
 
+  it('cancels cart writes when the wishlist page unmounts', () => {
+    const source = readWishlistSource();
+    expect(source).toContain('const wishlistCartAbortControllersRef = useRef(new Map<number, AbortController>());');
+    expect(source).toContain('wishlistCartAbortControllersRef.current.forEach((controller) => controller.abort());');
+    expect(source).toContain('cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal })');
+    expect(source).toContain('if (mountedRef.current && !abortController.signal.aborted)');
+  });
+
   it('marks stale wishlist snapshots and blocks wishlist/cart mutations until refresh succeeds', () => {
     const source = readWishlistSource();
     const addStart = source.indexOf('const handleAddToCart = async (productId: number) => {');

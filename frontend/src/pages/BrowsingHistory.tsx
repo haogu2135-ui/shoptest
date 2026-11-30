@@ -50,6 +50,7 @@ const BrowsingHistory: React.FC = () => {
   const [preferences, setPreferences] = useState(() => loadProductViewPreferences());
   const mountedRef = useRef(true);
   const inFlightCartProductIds = useRef(new Set<number>());
+  const historyCartAbortControllersRef = useRef(new Map<number, AbortController>());
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.browsingHistory.title'));
@@ -71,6 +72,8 @@ const BrowsingHistory: React.FC = () => {
     return () => {
       mountedRef.current = false;
       inFlightCartProductIds.current.clear();
+      historyCartAbortControllersRef.current.forEach((controller) => controller.abort());
+      historyCartAbortControllersRef.current.clear();
     };
   }, []);
 
@@ -171,23 +174,29 @@ const BrowsingHistory: React.FC = () => {
     }
     inFlightCartProductIds.current.add(product.id);
     const token = getLocalStorageItem('token');
+    const abortController = createApiAbortController();
+    historyCartAbortControllersRef.current.set(product.id, abortController);
     try {
       if (token) {
-        await cartApi.addItem(0, product.id, 1);
-        if (!mountedRef.current) return;
+        await cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal });
+        if (!mountedRef.current || abortController.signal.aborted) return;
         dispatchDomEvent('shop:cart-updated');
       } else {
-        addGuestCartItem(product, 1, undefined, product.effectivePrice ?? product.price);
+        const addedItem = addGuestCartItem(product, 1, undefined, product.effectivePrice ?? product.price);
+        if (!addedItem) throw new Error(t('messages.addFailed'));
       }
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:open-cart');
     } catch (err: unknown) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !abortController.signal.aborted) {
         announceAccessibleMessage(getApiErrorMessage(err, t('messages.addFailed'), language), 'error');
       }
     } finally {
       inFlightCartProductIds.current.delete(product.id);
+      if (historyCartAbortControllersRef.current.get(product.id) === abortController) {
+        historyCartAbortControllersRef.current.delete(product.id);
+      }
     }
   };
 

@@ -53,6 +53,8 @@ const Wishlist: React.FC = () => {
   const mountedRef = useRef(true);
   const wishlistFetchSeqRef = useRef(0);
   const wishlistFetchAbortRef = useRef<AbortController | null>(null);
+  const wishlistCartAbortControllersRef = useRef(new Map<number, AbortController>());
+  const wishlistBulkCartAbortRef = useRef<AbortController | null>(null);
   const removingProductIdsRef = useRef(new Set<number>());
   const addingAllToCartRef = useRef(false);
   const addingProductIdsRef = useRef(new Set<number>());
@@ -125,6 +127,10 @@ const Wishlist: React.FC = () => {
       wishlistFetchSeqRef.current += 1;
       wishlistFetchAbortRef.current?.abort();
       wishlistFetchAbortRef.current = null;
+      wishlistCartAbortControllersRef.current.forEach((controller) => controller.abort());
+      wishlistCartAbortControllersRef.current.clear();
+      wishlistBulkCartAbortRef.current?.abort();
+      wishlistBulkCartAbortRef.current = null;
       addingProductIdsRef.current.clear();
       clearingUnavailableRef.current = false;
     };
@@ -210,18 +216,23 @@ const Wishlist: React.FC = () => {
     const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     addingProductIdsRef.current.add(productId);
+    const abortController = createApiAbortController();
+    wishlistCartAbortControllersRef.current.set(productId, abortController);
     try {
-      await cartApi.addItem(0, productId, 1);
-      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
+      await cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal });
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:cart-updated');
       dispatchDomEvent('shop:open-cart');
     } catch (err: unknown) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !abortController.signal.aborted) {
         announceAccessibleMessage(getApiErrorMessage(err, t('messages.addFailed'), language), 'error');
       }
     } finally {
       addingProductIdsRef.current.delete(productId);
+      if (wishlistCartAbortControllersRef.current.get(productId) === abortController) {
+        wishlistCartAbortControllersRef.current.delete(productId);
+      }
     }
   };
 
@@ -240,12 +251,14 @@ const Wishlist: React.FC = () => {
     const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     setAddingAllToCart(true);
+    const abortController = createApiAbortController();
+    wishlistBulkCartAbortRef.current = abortController;
     try {
       const results = await allSettledWithConcurrency(
         directAddItems,
-        (item) => cartApi.addItem(0, item.productId, 1),
+        (item) => cartApi.addItem(0, item.productId, 1, undefined, { signal: abortController.signal }),
       );
-      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
       let added = 0;
       for (const result of results) {
         if (result.status === 'fulfilled') added += 1;
@@ -259,6 +272,7 @@ const Wishlist: React.FC = () => {
       }
     } finally {
       addingAllToCartRef.current = false;
+      if (wishlistBulkCartAbortRef.current === abortController) wishlistBulkCartAbortRef.current = null;
       if (mountedRef.current) {
         setAddingAllToCart(false);
       }

@@ -151,6 +151,9 @@ describe('BrowsingHistory request lifecycle', () => {
   it('guards add-to-cart with mount ref, per-product lock, stale-data check, and single guest cart event', () => {
     expect(pageOnlySource).toContain('const mountedRef = useRef(true);');
     expect(pageOnlySource).toContain('const inFlightCartProductIds = useRef(new Set<number>());');
+    expect(pageOnlySource).toContain('const historyCartAbortControllersRef = useRef(new Map<number, AbortController>());');
+    expect(pageOnlySource).toContain('historyCartAbortControllersRef.current.forEach((controller) => controller.abort());');
+    expect(pageOnlySource).toContain('cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal })');
     expect(pageOnlySource).toContain('if (!mountedRef.current || inFlightCartProductIds.current.has(product.id)) return;');
     expect(pageOnlySource).toContain('if (hasStaleHistoryData) {');
     const addStart = pageOnlySource.indexOf('const addHistoryProductToCart = async');
