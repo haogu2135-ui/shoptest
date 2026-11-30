@@ -12,25 +12,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CheckoutIdempotencyLifecycleContractTest {
     private static final Path CHECKOUT_ACTIONS_SOURCE = Path.of("frontend/src/hooks/useCheckoutOrderActions.ts");
     private static final Path CHECKOUT_HELPERS_SOURCE = Path.of("frontend/src/utils/checkoutHelpers.ts");
+    private static final Path CHECKOUT_PAYMENT_LIFECYCLE_SOURCE = Path.of("frontend/src/hooks/useCheckoutPaymentLifecycle.ts");
 
     @Test
     void checkoutIdempotencyKeyCannotBeLeftWithoutCleanupOrPendingOrderRecovery() throws IOException {
         String actionsSource = Files.readString(CHECKOUT_ACTIONS_SOURCE);
         String helpersSource = Files.readString(CHECKOUT_HELPERS_SOURCE);
+        String paymentLifecycleSource = Files.readString(CHECKOUT_PAYMENT_LIFECYCLE_SOURCE);
         if (!actionsSource.contains("checkoutIdempotencyKey") && !actionsSource.contains("CHECKOUT_IDEMPOTENCY_KEY")) {
             return;
         }
 
         assertTrue(
                 clearsIdempotencyKeyInSubmitFinally(actionsSource)
-                        || preservesPendingOrderRecovery(actionsSource, helpersSource),
+                        || preservesPendingOrderRecovery(actionsSource, helpersSource, paymentLifecycleSource),
                 "Checkout idempotency keys must be cleared in submit finally or paired with pending-order payment recovery");
     }
 
     @Test
     void checkoutPersistsPendingOrderBeforeClearingCartSelection() throws IOException {
         String actionsSource = Files.readString(CHECKOUT_ACTIONS_SOURCE);
-        int persistIndex = actionsSource.indexOf("persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);");
+        int persistIndex = pendingOrderPersistIndex(actionsSource);
         int clearCartIndex = actionsSource.indexOf("clearCheckoutCartItemIds();", Math.max(0, persistIndex));
 
         assertTrue(persistIndex >= 0, "Checkout should persist pending-order recovery after order creation");
@@ -44,8 +46,11 @@ class CheckoutIdempotencyLifecycleContractTest {
                 .find();
     }
 
-    private boolean preservesPendingOrderRecovery(String actionsSource, String helpersSource) {
-        int persistIndex = actionsSource.indexOf("persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);");
+    private boolean preservesPendingOrderRecovery(
+            String actionsSource,
+            String helpersSource,
+            String paymentLifecycleSource) {
+        int persistIndex = pendingOrderPersistIndex(actionsSource);
         int paymentCreateIndex = actionsSource.indexOf("paymentApi.create(", Math.max(0, persistIndex));
         return helpersSource.contains("CHECKOUT_PENDING_ORDER_KEY")
                 && helpersSource.contains("export const readCheckoutPendingOrder = () =>")
@@ -54,11 +59,23 @@ class CheckoutIdempotencyLifecycleContractTest {
                 && Pattern.compile("catch \\(paymentError: unknown\\) \\{[\\s\\S]{0,480}setPaymentCreateError\\([\\s\\S]{0,480}return;")
                         .matcher(actionsSource)
                         .find()
-                && Pattern.compile("setPayment\\(paymentRes\\.data\\);[\\s\\S]{0,220}clearCheckoutIdempotencyKey\\(\\);[\\s\\S]{0,220}clearCheckoutPendingOrder\\(\\);")
+                && Pattern.compile("setPayment\\(paymentRes\\.data\\);[\\s\\S]{0,220}clearCheckoutIdempotencyKey\\(\\);")
                         .matcher(actionsSource)
                         .find()
-                && Pattern.compile("const retryCreatePayment = async \\(\\) => \\{[\\s\\S]{0,520}paymentApi\\.create\\([\\s\\S]{0,520}clearCheckoutIdempotencyKey\\(\\);[\\s\\S]{0,220}clearCheckoutPendingOrder\\(\\);")
+                && paymentLifecycleSource.contains("clearCheckoutPendingOrder();")
+                && paymentLifecycleSource.contains("recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED'")
+                && Pattern.compile("const retryCreatePayment = async \\(\\) => \\{[\\s\\S]{0,520}paymentApi\\.create\\([\\s\\S]{0,520}clearCheckoutIdempotencyKey\\(\\);")
                         .matcher(actionsSource)
                         .find();
+    }
+
+    private int pendingOrderPersistIndex(String source) {
+        int currentSignature = source.indexOf(
+                "persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems, hasToken);");
+        if (currentSignature >= 0) {
+            return currentSignature;
+        }
+        return source.indexOf(
+                "persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems);");
     }
 }
