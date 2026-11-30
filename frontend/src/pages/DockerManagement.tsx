@@ -121,7 +121,7 @@ const DockerManagement: React.FC = () => {
   ], [acting, canAction, t]);
 
   if (loading && !status) return <div className="docker-management"><ShopSpin spinning tip={t('common.loading')}><div className="docker-management__loading" /></ShopSpin></div>;
-  if (error && !status) return <PageError message={error} onRetry={loadContainers} />;
+  if (error && !status) return <PageError title={t('pages.dockerAdmin.loadFailed')} description={error} retryLabel={t('common.retry')} onRetry={loadContainers} />;
   const containers = status?.containers || [];
   return <div className="docker-management">
     <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ReloadOutlined />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
