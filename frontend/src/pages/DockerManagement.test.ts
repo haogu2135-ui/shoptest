@@ -11,6 +11,8 @@ describe('Docker management safety contracts', () => {
     expect(serviceSource).toContain('List.of("docker", normalizedAction, normalizedContainer)');
     expect(serviceSource).toContain('ACTIONS.contains(normalizedAction)');
     expect(serviceSource).toContain('CONTAINER_NAME.matcher(normalizedContainer).matches()');
+    expect(serviceSource).toContain('drainOutput(process.getInputStream(), output)');
+    expect(serviceSource).toContain('MAX_OUTPUT_LENGTH');
     expect(serviceSource).not.toContain('Runtime.getRuntime().exec');
   });
 });
