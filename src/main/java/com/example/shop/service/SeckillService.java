@@ -12,6 +12,7 @@ import com.example.shop.entity.SeckillCampaign;
 import com.example.shop.entity.SeckillClaim;
 import com.example.shop.entity.SeckillItem;
 import com.example.shop.entity.User;
+import com.example.shop.module.commerce.SeckillModule;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.ProductRepository;
@@ -46,7 +47,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
-public class SeckillService {
+public class SeckillService implements SeckillModule {
     private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Set<String> CAMPAIGN_STATUSES = Set.of("DRAFT", "PUBLISHED", "PAUSED");
     private static final int PRODUCT_BATCH_SIZE = 40;

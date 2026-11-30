@@ -4,8 +4,8 @@ import com.example.shop.dto.OrderCustomerResponse;
 import com.example.shop.dto.SeckillCampaignResponse;
 import com.example.shop.dto.SeckillPurchaseRequest;
 import com.example.shop.entity.Order;
+import com.example.shop.module.commerce.SeckillModule;
 import com.example.shop.security.SecurityUtils;
-import com.example.shop.service.SeckillService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +27,7 @@ import java.util.Map;
 @RequestMapping("/seckill")
 @RequiredArgsConstructor
 public class SeckillController {
-    private final SeckillService seckillService;
+    private final SeckillModule seckillService;
 
     @GetMapping("/campaigns")
     public ResponseEntity<List<SeckillCampaignResponse>> campaigns() {

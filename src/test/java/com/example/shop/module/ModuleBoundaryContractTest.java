@@ -38,12 +38,15 @@ import com.example.shop.controller.UserController;
 import com.example.shop.module.user.UserModule;
 import com.example.shop.module.user.PetProfileModule;
 import com.example.shop.module.gallery.PetGalleryModule;
+import com.example.shop.module.commerce.SeckillModule;
 import com.example.shop.service.UserService;
 import com.example.shop.service.PetProfileService;
 import com.example.shop.service.PetGalleryService;
+import com.example.shop.service.SeckillService;
 import com.example.shop.controller.UserAddressController;
 import com.example.shop.controller.PetProfileController;
 import com.example.shop.controller.PetGalleryController;
+import com.example.shop.controller.SeckillController;
 import com.example.shop.controller.UserAliasController;
 import com.example.shop.controller.UserAddressAliasController;
 import com.example.shop.controller.FavoritesController;
@@ -206,6 +209,13 @@ class ModuleBoundaryContractTest {
         Field galleryDependency = PetGalleryController.class.getDeclaredField("petGalleryService");
         assertEquals(PetGalleryModule.class, galleryDependency.getType());
         assertTrue(PetGalleryModule.class.isAssignableFrom(PetGalleryService.class));
+    }
+
+    @Test
+    void seckillControllerUsesTheCommerceModuleContract() throws Exception {
+        Field seckillDependency = SeckillController.class.getDeclaredField("seckillService");
+        assertEquals(SeckillModule.class, seckillDependency.getType());
+        assertTrue(SeckillModule.class.isAssignableFrom(SeckillService.class));
     }
 
     @Test
