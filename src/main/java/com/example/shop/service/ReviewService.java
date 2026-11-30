@@ -6,11 +6,12 @@ import com.example.shop.dto.PublicReviewResponse;
 import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Review;
+import com.example.shop.module.review.ReviewModule;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.List;
 
-public interface ReviewService {
+public interface ReviewService extends ReviewModule {
     List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId);
     List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId, int page, int size);
     List<PublicReviewResponse> getPublicReviewsByProductId(Long productId, Long currentUserId, int page, int size, Integer rating, Boolean withPhotos, String sort);

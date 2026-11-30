@@ -7,8 +7,8 @@ import com.example.shop.dto.ReviewHelpfulResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.dto.ReviewImageUploadResponse;
 import com.example.shop.dto.PublicReviewResponse;
+import com.example.shop.module.review.ReviewModule;
 import com.example.shop.service.ReviewImageService;
-import com.example.shop.service.ReviewService;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ import java.util.Locale;
 @Validated
 public class ReviewController {
 
-    private final ReviewService reviewService;
+    private final ReviewModule reviewService;
     private final ReviewImageService reviewImageService;
 
     @GetMapping("/product/{productId}")

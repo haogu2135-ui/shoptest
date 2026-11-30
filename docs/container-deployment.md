@@ -1,6 +1,6 @@
 # 容器化部署与模块边界
 
-商城目前包含独立的 React 前端、Spring Boot 商城 API 和可选的 Spring Cloud Gateway。后端正在采用模块化单体边界：商品、分类和品牌能力通过 `CatalogModule`、购物车通过 `CartModule`、愿望清单通过 `WishlistModule`、通知通过 `NotificationModule`、优惠券钱包通过 `CouponModule`、结算能力通过 `CheckoutModule`、订单门面通过 `OrderModule`、支付能力通过 `PaymentModule` 暴露，用户、库存等领域仍在同一进程和数据库事务内；网关的领域路由目前都指向该 API，并不代表这些领域已经拆成独立微服务。新部署方案将前端和 API 分别构建为镜像，使用外部 MySQL、Redis；它不依赖 Nacos，也不修改现有线上部署文件。需要服务发现时，继续使用 `docs/nacos-gateway-setup.md` 中的网关方案。
+商城目前包含独立的 React 前端、Spring Boot 商城 API 和可选的 Spring Cloud Gateway。后端正在采用模块化单体边界：商品、分类和品牌能力通过 `CatalogModule`、购物车通过 `CartModule`、愿望清单通过 `WishlistModule`、通知通过 `NotificationModule`、优惠券钱包通过 `CouponModule`、评价通过 `ReviewModule`、结算能力通过 `CheckoutModule`、订单门面通过 `OrderModule`、支付能力通过 `PaymentModule` 暴露，用户、库存等领域仍在同一进程和数据库事务内；网关的领域路由目前都指向该 API，并不代表这些领域已经拆成独立微服务。新部署方案将前端和 API 分别构建为镜像，使用外部 MySQL、Redis；它不依赖 Nacos，也不修改现有线上部署文件。需要服务发现时，继续使用 `docs/nacos-gateway-setup.md` 中的网关方案。
 
 ## 准备与启动
 
