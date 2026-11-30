@@ -3,9 +3,9 @@ package com.example.shop.controller;
 import com.example.shop.dto.UserAddressRequest;
 import com.example.shop.dto.UserAddressResponse;
 import com.example.shop.entity.UserAddress;
+import com.example.shop.module.user.AddressModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
-import com.example.shop.service.UserAddressService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -33,7 +33,7 @@ import java.util.function.Function;
 public class UserAddressController {
     private static final Function<UserAddress, UserAddressResponse> ADDRESS_RESPONSE_FACTORY = UserAddressResponse::from;
 
-    private final UserAddressService userAddressService;
+    private final AddressModule userAddressService;
 
     @GetMapping
     public List<UserAddressResponse> getAddresses(@RequestParam(required = false) Long userId, Authentication authentication) {

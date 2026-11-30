@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.entity.UserAddress;
+import com.example.shop.module.user.AddressModule;
 import com.example.shop.repository.UserAddressMapper;
 import com.example.shop.repository.UserMapper;
 import org.springframework.stereotype.Service;
@@ -15,7 +16,7 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class UserAddressService {
+public class UserAddressService implements AddressModule {
     private static final int MAX_ADDRESSES_PER_USER = 100;
     private static final Pattern CONTROL_TEXT_PATTERN = Pattern.compile("[\\p{Cntrl}&&[^\\r\\n\\t]]");
     private static final Pattern WHITESPACE_TEXT_PATTERN = Pattern.compile("\\s+");
