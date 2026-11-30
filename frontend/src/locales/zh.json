@@ -278,7 +278,10 @@
     "groupCustomers": "客户与服务",
     "groupSystem": "系统与安全",
     "systemStatusActions": "系统状态",
-    "registryStatusActions": "注册中心状态"
+    "registryStatusActions": "注册中心状态",
+    "docker": "Docker 管理",
+    "dockerReadActions": "查看 Docker 容器",
+    "dockerActionActions": "Docker 生命周期操作"
   },
   "nav": {
     "sell": "卖家中心",
@@ -4595,6 +4598,34 @@
       "freeShipping": "免运费",
       "policyFooter": "感谢您在 ShopMX 购物。符合条件的商品支持 30 天无忧退换货与 7×24 宠物客服支持。请妥善保存本商业购物凭证。",
       "printFallbackBlocked": "无法自动打开打印窗口，请使用浏览器的打印菜单（Ctrl/Cmd + P）。"
+    },
+    "dockerAdmin": {
+      "eyebrow": "容器运维",
+      "title": "Docker 管理",
+      "description": "查看本机容器状态并执行受控操作，所有操作均经过白名单和审计记录。",
+      "loadFailed": "Docker 容器加载失败",
+      "unavailable": "Docker 服务不可用",
+      "actionFailed": "Docker 操作失败",
+      "actionDone": "Docker 操作已完成",
+      "total": "容器总数",
+      "running": "运行中",
+      "unhealthy": "不健康",
+      "containerList": "容器列表",
+      "empty": "暂无容器",
+      "name": "名称",
+      "image": "镜像",
+      "state": "状态",
+      "health": "健康状态",
+      "ports": "端口",
+      "start": "启动",
+      "stop": "停止",
+      "restart": "重启",
+      "healthValues": {
+        "healthy": "健康",
+        "unhealthy": "不健康",
+        "starting": "启动中",
+        "none": "未上报"
+      }
     }
   },
   "notFound": {

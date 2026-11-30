@@ -1979,6 +1979,34 @@
         "APPROVED": "Aprobada",
         "HIDDEN": "Oculta"
       }
+    },
+    "dockerAdmin": {
+      "eyebrow": "Operaciones de contenedores",
+      "title": "Gestión de Docker",
+      "description": "Consulta el estado de los contenedores y ejecuta acciones controladas. Todas las acciones están auditadas.",
+      "loadFailed": "No se pudieron cargar los contenedores Docker",
+      "unavailable": "El servicio Docker no está disponible",
+      "actionFailed": "La acción de Docker falló",
+      "actionDone": "Acción de Docker completada",
+      "total": "Contenedores totales",
+      "running": "En ejecución",
+      "unhealthy": "No saludables",
+      "containerList": "Contenedores",
+      "empty": "No hay contenedores",
+      "name": "Nombre",
+      "image": "Imagen",
+      "state": "Estado",
+      "health": "Salud",
+      "ports": "Puertos",
+      "start": "Iniciar",
+      "stop": "Detener",
+      "restart": "Reiniciar",
+      "healthValues": {
+        "healthy": "Saludable",
+        "unhealthy": "No saludable",
+        "starting": "Iniciando",
+        "none": "Sin reporte"
+      }
     }
   },
   "adminLayout": {
@@ -2086,6 +2114,9 @@
     "groupCustomers": "Clientes y soporte",
     "groupSystem": "Sistema y seguridad",
     "systemStatusActions": "Estado del sistema",
-    "registryStatusActions": "Estado del registro"
+    "registryStatusActions": "Estado del registro",
+    "docker": "Gestión de Docker",
+    "dockerReadActions": "Ver contenedores Docker",
+    "dockerActionActions": "Acciones del ciclo de vida de Docker"
   }
 }

@@ -278,7 +278,10 @@
     "groupCustomers": "Customers & Support",
     "groupSystem": "System & Security",
     "systemStatusActions": "System status",
-    "registryStatusActions": "Registry status"
+    "registryStatusActions": "Registry status",
+    "docker": "Docker management",
+    "dockerReadActions": "View Docker inventory",
+    "dockerActionActions": "Docker lifecycle actions"
   },
   "nav": {
     "sell": "Seller center",
@@ -4595,6 +4598,34 @@
       "freeShipping": "Free",
       "policyFooter": "Thank you for shopping with ShopMX. 30-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.",
       "printFallbackBlocked": "Print dialog could not be opened automatically. Please use your browser print menu (Ctrl/Cmd + P)."
+    },
+    "dockerAdmin": {
+      "eyebrow": "Container operations",
+      "title": "Docker management",
+      "description": "Inspect and safely control containers on this host. Actions are allowlisted and audited.",
+      "loadFailed": "Could not load Docker containers",
+      "unavailable": "Docker daemon is unavailable",
+      "actionFailed": "Docker action failed",
+      "actionDone": "Docker action completed",
+      "total": "Total containers",
+      "running": "Running",
+      "unhealthy": "Unhealthy",
+      "containerList": "Containers",
+      "empty": "No containers found",
+      "name": "Name",
+      "image": "Image",
+      "state": "State",
+      "health": "Health",
+      "ports": "Ports",
+      "start": "Start",
+      "stop": "Stop",
+      "restart": "Restart",
+      "healthValues": {
+        "healthy": "Healthy",
+        "unhealthy": "Unhealthy",
+        "starting": "Starting",
+        "none": "Not reported"
+      }
     }
   },
   "notFound": {
