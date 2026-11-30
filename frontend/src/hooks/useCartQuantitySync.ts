@@ -9,6 +9,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 export const DEFAULT_CART_QUANTITY_SYNC_DELAY_MS = 350;
 
 type UseCartQuantitySyncOptions = {
+  getCartItems?: () => CartItem[];
   isMounted: () => boolean;
   onQuantitySyncError: (error: unknown) => void | Promise<void>;
   setQuantityPending: (itemId: number, pending: boolean) => void;
@@ -17,6 +18,7 @@ type UseCartQuantitySyncOptions = {
 };
 
 export const useCartQuantitySync = ({
+  getCartItems,
   isMounted,
   onQuantitySyncError,
   setQuantityPending,
@@ -80,7 +82,8 @@ export const useCartQuantitySync = ({
         })
         .then(() => {
           if (!isActive(itemId, requestVersion)) return;
-          dispatchDomEvent('shop:cart-updated');
+          const items = getCartItems?.();
+          dispatchDomEvent('shop:cart-updated', Array.isArray(items) ? { items } : undefined);
         })
         .catch((error: unknown) => {
           if (!isActive(itemId, requestVersion)) return;
@@ -139,7 +142,8 @@ export const useCartQuantitySync = ({
       if (failed) {
         throw failed.reason;
       }
-      dispatchDomEvent('shop:cart-updated');
+      const items = getCartItems?.();
+      dispatchDomEvent('shop:cart-updated', Array.isArray(items) ? { items } : undefined);
     } catch (error: unknown) {
       if (!isLifecycleActive()) return;
       await onQuantitySyncError(error);
@@ -148,7 +152,7 @@ export const useCartQuantitySync = ({
     } finally {
       if (isLifecycleActive()) clearQuantityPending(itemsToSync.map((item) => item.id));
     }
-  }, [clearQuantityPending, clearQuantityTimer, isLifecycleActive, onQuantitySyncError]);
+  }, [clearQuantityPending, clearQuantityTimer, getCartItems, isLifecycleActive, onQuantitySyncError]);
 
   useEffect(() => {
     disposedRef.current = false;

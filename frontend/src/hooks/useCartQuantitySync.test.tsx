@@ -39,6 +39,7 @@ const SyncProbe = React.forwardRef<CartQuantitySyncApi, {
   mounted?: boolean;
   onError?: jest.Mock;
   setPending?: jest.Mock;
+  getCartItems?: () => CartItem[];
 }>(({ clearPending = jest.fn(), mounted = true, onError = jest.fn(), setPending = jest.fn() }, ref) => {
   const api = useCartQuantitySync({
     isMounted: () => mounted,
