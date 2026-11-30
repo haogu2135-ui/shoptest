@@ -283,7 +283,7 @@ const PaymentInstructions: React.FC = () => {
       abortController.abort();
       if (channelAbortRef.current === abortController) channelAbortRef.current = null;
     };
-  }, [normalizedOrderNo, order?.currency, order?.paymentMethod, payment?.channel, payment?.currency]);
+  }, [order?.currency, order?.paymentMethod, payment?.channel, payment?.currency]);
 
   useEffect(() => {
     if (!normalizedOrderNo || (!guestEmail && !isAuthenticated)) {

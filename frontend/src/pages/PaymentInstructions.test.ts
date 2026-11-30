@@ -201,6 +201,16 @@ describe('PaymentInstructions step readability guards', () => {
     expect(pageSource).toContain("{paymentStatusLabel || paymentStatus || t('pages.paymentInstructions.pendingTitle')}");
   });
 
+  it('does not reload the global payment channel catalogue when only the order number changes', () => {
+    const channelEffectStart = pageShellSource.indexOf('Payment responses already carry the currency');
+    const channelEffect = pageShellSource.slice(channelEffectStart, pageShellSource.indexOf('  useEffect(() => {', channelEffectStart + 1));
+
+    expect(channelEffectStart).toBeGreaterThanOrEqual(0);
+    expect(channelEffect).not.toContain('normalizedOrderNo');
+    expect(channelEffect).toContain('order?.paymentMethod');
+    expect(channelEffect).toContain('payment?.currency');
+  });
+
   it('treats CANCELLED orders as terminal, stops polling, hides open-payment CTA, and formats timestamps safely', () => {
     expect(pageShellSource).toContain("const isCancelled = orderStatusCode === 'CANCELLED' || paymentStatus === 'CANCELLED';");
     expect(pageShellSource).toContain('const isExpiredOrFailed = recovery.isExpired || isFailed || isCancelled;');
