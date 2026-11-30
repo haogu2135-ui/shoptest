@@ -34,6 +34,7 @@ node scripts/analyze-bundle.js
 
 ```sh
 cd frontend
+npm run test:commercial-browser-contract
 npx playwright install chromium
 npm run test:commercial-browser-smoke
 npm run test:commercial-mobile-device-smoke

@@ -25,7 +25,7 @@ const base = (process.env.SHOPTEST_UI_BASE || 'http://127.0.0.1:4187').replace(/
 const requireBrowser = String(process.env.SHOPTEST_REQUIRE_BROWSER || '').trim() === '1';
 const results = [];
 
-const isBrowserUnavailable = (error) => /Executable doesn't exist|does not support .* on .*arm64/i.test(
+const isBrowserUnavailable = (error) => /Executable doesn't exist|(?:does not support .* on|not supported:?) .*arm64|arm64 .*not supported/i.test(
   String(error && error.message ? error.message : error),
 );
 

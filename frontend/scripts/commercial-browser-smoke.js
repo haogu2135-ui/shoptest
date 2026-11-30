@@ -22,7 +22,7 @@ const requireBrowser = String(process.env.SHOPTEST_REQUIRE_BROWSER || '').trim()
 const results = [];
 let transientBrowserRetryCount = 0;
 
-const isBrowserUnavailable = (error) => /Executable doesn't exist|does not support .* on .*arm64/i.test(
+const isBrowserUnavailable = (error) => /Executable doesn't exist|(?:does not support .* on|not supported:?) .*arm64|arm64 .*not supported/i.test(
   String(error && error.message ? error.message : error),
 );
 

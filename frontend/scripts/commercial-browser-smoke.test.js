@@ -6,6 +6,7 @@ const mobileSmoke = require('./commercial-mobile-device-smoke');
 const unavailableErrors = [
   new Error("Executable doesn't exist at /tmp/chromium"),
   new Error('browserType.launch: this binary does not support Ubuntu on arm64'),
+  new Error('Host system is not supported: ubuntu26.04-arm64'),
 ];
 
 for (const error of unavailableErrors) {
