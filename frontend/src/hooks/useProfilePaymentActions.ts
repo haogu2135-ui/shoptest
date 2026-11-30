@@ -5,6 +5,7 @@ import type { OrderCustomer, PaymentChannel, PaymentCustomer } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { getPaymentRecoveryState } from '../utils/paymentRecovery';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   getPreferredPaymentChannel,
   normalizeStatusCode,
@@ -85,18 +86,25 @@ export const useProfilePaymentActions = ({
     refreshStateAbortRef.current = abortController;
     const requestIsActive = () => !abortController.signal.aborted && mountedRef.current && isActive();
     try {
-      const [orderRes, paymentListRes] = await Promise.all([
+      const [orderResult, paymentResult] = await Promise.allSettled([
         orderApi.getById(orderId, undefined, undefined, { signal: abortController.signal }),
         paymentApi.getByOrder(orderId, undefined, undefined, { signal: abortController.signal }),
       ]);
       if (!requestIsActive()) return;
-      const paymentList = paymentListRes.data || [];
+      if (orderResult.status === 'rejected') throw orderResult.reason;
+      const paymentList = paymentResult.status === 'fulfilled' ? (paymentResult.value.data || []) : [];
+      if (paymentResult.status === 'rejected') {
+        reportNonBlockingError('Profile.refreshPaymentStatePayments', paymentResult.reason);
+      }
       const latestPayment = paymentList[0] || null;
-      setSelectedOrder(orderRes.data);
+      setSelectedOrder(orderResult.value.data);
       setOrderPayments(paymentList);
       if (latestPayment) {
         setSelectedPayment(latestPayment);
         setSelectedPaymentMethod(getPreferredPaymentChannel(paymentChannels, latestPayment.channel));
+      } else {
+        setSelectedPayment(null);
+        setSelectedPaymentMethod('');
       }
     } catch (error) {
       if (!abortController.signal.aborted) throw error;
