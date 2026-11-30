@@ -1253,6 +1253,29 @@ const { adminApi } = require('./admin');
     }));
   });
 
+  it('shares payment channels across abortable callers without forwarding a caller signal', async () => {
+    jest.resetModules();
+    let resolveRequest!: (value: unknown) => void;
+    mockGet.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRequest = resolve;
+    }));
+    const { paymentApi } = require('./index');
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const firstRequest = paymentApi.getChannels({ signal: firstController.signal });
+    const secondRequest = paymentApi.getChannels({ signal: secondController.signal });
+
+    firstController.abort();
+    resolveRequest({ data: [{ code: 'STRIPE', displayName: 'Stripe' }] });
+
+    await expect(firstRequest).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(secondRequest).resolves.toEqual({
+      data: [{ code: 'STRIPE', displayName: 'Stripe' }],
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(mockGet.mock.calls[0][1]).not.toHaveProperty('signal');
+  });
+
   it('unwraps paged payment channel response envelopes before caching', async () => {
     jest.resetModules();
     mockGet.mockResolvedValueOnce({

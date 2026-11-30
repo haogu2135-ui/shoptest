@@ -770,14 +770,18 @@ export const redeemCouponCode = couponApi.redeemCode;
 export const paymentApi = {
     getInfo: (options?: ApiRequestOptions) => api.get<{ status: string; channels: PaymentChannel[]; endpoints: Record<string, string> }>('/payments', anonymousGetConfig(undefined, options)),
     getChannels: (options?: ApiRequestOptions) => {
-        const canShare = !options?.bypassCache && !options?.signal;
-        const load = () => api.get<PaymentChannel[]>('/payments/channels', anonymousGetConfig(undefined, options))
+        const canShare = !options?.bypassCache;
+        // Share the underlying catalogue request even when a page supplies an
+        // AbortSignal. withAbortSignal below cancels only that caller's wait,
+        // so another mounted surface can reuse the response.
+        const loadOptions = cacheLoaderOptions(options);
+        const load = () => api.get<PaymentChannel[]>('/payments/channels', anonymousGetConfig(undefined, loadOptions))
             .then(withArrayData);
         if (!canShare) return withAbortSignal(load(), options?.signal);
         if (paymentChannelRuntime.cache && paymentChannelRuntime.cache.expiresAt > Date.now()) {
-            return Promise.resolve(paymentChannelRuntime.cache.response);
+            return withAbortSignal(Promise.resolve(paymentChannelRuntime.cache.response), options?.signal);
         }
-        if (paymentChannelRuntime.request) return paymentChannelRuntime.request;
+        if (paymentChannelRuntime.request) return withAbortSignal(paymentChannelRuntime.request, options?.signal);
         paymentChannelRuntime.request = load()
             .then((response) => {
                 paymentChannelRuntime.cache = { response, expiresAt: Date.now() + PAYMENT_CHANNEL_CACHE_MS };
@@ -786,7 +790,7 @@ export const paymentApi = {
             .finally(() => {
                 paymentChannelRuntime.request = null;
             });
-        return paymentChannelRuntime.request;
+        return withAbortSignal(paymentChannelRuntime.request, options?.signal);
     },
     create: (orderId: number, channel: string, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => api.post<PaymentCustomer>('/payments', {
         orderId: toPathId(orderId),
