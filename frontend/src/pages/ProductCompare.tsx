@@ -72,6 +72,8 @@ const ProductCompare: React.FC = () => {
   const compareFetchSeqRef = useRef(0);
   const compareAbortRef = useRef<AbortController | null>(null);
   const inFlightCartProductIds = useRef(new Set<number>());
+  const compareCartAbortControllersRef = useRef(new Map<number, AbortController>());
+  const compareBulkCartAbortRef = useRef<AbortController | null>(null);
   const addingDirectReadyRef = useRef(false);
 
   const fetchComparedProducts = useCallback(async () => {
@@ -130,6 +132,10 @@ const ProductCompare: React.FC = () => {
       compareAbortRef.current?.abort();
       compareAbortRef.current = null;
       inFlightCartProductIds.current.clear();
+      compareCartAbortControllersRef.current.forEach((controller) => controller.abort());
+      compareCartAbortControllersRef.current.clear();
+      compareBulkCartAbortRef.current?.abort();
+      compareBulkCartAbortRef.current = null;
       addingDirectReadyRef.current = false;
     };
   }, []);
@@ -203,24 +209,30 @@ const ProductCompare: React.FC = () => {
     }
     inFlightCartProductIds.current.add(product.id);
     const token = getLocalStorageItem('token');
+    const abortController = createApiAbortController();
+    compareCartAbortControllersRef.current.set(product.id, abortController);
     try {
       if (token) {
-        await cartApi.addItem(0, product.id, 1);
-        if (!mountedRef.current) return;
+        await cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal });
+        if (!mountedRef.current || abortController.signal.aborted) return;
         dispatchDomEvent('shop:cart-updated');
       } else {
-        addGuestCartItem({ ...product, imageUrl: resolveCompareImage(product.imageUrl) }, 1, undefined, getPrice(product));
+        const addedItem = addGuestCartItem({ ...product, imageUrl: resolveCompareImage(product.imageUrl) }, 1, undefined, getPrice(product));
+        if (!addedItem) return;
       }
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:open-cart');
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !abortController.signal.aborted) {
         reportNonBlockingError('ProductCompare.addToCart', error);
         announceAccessibleMessage(t('messages.addFailed'), 'error');
       }
     } finally {
       inFlightCartProductIds.current.delete(product.id);
+      if (compareCartAbortControllersRef.current.get(product.id) === abortController) {
+        compareCartAbortControllersRef.current.delete(product.id);
+      }
     }
   };
 
@@ -239,13 +251,15 @@ const ProductCompare: React.FC = () => {
     addingDirectReadyRef.current = true;
     productsToAdd.forEach((product) => inFlightCartProductIds.current.add(product.id));
     const token = getLocalStorageItem('token');
+    const abortController = createApiAbortController();
+    compareBulkCartAbortRef.current = abortController;
     try {
       if (token) {
         const results = await allSettledWithConcurrency(
           productsToAdd,
-          (product) => cartApi.addItem(0, product.id, 1),
+          (product) => cartApi.addItem(0, product.id, 1, undefined, { signal: abortController.signal }),
         );
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || abortController.signal.aborted) return;
         const added = results.filter((result) => result.status === 'fulfilled').length;
         if (added === 0) {
           announceAccessibleMessage(t('messages.addFailed'), 'error');
@@ -255,20 +269,22 @@ const ProductCompare: React.FC = () => {
         announceAccessibleMessage(t('pages.wishlist.addedAllToCart', { count: added }), 'success');
       } else {
         productsToAdd.forEach((product) => {
-          addGuestCartItem({ ...product, imageUrl: resolveCompareImage(product.imageUrl) }, 1, undefined, getPrice(product));
+          const addedItem = addGuestCartItem({ ...product, imageUrl: resolveCompareImage(product.imageUrl) }, 1, undefined, getPrice(product));
+          if (!addedItem) return;
         });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || abortController.signal.aborted) return;
         announceAccessibleMessage(t('pages.wishlist.addedAllToCart', { count: productsToAdd.length }), 'success');
       }
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortController.signal.aborted) return;
       dispatchDomEvent('shop:open-cart');
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !abortController.signal.aborted) {
         reportNonBlockingError('ProductCompare.addDirectReadyProductsToCart', error);
         announceAccessibleMessage(t('messages.addFailed'), 'error');
       }
     } finally {
       productsToAdd.forEach((product) => inFlightCartProductIds.current.delete(product.id));
+      if (compareBulkCartAbortRef.current === abortController) compareBulkCartAbortRef.current = null;
       addingDirectReadyRef.current = false;
     }
   };
