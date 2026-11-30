@@ -2,7 +2,7 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.LogisticsTrackRequest;
 import com.example.shop.dto.LogisticsTrackResponse;
-import com.example.shop.service.LogisticsService;
+import com.example.shop.module.logistics.LogisticsModule;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +26,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class LogisticsController {
-    private final LogisticsService logisticsService;
+    private final LogisticsModule logisticsService;
     @Autowired
     private GuestAccessRateLimitService guestAccessRateLimitService;
 

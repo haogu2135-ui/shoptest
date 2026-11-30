@@ -2,6 +2,7 @@ package com.example.shop.service;
 
 import com.example.shop.config.HttpClientConfig;
 import com.example.shop.dto.LogisticsTrackResponse;
+import com.example.shop.module.logistics.LogisticsModule;
 import com.example.shop.entity.Order;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.security.SecurityUtils;
@@ -44,7 +45,7 @@ import java.util.regex.Pattern;
 
 @Service
 @Slf4j
-public class LogisticsService {
+public class LogisticsService implements LogisticsModule {
     private static final Pattern TRACKING_NUMBER_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*");
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
