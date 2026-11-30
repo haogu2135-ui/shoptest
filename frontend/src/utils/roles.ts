@@ -66,6 +66,7 @@ export const REGISTRY_PAGE_PERMISSION = 'registry';
 export const CONFIG_CENTER_PAGE_PERMISSION = 'config-center';
 export const TRAFFIC_CONTROL_PAGE_PERMISSION = 'traffic-control';
 export const SYSTEM_PAGE_PERMISSION = 'system';
+export const DOCKER_PAGE_PERMISSION = 'docker';
 export const BUGS_READ_PERMISSION = 'bugs:read';
 export const BUGS_WRITE_PERMISSION = 'bugs:write';
 export const BUGS_STATUS_PERMISSION = 'bugs:status';
@@ -227,7 +228,7 @@ export const ADMIN_NAV_PAGE_PERMISSIONS = [
   CONFIG_CENTER_PAGE_PERMISSION,
   TRAFFIC_CONTROL_PAGE_PERMISSION,
   SYSTEM_PAGE_PERMISSION,
-  'docker',
+  DOCKER_PAGE_PERMISSION,
 ];
 
 export const ADMIN_PAGE_PERMISSIONS = [
@@ -267,6 +268,7 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   'config-center': 'configCenter',
   'traffic-control': 'trafficControl',
   system: 'system',
+  [DOCKER_PAGE_PERMISSION]: 'docker',
   [ORDER_STATUS_PERMISSION]: 'orderStatusActions',
   [ORDER_FULFILLMENT_PERMISSION]: 'orderFulfillmentActions',
   [ORDER_PAYMENT_PERMISSION]: 'orderPaymentActions',
