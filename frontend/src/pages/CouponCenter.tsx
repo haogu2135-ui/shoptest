@@ -153,16 +153,26 @@ const CouponCenter: React.FC = () => {
       const cartPromise = isAuthenticated
         ? cartApi.getItems(0, { signal: abortController.signal }).then((res) => res.data || []).catch(() => [] as CartItem[])
         : Promise.resolve(getGuestCartItems());
-      const [publicRes, mineRes, cartItems] = await Promise.all([
+      const [publicResult, mineResult, cartResult] = await Promise.allSettled([
         couponApi.getPublic({ signal: abortController.signal }),
         isAuthenticated ? couponApi.getByUser(0, { signal: abortController.signal }) : Promise.resolve({ data: [] as UserCoupon[] }),
         cartPromise,
       ]);
       if (!mountedRef.current || requestId !== loadCouponsRequestRef.current || abortController.signal.aborted) return;
+      if (publicResult.status === 'rejected') {
+        throw publicResult.reason;
+      }
+      const mineData = mineResult.status === 'fulfilled'
+        ? mineResult.value.data
+        : (() => {
+          reportNonBlockingError('CouponCenter.loadWallet', mineResult.reason);
+          return [] as UserCoupon[];
+        })();
+      const cartItems = cartResult.status === 'fulfilled' ? cartResult.value : [];
       const safeCartItems = toSafeArray<CartItem>(cartItems);
-      const livePublicCoupons = toSafeArray<CouponPublic>(publicRes.data);
+      const livePublicCoupons = toSafeArray<CouponPublic>(publicResult.value.data);
       setPublicCoupons(livePublicCoupons.length > 0 ? livePublicCoupons : getFallbackPublicCoupons());
-      setMyCoupons(toSafeArray<UserCoupon>(mineRes.data));
+      setMyCoupons(toSafeArray<UserCoupon>(mineData));
       setCartSubtotal(getCartSubtotal(safeCartItems));
       setCartItemCount(getCartItemCount(safeCartItems));
       setLoadError(false);

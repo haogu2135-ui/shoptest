@@ -18,6 +18,9 @@ describe('CouponCenter mobile coupon rail contract', () => {
     expect(source).toContain('loadCouponsAbortRef.current?.abort();');
     expect(source).toContain('couponApi.getPublic({ signal: abortController.signal })');
     expect(source).toContain('couponApi.getByUser(0, { signal: abortController.signal })');
+    expect(source).toContain('const [publicResult, mineResult, cartResult] = await Promise.allSettled([');
+    expect(source).toContain("reportNonBlockingError('CouponCenter.loadWallet', mineResult.reason)");
+    expect(source).toContain('if (publicResult.status === \'rejected\')');
     expect(source).toContain('if (abortController.signal.aborted) return;');
   });
 
