@@ -28,6 +28,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { hasStoredValue } from '../utils/safeStorage';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import ShopButton from '../components/ShopButton';
@@ -211,11 +212,15 @@ const UserManagement: React.FC = () => {
     try {
       setLoading(true);
       const params = { keyword: debouncedKeyword || undefined, role: roleFilter, status: statusFilter, page, size };
-      const [usersResponse, summaryResponse] = await Promise.all([
+      const [usersResult, summaryResult] = await Promise.allSettled([
         adminApi.getUsersPage(params, { signal: abortController.signal }),
         adminApi.getUserSummary({ keyword: params.keyword, role: params.role, status: params.status }, { signal: abortController.signal }),
       ]);
       if (!mountedRef.current || abortController.signal.aborted || fetchUsersRequestSeqRef.current !== requestSeq) return;
+      if (usersResult.status === 'rejected') {
+        throw usersResult.reason;
+      }
+      const usersResponse = usersResult.value;
       setUserLoadError(null);
       setUsers(usersResponse.data.items || []);
       const resolvedSize = usersResponse.data.size || size;
@@ -225,7 +230,13 @@ const UserManagement: React.FC = () => {
         size: resolvedSize,
         total: usersResponse.data.total || 0,
       });
-      setSummary(summaryResponse.data || null);
+      if (summaryResult.status === 'fulfilled') {
+        setSummary(summaryResult.value.data || null);
+      } else {
+        reportNonBlockingError('UserManagement.fetchSummary', summaryResult.reason);
+        setSummary(null);
+        setUserLoadError(getApiErrorMessage(summaryResult.reason, t('pages.adminUsers.fetchFailed'), language));
+      }
       setUserSnapshotLoaded(true);
     } catch (error: unknown) {
       if (abortController.signal.aborted || !mountedRef.current || fetchUsersRequestSeqRef.current !== requestSeq) return;

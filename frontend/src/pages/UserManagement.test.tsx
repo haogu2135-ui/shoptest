@@ -130,6 +130,16 @@ const flushMicrotasks = async () => {
 };
 
 describe('UserManagement admin search', () => {
+  it('keeps user rows visible when the admin summary is temporarily unavailable', async () => {
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(1, 'summary-fallback-user')]));
+    (mockAdminApi.getUserSummary as jest.Mock).mockRejectedValueOnce(new Error('summary unavailable'));
+
+    renderPage();
+
+    expect(await screen.findByText('summary-fallback-user')).toBeInTheDocument();
+    expect(await screen.findByText('pages.adminUsers.staleDataWarning')).toBeInTheDocument();
+  });
+
   it('keeps the newest result set when a superseded search resolves last', async () => {
     // Each call parks its resolver so two searches can be in flight at once and
     // completed out of order.
