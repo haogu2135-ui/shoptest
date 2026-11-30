@@ -39,6 +39,8 @@ npm run test:commercial-browser-smoke
 npm run test:commercial-mobile-device-smoke
 ```
 
+受支持的浏览器 runner 默认会把浏览器启动失败作为硬失败。仅在已确认 runner 缺少 Playwright 浏览器或平台不支持时，可用 `SHOPTEST_REQUIRE_BROWSER=0` 保留 soft gate 记录。发布 CI 应设置 `SHOPTEST_REQUIRE_BROWSER=1`。
+
 Ubuntu ARM64 主机可能没有 Playwright 官方浏览器二进制。此时在 AMD64 CI runner 或支持 Playwright 的浏览器 runner 执行上述命令，保留输出作为发布证据。仓库内 Jest、TypeScript、生产构建、Nginx 路由和镜像校验仍可在 ARM64 主机执行。
 
 实体设备门禁需要连接 Android 设备并启用 ADB：

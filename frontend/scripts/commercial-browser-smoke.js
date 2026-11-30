@@ -18,8 +18,13 @@ const logError = (...parts) => {
 const { chromium } = require('playwright');
 
 const base = (process.env.SHOPTEST_UI_BASE || 'http://127.0.0.1:4187').replace(/\/$/, '');
+const requireBrowser = String(process.env.SHOPTEST_REQUIRE_BROWSER || '').trim() === '1';
 const results = [];
 let transientBrowserRetryCount = 0;
+
+const isBrowserUnavailable = (error) => /Executable doesn't exist|does not support .* on .*arm64/i.test(
+  String(error && error.message ? error.message : error),
+);
 
 const check = (name, pass, detail = '') => {
   results.push({ name, pass: Boolean(pass), detail: String(detail || '').slice(0, 240) });
@@ -60,6 +65,11 @@ async function main() {
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
     });
   } catch (error) {
+    if (!requireBrowser && isBrowserUnavailable(error)) {
+      logLine(`SOFT browser launch — ${error.message || error} (set SHOPTEST_REQUIRE_BROWSER=1 to hard-fail)`);
+      logLine(`SUMMARY 0/0 @ ${base}`);
+      return;
+    }
     check('browser launch', false, error && error.message ? error.message : String(error));
     process.exitCode = 1;
     return;

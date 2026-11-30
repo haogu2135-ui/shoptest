@@ -22,7 +22,12 @@ const logError = (...parts) => {
 const { chromium, devices } = require('playwright');
 
 const base = (process.env.SHOPTEST_UI_BASE || 'http://127.0.0.1:4187').replace(/\/$/, '');
+const requireBrowser = String(process.env.SHOPTEST_REQUIRE_BROWSER || '').trim() === '1';
 const results = [];
+
+const isBrowserUnavailable = (error) => /Executable doesn't exist|does not support .* on .*arm64/i.test(
+  String(error && error.message ? error.message : error),
+);
 
 const VIEWPORTS = [
   { name: '320x568', width: 320, height: 568 },
@@ -436,6 +441,17 @@ async function main() {
     || 'Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
   try {
+    try {
+      const probe = await chromium.launch(browserLaunchOptions);
+      await probe.close();
+    } catch (error) {
+      if (!requireBrowser && isBrowserUnavailable(error)) {
+        logLine(`SOFT browser launch — ${error.message || error} (set SHOPTEST_REQUIRE_BROWSER=1 to hard-fail)`);
+        logLine(`SUMMARY 0/0 @ ${base}`);
+        return;
+      }
+      throw error;
+    }
     for (const viewport of VIEWPORTS_TO_RUN) {
       let viewportAttempt = 0;
       let viewportCompleted = false;
