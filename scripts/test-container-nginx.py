@@ -41,7 +41,7 @@ class ContainerNginxTest(unittest.TestCase):
         (html / 'index.html').write_text('shop-shell')
         (html / 'runtime-config.js').write_text('runtime')
         (html / 'static').mkdir()
-        (html / 'static/app.js').write_text('asset')
+        (html / 'static/app.js').write_text('const storefrontPayload = ' + repr('asset-' * 400) + ';')
         cls.backend = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Backend)
         cls.backend_thread = threading.Thread(target=cls.backend.serve_forever, daemon=True)
         cls.backend_thread.start()
@@ -87,6 +87,15 @@ class ContainerNginxTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def request_raw(self, path, headers=None):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=3)
+        try:
+            conn.request('GET', path, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            conn.close()
+
     def test_api_websocket_and_upload_routing(self):
         self.assertEqual(self.request('/api/products?a=1', {'X-Forwarded-Proto': 'https'})[2], '/products?a=1|https|')
         self.assertEqual(self.request('/uploads/pet-gallery/pic.png')[2], '/uploads/pet-gallery/pic.png|http|')
@@ -103,6 +112,11 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertIn('immutable', self.request('/static/app.js')[1]['Cache-Control'])
         static_headers = self.request('/static/app.js')[1]
         self.assertIn("object-src 'none'", static_headers['Content-Security-Policy'])
+        status, headers, body = self.request_raw('/static/app.js', {'Accept-Encoding': 'gzip'})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertIn('Accept-Encoding', headers['Vary'])
+        self.assertEqual(body[:2], b'\x1f\x8b')
         status, headers, _ = self.request('/static/missing.js')
         self.assertEqual(status, 404)
         self.assertNotIn('immutable', headers.get('Cache-Control', ''))
