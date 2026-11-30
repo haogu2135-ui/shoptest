@@ -105,6 +105,15 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(addSource).toContain('if (!addedItem) {');
   });
 
+  it('publishes complete authenticated cart snapshots after drawer mutations', () => {
+    const source = readCartDrawerSource();
+
+    expect(source).toContain('const itemsRef = useRef<CartItem[]>([]);');
+    expect(source).toContain('itemsRef.current = nextItems;');
+    expect(source).toContain("dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });");
+    expect(source).toContain("dispatchDomEvent('shop:cart-updated', { items: nextItems });");
+  });
+
   it('layers desktop/tablet CartDrawer above floating controls, closes on add-on navigation, and reconciles guest cart', () => {
     const source = readCartDrawerSource();
     const css = readCartDrawerCss();

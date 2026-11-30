@@ -92,6 +92,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [updatingQuantityIds, setUpdatingQuantityIds] = useState<Record<number, boolean>>({});
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
   const mountedRef = useRef(true);
+  const itemsRef = useRef<CartItem[]>([]);
   const loadCartRequestRef = useRef(0);
   const loadCartAbortRef = useRef<AbortController | null>(null);
   const refreshCartTimerRef = useRef<number | null>(null);
@@ -104,6 +105,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const { currency, market, formatMoney } = useMarket();
+  itemsRef.current = items;
   const getCartItemName = useCallback((item: Pick<CartItem, 'productId' | 'productName'>) => (
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
   ), [t]);
@@ -427,14 +429,19 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     cancelQuantitySync([item.id]);
     try {
       const authenticated = hasAuthenticatedCartSession();
+      let nextItems: CartItem[] | null = null;
       if (authenticated) {
         await cartApi.removeItem(item.id);
         if (!mountedRef.current) return;
-        setItems((current) => current.filter((entry) => entry.id !== item.id));
+        nextItems = itemsRef.current.filter((entry) => entry.id !== item.id);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
       } else {
-        setItems(removeGuestCartItem(item.id));
+        nextItems = removeGuestCartItem(item.id);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
       }
-      if (authenticated) dispatchDomEvent('shop:cart-updated');
+      if (authenticated) dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.deleteFailed'), language), 'error');
@@ -463,15 +470,20 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     setSavingForLaterIds((current) => ({ ...current, [item.id]: true }));
     try {
       const authenticated = hasAuthenticatedCartSession();
+      let nextItems: CartItem[] | null = null;
       if (authenticated) {
         await cartApi.removeItem(item.id);
         if (!mountedRef.current) return;
-        setItems((current) => current.filter((entry) => entry.id !== item.id));
+        nextItems = itemsRef.current.filter((entry) => entry.id !== item.id);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
       } else {
-        setItems(removeGuestCartItem(item.id));
+        nextItems = removeGuestCartItem(item.id);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
       }
       announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
-      if (authenticated) dispatchDomEvent('shop:cart-updated');
+      if (authenticated) dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });
     } catch (err: unknown) {
       replaceSavedForLaterItems(previousSavedItems);
       if (!mountedRef.current) return;
@@ -558,8 +570,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           announceAccessibleMessage(getApiErrorMessage(firstFailed?.reason, t('messages.operationFailed'), language), 'error');
           return;
         }
-        setItems((current) => current.filter((item) => !removedIds.has(item.id)));
-        dispatchDomEvent('shop:cart-updated');
+        const nextItems = itemsRef.current.filter((item) => !removedIds.has(item.id));
+        itemsRef.current = nextItems;
+        setItems(nextItems);
+        dispatchDomEvent('shop:cart-updated', { items: nextItems });
         announceAccessibleMessage(t('pages.cart.drawerClearedBlocked', { count: removedIds.size }), 'success');
       } else {
         const blockedIds: number[] = [];
