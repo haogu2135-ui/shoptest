@@ -1286,6 +1286,7 @@ expect(recommendationsPanel).toContain('export const ProductDetailRecommendation
     expect(serve).toContain("rel.startsWith('static/')");
     expect(smoke).toContain('ui security headers');
     expect(smoke).toContain('static js long-cache immutable');
+    expect(serve).toContain('|traffic-control|docker|system|');
   });
 
   it('keeps a Playwright commercial browser smoke entry for rendered storefront gates', () => {

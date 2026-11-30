@@ -97,7 +97,7 @@ function sendFile(res, filePath, statusCode = 200) {
 // known client routes get a normal shell response, while unknown paths still
 // render the React recovery page with an HTTP 404 status.
 const storefrontSpaRoute = /^\/(?:products(?:\/[^/]+)?|pet-finder|pet-gallery|compare|cart|checkout|coupons|profile|wishlist|history|stock-alerts|notifications|track-order|orders|payment\/[^/]+|login|forgot-password|register|privacy|terms|product-management|category-management|seckill)\/?$/;
-const adminSpaRoute = /^\/admin(?:\/(?:dashboard|products|inventory|brands|categories|orders|logistics-carriers|coupons|users|permissions|reviews|questions|notifications|announcements|support|audit-logs|alerts|bugs|ip-blacklist|logs|registry|config-center|traffic-control|system|pet-gallery|seckill)(?:\/.*)?)?\/?$/;
+const adminSpaRoute = /^\/admin(?:\/(?:dashboard|products|inventory|brands|categories|orders|logistics-carriers|coupons|users|permissions|reviews|questions|notifications|announcements|support|audit-logs|alerts|bugs|ip-blacklist|logs|registry|config-center|traffic-control|docker|system|pet-gallery|seckill)(?:\/.*)?)?\/?$/;
 
 function isKnownSpaRoute(pathname) {
   return pathname === '/'
