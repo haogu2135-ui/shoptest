@@ -22,4 +22,13 @@ describe('InventoryManagement commercial inventory contracts', () => {
     expect(source).toContain('if (mountedRef.current) await fetchInventory();');
     expect(source).toContain('if (mountedRef.current) {\n        setSaving(false);\n        setAdjustPending(false);\n      }');
   });
+
+  it('keeps category loading cancellable across page unmounts', () => {
+    const categoryEffectStart = source.lastIndexOf('useEffect(() => {', source.indexOf('adminApi.getProductCategories({ signal: abortController.signal })'));
+    const categoryEffect = source.slice(categoryEffectStart, source.indexOf('}, []);', categoryEffectStart));
+    expect(categoryEffect).toContain('let disposed = false;');
+    expect(categoryEffect).toContain('if (disposed || abortController.signal.aborted) return;');
+    expect(categoryEffect).toContain('disposed = true;');
+    expect(categoryEffect).toContain('abortController.abort();');
+  });
 });
