@@ -115,6 +115,19 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     });
   });
 
+  it('keeps inventory rows visible when the catalog summary is temporarily unavailable', async () => {
+    (adminApi.getInventorySummary as jest.Mock).mockRejectedValueOnce(new Error('summary unavailable'));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+    expect(await screen.findByText('Showing the last successful inventory snapshot. Stock adjustments are paused until refresh succeeds.')).toBeInTheDocument();
+  });
+
   it('supports multi-row selection, clear selection, and batch stock adjust submission', async () => {
     (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
       data: {
