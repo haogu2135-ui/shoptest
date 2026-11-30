@@ -195,7 +195,7 @@ const CouponCenter: React.FC = () => {
     }
   }, [isAuthenticated]);
 
-  const refreshCartSummary = useCallback(async () => {
+  const refreshCartSummary = useCallback(async (snapshot?: CartItem[]) => {
     cartSyncAbortRef.current?.abort();
     const requestId = cartSyncRequestRef.current + 1;
     cartSyncRequestRef.current = requestId;
@@ -204,6 +204,14 @@ const CouponCenter: React.FC = () => {
       if (mountedRef.current && requestId === cartSyncRequestRef.current) {
         setCartSubtotal(getCartSubtotal(safeGuestItems));
         setCartItemCount(getCartItemCount(safeGuestItems));
+      }
+      return;
+    }
+    if (Array.isArray(snapshot)) {
+      if (mountedRef.current && requestId === cartSyncRequestRef.current) {
+        const safeCartItems = toSafeArray<CartItem>(snapshot);
+        setCartSubtotal(getCartSubtotal(safeCartItems));
+        setCartItemCount(getCartItemCount(safeCartItems));
       }
       return;
     }
@@ -225,8 +233,9 @@ const CouponCenter: React.FC = () => {
 
   useEffect(() => {
     void loadCoupons();
-    const handleCartUpdated = () => {
-      void refreshCartSummary();
+    const handleCartUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ items?: CartItem[] }>).detail;
+      void refreshCartSummary(Array.isArray(detail?.items) ? detail.items : undefined);
     };
     const handleCouponsUpdated = () => {
       if (suppressSelfCouponEventRef.current) return;

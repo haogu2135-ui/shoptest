@@ -180,6 +180,8 @@ describe('CouponCenter mobile coupon rail contract', () => {
     expect(panels).toContain('formatWalletStatusLabel(effectiveStatus)');
 
     expect(page).toContain("window.addEventListener('shop:cart-updated', handleCartUpdated);");
+    expect(page).toContain('refreshCartSummary(Array.isArray(detail?.items) ? detail.items : undefined)');
+    expect(page).toContain('if (Array.isArray(snapshot))');
     expect(page).toContain("window.addEventListener('shop:coupons-updated', handleCouponsUpdated);");
     expect(page).toContain("window.addEventListener('storage', handleStorage);");
     expect(page).toContain("event.key === 'shop-guest-cart'");
