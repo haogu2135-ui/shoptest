@@ -10,6 +10,13 @@ public interface LogisticsModule {
                                   Long orderId,
                                   String guestEmail,
                                   String orderNo,
+                                  Authentication authentication);
+
+    LogisticsTrackResponse track(String trackingNumber,
+                                  String carrier,
+                                  Long orderId,
+                                  String guestEmail,
+                                  String orderNo,
                                   String guestAccessToken,
                                   Authentication authentication);
 }
