@@ -56,8 +56,9 @@ const DockerManagement: React.FC = () => {
       setError(text);
       message.error(text);
     } finally {
+      const shouldUpdate = current();
       if (requestRef.current === controller) requestRef.current = null;
-      if (current()) setLoading(false);
+      if (shouldUpdate) setLoading(false);
     }
   }, [language, t]);
 

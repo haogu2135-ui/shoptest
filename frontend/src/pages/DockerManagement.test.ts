@@ -1,0 +1,16 @@
+import fs from 'fs';
+import path from 'path';
+
+const pageSource = fs.readFileSync(path.join(__dirname, 'DockerManagement.tsx'), 'utf8');
+const serviceSource = fs.readFileSync(path.resolve(__dirname, '../../../src/main/java/com/example/shop/service/AdminDockerService.java'), 'utf8');
+
+describe('Docker management safety contracts', () => {
+  it('uses abortable inventory loading and does not expose arbitrary commands', () => {
+    expect(pageSource).toContain('createApiAbortController');
+    expect(pageSource).toContain('adminApi.getDockerContainers({ signal: controller.signal })');
+    expect(serviceSource).toContain('List.of("docker", normalizedAction, normalizedContainer)');
+    expect(serviceSource).toContain('ACTIONS.contains(normalizedAction)');
+    expect(serviceSource).toContain('CONTAINER_NAME.matcher(normalizedContainer).matches()');
+    expect(serviceSource).not.toContain('Runtime.getRuntime().exec');
+  });
+});
