@@ -31,4 +31,13 @@ describe('Cart recent products cache source contract', () => {
     expect(cartSurface).toContain('replaceSavedForLaterItems');
     expect(cartSurface).toContain('saveCartItemForLater');
   });
+
+  it('passes the recovery abort signal through the add request and publishes the fetched cart snapshot', () => {
+    expect(cartRecoverySource).toContain(
+      "cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal })",
+    );
+    expect(cartRecoverySource).toContain(
+      "dispatchDomEvent('shop:cart-updated', { items: nextItems });",
+    );
+  });
 });
