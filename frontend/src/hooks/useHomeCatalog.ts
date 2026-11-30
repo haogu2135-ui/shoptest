@@ -101,22 +101,38 @@ export const useHomeCatalog = ({
       }
       setLoadError(false);
       try {
-        const [productsRes, featuredRes, categoriesRes] = await Promise.all([
+        const [productsResult, featuredResult, categoriesResult] = await Promise.allSettled([
           productApi.getAll(undefined, undefined, undefined, { page: 0, size: HOME_PRODUCT_PAGE_SIZE }, { signal: abortController.signal }),
           productApi.getFeatured(HOME_FEATURED_LIMIT, { signal: abortController.signal }),
           categoryApi.getTopLevel({ signal: abortController.signal }),
         ]);
         if (disposed || abortController.signal.aborted) return;
-        const boundedCatalog = mergeProductsById(featuredRes.data, productsRes.data);
+        if (productsResult.status === 'rejected' && featuredResult.status === 'rejected') {
+          throw productsResult.reason || featuredResult.reason || new Error('Home catalog requests failed');
+        }
+        if (productsResult.status === 'rejected') {
+          reportNonBlockingError('Home.fetchProducts', productsResult.reason);
+        }
+        if (featuredResult.status === 'rejected') {
+          reportNonBlockingError('Home.fetchFeatured', featuredResult.reason);
+        }
+        if (categoriesResult.status === 'rejected') {
+          reportNonBlockingError('Home.fetchCategories', categoriesResult.reason);
+        }
+        const productsData = productsResult.status === 'fulfilled' ? productsResult.value.data : [];
+        const featuredData = featuredResult.status === 'fulfilled' ? featuredResult.value.data : [];
+        const boundedCatalog = mergeProductsById(featuredData, productsData);
         saveProductCatalogSnapshot(boundedCatalog);
         const localizedProducts = boundedCatalog.map((product) => localizeProduct(product, language));
         const featuredProducts: Product[] = [];
-        for (let index = 0; index < featuredRes.data.length && index < HOME_FEATURED_LIMIT; index += 1) {
-          featuredProducts.push(localizeProduct(featuredRes.data[index], language));
+        for (let index = 0; index < featuredData.length && index < HOME_FEATURED_LIMIT; index += 1) {
+          featuredProducts.push(localizeProduct(featuredData[index], language));
         }
         setFeatured(featuredProducts.length ? featuredProducts : localizedProducts.slice(0, HOME_FEATURED_LIMIT));
         setProducts(localizedProducts);
-        setCategories(categoriesRes.data);
+        setCategories(categoriesResult.status === 'fulfilled'
+          ? categoriesResult.value.data
+          : buildProductCatalogFallbackCategories(boundedCatalog));
         setVisibleCount(DISCOVERY_BATCH_SIZE);
         setUsingCatalogSnapshot(false);
         setLoadError(false);
