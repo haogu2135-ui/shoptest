@@ -90,18 +90,18 @@ export const useCartRecoveryAdds = ({
       recoveryReadAbortRef.current?.abort();
       recoveryReadAbortRef.current = abortController;
       try {
-        await cartApi.addItem(0, productId, 1);
+        await cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
         const response = await cartApi.getItems(0, { signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
+        const nextItems = normalizeCartItems(response.data);
         clearRecentProductsCache();
         if (isCurrentCartSnapshotRequest(cartSnapshotRequestId)) {
-          const nextItems = normalizeCartItems(response.data);
           setCartItems(nextItems);
           const addedItemIds = getAddedCheckoutableItemIds(nextItems, productId, canCheckout);
           setSelectedIds((ids) => appendUniqueIds(ids, addedItemIds));
+          dispatchDomEvent('shop:cart-updated', { items: nextItems });
         }
-        dispatchDomEvent('shop:cart-updated');
         return;
       } catch (error) {
         if (!mountedRef.current || abortController.signal.aborted) return;
