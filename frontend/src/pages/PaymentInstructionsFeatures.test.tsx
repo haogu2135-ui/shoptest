@@ -165,6 +165,9 @@ describe('PaymentInstructions countdown and copy order number', () => {
     await waitFor(() => {
       expect(container.querySelector('[data-payment-countdown="active"]')).toHaveTextContent('Ends in 00:03');
     });
+    // Modern order/payment responses include currency, so the page should not
+    // fetch the global channel catalogue just to render the payment state.
+    expect(paymentApi.getChannels).not.toHaveBeenCalled();
 
     act(() => {
       jest.advanceTimersByTime(1000);
