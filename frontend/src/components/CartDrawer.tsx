@@ -215,6 +215,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     flushPendingQuantityUpdates,
     scheduleQuantitySync,
   } = useCartQuantitySync({
+    getCartItems: () => itemsRef.current,
     isMounted: isCartDrawerMounted,
     onQuantitySyncError: handleQuantitySyncError,
     setQuantityPending,

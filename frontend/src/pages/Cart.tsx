@@ -59,6 +59,8 @@ const Cart: React.FC = () => {
   const [updatingItemIds, setUpdatingItemIds] = useState<number[]>([]);
   const [removingItemIds, setRemovingItemIds] = useState<number[]>([]);
   const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
+  const cartItemsRef = useRef<CartItem[]>([]);
+  cartItemsRef.current = cartItems;
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const checkoutSubmittingRef = useRef(false);
   const navigate = useNavigate();
@@ -142,6 +144,7 @@ const Cart: React.FC = () => {
     hasPendingQuantityTimer,
     scheduleQuantitySync,
   } = useCartQuantitySync({
+    getCartItems: () => cartItemsRef.current,
     isMounted: isCartMounted,
     onQuantitySyncError: handleQuantitySyncError,
     setQuantityPending,
