@@ -122,4 +122,79 @@ class AdminPermissionInterceptorTest {
         assertTrue(source.contains("\"/payment/webhook-evidence\""));
         assertTrue(source.contains("\"/payments/webhook-evidence\""));
     }
+
+    @Test
+    void readOnlyPickerEndpointsAllowScopedMarketingAndLoyaltyRolesWhileBlockingWrites() {
+        UserDetailsImpl marketingUser = new UserDetailsImpl(
+                21L,
+                "promo_ops",
+                "promo@example.com",
+                "ACTIVE",
+                "secret",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(marketingUser, null, marketingUser.getAuthorities()));
+
+        when(adminRoleService.canAccess(21L, "/admin/products")).thenReturn(false);
+        when(adminRoleService.canAccess(21L, "/admin/products/categories/options")).thenReturn(false);
+        when(adminRoleService.canAccess(21L, "/admin/users")).thenReturn(false);
+        when(adminRoleService.hasPermission(21L, "coupons")).thenReturn(true);
+
+        MockHttpServletRequest getProducts = new MockHttpServletRequest("GET", "/admin/products");
+        getProducts.setServletPath("/admin/products");
+        assertTrue(interceptor.preHandle(getProducts, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest getCategoryOptions = new MockHttpServletRequest("GET", "/admin/products/categories/options");
+        getCategoryOptions.setServletPath("/admin/products/categories/options");
+        assertTrue(interceptor.preHandle(getCategoryOptions, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest getUsers = new MockHttpServletRequest("GET", "/admin/users");
+        getUsers.setServletPath("/admin/users");
+        assertTrue(interceptor.preHandle(getUsers, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest postProducts = new MockHttpServletRequest("POST", "/admin/products");
+        postProducts.setServletPath("/admin/products");
+        ResponseStatusException blockedProductWrite = assertThrows(
+                ResponseStatusException.class,
+                () -> interceptor.preHandle(postProducts, new MockHttpServletResponse(), new Object()));
+        assertEquals(HttpStatus.FORBIDDEN, blockedProductWrite.getStatus());
+
+        MockHttpServletRequest deleteUser = new MockHttpServletRequest("DELETE", "/admin/users/9");
+        deleteUser.setServletPath("/admin/users/9");
+        ResponseStatusException blockedUserDelete = assertThrows(
+                ResponseStatusException.class,
+                () -> interceptor.preHandle(deleteUser, new MockHttpServletResponse(), new Object()));
+        assertEquals(HttpStatus.FORBIDDEN, blockedUserDelete.getStatus());
+    }
+
+    @Test
+    void userLoyaltyReadAllowsUsersOrLoyaltyAndAdjustRequiresLoyaltyAdjustPermission() {
+        UserDetailsImpl opsUser = new UserDetailsImpl(
+                22L,
+                "user_ops",
+                "ops@example.com",
+                "ACTIVE",
+                "secret",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(opsUser, null, opsUser.getAuthorities()));
+
+        when(adminRoleService.hasPermission(22L, "users")).thenReturn(true);
+        when(adminRoleService.hasPermission(22L, AdminRoleService.LOYALTY_PAGE_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(22L, AdminRoleService.LOYALTY_ADJUST_PERMISSION)).thenReturn(false);
+
+        MockHttpServletRequest getLoyalty = new MockHttpServletRequest("GET", "/admin/users/42/loyalty");
+        getLoyalty.setServletPath("/admin/users/42/loyalty");
+        assertTrue(interceptor.preHandle(getLoyalty, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest adjustLoyalty = new MockHttpServletRequest("POST", "/admin/users/42/loyalty/adjust");
+        adjustLoyalty.setServletPath("/admin/users/42/loyalty/adjust");
+        ResponseStatusException forbiddenAdjust = assertThrows(
+                ResponseStatusException.class,
+                () -> interceptor.preHandle(adjustLoyalty, new MockHttpServletResponse(), new Object()));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenAdjust.getStatus());
+
+        when(adminRoleService.hasPermission(22L, AdminRoleService.LOYALTY_ADJUST_PERMISSION)).thenReturn(true);
+        assertTrue(interceptor.preHandle(adjustLoyalty, new MockHttpServletResponse(), new Object()));
+    }
 }

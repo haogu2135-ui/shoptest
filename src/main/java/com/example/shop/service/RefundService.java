@@ -10,6 +10,7 @@ import com.example.shop.repository.PaymentRepository;
 import com.example.shop.util.GatewayUrlValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stripe.exception.ApiConnectionException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Refund;
 import com.stripe.model.checkout.Session;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -61,6 +63,8 @@ public class RefundService {
     private CircuitBreakerService circuitBreakerService;
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
+    @Autowired(required = false)
+    private SystemAlertService systemAlertService;
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -237,10 +241,16 @@ public class RefundService {
                 }
             } catch (RuntimeException e) {
                 if (newlyClaimed) {
-                    executeInNewTransaction(() -> {
-                        paymentRepository.revertRefunding(payment.getId(), claimedStatus);
-                        return null;
-                    });
+                    if (isDeterministicRefundRejection(e)) {
+                        executeInNewTransaction(() -> {
+                            paymentRepository.revertRefunding(payment.getId(), claimedStatus);
+                            return null;
+                        });
+                    } else {
+                        log.error("Keeping payment in REFUNDING after ambiguous provider refund failure to prevent double-refund: paymentId={}, orderId={}, channel={}, reason={}",
+                                payment.getId(), order == null ? null : order.getId(), payment.getChannel(), e.getMessage());
+                        raiseAmbiguousRefundAlert(order, payment, effectiveRefundAmount, e);
+                    }
                 }
                 throw e;
             }
@@ -433,21 +443,21 @@ public class RefundService {
     private String refundMercadoPagoPayment(Order order, Payment payment, BigDecimal refundAmount, String idempotencyKey) {
         String accessToken = mercadoPagoAccessToken();
         if (isBlank(accessToken)) {
-            throw new IllegalStateException("Mercado Pago access token is not configured");
+            throw new DeterministicRefundRejectionException("Mercado Pago access token is not configured");
         }
         String providerPaymentId = firstNonBlank(payment.getProviderReference(), payment.getTransactionId());
         if (isBlank(providerPaymentId)) {
-            throw new IllegalStateException("Mercado Pago payment reference is missing");
+            throw new DeterministicRefundRejectionException("Mercado Pago payment reference is missing");
         }
         if (refundAmount == null || refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException("Payment amount is invalid");
+            throw new DeterministicRefundRejectionException("Payment amount is invalid");
         }
         String baseUrl = mercadoPagoApiBaseUrl().replaceAll("/+$", "");
         String rawRefundUrl = baseUrl + "/v1/payments/"
                 + URLEncoder.encode(providerPaymentId, StandardCharsets.UTF_8)
                 + "/refunds";
         boolean allowLocal = runtimeConfig != null && runtimeConfig.getBoolean("payment.gateway-allow-local", false);
-        String safeRefundUrl = GatewayUrlValidator.requireOutboundHttpUrl(rawRefundUrl, allowLocal, "Mercado Pago refund URL");
+        String safeRefundUrl = requireSafeOutboundUrl(rawRefundUrl, allowLocal, "Mercado Pago refund URL");
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -465,11 +475,23 @@ public class RefundService {
                     HttpMethod.POST,
                     new HttpEntity<>(payload, headers),
                     String.class));
+        } catch (HttpClientErrorException e) {
+            log.warn("Mercado Pago refund rejected by provider: orderId={}, paymentId={}, status={}",
+                    order.getId(), payment.getId(), e.getRawStatusCode(), e);
+            if (isDeterministic4xx(e.getRawStatusCode())) {
+                throw new DeterministicRefundRejectionException(
+                        "Mercado Pago refund rejected with status " + e.getRawStatusCode(), e);
+            }
+            throw new IllegalStateException("Mercado Pago refund failed. Payment provider is temporarily unavailable", e);
         } catch (RestClientException e) {
             log.warn("Mercado Pago refund request failed: orderId={}, paymentId={}", order.getId(), payment.getId(), e);
             throw new IllegalStateException("Mercado Pago refund failed. Payment provider is temporarily unavailable", e);
         }
         if (!response.getStatusCode().is2xxSuccessful()) {
+            if (isDeterministic4xx(response.getStatusCodeValue())) {
+                throw new DeterministicRefundRejectionException(
+                        "Mercado Pago refund failed with status " + response.getStatusCodeValue());
+            }
             throw new IllegalStateException("Mercado Pago refund failed with status " + response.getStatusCodeValue());
         }
         return parseMercadoPagoRefundReference(response.getBody(), refundAmount);
@@ -531,15 +553,15 @@ public class RefundService {
     private String refundStripePayment(Order order, Payment payment, BigDecimal refundAmount, boolean explicitAmount, String idempotencyKey) {
         String secretKey = stripeSecretKey();
         if (isBlank(secretKey)) {
-            throw new IllegalStateException("Stripe secret key is not configured");
+            throw new DeterministicRefundRejectionException("Stripe secret key is not configured");
         }
         String paymentIntent = resolveStripePaymentIntent(payment);
         if (isBlank(paymentIntent)) {
-            throw new IllegalStateException("Stripe payment intent is missing");
+            throw new DeterministicRefundRejectionException("Stripe payment intent is missing");
         }
         PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
         if (channel == null) {
-            throw new IllegalStateException("Stripe payment channel is not configured");
+            throw new DeterministicRefundRejectionException("Stripe payment channel is not configured");
         }
         String expectedCurrency = resolveCurrency(channel);
         try {
@@ -626,9 +648,14 @@ public class RefundService {
                                            String idempotencyKey) {
         String refundUrl = trimToNull(channel.getRefundUrl());
         if (refundUrl == null) {
-            throw new IllegalStateException("Refund URL is not configured for channel " + channel.getCode());
+            throw new DeterministicRefundRejectionException("Refund URL is not configured for channel " + channel.getCode());
         }
-        String safeRefundUrl = GatewayUrlValidator.requireOutboundHttpUrl(refundUrl, runtimeConfig.getBoolean("payment.gateway-allow-local", false), "Refund URL");
+        String safeRefundUrl;
+        try {
+            safeRefundUrl = GatewayUrlValidator.requireOutboundHttpUrl(refundUrl, runtimeConfig.getBoolean("payment.gateway-allow-local", false), "Refund URL");
+        } catch (IllegalStateException ex) {
+            throw new DeterministicRefundRejectionException(ex.getMessage(), ex);
+        }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("orderId", order.getId());
         payload.put("orderNo", order.getOrderNo());
@@ -648,10 +675,19 @@ public class RefundService {
                     HttpMethod.POST,
                     new HttpEntity<>(payload, buildHeaders(channel, idempotencyKey)),
                     String.class));
+        } catch (HttpClientErrorException e) {
+            if (isDeterministic4xx(e.getRawStatusCode())) {
+                throw new DeterministicRefundRejectionException("Gateway refund request rejected: " + e.getMessage(), e);
+            }
+            throw new IllegalStateException("Gateway refund request failed: " + e.getMessage(), e);
         } catch (RestClientException e) {
-            throw new IllegalStateException("Gateway refund request failed: " + e.getMessage());
+            throw new IllegalStateException("Gateway refund request failed: " + e.getMessage(), e);
         }
         if (!response.getStatusCode().is2xxSuccessful()) {
+            if (isDeterministic4xx(response.getStatusCodeValue())) {
+                throw new DeterministicRefundRejectionException(
+                        "Gateway refund request failed with status " + response.getStatusCodeValue());
+            }
             throw new IllegalStateException("Gateway refund request failed with status " + response.getStatusCodeValue());
         }
         return parseRefundReference(response.getBody(), refundAmount, channel);
@@ -831,7 +867,70 @@ public class RefundService {
     }
 
     private IllegalStateException stripeProviderUnavailable(String operation, StripeException cause) {
+        if (cause != null
+                && !(cause instanceof ApiConnectionException)
+                && cause.getStatusCode() != null
+                && isDeterministic4xx(cause.getStatusCode())) {
+            return new DeterministicRefundRejectionException(
+                    operation + ". Payment provider rejected the request", cause);
+        }
         return new IllegalStateException(operation + ". Payment provider is temporarily unavailable", cause);
+    }
+
+    private String requireSafeOutboundUrl(String rawUrl, boolean allowLocal, String label) {
+        try {
+            return GatewayUrlValidator.requireOutboundHttpUrl(rawUrl, allowLocal, label);
+        } catch (IllegalStateException ex) {
+            throw new DeterministicRefundRejectionException(ex.getMessage(), ex);
+        }
+    }
+
+    private boolean isDeterministicRefundRejection(RuntimeException ex) {
+        if (ex instanceof IllegalArgumentException || ex instanceof DeterministicRefundRejectionException) {
+            return true;
+        }
+        if (ex instanceof HttpClientErrorException) {
+            return isDeterministic4xx(((HttpClientErrorException) ex).getRawStatusCode());
+        }
+        return false;
+    }
+
+    private boolean isDeterministic4xx(int statusCode) {
+        return statusCode >= 400 && statusCode < 500 && statusCode != 408;
+    }
+
+    private void raiseAmbiguousRefundAlert(Order order,
+                                           Payment payment,
+                                           BigDecimal refundAmount,
+                                           RuntimeException error) {
+        if (systemAlertService == null || payment == null) {
+            return;
+        }
+        String orderNo = order == null || isBlank(order.getOrderNo())
+                ? (order == null ? "unknown" : "#" + order.getId())
+                : order.getOrderNo().trim();
+        String title = "Refund kept in REFUNDING after ambiguous provider failure";
+        String message = "Payment #" + payment.getId() + " for order " + orderNo
+                + " (" + payment.getChannel() + ", amount=" + refundAmount
+                + ") encountered an ambiguous failure (" + firstNonBlank(error.getMessage(), error.getClass().getSimpleName())
+                + "). Payment remains in REFUNDING to prevent double-refund; reconcile with provider before retrying.";
+        String fingerprint = "refund:ambiguous:payment:" + payment.getId();
+        String metadata = "paymentId=" + payment.getId()
+                + ",orderId=" + (order == null ? "" : order.getId())
+                + ",orderNo=" + orderNo
+                + ",channel=" + payment.getChannel()
+                + ",amount=" + refundAmount;
+        systemAlertService.recordSecurityEvent("ERROR", "PAYMENT_RECONCILIATION", title, message, fingerprint, metadata);
+    }
+
+    private static final class DeterministicRefundRejectionException extends IllegalStateException {
+        private DeterministicRefundRejectionException(String message) {
+            super(message);
+        }
+
+        private DeterministicRefundRejectionException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     private int paymentHttpConnectTimeoutMs() {

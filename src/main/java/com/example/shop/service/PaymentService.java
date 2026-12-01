@@ -853,7 +853,15 @@ public class PaymentService implements PaymentModule {
     }
 
     private Payment recordExternalProviderRefund(Payment payment, String refundReference, String eventLabel) {
+        return recordExternalProviderRefund(payment, refundReference, eventLabel, null);
+    }
+
+    private Payment recordExternalProviderRefund(Payment payment,
+                                                 String refundReference,
+                                                 String eventLabel,
+                                                 BigDecimal refundedAmount) {
         if (REFUNDED.equals(payment.getStatus())) {
+            finalizeOrderForExternalProviderRefund(payment, refundedAmount, refundReference, eventLabel);
             return payment;
         }
         if (PAID.equals(payment.getStatus()) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
@@ -865,13 +873,35 @@ public class PaymentService implements PaymentModule {
             int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
             Payment latest = paymentRepository.findById(payment.getId());
             if (updated > 0 || (latest != null && REFUNDED.equals(latest.getStatus()))) {
-                logPaymentLifecycle(eventLabel + " marked payment refunded", latest == null ? payment : latest, REFUNDED);
-                return latest == null ? payment : latest;
+                Payment finalized = latest == null ? payment : latest;
+                logPaymentLifecycle(eventLabel + " marked payment refunded", finalized, REFUNDED);
+                finalizeOrderForExternalProviderRefund(finalized, refundedAmount, refundReference, eventLabel);
+                return finalized;
             }
         }
         return markPaymentReconciliationRequiredForPostPaidEvent(
                 payment,
                 eventLabel + " received in unexpected local status=" + payment.getStatus());
+    }
+
+    private void finalizeOrderForExternalProviderRefund(Payment payment,
+                                                        BigDecimal refundedAmount,
+                                                        String refundReference,
+                                                        String eventLabel) {
+        if (orderService == null || payment == null || payment.getOrderId() == null) {
+            return;
+        }
+        try {
+            orderService.finalizeExternalProviderRefund(
+                    payment.getOrderId(),
+                    refundedAmount,
+                    refundReference,
+                    eventLabel);
+        } catch (RuntimeException ex) {
+            log.error("Failed to reconcile order after external provider refund: paymentId={}, orderId={}, ref={}",
+                    payment.getId(), payment.getOrderId(), refundReference, ex);
+            throw ex;
+        }
     }
 
     private Payment markPaymentReconciliationRequiredForPostPaidEvent(Payment payment, String reason) {
@@ -894,7 +924,6 @@ public class PaymentService implements PaymentModule {
         return latest == null ? payment : latest;
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment handleMercadoPagoWebhook(String payload,
                                             String signatureHeader,
                                             String requestIdHeader,
@@ -961,20 +990,21 @@ public class PaymentService implements PaymentModule {
             return null;
         }
 
-        Payment result = processMercadoPagoWebhookPayment(dataId, accessToken);
-        if (mpDedupKey != null) {
-            markWebhookEventProcessedAfterCommit(mpDedupKey);
-        }
-        return result;
-    }
-
-    private Payment processMercadoPagoWebhookPayment(String dataId, String accessToken) {
+        // Fetch authoritative payment state from Mercado Pago OUTSIDE any DB transaction
+        // so HikariCP connections are never held across outbound provider HTTP I/O.
         JsonNode providerPayment = fetchMercadoPagoPayment(dataId, accessToken);
         if (providerPayment == null || providerPayment.isNull()) {
             log.warn("Mercado Pago webhook ignored unavailable payment payload: dataId={}", dataId);
             return null;
         }
-        return processMercadoPagoPaymentPayload(null, providerPayment, dataId, "Mercado Pago webhook");
+        final String resolvedDataId = dataId;
+        return executeInTransaction(() -> {
+            Payment result = processMercadoPagoPaymentPayload(null, providerPayment, resolvedDataId, "Mercado Pago webhook");
+            if (mpDedupKey != null) {
+                markWebhookEventProcessedAfterCommit(mpDedupKey);
+            }
+            return result;
+        });
     }
 
     private Payment processMercadoPagoPaymentPayload(Payment knownPayment,
@@ -1060,7 +1090,8 @@ public class PaymentService implements PaymentModule {
 
         if ("refunded".equals(status)) {
             String refundRef = firstNonBlank(providerReference, transactionId, "MP-REFUND-" + payment.getId());
-            return recordExternalProviderRefund(payment, refundRef, sourceLabel + " refunded");
+            BigDecimal refundedAmt = parseOptionalDecimal(readText(providerPayment, "transaction_amount_refunded"));
+            return recordExternalProviderRefund(payment, refundRef, sourceLabel + " refunded", refundedAmt);
         }
 
         if ("charged_back".equals(status) || "in_mediation".equals(status)) {
@@ -1086,7 +1117,6 @@ public class PaymentService implements PaymentModule {
         return paymentRepository.findById(payment.getId());
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public List<Payment> findByOrderId(Long orderId) {
         List<Payment> payments = paymentRepository.findByOrderId(orderId);
         boolean changedAny = false;
@@ -1100,7 +1130,10 @@ public class PaymentService implements PaymentModule {
                 continue;
             }
             if (isExpired(payment)) {
-                expirePayment(payment);
+                executeInTransaction(() -> {
+                    expirePayment(payment);
+                    return null;
+                });
                 changedAny = true;
             }
         }
@@ -1112,7 +1145,6 @@ public class PaymentService implements PaymentModule {
         return paymentRepository.findByOrderId(orderId);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public List<Payment> syncPaymentsByOrderId(Long orderId) {
         List<Payment> payments = paymentRepository.findByOrderId(orderId);
         boolean changedAny = false;
@@ -1127,7 +1159,10 @@ public class PaymentService implements PaymentModule {
                     continue;
                 }
                 if (isExpired(payment)) {
-                    expirePayment(payment);
+                    executeInTransaction(() -> {
+                        expirePayment(payment);
+                        return null;
+                    });
                     changedAny = true;
                 }
             } catch (RuntimeException ex) {
@@ -1143,7 +1178,6 @@ public class PaymentService implements PaymentModule {
         return paymentRepository.findLatestByOrderId(orderId);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment syncPayment(Long paymentId) {
         Payment payment = paymentRepository.findById(paymentId);
         if (payment == null) {
@@ -1154,8 +1188,10 @@ public class PaymentService implements PaymentModule {
             return synced;
         }
         if (isExpired(payment)) {
-            expirePayment(payment);
-            return paymentRepository.findById(paymentId);
+            return executeInTransaction(() -> {
+                expirePayment(payment);
+                return paymentRepository.findById(paymentId);
+            });
         }
         return payment;
     }
@@ -1164,7 +1200,6 @@ public class PaymentService implements PaymentModule {
         return paymentRepository.findById(paymentId);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment findLatestByOrderId(Long orderId) {
         Payment payment = paymentRepository.findLatestByOrderId(orderId);
         Payment synced = syncProviderPaymentState(payment);
@@ -1172,8 +1207,10 @@ public class PaymentService implements PaymentModule {
             return synced;
         }
         if (payment != null && isExpired(payment)) {
-            expirePayment(payment);
-            return paymentRepository.findById(payment.getId());
+            return executeInTransaction(() -> {
+                expirePayment(payment);
+                return paymentRepository.findById(payment.getId());
+            });
         }
         return payment;
     }
@@ -2033,45 +2070,49 @@ public class PaymentService implements PaymentModule {
             String paymentStatus = session.getPaymentStatus() == null ? "" : session.getPaymentStatus().toLowerCase(Locale.ROOT);
             if ("complete".equals(sessionStatus) && "paid".equals(paymentStatus)) {
                 validateStripePaidSession(payment, channel, session);
-                if (requiresProviderPaidReconciliation(payment)) {
-                    return markProviderPaidReconciliationRequired(
+                return executeInTransaction(() -> {
+                    if (requiresProviderPaidReconciliation(payment)) {
+                        return markProviderPaidReconciliationRequired(
+                                payment,
+                                firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
+                                session.getId(),
+                                LocalDateTime.now(ZoneOffset.UTC));
+                    }
+                    LocalDateTime callbackAt = LocalDateTime.now(ZoneOffset.UTC);
+                    Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(
                             payment,
                             firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
                             session.getId(),
-                            LocalDateTime.now(ZoneOffset.UTC));
-                }
-                LocalDateTime callbackAt = LocalDateTime.now(ZoneOffset.UTC);
-                Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(
-                        payment,
-                        firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
-                        session.getId(),
-                        callbackAt);
-                if (reconcilePayment != null) {
-                    return reconcilePayment;
-                }
-                int updated = paymentRepository.markPaidDetailed(
-                        payment.getId(),
-                        firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
-                        session.getId(),
-                        callbackAt);
-                if (updated == 0) {
-                    Payment latest = paymentRepository.findById(payment.getId());
-                    if (latest != null && PAID.equals(latest.getStatus())) {
-                        logPaymentLifecycle("Stripe sync observed already paid payment", latest);
-                        return latest;
+                            callbackAt);
+                    if (reconcilePayment != null) {
+                        return reconcilePayment;
                     }
-                    throw new IllegalStateException("Stripe payment state update failed");
-                }
-                cancelSiblingPendingPayments(payment);
-                Payment syncedPaid = paymentRepository.findById(payment.getId());
-                logPaymentLifecycle("Stripe sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
-                return syncedPaid;
+                    int updated = paymentRepository.markPaidDetailed(
+                            payment.getId(),
+                            firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
+                            session.getId(),
+                            callbackAt);
+                    if (updated == 0) {
+                        Payment latest = paymentRepository.findById(payment.getId());
+                        if (latest != null && PAID.equals(latest.getStatus())) {
+                            logPaymentLifecycle("Stripe sync observed already paid payment", latest);
+                            return latest;
+                        }
+                        throw new IllegalStateException("Stripe payment state update failed");
+                    }
+                    cancelSiblingPendingPayments(payment);
+                    Payment syncedPaid = paymentRepository.findById(payment.getId());
+                    logPaymentLifecycle("Stripe sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
+                    return syncedPaid;
+                });
             }
             if ("expired".equals(sessionStatus)) {
-                expirePayment(payment, true);
-                Payment expired = paymentRepository.findById(payment.getId());
-                logPaymentLifecycle("Stripe sync marked payment expired", expired == null ? payment : expired, EXPIRED);
-                return expired;
+                return executeInTransaction(() -> {
+                    expirePayment(payment, true);
+                    Payment expired = paymentRepository.findById(payment.getId());
+                    logPaymentLifecycle("Stripe sync marked payment expired", expired == null ? payment : expired, EXPIRED);
+                    return expired;
+                });
             }
             return null;
         } catch (StripeException e) {
@@ -2109,7 +2150,10 @@ public class PaymentService implements PaymentModule {
             if (providerPayment == null || providerPayment.isNull()) {
                 return null;
             }
-            return processMercadoPagoPaymentPayload(payment, providerPayment, providerRef, "Mercado Pago sync");
+            final JsonNode resolvedProviderPayment = providerPayment;
+            final String resolvedProviderRef = providerRef;
+            return executeInTransaction(() ->
+                    processMercadoPagoPaymentPayload(payment, resolvedProviderPayment, resolvedProviderRef, "Mercado Pago sync"));
         } catch (RuntimeException e) {
             log.warn("Mercado Pago payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
@@ -2190,41 +2234,47 @@ public class PaymentService implements PaymentModule {
                     || "SUCCEEDED".equals(normalizedStatus) || "APPROVED".equals(normalizedStatus)
                     || "COMPLETED".equals(normalizedStatus)) {
                 validateGenericApiSyncAmountAndCurrency(root, payment, channel);
-                LocalDateTime callbackAt = LocalDateTime.now(ZoneOffset.UTC);
-                if (requiresProviderPaidReconciliation(payment)) {
-                    return markProviderPaidReconciliationRequired(payment, txId, providerRef, callbackAt);
-                }
-                Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(payment, txId, providerRef, callbackAt);
-                if (reconcilePayment != null) {
-                    return reconcilePayment;
-                }
-                int updated = paymentRepository.markPaidDetailed(payment.getId(), txId, providerRef, callbackAt);
-                if (updated == 0) {
-                    Payment latest = paymentRepository.findById(payment.getId());
-                    if (latest != null && PAID.equals(latest.getStatus())) {
-                        return latest;
+                return executeInTransaction(() -> {
+                    LocalDateTime callbackAt = LocalDateTime.now(ZoneOffset.UTC);
+                    if (requiresProviderPaidReconciliation(payment)) {
+                        return markProviderPaidReconciliationRequired(payment, txId, providerRef, callbackAt);
                     }
-                    throw new IllegalStateException("Generic API payment state update failed");
-                }
-                cancelSiblingPendingPayments(payment);
-                Payment syncedPaid = paymentRepository.findById(payment.getId());
-                logPaymentLifecycle("Generic API sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
-                return syncedPaid;
+                    Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(payment, txId, providerRef, callbackAt);
+                    if (reconcilePayment != null) {
+                        return reconcilePayment;
+                    }
+                    int updated = paymentRepository.markPaidDetailed(payment.getId(), txId, providerRef, callbackAt);
+                    if (updated == 0) {
+                        Payment latest = paymentRepository.findById(payment.getId());
+                        if (latest != null && PAID.equals(latest.getStatus())) {
+                            return latest;
+                        }
+                        throw new IllegalStateException("Generic API payment state update failed");
+                    }
+                    cancelSiblingPendingPayments(payment);
+                    Payment syncedPaid = paymentRepository.findById(payment.getId());
+                    logPaymentLifecycle("Generic API sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
+                    return syncedPaid;
+                });
             }
             if (("EXPIRED".equals(normalizedStatus) || "TIMEOUT".equals(normalizedStatus))
                     && PENDING.equals(payment.getStatus())) {
-                expirePayment(payment, true);
-                Payment expired = paymentRepository.findById(payment.getId());
-                logPaymentLifecycle("Generic API sync marked payment expired", expired == null ? payment : expired, EXPIRED);
-                return expired;
+                return executeInTransaction(() -> {
+                    expirePayment(payment, true);
+                    Payment expired = paymentRepository.findById(payment.getId());
+                    logPaymentLifecycle("Generic API sync marked payment expired", expired == null ? payment : expired, EXPIRED);
+                    return expired;
+                });
             }
             if (("FAILED".equals(normalizedStatus) || "REJECTED".equals(normalizedStatus)
                     || "CANCELLED".equals(normalizedStatus) || "CANCELED".equals(normalizedStatus))
                     && PENDING.equals(payment.getStatus())) {
-                paymentRepository.markFailed(payment.getId());
-                Payment failed = paymentRepository.findById(payment.getId());
-                logPaymentLifecycle("Generic API sync marked payment failed", failed == null ? payment : failed, FAILED);
-                return failed;
+                return executeInTransaction(() -> {
+                    paymentRepository.markFailed(payment.getId());
+                    Payment failed = paymentRepository.findById(payment.getId());
+                    logPaymentLifecycle("Generic API sync marked payment failed", failed == null ? payment : failed, FAILED);
+                    return failed;
+                });
             }
             return null;
         } catch (Exception e) {
@@ -2647,6 +2697,20 @@ public class PaymentService implements PaymentModule {
                 payment.getProviderReference(),
                 String.valueOf(payment.getId()));
         return "payment-refresh-" + order.getId() + "-" + payment.getId() + "-" + channel.getCode() + "-" + paymentRevision;
+    }
+
+    private BigDecimal parseOptionalDecimal(String value) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) {
+            return null;
+        }
+        try {
+            BigDecimal parsed = new BigDecimal(trimmed);
+            return parsed.compareTo(BigDecimal.ZERO) > 0 ? parsed.setScale(2, RoundingMode.HALF_UP) : null;
+        } catch (NumberFormatException ex) {
+            log.debug("Ignoring unparseable decimal amount from provider payload: {}", trimmed);
+            return null;
+        }
     }
 
     private String readText(JsonNode root, String fieldName) {

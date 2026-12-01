@@ -54,6 +54,7 @@ class ReturnImageServiceTest {
         ImageStorageService.StoredImage stored = service.upload(file);
         assertEquals(filename, stored.getFilename());
         assertEquals("/api/orders/return-images/" + filename, stored.getPublicUrl());
+        org.mockito.Mockito.verify(runtimeConfig).getString("return.image.upload-dir", "uploads/returns");
     }
 
     @Test
@@ -88,7 +89,7 @@ class ReturnImageServiceTest {
     void loadReturnsStoredFileAndRejectsTraversalOrMissingFiles() throws Exception {
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         ImageStorageService imageStorageService = mock(ImageStorageService.class);
-        when(runtimeConfig.getString("order.return-image-upload-dir", "uploads/returns"))
+        when(runtimeConfig.getString("return.image.upload-dir", "uploads/returns"))
                 .thenReturn(tempDir.toString());
 
         String filename = UUID.randomUUID() + ".jpg";

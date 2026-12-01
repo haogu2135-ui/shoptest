@@ -635,6 +635,96 @@ class AdminControllerInventoryBatchAndExportTest {
         }
     }
 
+    @Test
+    void adminProductsSupportsServerSideLevelFilterAndBoughtTogetherMetadataPreview() throws Exception {
+        Authentication auth = adminAuthentication();
+        Product lowStockProduct = product(201L, "Salmon Oil", "PawPure", 3L, new BigDecimal("29.00"), 7, "ACTIVE", null);
+        when(productService.findAdminProductPage(any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(lowStockProduct)));
+
+        mockMvc.perform(get("/admin/products")
+                        .principal(auth)
+                        .param("level", "LOW")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(201))
+                .andExpect(jsonPath("$.total").value(1));
+
+        ArgumentCaptor<com.example.shop.dto.ProductListQuery> queryCaptor =
+                ArgumentCaptor.forClass(com.example.shop.dto.ProductListQuery.class);
+        verify(productService).findAdminProductPage(queryCaptor.capture());
+        assertEquals("low", queryCaptor.getValue().getLevel());
+
+        mockMvc.perform(get("/admin/products")
+                        .principal(auth)
+                        .param("level", "INVALID_LEVEL"))
+                .andExpect(status().isBadRequest());
+
+        Product companion = product(202L, "Omega Treats", "PawPure", 3L, new BigDecimal("19.50"), 15, "ACTIVE", null);
+        when(productService.findById(201L)).thenReturn(java.util.Optional.of(lowStockProduct));
+        when(productService.findAdminFrequentlyBoughtTogether(201L, 4)).thenReturn(List.of(
+                com.example.shop.dto.BoughtTogetherProductResponse.from(companion, 7L, "CO_PURCHASE")));
+
+        mockMvc.perform(get("/admin/products/201/bought-together")
+                        .principal(auth)
+                        .param("limit", "4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(202))
+                .andExpect(jsonPath("$[0].source").value("CO_PURCHASE"))
+                .andExpect(jsonPath("$[0].coPurchaseCount").value(7));
+
+        when(productService.findById(999L)).thenReturn(java.util.Optional.empty());
+        mockMvc.perform(get("/admin/products/999/bought-together").principal(auth))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void exportOrdersSupportsInvoiceRequestedFilterAndSatCfdiColumns() throws Exception {
+        Authentication auth = adminAuthentication();
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_EXPORT_PERMISSION)).thenReturn(true);
+
+        Order order = new Order();
+        order.setId(88L);
+        order.setOrderNo("SO-CFDI-88");
+        order.setOriginalAmount(new BigDecimal("250.00"));
+        order.setDiscountAmount(new BigDecimal("20.00"));
+        order.setShippingFee(new BigDecimal("35.00"));
+        order.setTotalAmount(new BigDecimal("265.00"));
+        order.setRefundedAmount(BigDecimal.ZERO);
+        order.setCouponName("WELCOME20");
+        order.setTrackingCarrierCode("DHL");
+        order.setStatus("COMPLETED");
+        order.setInvoiceRequested(true);
+        order.setTaxRfc("XAXX010101000");
+        order.setTaxLegalName("Mascotas MX SA");
+        order.setTaxCfdiUse("G03");
+        order.setTaxPostalCode("06600");
+        order.setTaxRegime("601");
+
+        when(orderService.countAdminOrders(null, null, null, true)).thenReturn(1);
+        when(orderService.searchAdminOrders(null, null, null, true, 1, 500)).thenReturn(List.of(order));
+        when(orderItemService.getOrderItemsByOrderIds(List.of(88L))).thenReturn(Map.of(88L, List.of()));
+
+        MvcResult asyncResult = mockMvc.perform(get("/admin/orders/export")
+                        .principal(auth)
+                        .param("invoiceRequested", "true"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        MvcResult result = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Export-Total", "1"))
+                .andReturn();
+
+        String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertTrue(csv.contains("originalAmount,discountAmount,shippingFee,totalAmount,refundedAmount,couponName"));
+        assertTrue(csv.contains("invoiceRequested,taxRfc,taxLegalName,taxCfdiUse,taxPostalCode,taxRegime"));
+        assertTrue(csv.contains("XAXX010101000"));
+        assertTrue(csv.contains("Mascotas MX SA"));
+        verify(orderService).countAdminOrders(null, null, null, true);
+        verify(orderService).searchAdminOrders(null, null, null, true, 1, 500);
+    }
+
     private Product product(Long id,
                             String name,
                             String brand,

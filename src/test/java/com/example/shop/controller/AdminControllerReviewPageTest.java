@@ -79,4 +79,23 @@ class AdminControllerReviewPageTest {
         verify(reviewService).searchAdminReviewResponses("PENDING", "needle", 2, 30);
         verify(reviewService).summarizeAdminReviews("PENDING", "needle");
     }
+
+    @Test
+    void reviewPageForwardsServerSideQuickFilter() {
+        AdminReviewResponse row = new AdminReviewResponse();
+        row.setId(9L);
+        when(runtimeConfig.getInt("admin.reviews.page-max-size", 20)).thenReturn(20);
+        when(reviewService.countAdminReviews(null, null, "LOW_RATING")).thenReturn(1L);
+        when(reviewService.searchAdminReviewResponses(null, null, "LOW_RATING", 1, 20)).thenReturn(List.of(row));
+        when(reviewService.summarizeAdminReviews(null, null)).thenReturn(Map.of("LOW_RATING", 1L));
+
+        ResponseEntity<Map<String, Object>> response = controller.getAllReviews(null, null, "LOW_RATING", 1, 20);
+
+        assertEquals(200, response.getStatusCodeValue());
+        Map<String, Object> body = assertInstanceOf(Map.class, response.getBody());
+        assertEquals(List.of(row), body.get("items"));
+        assertEquals(1L, body.get("total"));
+        verify(reviewService).countAdminReviews(null, null, "LOW_RATING");
+        verify(reviewService).searchAdminReviewResponses(null, null, "LOW_RATING", 1, 20);
+    }
 }

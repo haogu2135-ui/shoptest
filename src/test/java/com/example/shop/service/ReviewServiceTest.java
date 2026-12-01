@@ -553,6 +553,28 @@ class ReviewServiceTest {
         verify(reviewRepository, never()).save(any(Review.class));
     }
 
+    @Test
+    void searchAndCountAdminReviewsSupportQuickFiltersLowRatingAndNeedsReply() {
+        ReviewServiceImpl service = new ReviewServiceImpl();
+        ReviewRepository reviewRepository = mock(ReviewRepository.class);
+        ReflectionTestUtils.setField(service, "reviewRepository", reviewRepository);
+
+        when(reviewRepository.countAdminReviewsByQuick(eq("APPROVED"), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq("LOW_RATING")))
+                .thenReturn(4L);
+        when(reviewRepository.searchAdminReviewsByQuick(eq("APPROVED"), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq("LOW_RATING"), any()))
+                .thenReturn(List.of());
+        when(reviewRepository.countAdminReviewsByQuick(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq("NEEDS_REPLY")))
+                .thenReturn(6L);
+
+        assertEquals(4L, service.countAdminReviews("APPROVED", null, "low_rating"));
+        assertEquals(List.of(), service.searchAdminReviews("APPROVED", null, "LOW_RATING", 1, 20));
+        assertEquals(6L, service.countAdminReviews(null, null, "NEEDS_REPLY"));
+
+        verify(reviewRepository).countAdminReviewsByQuick("APPROVED", null, null, "LOW_RATING");
+        verify(reviewRepository).searchAdminReviewsByQuick(eq("APPROVED"), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq("LOW_RATING"), any());
+        verify(reviewRepository).countAdminReviewsByQuick(null, null, null, "NEEDS_REPLY");
+    }
+
     private Order completedOrder(Long id) {
         Order order = new Order();
         order.setId(id);

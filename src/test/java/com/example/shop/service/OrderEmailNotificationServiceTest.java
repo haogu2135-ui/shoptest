@@ -1,17 +1,22 @@
 package com.example.shop.service;
 
+import com.example.shop.config.EmailAsyncConfig;
 import com.example.shop.config.MailAccountProperties;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -186,5 +191,79 @@ class OrderEmailNotificationServiceTest {
 
         assertFalse(service.trySendOrderStatusEmail("customer@example.com", "Order shipped", "Shipped", null));
         assertFalse(service.trySendBackInStockEmail("customer@example.com", "Cat Tree", 42L, Locale.SIMPLIFIED_CHINESE));
+    }
+
+    @Test
+    void asyncExecutorOffloadsEmailDispatchAndHandlesQueueRejectionSafely() {
+        MailAccountProperties properties = new MailAccountProperties();
+        MailAccountProperties.Account account = new MailAccountProperties.Account();
+        account.setHost("smtp.example.com");
+        account.setPort(465);
+        account.setUsername("no-reply@example.com");
+        account.setPassword("mail-password");
+        account.setFrom("no-reply@example.com");
+        properties.setAccounts(List.of(account));
+
+        List<Runnable> queued = new ArrayList<>();
+        Executor capturingExecutor = queued::add;
+        OrderEmailNotificationService asyncService = new OrderEmailNotificationService(properties, capturingExecutor);
+
+        assertTrue(asyncService.trySendOrderStatusEmail("buyer@example.com", "Order shipped", "Your package is on the way."));
+        assertTrue(asyncService.trySendBackInStockEmail("buyer@example.com", "Cat Tree", 42L));
+        assertTrue(asyncService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree"));
+        assertEquals(3, queued.size());
+
+        Executor rejectingExecutor = task -> {
+            throw new RejectedExecutionException("queue full");
+        };
+        OrderEmailNotificationService saturatedService = new OrderEmailNotificationService(properties, rejectingExecutor);
+        assertFalse(saturatedService.trySendOrderStatusEmail("buyer@example.com", "Order shipped", "Your package is on the way."));
+        assertFalse(saturatedService.trySendBackInStockEmail("buyer@example.com", "Cat Tree", 42L));
+        assertFalse(saturatedService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree"));
+
+        EmailAsyncConfig config = new EmailAsyncConfig(2, 4, 200, 10);
+        ThreadPoolTaskExecutor executor = config.emailNotificationExecutor();
+        try {
+            assertEquals(2, executor.getCorePoolSize());
+            assertEquals(4, executor.getMaxPoolSize());
+            assertEquals("email-notify-", executor.getThreadNamePrefix());
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    @Test
+    void renderAbandonedCartReminderHtmlEscapesContentAndLocalizesCta() {
+        OrderEmailNotificationService service = new OrderEmailNotificationService(new MailAccountProperties());
+        ReflectionTestUtils.setField(service, "storefrontBaseUrlConfig", "https://shop.example.com/");
+
+        String enHtml = service.renderAbandonedCartReminderHtml(
+                "ShopMX",
+                "Items waiting in your cart",
+                "Alex <Dog>",
+                3,
+                new BigDecimal("499.50"),
+                "Salmon & Rice",
+                "https://shop.example.com/cart",
+                Locale.ENGLISH);
+        assertTrue(enHtml.contains("CART REMINDER"));
+        assertTrue(enHtml.contains("Alex &lt;Dog&gt;"));
+        assertTrue(enHtml.contains("Salmon &amp; Rice"));
+        assertTrue(enHtml.contains("$499.50 MXN"));
+        assertTrue(enHtml.contains("https://shop.example.com/cart"));
+
+        String esHtml = service.renderAbandonedCartReminderHtml(
+                "ShopMX",
+                "Tienes artículos esperando en tu carrito",
+                "Sofia",
+                1,
+                new BigDecimal("199.00"),
+                "Rascador",
+                "https://shop.example.com/cart",
+                Locale.forLanguageTag("es-MX"));
+        assertTrue(esHtml.contains("lang=\"es-MX\""));
+        assertTrue(esHtml.contains("Completar mi pedido"));
     }
 }

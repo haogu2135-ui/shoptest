@@ -128,7 +128,15 @@ class AdminRoleServiceTest {
         assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("logs"));
         assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOGS_DEBUG_PERMISSION));
         assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOGS_DOWNLOAD_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("system"));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.SYSTEM_STATUS_PERMISSION));
         assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.AUDIT_LOGS_PURGE_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains("system"));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains(AdminRoleService.SYSTEM_STATUS_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains(AdminRoleService.LOYALTY_PAGE_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOYALTY_PAGE_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));
         assertTrue(seededByRole.get(AdminRoleService.ADMIN).contains("orders"));
 
         List<String> csPermissions = seededByRole.get(AdminRoleService.CUSTOMER_SERVICE);
@@ -201,6 +209,40 @@ class AdminRoleServiceTest {
         assertFalse(service.canAccess(9L, "/admin/roles"));
         assertFalse(service.canAccess(9L, "/admin/analytics/abandoned-carts"));
         assertEquals("dashboard", service.permissionForPath("/admin/analytics/abandoned-carts"));
+        assertEquals(AdminRoleService.LOYALTY_PAGE_PERMISSION, service.permissionForPath("/admin/loyalty/summary"));
+        assertEquals(AdminRoleService.LOYALTY_PAGE_PERMISSION, service.permissionForPath("/admin/users/42/loyalty"));
+        assertEquals(AdminRoleService.LOYALTY_ADJUST_PERMISSION, service.permissionForPath("/admin/users/42/loyalty/adjust"));
         assertFalse(service.hasPermission(9L, AdminRoleService.CONFIG_CENTER_PUBLISH_PERMISSION));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void saveCustomRoleStripsPermissionsPageKey() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        UserMapper userMapper = mock(UserMapper.class);
+        when(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM admin_roles WHERE code = ?", Integer.class, "MERCHANDISER"))
+                .thenReturn(0);
+        when(jdbcTemplate.queryForObject(eq("SELECT * FROM admin_roles WHERE code = ?"), any(org.springframework.jdbc.core.RowMapper.class), eq("MERCHANDISER")))
+                .thenReturn(new com.example.shop.entity.AdminRole());
+
+        AdminRoleService service = new AdminRoleService(jdbcTemplate, userMapper);
+        com.example.shop.entity.AdminRole role = new com.example.shop.entity.AdminRole();
+        role.setCode("merchandiser");
+        role.setName("Merchandiser");
+        role.setPermissions(List.of("permissions", "products", "loyalty", AdminRoleService.LOYALTY_ADJUST_PERMISSION));
+
+        service.save(role);
+
+        ArgumentCaptor<List<Object[]>> batchCaptor = ArgumentCaptor.forClass(List.class);
+        verify(jdbcTemplate).batchUpdate(
+                eq("INSERT INTO admin_role_permissions (role_code, permission_key) VALUES (?, ?)"),
+                batchCaptor.capture());
+        List<String> persistedPermissions = batchCaptor.getValue().stream()
+                .map(row -> String.valueOf(row[1]))
+                .collect(Collectors.toList());
+        assertFalse(persistedPermissions.contains("permissions"));
+        assertTrue(persistedPermissions.contains("products"));
+        assertTrue(persistedPermissions.contains("loyalty"));
+        assertTrue(persistedPermissions.contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));
     }
 }

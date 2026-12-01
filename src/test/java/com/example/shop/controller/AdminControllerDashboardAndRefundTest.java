@@ -211,4 +211,45 @@ class AdminControllerDashboardAndRefundTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         verify(orderService, never()).refundOrder(eq(55L), any(), any(Boolean.class), any(), any());
     }
+
+    @Test
+    void remindAbandonedCartsEnforcesDashboardPermissionAndAuditsResult() {
+        when(adminRoleService.hasPermission(1L, "dashboard")).thenReturn(true);
+        Map<String, Object> serviceResult = new LinkedHashMap<>();
+        serviceResult.put("staleHours", 48);
+        serviceResult.put("limit", 15);
+        serviceResult.put("dryRun", true);
+        serviceResult.put("candidates", 4);
+        serviceResult.put("eligibleCount", 3);
+        serviceResult.put("sent", 0);
+        serviceResult.put("skippedCooldown", 1);
+        serviceResult.put("failed", 0);
+        serviceResult.put("cooldownHours", 24L);
+        when(adminAnalyticsService.remindAbandonedCarts(48, 15, true)).thenReturn(serviceResult);
+
+        ResponseEntity<?> response = controller.remindAbandonedCarts(
+                Map.of("staleHours", 48, "limit", 15, "dryRun", true),
+                adminAuth,
+                new MockHttpServletRequest("POST", "/admin/analytics/abandoned-carts/remind"));
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(serviceResult, response.getBody());
+        verify(auditLogService).record(
+                eq("ABANDONED_CART_REMIND"),
+                eq("SUCCESS"),
+                eq(adminAuth),
+                eq("ANALYTICS"),
+                org.mockito.ArgumentMatchers.isNull(),
+                any(),
+                eq("Abandoned cart reminder dry run completed"),
+                org.mockito.ArgumentMatchers.contains("eligible=3"));
+
+        when(adminRoleService.hasPermission(1L, "dashboard")).thenReturn(false);
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class, () ->
+                controller.remindAbandonedCarts(
+                        Map.of("staleHours", 24),
+                        adminAuth,
+                        new MockHttpServletRequest("POST", "/admin/analytics/abandoned-carts/remind")));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+    }
 }

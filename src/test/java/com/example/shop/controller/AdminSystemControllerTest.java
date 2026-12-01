@@ -101,17 +101,18 @@ class AdminSystemControllerTest {
     }
 
     @Test
-    void systemStatusDoesNotExposeNacosInfrastructureDetails() throws Exception {
+    void systemStatusRetainsOperationalNacosTelemetryWhileMaskingSecretsAndTopology() throws Exception {
         Environment environment = environment();
         when(environment.getProperty("spring.cloud.nacos.discovery.enabled", Boolean.class, false)).thenReturn(true);
         when(environment.getProperty("spring.cloud.nacos.config.enabled", Boolean.class, true)).thenReturn(true);
+        when(environment.getProperty("spring.cloud.nacos.discovery.register-enabled", Boolean.class, false)).thenReturn(true);
         when(environment.getProperty("spring.cloud.nacos.discovery.server-addr", ""))
                 .thenReturn("127.0.0.1:8848?token=raw-nacos-token");
         ConfigCenterHealthResponse health = new ConfigCenterHealthResponse();
         health.setAvailable(false);
         health.setServerStatus("DOWN");
         health.setDataId("shop.properties");
-        health.setWarnings(List.of("using token=raw-warning-token"));
+        health.setWarnings(List.of("using token=raw-warning-token at /var/lib/nacos/conf"));
         health.setErrors(List.of("password=raw-password; Authorization: Bearer abcdefghijklmnop"));
         ConfigCenterService configCenterService = mock(ConfigCenterService.class);
         when(configCenterService.health(null, null, null)).thenReturn(health);
@@ -121,12 +122,20 @@ class AdminSystemControllerTest {
 
         Map<?, ?> nacos = (Map<?, ?>) status.get("nacos");
         assertEquals("DOWN", nacos.get("status"));
+        assertEquals(true, nacos.get("configEnabled"));
+        assertEquals(true, nacos.get("discoveryEnabled"));
+        assertEquals(true, nacos.get("registerEnabled"));
+        assertTrue(nacos.containsKey("latencyMs"));
+        assertTrue(nacos.containsKey("warnings"));
+        assertTrue(nacos.containsKey("errors"));
         assertFalse(nacos.containsKey("serverAddr"));
         assertFalse(nacos.containsKey("namespace"));
         assertFalse(nacos.containsKey("group"));
         assertFalse(nacos.containsKey("dataId"));
-        assertFalse(nacos.containsKey("warnings"));
-        assertFalse(nacos.containsKey("errors"));
+        assertFalse(String.valueOf(nacos.get("warnings")).contains("raw-warning-token"));
+        assertFalse(String.valueOf(nacos.get("warnings")).contains("/var/lib/nacos"));
+        assertFalse(String.valueOf(nacos.get("errors")).contains("raw-password"));
+        assertFalse(String.valueOf(nacos.get("errors")).contains("abcdefghijklmnop"));
         assertOperationalStatusPayloadShape(status);
         assertDoesNotExposeInfrastructureSecrets(status);
     }
@@ -495,6 +504,20 @@ class AdminSystemControllerTest {
         assertFalse(status.containsKey("memory"));
         assertFalse(status.containsKey("disk"));
 
+        Map<?, ?> database = (Map<?, ?>) status.get("database");
+        assertFalse(database.containsKey("error"));
+        assertFalse(database.containsKey("latencyMs"));
+
+        Map<?, ?> redis = (Map<?, ?>) status.get("redis");
+        assertFalse(redis.containsKey("error"));
+        assertFalse(redis.containsKey("latencyMs"));
+
+        Map<?, ?> nacos = (Map<?, ?>) status.get("nacos");
+        assertFalse(nacos.containsKey("warnings"));
+        assertFalse(nacos.containsKey("errors"));
+        assertFalse(nacos.containsKey("error"));
+        assertFalse(nacos.containsKey("latencyMs"));
+
         Map<?, ?> productionConfig = (Map<?, ?>) status.get("productionConfig");
         assertFalse(productionConfig.containsKey("issues"));
         assertFalse(productionConfig.containsKey("warnings"));
@@ -508,6 +531,14 @@ class AdminSystemControllerTest {
         assertTrue(status.containsKey("disk"));
         Map<?, ?> disk = (Map<?, ?>) status.get("disk");
         assertFalse(disk.containsKey("path"));
+        Map<?, ?> database = (Map<?, ?>) status.get("database");
+        assertTrue(database.containsKey("latencyMs"));
+        Map<?, ?> redis = (Map<?, ?>) status.get("redis");
+        assertTrue(redis.containsKey("latencyMs"));
+        Map<?, ?> nacos = (Map<?, ?>) status.get("nacos");
+        assertTrue(nacos.containsKey("configEnabled"));
+        assertTrue(nacos.containsKey("discoveryEnabled"));
+        assertTrue(nacos.containsKey("registerEnabled"));
         Map<?, ?> productionConfig = (Map<?, ?>) status.get("productionConfig");
         // productionConfig may be SKIPPED outside production; still must not leak secrets.
         assertNotNull(productionConfig);
@@ -517,16 +548,12 @@ class AdminSystemControllerTest {
         Map<?, ?> database = (Map<?, ?>) status.get("database");
         assertFalse(database.containsKey("url"));
         assertFalse(database.containsKey("driver"));
-        assertFalse(database.containsKey("error"));
-        assertFalse(database.containsKey("latencyMs"));
 
         Map<?, ?> redis = (Map<?, ?>) status.get("redis");
         assertFalse(redis.containsKey("host"));
         assertFalse(redis.containsKey("port"));
         assertFalse(redis.containsKey("database"));
         assertFalse(redis.containsKey("ping"));
-        assertFalse(redis.containsKey("error"));
-        assertFalse(redis.containsKey("latencyMs"));
 
         Map<?, ?> nacos = (Map<?, ?>) status.get("nacos");
         assertFalse(nacos.containsKey("serverAddr"));
@@ -534,10 +561,6 @@ class AdminSystemControllerTest {
         assertFalse(nacos.containsKey("group"));
         assertFalse(nacos.containsKey("serverStatus"));
         assertFalse(nacos.containsKey("dataId"));
-        assertFalse(nacos.containsKey("warnings"));
-        assertFalse(nacos.containsKey("errors"));
-        assertFalse(nacos.containsKey("error"));
-        assertFalse(nacos.containsKey("latencyMs"));
 
         String serialized = String.valueOf(status);
         assertFalse(serialized.contains("jdbc:mysql"));

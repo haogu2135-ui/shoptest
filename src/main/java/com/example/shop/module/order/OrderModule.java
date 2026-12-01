@@ -4,6 +4,7 @@ import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -88,6 +89,14 @@ public interface OrderModule extends CheckoutModule {
 
     /** Updates the selected payment channel while an order is still awaiting payment. */
     default boolean updateOrderPaymentMethod(Long id, String paymentMethod) {
+        return false;
+    }
+
+    /** Reconciles an order after an external payment provider refund webhook or sync. */
+    default boolean finalizeExternalProviderRefund(Long orderId,
+                                                   BigDecimal refundedAmount,
+                                                   String refundReference,
+                                                   String eventLabel) {
         return false;
     }
 

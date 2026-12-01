@@ -55,6 +55,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -62,6 +63,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -206,6 +208,8 @@ public class OrderService implements OrderModule {
     private CartService cartService;
     @Autowired(required = false)
     private LoyaltyService loyaltyService;
+    @Autowired(required = false)
+    private SystemAlertService systemAlertService;
 
     /**
      * 创建新订单
@@ -2080,7 +2084,7 @@ public class OrderService implements OrderModule {
         if (seckillService != null) {
             seckillService.releaseClaimForOrder(id);
         }
-        restoreStock(items);
+        restoreUnrestockedStock(items);
         releaseOrderCoupon(order);
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
@@ -2210,7 +2214,7 @@ public class OrderService implements OrderModule {
         if (seckillService != null) {
             seckillService.releaseClaimForOrder(id);
         }
-        restoreStock(items);
+        restoreUnrestockedStock(items);
         if (closePendingPayments) {
             paymentRepository.markPendingCancelledByOrderId(id);
         }
@@ -2884,14 +2888,16 @@ public class OrderService implements OrderModule {
             throw new IllegalStateException("Return refund finalization failed");
         }
         List<OrderItem> items = orderItemRepository.findByOrderId(id);
-        restoreStockForRefundOrReturn(items);
+        restoreStockForRefundOrReturn(items, scopedReturnAmount == null);
         if (scopedReturnAmount == null) {
             releaseOrderCoupon(order);
         }
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
         order.setStatus("RETURNED");
-        triggerLoyaltyClawbackAfterCommit(order, scopedReturnAmount);
+        String returnStepKey = "return-" + order.getId()
+                + (scopedReturnAmount == null ? "-full" : "-" + scopedReturnAmount.setScale(2, RoundingMode.HALF_UP).toPlainString());
+        triggerLoyaltyClawbackAfterCommit(order, scopedReturnAmount, returnStepKey);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnCompleted(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2990,29 +2996,61 @@ public class OrderService implements OrderModule {
     }
 
     private void restoreStockForRefundOrReturn(List<OrderItem> items) {
+        restoreStockForRefundOrReturn(items, false);
+    }
+
+    private void restoreStockForRefundOrReturn(List<OrderItem> items, boolean includeUnreturnedOnFullRefund) {
         if (items == null || items.isEmpty()) {
             return;
         }
         boolean hasItemScopedReturn = items.stream()
                 .anyMatch(item -> item != null && item.getReturnedQuantity() != null && item.getReturnedQuantity() > 0);
-        if (!hasItemScopedReturn) {
-            restoreStock(items);
-            return;
-        }
-        List<OrderItem> returnedOnly = new ArrayList<>();
+        List<OrderItem> deltaItems = new ArrayList<>();
+        List<OrderItem> updatedOriginals = new ArrayList<>();
+        List<Integer> nextRestockedTotals = new ArrayList<>();
         for (OrderItem item : items) {
-            if (item == null || item.getReturnedQuantity() == null || item.getReturnedQuantity() <= 0) {
+            if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+            int orderedQty = item.getQuantity();
+            int alreadyRestocked = item.getRestockedQuantity() == null ? 0 : Math.max(0, item.getRestockedQuantity());
+            int targetRestocked;
+            if (hasItemScopedReturn && !includeUnreturnedOnFullRefund) {
+                int returnedQty = item.getReturnedQuantity() == null ? 0 : Math.max(0, item.getReturnedQuantity());
+                targetRestocked = Math.min(orderedQty, returnedQty);
+            } else {
+                targetRestocked = orderedQty;
+            }
+            int delta = Math.max(0, targetRestocked - alreadyRestocked);
+            if (delta <= 0) {
                 continue;
             }
             OrderItem copy = new OrderItem();
             copy.setId(item.getId());
             copy.setOrderId(item.getOrderId());
             copy.setProductId(item.getProductId());
-            copy.setQuantity(Math.min(item.getReturnedQuantity(), item.getQuantity() == null ? item.getReturnedQuantity() : item.getQuantity()));
+            copy.setQuantity(delta);
             copy.setSelectedSpecs(item.getSelectedSpecs());
-            returnedOnly.add(copy);
+            deltaItems.add(copy);
+            updatedOriginals.add(item);
+            nextRestockedTotals.add(alreadyRestocked + delta);
         }
-        restoreStock(returnedOnly);
+        if (deltaItems.isEmpty()) {
+            return;
+        }
+        restoreStock(deltaItems);
+        for (int i = 0; i < updatedOriginals.size(); i++) {
+            OrderItem original = updatedOriginals.get(i);
+            int nextTotal = nextRestockedTotals.get(i);
+            original.setRestockedQuantity(nextTotal);
+            if (original.getId() != null && orderItemRepository != null) {
+                orderItemRepository.updateRestockedQuantity(original.getId(), nextTotal);
+            }
+        }
+    }
+
+    private void restoreUnrestockedStock(List<OrderItem> items) {
+        restoreStockForRefundOrReturn(items, true);
     }
 
     private DirectRefundClaim claimOrderForDirectRefund(Long id, String reason, BigDecimal requestedAmount) {
@@ -3099,13 +3137,17 @@ public class OrderService implements OrderModule {
                 boolean hasItemScopedReturn = items != null && items.stream()
                         .anyMatch(item -> item != null && item.getReturnedQuantity() != null && item.getReturnedQuantity() > 0);
                 if (hasItemScopedReturn) {
-                    restoreStockForRefundOrReturn(items);
+                    restoreStockForRefundOrReturn(items, false);
                 }
             }
             dashboardOrderStatsCache.clear();
             adminOrderSummaryCache = null;
             order.setStatus(nextStatus);
-            triggerLoyaltyClawbackAfterCommit(order, requestedAmount);
+            order.setRefundedAmount(cumulativeRefunded);
+            String partialStepKey = "refund-"
+                    + (refundedPayment != null && refundedPayment.getId() != null ? refundedPayment.getId() : order.getId())
+                    + "-" + cumulativeRefunded.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            triggerLoyaltyClawbackAfterCommit(order, requestedAmount, partialStepKey);
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
@@ -3128,7 +3170,7 @@ public class OrderService implements OrderModule {
         boolean shouldRestock = shouldRestockRefundStatus(previousStatus, restock);
         if (shouldRestock) {
             List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
-            restoreStockForRefundOrReturn(items);
+            restoreStockForRefundOrReturn(items, true);
             if (("PENDING_PAYMENT".equals(previousStatus) || "PENDING_SHIPMENT".equals(previousStatus))
                     && seckillService != null) {
                 seckillService.releaseClaimForOrder(order.getId());
@@ -3146,12 +3188,175 @@ public class OrderService implements OrderModule {
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
         order.setStatus("REFUNDED");
-        triggerLoyaltyClawbackAfterCommit(order, null);
+        String fullStepKey = "refund-"
+                + (refundedPayment != null && refundedPayment.getId() != null ? refundedPayment.getId() : order.getId())
+                + "-full";
+        triggerLoyaltyClawbackAfterCommit(order, null, fullStepKey);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
         ));
         return refundedPayment;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean finalizeExternalProviderRefund(Long orderId,
+                                                  BigDecimal refundedAmount,
+                                                  String refundReference,
+                                                  String eventLabel) {
+        if (orderId == null || orderId <= 0) {
+            return false;
+        }
+        Order order = findOrderForUpdate(orderId);
+        if (order == null) {
+            log.warn("External provider refund ignored because order was not found: orderId={}, ref={}",
+                    orderId, refundReference);
+            return false;
+        }
+        String currentStatus = order.getStatus();
+        if ("REFUNDED".equals(currentStatus) || "RETURNED".equals(currentStatus)) {
+            releaseOrderCoupon(order);
+            return true;
+        }
+        BigDecimal total = order.getTotalAmount() == null
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : order.getTotalAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal alreadyRefunded = order.getRefundedAmount() == null
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : order.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal effectiveTotalRefunded = (refundedAmount == null || refundedAmount.compareTo(total) >= 0)
+                ? total
+                : refundedAmount.setScale(2, RoundingMode.HALF_UP).max(alreadyRefunded);
+        BigDecimal incrementalRefund = effectiveTotalRefunded.subtract(alreadyRefunded)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        boolean fullRefund = total.compareTo(BigDecimal.ZERO) <= 0
+                || effectiveTotalRefunded.compareTo(total) >= 0;
+        String cleanedReason = normalizeOptionalText(
+                firstNonBlank(eventLabel, "External provider refund"),
+                "Refund reason",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        String stepKey = "ext-" + (isBlank(refundReference) ? "refund" : refundReference.trim());
+
+        if ("CANCELLED".equals(currentStatus)) {
+            if (incrementalRefund.compareTo(BigDecimal.ZERO) > 0) {
+                orderRepository.recordPartialRefund(order.getId(), currentStatus, currentStatus, cleanedReason, effectiveTotalRefunded);
+                order.setRefundedAmount(effectiveTotalRefunded);
+            }
+            releaseOrderCoupon(order);
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
+            return true;
+        }
+
+        boolean preShipment = "PENDING_PAYMENT".equals(currentStatus)
+                || "PENDING_SHIPMENT".equals(currentStatus)
+                || RETURN_REFUNDING.equals(currentStatus);
+
+        if (preShipment) {
+            if (fullRefund) {
+                int updated = orderRepository.markRefunded(order.getId(), currentStatus, cleanedReason);
+                if (updated == 0) {
+                    Order latest = orderRepository.findById(order.getId());
+                    if (latest != null && ("REFUNDED".equals(latest.getStatus()) || "RETURNED".equals(latest.getStatus()))) {
+                        releaseOrderCoupon(order);
+                        return true;
+                    }
+                    log.warn("External provider refund failed to mark pre-shipment order refunded: orderId={}, status={}",
+                            order.getId(), currentStatus);
+                    return false;
+                }
+                List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+                restoreStockForRefundOrReturn(items, true);
+                if (("PENDING_PAYMENT".equals(currentStatus) || "PENDING_SHIPMENT".equals(currentStatus))
+                        && seckillService != null) {
+                    seckillService.releaseClaimForOrder(order.getId());
+                }
+                releaseOrderCoupon(order);
+                dashboardOrderStatsCache.clear();
+                adminOrderSummaryCache = null;
+                order.setStatus("REFUNDED");
+                order.setRefundedAmount(total);
+                triggerLoyaltyClawbackAfterCommit(order, null, stepKey);
+                notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
+                        OrderLifecycleNotificationCopy.resolveLocale(),
+                        safeOrderNo(order)
+                ));
+                log.info("Finalized pre-shipment external provider refund: orderId={}, orderNo={}, previousStatus={}, ref={}",
+                        order.getId(), safeOrderNo(order), currentStatus, refundReference);
+                return true;
+            }
+            int updated = orderRepository.recordPartialRefund(
+                    order.getId(), currentStatus, currentStatus, cleanedReason, effectiveTotalRefunded);
+            if (updated == 0) {
+                return false;
+            }
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
+            order.setRefundedAmount(effectiveTotalRefunded);
+            if (incrementalRefund.compareTo(BigDecimal.ZERO) > 0) {
+                triggerLoyaltyClawbackAfterCommit(order, incrementalRefund, stepKey);
+            }
+            raiseExternalRefundReconciliationAlert(
+                    "WARNING",
+                    "Partial external provider refund on pre-shipment order",
+                    order,
+                    currentStatus,
+                    effectiveTotalRefunded,
+                    refundReference,
+                    eventLabel);
+            return true;
+        }
+
+        // Post-shipment statuses: record refunded_amount, claw back loyalty proportionally, and raise admin alert.
+        int updated = orderRepository.recordPartialRefund(
+                order.getId(), currentStatus, currentStatus, cleanedReason, effectiveTotalRefunded);
+        if (updated == 0) {
+            log.warn("External provider refund failed to record refunded_amount on post-shipment order: orderId={}, status={}",
+                    order.getId(), currentStatus);
+            return false;
+        }
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
+        order.setRefundedAmount(effectiveTotalRefunded);
+        triggerLoyaltyClawbackAfterCommit(order, fullRefund ? null : incrementalRefund, stepKey);
+        raiseExternalRefundReconciliationAlert(
+                "ERROR",
+                "External provider refund on post-shipment order requires reconciliation",
+                order,
+                currentStatus,
+                effectiveTotalRefunded,
+                refundReference,
+                eventLabel);
+        log.warn("Recorded external provider refund on post-shipment order for review: orderId={}, orderNo={}, status={}, refundedAmount={}, ref={}",
+                order.getId(), safeOrderNo(order), currentStatus, effectiveTotalRefunded, refundReference);
+        return true;
+    }
+
+    private void raiseExternalRefundReconciliationAlert(String severity,
+                                                        String title,
+                                                        Order order,
+                                                        String orderStatus,
+                                                        BigDecimal refundedAmount,
+                                                        String refundReference,
+                                                        String eventLabel) {
+        if (systemAlertService == null || order == null) {
+            return;
+        }
+        String orderNo = safeOrderNo(order);
+        String message = "Order " + orderNo + " (status=" + orderStatus + ") received external provider refund ("
+                + firstNonBlank(eventLabel, "provider webhook")
+                + ", ref=" + firstNonBlank(refundReference, "unknown")
+                + ", refundedAmount=" + refundedAmount
+                + "). Review return/shipment and inventory reconciliation.";
+        String fingerprint = "external-refund:reconcile:order:" + order.getId();
+        String metadata = "orderId=" + order.getId()
+                + ",orderNo=" + orderNo
+                + ",status=" + orderStatus
+                + ",refundedAmount=" + refundedAmount
+                + ",refundReference=" + firstNonBlank(refundReference, "unknown");
+        systemAlertService.recordSecurityEvent(severity, "PAYMENT_RECONCILIATION", title, message, fingerprint, metadata);
     }
 
     private <T> T executeInNewTransaction(Supplier<T> action) {
@@ -4087,6 +4292,10 @@ public class OrderService implements OrderModule {
     }
 
     private void triggerLoyaltyClawbackAfterCommit(Order order, BigDecimal refundedAmount) {
+        triggerLoyaltyClawbackAfterCommit(order, refundedAmount, null);
+    }
+
+    private void triggerLoyaltyClawbackAfterCommit(Order order, BigDecimal refundedAmount, String stepKey) {
         if (loyaltyService == null || order == null || order.getId() == null || order.getUserId() == null) {
             return;
         }
@@ -4096,7 +4305,7 @@ public class OrderService implements OrderModule {
                 if (isGuestOrder(snapshot)) {
                     return;
                 }
-                loyaltyService.clawbackPointsForRefundOrReturn(snapshot, refundedAmount);
+                loyaltyService.clawbackPointsForRefundOrReturn(snapshot, refundedAmount, stepKey);
             } catch (RuntimeException ex) {
                 log.warn("Loyalty clawback failed for refunded/returned order {}: {}", safeOrderNo(snapshot), ex.getMessage(), ex);
             }

@@ -446,6 +446,56 @@ class ProductUrlImportServiceTest {
                 StandardCharsets.UTF_8);
         assertTrue(source.contains("connection.setSSLSocketFactory(pinnedSslSocketFactory(dnsPin))"));
         assertTrue(source.contains("connection.setInstanceFollowRedirects(false)"));
+        assertTrue(source.contains("executePinnedHttpRequest("));
+        assertTrue(source.contains("socket.connect(new InetSocketAddress(dnsPin.primaryAddress(), port), 4000)"));
+        assertFalse(source.contains("httpClient.send("));
+    }
+
+    @Test
+    void plaintextHttpUsesPinnedSocketWithOriginalHostHeaderAndSupportsChunkedBody() throws Exception {
+        try (java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            int port = server.getLocalPort();
+            java.util.concurrent.atomic.AtomicReference<String> receivedRequest = new java.util.concurrent.atomic.AtomicReference<>();
+            Thread serverThread = new Thread(() -> {
+                try (java.net.Socket client = server.accept()) {
+                    java.io.BufferedReader reader = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(client.getInputStream(), StandardCharsets.ISO_8859_1));
+                    StringBuilder req = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                        req.append(line).append('\n');
+                    }
+                    receivedRequest.set(req.toString());
+                    String chunk1 = "<html><title>Pinned";
+                    String chunk2 = " HTTP Product</title></html>";
+                    String response = "HTTP/1.1 200 OK\r\n"
+                            + "Content-Type: text/html; charset=UTF-8\r\n"
+                            + "Transfer-Encoding: chunked\r\n"
+                            + "\r\n"
+                            + Integer.toHexString(chunk1.length()) + "\r\n" + chunk1 + "\r\n"
+                            + Integer.toHexString(chunk2.length()) + "\r\n" + chunk2 + "\r\n"
+                            + "0\r\n\r\n";
+                    client.getOutputStream().write(response.getBytes(StandardCharsets.UTF_8));
+                    client.getOutputStream().flush();
+                } catch (Exception ignored) {
+                    // test socket closed
+                }
+            });
+            serverThread.setDaemon(true);
+            serverThread.start();
+
+            URI uri = URI.create("http://shop.example.com:" + port + "/products/99?lang=en");
+            ProductUrlImportService.DnsPin pin = service.new DnsPin("shop.example.com", List.of(InetAddress.getLoopbackAddress()));
+            ProductUrlImportService.PinnedHttpResult result = service.executePinnedHttpRequest(
+                    uri, "GET", java.util.Map.of("User-Agent", "ShopMX-Test"), null, true, pin);
+
+            serverThread.join(3000);
+            assertEquals(200, result.statusCode);
+            assertEquals("<html><title>Pinned HTTP Product</title></html>",
+                    new String(result.body, StandardCharsets.UTF_8));
+            assertTrue(receivedRequest.get().contains("GET /products/99?lang=en HTTP/1.1"));
+            assertTrue(receivedRequest.get().contains("Host: shop.example.com:" + port));
+        }
     }
 
     @Test

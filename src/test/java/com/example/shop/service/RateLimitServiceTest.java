@@ -619,6 +619,39 @@ class RateLimitServiceTest {
         assertHotBucketPath("stock-alerts:write");
     }
 
+    @Test
+    void loyaltyRedeemOrderReorderGuestCouponQuoteAndBatchShipCsvHaveDedicatedLimits() {
+        when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.admin-per-minute", 600)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.loyalty-redeem-per-minute", 10)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.order-reorder-per-minute", 15)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.coupon-guest-quote-per-minute", 20)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.admin-order-batch-ship-csv-per-minute", 10)).thenReturn(2);
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "member-12", null, List.of());
+
+        assertTrue(service.check(request("POST", "/loyalty/me/redeem"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/loyalty/me/redeem"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/loyalty/me/redeem"), auth).isAllowed());
+        assertHotBucketPath("loyalty:redeem");
+
+        assertTrue(service.check(request("POST", "/orders/101/reorder"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/orders/202/reorder"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/orders/303/reorder"), auth).isAllowed());
+        assertHotBucketPath("orders:reorder");
+
+        assertTrue(service.check(request("POST", "/coupons/guest-quote"), null).isAllowed());
+        assertTrue(service.check(request("POST", "/coupons/guest-quote"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/coupons/guest-quote"), null).isAllowed());
+        assertHotBucketPath("coupons:guest-quote");
+
+        assertTrue(service.check(request("POST", "/admin/orders/batch-ship/csv"), auth).isAllowed());
+        assertTrue(service.check(request("POST", "/admin/orders/batch-ship/csv"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/admin/orders/batch-ship/csv"), auth).isAllowed());
+        assertHotBucketPath("admin:orders:batch-ship-csv");
+    }
+
     private MockHttpServletRequest request(String method, String path) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setRemoteAddr("203.0.113.9");

@@ -41,7 +41,9 @@ class AdminAnalyticsRepositoryIntegrationTest {
             statement.execute("DROP TABLE IF EXISTS coupons");
             statement.execute("DROP TABLE IF EXISTS products");
             statement.execute("DROP TABLE IF EXISTS categories");
+            statement.execute("DROP TABLE IF EXISTS users");
 
+            statement.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, username VARCHAR(80), email VARCHAR(120), role VARCHAR(20), status VARCHAR(20))");
             statement.execute("CREATE TABLE categories (id BIGINT PRIMARY KEY, name VARCHAR(100))");
             statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10, price DECIMAL(10,2) DEFAULT 0.00)");
             statement.execute("CREATE TABLE coupons (id BIGINT PRIMARY KEY, name VARCHAR(120), code VARCHAR(64))");
@@ -61,6 +63,12 @@ class AdminAnalyticsRepositoryIntegrationTest {
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, product_id BIGINT, quantity INT, "
                     + "price DECIMAL(10,2), updated_at TIMESTAMP NOT NULL)");
 
+            statement.execute("INSERT INTO users (id, username, email, role, status) VALUES "
+                    + "(1, 'alice', 'alice@example.com', 'USER', 'ACTIVE'), "
+                    + "(2, 'bob', 'bob@example.com', 'USER', 'ACTIVE'), "
+                    + "(3, 'carol', 'carol@example.com', 'USER', 'ACTIVE'), "
+                    + "(4, 'dave', 'dave@example.com', 'USER', 'ACTIVE'), "
+                    + "(5, 'guest5', 'guest5@example.com', 'GUEST', 'GUEST')");
             statement.execute("INSERT INTO categories (id, name) VALUES (1, 'Dog Food'), (2, 'Cat Toys')");
             statement.execute("INSERT INTO products (id, name, brand, category_id, stock, price) VALUES "
                     + "(10, 'Kibble', 'PawPure', 1, 0, 100.00), (11, 'Wand', 'MeowPlay', 2, 5, 25.00), (12, 'Catnip', 'MeowPlay', 2, 0, 40.00)");
@@ -88,7 +96,10 @@ class AdminAnalyticsRepositoryIntegrationTest {
                     + "(1, 1, 10, 2, 100.00, '2026-06-13 10:00:00'), "
                     + "(2, 1, 11, 1, 25.00, '2026-06-13 11:00:00'), "
                     + "(3, 2, 10, 1, 100.00, '2026-06-14 08:00:00'), "
-                    + "(4, 3, 12, 3, 40.00, '2026-06-15 10:00:00')");
+                    + "(4, 3, 12, 3, 40.00, '2026-06-15 10:00:00'), "
+                    + "(5, 4, 10, 1, 100.00, '2026-06-12 09:00:00'), "
+                    + "(6, 4, 11, 1, 25.00, '2026-06-15 09:00:00'), "
+                    + "(7, 5, 11, 1, 25.00, '2026-06-12 09:00:00')");
         }
 
         Environment environment = new Environment("test", new JdbcTransactionFactory(), dataSource);
@@ -156,10 +167,11 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals(1L, ((Number) stockDemand.get(1).get("activealerts")).longValue());
 
             LocalDateTime staleCutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+            // Users 1, 2, and 5 have MAX(updated_at) <= cutoff. User 4 has an old item + fresh item so must NOT be counted!
             Map<String, Object> abandonedOverview = repo.abandonedCartOverview(staleCutoff);
-            assertEquals(2L, ((Number) abandonedOverview.get("abandonedcartcount")).longValue());
-            assertEquals(4L, ((Number) abandonedOverview.get("abandoneditemcount")).longValue());
-            assertEquals(0, new BigDecimal("325.00").compareTo(new BigDecimal(String.valueOf(abandonedOverview.get("abandonedvalue")))));
+            assertEquals(3L, ((Number) abandonedOverview.get("abandonedcartcount")).longValue());
+            assertEquals(5L, ((Number) abandonedOverview.get("abandoneditemcount")).longValue());
+            assertEquals(0, new BigDecimal("350.00").compareTo(new BigDecimal(String.valueOf(abandonedOverview.get("abandonedvalue")))));
 
             List<Map<String, Object>> abandonedProducts = repo.topAbandonedCartProducts(staleCutoff, 10);
             assertEquals(2, abandonedProducts.size());
@@ -170,8 +182,16 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals(3L, ((Number) abandonedProducts.get(0).get("totalquantity")).longValue());
             assertEquals(0, new BigDecimal("300.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(0).get("potentialrevenue")))));
             assertEquals(11L, ((Number) abandonedProducts.get(1).get("productid")).longValue());
-            assertEquals(1L, ((Number) abandonedProducts.get(1).get("cartusers")).longValue());
-            assertEquals(0, new BigDecimal("25.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(1).get("potentialrevenue")))));
+            assertEquals(2L, ((Number) abandonedProducts.get(1).get("cartusers")).longValue());
+            assertEquals(0, new BigDecimal("50.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(1).get("potentialrevenue")))));
+
+            // Stale registered users excludes user 4 (recently active) and user 5 (GUEST)
+            List<Map<String, Object>> staleUsers = repo.findStaleAbandonedCartUsers(staleCutoff, 10);
+            assertEquals(2, staleUsers.size());
+            assertEquals(1L, ((Number) staleUsers.get(0).get("userid")).longValue());
+            assertEquals("alice@example.com", staleUsers.get(0).get("email"));
+            assertEquals(2L, ((Number) staleUsers.get(1).get("userid")).longValue());
+            assertEquals("bob@example.com", staleUsers.get(1).get("email"));
         }
     }
 }

@@ -234,4 +234,76 @@ class AdminAnalyticsServiceTest {
         assertEquals(24, defaults.get("staleHours"));
         assertEquals(List.of(), (List<Map<String, Object>>) defaults.get("topProducts"));
     }
+
+    @Test
+    void buildDashboardAnalyticsCachesResultsWithinShortTtlAndRefreshesAfterExpiry() {
+        LocalDateTime currentStart = LocalDate.of(2026, 6, 13).atStartOfDay();
+        LocalDateTime currentEnd = LocalDate.of(2026, 6, 16).atStartOfDay();
+        when(analyticsRepository.periodMetrics(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Map.of("paidOrders", 2L, "netRevenue", new BigDecimal("200.00"), "refundedAmount", BigDecimal.ZERO));
+        when(analyticsRepository.categoryRevenueBreakdown(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), eq(10)))
+                .thenReturn(List.of());
+        when(analyticsRepository.brandRevenueBreakdown(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), eq(10)))
+                .thenReturn(List.of());
+        when(analyticsRepository.repeatBuyerStats(eq(currentStart), eq(currentEnd))).thenReturn(Map.of());
+        when(analyticsRepository.orderFunnel(eq(currentStart), eq(currentEnd))).thenReturn(Map.of());
+        when(analyticsRepository.couponRoi(eq(currentStart), eq(currentEnd), eq(10))).thenReturn(List.of());
+        when(analyticsRepository.topStockAlertDemand(eq(10))).thenReturn(List.of());
+        when(analyticsRepository.abandonedCartOverview(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of());
+        when(analyticsRepository.topAbandonedCartProducts(org.mockito.ArgumentMatchers.any(), eq(10))).thenReturn(List.of());
+        when(analyticsRepository.salesTrend(eq(currentStart), eq(currentEnd))).thenReturn(List.of());
+
+        service.buildDashboardAnalytics(null, "2026-06-13", "2026-06-15");
+        service.buildDashboardAnalytics(null, "2026-06-13", "2026-06-15");
+
+        org.mockito.Mockito.verify(analyticsRepository, org.mockito.Mockito.times(1))
+                .orderFunnel(eq(currentStart), eq(currentEnd));
+
+        service.setClock(Clock.fixed(Instant.parse("2026-06-15T12:01:00Z"), ZoneOffset.UTC));
+        service.buildDashboardAnalytics(null, "2026-06-13", "2026-06-15");
+
+        org.mockito.Mockito.verify(analyticsRepository, org.mockito.Mockito.times(2))
+                .orderFunnel(eq(currentStart), eq(currentEnd));
+    }
+
+    @Test
+    void remindAbandonedCartsSupportsDryRunEmailDispatchAnd24HourCooldown() {
+        OrderEmailNotificationService emailService = mock(OrderEmailNotificationService.class);
+        AdminAnalyticsService remindService = new AdminAnalyticsService(analyticsRepository, emailService, null);
+        remindService.setClock(Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC));
+
+        LocalDateTime cutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+        List<Map<String, Object>> candidates = List.of(
+                Map.of("userId", 10L, "username", "alice", "email", "alice@example.com",
+                        "itemCount", 2L, "cartValue", new BigDecimal("250.00"), "topProductName", "Kibble"),
+                Map.of("userId", 11L, "username", "bob", "email", "bob@example.com",
+                        "itemCount", 1L, "cartValue", new BigDecimal("99.00"), "topProductName", "Catnip")
+        );
+        when(analyticsRepository.findStaleAbandonedCartUsers(eq(cutoff), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(candidates);
+        when(emailService.trySendAbandonedCartReminderEmail(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.any(BigDecimal.class),
+                org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
+
+        Map<String, Object> dryRun = remindService.remindAbandonedCarts(24, 10, true);
+        assertEquals(true, dryRun.get("dryRun"));
+        assertEquals(2, dryRun.get("eligibleCount"));
+        assertEquals(0, dryRun.get("sent"));
+        org.mockito.Mockito.verifyNoInteractions(emailService);
+
+        Map<String, Object> firstRun = remindService.remindAbandonedCarts(24, 10, false);
+        assertEquals(false, firstRun.get("dryRun"));
+        assertEquals(2, firstRun.get("eligibleCount"));
+        assertEquals(2, firstRun.get("sent"));
+        assertEquals(0, firstRun.get("skippedCooldown"));
+
+        Map<String, Object> secondRun = remindService.remindAbandonedCarts(24, 10, false);
+        assertEquals(0, secondRun.get("eligibleCount"));
+        assertEquals(0, secondRun.get("sent"));
+        assertEquals(2, secondRun.get("skippedCooldown"));
+    }
 }
