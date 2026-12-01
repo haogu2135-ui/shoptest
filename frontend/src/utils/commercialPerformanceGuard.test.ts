@@ -2600,7 +2600,18 @@ describe('commercial performance contracts', () => {
 
 
 
-  it('keeps admin ops loading and empty states on ShopSpin/ShopEmpty without residual ant Spin/Empty', () => {
+  it('keeps admin ops loading and empty states on ShopSpin/ShopSkeleton/ShopEmpty without residual ant Spin/Skeleton/Empty', () => {
+    const skeletonFiles = new Set([
+      'AlertManagement.tsx',
+      'TrafficControl.tsx',
+      'ConfigCenter.tsx',
+      'IpBlacklistManagement.tsx',
+      'LogManagement.tsx',
+      'RegistryManagement.tsx',
+      'SystemMonitor.tsx',
+      'AdminDashboard.tsx',
+      'BugManagement.tsx',
+    ]);
     const files = [
       'AdminLayout.tsx',
       'SupportManagement.tsx',
@@ -2622,7 +2633,11 @@ describe('commercial performance contracts', () => {
         path.resolve(__dirname, isComponent ? `../components/${fileName}` : `../pages/${fileName}`),
         'utf8',
       );
-      if (fileName !== 'PetGalleryManagement.tsx') {
+      if (skeletonFiles.has(fileName)) {
+        expect(source).toContain('ShopSkeleton');
+        expect(source).not.toMatch(/import \{[^}]*\b(?:Spin|Skeleton)\b[^}]*\} from 'antd'/);
+        expect(source).not.toMatch(/<(?:Spin|Skeleton)\b/);
+      } else if (fileName !== 'PetGalleryManagement.tsx') {
         expect(source).toContain('ShopSpin');
         expect(source).not.toMatch(/import \{[^}]*\bSpin\b[^}]*\} from 'antd'/);
         expect(source).not.toMatch(/<Spin\b/);

@@ -167,7 +167,7 @@ export const setActiveStockAlertCache = (
       if (productId !== null) ids.add(productId);
     }
   } else {
-    for (const rawId of alertsOrIds as Iterable<number>) {
+    for (const rawId of Array.from(alertsOrIds as Iterable<number>)) {
       const productId = normalizePositiveId(rawId);
       if (productId !== null) ids.add(productId);
     }

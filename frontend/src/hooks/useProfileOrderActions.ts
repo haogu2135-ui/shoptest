@@ -15,13 +15,19 @@ import {
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
 
-const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => ({
-  addedCount: Math.max(0, Math.floor(Number(data?.addedCount) || 0)),
-  adjustedItems: Array.isArray(data?.adjustedItems) ? data.adjustedItems : [],
-  unavailableItems: Array.isArray(data?.unavailableItems) ? data.unavailableItems : [],
-  priceChanges: Array.isArray(data?.priceChanges) ? data.priceChanges : [],
-  cartItems: Array.isArray(data?.cartItems) ? data.cartItems : [],
-});
+const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => {
+  const adjustedItems = data?.adjustedItems;
+  const unavailableItems = data?.unavailableItems;
+  const priceChanges = data?.priceChanges;
+  const cartItems = data?.cartItems;
+  return {
+    addedCount: Math.max(0, Math.floor(Number(data?.addedCount) || 0)),
+    adjustedItems: Array.isArray(adjustedItems) ? adjustedItems : [],
+    unavailableItems: Array.isArray(unavailableItems) ? unavailableItems : [],
+    priceChanges: Array.isArray(priceChanges) ? priceChanges : [],
+    cartItems: Array.isArray(cartItems) ? cartItems : [],
+  };
+};
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 

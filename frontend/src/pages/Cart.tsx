@@ -417,8 +417,14 @@ const Cart: React.FC = () => {
       if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
       const fulfilledResults: Array<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> = [];
       for (const result of results) {
-        if (result.status === 'fulfilled' && Boolean(result.value?.moved)) {
-          fulfilledResults.push(result.value);
+        if (result.status !== 'fulfilled') continue;
+        const value = result.value as { moved?: boolean; items?: SavedForLaterItem[]; cartItems?: CartItem[] } | null | undefined;
+        if (value && value.moved) {
+          fulfilledResults.push({
+            moved: true,
+            items: Array.isArray(value.items) ? value.items : [],
+            cartItems: Array.isArray(value.cartItems) ? value.cartItems : undefined,
+          });
         }
       }
       const failedResult = results.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;

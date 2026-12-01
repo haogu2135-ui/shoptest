@@ -147,7 +147,7 @@ describe('Profile post-purchase Round 3 fixes', () => {
       status: 'COMPLETED',
     };
     const items: OrderItemCustomer[] = [
-      { id: 10, productId: 501, quantity: 3, price: 40, productName: 'Deluxe Cat Tree' },
+      { id: 10, productId: 501, quantity: 3, price: 40, productName: 'Deluxe Cat Tree', imageUrl: '/cat-tree.jpg' },
     ];
     const onCloseCapture = jest.fn();
 
