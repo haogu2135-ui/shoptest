@@ -253,6 +253,10 @@ class LoyaltyServiceTest {
                 .thenThrow(new DataIntegrityViolationException("Duplicate uk_loyalty_event_ref"));
 
         assertEquals(0, loyaltyService.awardPointsForCompletedOrder(raceOrder));
+        // Account must NOT be mutated or saved when ledger insert hits DataIntegrityViolationException
+        assertEquals(0, account.getPointsBalance());
+        assertEquals(0, account.getLifetimePoints());
+        verify(loyaltyAccountRepository, never()).save(account);
     }
 
     @Test
@@ -307,5 +311,125 @@ class LoyaltyServiceTest {
         assertEquals(-400, ledgerCaptor.getValue().getDeltaPoints());
         assertEquals(0, ledgerCaptor.getValue().getBalanceAfter());
         assertEquals(LoyaltyService.EVENT_ORDER_CLAWBACK, ledgerCaptor.getValue().getEventType());
+    }
+
+    @Test
+    void multiStepPartialAndFinalFullRefundClawsBackCumulativelyAgainstQualifyingSpend() {
+        User member = new User();
+        member.setId(60L);
+        member.setStatus("ACTIVE");
+        when(userRepository.findById(60L)).thenReturn(Optional.of(member));
+
+        // Order total $1000, had $200 pre-completion partial refund -> earned 800 pts on $800 qualifyingSpend
+        Order order = new Order();
+        order.setId(610L);
+        order.setOrderNo("SO-610");
+        order.setUserId(60L);
+        order.setTotalAmount(new BigDecimal("1000.00"));
+        order.setRefundedAmount(new BigDecimal("200.00"));
+
+        LoyaltyLedger earnLedger = new LoyaltyLedger();
+        earnLedger.setId(10L);
+        earnLedger.setUserId(60L);
+        earnLedger.setDeltaPoints(800);
+        earnLedger.setSpendDelta(new BigDecimal("800.00"));
+        earnLedger.setEventType(LoyaltyService.EVENT_ORDER_EARN);
+        earnLedger.setReferenceType(LoyaltyService.REF_ORDER);
+        earnLedger.setReferenceId(610L);
+        earnLedger.setReferenceKey("ORDER:610");
+
+        LoyaltyAccount account = new LoyaltyAccount();
+        account.setUserId(60L);
+        account.setPointsBalance(1000);
+        account.setLifetimePoints(1000);
+        account.setLifetimeSpend(new BigDecimal("2400.00")); // SILVER
+        account.setTier("SILVER");
+
+        List<LoyaltyLedger> clawbackHistory = new java.util.ArrayList<>();
+        when(loyaltyLedgerRepository.findByEventTypeAndReferenceTypeAndReferenceId(
+                LoyaltyService.EVENT_ORDER_EARN, LoyaltyService.REF_ORDER, 610L))
+                .thenReturn(Optional.of(earnLedger));
+        when(loyaltyAccountRepository.findByUserIdForUpdate(60L)).thenReturn(Optional.of(account));
+        when(loyaltyAccountRepository.save(any(LoyaltyAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loyaltyLedgerRepository.findAllByEventTypeAndReferenceTypeAndReferenceIdOrderByIdAsc(
+                LoyaltyService.EVENT_ORDER_CLAWBACK, LoyaltyService.REF_ORDER, 610L))
+                .thenAnswer(inv -> new java.util.ArrayList<>(clawbackHistory));
+        when(loyaltyLedgerRepository.existsByEventTypeAndReferenceKey(
+                org.mockito.ArgumentMatchers.eq(LoyaltyService.EVENT_ORDER_CLAWBACK), any()))
+                .thenAnswer(inv -> {
+                    String key = inv.getArgument(1);
+                    return clawbackHistory.stream().anyMatch(l -> key.equals(l.getReferenceKey()));
+                });
+        when(loyaltyLedgerRepository.save(any(LoyaltyLedger.class))).thenAnswer(inv -> {
+            LoyaltyLedger saved = inv.getArgument(0);
+            if (LoyaltyService.EVENT_ORDER_CLAWBACK.equals(saved.getEventType())) {
+                clawbackHistory.add(saved);
+            }
+            return saved;
+        });
+
+        // Step 1: $300 partial refund out of $800 qualifyingSpend -> 300 pts & $300 spend
+        int step1 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("300.00"), "refund-1");
+        assertEquals(300, step1);
+        assertEquals(700, account.getPointsBalance());
+        assertEquals(new BigDecimal("2100.00"), account.getLifetimeSpend());
+        assertEquals("SILVER", account.getTier());
+
+        // Duplicate retry of step 1 -> idempotent 0
+        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("300.00"), "refund-1"));
+
+        // Step 2: $200 second partial refund -> 200 pts & $200 spend (spend -> 1900 -> BRONZE)
+        int step2 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("200.00"), "refund-2");
+        assertEquals(200, step2);
+        assertEquals(500, account.getPointsBalance());
+        assertEquals(new BigDecimal("1900.00"), account.getLifetimeSpend());
+        assertEquals("BRONZE", account.getTier());
+
+        // Step 3: final full refund -> claws back EXACT remaining 300 pts & $300 spend (never full $1000 orderTotal!)
+        int step3 = loyaltyService.clawbackPointsForRefundOrReturn(order, null, "refund-full");
+        assertEquals(300, step3);
+        assertEquals(200, account.getPointsBalance());
+        assertEquals(new BigDecimal("1600.00"), account.getLifetimeSpend());
+        assertEquals(3, clawbackHistory.size());
+
+        // Step 4: subsequent call after full clawback -> 0
+        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, null, "refund-extra"));
+    }
+
+    @Test
+    void adminAdjustPointsSupportsIdempotencyAndRejectsNegativeBalance() {
+        User member = new User();
+        member.setId(70L);
+        member.setUsername("alice");
+        member.setStatus("ACTIVE");
+        when(userRepository.findById(70L)).thenReturn(Optional.of(member));
+
+        LoyaltyAccount account = new LoyaltyAccount();
+        account.setUserId(70L);
+        account.setPointsBalance(100);
+        account.setLifetimePoints(100);
+        account.setLifetimeSpend(new BigDecimal("100.00"));
+        account.setTier("BRONZE");
+
+        when(loyaltyAccountRepository.findByUserIdForUpdate(70L)).thenReturn(Optional.of(account));
+        when(loyaltyAccountRepository.findById(70L)).thenReturn(Optional.of(account));
+        when(loyaltyAccountRepository.save(any(LoyaltyAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loyaltyLedgerRepository.save(any(LoyaltyLedger.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loyaltyLedgerRepository.findByEventTypeAndReferenceKey(LoyaltyService.EVENT_ADMIN_ADJUST, "ADMIN_ADJUST:70:key-1"))
+                .thenReturn(Optional.empty());
+
+        java.util.Map<String, Object> result = loyaltyService.adjustUserPoints(70L, 150, "CS goodwill", "key-1", "admin");
+        assertEquals(false, result.get("idempotentReplay"));
+        assertEquals(250, account.getPointsBalance());
+        assertEquals(250, account.getLifetimePoints());
+
+        // Negative balance rejected
+        assertThrows(IllegalArgumentException.class,
+                () -> loyaltyService.adjustUserPoints(70L, -300, "Over-deduct", null, "admin"));
+        assertEquals(250, account.getPointsBalance());
+
+        // Blank reason rejected
+        assertThrows(IllegalArgumentException.class,
+                () -> loyaltyService.adjustUserPoints(70L, 10, "   ", null, "admin"));
     }
 }

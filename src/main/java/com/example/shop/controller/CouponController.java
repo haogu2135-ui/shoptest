@@ -3,11 +3,14 @@ package com.example.shop.controller;
 import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponPublicResponse;
 import com.example.shop.dto.CouponRedeemCodeRequest;
+import com.example.shop.dto.GuestCouponQuoteRequest;
+import com.example.shop.dto.GuestCouponQuoteResponse;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.module.coupon.CouponModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.module.order.CheckoutModule;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -26,6 +29,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/coupons")
 @RequiredArgsConstructor
+@Slf4j
 public class CouponController {
     private final CouponModule couponService;
     private final CheckoutModule orderService;
@@ -79,6 +83,13 @@ public class CouponController {
     @GetMapping("/me/available")
     public ResponseEntity<List<UserCouponResponse>> availableMyCoupons(Authentication authentication) {
         return ResponseEntity.ok(couponService.findAvailableUserCouponResponses(SecurityUtils.requireUser(authentication).getId()));
+    }
+
+    @PostMapping("/guest-quote")
+    public ResponseEntity<GuestCouponQuoteResponse> guestQuote(
+            @Valid @RequestBody(required = false) GuestCouponQuoteRequest request) {
+        log.debug("Evaluating guest promo code quote: hasPayload={}", request != null);
+        return ResponseEntity.ok(couponService.quoteGuestPromoCode(request));
     }
 
     @PostMapping("/quote")

@@ -142,6 +142,7 @@ public class SecurityConfig {
             .antMatchers(HttpMethod.DELETE, "/brands", "/brands/**").hasRole("ADMIN")
             .antMatchers(HttpMethod.GET, "/brands", "/brands/**").permitAll()
             .antMatchers(HttpMethod.GET, "/coupons/public").permitAll()
+            .antMatchers(HttpMethod.POST, "/coupons/guest-quote").permitAll()
             .antMatchers(HttpMethod.GET, "/reviews/product/*/reviewable-orders", "/reviews/product/**/reviewable-orders").authenticated()
             .antMatchers(HttpMethod.GET, "/reviews/**").permitAll()
             .antMatchers(HttpMethod.POST, "/reviews/**").authenticated()

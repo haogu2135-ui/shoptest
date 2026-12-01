@@ -185,11 +185,13 @@ class RefundServiceTest {
     }
 
     @Test
-    void mercadoPagoRefundRejectsAmountMismatchAndRevertsClaim() {
+    void mercadoPagoRefundRejectsAmountMismatchAndKeepsRefundingForReconciliation() {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         RestTemplate restTemplate = mock(RestTemplate.class);
+        SystemAlertService systemAlertService = mock(SystemAlertService.class);
         RefundService service = createRefundService(paymentRepository, runtimeConfig, restTemplate, "MERCADO_PAGO");
+        ReflectionTestUtils.setField(service, "systemAlertService", systemAlertService);
 
         Order order = order(105L);
         Payment paid = mercadoPagoPayment(205L, order.getId(), new BigDecimal("199.90"), "123456789");
@@ -206,7 +208,53 @@ class RefundServiceTest {
                 () -> service.refundPaidPayment(order, "Customer return"));
 
         assertEquals("Mercado Pago refund amount mismatch", error.getMessage());
-        verify(paymentRepository).revertRefunding(205L, "PAID");
+        verify(paymentRepository, never()).revertRefunding(eq(205L), any());
+        verify(systemAlertService).recordSecurityEvent(
+                eq("ERROR"), eq("PAYMENT_RECONCILIATION"), anyString(), anyString(), eq("refund:ambiguous:payment:205"), anyString());
+    }
+
+    @Test
+    void mercadoPagoRefundTimeoutKeepsRefundingAndRaisesAlertWhileDeterministic4xxReverts() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        RestTemplate restTemplate = mock(RestTemplate.class);
+        SystemAlertService systemAlertService = mock(SystemAlertService.class);
+        RefundService service = createRefundService(paymentRepository, runtimeConfig, restTemplate, "MERCADO_PAGO");
+        ReflectionTestUtils.setField(service, "systemAlertService", systemAlertService);
+
+        when(runtimeConfig.getString("payment.mercado-pago.access-token", "")).thenReturn("APP_USR-live-token");
+        when(runtimeConfig.getString("payment.mercado-pago.api-base-url", "https://api.mercadopago.com"))
+                .thenReturn("http://127.0.0.1:9999");
+        when(runtimeConfig.getBoolean("payment.gateway-allow-local", false)).thenReturn(true);
+
+        // Read timeout (ResourceAccessException) -> keep REFUNDING, raise admin alert
+        Order timeoutOrder = order(107L);
+        Payment timeoutPayment = mercadoPagoPayment(207L, timeoutOrder.getId(), new BigDecimal("120.00"), "123456789");
+        when(paymentRepository.findLatestPaidByOrderId(107L)).thenReturn(timeoutPayment);
+        when(paymentRepository.markRefunding(207L)).thenReturn(1);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("Read timed out"));
+
+        assertThrows(IllegalStateException.class, () -> service.refundPaidPayment(timeoutOrder, "Timeout case"));
+        verify(paymentRepository, never()).revertRefunding(eq(207L), any());
+        verify(systemAlertService).recordSecurityEvent(
+                eq("ERROR"), eq("PAYMENT_RECONCILIATION"), anyString(), anyString(), eq("refund:ambiguous:payment:207"), anyString());
+
+        // Deterministic 400 Bad Request -> safe to revert REFUNDING -> PAID
+        Order badReqOrder = order(108L);
+        Payment badReqPayment = mercadoPagoPayment(208L, badReqOrder.getId(), new BigDecimal("120.00"), "123456789");
+        when(paymentRepository.findLatestPaidByOrderId(108L)).thenReturn(badReqPayment);
+        when(paymentRepository.markRefunding(208L)).thenReturn(1);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "Bad Request",
+                        org.springframework.http.HttpHeaders.EMPTY,
+                        new byte[0],
+                        StandardCharsets.UTF_8));
+
+        assertThrows(IllegalStateException.class, () -> service.refundPaidPayment(badReqOrder, "Bad request case"));
+        verify(paymentRepository).revertRefunding(208L, "PAID");
     }
 
     @Test

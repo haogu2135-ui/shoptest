@@ -1,6 +1,8 @@
 package com.example.shop.module.coupon;
 
 import com.example.shop.dto.CouponPublicResponse;
+import com.example.shop.dto.GuestCouponQuoteRequest;
+import com.example.shop.dto.GuestCouponQuoteResponse;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.entity.UserCoupon;
 
@@ -17,4 +19,8 @@ public interface CouponModule {
     List<UserCouponResponse> findUserCouponResponses(Long userId);
 
     List<UserCouponResponse> findAvailableUserCouponResponses(Long userId);
+
+    default GuestCouponQuoteResponse quoteGuestPromoCode(GuestCouponQuoteRequest request) {
+        throw new UnsupportedOperationException("Guest coupon quote is not supported");
+    }
 }

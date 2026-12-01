@@ -4,6 +4,8 @@ import com.example.shop.dto.CouponAdminSummaryResponse;
 import com.example.shop.dto.CouponPublicResponse;
 import com.example.shop.dto.CouponQuoteResponse;
 import com.example.shop.dto.CouponUpsertRequest;
+import com.example.shop.dto.GuestCouponQuoteRequest;
+import com.example.shop.dto.GuestCouponQuoteResponse;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Category;
@@ -86,6 +88,9 @@ public class CouponService implements CouponModule {
 
     @Autowired(required = false)
     private CategoryRepository categoryRepository;
+
+    @Autowired(required = false)
+    private ProductVariantService productVariantService;
 
     public List<Coupon> findAll() {
         int limit = resolveLimit("admin.coupons.search-max-rows", 500, HARD_MAX_COUPON_ROWS);
@@ -587,6 +592,173 @@ public class CouponService implements CouponModule {
             availableResponses.add(UserCouponResponse.from(coupon));
         }
         return new CouponQuoteResponse(quoteSubtotal, discount, quoteSubtotal.subtract(discount).max(BigDecimal.ZERO), selectedUserCouponId, availableResponses);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public GuestCouponQuoteResponse quoteGuestPromoCode(GuestCouponQuoteRequest request) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        if (request == null || request.getCode() == null || request.getCode().isBlank()) {
+            BigDecimal baseSubtotal = resolveGuestQuoteSubtotal(request, Map.of());
+            return new GuestCouponQuoteResponse(false, "", null, baseSubtotal, zero, baseSubtotal, "Promo code is required");
+        }
+        String normalizedCode = request.getCode().trim().toUpperCase(Locale.ROOT);
+        Map<Long, Product> resolvedProducts = loadProductsForGuestQuote(request.getItems());
+        List<CartItem> cartItems = buildGuestQuoteCartItems(request.getItems(), resolvedProducts);
+        BigDecimal subtotal = !cartItems.isEmpty()
+                ? cartItems.stream()
+                        .map(this::calculateLineAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .setScale(2, RoundingMode.HALF_UP)
+                : resolveGuestQuoteSubtotal(request, resolvedProducts);
+
+        if (normalizedCode.length() > 64) {
+            return new GuestCouponQuoteResponse(false, normalizedCode, null, subtotal, zero, subtotal, "Promo code is invalid");
+        }
+
+        Coupon coupon = couponRepository.findByCodeIgnoreCase(normalizedCode).orElse(null);
+        // Never leak PRIVATE/ASSIGNED codes to unauthenticated guests.
+        if (coupon == null || !PUBLIC.equalsIgnoreCase(coupon.getScope())) {
+            return new GuestCouponQuoteResponse(
+                    false, normalizedCode, null, subtotal, zero, subtotal, "Promo code is not valid for guest checkout");
+        }
+        if (!"ACTIVE".equals(coupon.getStatus())) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is inactive");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (coupon.getStartAt() != null && now.isBefore(coupon.getStartAt())) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is not active yet");
+        }
+        if (coupon.getEndAt() != null && now.isAfter(coupon.getEndAt())) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code has expired");
+        }
+        int claimed = coupon.getClaimedQuantity() == null ? 0 : Math.max(0, coupon.getClaimedQuantity());
+        if (coupon.getTotalQuantity() != null && (coupon.getTotalQuantity() <= 0 || claimed >= coupon.getTotalQuantity())) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is out of stock");
+        }
+        if (subtotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal, "Cart subtotal must be greater than zero");
+        }
+
+        UserCoupon couponView = toTransientUserCoupon(coupon);
+        BigDecimal eligibleSubtotal = calculateEligibleSubtotal(
+                couponView, cartItems, resolvedProducts, subtotal, new HashMap<>());
+        String applicableScope = normalizeApplicableScopeOrAll(coupon.getApplicableScope());
+        if (!APPLICABLE_SCOPE_ALL.equals(applicableScope) && eligibleSubtotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
+                    "Promo code is not applicable to selected items");
+        }
+        BigDecimal minSpend = defaultMoney(coupon.getThresholdAmount());
+        if (eligibleSubtotal.compareTo(minSpend) < 0) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
+                    "Order amount does not meet minimum spend of " + minSpend.toPlainString());
+        }
+        BigDecimal discount = calculateDiscount(couponView, eligibleSubtotal);
+        if (discount.compareTo(BigDecimal.ZERO) <= 0) {
+            return new GuestCouponQuoteResponse(
+                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
+                    "Promo code cannot be applied to this order");
+        }
+        BigDecimal finalAmount = subtotal.subtract(discount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        return new GuestCouponQuoteResponse(
+                true, coupon.getCode(), coupon.getName(), subtotal, discount, finalAmount, null);
+    }
+
+    private Map<Long, Product> loadProductsForGuestQuote(List<GuestCouponQuoteRequest.GuestQuoteItem> items) {
+        Map<Long, Product> resolved = new LinkedHashMap<>();
+        if (items == null || items.isEmpty() || productRepository == null) {
+            return resolved;
+        }
+        Set<Long> productIds = new LinkedHashSet<>();
+        for (GuestCouponQuoteRequest.GuestQuoteItem item : items) {
+            if (item != null && item.getProductId() != null && item.getProductId() > 0) {
+                productIds.add(item.getProductId());
+            }
+        }
+        if (productIds.isEmpty()) {
+            return resolved;
+        }
+        for (Product product : productRepository.findAllById(productIds)) {
+            if (product != null && product.getId() != null) {
+                resolved.put(product.getId(), product);
+            }
+        }
+        return resolved;
+    }
+
+    private List<CartItem> buildGuestQuoteCartItems(List<GuestCouponQuoteRequest.GuestQuoteItem> items,
+                                                    Map<Long, Product> productsById) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<CartItem> cartItems = new ArrayList<>(items.size());
+        for (GuestCouponQuoteRequest.GuestQuoteItem item : items) {
+            if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+            Product product = productsById.get(item.getProductId());
+            BigDecimal resolvedPrice = null;
+            if (product != null) {
+                if (productVariantService != null && item.getSelectedSpecs() != null && !item.getSelectedSpecs().isBlank()) {
+                    try {
+                        resolvedPrice = productVariantService.resolvePrice(product, item.getSelectedSpecs());
+                    } catch (RuntimeException ex) {
+                        log.debug("Falling back to product base price for guest promo quote: productId={}", item.getProductId());
+                    }
+                }
+                if (resolvedPrice == null) {
+                    resolvedPrice = product.getEffectivePrice() != null ? product.getEffectivePrice() : product.getPrice();
+                }
+            }
+            if (resolvedPrice == null) {
+                resolvedPrice = item.getUnitPrice();
+            }
+            if (resolvedPrice == null || resolvedPrice.compareTo(BigDecimal.ZERO) < 0) {
+                resolvedPrice = BigDecimal.ZERO;
+            }
+            CartItem cartItem = new CartItem();
+            cartItem.setProductId(item.getProductId());
+            cartItem.setQuantity(item.getQuantity());
+            cartItem.setPrice(resolvedPrice.setScale(2, RoundingMode.HALF_UP));
+            cartItem.setSelectedSpecs(item.getSelectedSpecs());
+            cartItems.add(cartItem);
+        }
+        return cartItems;
+    }
+
+    private BigDecimal resolveGuestQuoteSubtotal(GuestCouponQuoteRequest request, Map<Long, Product> productsById) {
+        if (request == null || request.getSubtotal() == null || request.getSubtotal().compareTo(BigDecimal.ZERO) < 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return request.getSubtotal().setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private UserCoupon toTransientUserCoupon(Coupon coupon) {
+        UserCoupon view = new UserCoupon();
+        view.setCouponId(coupon.getId());
+        view.setCouponName(coupon.getName());
+        view.setCode(coupon.getCode());
+        view.setCouponType(coupon.getCouponType());
+        view.setCouponScope(coupon.getScope());
+        view.setCouponStatus(coupon.getStatus());
+        view.setStatus(UNUSED);
+        view.setThresholdAmount(coupon.getThresholdAmount());
+        view.setReductionAmount(coupon.getReductionAmount());
+        view.setDiscountPercent(coupon.getDiscountPercent());
+        view.setMaxDiscountAmount(coupon.getMaxDiscountAmount());
+        view.setStartAt(coupon.getStartAt());
+        view.setEndAt(coupon.getEndAt());
+        view.setApplicableScope(coupon.getApplicableScope());
+        view.setApplicableCategoryIds(coupon.getApplicableCategoryIds());
+        view.setApplicableProductIds(coupon.getApplicableProductIds());
+        return view;
     }
 
     @Transactional(rollbackFor = Exception.class)

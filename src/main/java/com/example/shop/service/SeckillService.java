@@ -650,13 +650,15 @@ public class SeckillService implements SeckillModule {
     }
 
     private void reserveProductStock(Product product, String selectedSpecs, int quantity) {
+        int unitsPerQuantity = Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
+        int scalarUnits = Math.multiplyExact(quantity, unitsPerQuantity);
         boolean hasScalarStock = product.getStock() != null;
         if (hasScalarStock) {
             int currentStock = product.getStock();
-            if (currentStock < quantity || productRepository.decreaseStock(product.getId(), quantity) <= 0) {
+            if (currentStock < scalarUnits || productRepository.decreaseStock(product.getId(), scalarUnits) <= 0) {
                 throw new IllegalArgumentException("Product stock is insufficient");
             }
-            product.setStock(currentStock - quantity);
+            product.setStock(currentStock - scalarUnits);
             if (product.getStock() <= 0) {
                 product.setIsFeatured(false);
             }
