@@ -824,3 +824,58 @@
     border-radius: 10px !important;
   }
 }
+
+/* Round 4 P1-4: OXXO/SPEI Print Payment Voucher CTA & print-friendly voucher layout */
+.payment-instructions-page__voucherToolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+.payment-instructions-page__printBtn {
+  min-height: 40px;
+  border-color: #124734;
+  color: #124734;
+  font-weight: 700;
+}
+
+@media print {
+  .payment-instructions-page {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #111827;
+  }
+
+  .payment-instructions-page > .shop-breadcrumb,
+  .payment-instructions-page__voucherToolbar,
+  .payment-instructions-page__stickyBar,
+  .payment-instructions-page__primaryActions,
+  .payment-instructions-page__actions,
+  .payment-instructions-page__guestEmailGate,
+  .payment-instructions-page__copyBtn,
+  .payment-instructions-page__trustBar {
+    display: none !important;
+  }
+
+  .payment-instructions-page__hero,
+  .payment-instructions-page__card {
+    box-shadow: none;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .payment-instructions-page__grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .payment-instructions-page__descRow {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

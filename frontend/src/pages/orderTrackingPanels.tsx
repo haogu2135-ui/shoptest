@@ -92,6 +92,7 @@ t: OrderTrackingTranslate;
   canUseGuestActions: boolean;
   canUseSignedInActions: boolean;
   trackedEmail: string;
+  guestAccessToken?: string;
   trackingStep: number;
   nextAction: { title: string; text: string; tone: string } | null;
   assurancePlan: {
@@ -197,6 +198,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   canUseGuestActions,
   canUseSignedInActions,
   trackedEmail,
+  guestAccessToken = '',
   trackingStep,
   nextAction,
   assurancePlan,
@@ -806,7 +808,11 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                 const persistedReturnEvidenceImages = canShowFullTrackingDetails ? parseReturnImageUrls(order.returnImageUrls) : [];
                 if (persistedReturnEvidenceImages.length === 0) return null;
                 const guestEvidenceCredentials = canUseGuestActions && order.orderNo
-                  ? { email: trackedEmail, orderNo: order.orderNo }
+                  ? {
+                    email: trackedEmail,
+                    orderNo: order.orderNo,
+                    ...(guestAccessToken ? { guestAccessToken } : {}),
+                  }
                   : undefined;
                 return (
                   <div className="order-tracking-page__descRow" data-order-tracking-return-evidence="true">
@@ -1071,6 +1077,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   canUseGuestActions,
   canUseSignedInActions,
   trackedEmail,
+  guestAccessToken = '',
   trackingStep,
   nextAction,
   assurancePlan,
@@ -1260,7 +1267,11 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   };
 
   const guestEvidenceCredentials = canUseGuestActions && order?.orderNo
-    ? { email: trackedEmail, orderNo: order.orderNo }
+    ? {
+      email: trackedEmail,
+      orderNo: order.orderNo,
+      ...(guestAccessToken ? { guestAccessToken } : {}),
+    }
     : undefined;
 
   return (

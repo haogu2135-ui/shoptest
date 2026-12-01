@@ -29,6 +29,7 @@ jest.mock('../api', () => ({
     confirm: jest.fn(),
     fetchGuestReturnImageBlob: jest.fn(),
     fetchReturnImageBlob: jest.fn(),
+    reorder: jest.fn(),
     requestReturn: jest.fn(),
     returnOrder: jest.fn(),
     submitReturnShipment: jest.fn(),
@@ -149,6 +150,11 @@ jest.mock('../i18n', () => {
     'pages.profile.orderItems': 'Order items',
     'pages.profile.printReceipt': 'Print receipt',
     'pages.profile.productFallback': 'Product #{id}',
+    'pages.profile.reorder': 'Buy again',
+    'pages.profile.reordered': 'Added {count} items to cart',
+    'pages.profile.reorderPartial': 'Added {count} available items to cart',
+    'pages.profile.reorderNothingAdded': 'No items from this order could be added to your cart right now.',
+    'pages.profile.reorderFailed': 'No order items could be added',
     'pages.profile.refundedAt': 'Refunded at',
     'pages.profile.returnApprovedAt': 'Return approved at',
     'pages.profile.returnDeadline': 'Return deadline',
@@ -980,6 +986,104 @@ describe('OrderTracking after-sales return and refund polish', () => {
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it('passes guestAccessToken through to ReturnEvidenceImage when tracking returns a guest token', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:guest-token-preview');
+    URL.revokeObjectURL = jest.fn();
+
+    try {
+      (orderApi.fetchGuestReturnImageBlob as jest.Mock).mockResolvedValueOnce({
+        data: new Blob(['img'], { type: 'image/png' }),
+      });
+      (orderApi.track as jest.Mock).mockResolvedValueOnce({
+        data: {
+          detailsRestricted: false,
+          guestAccessToken: 'guest-tok-999',
+          items: [{ id: 10, productId: 501, quantity: 1, price: 40, productName: 'Orthopedic Bed' }],
+          order: makeTrackedOrder({
+            status: 'COMPLETED',
+            returnable: true,
+            returnImageUrls: ['/api/orders/42/return-images/token-evidence.png'],
+          }),
+        },
+      });
+
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/track-order']}>
+          <OrderTracking />
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+      fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+      fireEvent.submit(document.querySelector('form')!);
+
+      await waitFor(() => expect(orderApi.fetchGuestReturnImageBlob).toHaveBeenCalledWith(
+        '/api/orders/42/return-images/token-evidence.png',
+        expect.objectContaining({
+          email: 'guest@example.com',
+          orderNo: 'SO202606080001',
+          guestAccessToken: 'guest-tok-999',
+        }),
+        expect.any(Object),
+      ));
+      unmount();
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it('uses server orderApi.reorder for signed-in order owners and syncs cart state', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    const { dispatchDomEvent } = require('../utils/domEvents');
+    (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [{ id: 10, productId: 501, quantity: 2, price: 40, productName: 'Orthopedic Bed' }],
+        order: makeTrackedOrder({
+          id: 88,
+          orderNo: 'SO202606080088',
+          status: 'COMPLETED',
+          guestOrder: false,
+        }),
+      },
+    });
+    (orderApi.reorder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        addedCount: 2,
+        adjustedItems: [],
+        unavailableItems: [],
+        priceChanges: [],
+        cartItems: [],
+      },
+    });
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/track-order']}>
+          <OrderTracking />
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080088' } });
+      fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+      fireEvent.submit(document.querySelector('form')!);
+
+      const reorderBtn = await screen.findByRole('button', { name: /Buy again/i });
+      fireEvent.click(reorderBtn);
+
+      await waitFor(() => expect(orderApi.reorder).toHaveBeenCalledWith(88));
+      expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+      expect(dispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
+      unmount();
+    } finally {
+      (hasStoredValue as jest.Mock).mockImplementation(() => false);
     }
   });
 });

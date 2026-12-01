@@ -677,11 +677,15 @@ public class AdminController {
     public ResponseEntity<Map<String, Object>> getAbandonedCartInsights(
             @RequestParam(required = false) Integer staleHours,
             @RequestParam(required = false) Integer limit) {
+        int resolvedStaleHours = staleHours == null
+                ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_STALE_HOURS
+                : staleHours;
+        int resolvedLimit = limit == null
+                ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_LIMIT
+                : limit;
         if (adminAnalyticsService == null) {
-            int safeStaleHours = staleHours == null
-                    ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_STALE_HOURS
-                    : Math.max(AdminAnalyticsService.MIN_ABANDONED_CART_STALE_HOURS,
-                            Math.min(staleHours, AdminAnalyticsService.MAX_ABANDONED_CART_STALE_HOURS));
+            int safeStaleHours = Math.max(AdminAnalyticsService.MIN_ABANDONED_CART_STALE_HOURS,
+                    Math.min(resolvedStaleHours, AdminAnalyticsService.MAX_ABANDONED_CART_STALE_HOURS));
             Map<String, Object> empty = new LinkedHashMap<>();
             empty.put("staleHours", safeStaleHours);
             empty.put("abandonedCartCount", 0L);
@@ -690,7 +694,7 @@ public class AdminController {
             empty.put("topProducts", List.of());
             return ResponseEntity.ok(empty);
         }
-        return ResponseEntity.ok(adminAnalyticsService.getAbandonedCartInsights(staleHours, limit));
+        return ResponseEntity.ok(adminAnalyticsService.getAbandonedCartInsights(resolvedStaleHours, resolvedLimit));
     }
 
     private int resolveDashboardDays(Integer days) {

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import type { MouseEvent } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
-import type { ProductPublic as Product } from '../types';
+import ShopTag from '../components/ShopTag';
+import type { BoughtTogetherProduct, ProductPublic as Product } from '../types';
 import { needsOptionSelection } from '../utils/productOptions';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import {
@@ -12,6 +13,197 @@ import {
   isRecommendationUnavailable,
   resolveProductPrimaryImage,
 } from './productDetailHelpers';
+
+export type ProductDetailFbtContextValue = {
+  currentProduct: Product;
+  currentProductInStock: boolean;
+  currentProductPrice: number;
+  fbtItems: BoughtTogetherProduct[];
+  selectedIds: number[];
+  fbtAdding: boolean;
+  onToggleItem: (productId: number) => void;
+  onSelectAll: () => void;
+  onAddBundle: () => void | Promise<void>;
+};
+
+export const ProductDetailFbtContext = createContext<ProductDetailFbtContextValue | null>(null);
+
+export type ProductDetailFbtBundleProps = {
+  fbt: ProductDetailFbtContextValue | null;
+  detailProductName: (item: Pick<Product, 'id' | 'name'>) => string;
+  formatMoney: (amount?: number | null) => string;
+  navigate: NavigateFunction;
+  t: (key: string, params?: Record<string, string | number>) => string;
+};
+
+export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
+  fbt,
+  detailProductName,
+  formatMoney,
+  navigate,
+  t,
+}) => {
+  if (!fbt || fbt.fbtItems.length === 0) {
+    return null;
+  }
+
+  const selectedCompanions = fbt.fbtItems.filter((item) => fbt.selectedIds.includes(item.id));
+  const selectedCount = (fbt.currentProductInStock ? 1 : 0) + selectedCompanions.length;
+  const selectedTotal = (fbt.currentProductInStock ? Number(fbt.currentProductPrice || 0) : 0)
+    + selectedCompanions.reduce((sum, item) => sum + Number(item.effectivePrice ?? item.price ?? 0), 0);
+  const allSelected = fbt.fbtItems.every((item) => fbt.selectedIds.includes(item.id));
+  const currentName = detailProductName(fbt.currentProduct);
+
+  return (
+    <section
+      className="product-fbt"
+      data-product-detail-fbt="true"
+      aria-label={t('pages.productDetail.fbtTitle')}
+    >
+      <div className="product-fbt__header">
+        <div>
+          <h3 className="product-detail-page__title product-fbt__title">
+            {t('pages.productDetail.fbtTitle')}
+          </h3>
+          <p className="product-detail-page__text product-detail-page__text--secondary product-fbt__subtitle">
+            {t('pages.productDetail.fbtSubtitle')}
+          </p>
+        </div>
+        {!allSelected ? (
+          <ShopButton
+            size="small"
+            data-fbt-select-all="true"
+            onClick={fbt.onSelectAll}
+          >
+            {t('pages.productDetail.fbtSelectAll')}
+          </ShopButton>
+        ) : null}
+      </div>
+
+      <div className="product-fbt__body">
+        <ul className="product-fbt__items">
+          {fbt.currentProductInStock ? (
+            <li className="product-fbt__item product-fbt__item--current" data-fbt-current-item="true">
+              <label className="product-fbt__checkWrap">
+                <input
+                  type="checkbox"
+                  className="product-fbt__checkbox"
+                  checked
+                  disabled
+                  aria-label={currentName}
+                />
+                <img
+                  src={getOptimizedImageUrl(resolveProductPrimaryImage(fbt.currentProduct), 144)}
+                  srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(fbt.currentProduct), [96, 144, 192])}
+                  sizes="56px"
+                  alt={currentName}
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
+                  className="product-fbt__thumb"
+                  onError={(event) => {
+                    applyImageFallback(event, fallbackProductImage);
+                  }}
+                />
+              </label>
+              <div className="product-fbt__info">
+                <div className="product-fbt__badges">
+                  <ShopTag color="green">{t('pages.productDetail.fbtThisItem')}</ShopTag>
+                </div>
+                <span className="product-fbt__name">{currentName}</span>
+                <span className="product-fbt__price commerce-money">
+                  {formatMoney(fbt.currentProductPrice)}
+                </span>
+              </div>
+            </li>
+          ) : null}
+
+          {fbt.fbtItems.map((item) => {
+            const itemName = detailProductName(item);
+            const isSelected = fbt.selectedIds.includes(item.id);
+            const isCoPurchase = item.source === 'CO_PURCHASE' && Number(item.coPurchaseCount || 0) > 0;
+            const itemPrice = item.effectivePrice ?? item.price;
+            return (
+              <li
+                key={item.id}
+                className={`product-fbt__item${isSelected ? ' product-fbt__item--selected' : ''}`}
+                data-fbt-item={item.id}
+              >
+                <label className="product-fbt__checkWrap">
+                  <input
+                    type="checkbox"
+                    className="product-fbt__checkbox"
+                    checked={isSelected}
+                    disabled={fbt.fbtAdding}
+                    data-fbt-checkbox={item.id}
+                    aria-label={itemName}
+                    onChange={() => fbt.onToggleItem(item.id)}
+                  />
+                  <img
+                    src={getOptimizedImageUrl(resolveProductPrimaryImage(item), 144)}
+                    srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(item), [96, 144, 192])}
+                    sizes="56px"
+                    alt={itemName}
+                    width={56}
+                    height={56}
+                    loading="lazy"
+                    decoding="async"
+                    className="product-fbt__thumb"
+                    onError={(event) => {
+                      applyImageFallback(event, fallbackProductImage);
+                    }}
+                  />
+                </label>
+                <div className="product-fbt__info">
+                  <div className="product-fbt__badges">
+                    <ShopTag color={isCoPurchase ? 'blue' : 'default'}>
+                      {isCoPurchase
+                        ? t('pages.productDetail.fbtCoPurchasedBadge', { count: item.coPurchaseCount })
+                        : t('pages.productDetail.fbtRecommendedBadge')}
+                    </ShopTag>
+                  </div>
+                  <button
+                    type="button"
+                    className="product-fbt__nameLink"
+                    onClick={() => navigate(`/products/${item.id}`)}
+                  >
+                    {itemName}
+                  </button>
+                  <span className="product-fbt__price commerce-money">
+                    {formatMoney(itemPrice)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="product-fbt__summary">
+          <div className="product-fbt__totalRow">
+            <span className="product-fbt__totalLabel">
+              {t('pages.productDetail.fbtSelectedTotal', { count: selectedCount })}
+            </span>
+            <strong className="product-fbt__totalValue commerce-money" data-fbt-selected-total="true">
+              {formatMoney(selectedTotal)}
+            </strong>
+          </div>
+          <ShopButton
+            type="primary"
+            block
+            icon={<ShopIcon path={SI.cart} />}
+            loading={fbt.fbtAdding}
+            disabled={selectedCount === 0 || fbt.fbtAdding}
+            data-fbt-add-bundle="true"
+            onClick={() => { void fbt.onAddBundle(); }}
+          >
+            {t('pages.productDetail.fbtAddBundle', { count: selectedCount })}
+          </ShopButton>
+        </div>
+      </div>
+    </section>
+  );
+};
 
 type ProductDetailCompleteSetProps = {
   completeSetItems: Product[];
@@ -128,8 +320,17 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
   relatedRecommendations,
   retryRecommendations,
   t,
-}) => (
+}) => {
+  const fbtContext = useContext(ProductDetailFbtContext);
+  return (
   <>
+        <ProductDetailFbtBundle
+          fbt={fbtContext}
+          detailProductName={detailProductName}
+          formatMoney={formatMoney}
+          navigate={navigate}
+          t={t}
+        />
         {/* Related recommendations */}
         {relatedRecommendations.length > 0 ? (
           <div className="product-recommendations product-recommendations--strip">
@@ -281,6 +482,7 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
         )}
 
   </>
-);
+  );
+};
 
 export default ProductDetailRecommendations;

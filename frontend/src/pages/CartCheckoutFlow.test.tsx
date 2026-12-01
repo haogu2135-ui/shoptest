@@ -2139,4 +2139,28 @@ ${recoveryAdds}`;
     expect(document.querySelectorAll('[data-cart-item-stock-status="out-of-stock"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cart-item-stock-status="unavailable"]').length).toBeGreaterThan(0);
   });
+
+  it('guards authenticated save-for-later against wipe races, out-of-order bulk restore clobber, destructive rollback, and CSS overflow', () => {
+    const cartSource = fs.readFileSync(path.resolve(__dirname, 'Cart.tsx'), 'utf8');
+    const sessionSource = readCartSessionDataSource();
+    const cartCss = fs.readFileSync(path.resolve(__dirname, 'Cart.css'), 'utf8');
+    const checkoutCss = fs.readFileSync(path.resolve(__dirname, 'Checkout.css'), 'utf8');
+
+    // P0-2A: Authenticated session reads active saved items rather than guest localStorage snapshot.
+    expect(sessionSource).toContain('getActiveSavedForLaterItems');
+    expect(sessionSource).toMatch(/if \(savedItemsChanged\) \{\s*if \(hasAuthenticatedCartSession\(\)\)/);
+
+    // P0-2B: Authenticated bulk restore runs sequentially (concurrency 1) and applies the final commit.
+    expect(cartSource).toMatch(/allSettledWithConcurrency\(\s*targetItems,\s*\(item\) => moveSavedItemToCartAccountAware\(item\.id\),\s*1,\s*\)/);
+    expect(cartSource).toContain('const lastFulfilled = fulfilledResults[fulfilledResults.length - 1];');
+
+    // P1-3 Rollback guard: pre-existing saved rows are not deleted on cartApi.removeItem failure.
+    expect(cartSource).toContain('shouldRollbackSavedItem = !existingSavedIds.has(savedItem.id)');
+    expect(cartSource).toContain('if (savedItem && shouldRollbackSavedItem)');
+
+    // P1-3 CSS: panelHead wraps 3 children cleanly and mxnDisclosure has spacing on Cart & Checkout.
+    expect(cartCss).toMatch(/\.cart-page__panelHead\s*\{[^}]*flex-wrap:\s*wrap;[^}]*gap:/);
+    expect(cartCss).toMatch(/\.cart-page__mxnDisclosure\s*\{[^}]*margin:/);
+    expect(checkoutCss).toMatch(/\.checkout-page__mxnDisclosure\s*\{[^}]*margin:/);
+  });
 });

@@ -142,4 +142,16 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(r2Css).toMatch(/\.cart-drawer__boostPanel > summary \.cart-drawer__amountPhrase\s*\{[^}]*display:\s*inline\s*!important;[^}]*white-space:\s*normal\s*!important;/);
     expect(r2Css).toMatch(/\.cart-drawer__boostPanel > summary \.shop-tag\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/);
   });
+
+  it('syncs saved-for-later state on auth session transitions and guards pre-existing saved rows on removeItem rollback', () => {
+    const source = readCartDrawerSource();
+
+    expect(source).toContain("import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';");
+    expect(source).toContain('window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(source).toContain('window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(source).toContain('AUTH_SESSION_STORAGE_KEYS.includes(event.key)');
+    expect(source).toContain('savedForLaterAbortRef.current?.abort();');
+    expect(source).toContain('shouldRollbackSavedItem = authenticated');
+    expect(source).toContain('if (savedItemId !== null && shouldRollbackSavedItem)');
+  });
 });

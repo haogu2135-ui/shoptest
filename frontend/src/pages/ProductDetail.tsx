@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { productApi, wishlistApi } from '../api';
+import { cartApi, productApi, wishlistApi } from '../api';
 import { useLanguage } from '../i18n';
 import type {
+  BoughtTogetherProduct,
   CartItem,
   CouponPublic,
   ProductPublic as Product,
@@ -33,6 +34,7 @@ import { getLimitedTimeEndMs, getLimitedTimeRemainingMs, shouldRunLimitedTimeTic
 import { getApiErrorMessage, getApiErrorStatus } from '../utils/apiError';
 import { buildBreadcrumbStructuredData, buildProductStructuredData } from '../utils/structuredData';
 import { isProductCompared } from '../utils/productCompare';
+import { addGuestCartItem } from '../utils/guestCart';
 import { addAppScrollListener } from '../utils/nativeScroll';
 import { useNativeBackHandler } from '../utils/nativeBack';
 import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
@@ -46,6 +48,7 @@ import {
   fallbackProductImage,
   findFallbackProductById,
   findSelectedProductVariant,
+  isRecommendationUnavailable,
   normalizeProductImages,
   normalizeProductDetailTab,
   resolveProductPrimaryImage,
@@ -95,6 +98,10 @@ import {
   ProductDetailMainShell,
 } from './productDetailShell';
 import { ProductDetailSizeGuideModal } from './productDetailSummary';
+import {
+  ProductDetailFbtContext,
+  type ProductDetailFbtContextValue,
+} from './productDetailRecommendations';
 import { PRODUCT_REVIEW_PAGE_SIZE, useProductDetailNonCriticalContent } from '../hooks/useProductDetailNonCriticalContent';
 import { useProductDetailGallery } from '../hooks/useProductDetailGallery';
 import { useProductDetailPurchaseActions } from '../hooks/useProductDetailPurchaseActions';
@@ -138,6 +145,11 @@ const ProductDetail: React.FC = () => {
   const [recommendations, setRecommendations] = useState<Product[]>([]);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsLoadFailed, setRecommendationsLoadFailed] = useState(false);
+  const [fbtItems, setFbtItems] = useState<BoughtTogetherProduct[]>([]);
+  const [fbtSelectedIds, setFbtSelectedIds] = useState<number[]>([]);
+  const [fbtAdding, setFbtAdding] = useState(false);
+  const fbtAddingRef = useRef(false);
+  const mountedRef = useRef(true);
   const [questions, setQuestions] = useState<ProductQuestionPublic[]>([]);
   const [pendingQuestions, setPendingQuestions] = useState<PendingProductQuestion[]>([]);
   const [questionText, setQuestionText] = useState('');
@@ -709,6 +721,64 @@ const ProductDetail: React.FC = () => {
     };
   }, [id]);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const productId = Number(product?.id);
+    if (!Number.isFinite(productId) || productId <= 0 || typeof productApi?.getBoughtTogether !== 'function') {
+      setFbtItems((current) => (current.length === 0 ? current : []));
+      setFbtSelectedIds((current) => (current.length === 0 ? current : []));
+      return;
+    }
+    let disposed = false;
+    const abortController = new AbortController();
+    productApi.getBoughtTogether(productId, 4, { signal: abortController.signal })
+      .then((response) => {
+        if (disposed || abortController.signal.aborted) return;
+        const rawItems = Array.isArray(response?.data?.items) ? response.data.items : [];
+        const purchasableItems: BoughtTogetherProduct[] = rawItems
+          .filter((item) => item && Number(item.id) > 0 && Number(item.id) !== productId && !isRecommendationUnavailable(item))
+          .map((item) => ({
+            ...localizeProduct(item, language),
+            coPurchaseCount: Math.max(0, Number(item.coPurchaseCount || 0)),
+            source: item.source,
+          }));
+        setFbtItems((current) => (current.length === 0 && purchasableItems.length === 0 ? current : purchasableItems));
+        setFbtSelectedIds((current) => (
+          current.length === 0 && purchasableItems.length === 0
+            ? current
+            : purchasableItems.map((item) => item.id)
+        ));
+      })
+      .catch((error: unknown) => {
+        if (disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('ProductDetail.fetchBoughtTogether', error);
+        setFbtItems((current) => (current.length === 0 ? current : []));
+        setFbtSelectedIds((current) => (current.length === 0 ? current : []));
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [language, product?.id]);
+
+  const handleToggleFbtItem = useCallback((itemId: number) => {
+    setFbtSelectedIds((current) => (
+      current.includes(itemId)
+        ? current.filter((existingId) => existingId !== itemId)
+        : [...current, itemId]
+    ));
+  }, []);
+
+  const handleSelectAllFbt = useCallback(() => {
+    setFbtSelectedIds(fbtItems.map((item) => item.id));
+  }, [fbtItems]);
+
   const {
     claimingCouponId,
     handleClaimCoupon,
@@ -1186,9 +1256,83 @@ const ProductDetail: React.FC = () => {
     variants,
   });
 
+  const handleAddFbtBundle = async () => {
+    if (fbtAddingRef.current || !product) return;
+    const selectedCompanions = fbtItems.filter((item) => fbtSelectedIds.includes(item.id));
+    const includeCurrent = !isOutOfStock;
+    if (includeCurrent && optionGroups.length > 0 && !validateOptions()) {
+      return;
+    }
+    const entries: Array<{ product: Product; specs?: string; price?: number }> = [];
+    if (includeCurrent) {
+      entries.push({
+        product,
+        specs: selectedSpecsPayload,
+        price: activePrice,
+      });
+    }
+    selectedCompanions.forEach((item) => {
+      entries.push({
+        product: item,
+        specs: undefined,
+        price: item.effectivePrice ?? item.price,
+      });
+    });
+    if (entries.length === 0) return;
+
+    fbtAddingRef.current = true;
+    setFbtAdding(true);
+    const token = getLocalStorageItem('token');
+    let addedCount = 0;
+    try {
+      for (const entry of entries) {
+        try {
+          if (token) {
+            await cartApi.addItem(0, entry.product.id, 1, entry.specs);
+            addedCount += 1;
+          } else {
+            const added = addGuestCartItem(entry.product, 1, entry.specs, entry.price);
+            if (added) addedCount += 1;
+          }
+        } catch (error: unknown) {
+          reportNonBlockingError('ProductDetail.addFbtBundleItem', error);
+        }
+      }
+      if (!mountedRef.current) return;
+      if (addedCount > 0) {
+        if (token) {
+          dispatchDomEvent('shop:cart-updated');
+        }
+        announceAccessibleMessage(t('pages.productDetail.fbtAddedBundle', { count: addedCount }), 'success');
+        dispatchDomEvent('shop:open-cart');
+      } else {
+        announceAccessibleMessage(t('messages.addFailed'), 'error');
+      }
+    } finally {
+      fbtAddingRef.current = false;
+      if (mountedRef.current) {
+        setFbtAdding(false);
+      }
+    }
+  };
+
+  const fbtContextValue: ProductDetailFbtContextValue = {
+    currentProduct: product,
+    currentProductInStock: !isOutOfStock,
+    currentProductPrice: activePrice,
+    fbtItems,
+    selectedIds: fbtSelectedIds,
+    fbtAdding,
+    onToggleItem: handleToggleFbtItem,
+    onSelectAll: handleSelectAllFbt,
+    onAddBundle: handleAddFbtBundle,
+  };
+
   return (
     <>
-      <ProductDetailMainShell {...shellProps} />
+      <ProductDetailFbtContext.Provider value={fbtContextValue}>
+        <ProductDetailMainShell {...shellProps} />
+      </ProductDetailFbtContext.Provider>
       <ProductDetailSizeGuideModal
         open={sizeGuideOpen}
         setOpen={setSizeGuideOpen}

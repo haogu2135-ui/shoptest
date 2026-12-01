@@ -52,6 +52,7 @@ jest.mock('../i18n', () => {
     'pages.paymentInstructions.paymentLink': 'Payment link',
     'pages.paymentInstructions.pendingText': 'Waiting for payment confirmation.',
     'pages.paymentInstructions.pendingTitle': 'Payment pending',
+    'pages.paymentInstructions.printVoucher': 'Print Payment Voucher',
     'pages.paymentInstructions.recoveryEyebrow': 'Payment recovery',
     'pages.paymentInstructions.refreshStatus': 'Refresh payment status',
     'pages.paymentInstructions.retryOrSwitchPayment': 'Retry / Switch Payment Method',
@@ -310,5 +311,60 @@ describe('PaymentInstructions countdown and copy order number', () => {
 
     await waitFor(() => expect(paymentApi.create).toHaveBeenCalledWith(103, 'OXXO', undefined, 'ORD-20261128-3003'));
     unmount();
+  });
+
+  it('renders a Print Payment Voucher button that triggers window.print()', async () => {
+    const printSpy = jest.fn();
+    const originalPrint = window.print;
+    Object.defineProperty(window, 'print', {
+      configurable: true,
+      value: printSpy,
+    });
+
+    (orderApi.getMineByOrderNo as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 104,
+        orderNo: 'ORD-20261128-4004',
+        status: 'PENDING_PAYMENT',
+        totalAmount: 750,
+        paymentMethod: 'OXXO',
+        currency: 'MXN',
+      },
+    });
+    (paymentApi.getLatestByOrder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 206,
+        orderId: 104,
+        status: 'PENDING',
+        channel: 'OXXO',
+        amount: 750,
+        currency: 'MXN',
+        paymentUrl: 'https://oxxo.example.com/voucher/4004',
+      },
+    });
+
+    try {
+      const { container, unmount } = render(
+        <MemoryRouter initialEntries={['/payment/ORD-20261128-4004']}>
+          <Routes>
+            <Route path="/payment/:orderNo" element={<PaymentInstructions />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(container.querySelector('[data-payment-print-voucher="true"]')).toBeInTheDocument();
+      });
+      const printBtn = container.querySelector('[data-payment-print-voucher="true"]') as HTMLButtonElement;
+      expect(printBtn).toHaveTextContent('Print Payment Voucher');
+      fireEvent.click(printBtn);
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'print', {
+        configurable: true,
+        value: originalPrint,
+      });
+    }
   });
 });

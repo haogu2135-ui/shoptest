@@ -2386,6 +2386,7 @@ const OrderManagement: React.FC = () => {
           <div className="order-management-page__csvShipTemplates">
             <ShopButton
               icon={<DownloadOutlined />}
+              aria-label={t('pages.adminOrders.csvShipDownloadBlank')}
               disabled={!canFulfillOrders || orderActionDisabled || csvShipLoading || csvTemplateDownloading !== null}
               loading={csvTemplateDownloading === 'blank'}
               onClick={() => handleDownloadCsvShipTemplate(false)}
@@ -2394,6 +2395,7 @@ const OrderManagement: React.FC = () => {
             </ShopButton>
             <ShopButton
               icon={<DownloadOutlined />}
+              aria-label={t('pages.adminOrders.csvShipDownloadPending')}
               disabled={!canFulfillOrders || orderActionDisabled || csvShipLoading || csvTemplateDownloading !== null}
               loading={csvTemplateDownloading === 'pending'}
               onClick={() => handleDownloadCsvShipTemplate(true)}

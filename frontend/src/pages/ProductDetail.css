@@ -7927,3 +7927,185 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
     white-space: normal !important;
   }
 }
+
+/* Round 4 Flagship 2: Real Co-Purchase "Frequently Bought Together" Bundle Card */
+.product-fbt {
+  margin: 24px 0 18px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid #d5e5db;
+  background: linear-gradient(135deg, #ffffff 0%, #f6fbf8 100%);
+  box-shadow: 0 8px 24px rgba(18, 71, 52, 0.06);
+  display: grid;
+  gap: 16px;
+}
+
+.product-fbt__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.product-fbt__title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #173f2b;
+}
+
+.product-fbt__subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #506358;
+}
+
+.product-fbt__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 280px);
+  gap: 18px;
+  align-items: start;
+}
+
+.product-fbt__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.product-fbt__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #e1ebe4;
+  background: #ffffff;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.product-fbt__item--current,
+.product-fbt__item--selected {
+  border-color: #9dc5ae;
+  background: #f8fcf9;
+}
+
+.product-fbt__checkWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.product-fbt__checkbox {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #124734;
+  cursor: pointer;
+}
+
+.product-fbt__checkbox:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.product-fbt__thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #e2ece6;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.product-fbt__info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.product-fbt__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product-fbt__name,
+.product-fbt__nameLink {
+  font-size: 14px;
+  font-weight: 700;
+  color: #173f2b;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.product-fbt__nameLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.product-fbt__nameLink:hover {
+  text-decoration: underline;
+  color: #0e3828;
+}
+
+.product-fbt__nameLink:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.product-fbt__price {
+  font-size: 14px;
+  font-weight: 800;
+  color: #124734;
+}
+
+.product-fbt__summary {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid #d7e6dc;
+  background: #ffffff;
+}
+
+.product-fbt__totalRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.product-fbt__totalLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4f6458;
+}
+
+.product-fbt__totalValue {
+  font-size: 22px;
+  font-weight: 800;
+  color: #124734;
+}
+
+@media (max-width: 820px) {
+  .product-fbt {
+    padding: 14px;
+  }
+
+  .product-fbt__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

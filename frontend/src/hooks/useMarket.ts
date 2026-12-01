@@ -35,23 +35,18 @@ export const useMarket = () => {
     setCurrencyState(nextCurrency);
   }, []);
 
-  const market = useMemo(
-    () => withShippingConfig(getMarket(currency), config),
-    // fxVersion ensures mounted non-MXN consumers re-render when runtime FX rates update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currency, config, fxVersion],
-  );
-  const formatMoney = useCallback(
-    (value?: number | null) => formatMarketMoney(value, currency),
-    // fxVersion invalidates memoized money formatters when runtime FX rates update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currency, fxVersion],
-  );
-  const fxUpdatedAt = useMemo(
-    () => getRuntimeFxUpdatedAt() ?? config?.fxUpdatedAt ?? null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config?.fxUpdatedAt, fxVersion],
-  );
+  const market = useMemo(() => {
+    void fxVersion;
+    return withShippingConfig(getMarket(currency), config);
+  }, [currency, config, fxVersion]);
+  const formatMoney = useCallback((value?: number | null) => {
+    void fxVersion;
+    return formatMarketMoney(value, currency);
+  }, [currency, fxVersion]);
+  const fxUpdatedAt = useMemo(() => {
+    void fxVersion;
+    return getRuntimeFxUpdatedAt() ?? config?.fxUpdatedAt ?? null;
+  }, [config?.fxUpdatedAt, fxVersion]);
 
   return { currency, market, setCurrency, formatMoney, fxUpdatedAt };
 };

@@ -666,6 +666,12 @@ const PaymentInstructions: React.FC = () => {
     navigate('/products');
   };
 
+  const handlePrintVoucher = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
+
   const availableRetryChannels = retryChannels.length > 0 ? retryChannels : paymentChannels;
 
   const openRetryOrSwitchPayment = async () => {
@@ -744,6 +750,19 @@ const PaymentInstructions: React.FC = () => {
           { key: 'payment', label: t('pages.paymentInstructions.title') },
         ]}
       />
+      {normalizedOrderNo ? (
+        <div className="payment-instructions-page__voucherToolbar shop-print-hide" data-print-hide="true">
+          <ShopButton
+            className="payment-instructions-page__printBtn"
+            data-payment-print-voucher="true"
+            aria-label={`${t('pages.paymentInstructions.printVoucher')}: ${paymentContextLabel}`}
+            title={t('pages.paymentInstructions.printVoucher')}
+            onClick={handlePrintVoucher}
+          >
+            {t('pages.paymentInstructions.printVoucher')}
+          </ShopButton>
+        </div>
+      ) : null}
       <PaymentInstructionsPanels
         amountText={amountText}
         applyGuestEmailForVerify={applyGuestEmailForVerify}

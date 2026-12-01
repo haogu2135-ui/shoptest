@@ -235,4 +235,12 @@ describe('PaymentInstructions step readability guards', () => {
     expect(cssSource).toContain('.payment-instructions-page__copyBtn');
   });
 
+  it('provides print-friendly voucher CTA and @media print rules', () => {
+    expect(pageShellSource).toContain("t('pages.paymentInstructions.printVoucher')");
+    expect(pageShellSource).toContain('data-payment-print-voucher="true"');
+    expect(pageShellSource).toContain('window.print()');
+    expect(cssSource).toContain('@media print');
+    expect(cssSource).toContain('.payment-instructions-page__voucherToolbar');
+  });
+
 });

@@ -133,9 +133,15 @@ describe('StockAlerts action lifecycle guards', () => {
     expect(page).toContain('unsubscribeStockAlert');
     expect(page).toContain('STOCK_ALERTS_UPDATED_EVENT');
     expect(page).toContain("detail?.source === 'sync' || detail?.source === 'remote' || detail?.source === 'clear'");
-    expect(page).toContain('Promise.allSettled');
+    expect(page).toContain('allSettledWithConcurrency');
+    expect(page).not.toContain('Promise.allSettled');
     expect(page).toContain("if (result.status === 'rejected')");
     expect(page).toContain('if (failedItems.length > 0)');
+    expect(page).toContain("import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';");
+    expect(page).toContain("const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getLocalStorageItem('token')));");
+    expect(page).toContain('window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(page).toContain('window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(page).toContain('AUTH_SESSION_STORAGE_KEYS.includes(event.key)');
     expect(panels).toContain("t('pages.stockAlerts.syncedToAccount')");
     expect(panels).toContain("t('pages.stockAlerts.guestLocalFallback')");
     expect(panels).toContain("t('pages.stockAlerts.notifiedStatus')");

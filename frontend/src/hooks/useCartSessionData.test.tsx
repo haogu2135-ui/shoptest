@@ -126,6 +126,7 @@ describe('useCartSessionData recently-viewed loads', () => {
     (mockGetGuestCartItems as jest.Mock).mockReturnValue([]);
     (mockReconcileGuestCartWithProducts as jest.Mock).mockResolvedValue([]);
     (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(false);
+    (mockGetActiveSavedForLaterItems as jest.Mock).mockReturnValue([]);
     (mockGetCachedRecentProducts as jest.Mock).mockReturnValue(null);
     (mockGetSavedForLaterItemsSnapshot as jest.Mock).mockReturnValue([]);
     (mockNormalizeCartItems as jest.Mock).mockImplementation((items: unknown[]) => items);
@@ -246,5 +247,53 @@ describe('useCartSessionData recently-viewed loads', () => {
     secondDeferred.resolve(reconciledGuestItems);
     await flushMicrotasks();
     expect(setCartItems).not.toHaveBeenCalled();
+  });
+
+  it('reads active authenticated saved-for-later items instead of wiping them with guest localStorage snapshot on save-for-later events', async () => {
+    const authSavedItems = [
+      { id: 901, productId: 55, quantity: 2, productName: 'Auth Saved Bed', imageUrl: '', price: 45, savedAt: Date.now() },
+    ];
+    (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [], categories: [], brands: [] });
+    (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
+    (mockGetActiveSavedForLaterItems as jest.Mock).mockReturnValue(authSavedItems);
+    (mockGetSavedForLaterItemsSnapshot as jest.Mock).mockReturnValue([]);
+    const { cartApi: mockCartApi } = require('../api');
+    (mockCartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
+
+    const setSavedItems = jest.fn();
+    const noop = jest.fn();
+    const AuthHarness: React.FC = () => {
+      useCartSessionData({
+        cartItems: [],
+        language: 'en',
+        setCartItems: noop as never,
+        setLoadError: noop as never,
+        setLoadErrorMessage: noop as never,
+        setLoading: noop as never,
+        setQuantityDrafts: noop as never,
+        setRecentProducts: noop as never,
+        setSavedItems: setSavedItems as never,
+        setSelectedIds: noop as never,
+        t: ((key: string) => key) as never,
+      });
+      return null;
+    };
+
+    const view = render(<AuthHarness />);
+    await flushMicrotasks();
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('shop:save-for-later-updated', { detail: { source: 'remote', count: 1 } }));
+    });
+    expect(setSavedItems).toHaveBeenLastCalledWith(authSavedItems);
+    expect(mockGetSavedForLaterItemsSnapshot).not.toHaveBeenCalled();
+
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'shop-save-for-later', newValue: '[]' }));
+    });
+    expect(setSavedItems).toHaveBeenLastCalledWith(authSavedItems);
+    expect(mockGetSavedForLaterItemsSnapshot).not.toHaveBeenCalled();
+
+    view.unmount();
   });
 });

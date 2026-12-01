@@ -461,15 +461,19 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       const csvModal = await screen.findByRole('dialog');
 
       // Download Blank CSV Template & Download Pending Orders CSV
-      fireEvent.click(within(csvModal).getByRole('button', { name: 'Download Blank CSV Template' }));
+      const blankTemplateBtn = within(csvModal).getByRole('button', { name: 'Download Blank CSV Template' });
+      const pendingTemplateBtn = within(csvModal).getByRole('button', { name: 'Download Pending Orders CSV' });
+      fireEvent.click(blankTemplateBtn);
       await waitFor(() => {
         expect(adminApi.downloadBatchShipTemplate).toHaveBeenCalledWith(false);
+        expect(createObjectURLSpy).toHaveBeenCalledTimes(1);
+        expect(pendingTemplateBtn).not.toBeDisabled();
       });
-      fireEvent.click(within(csvModal).getByRole('button', { name: 'Download Pending Orders CSV' }));
+      fireEvent.click(pendingTemplateBtn);
       await waitFor(() => {
         expect(adminApi.downloadBatchShipTemplate).toHaveBeenCalledWith(true);
+        expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
       });
-      expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
       expect(revokeObjectURLSpy).toHaveBeenCalledTimes(2);
 
       const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;

@@ -160,4 +160,15 @@ describe('ProductCompare action lifecycle guards', () => {
     expect(page).toContain("announceAccessibleMessage(t('pages.cart.unavailable'), 'warning');");
     expect(page).toMatch(/if \(needsOptionSelection\(product\)\) \{\s*navigate\(`\/products\/\$\{product\.id\}`\);\s*return;\s*\}/);
   });
+
+  it('hydrates and resets server stock alerts across auth session and cross-tab token transitions', () => {
+    const page = readProductComparePage();
+
+    expect(page).toContain("import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';");
+    expect(page).toContain('window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(page).toContain('window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);');
+    expect(page).toContain('AUTH_SESSION_STORAGE_KEYS.includes(event.key)');
+    expect(page).toContain('loadActiveStockAlertIds({ signal: abortController.signal })');
+    expect(page).toContain('setAlertedProductIds(new Set(readStockAlerts().map((alert) => alert.productId)));');
+  });
 });

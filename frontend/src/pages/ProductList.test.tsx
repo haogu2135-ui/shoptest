@@ -803,4 +803,34 @@ describe('ProductList active result context', () => {
     expect(within(emptyRoot).getAllByRole('button', { name: /Coupons/i })).toHaveLength(1);
     expect(within(emptyRoot).getAllByRole('button', { name: /Support/i })).toHaveLength(1);
   });
+
+  it('includes active search keyword or selected category in dynamic title and og:title while keeping canonical /products', async () => {
+    (categoryApi.getTopLevel as jest.Mock).mockResolvedValue({
+      data: [{ id: 3, name: 'Feeding Gear', parentId: null }],
+    });
+
+    const keywordView = renderProductList('/products?keyword=feeder');
+    await screen.findAllByText('Smart feeder bowl');
+
+    await waitFor(() => {
+      expect(document.title).toContain('feeder');
+      expect(document.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('feeder');
+    });
+    const keywordCanonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
+    expect(keywordCanonical.endsWith('/products')).toBe(true);
+    expect(keywordCanonical).not.toContain('keyword=');
+    keywordView.unmount();
+
+    const categoryView = renderProductList('/products?categoryId=3');
+    await screen.findAllByText('Smart feeder bowl');
+
+    await waitFor(() => {
+      expect(document.title).toContain('Feeding Gear');
+      expect(document.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Feeding Gear');
+    });
+    const categoryCanonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
+    expect(categoryCanonical.endsWith('/products')).toBe(true);
+    expect(categoryCanonical).not.toContain('categoryId=');
+    categoryView.unmount();
+  });
 });

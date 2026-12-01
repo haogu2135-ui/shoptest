@@ -84,6 +84,7 @@ const OrderTracking: React.FC = () => {
   const [syncingPayment, setSyncingPayment] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [trackedEmail, setTrackedEmail] = useState('');
+  const [trackedGuestAccessToken, setTrackedGuestAccessToken] = useState('');
   const [order, setOrder] = useState<OrderCustomer | null>(null);
   const [items, setItems] = useState<OrderItemCustomer[]>([]);
   const [detailsRestricted, setDetailsRestricted] = useState(false);
@@ -228,11 +229,19 @@ const OrderTracking: React.FC = () => {
         return;
       }
       const accessToken = String(res.data.guestAccessToken || '').trim();
-      const knownEmail = normalizedEmail || loadGuestSupportContext()?.email || '';
-      if (res.data.order?.orderNo && accessToken) {
-        saveGuestSupportContext({ orderNo: res.data.order.orderNo, email: knownEmail, accessToken });
+      const storedContext = loadGuestSupportContext();
+      const knownEmail = normalizedEmail || storedContext?.email || '';
+      const resolvedAccessToken = accessToken || (
+        storedContext?.orderNo && res.data.order?.orderNo
+        && storedContext.orderNo.trim().toUpperCase() === res.data.order.orderNo.trim().toUpperCase()
+          ? String(storedContext.accessToken || '').trim()
+          : ''
+      );
+      if (res.data.order?.orderNo && resolvedAccessToken) {
+        saveGuestSupportContext({ orderNo: res.data.order.orderNo, email: knownEmail, accessToken: resolvedAccessToken });
       }
       setTrackedEmail(knownEmail);
+      setTrackedGuestAccessToken(resolvedAccessToken);
       setOrder(res.data.order);
       setItems(res.data.items || []);
       setDetailsRestricted(res.data.detailsRestricted === true);
@@ -246,6 +255,7 @@ const OrderTracking: React.FC = () => {
         return;
       }
       setTrackedEmail('');
+      setTrackedGuestAccessToken('');
       setOrder(null);
       setItems([]);
       setDetailsRestricted(false);
@@ -349,6 +359,13 @@ const OrderTracking: React.FC = () => {
     try {
       const refreshed = await orderApi.track(order.orderNo, trackedEmail, { signal: abortController.signal, bypassCache: true });
       if (!mountedRef.current || abortController.signal.aborted) return false;
+      const refreshedToken = String(refreshed.data.guestAccessToken || '').trim();
+      if (refreshedToken) {
+        setTrackedGuestAccessToken(refreshedToken);
+        if (refreshed.data.order?.orderNo) {
+          saveGuestSupportContext({ orderNo: refreshed.data.order.orderNo, email: trackedEmail, accessToken: refreshedToken });
+        }
+      }
       setOrder(refreshed.data.order);
       setItems(refreshed.data.items || []);
       setDetailsRestricted(refreshed.data.detailsRestricted === true);
@@ -552,6 +569,29 @@ const OrderTracking: React.FC = () => {
     reorderingRef.current = true;
     setReordering(true);
     try {
+      if (!canUseGuestActions && isSignedIn && order?.id && typeof orderApi?.reorder === 'function') {
+        const response = await orderApi.reorder(order.id);
+        if (!mountedRef.current) return;
+        const data = response?.data;
+        const addedCount = Math.max(0, Math.floor(Number(data?.addedCount) || 0));
+        const adjustedCount = Array.isArray(data?.adjustedItems) ? data.adjustedItems.length : 0;
+        const unavailableCount = Array.isArray(data?.unavailableItems) ? data.unavailableItems.length : 0;
+        const priceChangesCount = Array.isArray(data?.priceChanges) ? data.priceChanges.length : 0;
+        if (addedCount === 0) {
+          announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
+          return;
+        }
+        dispatchDomEvent('shop:cart-updated');
+        const hasDiffs = adjustedCount > 0 || unavailableCount > 0 || priceChangesCount > 0;
+        announceAccessibleMessage(
+          hasDiffs
+            ? t('pages.profile.reorderPartial', { count: addedCount })
+            : t('pages.profile.reordered', { count: addedCount }),
+          hasDiffs ? 'warning' : 'success',
+        );
+        dispatchDomEvent('shop:open-cart');
+        return;
+      }
       const result = await restoreTrackedItemsToCart();
       if (!mountedRef.current) return;
       if (result.restored === 0) {
@@ -866,6 +906,7 @@ const OrderTracking: React.FC = () => {
           canUseGuestActions,
           canUseSignedInActions,
           trackedEmail,
+          guestAccessToken: trackedGuestAccessToken,
           trackingStep,
           nextAction,
           assurancePlan,
