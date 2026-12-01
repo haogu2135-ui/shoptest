@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { cartApi, clearStoredAuthCredentials, persistAuthSession, userApi } from '../api';
 import type { CartItem } from '../types';
 import { getGuestCartItems, replaceGuestCartItems } from '../utils/guestCart';
+import { getLocalStorageItem } from '../utils/safeStorage';
 import Login from './Login';
 
 let mockLanguage = 'en';
@@ -167,9 +168,7 @@ jest.mock('../i18n', () => ({
   }),
 }));
 
-jest.mock('../utils/authRedirect', () => ({
-  getPostLoginRedirectTarget: () => '/',
-}));
+jest.mock('../utils/authRedirect', () => jest.requireActual('../utils/authRedirect'));
 
 jest.mock('../utils/guestCart', () => ({
   getGuestCartItems: jest.fn(() => []),
@@ -281,6 +280,8 @@ describe('Login accessibility labels', () => {
     (getGuestCartItems as jest.Mock).mockReset();
     (replaceGuestCartItems as jest.Mock).mockReset();
     (getGuestCartItems as jest.Mock).mockReturnValue([]);
+    (getLocalStorageItem as jest.Mock).mockReset();
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
   });
 
   it('gives password and email login fields durable contextual names', () => {
@@ -415,17 +416,21 @@ describe('Login accessibility labels', () => {
     });
   });
 
-  it('clears stale auth credentials when the login page mounts without clearing browsing state', () => {
+  it('does not clear auth credentials on mount when an unauthenticated shopper visits /login', () => {
     render(
       <MemoryRouter initialEntries={['/login']}>
         <Login />
+        <LocationProbe />
       </MemoryRouter>,
     );
 
-    expect(clearStoredAuthCredentials).toHaveBeenCalledTimes(1);
+    expect(clearStoredAuthCredentials).not.toHaveBeenCalled();
+    expect(screen.getByTestId('location')).toHaveTextContent('/login');
   });
 
-  it('keeps explicit login visits on the login page so users can switch accounts', async () => {
+  it('redirects authenticated shoppers away from /login without clearing their session', async () => {
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'active-jwt' : null));
+
     render(
       <MemoryRouter initialEntries={['/login?redirect=%2Fprofile']}>
         <Login />
@@ -433,8 +438,22 @@ describe('Login accessibility labels', () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login?redirect=%2Fprofile'));
-    expect(clearStoredAuthCredentials).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/profile'));
+    expect(clearStoredAuthCredentials).not.toHaveBeenCalled();
+  });
+
+  it('redirects authenticated shoppers with no or unsafe redirect param to / without logging them out', async () => {
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'active-jwt' : null));
+
+    render(
+      <MemoryRouter initialEntries={['/login?redirect=https%3A%2F%2Fevil.example']}>
+        <Login />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/'));
+    expect(clearStoredAuthCredentials).not.toHaveBeenCalled();
   });
 
   it('lets password-login users show and hide the typed password', () => {

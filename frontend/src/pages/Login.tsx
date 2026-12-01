@@ -11,7 +11,7 @@ import { useCountdownTicker } from '../hooks/useCountdownTicker';
 import { getPostLoginRedirectTarget } from '../utils/authRedirect';
 import { getGuestCartItems } from '../utils/guestCart';
 import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';
-import { getSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
+import { getLocalStorageItem, getSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
   apiErrorCode,
@@ -128,9 +128,14 @@ const Login: React.FC = () => {
     };
   }, []);
 
+  const alreadyAuthenticated = Boolean(String(getLocalStorageItem('token') || '').trim())
+    && !passwordSubmittingRef.current
+    && !emailSubmittingRef.current;
+
   useEffect(() => {
-    clearStoredAuthCredentials();
-  }, []);
+    if (!alreadyAuthenticated) return;
+    navigate(postLoginRedirectTarget, { replace: true });
+  }, [alreadyAuthenticated, navigate, postLoginRedirectTarget]);
 
   useEffect(() => {
     const prefill = normalizePasswordLogin(getSessionStorageItem('loginPrefill'));
@@ -373,6 +378,10 @@ const Login: React.FC = () => {
     onEmailLogin,
     sendEmailCode,
   });
+
+  if (alreadyAuthenticated) {
+    return null;
+  }
 
   return <LoginMainPanels {...panelProps} />;
 };

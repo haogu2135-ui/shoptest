@@ -8,10 +8,12 @@ import type { AdminDockerContainer, AdminDockerStatus } from '../types';
 import { useLanguage } from '../i18n';
 import { DOCKER_ACTION_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import PageError from '../components/PageError';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopCard from '../components/ShopCard';
+import ShopConfirm from '../components/ShopConfirm';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopSpace from '../components/ShopSpace';
 import ShopSpin from '../components/ShopSpin';
@@ -24,6 +26,11 @@ import './DockerManagement.css';
 const Text = ShopTypography.Text;
 const Title = ShopTypography.Title;
 type DockerAction = 'start' | 'stop' | 'restart';
+type DestructiveDockerAction = 'stop' | 'restart';
+
+const resolveDockerDateLocale = (language: string) => (
+  language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US'
+);
 
 const DockerManagement: React.FC = () => {
   const { t, language } = useLanguage();
@@ -33,11 +40,13 @@ const DockerManagement: React.FC = () => {
   const [role, setRole] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [acting, setActing] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{ container: AdminDockerContainer; action: DestructiveDockerAction } | null>(null);
   const mountedRef = useRef(true);
   const requestRef = useRef<AbortController | null>(null);
   const permissionRequestRef = useRef<AbortController | null>(null);
   const actionRef = useRef(false);
   const canAction = hasAdminPermission(permissions, role, DOCKER_ACTION_PERMISSION);
+  const dateLocale = resolveDockerDateLocale(language);
 
   const loadContainers = useCallback(async () => {
     requestRef.current?.abort();
@@ -86,7 +95,7 @@ const DockerManagement: React.FC = () => {
     };
   }, [loadContainers]);
 
-  const runAction = async (container: AdminDockerContainer, action: DockerAction) => {
+  const runAction = useCallback(async (container: AdminDockerContainer, action: DockerAction) => {
     if (actionRef.current || !canAction) {
       if (!canAction) message.error(t('adminLayout.noPermission'));
       return;
@@ -105,7 +114,29 @@ const DockerManagement: React.FC = () => {
       actionRef.current = false;
       if (mountedRef.current) setActing(null);
     }
-  };
+  }, [canAction, language, loadContainers, t]);
+
+  const requestDestructiveAction = useCallback((container: AdminDockerContainer, action: DestructiveDockerAction) => {
+    if (!canAction) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    setPendingConfirm({ container, action });
+  }, [canAction, t]);
+
+  const closeConfirmDialog = useCallback(() => {
+    if (actionRef.current) return;
+    setPendingConfirm(null);
+  }, []);
+
+  const confirmPendingAction = useCallback(async () => {
+    if (!pendingConfirm) return;
+    const { container, action } = pendingConfirm;
+    await runAction(container, action);
+    if (mountedRef.current) {
+      setPendingConfirm(null);
+    }
+  }, [pendingConfirm, runAction]);
 
   const columns = useMemo<ColumnsType<AdminDockerContainer>>(() => [
     { title: t('pages.dockerAdmin.name'), dataIndex: 'name', key: 'name', render: (value: string) => <Text strong>{value}</Text> },
@@ -114,22 +145,47 @@ const DockerManagement: React.FC = () => {
     { title: t('pages.dockerAdmin.health'), dataIndex: 'health', key: 'health', render: (value: string) => <ShopTag color={value === 'healthy' ? 'green' : value === 'unhealthy' ? 'red' : 'default'}>{t(`pages.dockerAdmin.healthValues.${value}`, { defaultValue: value })}</ShopTag> },
     { title: t('pages.dockerAdmin.ports'), dataIndex: 'ports', key: 'ports', ellipsis: true, render: (value: string) => value || '-' },
     { title: t('common.actions'), key: 'actions', render: (_: unknown, row) => <ShopSpace wrap size="small">
-      <ShopButton size="small" icon={<PlayCircleOutlined />} disabled={!canAction || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => runAction(row, 'start')}>{t('pages.dockerAdmin.start')}</ShopButton>
-      <ShopButton size="small" icon={<PauseCircleOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => runAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
-      <ShopButton size="small" icon={<SyncOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => runAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
+      <ShopButton size="small" icon={<PlayCircleOutlined />} disabled={!canAction || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
+      <ShopButton size="small" danger icon={<PauseCircleOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
+      <ShopButton size="small" icon={<SyncOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
     </ShopSpace> },
-  ], [acting, canAction, t]);
+  ], [acting, canAction, requestDestructiveAction, runAction, t]);
 
   if (loading && !status) return <div className="docker-management"><ShopSpin spinning tip={t('common.loading')}><div className="docker-management__loading" /></ShopSpin></div>;
   if (error && !status) return <PageError title={t('pages.dockerAdmin.loadFailed')} description={error} retryLabel={t('common.retry')} onRetry={loadContainers} />;
   const containers = status?.containers || [];
+  const confirmTitle = pendingConfirm
+    ? pendingConfirm.action === 'stop'
+      ? t('pages.dockerAdmin.confirmStopTitle', { name: pendingConfirm.container.name, defaultValue: `Stop container ${pendingConfirm.container.name}?` })
+      : t('pages.dockerAdmin.confirmRestartTitle', { name: pendingConfirm.container.name, defaultValue: `Restart container ${pendingConfirm.container.name}?` })
+    : '';
+  const confirmDescription = pendingConfirm
+    ? pendingConfirm.action === 'stop'
+      ? t('pages.dockerAdmin.confirmStopDesc', { defaultValue: 'Stopping a running container can interrupt live services.' })
+      : t('pages.dockerAdmin.confirmRestartDesc', { defaultValue: 'Restarting this container will briefly disconnect active requests.' })
+    : '';
+  const confirmOkText = pendingConfirm
+    ? (pendingConfirm.action === 'stop' ? t('pages.dockerAdmin.stop') : t('pages.dockerAdmin.restart'))
+    : t('common.confirm');
   return <div className="docker-management">
     <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ReloadOutlined />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
     {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={loadContainers}>{t('common.retry')}</ShopButton>} /> : null}
     <div className="docker-management__stats"><ShopCard><ShopStatistic title={t('pages.dockerAdmin.total')} value={containers.length} prefix={<CloudServerOutlined />} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.running')} value={containers.filter((item) => item.state === 'running').length} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.unhealthy')} value={containers.filter((item) => item.health === 'unhealthy').length} /></ShopCard></div>
-    <ShopCard title={t('pages.dockerAdmin.containerList')} extra={status?.checkedAt ? <Text type="secondary">{new Date(status.checkedAt).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}</Text> : null}>
+    <ShopCard title={t('pages.dockerAdmin.containerList')} extra={status?.checkedAt ? <Text type="secondary">{formatSafeDateTime(status.checkedAt, dateLocale, '-')}</Text> : null}>
       {containers.length ? <Table rowKey="id" columns={columns} dataSource={containers} loading={loading} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 980 }} /> : <ShopEmpty description={t('pages.dockerAdmin.empty')} />}
     </ShopCard>
+    <ShopConfirm
+      open={Boolean(pendingConfirm)}
+      title={confirmTitle}
+      description={confirmDescription}
+      okText={confirmOkText}
+      cancelText={t('common.cancel')}
+      confirmLoading={Boolean(acting)}
+      okButtonProps={{ danger: pendingConfirm?.action === 'stop' }}
+      closeLabel={t('common.close', { defaultValue: 'Close' })}
+      onOk={confirmPendingAction}
+      onCancel={closeConfirmDialog}
+    />
   </div>;
 };
 

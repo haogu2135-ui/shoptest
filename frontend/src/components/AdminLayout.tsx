@@ -5,13 +5,20 @@ import {
   ShoppingOutlined, TeamOutlined, StarOutlined, QuestionCircleOutlined,
   ArrowLeftOutlined, LogoutOutlined, CustomerServiceOutlined, GiftOutlined,
   NotificationOutlined, TagsOutlined, TruckOutlined, SoundOutlined,
-  SafetyCertificateOutlined, ApiOutlined, SettingOutlined, CloudSyncOutlined, FileTextOutlined, ThunderboltOutlined, AlertOutlined, StopOutlined, CameraOutlined,
-  BugOutlined, MenuOutlined,
+  SafetyCertificateOutlined, AuditOutlined, ApiOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined,
+  FileTextOutlined, ThunderboltOutlined, ControlOutlined, AlertOutlined, StopOutlined, CameraOutlined,
+  BugOutlined, MenuOutlined, GlobalOutlined, SearchOutlined, UserOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { clearStoredAuthSession, createApiAbortController, userApi } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
-import { ensureAdminSpanishPack, useLanguage } from '../i18n';
+import {
+  ensureAdminSpanishPack,
+  LANGUAGE_LABELS,
+  SUPPORTED_LANGUAGES,
+  useLanguage,
+  type Language,
+} from '../i18n';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import {
   BUGS_ACCESS_PERMISSIONS,
@@ -19,6 +26,8 @@ import {
   getEffectiveRole,
   isAdminRole,
   isSuperAdminRole,
+  roleColor,
+  roleLabelKey,
 } from '../utils/roles';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -32,7 +41,9 @@ import ShopSpin from './ShopSpin';
 import ShopBadge from './ShopBadge';
 import ShopTooltip from './ShopTooltip';
 import ShopAlert from './ShopAlert';
+import ShopSelect from './ShopSelect';
 import ShopSpace from './ShopSpace';
+import ShopTag from './ShopTag';
 import ShopTypography from './ShopTypography';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import message from './ShopMessage';
@@ -101,6 +112,7 @@ const AdminLayout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
   const [currentRole, setCurrentRole] = useState<string>('');
+  const [adminIdentity, setAdminIdentity] = useState<string>(() => getLocalStorageItem('username') || '');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [verifyUnavailable, setVerifyUnavailable] = useState(false);
   const adminCheckRequestRef = useRef(0);
@@ -109,7 +121,7 @@ const AdminLayout: React.FC = () => {
   const layoutMountedRef = useRef(true);
   const supportUnreadRequestSeqRef = useRef(0);
   const supportUnreadAbortRef = useRef<AbortController | null>(null);
-  const { t } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
 
   const isSuperAdmin = isSuperAdminRole(currentRole);
 
@@ -139,7 +151,7 @@ const AdminLayout: React.FC = () => {
       canSee('notifications') ? { key: '/admin/notifications', icon: <NotificationOutlined />, label: t('adminLayout.notifications') } : null,
       canSee('announcements') ? { key: '/admin/announcements', icon: <SoundOutlined />, label: t('adminLayout.announcements') } : null,
       canSee('seckill') ? { key: '/admin/seckill', icon: <ThunderboltOutlined />, label: t('adminLayout.seckill') } : null,
-      canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <SafetyCertificateOutlined />, label: t('adminLayout.auditLogs') } : null,
+      canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <AuditOutlined />, label: t('adminLayout.auditLogs') } : null,
       canSee('alerts') ? { key: '/admin/alerts', icon: <AlertOutlined />, label: t('adminLayout.alerts') } : null,
       canSeeBugs ? { key: '/admin/bugs', icon: <BugOutlined />, label: t('adminLayout.bugs') } : null,
       canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <StopOutlined />, label: t('adminLayout.ipBlacklist') } : null,
@@ -147,8 +159,8 @@ const AdminLayout: React.FC = () => {
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <CameraOutlined />, label: t('adminLayout.petGallery') } : null,
       canSee('registry') ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
       canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />, label: t('adminLayout.configCenter') } : null,
-      canSee('docker') ? { key: '/admin/docker', icon: <CloudSyncOutlined />, label: t('adminLayout.docker') } : null,
-      canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ThunderboltOutlined />, label: t('adminLayout.trafficControl') } : null,
+      canSee('docker') ? { key: '/admin/docker', icon: <ContainerOutlined />, label: t('adminLayout.docker') } : null,
+      canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />, label: t('adminLayout.trafficControl') } : null,
       canSee('system') ? { key: '/admin/system', icon: <SettingOutlined />, label: t('adminLayout.system') } : null,
       canSee('support') ? {
         key: '/admin/support',
@@ -241,6 +253,46 @@ const AdminLayout: React.FC = () => {
     }
     return t('adminLayout.title');
   }, [menuItems, selectedAdminPath, t]);
+  const groupLabelByKey = useMemo<Record<AdminMenuGroupKey, string>>(() => ({
+    'group:dashboard': t('adminLayout.groupDashboard'),
+    'group:catalog': t('adminLayout.groupCatalog'),
+    'group:orders': t('adminLayout.groupOrders'),
+    'group:customers': t('adminLayout.groupCustomers'),
+    'group:system': t('adminLayout.groupSystem'),
+  }), [t]);
+  const activeGroupLabel = useMemo(() => {
+    if (!selectedAdminPath) return '';
+    const groupKey = ADMIN_ROUTE_GROUP_MAP[selectedAdminPath];
+    return groupKey ? groupLabelByKey[groupKey] : '';
+  }, [groupLabelByKey, selectedAdminPath]);
+  const moduleSearchOptions = useMemo(() => menuItems.map((item) => {
+    const textLabel = item.key === '/admin/support'
+      ? t('adminLayout.support')
+      : typeof item.label === 'string'
+        ? item.label
+        : item.key;
+    const groupKey = ADMIN_ROUTE_GROUP_MAP[item.key] || 'group:system';
+    const groupLabel = groupLabelByKey[groupKey];
+    return {
+      value: item.key,
+      label: groupLabel && groupLabel !== textLabel ? `${textLabel} · ${groupLabel}` : textLabel,
+    };
+  }), [groupLabelByKey, menuItems, t]);
+  const languageOptions = useMemo(() => SUPPORTED_LANGUAGES.map((code) => ({
+    value: code,
+    label: LANGUAGE_LABELS[code],
+  })), []);
+  const handleQuickModuleJump = useCallback((nextRoute: string | undefined) => {
+    if (nextRoute && nextRoute.startsWith('/admin/')) {
+      setMobileNavOpen(false);
+      navigate(nextRoute);
+    }
+  }, [navigate]);
+  const handleLanguageChange = useCallback((nextLang: string | undefined) => {
+    if (nextLang && (SUPPORTED_LANGUAGES as readonly string[]).includes(nextLang)) {
+      setLanguage(nextLang as Language);
+    }
+  }, [setLanguage]);
   const currentAdminRouteAllowed = location.pathname === '/admin' || Boolean(selectedAdminPath);
   const canSeeSupport = canSee('support');
   const supportRouteActive = isAdminMenuRouteMatch(location.pathname, '/admin/support');
@@ -281,13 +333,13 @@ const AdminLayout: React.FC = () => {
       const effectiveRole = getEffectiveRole(res.data.role, res.data.roleCode);
       if (!isAdminRole(effectiveRole)) {
         message.error(t('adminLayout.noPermission'));
-        clearStoredAuthSession();
         setChecking(false);
         navigate('/', { replace: true });
         return;
       }
       setLocalStorageItem('role', effectiveRole);
       setCurrentRole(effectiveRole);
+      setAdminIdentity((res.data.username || res.data.email || '').trim());
       const permissionsRes = await adminApi.getMyPermissions({ bypassCache: true, signal: controller.signal });
       if (controller.signal.aborted || requestId !== adminCheckRequestRef.current) return;
       setVerifyUnavailable(false);
@@ -538,6 +590,20 @@ const AdminLayout: React.FC = () => {
         closeLabel={t('common.close', { defaultValue: 'Close' })}
       >
         <ErrorBoundary homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
+          <div className="admin-layout__drawerSearch">
+            <ShopSelect
+              showSearch
+              value={undefined}
+              options={moduleSearchOptions}
+              onChange={handleQuickModuleJump}
+              placeholder={t('adminLayout.moduleSearchPlaceholder', { defaultValue: 'Jump to module...' })}
+              searchPlaceholder={t('adminLayout.moduleSearchPlaceholder', { defaultValue: 'Jump to module...' })}
+              emptyContent={t('adminLayout.moduleSearchEmpty', { defaultValue: 'No matching modules' })}
+              ariaLabel={t('adminLayout.moduleSearchLabel', { defaultValue: 'Quick module search' })}
+              className="admin-layout__moduleJump"
+              popupClassName="shop-mobile-popup-layer admin-layout__moduleJumpPopup"
+            />
+          </div>
           <nav className="admin-layout__mobileNavigation" aria-label={t('adminLayout.navigation')}>
             <Menu
               mode="inline"
@@ -559,19 +625,71 @@ const AdminLayout: React.FC = () => {
       <Layout>
         <ErrorBoundary homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
           <Header className="admin-layout__header">
-            <ShopButton
-              icon={<MenuOutlined />}
-              onClick={() => setMobileNavOpen(true)}
-              type="text"
-              className="admin-layout__mobileMenuButton"
-              aria-label={t('adminLayout.openMenu')}
-              title={t('adminLayout.openMenu')}
-            />
-            <Link to="/" className="admin-layout__storeLink">
-              <ArrowLeftOutlined />
-              <span>{t('adminLayout.backStore')}</span>
-            </Link>
+            <div className="admin-layout__headerLead">
+              <ShopButton
+                icon={<MenuOutlined />}
+                onClick={() => setMobileNavOpen(true)}
+                type="text"
+                className="admin-layout__mobileMenuButton"
+                aria-label={t('adminLayout.openMenu')}
+                title={t('adminLayout.openMenu')}
+              />
+              <Link to="/" className="admin-layout__storeLink">
+                <ArrowLeftOutlined />
+                <span>{t('adminLayout.backStore')}</span>
+              </Link>
+              <nav className="admin-layout__breadcrumb" aria-label={t('adminLayout.title')}>
+                <span className="admin-layout__breadcrumbRoot">{t('adminLayout.title')}</span>
+                {activeGroupLabel && activeGroupLabel !== activeAdminHeading ? (
+                  <>
+                    <span className="admin-layout__breadcrumbSep" aria-hidden="true">/</span>
+                    <span className="admin-layout__breadcrumbGroup">{activeGroupLabel}</span>
+                  </>
+                ) : null}
+                <span className="admin-layout__breadcrumbSep" aria-hidden="true">/</span>
+                <h1 className="admin-layout__pageTitle">{activeAdminHeading}</h1>
+              </nav>
+            </div>
             <ShopSpace className="admin-layout__headerActions" size={8} wrap>
+              <div className="admin-layout__moduleJumpWrap">
+                <SearchOutlined className="admin-layout__moduleJumpIcon" aria-hidden="true" />
+                <ShopSelect
+                  size="small"
+                  showSearch
+                  value={undefined}
+                  options={moduleSearchOptions}
+                  onChange={handleQuickModuleJump}
+                  placeholder={t('adminLayout.moduleSearchPlaceholder', { defaultValue: 'Jump to module...' })}
+                  searchPlaceholder={t('adminLayout.moduleSearchPlaceholder', { defaultValue: 'Jump to module...' })}
+                  emptyContent={t('adminLayout.moduleSearchEmpty', { defaultValue: 'No matching modules' })}
+                  ariaLabel={t('adminLayout.moduleSearchLabel', { defaultValue: 'Quick module search' })}
+                  className="admin-layout__moduleJump"
+                  popupClassName="shop-mobile-popup-layer admin-layout__moduleJumpPopup"
+                />
+              </div>
+              <div className="admin-layout__langWrap">
+                <GlobalOutlined className="admin-layout__langIcon" aria-hidden="true" />
+                <ShopSelect
+                  size="small"
+                  value={language}
+                  options={languageOptions}
+                  onChange={handleLanguageChange}
+                  ariaLabel={t('adminLayout.languageLabel', { defaultValue: t('nav.language') })}
+                  className="admin-layout__langSelect"
+                  popupClassName="shop-mobile-popup-layer admin-layout__langPopup"
+                />
+              </div>
+              {(adminIdentity || currentRole) ? (
+                <div className="admin-layout__identity" data-testid="admin-header-identity">
+                  <UserOutlined className="admin-layout__identityIcon" aria-hidden="true" />
+                  {adminIdentity ? <span className="admin-layout__identityName">{adminIdentity}</span> : null}
+                  {currentRole ? (
+                    <ShopTag color={roleColor(currentRole)} className="admin-layout__roleTag">
+                      {t(roleLabelKey(currentRole))}
+                    </ShopTag>
+                  ) : null}
+                </div>
+              ) : null}
               {canSeeBugs ? (
                 <ShopTooltip title={canSubmitBugs ? undefined : t('adminLayout.noPermission')}>
                   <span className="admin-layout__submitBugWrap">
@@ -594,7 +712,6 @@ const AdminLayout: React.FC = () => {
           </Header>
         </ErrorBoundary>
         <Content id={MAIN_CONTENT_ID} tabIndex={-1} className="admin-layout__content">
-          <h1 className="admin-layout__srOnly">{activeAdminHeading}</h1>
           <ErrorBoundary key={location.pathname} homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
             <Outlet />
           </ErrorBoundary>
