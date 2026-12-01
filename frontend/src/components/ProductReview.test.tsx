@@ -510,7 +510,8 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
         comment: 'Updated review text',
         imageUrls: [],
       }));
-      expect(await screen.findByText('Updated review text')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.getByText('Updated review text')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'pages.review.deleteReview' }));
       const confirmDeleteButtons = await screen.findAllByRole('button', { name: 'pages.review.deleteReview' });

@@ -1027,6 +1027,7 @@ export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps>
       <div className="checkout-page__taxInvoiceToggleRow">
         <ShopCheckbox
           checked={invoiceRequested}
+          ariaLabel={t('pages.checkout.taxInvoiceToggle')}
           onChange={(event) => onChangeTaxInvoice({
             ...taxInvoice,
             invoiceRequested: event.target.checked,

@@ -303,9 +303,10 @@ describe('PaymentInstructions countdown and copy order number', () => {
     const modal = screen.getByRole('dialog');
     const confirmBtn = Array.from(modal.querySelectorAll('button')).find((btn) =>
       btn.textContent?.includes('Retry / Switch Payment Method'),
-    );
+    ) as HTMLButtonElement;
     expect(confirmBtn).toBeTruthy();
-    fireEvent.click(confirmBtn!);
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+    fireEvent.click(confirmBtn);
 
     await waitFor(() => expect(paymentApi.create).toHaveBeenCalledWith(103, 'OXXO', undefined, 'ORD-20261128-3003'));
     unmount();

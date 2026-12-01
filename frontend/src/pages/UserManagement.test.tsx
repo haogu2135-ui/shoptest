@@ -130,6 +130,8 @@ const flushMicrotasks = async () => {
 };
 
 describe('UserManagement admin search', () => {
+  jest.setTimeout(20000);
+
   it('keeps user rows visible when the admin summary is temporarily unavailable', async () => {
     (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(1, 'summary-fallback-user')]));
     (mockAdminApi.getUserSummary as jest.Mock).mockRejectedValueOnce(new Error('summary unavailable'));

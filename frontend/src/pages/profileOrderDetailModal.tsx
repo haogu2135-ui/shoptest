@@ -78,7 +78,8 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
-      } catch {
+      } catch (error: unknown) {
+        void error;
         return raw.split(',').map((item) => item.trim()).filter(Boolean);
       }
     }
