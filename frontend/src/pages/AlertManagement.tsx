@@ -24,7 +24,7 @@ import {
   hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import message from '../components/ShopMessage';
@@ -588,16 +588,12 @@ const AlertManagement: React.FC = () => {
           description={t('pages.alertAdmin.noReadPermission')}
           className="alert-management__permissionNotice"
         />
+      ) : (!permissionsLoaded || loading) && !summary && alerts.length === 0 && !loadError ? (
+        <ShopCard className="alert-management__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
       ) : (
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={(!permissionsLoaded || loading) && alerts.length === 0}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={(!permissionsLoaded || loading) && alerts.length === 0}
-        >
+        <>
         {loadError && (summary || alerts.length > 0) ? (
           <ShopAlert
             className="alert-management__alert"
@@ -705,6 +701,8 @@ const AlertManagement: React.FC = () => {
               <ShopSelect
                 value={status}
                 onChange={(value) => { if (value) applyStatusFilter(value); }} popupClassName="shop-mobile-popup-layer"
+                ariaLabel={statusFilterGroupLabel}
+                title={statusFilterGroupLabel}
                 options={statusOptions.map((value) => ({ value, label: alertStatusLabels[value as keyof typeof alertStatusLabels] || value }))}
               />
             </div>
@@ -712,6 +710,8 @@ const AlertManagement: React.FC = () => {
               <ShopSelect
                 value={severity}
                 onChange={(value) => setSeverity(value || 'ALL')} popupClassName="shop-mobile-popup-layer"
+                ariaLabel={severityFilterGroupLabel}
+                title={severityFilterGroupLabel}
                 options={['ALL', 'CRITICAL', 'ERROR', 'WARNING', 'INFO'].map((value) => ({ value, label: alertSeverityLabels[value as keyof typeof alertSeverityLabels] || value }))}
               />
             </div>
@@ -720,7 +720,7 @@ const AlertManagement: React.FC = () => {
               prefix={<SearchOutlined />}
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void loadData(); } }}
+              onPressEnter={() => { void loadData(); }}
               placeholder={t('pages.alertAdmin.category')}
               aria-label={categoryFilterInputLabel}
               title={categoryFilterInputLabel}
@@ -810,6 +810,7 @@ const AlertManagement: React.FC = () => {
             <Table<SystemAlert>
               className="shop-admin-selection-table alert-management__table"
               rowKey="id"
+              loading={loading}
               columns={columns}
               dataSource={alerts}
               rowSelection={canAcknowledgeAlerts || canResolveAlerts ? {
@@ -903,8 +904,7 @@ const AlertManagement: React.FC = () => {
         </ShopCard>
           </>
         )}
-        </ShopSpin>
-      </div>
+        </>
       )}
     </div>
   );

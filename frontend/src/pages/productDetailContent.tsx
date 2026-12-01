@@ -36,9 +36,11 @@ export type ProductDetailContentProps = {
   detailContentRef: MutableRefObject<HTMLDivElement | null>;
   handleAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[]) => Promise<void>;
   handleAskQuestion: () => void | Promise<void>;
+  handleReviewDeleted?: (reviewId: number) => void;
   handleReviewFilterChange?: (filters: ProductReviewFilterState) => void | Promise<void>;
   handleReviewHelpfulUpdated?: (reviewId: number, helpfulCount: number, voted: boolean) => void;
   handleReviewPageChange?: (nextPage: number) => void | Promise<void>;
+  handleReviewUpdated?: (review: PublicReview) => void;
   id: string | undefined;
   language: string;
   openProductDetailTab: (tabKey: string) => void;
@@ -72,9 +74,11 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   detailContentRef,
   handleAddReview,
   handleAskQuestion,
+  handleReviewDeleted,
   handleReviewFilterChange,
   handleReviewHelpfulUpdated,
   handleReviewPageChange,
+  handleReviewUpdated,
   id,
   language,
   openProductDetailTab,
@@ -241,6 +245,8 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
               onFilterChange={handleReviewFilterChange}
               onPageChange={handleReviewPageChange}
               onHelpfulUpdated={handleReviewHelpfulUpdated}
+              onReviewUpdated={handleReviewUpdated}
+              onReviewDeleted={handleReviewDeleted}
               reviewableOrders={reviewableOrders}
               onAddReview={handleAddReview}
             />

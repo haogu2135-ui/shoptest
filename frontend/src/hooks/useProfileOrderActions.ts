@@ -1,13 +1,12 @@
 import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, orderApi, productApi } from '../api';
+import { orderApi } from '../api';
 import type { Language } from '../i18n';
-import type { OrderCustomer, OrderItemCustomer, ProductPublic } from '../types';
+import type { OrderCustomer, OrderItemCustomer, OrderReorderResponse } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
-import { getProductVariants } from '../utils/productOptions';
 import {
   isReturnReasonReady,
   isReturnTrackingReady,
@@ -15,48 +14,14 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
-import { parseSelectedSpecs } from '../utils/selectedSpecs';
 
-const resolveLiveReorderQuantity = (
-  item: Pick<OrderItemCustomer, 'quantity' | 'selectedSpecs'>,
-  product: ProductPublic | undefined,
-): number => {
-  const requested = Math.max(1, Math.floor(Number(item.quantity) || 1));
-  if (!product) return 0;
-  const status = String(product.status || 'ACTIVE').trim().toUpperCase();
-  if (status !== 'ACTIVE') return 0;
-
-  let availableStock: number | undefined;
-  if (product.stock !== undefined && product.stock !== null && Number.isFinite(Number(product.stock))) {
-    availableStock = Math.max(0, Math.floor(Number(product.stock)));
-  }
-
-  const parsedSpecs = parseSelectedSpecs(item.selectedSpecs);
-  const selectedOptions: Record<string, string> = {};
-  for (const key of Object.keys(parsedSpecs)) {
-    if (!key.startsWith('_') && parsedSpecs[key]) {
-      selectedOptions[key] = parsedSpecs[key];
-    }
-  }
-  const selectedKeys = Object.keys(selectedOptions);
-  const variants = getProductVariants(product);
-  if (selectedKeys.length > 0 && variants.length > 0) {
-    const matchedVariant = variants.find((variant) => {
-      const variantOptions = variant.options || {};
-      const variantKeys = Object.keys(variantOptions);
-      if (variantKeys.length !== selectedKeys.length) return false;
-      return variantKeys.every((key) => variantOptions[key] === selectedOptions[key]);
-    });
-    if (!matchedVariant) return 0;
-    if (matchedVariant.stock !== undefined && matchedVariant.stock !== null && Number.isFinite(Number(matchedVariant.stock))) {
-      availableStock = Math.max(0, Math.floor(Number(matchedVariant.stock)));
-    }
-  }
-
-  if (availableStock === undefined) return requested;
-  if (availableStock <= 0) return 0;
-  return Math.min(requested, availableStock);
-};
+const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => ({
+  addedCount: Math.max(0, Math.floor(Number(data?.addedCount) || 0)),
+  adjustedItems: Array.isArray(data?.adjustedItems) ? data.adjustedItems : [],
+  unavailableItems: Array.isArray(data?.unavailableItems) ? data.unavailableItems : [],
+  priceChanges: Array.isArray(data?.priceChanges) ? data.priceChanges : [],
+  cartItems: Array.isArray(data?.cartItems) ? data.cartItems : [],
+});
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 
@@ -71,10 +36,12 @@ type UseProfileOrderActionsParams = {
   returnRequestOrder: OrderCustomer | null;
   returnShipmentOrder: OrderCustomer | null;
   returnTrackingNumber: string;
+  selectedOrder?: OrderCustomer | null;
   setConfirmingReceipt: Dispatch<SetStateAction<boolean>>;
   setOrderDetailVisible: Dispatch<SetStateAction<boolean>>;
   setOrderItems: Dispatch<SetStateAction<OrderItemCustomer[]>>;
   setReceiptConfirmOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
+  setReorderSummary?: Dispatch<SetStateAction<OrderReorderResponse | null>>;
   setReordering: Dispatch<SetStateAction<boolean>>;
   setReorderingOrderId?: Dispatch<SetStateAction<number | null>>;
   setRequestingReturn: Dispatch<SetStateAction<boolean>>;
@@ -106,10 +73,12 @@ export const useProfileOrderActions = ({
   returnRequestOrder,
   returnShipmentOrder,
   returnTrackingNumber,
+  selectedOrder = null,
   setConfirmingReceipt,
   setOrderDetailVisible,
   setOrderItems,
   setReceiptConfirmOrder,
+  setReorderSummary,
   setReordering,
   setReorderingOrderId,
   setRequestingReturn,
@@ -153,72 +122,46 @@ export const useProfileOrderActions = ({
     navigate(`/products/${productId}`);
   };
 
-  const reorderItems = async (itemsToReorder: OrderItemCustomer[], orderId?: number) => {
-    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || itemsToReorder.length === 0) return;
+  const reorderOrderById = async (orderId: number, trackOrderId: boolean) => {
+    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || !orderId) return;
     reorderingRef.current = true;
     setReordering(true);
-    if (orderId !== undefined) {
+    if (trackOrderId) {
       setReorderingOrderId?.(orderId);
     }
-    let added = 0;
-    const expectedQuantity = itemsToReorder.reduce((sum, item) => sum + item.quantity, 0);
-    const liveProductById = new Map<number, ProductPublic>();
-    let liveCatalogLoaded = false;
     try {
-      const uniqueProductIds = Array.from(new Set(
-        itemsToReorder
-          .map((item) => Number(item.productId))
-          .filter((productId) => Number.isFinite(productId) && productId > 0),
-      ));
-      if (uniqueProductIds.length > 0 && typeof productApi?.getByIds === 'function') {
-        try {
-          const liveResponse = await productApi.getByIds(uniqueProductIds, { bypassCache: true });
-          const liveProducts = Array.isArray(liveResponse?.data) ? liveResponse.data : [];
-          for (const product of liveProducts) {
-            const productId = Number(product?.id);
-            if (Number.isFinite(productId) && productId > 0) {
-              liveProductById.set(productId, product);
-            }
-          }
-          liveCatalogLoaded = true;
-        } catch (catalogError) {
-          if (mountedRef.current) {
-            reportNonBlockingError('Profile.reorderCatalogLookup', catalogError);
-          }
-        }
-      }
-      for (const item of itemsToReorder) {
-        const targetQuantity = liveCatalogLoaded
-          ? resolveLiveReorderQuantity(item, liveProductById.get(item.productId))
-          : item.quantity;
-        if (targetQuantity <= 0) {
-          continue;
-        }
-        try {
-          await cartApi.addItem(0, item.productId, targetQuantity, item.selectedSpecs);
-          added += targetQuantity;
-        } catch (error) {
-          if (mountedRef.current) {
-            reportNonBlockingError('Profile.reorderItem', error);
-          }
-        }
-      }
+      const response = await orderApi.reorder(orderId);
       if (!mountedRef.current) return;
-      if (added === 0) {
-        announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
+      const summary = normalizeReorderResponse(response?.data);
+      if (summary.addedCount > 0) {
+        dispatchDomEvent('shop:cart-updated');
+      }
+      if (setReorderSummary) {
+        setReorderSummary(summary);
+      }
+      if (summary.addedCount === 0) {
+        announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
         return;
       }
+      const hasDiffs = summary.adjustedItems.length > 0
+        || summary.unavailableItems.length > 0
+        || summary.priceChanges.length > 0;
       announceAccessibleMessage(
-        added === expectedQuantity
-          ? t('pages.profile.reordered', { count: added })
-          : t('pages.profile.reorderPartial', { count: added }), 'success');
-      dispatchDomEvent('shop:cart-updated');
-      dispatchDomEvent('shop:open-cart');
+        t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
+        hasDiffs ? 'warning' : 'success',
+      );
+      if (!setReorderSummary && !hasDiffs) {
+        dispatchDomEvent('shop:open-cart');
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      reportNonBlockingError('Profile.reorderOrder', err);
+      announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.reorderFailed'), language), 'error');
     } finally {
       reorderingRef.current = false;
       if (mountedRef.current) {
         setReordering(false);
-        if (orderId !== undefined) {
+        if (trackOrderId) {
           setReorderingOrderId?.(null);
         }
       }
@@ -226,38 +169,12 @@ export const useProfileOrderActions = ({
   };
 
   const handleReorder = async () => {
-    await reorderItems(orderItems);
+    if (!selectedOrder?.id || orderItems.length === 0) return;
+    await reorderOrderById(selectedOrder.id, false);
   };
 
-  const handleBuyAgainOrder = async (order: OrderCustomer, cachedItems?: OrderItemCustomer[]) => {
-    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token')) return;
-    let itemsToReorder = Array.isArray(cachedItems) && cachedItems.length > 0 ? cachedItems : [];
-    if (itemsToReorder.length === 0) {
-      reorderingRef.current = true;
-      setReorderingOrderId?.(order.id);
-      try {
-        const res = await orderApi.getItems(order.id);
-        if (!mountedRef.current) return;
-        itemsToReorder = Array.isArray(res.data) ? res.data : [];
-      } catch (err: unknown) {
-        if (mountedRef.current) {
-          reportNonBlockingError('Profile.buyAgainLoadItems', err);
-          announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
-          setReorderingOrderId?.(null);
-        }
-        return;
-      } finally {
-        reorderingRef.current = false;
-      }
-      if (itemsToReorder.length === 0) {
-        if (mountedRef.current) {
-          announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
-          setReorderingOrderId?.(null);
-        }
-        return;
-      }
-    }
-    await reorderItems(itemsToReorder, order.id);
+  const handleBuyAgainOrder = async (order: OrderCustomer, _cachedItems?: OrderItemCustomer[]) => {
+    await reorderOrderById(order.id, true);
   };
 
   const handleCancelOrder = async (orderId: number) => {

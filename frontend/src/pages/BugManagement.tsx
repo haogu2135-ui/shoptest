@@ -30,7 +30,6 @@ import ShopButton from '../components/ShopButton';
 import ShopTooltip from '../components/ShopTooltip';
 import ShopSkeleton from '../components/ShopSkeleton';
 import ShopUpload from '../components/ShopUpload';
-import ShopSpin from '../components/ShopSpin';
 import ShopStatistic from '../components/ShopStatistic';
 import message from '../components/ShopMessage';
 import ShopTag from '../components/ShopTag';
@@ -382,11 +381,14 @@ const BugManagement: React.FC = () => {
   const loadBugs = useCallback(async (
     nextPage = DEFAULT_PAGE_INDEX,
     nextSize = pageSizeRef.current,
-    options?: { quiet?: boolean },
+    options?: { quiet?: boolean; keywordOverride?: string },
   ) => {
     bugListAbortRef.current?.abort();
     const controller = new AbortController();
     bugListAbortRef.current = controller;
+    const effectiveKeyword = options?.keywordOverride !== undefined
+      ? options.keywordOverride.trim()
+      : debouncedKeyword;
     if (!options?.quiet) setLoading(true);
     try {
       const response = await adminApi.getBugs({
@@ -395,7 +397,7 @@ const BugManagement: React.FC = () => {
         status: statusFilter === 'ALL' ? undefined : statusFilter,
         severity: severityFilter === 'ALL' ? undefined : severityFilter,
         module: moduleFilter === 'ALL' ? undefined : moduleFilter,
-        keyword: debouncedKeyword || undefined,
+        keyword: effectiveKeyword || undefined,
         scanQueueOnly,
       }, controller.signal);
       if (controller.signal.aborted) return;
@@ -1062,6 +1064,11 @@ const BugManagement: React.FC = () => {
                   value={keyword}
                   placeholder={tx('searchPlaceholder', 'Search title, URL, description or notes')}
                   onChange={(event) => setKeyword(event.target.value)}
+                  onPressEnter={() => {
+                    if (canReadBugs) {
+                      void loadBugs(DEFAULT_PAGE_INDEX, pageSizeRef.current, { keywordOverride: keyword });
+                    }
+                  }}
                   allowClear
                   disabled={!canReadBugs}
                   aria-label={bugSearchLabel}
@@ -1114,53 +1121,46 @@ const BugManagement: React.FC = () => {
                       const detailLoading = loadingDetailIds.has(bug.id);
                       const detailLoadingLabel = `${tx('bug', 'Bug')}: ${bugDisplayLabel(bug)} ${t('common.loading')}`;
                       const attachmentUrls = parseBugReferenceLines(detail.attachmentUrls);
-                      return (
-                        <div
-                          role="status"
-                          aria-live="polite"
-                          aria-busy={detailLoading}
-                          aria-label={detailLoading ? detailLoadingLabel : undefined}
-                        >
-                          <ShopSpin
-                            spinning={detailLoading}
-                          >
-                          <div className="bug-management__details">
-                            <div>
-                              <Text strong>{tx('description', 'Description')}</Text>
-                              <Paragraph>{detail.description || '-'}</Paragraph>
-                            </div>
-                            <div>
-                              <Text strong>{tx('reproductionSteps', 'Reproduction steps')}</Text>
-                              <Paragraph>{detail.reproductionSteps || '-'}</Paragraph>
-                            </div>
-                            <div>
-                              <Text strong>{tx('expectedActual', 'Expected / actual')}</Text>
-                              <Paragraph>{detail.expectedResult || '-'}</Paragraph>
-                              <Paragraph>{detail.actualResult || '-'}</Paragraph>
-                            </div>
-                            <div>
-                              <Text strong>{tx('notes', 'Notes')}</Text>
-                              <Paragraph>{detail.scanNote || '-'}</Paragraph>
-                              <Paragraph>{detail.fixSummary || '-'}</Paragraph>
-                              <Paragraph>{detail.regressionNote || '-'}</Paragraph>
-                            </div>
-                            <div>
-                              <Text strong>{tx('environment', 'Environment')}</Text>
-                              <Paragraph>{detail.environment || '-'}</Paragraph>
-                              {attachmentUrls.length > 0 ? (
-                                <ShopSpace size={2} direction="vertical">
-                                  {attachmentUrls.map((url, index) => (
-                                    <React.Fragment key={`${url}-${index}`}>
-                                      {renderBugAttachmentLink(url, openBugAttachment)}
-                                    </React.Fragment>
-                                  ))}
-                                </ShopSpace>
-                              ) : (
-                                <Paragraph>-</Paragraph>
-                              )}
-                            </div>
+                      return detailLoading ? (
+                        <div className="bug-management__details">
+                          <ShopSkeleton active paragraph={{ rows: 4 }} aria-label={detailLoadingLabel} />
+                        </div>
+                      ) : (
+                        <div className="bug-management__details">
+                          <div>
+                            <Text strong>{tx('description', 'Description')}</Text>
+                            <Paragraph>{detail.description || '-'}</Paragraph>
                           </div>
-                          </ShopSpin>
+                          <div>
+                            <Text strong>{tx('reproductionSteps', 'Reproduction steps')}</Text>
+                            <Paragraph>{detail.reproductionSteps || '-'}</Paragraph>
+                          </div>
+                          <div>
+                            <Text strong>{tx('expectedActual', 'Expected / actual')}</Text>
+                            <Paragraph>{detail.expectedResult || '-'}</Paragraph>
+                            <Paragraph>{detail.actualResult || '-'}</Paragraph>
+                          </div>
+                          <div>
+                            <Text strong>{tx('notes', 'Notes')}</Text>
+                            <Paragraph>{detail.scanNote || '-'}</Paragraph>
+                            <Paragraph>{detail.fixSummary || '-'}</Paragraph>
+                            <Paragraph>{detail.regressionNote || '-'}</Paragraph>
+                          </div>
+                          <div>
+                            <Text strong>{tx('environment', 'Environment')}</Text>
+                            <Paragraph>{detail.environment || '-'}</Paragraph>
+                            {attachmentUrls.length > 0 ? (
+                              <ShopSpace size={2} direction="vertical">
+                                {attachmentUrls.map((url, index) => (
+                                  <React.Fragment key={`${url}-${index}`}>
+                                    {renderBugAttachmentLink(url, openBugAttachment)}
+                                  </React.Fragment>
+                                ))}
+                              </ShopSpace>
+                            ) : (
+                              <Paragraph>-</Paragraph>
+                            )}
+                          </div>
                         </div>
                       );
                     })()
@@ -1189,58 +1189,79 @@ const BugManagement: React.FC = () => {
       <ShopModal
         open={editorOpen}
         title={editingBug ? tx('editBug', 'Edit bug') : tx('createBug', 'Create bug')}
-        onClose={() => setEditorOpen(false)}
+        onClose={() => {
+          if (!saving && !uploadingAttachment) {
+            setEditorOpen(false);
+          }
+        }}
         onOk={handleSave}
         confirmLoading={saving}
+        maskClosable={!saving && !uploadingAttachment}
+        closable={!saving && !uploadingAttachment}
         okText={t('common.save')}
         cancelText={t('common.cancel')}
-        okButtonProps={{ disabled: bugMutationDisabled, 'aria-label': saveBugActionLabel, title: saveBugActionLabel }}
-        cancelButtonProps={{ 'aria-label': cancelBugActionLabel, title: cancelBugActionLabel }}
+        okButtonProps={{ disabled: bugMutationDisabled || uploadingAttachment, 'aria-label': saveBugActionLabel, title: saveBugActionLabel }}
+        cancelButtonProps={{ disabled: saving || uploadingAttachment, 'aria-label': cancelBugActionLabel, title: cancelBugActionLabel }}
         width={860}
         className="profile-mobile-safe-modal bug-management__modal"
       >
         <Form form={form} layout="vertical">
           <Form.Item name="title" label={tx('titleField', 'Title')} rules={[{ required: true, message: tx('titleRequired', 'Title is required') }]}>
-            <ShopInput maxLength={160} />
+            <ShopInput maxLength={160} showCount aria-label={tx('titleField', 'Title')} title={tx('titleField', 'Title')} />
           </Form.Item>
           <div className="bug-management__formGrid">
             <Form.Item name="module" label={tx('module', 'Module')}>
-              <ShopSelect options={moduleOptions.filter((item) => item !== 'ALL').map((module) => ({ value: module, label: moduleLabels[module] || module }))} popupClassName="shop-mobile-popup-layer" />
+              <ShopSelect
+                options={moduleOptions.filter((item) => item !== 'ALL').map((module) => ({ value: module, label: moduleLabels[module] || module }))}
+                popupClassName="shop-mobile-popup-layer"
+                ariaLabel={tx('module', 'Module')}
+                title={tx('module', 'Module')}
+              />
             </Form.Item>
             <Form.Item name="severity" label={tx('severity', 'Severity')}>
-              <ShopSelect options={severityOptions.filter((item) => item !== 'ALL').map((severity) => ({ value: severity, label: severityLabels[severity] || severity }))} popupClassName="shop-mobile-popup-layer" />
+              <ShopSelect
+                options={severityOptions.filter((item) => item !== 'ALL').map((severity) => ({ value: severity, label: severityLabels[severity] || severity }))}
+                popupClassName="shop-mobile-popup-layer"
+                ariaLabel={tx('severity', 'Severity')}
+                title={tx('severity', 'Severity')}
+              />
             </Form.Item>
             <Form.Item name="priority" label={tx('priority', 'Priority')}>
-              <ShopSelect options={priorityOptions.map((priority) => ({ value: priority, label: priorityLabels[priority] || priority }))} popupClassName="shop-mobile-popup-layer" />
+              <ShopSelect
+                options={priorityOptions.map((priority) => ({ value: priority, label: priorityLabels[priority] || priority }))}
+                popupClassName="shop-mobile-popup-layer"
+                ariaLabel={tx('priority', 'Priority')}
+                title={tx('priority', 'Priority')}
+              />
             </Form.Item>
             <Form.Item name="assignedTo" label={tx('assignedTo', 'Assigned to')}>
-              <ShopInput maxLength={120} />
+              <ShopInput maxLength={120} showCount aria-label={tx('assignedTo', 'Assigned to')} title={tx('assignedTo', 'Assigned to')} />
             </Form.Item>
           </div>
           <Form.Item name="description" label={tx('description', 'Description')} rules={[{ required: true, message: tx('descriptionRequired', 'Description is required') }]}>
-            <ShopTextArea rows={4} maxLength={4000} />
+            <ShopTextArea rows={4} maxLength={4000} showCount aria-label={tx('description', 'Description')} title={tx('description', 'Description')} />
           </Form.Item>
           <div className="bug-management__formGrid">
             <Form.Item name="pageUrl" label={tx('pageUrl', 'Page URL')} rules={[{ validator: validatePageUrl }]}>
-              <ShopInput maxLength={500} />
+              <ShopInput maxLength={500} showCount aria-label={tx('pageUrl', 'Page URL')} title={tx('pageUrl', 'Page URL')} />
             </Form.Item>
             <Form.Item name="environment" label={tx('environment', 'Environment')}>
-              <ShopInput maxLength={120} />
+              <ShopInput maxLength={120} showCount aria-label={tx('environment', 'Environment')} title={tx('environment', 'Environment')} />
             </Form.Item>
           </div>
           <Form.Item name="reproductionSteps" label={tx('reproductionSteps', 'Reproduction steps')}>
-            <ShopTextArea rows={4} maxLength={4000} />
+            <ShopTextArea rows={4} maxLength={4000} showCount aria-label={tx('reproductionSteps', 'Reproduction steps')} title={tx('reproductionSteps', 'Reproduction steps')} />
           </Form.Item>
           <div className="bug-management__formGrid bug-management__formGrid--wide">
             <Form.Item name="expectedResult" label={tx('expectedResult', 'Expected result')}>
-              <ShopTextArea rows={3} maxLength={4000} />
+              <ShopTextArea rows={3} maxLength={4000} showCount aria-label={tx('expectedResult', 'Expected result')} title={tx('expectedResult', 'Expected result')} />
             </Form.Item>
             <Form.Item name="actualResult" label={tx('actualResult', 'Actual result')}>
-              <ShopTextArea rows={3} maxLength={4000} />
+              <ShopTextArea rows={3} maxLength={4000} showCount aria-label={tx('actualResult', 'Actual result')} title={tx('actualResult', 'Actual result')} />
             </Form.Item>
           </div>
           <Form.Item name="attachmentUrls" label={tx('attachmentUrls', 'Attachment URLs')} rules={[{ validator: validateAttachmentUrls }]}>
-            <ShopTextArea rows={2} maxLength={2000} />
+            <ShopTextArea rows={2} maxLength={2000} showCount aria-label={tx('attachmentUrls', 'Attachment URLs')} title={tx('attachmentUrls', 'Attachment URLs')} />
           </Form.Item>
           <ShopUpload
             accept="image/jpeg,image/png,image/gif"
@@ -1264,33 +1285,44 @@ const BugManagement: React.FC = () => {
       <ShopModal
         open={statusOpen}
         title={statusMode === 'scan' ? tx('scanBug', 'Scan bug') : tx('updateStatus', 'Update status')}
-        onClose={() => setStatusOpen(false)}
+        onClose={() => {
+          if (!acting) {
+            setStatusOpen(false);
+          }
+        }}
         onOk={handleStatusSave}
         confirmLoading={acting}
+        maskClosable={!acting}
+        closable={!acting}
         okText={t('common.save')}
         cancelText={t('common.cancel')}
         okButtonProps={{ disabled: bugMutationDisabled, 'aria-label': saveBugStatusActionLabel, title: saveBugStatusActionLabel }}
-        cancelButtonProps={{ 'aria-label': cancelBugStatusActionLabel, title: cancelBugStatusActionLabel }}
+        cancelButtonProps={{ disabled: acting, 'aria-label': cancelBugStatusActionLabel, title: cancelBugStatusActionLabel }}
         width={720}
         className="profile-mobile-safe-modal bug-management__modal bug-management__statusModal"
       >
         <Form form={statusForm} layout="vertical">
           {statusMode === 'status' ? (
             <Form.Item name="status" label={tx('status', 'Status')} rules={[{ required: true, message: tx('statusRequired', 'Status is required') }]}>
-              <ShopSelect options={getStatusUpdateOptions(statusBug?.status).map((status) => ({ value: status, label: statusLabels[status] || status }))} popupClassName="shop-mobile-popup-layer" />
+              <ShopSelect
+                options={getStatusUpdateOptions(statusBug?.status).map((status) => ({ value: status, label: statusLabels[status] || status }))}
+                popupClassName="shop-mobile-popup-layer"
+                ariaLabel={tx('status', 'Status')}
+                title={tx('status', 'Status')}
+              />
             </Form.Item>
           ) : null}
           <Form.Item name="assignedTo" label={tx('assignedTo', 'Assigned to')}>
-            <ShopInput maxLength={120} />
+            <ShopInput maxLength={120} showCount aria-label={tx('assignedTo', 'Assigned to')} title={tx('assignedTo', 'Assigned to')} />
           </Form.Item>
           <Form.Item name="scanNote" label={tx('scanNote', 'Scan note')}>
-            <ShopTextArea rows={3} maxLength={2000} />
+            <ShopTextArea rows={3} maxLength={2000} showCount aria-label={tx('scanNote', 'Scan note')} title={tx('scanNote', 'Scan note')} />
           </Form.Item>
           <Form.Item name="fixSummary" label={tx('fixSummary', 'Fix summary')}>
-            <ShopTextArea rows={3} maxLength={2000} />
+            <ShopTextArea rows={3} maxLength={2000} showCount aria-label={tx('fixSummary', 'Fix summary')} title={tx('fixSummary', 'Fix summary')} />
           </Form.Item>
           <Form.Item name="regressionNote" label={tx('regressionNote', 'Regression note')}>
-            <ShopTextArea rows={3} maxLength={2000} />
+            <ShopTextArea rows={3} maxLength={2000} showCount aria-label={tx('regressionNote', 'Regression note')} title={tx('regressionNote', 'Regression note')} />
           </Form.Item>
         </Form>
       </ShopModal>

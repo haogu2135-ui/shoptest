@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { OrderCustomer, OrderItemCustomer } from '../types';
 import { ShopIcon, SI } from '../components/ShopIcon';
+import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopCheckbox from '../components/ShopCheckbox';
@@ -9,7 +10,6 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopUpload from '../components/ShopUpload';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
-import { resolveOrderImage, useImageFallback } from '../utils/profileHelpers';
 import {
   isReturnReasonReady,
   isReturnTrackingReady,
@@ -21,6 +21,12 @@ import {
   returnReasonPresetI18nKey,
   returnFlowStepI18nKeys,
 } from '../utils/returnFlow';
+
+const revokeObjectUrlSafe = (url?: string | null) => {
+  if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+};
 
 type ProfileReturnModalsProps = {
   cancelPreShipmentManualHint?: boolean;
@@ -138,6 +144,125 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
   const returnReasonInvalid = Boolean(returnReason && !isReturnReasonReady(returnReason));
   const returnTrackingErrorId = 'profile-return-tracking-error';
   const returnReasonErrorId = 'profile-return-reason-error';
+  const [localPreviewByUrl, setLocalPreviewByUrl] = useState<Record<string, string>>({});
+  const [uploadAttemptSeq, setUploadAttemptSeq] = useState(0);
+  const localPreviewByUrlRef = useRef<Record<string, string>>({});
+  const pendingPreviewUrlsRef = useRef<string[]>([]);
+  const knownReturnUrlsRef = useRef<string[]>(returnImageUrls);
+
+  const revokeAllLocalPreviews = useCallback(() => {
+    const existing = localPreviewByUrlRef.current;
+    Object.values(existing).forEach(revokeObjectUrlSafe);
+    localPreviewByUrlRef.current = {};
+    pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+    pendingPreviewUrlsRef.current = [];
+    setLocalPreviewByUrl({});
+  }, []);
+
+  useEffect(() => {
+    if (!returnRequestOrder) {
+      revokeAllLocalPreviews();
+      knownReturnUrlsRef.current = [];
+    }
+  }, [returnRequestOrder, revokeAllLocalPreviews]);
+
+  useEffect(() => {
+    const previousKnown = new Set(knownReturnUrlsRef.current);
+    const activeUrls = new Set(returnImageUrls);
+    let changed = false;
+    const nextMap: Record<string, string> = { ...localPreviewByUrlRef.current };
+
+    for (const url of returnImageUrls) {
+      if (!nextMap[url] && !previousKnown.has(url) && pendingPreviewUrlsRef.current.length > 0) {
+        const previewUrl = pendingPreviewUrlsRef.current.shift();
+        if (previewUrl) {
+          nextMap[url] = previewUrl;
+          changed = true;
+        }
+      }
+    }
+
+    for (const url of Object.keys(nextMap)) {
+      if (!activeUrls.has(url)) {
+        revokeObjectUrlSafe(nextMap[url]);
+        delete nextMap[url];
+        changed = true;
+      }
+    }
+
+    if (!uploadingReturnImage && pendingPreviewUrlsRef.current.length > 0) {
+      pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+      pendingPreviewUrlsRef.current = [];
+    }
+
+    knownReturnUrlsRef.current = returnImageUrls;
+    if (changed) {
+      localPreviewByUrlRef.current = nextMap;
+      setLocalPreviewByUrl(nextMap);
+    }
+  }, [returnImageUrls, uploadingReturnImage, uploadAttemptSeq]);
+
+  useEffect(() => () => {
+    Object.values(localPreviewByUrlRef.current).forEach(revokeObjectUrlSafe);
+    localPreviewByUrlRef.current = {};
+    pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+    pendingPreviewUrlsRef.current = [];
+  }, []);
+
+  const handleBeforeUploadReturnImage = async (file: File) => {
+    if (!handleUploadReturnImage || uploadingReturnImage || requestingReturn) return ShopUpload.LIST_IGNORE;
+    let pendingPreviewUrl: string | null = null;
+    if (
+      returnImageUrls.length < 4
+      && file.size <= 5 * 1024 * 1024
+      && typeof URL !== 'undefined'
+      && typeof URL.createObjectURL === 'function'
+    ) {
+      pendingPreviewUrl = URL.createObjectURL(file);
+      pendingPreviewUrlsRef.current.push(pendingPreviewUrl);
+    }
+    try {
+      return await handleUploadReturnImage(file);
+    } catch (err: unknown) {
+      if (pendingPreviewUrl) {
+        const idx = pendingPreviewUrlsRef.current.indexOf(pendingPreviewUrl);
+        if (idx >= 0) pendingPreviewUrlsRef.current.splice(idx, 1);
+        revokeObjectUrlSafe(pendingPreviewUrl);
+      }
+      throw err;
+    } finally {
+      setUploadAttemptSeq((seq) => seq + 1);
+    }
+  };
+
+  const handleRemoveEvidenceImage = (url: string) => {
+    const previewUrl = localPreviewByUrlRef.current[url];
+    if (previewUrl) {
+      revokeObjectUrlSafe(previewUrl);
+      const nextMap = { ...localPreviewByUrlRef.current };
+      delete nextMap[url];
+      localPreviewByUrlRef.current = nextMap;
+      setLocalPreviewByUrl(nextMap);
+    }
+    handleRemoveReturnImage?.(url);
+  };
+
+  const handleCloseReturnShipmentModal = () => {
+    if (submittingReturnShipment) return;
+    setReturnShipmentOrder(null);
+    setReturnTrackingNumber('');
+  };
+
+  const handleCloseReturnRequestModal = () => {
+    if (requestingReturn || uploadingReturnImage) return;
+    revokeAllLocalPreviews();
+    if (handleRemoveReturnImage) {
+      returnImageUrls.forEach((url) => handleRemoveReturnImage(url));
+    }
+    setSelectedReturnQuantities?.({});
+    setReturnRequestOrder(null);
+    setReturnReason('');
+  };
 
   return (
   <>
@@ -151,11 +276,15 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
         okButtonProps={{
           'aria-label': submitReturnShipmentActionLabel,
           title: submitReturnShipmentActionLabel,
-          disabled: !isReturnTrackingReady(returnTrackingNumber),
+          disabled: !isReturnTrackingReady(returnTrackingNumber) || submittingReturnShipment,
         }}
-        cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${submitReturnShipmentActionLabel}`, title: `${t('common.cancel')}: ${submitReturnShipmentActionLabel}` }}
+        cancelButtonProps={{
+          'aria-label': `${t('common.cancel')}: ${submitReturnShipmentActionLabel}`,
+          title: `${t('common.cancel')}: ${submitReturnShipmentActionLabel}`,
+          disabled: submittingReturnShipment,
+        }}
         onOk={handleSubmitReturnShipment}
-        onClose={() => { setReturnShipmentOrder(null); setReturnTrackingNumber(''); }}
+        onClose={handleCloseReturnShipmentModal}
         className="profile-mobile-safe-modal profile-return-modal"
       >
         <div className="profile-return-modal__content">
@@ -213,11 +342,15 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
         okButtonProps={{
           'aria-label': submitReturnRequestActionLabel,
           title: submitReturnRequestActionLabel,
-          disabled: !isReturnReasonReady(returnReason),
+          disabled: !isReturnReasonReady(returnReason) || uploadingReturnImage || requestingReturn,
         }}
-        cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${submitReturnRequestActionLabel}`, title: `${t('common.cancel')}: ${submitReturnRequestActionLabel}` }}
+        cancelButtonProps={{
+          'aria-label': `${t('common.cancel')}: ${submitReturnRequestActionLabel}`,
+          title: `${t('common.cancel')}: ${submitReturnRequestActionLabel}`,
+          disabled: requestingReturn || uploadingReturnImage,
+        }}
         onOk={handleReturnOrder}
-        onClose={() => { setReturnRequestOrder(null); setReturnReason(''); }}
+        onClose={handleCloseReturnRequestModal}
         className="profile-mobile-safe-modal profile-return-modal"
       >
         <div className="profile-return-modal__content">
@@ -299,6 +432,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
                 {returnOrderItems.map((item) => {
                   const selectedQty = selectedReturnQuantities[item.id] || 0;
                   const checked = selectedQty > 0;
+                  const itemName = item.productName || `#${item.productId}`;
                   return (
                     <div key={item.id} className="profile-return-modal__itemRow">
                       <ShopCheckbox
@@ -316,7 +450,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
                           });
                         }}
                       >
-                        {item.productName || `#${item.productId}`} (x{item.quantity})
+                        {itemName} (x{item.quantity})
                       </ShopCheckbox>
                       {checked ? (
                         <div className="profile-return-modal__itemQty">
@@ -325,6 +459,7 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
                             min={1}
                             max={item.quantity}
                             value={selectedQty}
+                            aria-label={t('pages.profile.returnQtyAria', { name: itemName })}
                             onChange={(val) => {
                               const nextQty = Math.min(item.quantity, Math.max(1, Math.floor(Number(val) || 1)));
                               setSelectedReturnQuantities((prev) => ({ ...prev, [item.id]: nextQty }));
@@ -345,24 +480,21 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
                 <div className="profile-return-evidence__list">
                   {returnImageUrls.map((url, idx) => (
                     <div key={`${url}-${idx}`} className="profile-return-evidence__item">
-                      <img
-                        src={resolveOrderImage(url)}
+                      <ReturnEvidenceImage
+                        src={localPreviewByUrl[url] || url}
                         alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
                         className="profile-return-evidence__thumb"
-                        width={64}
-                        height={64}
-                        loading="lazy"
-                        decoding="async"
-                        onError={useImageFallback}
+                        size="sm"
                       />
                       {handleRemoveReturnImage ? (
                         <ShopButton
                           type="text"
                           danger
                           size="small"
+                          disabled={requestingReturn || uploadingReturnImage}
                           icon={<ShopIcon path={SI.delete} />}
                           aria-label={t('common.delete')}
-                          onClick={() => handleRemoveReturnImage(url)}
+                          onClick={() => handleRemoveEvidenceImage(url)}
                         />
                       ) : null}
                     </div>
@@ -371,9 +503,9 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
               ) : null}
               {returnImageUrls.length < 4 ? (
                 <ShopUpload
-                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  accept="image/jpeg,image/png,image/gif"
                   showUploadList={false}
-                  beforeUpload={handleUploadReturnImage}
+                  beforeUpload={handleBeforeUploadReturnImage}
                   disabled={uploadingReturnImage || requestingReturn}
                 >
                   <ShopButton icon={<ShopIcon path={SI.plus} />} loading={uploadingReturnImage}>

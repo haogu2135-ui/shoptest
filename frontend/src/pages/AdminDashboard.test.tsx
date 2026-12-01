@@ -539,6 +539,95 @@ describe('AdminDashboard chart accessibility', () => {
     fireEvent.click(tabs[2]);
     expect(within(opsHub).getByText('Delayed shipments')).toBeInTheDocument();
   });
+
+  it('renders loading skeleton initially, supports roving arrow keys on Ops Hub tabs, and renders funnel/coupon ROI/stock alert demand BI sections', async () => {
+    let resolveStats!: (value: unknown) => void;
+    (adminApi.getDashboard as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveStats = resolve; }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('admin-dashboard-loading-skeleton')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStats({
+        data: {
+          totalProducts: 12,
+          totalOrders: 40,
+          totalUsers: 25,
+          totalRevenue: 4000,
+          recentOrders: [],
+          orderStatusBreakdown: { COMPLETED: 30 },
+          orderFunnel: {
+            created: 40,
+            paid: 35,
+            shipped: 32,
+            completed: 30,
+            cancelled: 3,
+            refunded: 2,
+            avgHoursToShip: 6.4,
+          },
+          couponRoi: [
+            {
+              couponId: 9,
+              name: 'VIP Summer',
+              code: 'VIP20',
+              claimed: 50,
+              redeemed: 20,
+              redemptionRate: 40,
+              attributedRevenue: 1500,
+              discountCost: 300,
+              netRevenue: 1200,
+            },
+          ],
+          topStockAlertDemand: [
+            {
+              productId: 44,
+              productName: 'Grain-Free Salmon Kibble',
+              stock: 0,
+              activeAlerts: 17,
+            },
+          ],
+        },
+      });
+    });
+
+    const funnel = await screen.findByTestId('admin-dashboard-order-funnel');
+    expect(funnel).toHaveTextContent('40');
+    expect(funnel).toHaveTextContent('35');
+    expect(funnel).toHaveTextContent('30');
+
+    const couponRoiCard = screen.getByTestId('admin-dashboard-coupon-roi');
+    expect(couponRoiCard).toHaveTextContent('VIP Summer');
+    expect(couponRoiCard).toHaveTextContent('VIP20');
+    expect(couponRoiCard).toHaveTextContent('40.0%');
+    expect(couponRoiCard).toHaveTextContent('$1200.00');
+
+    const stockDemandCard = screen.getByTestId('admin-dashboard-stock-alert-demand');
+    expect(stockDemandCard).toHaveTextContent('Grain-Free Salmon Kibble');
+    expect(stockDemandCard).toHaveTextContent('17');
+
+    // Roving keyboard navigation & tabpanel wiring on Ops Hub
+    const opsHub = screen.getByTestId('admin-dashboard-ops-hub');
+    const tabs = opsHub.querySelectorAll<HTMLButtonElement>('button[role="tab"]');
+    expect(tabs[0]).toHaveAttribute('aria-controls', 'admin-dashboard-ops-panel-actions');
+    expect(tabs[0]).toHaveAttribute('tabindex', '0');
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1');
+    expect(within(opsHub).getByRole('tabpanel')).toHaveAttribute('id', 'admin-dashboard-ops-panel-actions');
+
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(within(opsHub).getByRole('tabpanel')).toHaveAttribute('id', 'admin-dashboard-ops-panel-returns');
+
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
+    expect(within(opsHub).getByRole('tabpanel')).toHaveAttribute('id', 'admin-dashboard-ops-panel-sla');
+  });
 });
 
 describe('AdminDashboard mobile layout regression guards', () => {

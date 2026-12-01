@@ -56,6 +56,12 @@ describe('SeckillManagement', () => {
     expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
     expect(pageSource).toContain('<ShopPopconfirm');
     expect(pageSource).toContain("title={t('pages.adminSeckill.pauseConfirm')}");
+    expect(pageSource).toContain("title={t('pages.adminSeckill.publishConfirm')}");
+    expect(pageSource).toContain('<PageError');
+    expect(pageSource).toContain("t('pages.adminSeckill.loadErrorTitle')");
+    expect(pageSource).toContain("t('pages.adminSeckill.endAfterStart')");
+    expect(pageSource).toContain("closeLabel={t('pages.adminSeckill.closeModal')}");
+    expect(pageSource).toContain('profile-mobile-safe-modal admin-seckill__editor');
     expect(pageSource).toContain('danger: true');
     expect(pageSource).toContain('formatMoney(item.seckillPrice)');
     expect(pageSource).toContain('formatSafeDateTime(value, dateLocale, \'-\')');

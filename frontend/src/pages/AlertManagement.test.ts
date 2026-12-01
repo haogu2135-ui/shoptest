@@ -70,4 +70,13 @@ describe('AlertManagement action lifecycle guards', () => {
     expect(pageSource).toMatch(/catch \(error: unknown\) \{\s*if \(mountedRef\.current\) \{[\s\S]*?message\.error/);
     expect(pageSource).toContain('if (mountedRef.current) setActing(null);');
   });
+
+  it('uses ShopSkeleton for initial loading, labels filter selects, and wires category onPressEnter', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+    expect(pageSource).toContain('ariaLabel={statusFilterGroupLabel}');
+    expect(pageSource).toContain('ariaLabel={severityFilterGroupLabel}');
+    expect(pageSource).toContain('onPressEnter={() => { void loadData(); }}');
+  });
 });

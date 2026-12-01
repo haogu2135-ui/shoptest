@@ -18,6 +18,7 @@ import ShopSpace from '../components/ShopSpace';
 import ShopSpin from '../components/ShopSpin';
 import ShopTag from '../components/ShopTag';
 import ShopTypography from '../components/ShopTypography';
+import PageError from '../components/PageError';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -407,11 +408,18 @@ const SeckillManagement: React.FC = () => {
         <div><ThunderboltOutlined /><strong>{soldUnits}</strong><span>{t('pages.adminSeckill.soldUnits')}</span></div>
       </section>
 
-      {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={() => { void loadData(); }}>{t('common.retry')}</ShopButton>} /> : null}
+      {error && campaigns.length > 0 ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={() => { void loadData(); }}>{t('common.retry')}</ShopButton>} /> : null}
       {loading ? (
         <div className="admin-seckill__loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
           <ShopSpin size="large" tip={t('common.loading')} />
         </div>
+      ) : error && campaigns.length === 0 ? (
+        <PageError
+          title={t('pages.adminSeckill.loadErrorTitle')}
+          description={error}
+          retryLabel={t('common.retry')}
+          onRetry={() => { void loadData(); }}
+        />
       ) : campaigns.length === 0 ? (
         <ShopCard className="admin-seckill__empty">
           <ThunderboltOutlined />
@@ -523,17 +531,35 @@ const SeckillManagement: React.FC = () => {
                       </ShopButton>
                     </ShopPopconfirm>
                   ) : (
-                    <ShopButton
-                      type="primary"
-                      size="small"
-                      loading={statusUpdatingId === campaign.id}
+                    <ShopPopconfirm
+                      rootClassName="shop-mobile-popup-layer"
+                      title={t('pages.adminSeckill.publishConfirm')}
+                      description={campaign.title}
+                      okText={t('common.confirm')}
+                      cancelText={t('common.cancel')}
                       disabled={!canUpdateSeckillStatus}
-                      onClick={() => { void updateStatus(campaign, 'PUBLISHED'); }}
-                      aria-label={publishActionLabel}
-                      title={canUpdateSeckillStatus ? publishActionLabel : t('adminLayout.noPermission')}
+                      okButtonProps={{
+                        disabled: !canUpdateSeckillStatus,
+                        'aria-label': publishActionLabel,
+                        title: publishActionLabel,
+                      }}
+                      cancelButtonProps={{
+                        'aria-label': `${t('common.cancel')}: ${publishActionLabel}`,
+                        title: `${t('common.cancel')}: ${publishActionLabel}`,
+                      }}
+                      onConfirm={() => updateStatus(campaign, 'PUBLISHED')}
                     >
-                      {t('pages.adminSeckill.publish')}
-                    </ShopButton>
+                      <ShopButton
+                        type="primary"
+                        size="small"
+                        loading={statusUpdatingId === campaign.id}
+                        disabled={!canUpdateSeckillStatus}
+                        aria-label={publishActionLabel}
+                        title={canUpdateSeckillStatus ? publishActionLabel : t('adminLayout.noPermission')}
+                      >
+                        {t('pages.adminSeckill.publish')}
+                      </ShopButton>
+                    </ShopPopconfirm>
                   )}
                   {canDeleteDraft ? (
                     <ShopPopconfirm
@@ -579,12 +605,13 @@ const SeckillManagement: React.FC = () => {
         open={modalOpen}
         onClose={closeEditor}
         title={editing ? t('pages.adminSeckill.editTitle') : t('pages.adminSeckill.addTitle')}
+        closeLabel={t('pages.adminSeckill.closeModal')}
         onOk={() => { void handleSave(); }}
         okText={t('common.save')}
         cancelText={t('common.cancel')}
         confirmLoading={saving}
         width={780}
-        className="admin-seckill__editor"
+        className="profile-mobile-safe-modal admin-seckill__editor"
         rootClassName="admin-seckill__modal"
         okButtonProps={{ 'aria-label': t('common.save'), title: t('common.save') }}
         cancelButtonProps={{ 'aria-label': t('common.cancel'), title: t('common.cancel') }}
@@ -612,7 +639,23 @@ const SeckillManagement: React.FC = () => {
             <Form.Item name="startAt" label={t('pages.adminSeckill.startAt')} rules={[{ required: true, message: t('pages.adminSeckill.startRequired') }]}>
               <ShopDatePicker showTime ariaLabel={t('pages.adminSeckill.startAt')} />
             </Form.Item>
-            <Form.Item name="endAt" label={t('pages.adminSeckill.endAt')} rules={[{ required: true, message: t('pages.adminSeckill.endRequired') }]}>
+            <Form.Item
+              name="endAt"
+              label={t('pages.adminSeckill.endAt')}
+              dependencies={['startAt']}
+              rules={[
+                { required: true, message: t('pages.adminSeckill.endRequired') },
+                ({ getFieldValue }) => ({
+                  validator(_, value?: Dayjs | null) {
+                    const startAt = getFieldValue('startAt') as Dayjs | null | undefined;
+                    if (!value || !startAt || !value.isValid() || !startAt.isValid() || value.isAfter(startAt)) {
+                      return Promise.resolve();
+                    }
+                    return Promise.reject(new Error(t('pages.adminSeckill.endAfterStart')));
+                  },
+                }),
+              ]}
+            >
               <ShopDatePicker showTime ariaLabel={t('pages.adminSeckill.endAt')} />
             </Form.Item>
           </div>

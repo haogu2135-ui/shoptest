@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { UserAddress, UserProfile, PetProfile } from '../types';
-import { clearStoredAuthCredentials, userApi } from '../api';
+import { clearStoredAuthSession, userApi } from '../api';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopInput, { ShopPasswordInput } from '../components/ShopInput';
@@ -106,7 +106,7 @@ export const ProfileInfoPanel: React.FC<ProfileInfoPanelProps> = ({
         ...(trimmedCode.length === 6 ? { emailCode: trimmedCode } : {}),
         refreshToken: getLocalStorageItem('refreshToken') || null,
       });
-      clearStoredAuthCredentials();
+      clearStoredAuthSession();
       setDeactivateModalOpen(false);
       setDeactivatePassword('');
       setDeactivateEmailCode('');

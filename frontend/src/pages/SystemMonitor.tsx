@@ -9,7 +9,7 @@ import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopProgress from '../components/ShopProgress';
 import ShopStatistic from '../components/ShopStatistic';
 import ShopTag from '../components/ShopTag';
@@ -313,17 +313,12 @@ const SystemMonitor: React.FC = () => {
         </div>
       ) : null}
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={loading && !status}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={loading && !status}
-        >
-        {loadError && !status ? null : status ? (
-          <>
+      {loading && !status ? (
+        <ShopCard className="system-monitor__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
+      ) : loadError && !status ? null : status ? (
+        <>
             <div className="system-monitor__stats">
               <ShopCard>
                 <ShopStatistic title={t('pages.systemMonitor.overallStatus')} value={healthText} valueStyle={{ color: dependencyRisk ? '#cf1322' : (memoryRisk || diskRisk || optionalHealthRisk ? '#c46a14' : '#1f8a4c') }} prefix={<SettingOutlined />} />
@@ -390,7 +385,7 @@ const SystemMonitor: React.FC = () => {
                 <ShopDescriptions.Item label={t('pages.systemMonitor.profile')}>
                   {applicationStatus.profiles?.length ? applicationStatus.profiles.map((profile) => <ShopTag key={profile}>{profile}</ShopTag>) : <ShopTag>default</ShopTag>}
                 </ShopDescriptions.Item>
-                <ShopDescriptions.Item label="Java">{runtimeStatus.javaVersion}</ShopDescriptions.Item>
+                <ShopDescriptions.Item label={t('pages.systemMonitor.javaLabel')}>{runtimeStatus.javaVersion}</ShopDescriptions.Item>
                 <ShopDescriptions.Item label={t('pages.systemMonitor.system')}>{runtimeStatus.osName} {runtimeStatus.osVersion}</ShopDescriptions.Item>
               </ShopDescriptions>
             </ShopCard>
@@ -498,7 +493,7 @@ const SystemMonitor: React.FC = () => {
                   <ShopDescriptions column={1} size="small">
                     <ShopDescriptions.Item label={t('pages.systemMonitor.ready')}>{readyTag(databaseStatus.ready, readyLabels)}</ShopDescriptions.Item>
                     <ShopDescriptions.Item label={t('pages.systemMonitor.latency')}>{formatLatency(databaseStatus.latencyMs)}</ShopDescriptions.Item>
-                    <ShopDescriptions.Item label="URL"><Text>{maskDatabaseUrl(databaseStatus.url)}</Text></ShopDescriptions.Item>
+                    <ShopDescriptions.Item label={t('pages.systemMonitor.urlLabel')}><Text>{maskDatabaseUrl(databaseStatus.url)}</Text></ShopDescriptions.Item>
                     <ShopDescriptions.Item label={t('pages.systemMonitor.driver')}>{databaseStatus.driver || '-'}</ShopDescriptions.Item>
                     {databaseStatus.error ? (
                       <ShopDescriptions.Item label={t('pages.systemMonitor.error')}>{databaseStatus.error}</ShopDescriptions.Item>
@@ -515,9 +510,9 @@ const SystemMonitor: React.FC = () => {
                   <ShopDescriptions.Item label={t('pages.systemMonitor.ready')}>{readyTag(redisStatus.ready, readyLabels)}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.required')}>{booleanTag(redisStatus.required, booleanLabels)}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.address')}>{redisStatus.host || '-'}:{redisStatus.port || '-'}</ShopDescriptions.Item>
-                  <ShopDescriptions.Item label="DB">{redisStatus.database || '0'}</ShopDescriptions.Item>
+                  <ShopDescriptions.Item label={t('pages.systemMonitor.dbLabel')}>{redisStatus.database || '0'}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.latency')}>{formatLatency(redisStatus.latencyMs)}</ShopDescriptions.Item>
-                  <ShopDescriptions.Item label="PING">{redisStatus.ping || '-'}</ShopDescriptions.Item>
+                  <ShopDescriptions.Item label={t('pages.systemMonitor.pingLabel')}>{redisStatus.ping || '-'}</ShopDescriptions.Item>
                   {redisStatus.error ? (
                     <ShopDescriptions.Item label={t('pages.systemMonitor.error')}>{redisStatus.error}</ShopDescriptions.Item>
                   ) : null}
@@ -541,7 +536,7 @@ const SystemMonitor: React.FC = () => {
                     {booleanTag(nacosStatus.registerEnabled, booleanLabels)}
                   </ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.serviceStatus')}>{nacosStatus.serverStatus || '-'}</ShopDescriptions.Item>
-                  <ShopDescriptions.Item label="Data ID">{nacosStatus.dataId || '-'}</ShopDescriptions.Item>
+                  <ShopDescriptions.Item label={t('pages.systemMonitor.dataIdLabel')}>{nacosStatus.dataId || '-'}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.latency')}>{formatLatency(nacosStatus.latencyMs)}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.warnings')}>{renderMessages(nacosStatus.warnings, 'warning')}</ShopDescriptions.Item>
                   <ShopDescriptions.Item label={t('pages.systemMonitor.error')}>
@@ -564,8 +559,6 @@ const SystemMonitor: React.FC = () => {
             <Text type="secondary">{t('pages.systemMonitor.noStatus')}</Text>
           </ShopCard>
         )}
-        </ShopSpin>
-      </div>
     </div>
   );
 };

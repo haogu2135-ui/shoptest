@@ -40,4 +40,10 @@ describe('RegistryManagement async state guards', () => {
     expect(pageSource).not.toContain('label="DiscoveryClient"');
     expect(pageSource).toContain('className="registry-management__configDetails"');
   });
+
+  it('uses ShopSkeleton for initial loading without wrapping the page in a live status region', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+  });
 });

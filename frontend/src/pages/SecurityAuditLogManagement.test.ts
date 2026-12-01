@@ -100,4 +100,13 @@ describe('SecurityAuditLogManagement mobile filter layout guards', () => {
     expect(cssSource).toMatch(/\.audit-log-page :where\(input, textarea, \.ant-input, \.ant-picker-input > input, \.ant-input-number-input\)\s*\{[\s\S]*?font-size:\s*16px\s*!important/);
     expect(cssSource).not.toMatch(/\.audit-log-page \.ant-picker-input > input\s*\{[\s\S]{0,80}?font-size:\s*(?:1[0-5]|[0-9])px/);
   });
+
+  it('wires actor Enter-to-search, safe date formatting, and localized IP column header', () => {
+    expect(pageSource).toContain("import { formatSafeDateTime } from '../utils/dateFormat';");
+    expect(pageSource).toContain('onPressEnter={() => { void fetchLogs(); }}');
+    expect(pageSource).toContain("formatSafeDateTime(value, dateLocale, t('pages.auditLogs.invalidDate'))");
+    expect(pageSource).not.toContain('new Date(value).toLocaleString(dateLocale)');
+    expect(pageSource).toContain("title: t('pages.auditLogs.ipLabel')");
+    expect(pageSource).not.toContain("title: 'IP'");
+  });
 });

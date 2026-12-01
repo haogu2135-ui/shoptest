@@ -1,13 +1,12 @@
 import React, { useImperativeHandle, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Language } from '../i18n';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderItemCustomer, OrderReorderResponse } from '../types';
 import { ProfileOrdersPanel } from '../pages/profileOrdersPanel';
 import { useProfileOrderActions } from './useProfileOrderActions';
 
-const mockAddItem = jest.fn();
-const mockGetByIds = jest.fn();
 const mockGetOrderItems = jest.fn();
+const mockReorder = jest.fn();
 const mockCancel = jest.fn();
 const mockConfirm = jest.fn();
 const mockReturnOrder = jest.fn();
@@ -18,16 +17,13 @@ const mockDispatchDomEvent = jest.fn();
 const mockReportError = jest.fn();
 
 jest.mock('../api', () => ({
-  cartApi: { addItem: (...args: unknown[]) => mockAddItem(...args) },
   orderApi: {
     cancel: (...args: unknown[]) => mockCancel(...args),
     confirm: (...args: unknown[]) => mockConfirm(...args),
     getItems: (...args: unknown[]) => mockGetOrderItems(...args),
+    reorder: (...args: unknown[]) => mockReorder(...args),
     returnOrder: (...args: unknown[]) => mockReturnOrder(...args),
     submitReturnShipment: (...args: unknown[]) => mockSubmitReturnShipment(...args),
-  },
-  productApi: {
-    getByIds: (...args: unknown[]) => mockGetByIds(...args),
   },
 }));
 
@@ -84,6 +80,7 @@ const createParams = (mountedRef: MutableRefObject<boolean>, overrides: Partial<
   returnRequestOrder: order,
   returnShipmentOrder: order,
   returnTrackingNumber: 'TRACK123',
+  selectedOrder: order,
   setConfirmingReceipt: setState<boolean>(),
   setOrderDetailVisible: setState<boolean>(),
   setOrderItems: setState<OrderItemCustomer[]>(),
@@ -125,12 +122,14 @@ describe('useProfileOrderActions', () => {
     jest.clearAllMocks();
     localStorage.clear();
     localStorage.setItem('token', 'member-token');
-    mockAddItem.mockResolvedValue({ data: {} });
-    mockGetByIds.mockResolvedValue({
-      data: [
-        { id: 101, name: 'First item', price: 10, stock: 10, status: 'ACTIVE' },
-        { id: 102, name: 'Second item', price: 5, stock: 10, status: 'ACTIVE' },
-      ],
+    mockReorder.mockResolvedValue({
+      data: {
+        addedCount: 3,
+        adjustedItems: [],
+        unavailableItems: [],
+        priceChanges: [],
+        cartItems: [],
+      },
     });
     mockCancel.mockResolvedValue({ data: {} });
     mockConfirm.mockResolvedValue({ data: {} });
@@ -233,52 +232,51 @@ describe('useProfileOrderActions', () => {
     unmountShipment();
   });
 
-  it('finishes all started reorder mutations after unmount without stale UI effects', async () => {
+  it('finishes started server-side reorder mutation after unmount without stale UI effects', async () => {
     const mountedRef = { current: true };
-    mockAddItem.mockImplementationOnce(async () => {
+    const setReorderSummary = jest.fn() as unknown as Dispatch<SetStateAction<OrderReorderResponse | null>>;
+    mockReorder.mockImplementationOnce(async () => {
       mountedRef.current = false;
-      return { data: {} };
+      return {
+        data: {
+          addedCount: 2,
+          adjustedItems: [],
+          unavailableItems: [],
+          priceChanges: [],
+          cartItems: [],
+        },
+      };
     });
     const ref = React.createRef<ProfileOrderActions>();
-    const { unmount } = render(<ActionProbe ref={ref} params={createParams(mountedRef)} />);
+    const { unmount } = render(<ActionProbe ref={ref} params={createParams(mountedRef, { setReorderSummary })} />);
 
     await act(async () => {
       await ref.current?.handleReorder();
     });
 
-    expect(mockAddItem).toHaveBeenCalledTimes(2);
+    expect(mockReorder).toHaveBeenCalledTimes(1);
+    expect(mockReorder).toHaveBeenCalledWith(order.id);
+    expect(setReorderSummary).not.toHaveBeenCalled();
     expect(mockDispatchDomEvent).not.toHaveBeenCalled();
     expect(mockAnnounce).not.toHaveBeenCalled();
     unmount();
   });
 
-  it('clamps reorder quantities to live product and variant stock and skips inactive items', async () => {
+  it('calls server-side orderApi.reorder and reports adjusted, unavailable, and price-changed items', async () => {
     const mountedRef = { current: true };
-    mockGetByIds.mockResolvedValueOnce({
-      data: [
-        {
-          id: 101,
-          name: 'First item',
-          price: 10,
-          stock: 20,
-          status: 'ACTIVE',
-          variants: [{ sku: 'S-M', options: { Size: 'M' }, price: 10, stock: 2 }],
-        },
-        {
-          id: 102,
-          name: 'Second item',
-          price: 5,
-          stock: 0,
-          status: 'INACTIVE',
-        },
-      ],
-    });
+    const setReorderSummary = jest.fn() as unknown as Dispatch<SetStateAction<OrderReorderResponse | null>>;
+    const reorderPayload: OrderReorderResponse = {
+      addedCount: 2,
+      adjustedItems: [{ productId: 101, productName: 'First item', requestedQty: 5, addedQty: 2 }],
+      unavailableItems: [{ productId: 102, productName: 'Second item', reason: 'Out of stock' }],
+      priceChanges: [{ productId: 101, productName: 'First item', oldPrice: 10, currentPrice: 12.5 }],
+      cartItems: [],
+    };
+    mockReorder.mockResolvedValueOnce({ data: reorderPayload });
     const ref = React.createRef<ProfileOrderActions>();
     const params = createParams(mountedRef, {
-      orderItems: [
-        { id: 1, productId: 101, quantity: 5, price: 10, productName: 'First item', imageUrl: '/first.jpg', selectedSpecs: '{"Size":"M"}' },
-        { id: 2, productId: 102, quantity: 2, price: 5, productName: 'Second item', imageUrl: '/second.jpg' },
-      ],
+      selectedOrder: order,
+      setReorderSummary,
     });
     const { unmount } = render(<ActionProbe ref={ref} params={params} />);
 
@@ -286,36 +284,131 @@ describe('useProfileOrderActions', () => {
       await ref.current?.handleReorder();
     });
 
-    expect(mockGetByIds).toHaveBeenCalledWith([101, 102], { bypassCache: true });
-    expect(mockAddItem).toHaveBeenCalledTimes(1);
-    expect(mockAddItem).toHaveBeenCalledWith(0, 101, 2, '{"Size":"M"}');
-    expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderPartial', 'success');
+    expect(mockReorder).toHaveBeenCalledTimes(1);
+    expect(mockReorder).toHaveBeenCalledWith(order.id);
+    expect(setReorderSummary).toHaveBeenCalledWith(reorderPayload);
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderAddedCount', 'warning');
     expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
     unmount();
   });
 
-  it('reorders directly from an order card via handleBuyAgainOrder and fetches items when not cached', async () => {
+  it('announces reorderNothingAdded without cart sync when server reorder adds zero items', async () => {
+    const mountedRef = { current: true };
+    const setReorderSummary = jest.fn() as unknown as Dispatch<SetStateAction<OrderReorderResponse | null>>;
+    mockReorder.mockResolvedValueOnce({
+      data: {
+        addedCount: 0,
+        adjustedItems: [],
+        unavailableItems: [{ productId: 102, productName: 'Second item', reason: 'Discontinued' }],
+        priceChanges: [],
+        cartItems: [],
+      },
+    });
+    const ref = React.createRef<ProfileOrderActions>();
+    const { unmount } = render(<ActionProbe ref={ref} params={createParams(mountedRef, { setReorderSummary })} />);
+
+    await act(async () => {
+      await ref.current?.handleReorder();
+    });
+
+    expect(setReorderSummary).toHaveBeenCalledWith(expect.objectContaining({ addedCount: 0 }));
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderNothingAdded', 'warning');
+    expect(mockDispatchDomEvent).not.toHaveBeenCalledWith('shop:cart-updated');
+    unmount();
+  });
+
+  it('reorders directly from an order card via handleBuyAgainOrder using orderApi.reorder', async () => {
     const mountedRef = { current: true };
     const setReorderingOrderId = jest.fn() as unknown as Dispatch<SetStateAction<number | null>>;
-    mockGetOrderItems.mockResolvedValueOnce({
-      data: [{ id: 10, productId: 101, quantity: 2, price: 10, productName: 'First item' }],
+    const setReorderSummary = jest.fn() as unknown as Dispatch<SetStateAction<OrderReorderResponse | null>>;
+    mockReorder.mockResolvedValueOnce({
+      data: {
+        addedCount: 2,
+        adjustedItems: [],
+        unavailableItems: [],
+        priceChanges: [],
+        cartItems: [],
+      },
     });
     const ref = React.createRef<ProfileOrderActions>();
     const { unmount } = render(
-      <ActionProbe ref={ref} params={createParams(mountedRef, { setReorderingOrderId })} />,
+      <ActionProbe ref={ref} params={createParams(mountedRef, { setReorderingOrderId, setReorderSummary })} />,
     );
 
     await act(async () => {
       await ref.current?.handleBuyAgainOrder(order);
     });
 
-    expect(mockGetOrderItems).toHaveBeenCalledWith(order.id);
-    expect(mockAddItem).toHaveBeenCalledWith(0, 101, 2, undefined);
+    expect(mockGetOrderItems).not.toHaveBeenCalled();
+    expect(mockReorder).toHaveBeenCalledWith(order.id);
     expect(setReorderingOrderId).toHaveBeenCalledWith(order.id);
     expect(setReorderingOrderId).toHaveBeenLastCalledWith(null);
+    expect(setReorderSummary).toHaveBeenCalledWith(expect.objectContaining({ addedCount: 2 }));
     expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
-    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderAddedCount', 'success');
     unmount();
+  });
+
+  it('renders returnRejectionReason on ProfileOrdersPanel cards even when item previews are empty', () => {
+    const rejectedOrder: OrderCustomer = {
+      id: 88,
+      orderNo: 'SO-88',
+      totalAmount: 99,
+      status: 'COMPLETED',
+      returnRejectionReason: 'Packaging seal was opened',
+    };
+
+    render(
+      <ProfileOrdersPanel
+        afterSaleCount={0}
+        afterSaleFocusText=""
+        afterSaleStatuses={[]}
+        confirmReceiptOrder={jest.fn()}
+        dateLocale="en-US"
+        fetchOrders={jest.fn()}
+        filteredOrders={[rejectedOrder]}
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => String(status || '')}
+        getOrderActionHint={() => ({ tone: 'done', title: 'Delivered', text: 'Order completed' })}
+        getOrderStatusColor={() => 'green'}
+        handleCancelOrder={jest.fn()}
+        handleContinuePayment={jest.fn()}
+        handleTrackShipment={jest.fn()}
+        handleViewOrder={jest.fn()}
+        isPaymentReturnIncomplete={false}
+        isPaymentReturnSuccess={false}
+        isReturnableOrder={() => false}
+        language="en"
+        navigate={jest.fn()}
+        openProductDetail={jest.fn()}
+        openReturnModal={jest.fn()}
+        openSupport={jest.fn()}
+        orderItemPreviewFailedByOrderId={{}}
+        orderItemsByOrderId={{}}
+        orderListContextLabel="Orders"
+        orderSearchInputLabel="Search orders"
+        orderSearchText=""
+        orderStatusFilter="all"
+        orderStatusTabs={[{ key: 'all', label: 'All' }]}
+        orders={[rejectedOrder]}
+        ordersLoadFailed={false}
+        ordersStale={false}
+        payingOrderId={null}
+        paymentReturnOrderNo=""
+        paymentReturnStatus=""
+        profileOrderItemName={(item) => item.productName || `Product ${item.productId}`}
+        reorderingOrderId={null}
+        returnApprovedCount={0}
+        returnableOrdersCount={0}
+        setOrderSearchText={jest.fn()}
+        setOrderStatusFilter={jest.fn()}
+        setReturnShipmentOrder={jest.fn()}
+        setReturnTrackingNumber={jest.fn()}
+        t={(key) => key}
+      />,
+    );
+
+    expect(screen.getByText(/Packaging seal was opened/i)).toBeInTheDocument();
   });
 
   it('renders Buy Again and Write Review CTAs on completed order cards in ProfileOrdersPanel', () => {

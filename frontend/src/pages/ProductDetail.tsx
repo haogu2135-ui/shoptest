@@ -18,7 +18,12 @@ import { convertMxnToMarketAmount } from '../utils/market';
 import { localizeProduct } from '../utils/localizedProduct';
 import { getBundleInfo } from '../utils/bundle';
 import { recordProductView } from '../utils/productViewPreferences';
-import { hasStockAlert } from '../utils/stockAlerts';
+import {
+  hasActiveStockAlert,
+  loadActiveStockAlertIds,
+  STOCK_ALERTS_UPDATED_EVENT,
+  type StockAlertsUpdatedEventDetail,
+} from '../utils/stockAlerts';
 import { conversionConfig, getDeliveryPromise } from '../utils/conversionConfig';
 import { getProductOptionGroups, getProductVariants, needsOptionSelection, selectCompatibleProductOption, variantMatchesSelectedOptions } from '../utils/productOptions';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -198,6 +203,22 @@ const ProductDetail: React.FC = () => {
       item.id === reviewId ? { ...item, helpfulCount, userHasVoted: voted } : item
     )));
   }, []);
+
+  const handleReviewUpdated = useCallback((updatedReview: PublicReview) => {
+    setReviews((current) => current.map((item) => (
+      item.id === updatedReview.id ? { ...item, ...updatedReview } : item
+    )));
+    const requestSeq = nonCriticalRequestSeqRef.current;
+    void fetchReviews(requestSeq);
+    void fetchReviewableOrders(requestSeq);
+  }, [fetchReviewableOrders, fetchReviews]);
+
+  const handleReviewDeleted = useCallback((reviewId: number) => {
+    setReviews((current) => current.filter((item) => item.id !== reviewId));
+    const requestSeq = nonCriticalRequestSeqRef.current;
+    void fetchReviews(requestSeq);
+    void fetchReviewableOrders(requestSeq);
+  }, [fetchReviewableOrders, fetchReviews]);
   const pageTitle = resolveProductDetailPageTitle({
     t,
     productName: product?.name,
@@ -406,8 +427,9 @@ const ProductDetail: React.FC = () => {
     if (!limitedTimeTickerActive || !documentVisible) return;
     // Keep Jest free of perpetual 1s timers that retain the page and open handles.
     if (process.env.NODE_ENV === 'test') return;
-    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
-    return () => window.clearTimeout(timer);
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, [documentVisible, limitedTimeEnd, limitedTimeTickerActive]);
 
   const productImages = useMemo(() => product ? normalizeProductImages(product) : [], [product]);
@@ -577,6 +599,7 @@ const ProductDetail: React.FC = () => {
       }
     };
     fetchProduct();
+    setIsAlerted(hasActiveStockAlert(Number(id)));
     if (token) {
       wishlistApi.check(0, Number(id), { signal: abortController.signal })
         .then(res => {
@@ -585,8 +608,14 @@ const ProductDetail: React.FC = () => {
         .catch((error) => {
           if (!disposed && !abortController.signal.aborted) reportNonBlockingError('ProductDetail.checkWishlist', error);
         });
+      loadActiveStockAlertIds({ signal: abortController.signal })
+        .then((ids) => {
+          if (!disposed && !abortController.signal.aborted) setIsAlerted(ids.has(Number(id)));
+        })
+        .catch((error) => {
+          if (!disposed && !abortController.signal.aborted) reportNonBlockingError('ProductDetail.loadStockAlerts', error);
+        });
     }
-    setIsAlerted(hasStockAlert(Number(id)));
     setIsCompared(isProductCompared(Number(id)));
 
     let fallbackTimer: number | null = null;
@@ -653,11 +682,19 @@ const ProductDetail: React.FC = () => {
   }, [authSessionVersion, cancelNonCriticalContent, id, language, reloadToken, warmNonCriticalContent]);
 
   useEffect(() => {
-    const syncStockAlert = () => setIsAlerted(hasStockAlert(Number(id)));
-    window.addEventListener('shop:stock-alerts-updated', syncStockAlert);
+    const productId = Number(id);
+    const syncStockAlert = (event?: Event) => {
+      const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
+      if (Array.isArray(detail?.productIds)) {
+        setIsAlerted(detail.productIds.includes(productId));
+        return;
+      }
+      setIsAlerted(hasActiveStockAlert(productId));
+    };
+    window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, syncStockAlert);
     window.addEventListener('storage', syncStockAlert);
     return () => {
-      window.removeEventListener('shop:stock-alerts-updated', syncStockAlert);
+      window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, syncStockAlert);
       window.removeEventListener('storage', syncStockAlert);
     };
   }, [id]);
@@ -1030,6 +1067,8 @@ const ProductDetail: React.FC = () => {
     handleQuantityChange,
     handleReviewFilterChange,
     handleReviewHelpfulUpdated,
+    handleReviewDeleted,
+    handleReviewUpdated,
     handleShare,
     handleStockAlert,
     hasCompleteOptions,

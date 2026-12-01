@@ -1424,7 +1424,11 @@ const CouponManagement: React.FC = () => {
             </Form.Item>
           </div>
           {watchedApplicableScope === 'CATEGORY' ? (
-            <Form.Item name="applicableCategoryIds" label={t('pages.adminCoupons.applicableCategories')}>
+            <Form.Item
+              name="applicableCategoryIds"
+              label={t('pages.adminCoupons.applicableCategories')}
+              rules={[{ required: true, type: 'array', min: 1, message: t('pages.adminCoupons.applicableCategories') }]}
+            >
               <ShopMultiSelect
                 mode="multiple"
                 showSearch
@@ -1437,7 +1441,11 @@ const CouponManagement: React.FC = () => {
             </Form.Item>
           ) : null}
           {watchedApplicableScope === 'PRODUCT' ? (
-            <Form.Item name="applicableProductIds" label={t('pages.adminCoupons.applicableProducts')}>
+            <Form.Item
+              name="applicableProductIds"
+              label={t('pages.adminCoupons.applicableProducts')}
+              rules={[{ required: true, type: 'array', min: 1, message: t('pages.adminCoupons.applicableProducts') }]}
+            >
               <ShopMultiSelect
                 mode="multiple"
                 showSearch

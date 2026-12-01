@@ -627,7 +627,7 @@ const OrderTracking: React.FC = () => {
   };
 
   const submitReturnRequest = async () => {
-    if (!order?.returnable || !canOperateTrackedOrder) return;
+    if (!order?.returnable || !canOperateTrackedOrder || returning || uploadingReturnImage) return;
     const cleanedReason = normalizeReturnReason(returnReason);
     if (!isReturnReasonReady(cleanedReason)) {
       announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
@@ -697,6 +697,14 @@ const OrderTracking: React.FC = () => {
   const handleRemoveReturnImage = (url: string) => {
     setReturnImageUrls((prev) => prev.filter((item) => item !== url));
   };
+
+  const handleSetReturnRequestOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback((next) => {
+    if (next === false) {
+      setReturnImageUrls([]);
+      setSelectedReturnQuantities({});
+    }
+    setReturnRequestOpen(next);
+  }, []);
 
   const openPreShipmentCancelModal = () => {
     if (!order || order.status !== 'PENDING_SHIPMENT' || !canOperateTrackedOrder) return;
@@ -870,7 +878,7 @@ const OrderTracking: React.FC = () => {
           trackActionLabel,
           trackedOrderLabel,
           returnRequestOpen,
-          setReturnRequestOpen,
+          setReturnRequestOpen: handleSetReturnRequestOpen,
           returnShipmentOpen,
           setReturnShipmentOpen,
           invoiceModalOpen,

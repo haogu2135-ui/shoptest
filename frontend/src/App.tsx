@@ -16,6 +16,7 @@ import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from './utils/a
 import { isAuthExpiredError } from './utils/apiError';
 import { getEffectiveRole } from './utils/roles';
 import { reportNonBlockingError } from './utils/nonBlockingError';
+import { applyRuntimeFxRates } from './utils/market';
 import { subscribeAccessibleMessages, type AccessibleMessageAnnouncement } from './utils/accessibleMessage';
 import {
   currentNativeMobilePlatform,
@@ -1486,6 +1487,13 @@ const StorefrontLayout: React.FC = () => {
               <Link to="/coupons">{t('pages.coupons.title')}</Link>
               <Link to="/privacy">{t('footer.privacy')}</Link>
               <Link to="/terms">{t('footer.terms')}</Link>
+              <button
+                type="button"
+                data-cookie-consent-reopen="footer"
+                onClick={() => dispatchDomEvent('shop:open-cookie-consent')}
+              >
+                {t('cookieConsent.managePreferences')}
+              </button>
               <Link to="/pet-finder">{t('nav.petFinder')}</Link>
               <Link to="/pet-gallery">{t('nav.petGallery')}</Link>
             </div>
@@ -1508,10 +1516,35 @@ const StorefrontLayout: React.FC = () => {
   );
 };
 
+const RuntimeFxHydrator: React.FC = () => {
+  useEffect(() => {
+    let active = true;
+    loadAuthCore()
+      .then((module) => {
+        const getAppConfig = module?.appConfigApi?.get;
+        if (typeof getAppConfig !== 'function') return null;
+        return getAppConfig();
+      })
+      .then((response) => {
+        if (active && response?.data) {
+          applyRuntimeFxRates(response.data);
+        }
+      })
+      .catch((error) => {
+        if (active) reportNonBlockingError('App.hydrateRuntimeFxRates', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return null;
+};
+
 const App: React.FC = () => {
   return (
     <Router>
       <AccessibleMessageLiveRegion />
+      <RuntimeFxHydrator />
       <NativeAppClassHost />
       <NativeMobileUpdateGateHost />
       <AndroidUiFinalGuard />

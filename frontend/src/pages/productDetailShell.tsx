@@ -300,8 +300,10 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     handleGalleryTouchStart,
     handleMobileGalleryScroll,
     handleQuantityChange,
+    handleReviewDeleted,
     handleReviewFilterChange,
     handleReviewHelpfulUpdated,
+    handleReviewUpdated,
     handleShare,
     handleStockAlert,
     hasCompleteOptions,
@@ -590,9 +592,11 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           detailContentRef={detailContentRef}
           handleAddReview={handleAddReview}
           handleAskQuestion={handleAskQuestion}
+          handleReviewDeleted={handleReviewDeleted}
           handleReviewFilterChange={handleReviewFilterChange}
           handleReviewHelpfulUpdated={handleReviewHelpfulUpdated}
           handleReviewPageChange={handleReviewPageChange}
+          handleReviewUpdated={handleReviewUpdated}
           id={id}
           language={language}
           openProductDetailTab={openProductDetailTab}

@@ -1,8 +1,9 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { FormInstance } from 'antd';
 import { Form } from 'antd';
 import { ShopIcon, SI } from '../components/ShopIcon';
+import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopCheckbox from '../components/ShopCheckbox';
 import ShopInputNumber from '../components/ShopInputNumber';
@@ -39,6 +40,30 @@ import {
 const LazyOrderInvoiceModal = lazy(
   () => import(/* webpackChunkName: "order-invoice-modal" */ '../components/OrderInvoiceModal'),
 );
+
+const revokeObjectUrlSafe = (url?: string | null) => {
+  if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+};
+
+const parseReturnImageUrls = (raw?: OrderCustomer['returnImageUrls']): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+      }
+    } catch (error: unknown) {
+      void error;
+      return raw.split(',').map((item) => item.trim()).filter(Boolean);
+    }
+  }
+  return [];
+};
 
 export type OrderTrackingTranslate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -769,14 +794,40 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                   <dd className="order-tracking-page__descValue">{new Date(order.returnRejectedAt).toLocaleString(dateLocale)}</dd>
                 </div>
               ) : null}
-              {canShowFullTrackingDetails && order.returnRejectionReason ? (
+              {canShowFullTrackingDetails && order.returnRejectionReason && order.returnRejectionReason.trim() ? (
                 <div className="order-tracking-page__descRow" data-order-tracking-rejection-reason="true">
                   <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.returnRejectionReason')}</dt>
                   <dd className="order-tracking-page__descValue">
-                    <span className="order-tracking-page__text order-tracking-page__text--danger">{order.returnRejectionReason}</span>
+                    <span className="order-tracking-page__text order-tracking-page__text--danger">{order.returnRejectionReason.trim()}</span>
                   </dd>
                 </div>
               ) : null}
+              {(() => {
+                const persistedReturnEvidenceImages = canShowFullTrackingDetails ? parseReturnImageUrls(order.returnImageUrls) : [];
+                if (persistedReturnEvidenceImages.length === 0) return null;
+                const guestEvidenceCredentials = canUseGuestActions && order.orderNo
+                  ? { email: trackedEmail, orderNo: order.orderNo }
+                  : undefined;
+                return (
+                  <div className="order-tracking-page__descRow" data-order-tracking-return-evidence="true">
+                    <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.returnEvidencePhotos')}</dt>
+                    <dd className="order-tracking-page__descValue">
+                      <div className="order-tracking-page__returnEvidenceList">
+                        {persistedReturnEvidenceImages.map((url, idx) => (
+                          <ReturnEvidenceImage
+                            key={`${url}-${idx}`}
+                            src={url}
+                            alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
+                            guestCredentials={guestEvidenceCredentials}
+                            className="order-tracking-page__returnEvidenceThumb"
+                            size="sm"
+                          />
+                        ))}
+                      </div>
+                    </dd>
+                  </div>
+                );
+              })()}
               {canShowFullTrackingDetails && Number(order.refundedAmount || 0) > 0 ? (
                 <div className="order-tracking-page__descRow" data-order-tracking-refunded-amount="true">
                   <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.refundedAmountLabel')}</dt>
@@ -1087,22 +1138,151 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   onReorderTrackedItems,
   signInForOrder,
   supportOpen
-}) => (
+}) => {
+  const [localPreviewByUrl, setLocalPreviewByUrl] = useState<Record<string, string>>({});
+  const [uploadAttemptSeq, setUploadAttemptSeq] = useState(0);
+  const localPreviewByUrlRef = useRef<Record<string, string>>({});
+  const pendingPreviewUrlsRef = useRef<string[]>([]);
+  const knownReturnUrlsRef = useRef<string[]>(returnImageUrls);
+
+  const revokeAllLocalPreviews = useCallback(() => {
+    const existing = localPreviewByUrlRef.current;
+    Object.values(existing).forEach(revokeObjectUrlSafe);
+    localPreviewByUrlRef.current = {};
+    pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+    pendingPreviewUrlsRef.current = [];
+    setLocalPreviewByUrl({});
+  }, []);
+
+  useEffect(() => {
+    if (!returnRequestOpen) {
+      revokeAllLocalPreviews();
+      knownReturnUrlsRef.current = [];
+    }
+  }, [returnRequestOpen, revokeAllLocalPreviews]);
+
+  useEffect(() => {
+    const previousKnown = new Set(knownReturnUrlsRef.current);
+    const activeUrls = new Set(returnImageUrls);
+    let changed = false;
+    const nextMap: Record<string, string> = { ...localPreviewByUrlRef.current };
+
+    for (const url of returnImageUrls) {
+      if (!nextMap[url] && !previousKnown.has(url) && pendingPreviewUrlsRef.current.length > 0) {
+        const previewUrl = pendingPreviewUrlsRef.current.shift();
+        if (previewUrl) {
+          nextMap[url] = previewUrl;
+          changed = true;
+        }
+      }
+    }
+
+    for (const url of Object.keys(nextMap)) {
+      if (!activeUrls.has(url)) {
+        revokeObjectUrlSafe(nextMap[url]);
+        delete nextMap[url];
+        changed = true;
+      }
+    }
+
+    if (!uploadingReturnImage && pendingPreviewUrlsRef.current.length > 0) {
+      pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+      pendingPreviewUrlsRef.current = [];
+    }
+
+    knownReturnUrlsRef.current = returnImageUrls;
+    if (changed) {
+      localPreviewByUrlRef.current = nextMap;
+      setLocalPreviewByUrl(nextMap);
+    }
+  }, [returnImageUrls, uploadingReturnImage, uploadAttemptSeq]);
+
+  useEffect(() => () => {
+    Object.values(localPreviewByUrlRef.current).forEach(revokeObjectUrlSafe);
+    localPreviewByUrlRef.current = {};
+    pendingPreviewUrlsRef.current.forEach(revokeObjectUrlSafe);
+    pendingPreviewUrlsRef.current = [];
+  }, []);
+
+  const handleBeforeUploadReturnImage = async (file: File) => {
+    if (!handleUploadReturnImage || uploadingReturnImage || returning) return ShopUpload.LIST_IGNORE;
+    let pendingPreviewUrl: string | null = null;
+    if (
+      returnImageUrls.length < 4
+      && file.size <= 5 * 1024 * 1024
+      && typeof URL !== 'undefined'
+      && typeof URL.createObjectURL === 'function'
+    ) {
+      pendingPreviewUrl = URL.createObjectURL(file);
+      pendingPreviewUrlsRef.current.push(pendingPreviewUrl);
+    }
+    try {
+      return await handleUploadReturnImage(file);
+    } catch (error: unknown) {
+      if (pendingPreviewUrl) {
+        const idx = pendingPreviewUrlsRef.current.indexOf(pendingPreviewUrl);
+        if (idx >= 0) pendingPreviewUrlsRef.current.splice(idx, 1);
+        revokeObjectUrlSafe(pendingPreviewUrl);
+      }
+      throw error;
+    } finally {
+      setUploadAttemptSeq((seq) => seq + 1);
+    }
+  };
+
+  const handleRemoveEvidenceImage = (url: string) => {
+    const previewUrl = localPreviewByUrlRef.current[url];
+    if (previewUrl) {
+      revokeObjectUrlSafe(previewUrl);
+      const nextMap = { ...localPreviewByUrlRef.current };
+      delete nextMap[url];
+      localPreviewByUrlRef.current = nextMap;
+      setLocalPreviewByUrl(nextMap);
+    }
+    handleRemoveReturnImage?.(url);
+  };
+
+  const handleCloseReturnRequestModal = () => {
+    if (returning || uploadingReturnImage) return;
+    revokeAllLocalPreviews();
+    if (handleRemoveReturnImage) {
+      returnImageUrls.forEach((url) => handleRemoveReturnImage(url));
+    }
+    setSelectedReturnQuantities?.({});
+    setReturnRequestOpen(false);
+    setReturnReason('');
+  };
+
+  const handleCloseReturnShipmentModal = () => {
+    if (returnShipping) return;
+    setReturnShipmentOpen(false);
+    setReturnTrackingNumber('');
+  };
+
+  const guestEvidenceCredentials = canUseGuestActions && order?.orderNo
+    ? { email: trackedEmail, orderNo: order.orderNo }
+    : undefined;
+
+  return (
   <>
       <ShopModal
         title={t('pages.profile.returnOrder')}
         open={returnRequestOpen}
         onOk={submitReturnRequest}
-        onClose={() => { setReturnRequestOpen(false); setReturnReason(''); }}
+        onClose={handleCloseReturnRequestModal}
         confirmLoading={returning}
         okText={t('pages.profile.returnOrder')}
         cancelText={t('common.cancel')}
         okButtonProps={{
           'aria-label': returnRequestActionLabel,
           title: returnRequestActionLabel,
-          disabled: !isReturnReasonReady(returnReason),
+          disabled: !isReturnReasonReady(returnReason) || uploadingReturnImage || returning,
         }}
-        cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${returnRequestActionLabel}`, title: `${t('common.cancel')}: ${returnRequestActionLabel}` }}
+        cancelButtonProps={{
+          'aria-label': `${t('common.cancel')}: ${returnRequestActionLabel}`,
+          title: `${t('common.cancel')}: ${returnRequestActionLabel}`,
+          disabled: returning || uploadingReturnImage,
+        }}
         className="profile-mobile-safe-modal order-tracking-page__returnModal profile-return-modal"
         closeLabel={t('common.close', { defaultValue: 'Close' })}
       >
@@ -1187,6 +1367,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
               {items.map((item) => {
                 const selectedQty = selectedReturnQuantities[item.id] || 0;
                 const checked = selectedQty > 0;
+                const itemName = orderTrackingItemName(item);
                 return (
                   <div key={item.id} className="order-tracking-page__returnItemRow">
                     <ShopCheckbox
@@ -1204,7 +1385,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
                         });
                       }}
                     >
-                      {orderTrackingItemName(item)} (x{item.quantity})
+                      {itemName} (x{item.quantity})
                     </ShopCheckbox>
                     {checked ? (
                       <div className="order-tracking-page__returnItemQty">
@@ -1213,6 +1394,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
                           min={1}
                           max={item.quantity}
                           value={selectedQty}
+                          aria-label={t('pages.orderTracking.returnQtyAria', { name: itemName })}
                           onChange={(val) => {
                             const nextQty = Math.min(item.quantity, Math.max(1, Math.floor(Number(val) || 1)));
                             setSelectedReturnQuantities((prev) => ({ ...prev, [item.id]: nextQty }));
@@ -1232,28 +1414,22 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
                 <div className="order-tracking-page__returnEvidenceList">
                   {returnImageUrls.map((url, idx) => (
                     <div key={`${url}-${idx}`} className="order-tracking-page__returnEvidenceItem">
-                      <img
-                        src={resolveOrderTrackingImage(url)}
+                      <ReturnEvidenceImage
+                        src={localPreviewByUrl[url] || url}
                         alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
+                        guestCredentials={guestEvidenceCredentials}
                         className="order-tracking-page__returnEvidenceThumb"
-                        width={60}
-                        height={60}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(event) => {
-                          if (event.currentTarget.src !== orderTrackingImageFallback) {
-                            event.currentTarget.src = orderTrackingImageFallback;
-                          }
-                        }}
+                        size="sm"
                       />
                       {handleRemoveReturnImage ? (
                         <ShopButton
                           type="text"
                           danger
                           size="small"
+                          disabled={returning || uploadingReturnImage}
                           icon={<ShopIcon path={SI.delete} />}
                           aria-label={t('common.delete')}
-                          onClick={() => handleRemoveReturnImage(url)}
+                          onClick={() => handleRemoveEvidenceImage(url)}
                         />
                       ) : null}
                     </div>
@@ -1262,9 +1438,9 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
               ) : null}
               {returnImageUrls.length < 4 ? (
                 <ShopUpload
-                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  accept="image/jpeg,image/png,image/gif"
                   showUploadList={false}
-                  beforeUpload={handleUploadReturnImage}
+                  beforeUpload={handleBeforeUploadReturnImage}
                   disabled={uploadingReturnImage || returning}
                 >
                   <ShopButton icon={<ShopIcon path={SI.plus} />} loading={uploadingReturnImage}>
@@ -1368,16 +1544,20 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         title={t('pages.profile.submitReturnShipment')}
         open={returnShipmentOpen}
         onOk={submitReturnTracking}
-        onClose={() => { setReturnShipmentOpen(false); setReturnTrackingNumber(''); }}
+        onClose={handleCloseReturnShipmentModal}
         confirmLoading={returnShipping}
         okText={t('pages.profile.submitReturnShipment')}
         cancelText={t('common.cancel')}
         okButtonProps={{
           'aria-label': returnShipmentActionLabel,
           title: returnShipmentActionLabel,
-          disabled: !isReturnTrackingReady(returnTrackingNumber),
+          disabled: !isReturnTrackingReady(returnTrackingNumber) || returnShipping,
         }}
-        cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${returnShipmentActionLabel}`, title: `${t('common.cancel')}: ${returnShipmentActionLabel}` }}
+        cancelButtonProps={{
+          'aria-label': `${t('common.cancel')}: ${returnShipmentActionLabel}`,
+          title: `${t('common.cancel')}: ${returnShipmentActionLabel}`,
+          disabled: returnShipping,
+        }}
         className="profile-mobile-safe-modal order-tracking-page__returnModal profile-return-modal"
         closeLabel={t('common.close', { defaultValue: 'Close' })}
       >
@@ -1488,4 +1668,5 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         </Suspense>
       ) : null}
   </>
-);
+  );
+};

@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
 import { orderApi } from '../api';
+import ShopAlert from '../components/ShopAlert';
+import ShopButton from '../components/ShopButton';
+import { ShopIcon, SI } from '../components/ShopIcon';
+import ShopModal from '../components/ShopModal';
 import ShopUpload from '../components/ShopUpload';
 import { getApiErrorMessage } from '../utils/apiError';
 import { isReturnReasonReady, normalizeReturnReason } from '../utils/returnFlow';
@@ -113,6 +117,7 @@ const Profile: React.FC = () => {
   const [orderItemPreviewFailedByOrderId, setOrderItemPreviewFailedByOrderId] = useState<Record<number, boolean>>({});
   const [reordering, setReordering] = useState(false);
   const [reorderingOrderId, setReorderingOrderId] = useState<number | null>(null);
+  const [reorderSummary, setReorderSummary] = useState<OrderReorderResponse | null>(null);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentCustomer | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('');
@@ -382,10 +387,12 @@ const Profile: React.FC = () => {
     returnRequestOrder,
     returnShipmentOrder,
     returnTrackingNumber,
+    selectedOrder,
     setConfirmingReceipt,
     setOrderDetailVisible,
     setOrderItems,
     setReceiptConfirmOrder,
+    setReorderSummary,
     setReordering,
     setReorderingOrderId,
     setRequestingReturn,
@@ -467,6 +474,14 @@ const Profile: React.FC = () => {
     openReturnModal(order);
   }, [openReturnModal]);
 
+  const handleSetReturnRequestOrder = useCallback((order: OrderCustomer | null) => {
+    if (!order) {
+      setReturnImageUrls([]);
+      setSelectedReturnQuantities({});
+    }
+    setReturnRequestOrder(order);
+  }, []);
+
   const handleUploadReturnImage = useCallback(async (file: File) => {
     if (uploadingReturnImage || requestingReturn) return ShopUpload.LIST_IGNORE;
     if (returnImageUrls.length >= 4) {
@@ -500,7 +515,7 @@ const Profile: React.FC = () => {
   }, []);
 
   const submitReturnRequestWithDetails = useCallback(async () => {
-    if (!returnRequestOrder || requestingReturn) return;
+    if (!returnRequestOrder || requestingReturn || uploadingReturnImage) return;
     const normalized = normalizeReturnReason(returnReason);
     if (!isReturnReasonReady(normalized)) {
       announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
@@ -545,6 +560,7 @@ const Profile: React.FC = () => {
     returnRequestOrder,
     selectedReturnQuantities,
     t,
+    uploadingReturnImage,
   ]);
 
   const openPreShipmentCancelModal = useCallback((order: OrderCustomer) => {
@@ -993,7 +1009,7 @@ const Profile: React.FC = () => {
     returnTrackingInputLabel,
     returnTrackingNumber,
     setReturnReason,
-    setReturnRequestOrder,
+    setReturnRequestOrder: handleSetReturnRequestOrder,
     setTrackingVisible,
     submitReturnRequestActionLabel,
     submitReturnShipmentActionLabel,
@@ -1031,7 +1047,108 @@ const Profile: React.FC = () => {
     setReceiptConfirmOrder,
   });
 
-  return <ProfileMainShell {...shellProps} />;
+  const reorderHasChanges = Boolean(
+    reorderSummary
+    && (
+      reorderSummary.adjustedItems.length > 0
+      || reorderSummary.unavailableItems.length > 0
+      || reorderSummary.priceChanges.length > 0
+    ),
+  );
+
+  return (
+    <>
+      <ProfileMainShell {...shellProps} />
+      <ShopModal
+        title={t('pages.profile.reorderSummaryTitle')}
+        open={Boolean(reorderSummary)}
+        onClose={() => setReorderSummary(null)}
+        closeLabel={t('common.close')}
+        width={520}
+        className="profile-mobile-safe-modal profile-reorder-summary-modal"
+        footer={(
+          <div className="profile-reorder-summary__footer">
+            <ShopButton onClick={() => setReorderSummary(null)}>
+              {t('common.close')}
+            </ShopButton>
+            {(reorderSummary?.addedCount ?? 0) > 0 ? (
+              <ShopButton
+                type="primary"
+                icon={<ShopIcon path={SI.cart} />}
+                data-profile-reorder-go-to-cart="true"
+                onClick={() => {
+                  setReorderSummary(null);
+                  setOrderDetailVisible(false);
+                  navigate('/cart');
+                }}
+              >
+                {t('pages.profile.reorderGoToCart')}
+              </ShopButton>
+            ) : null}
+          </div>
+        )}
+      >
+        {reorderSummary ? (
+          <div className="profile-reorder-summary" data-profile-reorder-summary="true">
+            <ShopAlert
+              type={reorderSummary.addedCount > 0 ? (reorderHasChanges ? 'warning' : 'success') : 'warning'}
+              showIcon
+              message={reorderSummary.addedCount > 0
+                ? t('pages.profile.reorderAddedCount', { count: reorderSummary.addedCount })
+                : t('pages.profile.reorderNothingAdded')}
+            />
+            {reorderSummary.adjustedItems.length > 0 ? (
+              <div className="profile-reorder-summary__section" data-profile-reorder-adjusted="true">
+                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderAdjustedTitle')}</h4>
+                <ul className="profile-reorder-summary__list">
+                  {reorderSummary.adjustedItems.map((item, idx) => (
+                    <li key={`${item.productId}-${idx}`}>
+                      {t('pages.profile.reorderAdjustedLine', {
+                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
+                        addedQty: item.addedQty,
+                        requestedQty: item.requestedQty,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {reorderSummary.unavailableItems.length > 0 ? (
+              <div className="profile-reorder-summary__section" data-profile-reorder-unavailable="true">
+                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderUnavailableTitle')}</h4>
+                <ul className="profile-reorder-summary__list">
+                  {reorderSummary.unavailableItems.map((item, idx) => (
+                    <li key={`${item.productId}-${idx}`}>
+                      {t('pages.profile.reorderUnavailableLine', {
+                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
+                        reason: item.reason,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {reorderSummary.priceChanges.length > 0 ? (
+              <div className="profile-reorder-summary__section" data-profile-reorder-price-changes="true">
+                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderPriceChangesTitle')}</h4>
+                <ul className="profile-reorder-summary__list">
+                  {reorderSummary.priceChanges.map((item, idx) => (
+                    <li key={`${item.productId}-${idx}`}>
+                      {t('pages.profile.reorderPriceChangeLine', {
+                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
+                        oldPrice: formatMoney(item.oldPrice),
+                        currentPrice: formatMoney(item.currentPrice),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ShopModal>
+    </>
+  );
 };
 
 export default Profile;

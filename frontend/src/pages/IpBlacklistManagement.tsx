@@ -23,7 +23,7 @@ import {
   hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import message from '../components/ShopMessage';
@@ -565,7 +565,6 @@ const IpBlacklistManagement: React.FC = () => {
   const showInitialBlacklistLoading = loading && !listSnapshotLoaded;
   const blacklistSnapshotUnavailable = Boolean(listLoadError) && !listSnapshotLoaded;
   const canRenderBlacklistSnapshot = !showInitialBlacklistLoading && !blacklistSnapshotUnavailable;
-  const blacklistSnapshotLoading = loading && entries.length === 0;
 
   return (
     <div className="ip-blacklist">
@@ -623,26 +622,13 @@ const IpBlacklistManagement: React.FC = () => {
       ) : null}
 
       {showInitialBlacklistLoading ? (
-        <ShopCard
-          className="ip-blacklist__loadingState"
-          loading
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          aria-label={t('common.loading')}
-        />
+        <ShopCard className="ip-blacklist__loadingState">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
       ) : null}
 
       {canRenderBlacklistSnapshot ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy={blacklistSnapshotLoading}
-          aria-label={blacklistSnapshotLoading ? t('common.loading') : undefined}
-        >
-          <ShopSpin
-            spinning={blacklistSnapshotLoading}
-          >
+        <>
         <div className="ip-blacklist__stats">
           <ShopCard>
             <ShopStatistic title={t('pages.ipBlacklistAdmin.featureStatus')} value={statusInfo ? (statusInfo.enabled ? t('pages.ipBlacklistAdmin.enabledStatus') : t('pages.ipBlacklistAdmin.disabledStatus')) : t('common.unknown')} prefix={<StopOutlined />} />
@@ -679,6 +665,8 @@ const IpBlacklistManagement: React.FC = () => {
                 value={status}
                 onChange={(value) => { if (value) applyStatusFilter(value); }}
                 disabled={blacklistActionDisabled} popupClassName="shop-mobile-popup-layer"
+                ariaLabel={statusFilterLabel}
+                title={statusFilterLabel}
                 options={STATUS_OPTIONS.map((value) => ({ value, label: getStatusLabel(value) }))}
               />
             </div>
@@ -687,6 +675,8 @@ const IpBlacklistManagement: React.FC = () => {
                 value={source}
                 onChange={(value) => { if (value) applySourceFilter(value); }}
                 disabled={blacklistActionDisabled} popupClassName="shop-mobile-popup-layer"
+                ariaLabel={sourceFilterLabel}
+                title={sourceFilterLabel}
                 options={SOURCE_OPTIONS.map((value) => ({ value, label: getSourceLabel(value) }))}
               />
             </div>
@@ -694,7 +684,7 @@ const IpBlacklistManagement: React.FC = () => {
               allowClear
               value={ipAddress}
               onChange={(event) => setIpAddress(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); refreshData(); } }}
+              onPressEnter={() => { void refreshData(); }}
               disabled={blacklistActionDisabled}
               placeholder={t('pages.ipBlacklistAdmin.ipAddress')}
               aria-label={ipAddressFilterLabel}
@@ -735,6 +725,7 @@ const IpBlacklistManagement: React.FC = () => {
           <Table<IpBlacklistEntry>
             className="shop-admin-selection-table"
             rowKey="id"
+            loading={loading}
             columns={columns}
             dataSource={entries}
             rowSelection={canReleaseIp ? {
@@ -776,8 +767,7 @@ const IpBlacklistManagement: React.FC = () => {
             }}
           />
         </ShopCard>
-          </ShopSpin>
-        </div>
+        </>
       ) : null}
 
       <ShopModal
@@ -790,17 +780,38 @@ const IpBlacklistManagement: React.FC = () => {
         okButtonProps={{ disabled: blacklistActionDisabled, 'aria-label': manualBlockSubmitActionLabel, title: manualBlockSubmitActionLabel }}
         cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${manualBlockActionLabel}`, title: `${t('common.cancel')}: ${manualBlockActionLabel}` }}
         confirmLoading={blocking}
+        maskClosable={!blocking}
+        closable={!blocking}
         className="profile-mobile-safe-modal ip-blacklist__manualBlockModal"
       >
         <Form form={form} layout="vertical" initialValues={{ blockMinutes: statusInfo?.blockMinutes || 60 }}>
           <Form.Item name="ipAddress" label={t('pages.ipBlacklistAdmin.ipAddress')} rules={[{ required: true, message: t('pages.ipBlacklistAdmin.ipRequired') }]}>
-            <ShopInput placeholder="203.0.113.10" />
+            <ShopInput
+              maxLength={45}
+              showCount
+              placeholder="203.0.113.10"
+              aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.ipAddress')}`}
+              title={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.ipAddress')}`}
+            />
           </Form.Item>
           <Form.Item name="reason" label={t('pages.ipBlacklistAdmin.reason')}>
-            <ShopTextArea rows={3} placeholder={t('pages.ipBlacklistAdmin.optional')} />
+            <ShopTextArea
+              rows={3}
+              maxLength={500}
+              showCount
+              placeholder={t('pages.ipBlacklistAdmin.optional')}
+              aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.reason')}`}
+              title={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.reason')}`}
+            />
           </Form.Item>
           <Form.Item name="blockMinutes" label={t('pages.ipBlacklistAdmin.blockMinutes')}>
-            <ShopInputNumber min={1} max={43200} className="ip-blacklist-management-page__durationInput" />
+            <ShopInputNumber
+              min={1}
+              max={43200}
+              className="ip-blacklist-management-page__durationInput"
+              aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.blockMinutes')}`}
+              title={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.blockMinutes')}`}
+            />
           </Form.Item>
         </Form>
       </ShopModal>

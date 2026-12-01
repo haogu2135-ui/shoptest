@@ -18,7 +18,7 @@ import {
   hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import message from '../components/ShopMessage';
@@ -346,15 +346,12 @@ const TrafficControl: React.FC = () => {
         </div>
       ) : null}
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={loading && !status}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={loading && !status}
-        >
+      {loading && !status ? (
+        <ShopCard className="traffic-control__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
+      ) : (
+        <>
         {loadError && !status ? null : <div className="traffic-control__stats">
           <ShopCard>
             <ShopStatistic title={t('pages.trafficControl.rateLimitStatus')} value={rateLimit?.enabled ? t('pages.trafficControl.enabled') : t('pages.trafficControl.disabled')} prefix={<DashboardOutlined />} />
@@ -410,8 +407,8 @@ const TrafficControl: React.FC = () => {
             <ShopEmpty description={t('pages.trafficControl.emptyCircuits')} />
           )}
         </ShopCard>}
-        </ShopSpin>
-      </div>
+        </>
+      )}
     </div>
   );
 };

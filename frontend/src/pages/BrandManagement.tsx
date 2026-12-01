@@ -570,6 +570,26 @@ const BrandManagement: React.FC = () => {
         bordered
         size="middle"
         scroll={{ x: 1080 }}
+        pagination={{
+          showTotal: (count) => t('common.tableTotal', { count }),
+        }}
+        locale={{
+          emptyText: (keyword.trim() || statusFilter) ? (
+            <div className="brand-management-page__filteredEmpty">
+              <Text strong>{t('common.filteredEmptyTitle')}</Text>
+              <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+              <ShopButton
+                size="small"
+                onClick={() => {
+                  setKeyword('');
+                  setStatusFilter(undefined);
+                }}
+              >
+                {t('common.resetFilters')}
+              </ShopButton>
+            </div>
+          ) : undefined,
+        }}
       />
         </>
       ) : null}
@@ -588,11 +608,32 @@ const BrandManagement: React.FC = () => {
       >
         <Form form={form} layout="vertical">
           <Form.Item name="name" label={t('pages.brandAdmin.brandName')} rules={[{ required: true, message: t('pages.brandAdmin.nameRequired') }]}>
-            <ShopInput placeholder="PawPilot" aria-label={brandNameFieldLabel} title={brandNameFieldLabel} />
+            <ShopInput maxLength={100} showCount placeholder="PawPilot" aria-label={brandNameFieldLabel} title={brandNameFieldLabel} />
           </Form.Item>
 
-          <Form.Item name="logoUrl" label={t('pages.brandAdmin.logoUrl')}>
-            <ShopInput placeholder="https://..." aria-label={logoUrlFieldLabel} title={logoUrlFieldLabel} onChange={(event) => setLogoPreviewUrl(event.target.value)} />
+          <Form.Item
+            name="logoUrl"
+            label={t('pages.brandAdmin.logoUrl')}
+            rules={[
+              {
+                validator: (_, value?: string) => {
+                  const trimmed = String(value || '').trim();
+                  if (!trimmed) return Promise.resolve();
+                  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return Promise.resolve();
+                  try {
+                    const parsed = new URL(trimmed);
+                    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                      return Promise.resolve();
+                    }
+                  } catch {
+                    // fall through
+                  }
+                  return Promise.reject(new Error(t('pages.productAdmin.richInvalidUrl')));
+                },
+              },
+            ]}
+          >
+            <ShopInput maxLength={500} showCount placeholder="https://..." aria-label={logoUrlFieldLabel} title={logoUrlFieldLabel} onChange={(event) => setLogoPreviewUrl(event.target.value)} />
           </Form.Item>
 
           {logoPreviewUrl ? (
@@ -601,12 +642,32 @@ const BrandManagement: React.FC = () => {
             </div>
           ) : null}
 
-          <Form.Item name="websiteUrl" label={t('pages.brandAdmin.websiteUrl')}>
-            <ShopInput placeholder="https://..." aria-label={websiteUrlFieldLabel} title={websiteUrlFieldLabel} />
+          <Form.Item
+            name="websiteUrl"
+            label={t('pages.brandAdmin.websiteUrl')}
+            rules={[
+              {
+                validator: (_, value?: string) => {
+                  const trimmed = String(value || '').trim();
+                  if (!trimmed) return Promise.resolve();
+                  try {
+                    const parsed = new URL(trimmed);
+                    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                      return Promise.resolve();
+                    }
+                  } catch {
+                    // fall through
+                  }
+                  return Promise.reject(new Error(t('pages.productAdmin.urlImportInvalid')));
+                },
+              },
+            ]}
+          >
+            <ShopInput maxLength={500} showCount placeholder="https://..." aria-label={websiteUrlFieldLabel} title={websiteUrlFieldLabel} />
           </Form.Item>
 
           <Form.Item name="description" label={t('pages.brandAdmin.description')}>
-            <ShopTextArea rows={3} placeholder={t('pages.brandAdmin.descriptionPlaceholder')} aria-label={descriptionFieldLabel} title={descriptionFieldLabel} />
+            <ShopTextArea rows={3} maxLength={1000} showCount placeholder={t('pages.brandAdmin.descriptionPlaceholder')} aria-label={descriptionFieldLabel} title={descriptionFieldLabel} />
           </Form.Item>
 
           <ShopSpace className="brand-management-page__formRow" align="start">

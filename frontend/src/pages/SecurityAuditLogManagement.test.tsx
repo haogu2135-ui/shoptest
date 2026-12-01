@@ -163,4 +163,31 @@ describe('SecurityAuditLogManagement actor filter', () => {
     expect(screen.getByText('bruno-current')).toBeInTheDocument();
     expect(screen.queryByText('ana-superseded')).not.toBeInTheDocument();
   });
+
+  it('triggers immediate search on Enter in actor filter, formats invalid dates safely, and localizes the IP header', async () => {
+    const logsWithInvalidDate: SecurityAuditLog[] = [
+      {
+        ...buildLog(10, 'alice'),
+        createdAt: 'not-a-valid-date',
+        ipAddress: '198.51.100.7',
+      },
+    ];
+    (mockAdminApi.getAuditLogs as jest.Mock).mockResolvedValue(logsResponse(logsWithInvalidDate));
+
+    renderPage();
+    const actorInput = await screen.findByLabelText(/^pages\.auditLogs\.actor:/);
+    expect(screen.getByText('pages.auditLogs.ipLabel')).toBeInTheDocument();
+    expect(screen.getByText('pages.auditLogs.invalidDate')).toBeInTheDocument();
+    expect(screen.queryByText('Invalid Date')).not.toBeInTheDocument();
+
+    const callsBeforeEnter = (mockAdminApi.getAuditLogs as jest.Mock).mock.calls.length;
+    fireEvent.change(actorInput, { target: { value: 'alice' } });
+    fireEvent.keyDown(actorInput, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect((mockAdminApi.getAuditLogs as jest.Mock).mock.calls.length).toBeGreaterThan(callsBeforeEnter);
+    });
+    const lastCallParams = (mockAdminApi.getAuditLogs as jest.Mock).mock.calls.slice(-1)[0][0];
+    expect(lastCallParams.actorUsername).toBe('alice');
+  });
 });

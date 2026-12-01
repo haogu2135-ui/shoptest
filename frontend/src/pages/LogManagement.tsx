@@ -15,7 +15,7 @@ import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { LOGS_DEBUG_PERMISSION, LOGS_DOWNLOAD_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import ShopTag from '../components/ShopTag';
@@ -277,17 +277,12 @@ const LogManagement: React.FC = () => {
         </div>
       ) : null}
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={loading && !status}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={loading && !status}
-        >
-        {loadError && !status ? null : (
-          <>
+      {loading && !status ? (
+        <ShopCard className="log-management__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
+      ) : loadError && !status ? null : (
+        <>
             <div className="log-management__stats">
               <ShopCard>
                 <ShopStatistic title={t('pages.logAdmin.loggerMetric')} value={status?.loggerName || loggerName} prefix={<FileTextOutlined />} />
@@ -320,7 +315,7 @@ const LogManagement: React.FC = () => {
                     <ShopInput
                       value={loggerName}
                       onChange={(event) => setLoggerName(event.target.value)}
-                      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); loadStatus(loggerName); } }}
+                      onPressEnter={() => { void loadStatus(loggerName); }}
                       placeholder={DEFAULT_LOGGER}
                       aria-label={loggerNameInputLabel}
                       title={loggerNameInputLabel}
@@ -381,11 +376,18 @@ const LogManagement: React.FC = () => {
                       <ShopSelect
                         value={level}
                         onChange={(value) => setLevel(value || 'ALL')} popupClassName="shop-mobile-popup-layer"
+                        ariaLabel={logLevelSelectLabel}
+                        title={logLevelSelectLabel}
                         options={LOG_LEVEL_OPTIONS}
                       />
                       <ShopInput
                         value={keyword}
                         onChange={(event) => setKeyword(event.target.value)}
+                        onPressEnter={() => {
+                          if (canDownloadLogs && !logActionDisabled && !downloading) {
+                            void downloadLogs();
+                          }
+                        }}
                         placeholder={t('pages.logAdmin.keywordPlaceholder')}
                         aria-label={logKeywordInputLabel}
                         title={logKeywordInputLabel}
@@ -417,10 +419,8 @@ const LogManagement: React.FC = () => {
                 <ShopEmpty description={t('pages.logAdmin.noLogFiles')} />
               )}
             </ShopCard>
-          </>
-        )}
-        </ShopSpin>
-      </div>
+        </>
+      )}
     </div>
   );
 };

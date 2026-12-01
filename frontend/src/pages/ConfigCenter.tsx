@@ -19,7 +19,7 @@ import {
   hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import message from '../components/ShopMessage';
@@ -361,15 +361,12 @@ const ConfigCenter: React.FC = () => {
         </div>
       ) : null}
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={loading && !snapshot}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={loading && !snapshot}
-        >
+      {loading && !snapshot ? (
+        <ShopCard className="config-center__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
+      ) : (
+        <>
         {loadError && !snapshot ? null : (snapshot?.sensitiveKeys || []).length > 0 ? (
           <ShopAlert
             className="config-center__alert"
@@ -425,13 +422,13 @@ const ConfigCenter: React.FC = () => {
           <ShopCard title={t('pages.configCenter.publishTarget')} className="config-center__card">
             <div className="config-center__form">
               <Form.Item name="dataId" label={t('pages.configCenter.dataId')} rules={[{ required: true, message: t('pages.configCenter.dataIdRequired') }]}>
-                <ShopInput placeholder="shop-backend.properties" aria-label={dataIdInputLabel} title={dataIdInputLabel} />
+                <ShopInput maxLength={128} placeholder="shop-backend.properties" aria-label={dataIdInputLabel} title={dataIdInputLabel} />
               </Form.Item>
               <Form.Item name="group" label={t('pages.configCenter.group')} rules={[{ required: true, message: t('pages.configCenter.groupRequired') }]}>
-                <ShopInput placeholder="DEFAULT_GROUP" aria-label={groupInputLabel} title={groupInputLabel} />
+                <ShopInput maxLength={128} placeholder="DEFAULT_GROUP" aria-label={groupInputLabel} title={groupInputLabel} />
               </Form.Item>
               <Form.Item name="namespace" label={t('pages.configCenter.namespace')}>
-                <ShopInput placeholder={t('pages.configCenter.namespacePlaceholder')} aria-label={namespaceInputLabel} title={namespaceInputLabel} />
+                <ShopInput maxLength={128} placeholder={t('pages.configCenter.namespacePlaceholder')} aria-label={namespaceInputLabel} title={namespaceInputLabel} />
               </Form.Item>
               {canApplyConfig ? (
                 <Form.Item name="applyRuntime" valuePropName="checked">
@@ -458,7 +455,7 @@ const ConfigCenter: React.FC = () => {
               rules={[{ required: true, message: t('pages.configCenter.contentRequired') }]}
               className="config-center__contentItem"
             >
-              <ShopTextArea spellCheck={false} rows={14} readOnly={!canEditConfig} className="config-center__editor" aria-label={configContentEditorLabel} title={configContentEditorLabel} />
+              <ShopTextArea maxLength={65536} spellCheck={false} rows={14} readOnly={!canEditConfig} className="config-center__editor" aria-label={configContentEditorLabel} title={configContentEditorLabel} />
             </Form.Item>
           </ShopCard>
         </Form>}
@@ -489,23 +486,16 @@ const ConfigCenter: React.FC = () => {
               ]}
             />
           ) : (
-            <ShopEmpty description={t('pages.configCenter.noParsedConfig')} />
+            <ShopEmpty description={normalizedPropertyKeyword ? t('common.filteredEmptyTitle') : t('pages.configCenter.noParsedConfig')}>
+              {normalizedPropertyKeyword ? (
+                <ShopButton onClick={() => setPropertyKeyword('')}>{t('common.resetFilters')}</ShopButton>
+              ) : null}
+            </ShopEmpty>
           )}
         </ShopCard>}
 
         {loadError && !snapshot ? null : <ShopCard title={t('pages.configCenter.effectiveRuntimeValues')}
           className="config-center__card"
-          extra={(
-            <ShopInput
-              allowClear
-              prefix={<SearchOutlined />}
-              value={propertyKeyword}
-              onChange={(event) => setPropertyKeyword(event.target.value)}
-              placeholder={t('common.search')}
-              aria-label={propertySearchInputLabel}
-              title={propertySearchInputLabel}
-            />
-          )}
         >
           {filteredEffectiveRows.length ? (
             <Table
@@ -519,11 +509,15 @@ const ConfigCenter: React.FC = () => {
               ]}
             />
           ) : (
-            <ShopEmpty description={t('pages.configCenter.noEffectiveValues')} />
+            <ShopEmpty description={normalizedPropertyKeyword ? t('common.filteredEmptyTitle') : t('pages.configCenter.noEffectiveValues')}>
+              {normalizedPropertyKeyword ? (
+                <ShopButton onClick={() => setPropertyKeyword('')}>{t('common.resetFilters')}</ShopButton>
+              ) : null}
+            </ShopEmpty>
           )}
         </ShopCard>}
-        </ShopSpin>
-      </div>
+        </>
+      )}
     </div>
   );
 };

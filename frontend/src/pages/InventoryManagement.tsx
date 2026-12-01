@@ -26,6 +26,7 @@ import { getEffectiveRole, hasAdminPermission, PRODUCTS_WRITE_PERMISSION } from 
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopCard from '../components/ShopCard';
+import ShopConfirm from '../components/ShopConfirm';
 import ShopInput from '../components/ShopInput';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';

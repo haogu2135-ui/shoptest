@@ -211,9 +211,18 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [lightboxState]);
 
+    const effectiveReviews = useMemo(() => {
+        if (deletedReviewIds.length === 0 && Object.keys(editedReviews).length === 0) {
+            return reviews;
+        }
+        return reviews
+            .filter((item) => !deletedReviewIds.includes(item.id))
+            .map((item) => editedReviews[item.id] || item);
+    }, [deletedReviewIds, editedReviews, reviews]);
+
     const effectiveSummary = useMemo(
-        () => reviewSummary || buildFallbackSummary(productId, reviews),
-        [productId, reviewSummary, reviews],
+        () => reviewSummary || buildFallbackSummary(productId, effectiveReviews),
+        [effectiveReviews, productId, reviewSummary],
     );
 
     const applyFilterUpdate = (next: ProductReviewFilterState) => {
@@ -406,15 +415,6 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         }
     };
 
-    const effectiveReviews = useMemo(() => {
-        if (deletedReviewIds.length === 0 && Object.keys(editedReviews).length === 0) {
-            return reviews;
-        }
-        return reviews
-            .filter((item) => !deletedReviewIds.includes(item.id))
-            .map((item) => editedReviews[item.id] || item);
-    }, [deletedReviewIds, editedReviews, reviews]);
-
     const openEditReviewModal = (review: PublicReview) => {
         setEditingReview(review);
         setEditRating(Math.min(5, Math.max(1, Math.round(Number(review.rating) || 5))));
@@ -568,7 +568,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     };
 
     const hasActiveFilter = currentFilters.rating !== null || currentFilters.withPhotos;
-    const hasAnyReviews = reviews.length > 0 || Number(effectiveSummary.totalCount || 0) > 0;
+    const hasAnyReviews = effectiveReviews.length > 0 || Number(effectiveSummary.totalCount || 0) > 0;
     const isComposerOpen = composerUserToggled ? composerManualOpen : !hasAnyReviews;
     const handleToggleComposer = () => {
         setComposerUserToggled(true);

@@ -38,6 +38,7 @@ import {
   CheckoutPaymentPendingShell,
 } from '../components/checkout/CheckoutShellStates';
 import { CheckoutMainShell } from '../components/checkout/CheckoutMainShell';
+import { CheckoutBillingContext } from '../components/checkout/CheckoutFormSections';
 import {
   buildCheckoutAddressGroupLabel,
   buildCheckoutMainShellProps,
@@ -1435,8 +1436,16 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   });
 
   const isZeroPayable = shippingQuoteReady && toSafeMoney(payableAmount) <= 0;
+  const billingContextValue = useMemo(
+    () => ({ currency, payableAmountMxn: toSafeMoney(payableAmount) }),
+    [currency, payableAmount],
+  );
 
-  return <CheckoutMainShell {...shellProps} isZeroPayable={isZeroPayable} />;
+  return (
+    <CheckoutBillingContext.Provider value={billingContextValue}>
+      <CheckoutMainShell {...shellProps} isZeroPayable={isZeroPayable} />
+    </CheckoutBillingContext.Provider>
+  );
 };
 
 const Checkout: React.FC = () => {

@@ -11,7 +11,7 @@ import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopStatistic from '../components/ShopStatistic';
 import ShopTag from '../components/ShopTag';
@@ -190,15 +190,12 @@ const RegistryManagement: React.FC = () => {
         </div>
       ) : null}
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy={loading && !status}
-        aria-label={t('common.loading')}
-      >
-        <ShopSpin
-          spinning={loading && !status}
-        >
+      {loading && !status ? (
+        <ShopCard className="registry-management__card">
+          <ShopSkeleton active paragraph={{ rows: 6 }} aria-label={t('common.loading')} />
+        </ShopCard>
+      ) : (
+        <>
         {loadError && !status ? null : <div className="registry-management__stats">
           <ShopCard>
             <ShopStatistic title={t('pages.registryAdmin.serviceName')} value={status?.applicationName || '-'} prefix={<ApiOutlined />} />
@@ -363,8 +360,8 @@ const RegistryManagement: React.FC = () => {
         ) : loadError ? null : (
           <ShopEmpty description={t('pages.registryAdmin.noStatus')} />
         )}
-        </ShopSpin>
-      </div>
+        </>
+      )}
     </div>
   );
 };

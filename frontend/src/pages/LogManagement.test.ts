@@ -60,4 +60,14 @@ describe('LogManagement mobile RangePicker guards', () => {
     expect(pageSource).not.toContain(' - start`');
     expect(pageSource).not.toContain(' - end`');
   });
+
+  it('uses ShopSkeleton for initial loading, wires onPressEnter, and sets ShopSelect ariaLabel', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+    expect(pageSource).toContain('ariaLabel={logLevelSelectLabel}');
+    expect(pageSource).toContain('onPressEnter={() => { void loadStatus(loggerName); }}');
+    expect(pageSource).toContain('void downloadLogs();');
+    expect((pageSource.match(/onPressEnter=/g) || []).length).toBeGreaterThanOrEqual(2);
+  });
 });

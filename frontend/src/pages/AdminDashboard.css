@@ -2038,3 +2038,42 @@
   background: #124734;
   color: #fff;
 }
+
+.admin-dashboard__loading--skeleton {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+
+.admin-dashboard__loadingGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.admin-dashboard__loadingCard {
+  height: 92px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #eef4f0 25%, #e2ece6 50%, #eef4f0 75%);
+  background-size: 200% 100%;
+}
+
+.admin-dashboard__funnel {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-dashboard__funnelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-dashboard__couponCell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

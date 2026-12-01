@@ -37,7 +37,7 @@ describe('SystemMonitor mobile diagnostics guards', () => {
   it('renders long operational diagnostics through ShopDescriptions', () => {
     expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.path')}>{diskStatus.path}</ShopDescriptions.Item>");
     expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.blockers')} span={3}>");
-    expect(pageSource).toContain('<ShopDescriptions.Item label="URL"><Text>{maskDatabaseUrl(databaseStatus.url)}</Text></ShopDescriptions.Item>');
+    expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.urlLabel')}><Text>{maskDatabaseUrl(databaseStatus.url)}</Text></ShopDescriptions.Item>");
     expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.address')}>{redisStatus.host || '-'}:{redisStatus.port || '-'}</ShopDescriptions.Item>");
     expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.namespace')}>{nacosStatus.namespace || 'public'}</ShopDescriptions.Item>");
     expect(pageSource).toContain("<ShopDescriptions.Item label={t('pages.systemMonitor.error')}>");

@@ -6,7 +6,11 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
-import type { DashboardStats } from '../types';
+import type {
+  DashboardCouponRoiItem,
+  DashboardStats,
+  DashboardStockAlertDemandItem,
+} from '../types';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
@@ -18,8 +22,9 @@ import PageError from '../components/PageError';
 import { resolveProductImage } from '../utils/productMedia';
 import { isAdminRole } from '../utils/roles';
 import { cancelIdleTask, scheduleIdleTask, type ScheduledIdleTask } from '../utils/idleScheduler';
+import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import ShopButton from '../components/ShopButton';
-import ShopSpin from '../components/ShopSpin';
+import ShopSkeleton from '../components/ShopSkeleton';
 import ShopProgress from '../components/ShopProgress';
 import ShopStatistic from '../components/ShopStatistic';
 import ShopAvatar from '../components/ShopAvatar';
@@ -605,13 +610,20 @@ const AdminDashboard: React.FC = () => {
   if (loading) {
     return (
       <div
-        className="admin-dashboard__loading"
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-        aria-label={`${t('pages.adminDashboard.title')}: ${t('common.loading')}`}
+        className="admin-dashboard__loading admin-dashboard__loading--skeleton"
+        data-testid="admin-dashboard-loading-skeleton"
       >
-        <ShopSpin size="large" />
+        <ShopSkeleton
+          active
+          title={{ width: '36%' }}
+          paragraph={{ rows: 4 }}
+          aria-label={`${t('pages.adminDashboard.title')}: ${t('common.loading')}`}
+        />
+        <div className="admin-dashboard__loadingGrid" aria-hidden="true">
+          {[0, 1, 2, 3].map((slot) => (
+            <div key={slot} className="admin-dashboard__loadingCard" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -980,6 +992,100 @@ const AdminDashboard: React.FC = () => {
     setAppliedCustomRange({ startDate: draftStartDate, endDate: draftEndDate });
   };
   const opsAfterSalesTotal = returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments;
+  const opsTabKeys: Array<'actions' | 'returns' | 'sla'> = ['actions', 'returns', 'sla'];
+  const handleOpsTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    handleRovingTablistKeyDown(event, {
+      tabKeys: opsTabKeys,
+      activeKey: activeOpsTab,
+      onActivate: (nextKey) => setActiveOpsTab(nextKey as 'actions' | 'returns' | 'sla'),
+      getTabElementId: (key) => `admin-dashboard-ops-tab-${key}`,
+    });
+  };
+  const orderFunnel = stats.orderFunnel;
+  const couponRoi = stats.couponRoi || [];
+  const topStockAlertDemand = stats.topStockAlertDemand || [];
+  const funnelMaxCount = Math.max(
+    1,
+    Number(orderFunnel?.created || 0),
+    Number(orderFunnel?.paid || 0),
+    Number(orderFunnel?.shipped || 0),
+    Number(orderFunnel?.completed || 0),
+    Number(orderFunnel?.cancelled || 0),
+    Number(orderFunnel?.refunded || 0),
+  );
+  const funnelSteps = orderFunnel ? [
+    { key: 'created', label: t('pages.adminDashboard.funnelCreated'), count: Number(orderFunnel.created || 0), color: '#124734' },
+    { key: 'paid', label: t('pages.adminDashboard.funnelPaid'), count: Number(orderFunnel.paid || 0), color: '#1d6f42' },
+    { key: 'shipped', label: t('pages.adminDashboard.funnelShipped'), count: Number(orderFunnel.shipped || 0), color: '#2b7a5c' },
+    { key: 'completed', label: t('pages.adminDashboard.funnelCompleted'), count: Number(orderFunnel.completed || 0), color: '#52c41a' },
+    { key: 'cancelled', label: t('pages.adminDashboard.funnelCancelled'), count: Number(orderFunnel.cancelled || 0), color: '#d46b08' },
+    { key: 'refunded', label: t('pages.adminDashboard.funnelRefunded'), count: Number(orderFunnel.refunded || 0), color: '#cf1322' },
+  ] : [];
+  const couponRoiColumns = [
+    {
+      title: t('pages.adminDashboard.couponRoiCoupon'),
+      dataIndex: 'name',
+      key: 'name',
+      render: (_value: string, record: DashboardCouponRoiItem) => (
+        <div className="admin-dashboard__couponCell">
+          <span>{record.name}</span>
+          {record.code ? <ShopTag color="blue">{record.code}</ShopTag> : null}
+        </div>
+      ),
+    },
+    { title: t('pages.adminDashboard.couponRoiClaimed'), dataIndex: 'claimed', key: 'claimed', width: 84 },
+    { title: t('pages.adminDashboard.couponRoiRedeemed'), dataIndex: 'redeemed', key: 'redeemed', width: 92 },
+    {
+      title: t('pages.adminDashboard.couponRoiRate'),
+      dataIndex: 'redemptionRate',
+      key: 'redemptionRate',
+      width: 112,
+      render: (value: number) => `${Number(value || 0).toFixed(1)}%`,
+    },
+    {
+      title: t('pages.adminDashboard.couponRoiRevenue'),
+      dataIndex: 'attributedRevenue',
+      key: 'attributedRevenue',
+      width: 120,
+      render: (value: number) => <span className="commerce-money">{formatMoney(Number(value || 0))}</span>,
+    },
+    {
+      title: t('pages.adminDashboard.couponRoiDiscount'),
+      dataIndex: 'discountCost',
+      key: 'discountCost',
+      width: 116,
+      render: (value: number) => <span className="commerce-money">{formatMoney(Number(value || 0))}</span>,
+    },
+    {
+      title: t('pages.adminDashboard.couponRoiNet'),
+      dataIndex: 'netRevenue',
+      key: 'netRevenue',
+      width: 120,
+      render: (value: number) => <strong className="commerce-money">{formatMoney(Number(value || 0))}</strong>,
+    },
+  ];
+  const stockAlertDemandColumns = [
+    {
+      title: t('pages.adminDashboard.stockAlertDemandProduct'),
+      dataIndex: 'productName',
+      key: 'productName',
+      render: (value: string, record: DashboardStockAlertDemandItem) => value || `#${record.productId}`,
+    },
+    {
+      title: t('pages.adminDashboard.stockAlertDemandStock'),
+      dataIndex: 'stock',
+      key: 'stock',
+      width: 90,
+      render: (value: number) => <ShopTag color={Number(value || 0) <= 0 ? 'red' : 'orange'}>{Number(value || 0)}</ShopTag>,
+    },
+    {
+      title: t('pages.adminDashboard.stockAlertDemandActive'),
+      dataIndex: 'activeAlerts',
+      key: 'activeAlerts',
+      width: 110,
+      render: (value: number) => <ShopTag color="blue">{Number(value || 0)}</ShopTag>,
+    },
+  ];
 
   return (
     <div className={`admin-dashboard admin-dashboard--${language}`}>
@@ -1282,6 +1388,91 @@ const AdminDashboard: React.FC = () => {
         </Col>
       </Row>
 
+      <Row gutter={[16, 16]} className="admin-dashboard__contentRow admin-dashboard__biRow">
+        <Col xs={24} lg={8}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.funnelTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div className="admin-dashboard__funnel" data-testid="admin-dashboard-order-funnel">
+              <div className="admin-dashboard__funnelHeader">
+                <ShopTypography.Text type="secondary">{t('pages.adminDashboard.funnelSubtitle')}</ShopTypography.Text>
+                {orderFunnel && orderFunnel.avgHoursToShip != null && Number.isFinite(Number(orderFunnel.avgHoursToShip)) ? (
+                  <ShopTag color="green">
+                    {t('pages.adminDashboard.funnelAvgHoursToShip', {
+                      hours: Number(orderFunnel.avgHoursToShip).toFixed(1),
+                    })}
+                  </ShopTag>
+                ) : null}
+              </div>
+              {funnelSteps.length > 0 ? (
+                <div className="admin-dashboard__breakdownList">
+                  {funnelSteps.map((step) => (
+                    <div key={step.key} className="admin-dashboard__breakdownItem">
+                      <div className="admin-dashboard__breakdownItemHeader">
+                        <span className="admin-dashboard__breakdownName">{step.label}</span>
+                        <strong>{step.count}</strong>
+                      </div>
+                      <ShopProgress
+                        percent={Math.min(100, Math.round((step.count / funnelMaxCount) * 100))}
+                        showInfo={false}
+                        strokeColor={step.color}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.noOrderData')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={10}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.couponRoiTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div data-testid="admin-dashboard-coupon-roi">
+              {couponRoi.length > 0 ? (
+                <Table
+                  columns={couponRoiColumns}
+                  dataSource={couponRoi}
+                  rowKey="couponId"
+                  pagination={false}
+                  size="small"
+                  scroll={{ x: 640 }}
+                />
+              ) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.couponRoiEmpty')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={6}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.stockAlertDemandTitle')}
+            extra={renderScopeBadge('allTime')}
+          >
+            <div data-testid="admin-dashboard-stock-alert-demand">
+              {topStockAlertDemand.length > 0 ? (
+                <Table
+                  columns={stockAlertDemandColumns}
+                  dataSource={topStockAlertDemand}
+                  rowKey="productId"
+                  pagination={false}
+                  size="small"
+                />
+              ) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.stockAlertDemandEmpty')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+      </Row>
+
       <section className={`admin-dashboard__readiness admin-dashboard__readiness--${commercialReadinessTone}`} aria-label={commercialReadinessTitle}>
         <div className="admin-dashboard__readinessScore">
           <span className="admin-dashboard__readinessEyebrow">{t('pages.adminDashboard.commercialReadiness.eyebrow')}</span>
@@ -1331,36 +1522,54 @@ const AdminDashboard: React.FC = () => {
       <section className="admin-dashboard__opsHub" data-testid="admin-dashboard-ops-hub">
         <div className="admin-dashboard__opsTabs" role="tablist" aria-label={actionCenterLabel}>
           <button
+            id="admin-dashboard-ops-tab-actions"
             type="button"
             role="tab"
             aria-selected={activeOpsTab === 'actions'}
+            aria-controls="admin-dashboard-ops-panel-actions"
+            tabIndex={activeOpsTab === 'actions' ? 0 : -1}
             className={`admin-dashboard__opsTab${activeOpsTab === 'actions' ? ' admin-dashboard__opsTab--active' : ''}`}
             onClick={() => setActiveOpsTab('actions')}
+            onKeyDown={handleOpsTabKeyDown}
           >
             {t('pages.adminDashboard.actionCenterTitle')} ({openActionCount})
           </button>
           <button
+            id="admin-dashboard-ops-tab-returns"
             type="button"
             role="tab"
             aria-selected={activeOpsTab === 'returns'}
+            aria-controls="admin-dashboard-ops-panel-returns"
+            tabIndex={activeOpsTab === 'returns' ? 0 : -1}
             className={`admin-dashboard__opsTab${activeOpsTab === 'returns' ? ' admin-dashboard__opsTab--active' : ''}`}
             onClick={() => setActiveOpsTab('returns')}
+            onKeyDown={handleOpsTabKeyDown}
           >
             {paymentRefundCopy.title} ({opsAfterSalesTotal})
           </button>
           <button
+            id="admin-dashboard-ops-tab-sla"
             type="button"
             role="tab"
             aria-selected={activeOpsTab === 'sla'}
+            aria-controls="admin-dashboard-ops-panel-sla"
+            tabIndex={activeOpsTab === 'sla' ? 0 : -1}
             className={`admin-dashboard__opsTab${activeOpsTab === 'sla' ? ' admin-dashboard__opsTab--active' : ''}`}
             onClick={() => setActiveOpsTab('sla')}
+            onKeyDown={handleOpsTabKeyDown}
           >
             {slaCopy.title} ({operationsSlaRiskTotal})
           </button>
         </div>
 
         {activeOpsTab === 'actions' ? (
-          <div className={`admin-dashboard__actionBar admin-dashboard__actionBar--${openActionCount > 0 ? 'active' : 'calm'}`} aria-label={actionCenterLabel}>
+          <div
+            id="admin-dashboard-ops-panel-actions"
+            role="tabpanel"
+            aria-labelledby="admin-dashboard-ops-tab-actions"
+            tabIndex={0}
+            className={`admin-dashboard__actionBar admin-dashboard__actionBar--${openActionCount > 0 ? 'active' : 'calm'}`}
+          >
             <div className="admin-dashboard__actionIntro">
               <WarningOutlined />
               <div>
@@ -1388,7 +1597,13 @@ const AdminDashboard: React.FC = () => {
         ) : null}
 
         {activeOpsTab === 'returns' ? (
-          <section className={`admin-dashboard__paymentOps admin-dashboard__paymentOps--${paymentReturnRiskScore === 0 ? 'ready' : paymentReturnRiskScore >= 6 ? 'risk' : 'watch'}`} aria-label={paymentRefundCopy.title}>
+          <section
+            id="admin-dashboard-ops-panel-returns"
+            role="tabpanel"
+            aria-labelledby="admin-dashboard-ops-tab-returns"
+            tabIndex={0}
+            className={`admin-dashboard__paymentOps admin-dashboard__paymentOps--${paymentReturnRiskScore === 0 ? 'ready' : paymentReturnRiskScore >= 6 ? 'risk' : 'watch'}`}
+          >
             <div className="admin-dashboard__paymentOpsIntro">
               <ShopTypography.Text strong>{paymentRefundCopy.title}</ShopTypography.Text>
               <ShopTypography.Text type="secondary">{paymentRefundCopy.subtitle}</ShopTypography.Text>
@@ -1427,7 +1642,13 @@ const AdminDashboard: React.FC = () => {
         ) : null}
 
         {activeOpsTab === 'sla' ? (
-          <section className={`admin-dashboard__sla admin-dashboard__sla--${operationsSlaRiskTotal === 0 ? 'ready' : operationsSlaRiskTotal >= 4 ? 'risk' : 'watch'}`} aria-label={slaCopy.title}>
+          <section
+            id="admin-dashboard-ops-panel-sla"
+            role="tabpanel"
+            aria-labelledby="admin-dashboard-ops-tab-sla"
+            tabIndex={0}
+            className={`admin-dashboard__sla admin-dashboard__sla--${operationsSlaRiskTotal === 0 ? 'ready' : operationsSlaRiskTotal >= 4 ? 'risk' : 'watch'}`}
+          >
             <div className="admin-dashboard__slaIntro">
               <ClockCircleOutlined />
               <div>

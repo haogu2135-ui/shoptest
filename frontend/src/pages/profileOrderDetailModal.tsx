@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
+import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
 import ShopTag from '../components/ShopTag';
@@ -199,30 +200,26 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                 <dd className="profile-page__descValue">{new Date(selectedOrder.returnRejectedAt).toLocaleString(dateLocale)}</dd>
               </div>
               ) : null}
-              {selectedOrder.returnRejectionReason ? (
-                <div className="profile-page__descRow">
+              {selectedOrder.returnRejectionReason && selectedOrder.returnRejectionReason.trim() ? (
+                <div className="profile-page__descRow" data-profile-order-detail-rejection-reason="true">
                   <dt className="profile-page__descLabel">{t('pages.orderTracking.returnRejectionReason')}</dt>
                   <dd className="profile-page__descValue">
-                    <span className="profile-page__text profile-page__text--danger">{selectedOrder.returnRejectionReason}</span>
+                    <span className="profile-page__text profile-page__text--danger">{selectedOrder.returnRejectionReason.trim()}</span>
                   </dd>
                 </div>
               ) : null}
               {returnEvidenceImages.length > 0 ? (
-                <div className="profile-page__descRow">
+                <div className="profile-page__descRow" data-profile-order-detail-return-evidence="true">
                   <dt className="profile-page__descLabel">{t('pages.orderTracking.returnEvidencePhotos')}</dt>
                   <dd className="profile-page__descValue">
                     <div className="profile-return-evidence__list">
                       {returnEvidenceImages.map((url, idx) => (
-                        <img
+                        <ReturnEvidenceImage
                           key={`${url}-${idx}`}
-                          src={resolveOrderImage(url)}
+                          src={url}
                           alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
                           className="profile-return-evidence__thumb"
-                          width={56}
-                          height={56}
-                          loading="lazy"
-                          decoding="async"
-                          onError={useImageFallback}
+                          size="sm"
                         />
                       ))}
                     </div>

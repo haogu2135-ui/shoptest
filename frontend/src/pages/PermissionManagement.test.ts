@@ -85,4 +85,16 @@ describe('PermissionManagement async state guards', () => {
     expect(pageSource).toContain('savingRef.current = false;');
     expect(pageSource).toContain('if (mountedRef.current) setSaving(false);');
   });
+
+  it('enforces field length counters, deactivation warning confirmation, modal closeLabel, and filtered empty reset', () => {
+    expect(pageSource).toContain('maxLength={50} showCount');
+    expect(pageSource).toContain('maxLength={100} showCount');
+    expect(pageSource).toContain('maxLength={500} showCount');
+    expect(pageSource).toContain("closeLabel={t('pages.permissions.closeRoleModal')}");
+    expect(pageSource).toContain("t('pages.permissions.deactivateRoleWarningTitle')");
+    expect(pageSource).toContain("t('pages.permissions.deactivateRoleWarning')");
+    expect(pageSource).toContain('<ShopConfirm');
+    expect(pageSource).toContain("t('common.filteredEmptyTitle')");
+    expect(pageSource).toContain("t('common.resetFilters')");
+  });
 });

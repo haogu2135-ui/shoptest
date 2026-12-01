@@ -614,6 +614,17 @@ const CategoryManagement: React.FC = () => {
         size="middle"
         pagination={false}
         scroll={{ x: 1240 }}
+        locale={{
+          emptyText: keyword.trim() ? (
+            <div className="category-management-page__filteredEmpty">
+              <Text strong>{t('common.filteredEmptyTitle')}</Text>
+              <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+              <ShopButton size="small" onClick={() => setKeyword('')}>
+                {t('common.resetFilters')}
+              </ShopButton>
+            </div>
+          ) : undefined,
+        }}
       />
         </>
       ) : null}
@@ -632,7 +643,7 @@ const CategoryManagement: React.FC = () => {
       >
         <Form form={form} layout="vertical">
           <Form.Item name="name" label={t('pages.categoryAdmin.name')} rules={[{ required: true, message: t('pages.categoryAdmin.nameRequired') }]}>
-            <ShopInput placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.name')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.name')}`} />
+            <ShopInput maxLength={100} showCount placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.name')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.name')}`} />
           </Form.Item>
 
           <ShopDivider>{t('pages.categoryAdmin.languageSettings')}</ShopDivider>
@@ -644,10 +655,10 @@ const CategoryManagement: React.FC = () => {
                 children: (
                   <>
                     <Form.Item name={['localizedContent', 'en', 'name']} label={t('pages.categoryAdmin.englishName')}>
-                      <ShopInput placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishName')}`} />
+                      <ShopInput maxLength={100} showCount placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishName')}`} />
                     </Form.Item>
                     <Form.Item name={['localizedContent', 'en', 'description']} label={t('pages.categoryAdmin.englishDescription')}>
-                      <ShopTextArea rows={3} placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishDescription')}`} />
+                      <ShopTextArea rows={3} maxLength={500} showCount placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.englishDescription')}`} />
                     </Form.Item>
                   </>
                 ),
@@ -658,10 +669,10 @@ const CategoryManagement: React.FC = () => {
                 children: (
                   <>
                     <Form.Item name={['localizedContent', 'es', 'name']} label={t('pages.categoryAdmin.spanishName')}>
-                      <ShopInput placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishName')}`} />
+                      <ShopInput maxLength={100} showCount placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishName')}`} />
                     </Form.Item>
                     <Form.Item name={['localizedContent', 'es', 'description']} label={t('pages.categoryAdmin.spanishDescription')}>
-                      <ShopTextArea rows={3} placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishDescription')}`} />
+                      <ShopTextArea rows={3} maxLength={500} showCount placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.spanishDescription')}`} />
                     </Form.Item>
                   </>
                 ),
@@ -672,10 +683,10 @@ const CategoryManagement: React.FC = () => {
                 children: (
                   <>
                     <Form.Item name={['localizedContent', 'zh', 'name']} label={t('pages.categoryAdmin.chineseName')}>
-                      <ShopInput placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseName')}`} />
+                      <ShopInput maxLength={100} showCount placeholder={t('pages.categoryAdmin.namePlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseName')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseName')}`} />
                     </Form.Item>
                     <Form.Item name={['localizedContent', 'zh', 'description']} label={t('pages.categoryAdmin.chineseDescription')}>
-                      <ShopTextArea rows={3} placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseDescription')}`} />
+                      <ShopTextArea rows={3} maxLength={500} showCount placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseDescription')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.chineseDescription')}`} />
                     </Form.Item>
                   </>
                 ),
@@ -696,7 +707,7 @@ const CategoryManagement: React.FC = () => {
           </Form.Item>
 
           <Form.Item name="imageUrl" label={t('pages.categoryAdmin.imageUrl')}>
-            <ShopInput placeholder="https://..." onChange={(event) => setImagePreviewUrl(event.target.value)} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.imageUrl')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.imageUrl')}`} />
+            <ShopInput maxLength={500} showCount placeholder="https://..." onChange={(event) => setImagePreviewUrl(event.target.value)} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.imageUrl')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.imageUrl')}`} />
           </Form.Item>
 
           {imagePreviewUrl ? (
@@ -714,7 +725,7 @@ const CategoryManagement: React.FC = () => {
           ) : null}
 
           <Form.Item name="description" label={t('pages.categoryAdmin.description')}>
-            <ShopTextArea rows={3} placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.description')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.description')}`} />
+            <ShopTextArea rows={3} maxLength={500} showCount placeholder={t('pages.categoryAdmin.descriptionPlaceholder')} aria-label={`${categoryEditorLabel}: ${t('pages.categoryAdmin.description')}`} title={`${categoryEditorLabel}: ${t('pages.categoryAdmin.description')}`} />
           </Form.Item>
         </Form>
       </ShopModal>

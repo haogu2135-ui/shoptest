@@ -56,4 +56,10 @@ describe('TrafficControl source guards', () => {
     expect(pageSource).toContain("formatSafeDateTime(value, dateLocale, '-')");
     expect(pageSource.match(/okButtonProps=\{\{ danger: true, disabled: actionDisabled/g)?.length).toBe(3);
   });
+
+  it('uses ShopSkeleton for initial loading without wrapping the page in a live status region', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+  });
 });

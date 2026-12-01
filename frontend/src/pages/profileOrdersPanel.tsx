@@ -490,9 +490,9 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                                 {primaryItem.selectedSpecs ? <span className="profile-page__text profile-page__text--secondary">{formatSelectedSpecs(primaryItem.selectedSpecs, t, language)}</span> : null}
                                 {items.length > 1 ? <span className="profile-page__text profile-page__text--secondary">{t('pages.profile.moreItems', { count: items.length - 1 })}</span> : null}
                                 {order.shippingAddress ? <span className="profile-page__text profile-page__text--secondary">{order.shippingAddress}</span> : null}
-                                {order.returnRejectionReason ? (
-                                  <span className="profile-page__text profile-page__text--danger">
-                                    {t('pages.orderTracking.returnRejectionReason')}: {order.returnRejectionReason}
+                                {order.returnRejectionReason && order.returnRejectionReason.trim() ? (
+                                  <span className="profile-page__text profile-page__text--danger" data-profile-order-rejection-reason="true">
+                                    {t('pages.orderTracking.returnRejectionReason')}: {order.returnRejectionReason.trim()}
                                   </span>
                                 ) : null}
                                 {Number(order.refundedAmount || 0) > 0 ? (
@@ -519,6 +519,11 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                           ) : (
                             <span className="profile-page__text profile-page__text--secondary">{t('pages.profile.noOrderItems')}</span>
                           )}
+                          {!primaryItem && order.returnRejectionReason && order.returnRejectionReason.trim() ? (
+                            <span className="profile-page__text profile-page__text--danger" data-profile-order-rejection-reason="true">
+                              {t('pages.orderTracking.returnRejectionReason')}: {order.returnRejectionReason.trim()}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="profile-order-card__amount">
                           <span className="profile-page__text profile-page__text--secondary profile-order-card__mobileLabel">{t('pages.profile.goodsAmount')}</span>
