@@ -34,6 +34,7 @@ class AdminAnalyticsRepositoryIntegrationTest {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS stock_alerts");
+            statement.execute("DROP TABLE IF EXISTS cart_items");
             statement.execute("DROP TABLE IF EXISTS user_coupons");
             statement.execute("DROP TABLE IF EXISTS order_items");
             statement.execute("DROP TABLE IF EXISTS orders");
@@ -42,7 +43,7 @@ class AdminAnalyticsRepositoryIntegrationTest {
             statement.execute("DROP TABLE IF EXISTS categories");
 
             statement.execute("CREATE TABLE categories (id BIGINT PRIMARY KEY, name VARCHAR(100))");
-            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10)");
+            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10, price DECIMAL(10,2) DEFAULT 0.00)");
             statement.execute("CREATE TABLE coupons (id BIGINT PRIMARY KEY, name VARCHAR(120), code VARCHAR(64))");
             statement.execute("CREATE TABLE orders ("
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT NULL, status VARCHAR(30), "
@@ -56,10 +57,13 @@ class AdminAnalyticsRepositoryIntegrationTest {
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT, status VARCHAR(20), claimed_at TIMESTAMP NOT NULL)");
             statement.execute("CREATE TABLE stock_alerts ("
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, product_id BIGINT, status VARCHAR(20))");
+            statement.execute("CREATE TABLE cart_items ("
+                    + "id BIGINT PRIMARY KEY, user_id BIGINT, product_id BIGINT, quantity INT, "
+                    + "price DECIMAL(10,2), updated_at TIMESTAMP NOT NULL)");
 
             statement.execute("INSERT INTO categories (id, name) VALUES (1, 'Dog Food'), (2, 'Cat Toys')");
-            statement.execute("INSERT INTO products (id, name, brand, category_id, stock) VALUES "
-                    + "(10, 'Kibble', 'PawPure', 1, 0), (11, 'Wand', 'MeowPlay', 2, 5), (12, 'Catnip', 'MeowPlay', 2, 0)");
+            statement.execute("INSERT INTO products (id, name, brand, category_id, stock, price) VALUES "
+                    + "(10, 'Kibble', 'PawPure', 1, 0, 100.00), (11, 'Wand', 'MeowPlay', 2, 5, 25.00), (12, 'Catnip', 'MeowPlay', 2, 0, 40.00)");
             statement.execute("INSERT INTO coupons (id, name, code) VALUES (20, 'Summer 20', 'SUM20'), (21, 'Unused', 'NOPE')");
             statement.execute("INSERT INTO orders (id, user_id, coupon_id, status, total_amount, discount_amount, refunded_amount, shipped_at, completed_at, refunded_at, created_at) VALUES "
                     + "(100, 1, 20, 'COMPLETED', 200.00, 25.00, 20.00, '2026-06-14 16:00:00', '2026-06-15 10:00:00', NULL, '2026-06-14 10:00:00'), "
@@ -80,6 +84,11 @@ class AdminAnalyticsRepositoryIntegrationTest {
             statement.execute("INSERT INTO stock_alerts (id, user_id, product_id, status) VALUES "
                     + "(1, 1, 10, 'ACTIVE'), (2, 2, 10, 'ACTIVE'), (3, 3, 10, 'NOTIFIED'), "
                     + "(4, 1, 11, 'ACTIVE'), (5, 1, 12, 'ACTIVE')");
+            statement.execute("INSERT INTO cart_items (id, user_id, product_id, quantity, price, updated_at) VALUES "
+                    + "(1, 1, 10, 2, 100.00, '2026-06-13 10:00:00'), "
+                    + "(2, 1, 11, 1, 25.00, '2026-06-13 11:00:00'), "
+                    + "(3, 2, 10, 1, 100.00, '2026-06-14 08:00:00'), "
+                    + "(4, 3, 12, 3, 40.00, '2026-06-15 10:00:00')");
         }
 
         Environment environment = new Environment("test", new JdbcTransactionFactory(), dataSource);
@@ -145,6 +154,24 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals(2L, ((Number) stockDemand.get(0).get("activealerts")).longValue());
             assertEquals(12L, ((Number) stockDemand.get(1).get("productid")).longValue());
             assertEquals(1L, ((Number) stockDemand.get(1).get("activealerts")).longValue());
+
+            LocalDateTime staleCutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+            Map<String, Object> abandonedOverview = repo.abandonedCartOverview(staleCutoff);
+            assertEquals(2L, ((Number) abandonedOverview.get("abandonedcartcount")).longValue());
+            assertEquals(4L, ((Number) abandonedOverview.get("abandoneditemcount")).longValue());
+            assertEquals(0, new BigDecimal("325.00").compareTo(new BigDecimal(String.valueOf(abandonedOverview.get("abandonedvalue")))));
+
+            List<Map<String, Object>> abandonedProducts = repo.topAbandonedCartProducts(staleCutoff, 10);
+            assertEquals(2, abandonedProducts.size());
+            assertEquals(10L, ((Number) abandonedProducts.get(0).get("productid")).longValue());
+            assertEquals("Kibble", abandonedProducts.get(0).get("productname"));
+            assertEquals("PawPure", abandonedProducts.get(0).get("brand"));
+            assertEquals(2L, ((Number) abandonedProducts.get(0).get("cartusers")).longValue());
+            assertEquals(3L, ((Number) abandonedProducts.get(0).get("totalquantity")).longValue());
+            assertEquals(0, new BigDecimal("300.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(0).get("potentialrevenue")))));
+            assertEquals(11L, ((Number) abandonedProducts.get(1).get("productid")).longValue());
+            assertEquals(1L, ((Number) abandonedProducts.get(1).get("cartusers")).longValue());
+            assertEquals(0, new BigDecimal("25.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(1).get("potentialrevenue")))));
         }
     }
 }

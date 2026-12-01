@@ -8,6 +8,8 @@ import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';
+import { syncGuestStockAlertsToAccount } from '../utils/stockAlerts';
+import { syncGuestSavedItemsToAccount } from '../utils/saveForLater';
 
 const useAuthSource = fs.readFileSync(path.resolve(__dirname, 'useAuth.ts'), 'utf8');
 
@@ -41,6 +43,14 @@ jest.mock('../utils/guestCartMerge', () => ({
     failureReasons: [],
     items: [],
   })),
+}));
+
+jest.mock('../utils/stockAlerts', () => ({
+  syncGuestStockAlertsToAccount: jest.fn(() => Promise.resolve([])),
+}));
+
+jest.mock('../utils/saveForLater', () => ({
+  syncGuestSavedItemsToAccount: jest.fn(() => Promise.resolve([])),
 }));
 
 jest.mock('../i18n', () => ({
@@ -326,6 +336,8 @@ describe('AuthProvider initial profile cleanup', () => {
 
     await waitFor(() => expect(getByTestId('login-username').textContent).toBe('jane'));
     await waitFor(() => expect(mergeGuestCartOnSignIn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(syncGuestStockAlertsToAccount).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(syncGuestSavedItemsToAccount).toHaveBeenCalledTimes(1));
     expect(mergeGuestCartOnSignIn).toHaveBeenCalledWith(expect.objectContaining({
       reportContext: 'useAuth.mergeGuestCart',
     }));

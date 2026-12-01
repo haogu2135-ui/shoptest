@@ -201,6 +201,7 @@ public class AdminRoleService {
 
     private static final Map<String, String> PATH_PERMISSIONS = Map.ofEntries(
             Map.entry("/dashboard", "dashboard"),
+            Map.entry("/analytics", "dashboard"),
             Map.entry("/products", "products"),
             Map.entry("/brands", "brands"),
             Map.entry("/categories", "categories"),

@@ -1,13 +1,17 @@
 package com.example.shop.service;
 
 import com.example.shop.config.MailAccountProperties;
+import com.example.shop.entity.Order;
+import com.example.shop.entity.OrderItem;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -92,5 +96,95 @@ class OrderEmailNotificationServiceTest {
         assertTrue(es.contains("Ver mis pedidos"));
         assertTrue(es.contains("Rastrear pedido"));
         assertTrue(es.contains("lang=\"es-MX\""));
+    }
+
+    @Test
+    void renderHtmlWithOrderEmailContextRendersItemsTotalsTrackingAndDeepLinkInEnZhEs() {
+        OrderEmailNotificationService service = new OrderEmailNotificationService(new MailAccountProperties());
+        ReflectionTestUtils.setField(service, "storefrontBaseUrlConfig", "https://shop.example.com/");
+
+        Order order = new Order();
+        order.setOrderNo("SO-2026-888");
+        order.setStatus("SHIPPED");
+        order.setOriginalAmount(new BigDecimal("450.00"));
+        order.setDiscountAmount(new BigDecimal("50.00"));
+        order.setShippingFee(new BigDecimal("35.00"));
+        order.setTotalAmount(new BigDecimal("435.00"));
+        order.setTrackingCarrierName("DHL Express");
+        order.setTrackingCarrierCode("DHL");
+        order.setTrackingNumber("TRK-888-XYZ");
+
+        OrderItem item = new OrderItem();
+        item.setProductId(10L);
+        item.setProductNameSnapshot("Salmon <Kibble> 2kg");
+        item.setSelectedSpecs("{\"Size\":\"2kg\"}");
+        item.setQuantity(2);
+        item.setPrice(new BigDecimal("225.00"));
+
+        OrderEmailNotificationService.OrderEmailContext ctx =
+                OrderEmailNotificationService.OrderEmailContext.from(order, List.of(item));
+
+        String enHtml = service.renderHtml("ShopMX", "Order shipped", "Your order is on the way.", ctx);
+        assertTrue(enHtml.contains("https://shop.example.com/track-order?orderNo=SO-2026-888"));
+        assertTrue(enHtml.contains("Order #SO-2026-888"));
+        assertTrue(enHtml.contains("Shipment Tracking"));
+        assertTrue(enHtml.contains("DHL Express"));
+        assertTrue(enHtml.contains("TRK-888-XYZ"));
+        assertTrue(enHtml.contains("Salmon &lt;Kibble&gt; 2kg"));
+        assertTrue(enHtml.contains("$450.00 MXN"));
+        assertTrue(enHtml.contains("-$50.00 MXN"));
+        assertTrue(enHtml.contains("$35.00 MXN"));
+        assertTrue(enHtml.contains("$435.00 MXN"));
+        assertFalse(enHtml.contains("Salmon <Kibble> 2kg"));
+
+        String zhHtml = service.renderHtml("ShopMX", "订单已发货", "您的订单已发出。", ctx);
+        assertTrue(zhHtml.contains("物流追踪信息"));
+        assertTrue(zhHtml.contains("商品小计"));
+        assertTrue(zhHtml.contains("优惠减免"));
+        assertTrue(zhHtml.contains("订单总计"));
+        assertTrue(zhHtml.contains("https://shop.example.com/track-order?orderNo=SO-2026-888"));
+
+        String esHtml = service.renderHtml("ShopMX", "Pedido enviado", "Tu pedido va en camino.", ctx);
+        assertTrue(esHtml.contains("Seguimiento del envío"));
+        assertTrue(esHtml.contains("Paquetería"));
+        assertTrue(esHtml.contains("Descuento"));
+        assertTrue(esHtml.contains("https://shop.example.com/track-order?orderNo=SO-2026-888"));
+    }
+
+    @Test
+    void renderBackInStockHtmlSupportsEnZhEsAndBackwardsCompatibleSignature() {
+        OrderEmailNotificationService service = new OrderEmailNotificationService(new MailAccountProperties());
+
+        String defaultEn = service.renderBackInStockHtml(
+                "ShopMX",
+                "Back in stock: Cat Tree",
+                "Cat Tree",
+                "https://shop.example.com/products/42");
+        assertTrue(defaultEn.contains("lang=\"en\""));
+        assertTrue(defaultEn.contains("BACK IN STOCK"));
+        assertTrue(defaultEn.contains("View product"));
+
+        String zh = service.renderBackInStockHtml(
+                "ShopMX",
+                "商品已补货：猫爬架",
+                "猫爬架",
+                "https://shop.example.com/products/42",
+                Locale.SIMPLIFIED_CHINESE);
+        assertTrue(zh.contains("lang=\"zh-CN\""));
+        assertTrue(zh.contains("补货通知"));
+        assertTrue(zh.contains("立即查看商品"));
+
+        String es = service.renderBackInStockHtml(
+                "ShopMX",
+                "De vuelta en stock: Rascador",
+                "Rascador",
+                "https://shop.example.com/products/42",
+                Locale.forLanguageTag("es-MX"));
+        assertTrue(es.contains("lang=\"es-MX\""));
+        assertTrue(es.contains("DE VUELTA EN STOCK"));
+        assertTrue(es.contains("Ver producto"));
+
+        assertFalse(service.trySendOrderStatusEmail("customer@example.com", "Order shipped", "Shipped", null));
+        assertFalse(service.trySendBackInStockEmail("customer@example.com", "Cat Tree", 42L, Locale.SIMPLIFIED_CHINESE));
     }
 }

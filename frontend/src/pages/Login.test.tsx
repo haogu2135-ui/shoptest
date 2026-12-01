@@ -839,4 +839,12 @@ describe('Login accessibility labels', () => {
     expect(css).toMatch(/\.shopee-login-tabs \.shopee-login-tabs__tabLabel\s*\{[^}]*font-size:\s*13px;[^}]*white-space:\s*normal;/);
   });
 
+  it('triggers non-blocking guest stock-alert and save-for-later sync on sign-in alongside cart merge', () => {
+    const source = readLoginPageOnly();
+    expect(source).toContain("import { syncGuestStockAlertsToAccount } from '../utils/stockAlerts';");
+    expect(source).toContain("import { syncGuestSavedItemsToAccount } from '../utils/saveForLater';");
+    expect(source).toContain('void syncGuestStockAlertsToAccount().catch(');
+    expect(source).toContain('void syncGuestSavedItemsToAccount().catch(');
+  });
+
 });

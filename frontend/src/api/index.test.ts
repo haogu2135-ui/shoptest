@@ -3828,4 +3828,82 @@ const { adminApi } = require('./admin');
       expect.objectContaining({ params: { preview: true } }),
     );
   });
+
+  it('wires Round 4 loyalty, bought-together, bulk ship template, and abandoned cart analytics APIs', async () => {
+    const { loyaltyApi, productApi } = require('./storefront');
+    const { adminApi } = require('./admin');
+
+    // Loyalty summary & reward redemption
+    mockGet.mockResolvedValueOnce({
+      data: {
+        pointsBalance: 1200,
+        lifetimePoints: 2400,
+        lifetimeSpend: 3500,
+        tier: 'SILVER',
+        tierMultiplier: 1.25,
+        nextTier: 'GOLD',
+        spendToNextTier: 2500,
+        rewardCatalog: [],
+        recentLedger: [],
+      },
+    });
+    const loyaltySummary = await loyaltyApi.getMyLoyalty();
+    expect(loyaltySummary.data.tier).toBe('SILVER');
+    expect(mockGet).toHaveBeenLastCalledWith('/loyalty/me', {});
+
+    mockPost.mockResolvedValueOnce({
+      data: {
+        pointsBalance: 700,
+        coupon: { id: 9, name: 'Loyalty $50', couponType: 'FULL_REDUCTION' },
+        userCoupon: { id: 99, couponId: 9, status: 'UNUSED', couponName: 'Loyalty $50', couponType: 'FULL_REDUCTION' },
+      },
+    });
+    const redeemed = await loyaltyApi.redeemReward(' reward_50 ');
+    expect(redeemed.data.pointsBalance).toBe(700);
+    expect(mockPost).toHaveBeenLastCalledWith('/loyalty/me/redeem', { rewardCode: 'REWARD_50' }, {});
+    await expect(loyaltyApi.redeemReward('   ')).rejects.toThrow('Reward code is required');
+
+    // Frequently Bought Together
+    mockGet.mockResolvedValueOnce({
+      data: {
+        productId: 42,
+        items: [{ id: 101, name: 'Leash', price: 299, stock: 8, categoryId: 1, imageUrl: '/img.jpg', description: '', coPurchaseCount: 12, source: 'CO_PURCHASE' }],
+      },
+    });
+    const fbt = await productApi.getBoughtTogether(42, 99);
+    expect(fbt.data.productId).toBe(42);
+    expect(fbt.data.items).toHaveLength(1);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/products/42/bought-together',
+      expect.objectContaining({ params: { limit: 8 }, skipAuthHeader: true }),
+    );
+    const invalidFbt = await productApi.getBoughtTogether(0, 4);
+    expect(invalidFbt.data).toEqual({ productId: 0, items: [] });
+
+    // Admin batch-ship CSV template download
+    const templateBlob = new Blob(['orderNo,trackingNumber,carrierCode\n'], { type: 'text/csv' });
+    mockGet.mockResolvedValueOnce({ data: templateBlob });
+    await adminApi.downloadBatchShipTemplate(false);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/orders/batch-ship/template',
+      expect.objectContaining({ params: { includePending: false }, responseType: 'blob' }),
+    );
+
+    // Admin abandoned carts BI analytics
+    mockGet.mockResolvedValueOnce({
+      data: {
+        staleHours: 48,
+        abandonedCartCount: 3,
+        abandonedItemCount: 7,
+        abandonedValue: 2150,
+        topProducts: [],
+      },
+    });
+    const abandoned = await adminApi.getAbandonedCarts(9999, 999);
+    expect(abandoned.data.abandonedCartCount).toBe(3);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/analytics/abandoned-carts',
+      expect.objectContaining({ params: { staleHours: 720, limit: 50 } }),
+    );
+  });
 });

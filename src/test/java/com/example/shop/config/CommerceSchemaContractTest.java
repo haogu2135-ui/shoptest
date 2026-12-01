@@ -564,6 +564,26 @@ class CommerceSchemaContractTest {
                 "FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE")) {
             assertTrue(round3Migration.contains(snippet), "V15 should include: " + snippet);
         }
+
+        String round4Migration = readResource("db/migration/V16__round4_flagship_commercial.sql");
+        assertTrue(round4Migration.contains("information_schema.statistics"), "V16 should guard index additions idempotently");
+        for (String snippet : java.util.List.of(
+                "CREATE TABLE IF NOT EXISTS loyalty_accounts",
+                "user_id BIGINT PRIMARY KEY",
+                "points_balance INT NOT NULL DEFAULT 0",
+                "lifetime_points INT NOT NULL DEFAULT 0",
+                "lifetime_spend DECIMAL(12,2) NOT NULL DEFAULT 0.00",
+                "tier VARCHAR(20) NOT NULL DEFAULT 'BRONZE'",
+                "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+                "CHECK (points_balance >= 0)",
+                "CREATE TABLE IF NOT EXISTS loyalty_ledger",
+                "uk_loyalty_event_ref (event_type, reference_type, reference_id)",
+                "idx_loyalty_ledger_user_created (user_id, created_at, id)",
+                "idx_cart_items_updated_user (updated_at, user_id)",
+                "idx_user_coupons_claimed_coupon (claimed_at, coupon_id)",
+                "idx_orders_coupon_created_status (coupon_id, created_at, status)")) {
+            assertTrue(round4Migration.contains(snippet), "V16 should include: " + snippet);
+        }
     }
 
     @Test

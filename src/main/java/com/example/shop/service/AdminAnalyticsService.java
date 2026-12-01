@@ -25,6 +25,11 @@ public class AdminAnalyticsService {
     public static final int DEFAULT_DAYS = 7;
     public static final int MAX_DAYS = 365;
     public static final int TOP_BREAKDOWN_LIMIT = 10;
+    public static final int DEFAULT_ABANDONED_CART_STALE_HOURS = 24;
+    public static final int MIN_ABANDONED_CART_STALE_HOURS = 1;
+    public static final int MAX_ABANDONED_CART_STALE_HOURS = 720;
+    public static final int DEFAULT_ABANDONED_CART_LIMIT = 10;
+    public static final int MAX_ABANDONED_CART_LIMIT = 50;
 
     private final AdminAnalyticsRepository analyticsRepository;
     private Clock clock = Clock.systemDefaultZone();
@@ -91,11 +96,39 @@ public class AdminAnalyticsService {
                 analyticsRepository.couponRoi(currentStart, currentEndExclusive, TOP_BREAKDOWN_LIMIT)));
         result.put("topStockAlertDemand", normalizeStockAlertDemand(
                 analyticsRepository.topStockAlertDemand(TOP_BREAKDOWN_LIMIT)));
+        result.put("abandonedCartInsights", getAbandonedCartInsights(
+                DEFAULT_ABANDONED_CART_STALE_HOURS, DEFAULT_ABANDONED_CART_LIMIT));
         result.put("salesTrend", buildSalesTrend(range,
                 analyticsRepository.salesTrend(currentStart, currentEndExclusive)));
         log.debug("Computed admin dashboard analytics for {}..{} ({} days)",
                 range.getStartDate(), range.getEndDate(), range.getDays());
         return result;
+    }
+
+    public Map<String, Object> getAbandonedCartInsights(Integer staleHours, Integer limit) {
+        int resolvedStaleHours = staleHours == null ? DEFAULT_ABANDONED_CART_STALE_HOURS : staleHours;
+        int resolvedLimit = limit == null ? DEFAULT_ABANDONED_CART_LIMIT : limit;
+        return getAbandonedCartInsights(resolvedStaleHours, resolvedLimit);
+    }
+
+    public Map<String, Object> getAbandonedCartInsights(int staleHours, int limit) {
+        int safeStaleHours = Math.max(MIN_ABANDONED_CART_STALE_HOURS,
+                Math.min(staleHours, MAX_ABANDONED_CART_STALE_HOURS));
+        int safeLimit = Math.max(1, Math.min(limit, MAX_ABANDONED_CART_LIMIT));
+        LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(safeStaleHours);
+        Map<String, Object> overview = analyticsRepository.abandonedCartOverview(cutoff);
+        List<Map<String, Object>> topProducts = normalizeAbandonedCartProducts(
+                analyticsRepository.topAbandonedCartProducts(cutoff, safeLimit));
+
+        Map<String, Object> insights = new LinkedHashMap<>();
+        insights.put("staleHours", safeStaleHours);
+        insights.put("abandonedCartCount", mapLong(overview, "abandonedCartCount"));
+        insights.put("abandonedItemCount", mapLong(overview, "abandonedItemCount"));
+        insights.put("abandonedValue", mapMoney(overview, "abandonedValue"));
+        insights.put("topProducts", topProducts);
+        log.debug("Computed abandoned cart insights (staleHours={}, limit={}, carts={})",
+                safeStaleHours, safeLimit, insights.get("abandonedCartCount"));
+        return insights;
     }
 
     private Map<String, Object> buildPeriodComparison(PeriodMetrics current, PeriodMetrics previous) {
@@ -254,6 +287,34 @@ public class AdminAnalyticsService {
             item.put("productName", productName == null || productName.isBlank() ? "#" + productId : productName);
             item.put("stock", Math.max(0L, mapLong(row, "stock")));
             item.put("activeAlerts", mapLong(row, "activeAlerts"));
+            list.add(item);
+        }
+        return list;
+    }
+
+    private List<Map<String, Object>> normalizeAbandonedCartProducts(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            Long productId = mapNullableLong(row, "productId");
+            String productName = mapString(row, "productName");
+            String sku = mapString(row, "sku");
+            String brand = mapString(row, "brand");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("productId", productId);
+            item.put("productName", productName == null || productName.isBlank() ? "#" + productId : productName);
+            item.put("sku", sku == null || sku.isBlank() ? null : sku);
+            item.put("brand", brand == null || brand.isBlank() ? null : brand);
+            item.put("stock", Math.max(0L, mapLong(row, "stock")));
+            item.put("price", mapMoney(row, "price"));
+            item.put("cartUsers", mapLong(row, "cartUsers"));
+            item.put("totalQuantity", mapLong(row, "totalQuantity"));
+            item.put("potentialRevenue", mapMoney(row, "potentialRevenue"));
             list.add(item);
         }
         return list;

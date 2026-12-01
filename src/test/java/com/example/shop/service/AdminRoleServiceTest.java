@@ -199,6 +199,8 @@ class AdminRoleServiceTest {
         assertTrue(service.canAccess(9L, "/admin/support"));
         assertFalse(service.canAccess(9L, "/admin/config-center"));
         assertFalse(service.canAccess(9L, "/admin/roles"));
+        assertFalse(service.canAccess(9L, "/admin/analytics/abandoned-carts"));
+        assertEquals("dashboard", service.permissionForPath("/admin/analytics/abandoned-carts"));
         assertFalse(service.hasPermission(9L, AdminRoleService.CONFIG_CENTER_PUBLISH_PERMISSION));
     }
 }

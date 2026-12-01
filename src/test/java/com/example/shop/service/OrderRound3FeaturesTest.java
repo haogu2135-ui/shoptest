@@ -14,8 +14,10 @@ import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserMapper;
+import com.example.shop.repository.UserRepository;
 import com.example.shop.security.UserDetailsImpl;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -380,6 +382,175 @@ class OrderRound3FeaturesTest {
         assertNotNull(overLimit.getMessage());
         assertTrue(overLimit.getMessage().contains("500"));
         assertFalse(Boolean.TRUE.equals(executed.get("preview")));
+    }
+
+    @Test
+    void reorderOrderNormalizesSelectedSpecsKeysBeforeStockClamping() {
+        OrderRepository orderRepository = mock(OrderRepository.class);
+        OrderItemRepository orderItemRepository = mock(OrderItemRepository.class);
+        ProductRepository productRepository = mock(ProductRepository.class);
+        CartService cartService = mock(CartService.class);
+        ProductVariantService variantService = new ProductVariantService();
+        RuntimeConfigService runtimeConfig = defaultRuntimeConfig();
+
+        OrderService orderService = new OrderService();
+        ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
+        ReflectionTestUtils.setField(orderService, "orderItemRepository", orderItemRepository);
+        ReflectionTestUtils.setField(orderService, "productRepository", productRepository);
+        ReflectionTestUtils.setField(orderService, "cartService", cartService);
+        ReflectionTestUtils.setField(orderService, "productVariantService", variantService);
+        ReflectionTestUtils.setField(orderService, "runtimeConfig", runtimeConfig);
+
+        Order order = new Order();
+        order.setId(710L);
+        order.setOrderNo("SO-R4-710");
+        order.setUserId(25L);
+        order.setStatus("COMPLETED");
+
+        OrderItem orderItem = new OrderItem();
+        orderItem.setId(11L);
+        orderItem.setOrderId(710L);
+        orderItem.setProductId(201L);
+        orderItem.setProductNameSnapshot("Harness");
+        orderItem.setQuantity(4);
+        orderItem.setPrice(new BigDecimal("199.00"));
+        // Keys intentionally in reverse order relative to existing cart row
+        orderItem.setSelectedSpecs("{\"Size\":\"M\",\"Color\":\"Red\"}");
+
+        Product product = new Product();
+        product.setId(201L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+        product.setStock(5);
+        product.setPrice(new BigDecimal("199.00"));
+        product.setVariants("[{\"sku\":\"H-RED-M\",\"specs\":{\"Color\":\"Red\",\"Size\":\"M\"},\"price\":199.00,\"stock\":5}]");
+
+        CartItem existingCart = new CartItem();
+        existingCart.setId(100L);
+        existingCart.setUserId(25L);
+        existingCart.setProductId(201L);
+        existingCart.setQuantity(3); // 5 stock - 3 in cart = only 2 addable
+        existingCart.setSelectedSpecs("{\"Color\":\"Red\",\"Size\":\"M\"}");
+
+        when(orderRepository.findById(710L)).thenReturn(order);
+        when(orderItemRepository.findByOrderId(710L)).thenReturn(List.of(orderItem));
+        when(productRepository.findAllById(any())).thenReturn(List.of(product));
+        when(cartService.getCartItems(25L)).thenReturn(List.of(existingCart), List.of(existingCart));
+
+        Map<String, Object> result = orderService.reorderOrder(710L, 25L);
+
+        assertEquals(1, result.get("addedCount"));
+        String expectedNormalized = variantService.normalizeSpecs("{\"Color\":\"Red\",\"Size\":\"M\"}");
+        verify(cartService).addToCart(25L, 201L, 2, expectedNormalized);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> adjusted = (List<Map<String, Object>>) result.get("adjustedItems");
+        assertEquals(1, adjusted.size());
+        assertEquals(4, adjusted.get(0).get("requestedQty"));
+        assertEquals(2, adjusted.get(0).get("addedQty"));
+    }
+
+    @Test
+    void batchShipFromCsvReadsConfigurableMaxBytesMatchingAdminController() {
+        OrderRepository orderRepository = mock(OrderRepository.class);
+        LogisticsCarrierService carrierService = mock(LogisticsCarrierService.class);
+        RuntimeConfigService runtimeConfig = defaultRuntimeConfig();
+        when(runtimeConfig.getLong("admin.orders.batch-ship-csv-max-bytes", 2L * 1024L * 1024L)).thenReturn(2048L);
+
+        OrderService orderService = new OrderService();
+        ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
+        ReflectionTestUtils.setField(orderService, "logisticsCarrierService", carrierService);
+        ReflectionTestUtils.setField(orderService, "runtimeConfig", runtimeConfig);
+
+        byte[] oversized = ("orderNo,trackingNumber,carrierCode\n" + "SO-1,TRK-1,DHL\n".repeat(200))
+                .getBytes(StandardCharsets.UTF_8);
+        assertTrue(oversized.length > 2048);
+
+        IllegalArgumentException err = assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.batchShipFromCsv(new ByteArrayInputStream(oversized), true, "admin1")
+        );
+        assertTrue(err.getMessage().contains("2048"));
+        verify(runtimeConfig).getLong("admin.orders.batch-ship-csv-max-bytes", 2L * 1024L * 1024L);
+    }
+
+    @Test
+    void orderCompletionAndRefundTriggerLoyaltyHooksSafelyAndDispatchRichEmailContext() {
+        OrderRepository orderRepository = mock(OrderRepository.class);
+        OrderItemRepository orderItemRepository = mock(OrderItemRepository.class);
+        LogisticsCarrierService carrierService = mock(LogisticsCarrierService.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        OrderEmailNotificationService emailService = mock(OrderEmailNotificationService.class);
+        LoyaltyService loyaltyService = mock(LoyaltyService.class);
+        RuntimeConfigService runtimeConfig = defaultRuntimeConfig();
+
+        OrderService orderService = new OrderService();
+        ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
+        ReflectionTestUtils.setField(orderService, "orderItemRepository", orderItemRepository);
+        ReflectionTestUtils.setField(orderService, "logisticsCarrierService", carrierService);
+        ReflectionTestUtils.setField(orderService, "userRepository", userRepository);
+        ReflectionTestUtils.setField(orderService, "orderEmailNotificationService", emailService);
+        ReflectionTestUtils.setField(orderService, "loyaltyService", loyaltyService);
+        ReflectionTestUtils.setField(orderService, "runtimeConfig", runtimeConfig);
+
+        User member = new User();
+        member.setId(31L);
+        member.setEmail("ana@example.com");
+        member.setStatus("ACTIVE");
+        when(userRepository.findById(31L)).thenReturn(Optional.of(member));
+
+        LogisticsCarrier dhl = new LogisticsCarrier();
+        dhl.setTrackingCode("DHL");
+        dhl.setName("DHL Express");
+        dhl.setStatus("ACTIVE");
+        when(carrierService.findByTrackingCode("DHL")).thenReturn(Optional.of(dhl));
+
+        Order order = new Order();
+        order.setId(910L);
+        order.setOrderNo("SO-R4-910");
+        order.setUserId(31L);
+        order.setStatus("PENDING_SHIPMENT");
+        order.setOriginalAmount(new BigDecimal("350.00"));
+        order.setDiscountAmount(new BigDecimal("50.00"));
+        order.setShippingFee(BigDecimal.ZERO);
+        order.setTotalAmount(new BigDecimal("300.00"));
+        order.setContactEmail("ana@example.com");
+
+        OrderItem item = new OrderItem();
+        item.setId(1L);
+        item.setOrderId(910L);
+        item.setProductId(55L);
+        item.setProductNameSnapshot("Dental Chews");
+        item.setQuantity(2);
+        item.setPrice(new BigDecimal("175.00"));
+
+        when(orderRepository.findById(910L)).thenReturn(order);
+        when(orderItemRepository.findByOrderId(910L)).thenReturn(List.of(item));
+        when(orderRepository.updateShipping(910L, "PENDING_SHIPMENT", "SHIPPED", "TRK-910", "DHL", "DHL Express"))
+                .thenReturn(1);
+        when(orderRepository.updateStatusIfCurrent(910L, "SHIPPED", "COMPLETED")).thenReturn(1);
+        when(loyaltyService.awardPointsForCompletedOrder(any(Order.class)))
+                .thenThrow(new RuntimeException("loyalty db timeout"));
+
+        assertTrue(orderService.shipOrder(910L, "TRK-910", "DHL"));
+        ArgumentCaptor<OrderEmailNotificationService.OrderEmailContext> ctxCaptor =
+                ArgumentCaptor.forClass(OrderEmailNotificationService.OrderEmailContext.class);
+        verify(emailService).trySendOrderStatusEmail(
+                eq("ana@example.com"),
+                anyString(),
+                anyString(),
+                ctxCaptor.capture()
+        );
+        OrderEmailNotificationService.OrderEmailContext shippedCtx = ctxCaptor.getValue();
+        assertEquals("SO-R4-910", shippedCtx.getOrderNo());
+        assertEquals("TRK-910", shippedCtx.getTrackingNumber());
+        assertEquals("DHL Express", shippedCtx.getTrackingCarrierName());
+        assertEquals(1, shippedCtx.getItems().size());
+        assertEquals("Dental Chews", shippedCtx.getItems().get(0).getProductName());
+
+        // Loyalty error must NEVER fail the order completion transition
+        assertTrue(orderService.updateOrderStatus(910L, "COMPLETED"));
+        verify(loyaltyService).awardPointsForCompletedOrder(any(Order.class));
     }
 
     private RuntimeConfigService defaultRuntimeConfig() {

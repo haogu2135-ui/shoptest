@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { orderApi } from '../api';
+import { clearGuestSupportContext, saveGuestSupportContext } from '../utils/guestSupportContext';
 import ReturnEvidenceImage from './ReturnEvidenceImage';
 
 jest.mock('../api', () => ({
@@ -18,8 +19,13 @@ describe('ReturnEvidenceImage', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    clearGuestSupportContext();
     URL.createObjectURL = jest.fn(() => 'blob:mock-return-image-1');
     URL.revokeObjectURL = jest.fn();
+  });
+
+  afterEach(() => {
+    clearGuestSupportContext();
   });
 
   afterAll(() => {
@@ -102,6 +108,58 @@ describe('ReturnEvidenceImage', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(mockedOrderApi.fetchReturnImageBlob).not.toHaveBeenCalled();
+  });
+
+  it('falls back to stored guest support token matching orderNo when email is blank (token-only tracking)', async () => {
+    const blob = new Blob(['webp-bytes'], { type: 'image/webp' });
+    mockedOrderApi.fetchGuestReturnImageBlob.mockResolvedValueOnce({ data: blob } as never);
+    saveGuestSupportContext({
+      orderNo: 'SO99',
+      email: '',
+      accessToken: 'guest-token-so99',
+    });
+
+    render(
+      <ReturnEvidenceImage
+        src="/api/orders/99/return-images/token-proof.webp"
+        alt="Token guest proof"
+        guestCredentials={{ orderNo: 'so99', email: '' }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Token guest proof' })).toHaveAttribute('src', 'blob:mock-return-image-1');
+    });
+    expect(mockedOrderApi.fetchGuestReturnImageBlob).toHaveBeenCalledWith(
+      '/api/orders/99/return-images/token-proof.webp',
+      expect.objectContaining({ orderNo: 'so99', guestAccessToken: 'guest-token-so99' }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(mockedOrderApi.fetchReturnImageBlob).not.toHaveBeenCalled();
+  });
+
+  it('does not reuse a guest support token belonging to a different orderNo', async () => {
+    const blob = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
+    mockedOrderApi.fetchReturnImageBlob.mockResolvedValueOnce({ data: blob } as never);
+    saveGuestSupportContext({
+      orderNo: 'SO-OTHER',
+      email: '',
+      accessToken: 'guest-token-other',
+    });
+
+    render(
+      <ReturnEvidenceImage
+        src="/api/orders/42/return-images/auth-proof.jpg"
+        alt="Different order proof"
+        guestCredentials={{ orderNo: 'SO42', email: '' }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Different order proof' })).toHaveAttribute('src', 'blob:mock-return-image-1');
+    });
+    expect(mockedOrderApi.fetchGuestReturnImageBlob).not.toHaveBeenCalled();
+    expect(mockedOrderApi.fetchReturnImageBlob).toHaveBeenCalledTimes(1);
   });
 
   it('shows clean error fallback when blob fetch fails or unattached upload path is passed', async () => {

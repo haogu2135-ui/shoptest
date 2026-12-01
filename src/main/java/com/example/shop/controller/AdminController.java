@@ -662,6 +662,7 @@ public class AdminController {
             stats.put("orderFunnel", analytics.get("orderFunnel"));
             stats.put("couponRoi", analytics.get("couponRoi"));
             stats.put("topStockAlertDemand", analytics.get("topStockAlertDemand"));
+            stats.put("abandonedCartInsights", analytics.get("abandonedCartInsights"));
             if (hasCustomRange || safeDays > 31) {
                 stats.put("salesTrend", analytics.get("salesTrend"));
             }
@@ -670,6 +671,26 @@ public class AdminController {
         }
 
         return ResponseEntity.ok(stats);
+    }
+
+    @GetMapping("/analytics/abandoned-carts")
+    public ResponseEntity<Map<String, Object>> getAbandonedCartInsights(
+            @RequestParam(required = false) Integer staleHours,
+            @RequestParam(required = false) Integer limit) {
+        if (adminAnalyticsService == null) {
+            int safeStaleHours = staleHours == null
+                    ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_STALE_HOURS
+                    : Math.max(AdminAnalyticsService.MIN_ABANDONED_CART_STALE_HOURS,
+                            Math.min(staleHours, AdminAnalyticsService.MAX_ABANDONED_CART_STALE_HOURS));
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("staleHours", safeStaleHours);
+            empty.put("abandonedCartCount", 0L);
+            empty.put("abandonedItemCount", 0L);
+            empty.put("abandonedValue", BigDecimal.ZERO.setScale(2));
+            empty.put("topProducts", List.of());
+            return ResponseEntity.ok(empty);
+        }
+        return ResponseEntity.ok(adminAnalyticsService.getAbandonedCartInsights(staleHours, limit));
     }
 
     private int resolveDashboardDays(Integer days) {
@@ -1521,6 +1542,64 @@ public class AdminController {
                 "Batch ship completed",
                 batchShipMetadata(response));
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/orders/batch-ship/template")
+    public ResponseEntity<byte[]> downloadBatchShipCsvTemplate(
+            @RequestParam(value = "includePending", defaultValue = "true") boolean includePending,
+            Authentication authentication,
+            HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ORDER_FULFILLMENT_PERMISSION,
+                "ORDER_BATCH_SHIP_TEMPLATE", "ORDER", null, request, "includePending=" + includePending);
+        int maxTemplateRows = 200;
+        List<Order> pendingOrders = includePending
+                ? orderService.searchAdminOrders("PENDING_SHIPMENT", null, null, 1, maxTemplateRows)
+                : List.of();
+        List<Order> rowsToWrite = pendingOrders == null
+                ? List.of()
+                : pendingOrders.stream()
+                        .filter(Objects::nonNull)
+                        .limit(maxTemplateRows)
+                        .collect(Collectors.toList());
+        boolean usingSampleRow = rowsToWrite.isEmpty();
+        int rowCount = usingSampleRow ? 1 : rowsToWrite.size();
+
+        StringBuilder csv = new StringBuilder(256 + rowCount * 48);
+        csv.append('\uFEFF');
+        csv.append(CsvUtils.row(Arrays.asList("orderNo", "trackingNumber", "carrierCode"))).append("\r\n");
+        if (usingSampleRow) {
+            csv.append(CsvUtils.row(Arrays.asList("ORD-20260101-0001", "TRK123456789", "DHL"))).append("\r\n");
+        } else {
+            for (Order order : rowsToWrite) {
+                csv.append(CsvUtils.row(Arrays.asList(
+                        order.getOrderNo() == null ? "" : order.getOrderNo(),
+                        order.getTrackingNumber() == null ? "" : order.getTrackingNumber(),
+                        order.getTrackingCarrierCode() == null ? "" : order.getTrackingCarrierCode()
+                ))).append("\r\n");
+            }
+        }
+
+        auditLogService.record(
+                "ORDER_BATCH_SHIP_TEMPLATE",
+                "SUCCESS",
+                authentication,
+                "ORDER",
+                null,
+                request,
+                "Batch ship CSV template downloaded",
+                "includePending=" + includePending + ",rowCount=" + rowCount + ",sample=" + usingSampleRow);
+
+        String filename = (includePending && !usingSampleRow)
+                ? "batch-ship-pending-orders.csv"
+                : "batch-ship-template.csv";
+        byte[] payload = csv.toString().getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("X-Template-Row-Count", String.valueOf(rowCount))
+                .header("X-Template-Sample", String.valueOf(usingSampleRow))
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(payload);
     }
 
     @PostMapping(value = "/orders/batch-ship/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

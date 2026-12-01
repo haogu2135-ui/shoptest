@@ -103,6 +103,24 @@ class AdminAnalyticsServiceTest {
         when(analyticsRepository.topStockAlertDemand(eq(10))).thenReturn(List.of(
                 Map.of("productId", 88L, "productName", "Grain-Free Kibble", "stock", 0, "activeAlerts", 7L)
         ));
+        LocalDateTime expectedCutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+        when(analyticsRepository.abandonedCartOverview(eq(expectedCutoff))).thenReturn(Map.of(
+                "abandonedCartCount", 3L,
+                "abandonedItemCount", 7L,
+                "abandonedValue", new BigDecimal("845.50")
+        ));
+        when(analyticsRepository.topAbandonedCartProducts(eq(expectedCutoff), eq(10))).thenReturn(List.of(
+                Map.of(
+                        "productId", 88L,
+                        "productName", "Grain-Free Kibble",
+                        "brand", "PawPure",
+                        "stock", 12,
+                        "price", new BigDecimal("120.50"),
+                        "cartUsers", 2L,
+                        "totalQuantity", 5L,
+                        "potentialRevenue", new BigDecimal("602.50")
+                )
+        ));
         when(analyticsRepository.salesTrend(eq(currentStart), eq(currentEnd))).thenReturn(List.of(
                 Map.of("trendDate", "2026-06-14", "orderCount", 2L, "revenue", new BigDecimal("350.00"))
         ));
@@ -169,5 +187,51 @@ class AdminAnalyticsServiceTest {
         assertEquals(new BigDecimal("350.00"), trend.get(1).get("revenue"));
         assertEquals("2026-06-15", trend.get(2).get("date"));
         assertEquals(0L, trend.get(2).get("orders"));
+
+        Map<String, Object> abandoned = (Map<String, Object>) analytics.get("abandonedCartInsights");
+        assertEquals(24, abandoned.get("staleHours"));
+        assertEquals(3L, abandoned.get("abandonedCartCount"));
+        assertEquals(7L, abandoned.get("abandonedItemCount"));
+        assertEquals(new BigDecimal("845.50"), abandoned.get("abandonedValue"));
+        List<Map<String, Object>> abandonedProducts = (List<Map<String, Object>>) abandoned.get("topProducts");
+        assertEquals(1, abandonedProducts.size());
+        assertEquals(88L, abandonedProducts.get(0).get("productId"));
+        assertEquals("Grain-Free Kibble", abandonedProducts.get(0).get("productName"));
+        assertNull(abandonedProducts.get(0).get("sku"));
+        assertEquals("PawPure", abandonedProducts.get(0).get("brand"));
+        assertEquals(12L, abandonedProducts.get(0).get("stock"));
+        assertEquals(new BigDecimal("120.50"), abandonedProducts.get(0).get("price"));
+        assertEquals(2L, abandonedProducts.get(0).get("cartUsers"));
+        assertEquals(5L, abandonedProducts.get(0).get("totalQuantity"));
+        assertEquals(new BigDecimal("602.50"), abandonedProducts.get(0).get("potentialRevenue"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getAbandonedCartInsightsClampsStaleHoursAndLimit() {
+        LocalDateTime minCutoff = LocalDateTime.of(2026, 6, 15, 11, 0);
+        LocalDateTime maxCutoff = LocalDateTime.of(2026, 6, 15, 12, 0).minusHours(720);
+        LocalDateTime defaultCutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+
+        when(analyticsRepository.abandonedCartOverview(eq(minCutoff))).thenReturn(Map.of(
+                "abandonedCartCount", 1L, "abandonedItemCount", 2L, "abandonedValue", new BigDecimal("99.00")));
+        when(analyticsRepository.topAbandonedCartProducts(eq(minCutoff), eq(1))).thenReturn(List.of());
+        when(analyticsRepository.abandonedCartOverview(eq(maxCutoff))).thenReturn(Map.of());
+        when(analyticsRepository.topAbandonedCartProducts(eq(maxCutoff), eq(50))).thenReturn(List.of());
+        when(analyticsRepository.abandonedCartOverview(eq(defaultCutoff))).thenReturn(Map.of());
+        when(analyticsRepository.topAbandonedCartProducts(eq(defaultCutoff), eq(10))).thenReturn(List.of());
+
+        Map<String, Object> lowClamped = service.getAbandonedCartInsights(0, 0);
+        assertEquals(1, lowClamped.get("staleHours"));
+        assertEquals(1L, lowClamped.get("abandonedCartCount"));
+
+        Map<String, Object> highClamped = service.getAbandonedCartInsights(9999, 500);
+        assertEquals(720, highClamped.get("staleHours"));
+        assertEquals(0L, highClamped.get("abandonedCartCount"));
+        assertEquals(new BigDecimal("0.00"), highClamped.get("abandonedValue"));
+
+        Map<String, Object> defaults = service.getAbandonedCartInsights((Integer) null, (Integer) null);
+        assertEquals(24, defaults.get("staleHours"));
+        assertEquals(List.of(), (List<Map<String, Object>>) defaults.get("topProducts"));
     }
 }

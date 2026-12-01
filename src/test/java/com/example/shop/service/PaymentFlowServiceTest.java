@@ -2532,7 +2532,8 @@ class PaymentFlowServiceTest {
         verify(orderEmailNotificationService).trySendOrderStatusEmail(
                 eq("mia@example.com"),
                 eq("Payment received"),
-                contains("SO202605260001")
+                contains("SO202605260001"),
+                any(OrderEmailNotificationService.OrderEmailContext.class)
         );
     }
 
@@ -2658,7 +2659,8 @@ class PaymentFlowServiceTest {
         verify(orderEmailNotificationService).trySendOrderStatusEmail(
                 eq("mia@example.com"),
                 eq("Order completed"),
-                contains("SO202605260001")
+                contains("SO202605260001"),
+                any(OrderEmailNotificationService.OrderEmailContext.class)
         );
     }
 
@@ -2694,7 +2696,8 @@ class PaymentFlowServiceTest {
         verify(orderEmailNotificationService).trySendOrderStatusEmail(
                 eq("mia@example.com"),
                 eq("Order completed"),
-                contains("SO202605260001")
+                contains("SO202605260001"),
+                any(OrderEmailNotificationService.OrderEmailContext.class)
         );
     }
 
@@ -2844,7 +2847,7 @@ class PaymentFlowServiceTest {
             service.shipOrder(42L, "TRACK123");
 
             verify(notificationService, never()).tryCreateNotification(any(), any(), any(), any());
-            verify(orderEmailNotificationService, never()).trySendOrderStatusEmail(any(), any(), any());
+            verify(orderEmailNotificationService, never()).trySendOrderStatusEmail(any(), any(), any(), any());
 
             List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
             synchronizations.forEach(TransactionSynchronization::afterCommit);
@@ -2853,7 +2856,12 @@ class PaymentFlowServiceTest {
         }
 
         verify(notificationService).tryCreateNotification(eq(7L), eq("DELIVERY"), eq("Order shipped"), contains("TRACK123"));
-        verify(orderEmailNotificationService).trySendOrderStatusEmail(eq("mia@example.com"), eq("Order shipped"), contains("TRACK123"));
+        verify(orderEmailNotificationService).trySendOrderStatusEmail(
+                eq("mia@example.com"),
+                eq("Order shipped"),
+                contains("TRACK123"),
+                any(OrderEmailNotificationService.OrderEmailContext.class)
+        );
     }
 
     @Test

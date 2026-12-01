@@ -34,4 +34,9 @@ public interface AdminAnalyticsRepository {
                                         @Param("limit") int limit);
 
     List<Map<String, Object>> topStockAlertDemand(@Param("limit") int limit);
+
+    Map<String, Object> abandonedCartOverview(@Param("cutoff") LocalDateTime cutoff);
+
+    List<Map<String, Object>> topAbandonedCartProducts(@Param("cutoff") LocalDateTime cutoff,
+                                                       @Param("limit") int limit);
 }

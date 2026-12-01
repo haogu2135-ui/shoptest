@@ -424,7 +424,11 @@ class CommerceCommercialFixesTest {
         verify(cartItemMapper).deleteByIds(List.of(100L));
         verify(productService).evictProductCaches(List.of(10L));
         verify(notificationService).tryCreateNotification(eq(7L), eq("ORDER"), contains("Order confirmed"), contains(order.getOrderNo()));
-        verify(emailService).trySendOrderStatusEmail(eq("buyer@example.com"), contains("Order confirmed"), contains(order.getOrderNo()));
+        verify(emailService).trySendOrderStatusEmail(
+                eq("buyer@example.com"),
+                contains("Order confirmed"),
+                contains(order.getOrderNo()),
+                any(OrderEmailNotificationService.OrderEmailContext.class));
     }
 
     @Test
@@ -500,7 +504,8 @@ class CommerceCommercialFixesTest {
         verify(emailService).trySendOrderStatusEmail(
                 eq("guest@example.com"),
                 contains("Order created"),
-                contains("OXXO"));
+                contains("OXXO"),
+                any(OrderEmailNotificationService.OrderEmailContext.class));
     }
 
     // -------------------------------------------------------------------------

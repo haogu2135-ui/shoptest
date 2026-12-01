@@ -148,4 +148,34 @@
         ORDER BY activeAlerts DESC, sa.product_id ASC
         LIMIT #{limit}
     </select>
+
+    <select id="abandonedCartOverview" resultType="java.util.HashMap">
+        SELECT
+            COUNT(DISTINCT ci.user_id) AS abandonedCartCount,
+            COALESCE(SUM(ci.quantity), 0) AS abandonedItemCount,
+            COALESCE(SUM(ci.quantity * CASE WHEN COALESCE(p.price, 0) &gt; 0 THEN p.price ELSE COALESCE(ci.price, 0) END), 0) AS abandonedValue
+        FROM cart_items ci
+        INNER JOIN products p ON p.id = ci.product_id
+        WHERE ci.updated_at &lt;= #{cutoff}
+          AND ci.quantity &gt; 0
+    </select>
+
+    <select id="topAbandonedCartProducts" resultType="java.util.HashMap">
+        SELECT
+            ci.product_id AS productId,
+            COALESCE(NULLIF(TRIM(p.name), ''), CONCAT('#', ci.product_id)) AS productName,
+            COALESCE(NULLIF(TRIM(p.brand), ''), '') AS brand,
+            COALESCE(p.stock, 0) AS stock,
+            COALESCE(p.price, 0) AS price,
+            COUNT(DISTINCT ci.user_id) AS cartUsers,
+            COALESCE(SUM(ci.quantity), 0) AS totalQuantity,
+            COALESCE(SUM(ci.quantity * CASE WHEN COALESCE(p.price, 0) &gt; 0 THEN p.price ELSE COALESCE(ci.price, 0) END), 0) AS potentialRevenue
+        FROM cart_items ci
+        INNER JOIN products p ON p.id = ci.product_id
+        WHERE ci.updated_at &lt;= #{cutoff}
+          AND ci.quantity &gt; 0
+        GROUP BY ci.product_id, p.name, p.brand, p.stock, p.price
+        ORDER BY potentialRevenue DESC, cartUsers DESC, totalQuantity DESC, ci.product_id ASC
+        LIMIT #{limit}
+    </select>
 </mapper>

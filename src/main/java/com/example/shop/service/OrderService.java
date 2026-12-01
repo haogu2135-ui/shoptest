@@ -144,7 +144,8 @@ public class OrderService implements OrderModule {
     private static final int DEFAULT_EXPIRY_SCAN_BATCH_SIZE = 500;
     private static final int HARD_EXPIRY_SCAN_BATCH_SIZE_LIMIT = 5000;
     public static final int MAX_BATCH_SHIP_CSV_ROWS = 500;
-    private static final int MAX_BATCH_SHIP_CSV_BYTES = 1024 * 1024;
+    private static final long DEFAULT_BATCH_SHIP_CSV_MAX_BYTES = 2L * 1024L * 1024L;
+    private static final long MIN_BATCH_SHIP_CSV_MAX_BYTES = 1024L;
     private static final int DEFAULT_REORDER_MAX_QTY_PER_LINE = 99;
     private static final int HARD_REORDER_MAX_QTY_PER_LINE = 999;
     private static final int DEFAULT_REORDER_MAX_CART_LINES = 200;
@@ -199,6 +200,8 @@ public class OrderService implements OrderModule {
     private ReturnImageService returnImageService;
     @Autowired(required = false)
     private CartService cartService;
+    @Autowired(required = false)
+    private LoyaltyService loyaltyService;
 
     /**
      * 创建新订单
@@ -1761,6 +1764,10 @@ public class OrderService implements OrderModule {
         assertNextStatus(order.getStatus(), status);
         boolean updated = orderRepository.updateStatusIfCurrent(id, order.getStatus(), status) > 0;
         if (updated) {
+            order.setStatus(status);
+            if ("COMPLETED".equals(status)) {
+                triggerLoyaltyEarnAfterCommit(order);
+            }
             notifyOrderStatusChanged(order, status, null);
         }
         return updated;
@@ -2390,6 +2397,8 @@ public class OrderService implements OrderModule {
         }
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
+        order.setStatus("COMPLETED");
+        triggerLoyaltyEarnAfterCommit(order);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCompleted(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2728,6 +2737,8 @@ public class OrderService implements OrderModule {
         }
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
+        order.setStatus("RETURNED");
+        triggerLoyaltyClawbackAfterCommit(order, scopedReturnAmount);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnCompleted(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2940,6 +2951,8 @@ public class OrderService implements OrderModule {
             }
             dashboardOrderStatsCache.clear();
             adminOrderSummaryCache = null;
+            order.setStatus(nextStatus);
+            triggerLoyaltyClawbackAfterCommit(order, requestedAmount);
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
@@ -2979,6 +2992,8 @@ public class OrderService implements OrderModule {
         releaseOrderCoupon(order);
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
+        order.setStatus("REFUNDED");
+        triggerLoyaltyClawbackAfterCommit(order, null);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -3255,6 +3270,10 @@ public class OrderService implements OrderModule {
         if (updated) {
             dashboardOrderStatsCache.clear();
             adminOrderSummaryCache = null;
+            order.setStatus("SHIPPED");
+            order.setTrackingNumber(cleanedTrackingNumber);
+            order.setTrackingCarrierCode(carrierCode);
+            order.setTrackingCarrierName(trimToNull(carrierName));
             notifyLifecycle(order, "DELIVERY", OrderLifecycleNotificationCopy.orderShipped(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order),
@@ -3341,7 +3360,7 @@ public class OrderService implements OrderModule {
                     continue;
                 }
 
-                String normalizedSpecs = trimToNull(item.getSelectedSpecs());
+                String normalizedSpecs = normalizeReorderSpecs(item.getSelectedSpecs());
                 if (productVariantService != null) {
                     try {
                         productVariantService.validateSelection(product, normalizedSpecs);
@@ -3499,8 +3518,15 @@ public class OrderService implements OrderModule {
     }
 
     private String reorderCartKey(Long productId, String selectedSpecs) {
-        String specs = trimToNull(selectedSpecs);
+        String specs = normalizeReorderSpecs(selectedSpecs);
         return productId + "\0" + (specs == null ? "" : specs);
+    }
+
+    private String normalizeReorderSpecs(String selectedSpecs) {
+        if (productVariantService != null) {
+            return productVariantService.normalizeSpecs(selectedSpecs);
+        }
+        return trimToNull(selectedSpecs);
     }
 
     private String resolveReorderProductName(OrderItem item, Product product) {
@@ -3534,16 +3560,17 @@ public class OrderService implements OrderModule {
         if (csvStream == null) {
             throw new IllegalArgumentException("CSV file is required");
         }
+        long maxBytes = batchShipCsvMaxBytes();
         byte[] bytes;
         try {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[8192];
-            int totalBytes = 0;
+            long totalBytes = 0L;
             int read;
             while ((read = csvStream.read(chunk)) != -1) {
                 totalBytes += read;
-                if (totalBytes > MAX_BATCH_SHIP_CSV_BYTES) {
-                    throw new IllegalArgumentException("CSV file exceeds maximum size of 1 MB");
+                if (totalBytes > maxBytes) {
+                    throw new IllegalArgumentException("CSV file exceeds maximum allowed size of " + maxBytes + " bytes");
                 }
                 buffer.write(chunk, 0, read);
             }
@@ -3552,6 +3579,13 @@ public class OrderService implements OrderModule {
             throw new IllegalArgumentException("Failed to read CSV file: " + ex.getMessage(), ex);
         }
         return batchShipFromCsv(new String(bytes, StandardCharsets.UTF_8), preview, actorUsername);
+    }
+
+    private long batchShipCsvMaxBytes() {
+        long configured = runtimeConfig == null
+                ? DEFAULT_BATCH_SHIP_CSV_MAX_BYTES
+                : runtimeConfig.getLong("admin.orders.batch-ship-csv-max-bytes", DEFAULT_BATCH_SHIP_CSV_MAX_BYTES);
+        return Math.max(MIN_BATCH_SHIP_CSV_MAX_BYTES, configured);
     }
 
     /**
@@ -3829,14 +3863,65 @@ public class OrderService implements OrderModule {
         if (order == null || notice == null || isBlank(notice.getTitle()) || isBlank(notice.getMessage())) {
             return;
         }
-        Long userId = order.getUserId();
-        String shippingAddress = order.getShippingAddress();
-        String contactEmail = order.getContactEmail();
-        String orderNo = safeOrderNo(order);
+        Order snapshot = snapshotOrderForEmail(order);
         String type = normalizeNotificationType(notificationType);
         String title = notice.getTitle().trim();
         String message = notice.getMessage().trim();
-        runAfterCommit(() -> dispatchCustomerNotification(userId, shippingAddress, contactEmail, orderNo, type, title, message));
+        runAfterCommit(() -> dispatchCustomerNotification(snapshot, type, title, message));
+    }
+
+    private Order snapshotOrderForEmail(Order order) {
+        Order snapshot = new Order();
+        snapshot.setId(order.getId());
+        snapshot.setOrderNo(safeOrderNo(order));
+        snapshot.setUserId(order.getUserId());
+        snapshot.setStatus(order.getStatus());
+        snapshot.setOriginalAmount(order.getOriginalAmount());
+        snapshot.setDiscountAmount(order.getDiscountAmount());
+        snapshot.setShippingFee(order.getShippingFee());
+        snapshot.setTotalAmount(order.getTotalAmount());
+        snapshot.setRefundedAmount(order.getRefundedAmount());
+        snapshot.setShippingAddress(order.getShippingAddress());
+        snapshot.setContactEmail(order.getContactEmail());
+        snapshot.setTrackingCarrierCode(order.getTrackingCarrierCode());
+        snapshot.setTrackingCarrierName(order.getTrackingCarrierName());
+        snapshot.setTrackingNumber(order.getTrackingNumber());
+        snapshot.setGuestOrder(order.getGuestOrder());
+        return snapshot;
+    }
+
+    private void triggerLoyaltyEarnAfterCommit(Order order) {
+        if (loyaltyService == null || order == null || order.getId() == null || order.getUserId() == null) {
+            return;
+        }
+        Order snapshot = snapshotOrderForEmail(order);
+        runAfterCommit(() -> {
+            try {
+                if (isGuestOrder(snapshot)) {
+                    return;
+                }
+                loyaltyService.awardPointsForCompletedOrder(snapshot);
+            } catch (RuntimeException ex) {
+                log.warn("Loyalty earn failed for completed order {}: {}", safeOrderNo(snapshot), ex.getMessage(), ex);
+            }
+        });
+    }
+
+    private void triggerLoyaltyClawbackAfterCommit(Order order, BigDecimal refundedAmount) {
+        if (loyaltyService == null || order == null || order.getId() == null || order.getUserId() == null) {
+            return;
+        }
+        Order snapshot = snapshotOrderForEmail(order);
+        runAfterCommit(() -> {
+            try {
+                if (isGuestOrder(snapshot)) {
+                    return;
+                }
+                loyaltyService.clawbackPointsForRefundOrReturn(snapshot, refundedAmount);
+            } catch (RuntimeException ex) {
+                log.warn("Loyalty clawback failed for refunded/returned order {}: {}", safeOrderNo(snapshot), ex.getMessage(), ex);
+            }
+        });
     }
 
     private String normalizeNotificationType(String notificationType) {
@@ -3851,17 +3936,35 @@ public class OrderService implements OrderModule {
         return "ORDER";
     }
 
-    private void dispatchCustomerNotification(Long userId, String shippingAddress, String contactEmail, String orderNo, String notificationType, String title, String message) {
+    private void dispatchCustomerNotification(Order order, String notificationType, String title, String message) {
+        String orderNo = safeOrderNo(order);
         try {
-            CustomerContact contact = resolveCustomerContact(userId, shippingAddress, contactEmail);
+            Long userId = order.getUserId();
+            CustomerContact contact = resolveCustomerContact(userId, order.getShippingAddress(), order.getContactEmail());
             if (notificationService != null && userId != null && !contact.guestUser) {
                 notificationService.tryCreateNotification(userId, notificationType, title, message);
             }
             if (orderEmailNotificationService != null && contact.email != null) {
-                orderEmailNotificationService.trySendOrderStatusEmail(contact.email, title, message);
+                List<OrderItem> items = loadOrderItemsQuietly(order.getId());
+                OrderEmailNotificationService.OrderEmailContext emailContext =
+                        OrderEmailNotificationService.OrderEmailContext.from(order, items);
+                orderEmailNotificationService.trySendOrderStatusEmail(contact.email, title, message, emailContext);
             }
         } catch (RuntimeException e) {
             log.warn("Customer notification dispatch failed for order {}", orderNo, e);
+        }
+    }
+
+    private List<OrderItem> loadOrderItemsQuietly(Long orderId) {
+        if (orderItemRepository == null || orderId == null) {
+            return List.of();
+        }
+        try {
+            List<OrderItem> items = orderItemRepository.findByOrderId(orderId);
+            return items == null ? List.of() : items;
+        } catch (RuntimeException e) {
+            log.warn("Order item lookup failed while building transactional email context: orderId={}", orderId, e);
+            return List.of();
         }
     }
 

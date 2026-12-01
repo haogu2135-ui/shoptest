@@ -120,6 +120,13 @@ class AdminControllerDashboardAndRefundTest {
         analytics.put("orderFunnel", Map.of("created", 15L, "paid", 10L, "shipped", 8L, "completed", 6L, "cancelled", 2L, "refunded", 1L, "avgHoursToShip", new BigDecimal("11.50")));
         analytics.put("couponRoi", List.of(Map.of("couponId", 4L, "name", "Welcome 10%", "code", "WELCOME10", "claimed", 20L, "redeemed", 8L)));
         analytics.put("topStockAlertDemand", List.of(Map.of("productId", 18L, "productName", "Salmon Treats", "stock", 0L, "activeAlerts", 14L)));
+        analytics.put("abandonedCartInsights", Map.of(
+                "staleHours", 24,
+                "abandonedCartCount", 5L,
+                "abandonedItemCount", 12L,
+                "abandonedValue", new BigDecimal("1490.00"),
+                "topProducts", List.of(Map.of("productId", 18L, "productName", "Salmon Treats", "cartUsers", 3L))
+        ));
         analytics.put("salesTrend", List.of(Map.of("date", "2026-05-01", "orders", 2L)));
         when(adminAnalyticsService.buildDashboardAnalytics(range)).thenReturn(analytics);
 
@@ -136,7 +143,26 @@ class AdminControllerDashboardAndRefundTest {
         assertEquals(analytics.get("orderFunnel"), body.get("orderFunnel"));
         assertEquals(analytics.get("couponRoi"), body.get("couponRoi"));
         assertEquals(analytics.get("topStockAlertDemand"), body.get("topStockAlertDemand"));
+        assertEquals(analytics.get("abandonedCartInsights"), body.get("abandonedCartInsights"));
         assertEquals(analytics.get("salesTrend"), body.get("salesTrend"));
+    }
+
+    @Test
+    void abandonedCartsEndpointDelegatesToAnalyticsService() {
+        Map<String, Object> expected = Map.of(
+                "staleHours", 48,
+                "abandonedCartCount", 4L,
+                "abandonedItemCount", 9L,
+                "abandonedValue", new BigDecimal("980.00"),
+                "topProducts", List.of()
+        );
+        when(adminAnalyticsService.getAbandonedCartInsights(48, 15)).thenReturn(expected);
+
+        ResponseEntity<Map<String, Object>> response = controller.getAbandonedCartInsights(48, 15);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(adminAnalyticsService).getAbandonedCartInsights(48, 15);
     }
 
     @Test

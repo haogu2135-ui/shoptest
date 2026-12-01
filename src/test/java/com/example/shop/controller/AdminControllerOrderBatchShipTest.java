@@ -1,6 +1,7 @@
 package com.example.shop.controller;
 
 import com.example.shop.dto.AdminOrderBatchShipResponse;
+import com.example.shop.entity.Order;
 import com.example.shop.repository.PaymentRepository;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
@@ -35,9 +36,14 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -157,6 +163,61 @@ class AdminControllerOrderBatchShipTest {
 
         ResponseEntity<?> emptyResponse = controller.batchShipOrdersFromCsv(null, false, authentication, request);
         assertEquals(HttpStatus.BAD_REQUEST, emptyResponse.getStatusCode());
+    }
+
+    @Test
+    void batchShipCsvTemplatePreFillsPendingOrdersEscapesFormulasAndSupportsBlankSample() {
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
+        Order first = new Order();
+        first.setOrderNo("SO-2026-0001");
+        Order formulaInjection = new Order();
+        formulaInjection.setOrderNo("=CMD|' /C calc'!A0");
+        formulaInjection.setTrackingCarrierCode("DHL");
+        when(orderService.searchAdminOrders("PENDING_SHIPMENT", null, null, 1, 200))
+                .thenReturn(List.of(first, formulaInjection));
+
+        Authentication authentication = adminAuthentication();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/orders/batch-ship/template");
+
+        ResponseEntity<byte[]> pendingResponse = controller.downloadBatchShipCsvTemplate(true, authentication, request);
+
+        assertEquals(HttpStatus.OK, pendingResponse.getStatusCode());
+        assertNotNull(pendingResponse.getBody());
+        String pendingCsv = new String(pendingResponse.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(pendingCsv.startsWith("\uFEFForderNo,trackingNumber,carrierCode\r\n"));
+        assertTrue(pendingCsv.contains("SO-2026-0001,,\r\n"));
+        assertTrue(pendingCsv.contains("'=CMD|' /C calc'!A0,,DHL\r\n"));
+        assertEquals("2", pendingResponse.getHeaders().getFirst("X-Template-Row-Count"));
+        assertEquals("false", pendingResponse.getHeaders().getFirst("X-Template-Sample"));
+
+        ResponseEntity<byte[]> blankResponse = controller.downloadBatchShipCsvTemplate(false, authentication, request);
+        assertEquals(HttpStatus.OK, blankResponse.getStatusCode());
+        String blankCsv = new String(blankResponse.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("\uFEFForderNo,trackingNumber,carrierCode\r\nORD-20260101-0001,TRK123456789,DHL\r\n", blankCsv);
+        assertEquals("1", blankResponse.getHeaders().getFirst("X-Template-Row-Count"));
+        assertEquals("true", blankResponse.getHeaders().getFirst("X-Template-Sample"));
+        verify(orderService, org.mockito.Mockito.times(1))
+                .searchAdminOrders("PENDING_SHIPMENT", null, null, 1, 200);
+
+        when(orderService.searchAdminOrders("PENDING_SHIPMENT", null, null, 1, 200)).thenReturn(List.of());
+        ResponseEntity<byte[]> emptyPendingResponse = controller.downloadBatchShipCsvTemplate(true, authentication, request);
+        String emptyPendingCsv = new String(emptyPendingResponse.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("\uFEFForderNo,trackingNumber,carrierCode\r\nORD-20260101-0001,TRK123456789,DHL\r\n", emptyPendingCsv);
+        assertEquals("true", emptyPendingResponse.getHeaders().getFirst("X-Template-Sample"));
+    }
+
+    @Test
+    void batchShipCsvTemplateRequiresFulfillmentPermission() {
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(false);
+        Authentication authentication = adminAuthentication();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/orders/batch-ship/template");
+
+        org.springframework.web.server.ResponseStatusException error = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.downloadBatchShipCsvTemplate(true, authentication, request));
+
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
+        verify(orderService, never()).searchAdminOrders(anyString(), eq(null), eq(null), anyInt(), anyInt());
     }
 
     private Authentication adminAuthentication() {
