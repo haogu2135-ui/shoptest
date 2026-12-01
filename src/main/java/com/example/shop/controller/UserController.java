@@ -12,8 +12,13 @@ import com.example.shop.service.EmailLoginService.EmailLoginException;
 import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
+import com.example.shop.service.TokenBlacklistService;
+import com.example.shop.security.JwtService;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
+import io.jsonwebtoken.JwtException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -34,6 +39,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
+@Slf4j
 public class UserController {
     private static final String ADMIN_BOOTSTRAP_FAILURE_MESSAGE = "Admin bootstrap failed";
 
@@ -43,6 +49,12 @@ public class UserController {
     private final EmailLoginService emailLoginService;
     private final ClientIpResolver clientIpResolver;
     private final IpBlacklistService ipBlacklistService;
+
+    @Autowired(required = false)
+    private JwtService jwtService;
+
+    @Autowired(required = false)
+    private TokenBlacklistService tokenBlacklistService;
 
     @PutMapping("/profile")
     public void updateProfile(@Valid @RequestBody(required = false) UpdateProfileRequest request, Authentication authentication, HttpServletRequest servletRequest) {
@@ -134,6 +146,118 @@ public class UserController {
     public UserProfileResponse getProfile(Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         return UserProfileResponse.from(userService.findById(userDetails.getId()));
+    }
+
+    @GetMapping("/me/export")
+    public ResponseEntity<Map<String, Object>> exportMyData(Authentication authentication,
+                                                            HttpServletRequest servletRequest) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        try {
+            Map<String, Object> snapshot = userService.exportUserData(userDetails.getId());
+            auditLogService.record("USER_DATA_EXPORT", "SUCCESS", authentication, "USER", userDetails.getId(),
+                    servletRequest, "User data exported", null);
+            return ResponseEntity.ok(snapshot);
+        } catch (RuntimeException e) {
+            auditLogService.record("USER_DATA_EXPORT", "FAILURE", authentication, "USER", userDetails.getId(),
+                    servletRequest, e.getMessage(), null);
+            throw e;
+        }
+    }
+
+    @PostMapping("/me/deactivate")
+    public ResponseEntity<Map<String, Object>> deactivateAccount(@Valid @RequestBody(required = false) UserDeactivateRequest request,
+                                                                 Authentication authentication,
+                                                                 HttpServletRequest servletRequest) {
+        return handleSelfDeactivation(request, authentication, servletRequest);
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<Map<String, Object>> deleteAccount(@Valid @RequestBody(required = false) UserDeactivateRequest request,
+                                                             Authentication authentication,
+                                                             HttpServletRequest servletRequest) {
+        return handleSelfDeactivation(request, authentication, servletRequest);
+    }
+
+    private ResponseEntity<Map<String, Object>> handleSelfDeactivation(UserDeactivateRequest request,
+                                                                       Authentication authentication,
+                                                                       HttpServletRequest servletRequest) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        Long userId = userDetails.getId();
+        boolean hasPassword = request != null && !isBlank(request.getCurrentPassword());
+        boolean hasEmailCode = request != null && !isBlank(request.getEmailCode());
+        if (!hasPassword && !hasEmailCode) {
+            auditLogService.record("USER_SELF_DELETE", "FAILURE", authentication, "USER", userId,
+                    servletRequest, "Current password or email verification code is required", null);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Current password or email verification code is required");
+        }
+        String verificationMethod = hasPassword ? "password" : "emailCode";
+        try {
+            User current = userService.findById(userId);
+            if (current == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            }
+            if (hasPassword) {
+                if (!userService.matchesPassword(userId, request.getCurrentPassword())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+                }
+            } else {
+                if (isBlank(current.getEmail())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account email is not configured");
+                }
+                User verified = emailLoginService.verifyLoginCode(
+                        current.getEmail(),
+                        request.getEmailCode(),
+                        clientIpResolver.resolve(servletRequest));
+                if (verified == null || !userId.equals(verified.getId())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid verification code");
+                }
+            }
+
+            Map<String, Object> result = userService.deactivateOwnAccount(userId);
+            revokeCurrentSessionTokens(servletRequest, request == null ? null : request.getRefreshToken());
+            auditLogService.record("USER_SELF_DELETE", "SUCCESS", authentication, "USER", userId,
+                    servletRequest, "User self-deactivated account",
+                    "method=" + verificationMethod + ",cancelledPendingOrders=" + result.getOrDefault("cancelledPendingOrders", 0));
+            return ResponseEntity.ok(result);
+        } catch (RuntimeException e) {
+            auditLogService.record("USER_SELF_DELETE", "FAILURE", authentication, "USER", userId,
+                    servletRequest, e.getMessage(), "method=" + verificationMethod);
+            throw e;
+        }
+    }
+
+    private void revokeCurrentSessionTokens(HttpServletRequest servletRequest, String refreshToken) {
+        if (tokenBlacklistService == null) {
+            return;
+        }
+        if (servletRequest != null && jwtService != null) {
+            String authHeader = servletRequest.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                String token = authHeader.substring(7).trim();
+                if (!token.isEmpty()) {
+                    try {
+                        String jti = jwtService.extractJti(token);
+                        long remainingMs = jwtService.getExpirationMs(token);
+                        if (jti != null && remainingMs > 0) {
+                            tokenBlacklistService.blacklistAccessToken(jti, remainingMs);
+                        }
+                    } catch (JwtException | IllegalArgumentException ex) {
+                        log.debug("Skipped access token blacklist during self-deactivation for invalid/expired token", ex);
+                    }
+                }
+            }
+        }
+        if (!isBlank(refreshToken)) {
+            String trimmed = refreshToken.trim();
+            if (trimmed.length() <= 512) {
+                try {
+                    tokenBlacklistService.revokeRefreshToken(trimmed);
+                } catch (RuntimeException ex) {
+                    log.warn("Failed to revoke refresh token during self-deactivation", ex);
+                }
+            }
+        }
     }
 
     @PostMapping("/create-admin")
@@ -327,6 +451,41 @@ public class UserController {
 
         public void setEmail(String email) {
             this.email = email;
+        }
+    }
+
+    public static class UserDeactivateRequest {
+        @Size(max = 128)
+        private String currentPassword;
+
+        @Size(max = 16)
+        private String emailCode;
+
+        @Size(max = 512)
+        private String refreshToken;
+
+        public String getCurrentPassword() {
+            return currentPassword;
+        }
+
+        public void setCurrentPassword(String currentPassword) {
+            this.currentPassword = currentPassword;
+        }
+
+        public String getEmailCode() {
+            return emailCode;
+        }
+
+        public void setEmailCode(String emailCode) {
+            this.emailCode = emailCode;
+        }
+
+        public String getRefreshToken() {
+            return refreshToken;
+        }
+
+        public void setRefreshToken(String refreshToken) {
+            this.refreshToken = refreshToken;
         }
     }
 }

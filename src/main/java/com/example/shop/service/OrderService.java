@@ -22,10 +22,13 @@ import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.module.order.OrderModule;
+import com.example.shop.util.ReviewImageUrlCodec;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -69,6 +72,18 @@ public class OrderService implements OrderModule {
     private static final String RETURN_REFUNDING = "RETURN_REFUNDING";
     private static final String GUEST_ADDRESS_PREFIX = "[Guest]";
     private static final Pattern CHECKOUT_PHONE_PATTERN = Pattern.compile("^(?=(?:.*\\d){6,20})\\+?[\\d\\s().-]{6,40}$");
+    private static final Pattern SAT_RFC_PATTERN = Pattern.compile("^[A-Z\\u00D1&]{3,4}\\d{6}[A-Z0-9]{3}$");
+    private static final Pattern SAT_POSTAL_CODE_PATTERN = Pattern.compile("^\\d{5}$");
+    private static final Pattern SAT_REGIME_PATTERN = Pattern.compile("^\\d{3}$");
+    private static final Set<String> SAT_CFDI_USE_ALLOWLIST = Set.of(
+            "G01", "G03",
+            "I01", "I02", "I03", "I04", "I05", "I06", "I07", "I08",
+            "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10",
+            "S01", "CP01", "CN01"
+    );
+    private static final int DEFAULT_AUTO_COMPLETE_DAYS = 14;
+    private static final int DEFAULT_AUTO_COMPLETE_BATCH_SIZE = 200;
+    private static final int HARD_AUTO_COMPLETE_BATCH_SIZE_LIMIT = 1000;
     private static final Set<String> RECONCILIATION_REFUNDABLE_STATUSES = Set.of("PENDING_PAYMENT", "CANCELLED");
     private static final Map<String, String> ORDER_STATUS_NEXT_STEP = Map.of(
             "PENDING_PAYMENT", "PENDING_SHIPMENT",
@@ -169,6 +184,8 @@ public class OrderService implements OrderModule {
     private PlatformTransactionManager transactionManager;
     @Autowired(required = false)
     private ProductService productService;
+    @Autowired(required = false)
+    private ReturnImageService returnImageService;
 
     /**
      * 创建新订单
@@ -271,9 +288,13 @@ public class OrderService implements OrderModule {
         requirePaymentChannelAvailable(request.getPaymentMethod());
         CheckoutItemsSelection selection = prepareCheckoutItems(request.getUserId(), request.getCartItemIds(), true);
         List<CartItem> selectedItems = selection.items();
-        CouponQuoteResponse quote = Boolean.FALSE.equals(request.getAutoSelectCoupon())
-                ? couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId(), false)
-                : couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId());
+        boolean autoSelectCoupon = !Boolean.FALSE.equals(request.getAutoSelectCoupon());
+        CouponQuoteResponse quote = couponService.quote(
+                request.getUserId(),
+                selectedItems,
+                selection.productById(),
+                request.getUserCouponId(),
+                autoSelectCoupon);
         BigDecimal originalAmount = normalizeMoney(quote.getSubtotal());
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
         quote.setShippingFee(shippingFee);
@@ -295,6 +316,12 @@ public class OrderService implements OrderModule {
         order.setRecipientPhone(request.getRecipientPhone());
         order.setContactEmail(firstNonBlank(request.getContactEmail(), accountEmailForUser(request.getUserId())));
         order.setCustomerNote(request.getCustomerNote());
+        order.setInvoiceRequested(Boolean.TRUE.equals(request.getInvoiceRequested()));
+        order.setTaxRfc(request.getTaxRfc());
+        order.setTaxLegalName(request.getTaxLegalName());
+        order.setTaxCfdiUse(request.getTaxCfdiUse());
+        order.setTaxPostalCode(request.getTaxPostalCode());
+        order.setTaxRegime(request.getTaxRegime());
         order.setGuestOrder(false);
         order.setPaymentMethod(request.getPaymentMethod());
         order.setUserCouponId(effectiveUserCouponId);
@@ -304,7 +331,7 @@ public class OrderService implements OrderModule {
 
         if (effectiveUserCouponId != null && discountAmount.compareTo(BigDecimal.ZERO) > 0) {
             CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
-                    request.getUserId(), effectiveUserCouponId, originalAmount, order.getId());
+                    request.getUserId(), effectiveUserCouponId, selectedItems, selection.productById(), originalAmount, order.getId());
             order.setCouponId(appliedCoupon.getCouponId());
             order.setCouponName(appliedCoupon.getCouponName());
             BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
@@ -384,6 +411,12 @@ public class OrderService implements OrderModule {
         order.setRecipientPhone(request.getGuestPhone());
         order.setContactEmail(request.getGuestEmail());
         order.setCustomerNote(request.getCustomerNote());
+        order.setInvoiceRequested(Boolean.TRUE.equals(request.getInvoiceRequested()));
+        order.setTaxRfc(request.getTaxRfc());
+        order.setTaxLegalName(request.getTaxLegalName());
+        order.setTaxCfdiUse(request.getTaxCfdiUse());
+        order.setTaxPostalCode(request.getTaxPostalCode());
+        order.setTaxRegime(request.getTaxRegime());
         order.setGuestOrder(true);
         order.setPaymentMethod(request.getPaymentMethod());
         order.setUserCouponId(guestUserCouponId);
@@ -393,7 +426,7 @@ public class OrderService implements OrderModule {
 
         if (guestUserCouponId != null && couponService != null) {
             CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
-                    guestUserId, guestUserCouponId, originalAmount, order.getId());
+                    guestUserId, guestUserCouponId, selectedItems, selection.productById(), originalAmount, order.getId());
             order.setCouponId(appliedCoupon.getCouponId());
             order.setCouponName(appliedCoupon.getCouponName());
             BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
@@ -494,6 +527,14 @@ public class OrderService implements OrderModule {
         appendFingerprintPart(builder, request.getPaymentMethod());
         appendFingerprintPart(builder, request.getUserCouponId());
         appendFingerprintPart(builder, !Boolean.FALSE.equals(request.getAutoSelectCoupon()));
+        if (Boolean.TRUE.equals(request.getInvoiceRequested())) {
+            appendFingerprintPart(builder, "invoice:true");
+            appendFingerprintPart(builder, request.getTaxRfc());
+            appendFingerprintPart(builder, request.getTaxLegalName());
+            appendFingerprintPart(builder, request.getTaxCfdiUse());
+            appendFingerprintPart(builder, request.getTaxPostalCode());
+            appendFingerprintPart(builder, request.getTaxRegime());
+        }
         return sha256Hex(builder.toString());
     }
 
@@ -511,6 +552,14 @@ public class OrderService implements OrderModule {
             appendFingerprintPart(builder, item.getProductId());
             appendFingerprintPart(builder, item.getQuantity());
             appendFingerprintPart(builder, item.getSelectedSpecs());
+        }
+        if (Boolean.TRUE.equals(request.getInvoiceRequested())) {
+            appendFingerprintPart(builder, "invoice:true");
+            appendFingerprintPart(builder, request.getTaxRfc());
+            appendFingerprintPart(builder, request.getTaxLegalName());
+            appendFingerprintPart(builder, request.getTaxCfdiUse());
+            appendFingerprintPart(builder, request.getTaxPostalCode());
+            appendFingerprintPart(builder, request.getTaxRegime());
         }
         return sha256Hex(builder.toString());
     }
@@ -538,9 +587,13 @@ public class OrderService implements OrderModule {
         request.setCartItemIds(normalizeCheckoutItemIds(request.getCartItemIds()));
         CheckoutItemsSelection selection = prepareCheckoutItems(request.getUserId(), request.getCartItemIds(), false);
         List<CartItem> selectedItems = selection.items();
-        CouponQuoteResponse quote = Boolean.FALSE.equals(request.getAutoSelectCoupon())
-                ? couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId(), false)
-                : couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId());
+        boolean autoSelectCoupon = !Boolean.FALSE.equals(request.getAutoSelectCoupon());
+        CouponQuoteResponse quote = couponService.quote(
+                request.getUserId(),
+                selectedItems,
+                selection.productById(),
+                request.getUserCouponId(),
+                autoSelectCoupon);
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
         quote.setShippingFee(shippingFee);
         quote.setPayableAmount(quote.getSubtotal().subtract(quote.getDiscountAmount()).max(BigDecimal.ZERO).add(shippingFee));
@@ -926,6 +979,19 @@ public class OrderService implements OrderModule {
         String normalizedCustomerNote = normalizeOptionalText(request.getCustomerNote(), "Customer note", 500);
         request.setCustomerNote(normalizedCustomerNote.isEmpty() ? null : normalizedCustomerNote);
         request.setPaymentMethod(normalizeRequiredText(request.getPaymentMethod(), "Payment method", runtimeConfig.getInt("order.payment-method-max-chars", 40)));
+        NormalizedTaxInvoice invoice = normalizeAndValidateTaxInvoice(
+                request.getInvoiceRequested(),
+                request.getTaxRfc(),
+                request.getTaxLegalName(),
+                request.getTaxCfdiUse(),
+                request.getTaxPostalCode(),
+                request.getTaxRegime());
+        request.setInvoiceRequested(invoice.invoiceRequested);
+        request.setTaxRfc(invoice.taxRfc);
+        request.setTaxLegalName(invoice.taxLegalName);
+        request.setTaxCfdiUse(invoice.taxCfdiUse);
+        request.setTaxPostalCode(invoice.taxPostalCode);
+        request.setTaxRegime(invoice.taxRegime);
     }
 
     private void normalizeGuestCheckoutRequest(GuestCheckoutRequest request) {
@@ -939,6 +1005,72 @@ public class OrderService implements OrderModule {
         request.setCouponCode(normalizedCouponCode.isEmpty() ? null : normalizedCouponCode.toUpperCase(Locale.ROOT));
         request.setPaymentMethod(normalizeRequiredText(request.getPaymentMethod(), "Payment method", runtimeConfig.getInt("order.payment-method-max-chars", 40)));
         request.setItems(normalizeGuestItems(request.getItems()));
+        NormalizedTaxInvoice invoice = normalizeAndValidateTaxInvoice(
+                request.getInvoiceRequested(),
+                request.getTaxRfc(),
+                request.getTaxLegalName(),
+                request.getTaxCfdiUse(),
+                request.getTaxPostalCode(),
+                request.getTaxRegime());
+        request.setInvoiceRequested(invoice.invoiceRequested);
+        request.setTaxRfc(invoice.taxRfc);
+        request.setTaxLegalName(invoice.taxLegalName);
+        request.setTaxCfdiUse(invoice.taxCfdiUse);
+        request.setTaxPostalCode(invoice.taxPostalCode);
+        request.setTaxRegime(invoice.taxRegime);
+    }
+
+    private NormalizedTaxInvoice normalizeAndValidateTaxInvoice(Boolean invoiceRequested,
+                                                                String taxRfc,
+                                                                String taxLegalName,
+                                                                String taxCfdiUse,
+                                                                String taxPostalCode,
+                                                                String taxRegime) {
+        if (!Boolean.TRUE.equals(invoiceRequested)) {
+            return new NormalizedTaxInvoice(false, null, null, null, null, null);
+        }
+        String rfc = normalizeRequiredText(taxRfc, "Tax RFC", 13).toUpperCase(Locale.ROOT);
+        if (!SAT_RFC_PATTERN.matcher(rfc).matches()) {
+            throw new IllegalArgumentException("Tax RFC must match valid Mexico SAT format");
+        }
+        String legalName = normalizeRequiredText(taxLegalName, "Tax legal name", 200);
+        String cfdiUse = normalizeRequiredText(taxCfdiUse, "CFDI use", 10).toUpperCase(Locale.ROOT);
+        if (!SAT_CFDI_USE_ALLOWLIST.contains(cfdiUse)) {
+            throw new IllegalArgumentException("CFDI use is not a valid Mexico SAT code");
+        }
+        String postalCode = normalizeRequiredText(taxPostalCode, "Tax postal code", 10);
+        if (!SAT_POSTAL_CODE_PATTERN.matcher(postalCode).matches()) {
+            throw new IllegalArgumentException("Tax postal code must be a 5-digit Mexican postal code");
+        }
+        String regimeRaw = normalizeOptionalText(taxRegime, "Tax regime", 10);
+        String regime = regimeRaw.isEmpty() ? null : regimeRaw;
+        if (regime != null && !SAT_REGIME_PATTERN.matcher(regime).matches()) {
+            throw new IllegalArgumentException("Tax regime must be a 3-digit SAT code");
+        }
+        return new NormalizedTaxInvoice(true, rfc, legalName, cfdiUse, postalCode, regime);
+    }
+
+    private static final class NormalizedTaxInvoice {
+        private final boolean invoiceRequested;
+        private final String taxRfc;
+        private final String taxLegalName;
+        private final String taxCfdiUse;
+        private final String taxPostalCode;
+        private final String taxRegime;
+
+        private NormalizedTaxInvoice(boolean invoiceRequested,
+                                     String taxRfc,
+                                     String taxLegalName,
+                                     String taxCfdiUse,
+                                     String taxPostalCode,
+                                     String taxRegime) {
+            this.invoiceRequested = invoiceRequested;
+            this.taxRfc = taxRfc;
+            this.taxLegalName = taxLegalName;
+            this.taxCfdiUse = taxCfdiUse;
+            this.taxPostalCode = taxPostalCode;
+            this.taxRegime = taxRegime;
+        }
     }
 
     private void requirePaymentChannelAvailable(String paymentMethod) {
@@ -1706,6 +1838,182 @@ public class OrderService implements OrderModule {
         return cancelPendingPaymentOrder(id, true);
     }
 
+    @Override
+    public OrderCancelResult cancelOrderByCustomer(Long id, String reason) {
+        String cleanedReason = normalizeOptionalText(
+                reason,
+                "Cancel reason",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        Order order = orderRepository.findById(id);
+        if (order == null) {
+            return null;
+        }
+        String status = order.getStatus();
+        if ("PENDING_PAYMENT".equals(status)) {
+            Boolean cancelled = executeInNewTransaction(() -> cancelPendingPaymentOrder(id, true));
+            if (!Boolean.TRUE.equals(cancelled)) {
+                throw new IllegalStateException("Order cancellation failed");
+            }
+            return OrderCancelResult.cancelled();
+        }
+        if ("PENDING_SHIPMENT".equals(status)) {
+            boolean zeroPayable = order.getTotalAmount() == null
+                    || order.getTotalAmount().compareTo(BigDecimal.ZERO) == 0;
+            Payment paidPayment = paymentRepository.findLatestPaidByOrderId(id);
+            if (paidPayment == null) {
+                paidPayment = paymentRepository.findLatestReconcileRequiredByOrderId(id);
+            }
+            if (zeroPayable && paidPayment == null) {
+                Boolean cancelled = executeInNewTransaction(() -> cancelZeroPayablePendingShipmentOrder(id, cleanedReason));
+                if (!Boolean.TRUE.equals(cancelled)) {
+                    throw new IllegalStateException("Order cancellation failed");
+                }
+                return OrderCancelResult.cancelled();
+            }
+            if (paidPayment == null || refundService == null || !refundService.isAutoRefundable(paidPayment)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Automatic refund is unavailable for this payment method. Please contact support.");
+            }
+            refundOrder(id, cleanedReason.isEmpty() ? "Customer cancelled before shipment" : cleanedReason, true, null, null);
+            return OrderCancelResult.refunded();
+        }
+        throw new IllegalStateException("Only pending-payment or pending-shipment orders can be cancelled");
+    }
+
+    private boolean cancelZeroPayablePendingShipmentOrder(Long id, String reason) {
+        Order order = findOrderForUpdate(id);
+        if (order == null) {
+            return false;
+        }
+        if (!"PENDING_SHIPMENT".equals(order.getStatus())) {
+            throw new IllegalStateException("Only pending-shipment orders can be cancelled in this flow");
+        }
+        if (order.getTotalAmount() != null && order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Automatic refund is unavailable for this payment method. Please contact support.");
+        }
+        if (paymentRepository.findLatestPaidByOrderId(id) != null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Automatic refund is unavailable for this payment method. Please contact support.");
+        }
+        int updated = orderRepository.updateStatusIfCurrent(id, "PENDING_SHIPMENT", "CANCELLED");
+        if (updated == 0) {
+            return false;
+        }
+        List<OrderItem> items = orderItemRepository.findByOrderId(id);
+        if (seckillService != null) {
+            seckillService.releaseClaimForOrder(id);
+        }
+        restoreStock(items);
+        releaseOrderCoupon(order);
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
+        notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCancelled(
+                OrderLifecycleNotificationCopy.resolveLocale(),
+                safeOrderNo(order)
+        ));
+        return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Order updateShippingAddress(Long id,
+                                       String shippingAddress,
+                                       String recipientName,
+                                       String recipientPhone,
+                                       String customerNote,
+                                       boolean updateCustomerNote) {
+        Order order = findOrderForUpdate(id);
+        if (order == null) {
+            return null;
+        }
+        if (!"PENDING_PAYMENT".equals(order.getStatus()) && !"PENDING_SHIPMENT".equals(order.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Shipping address can only be updated before shipment");
+        }
+        String cleanedAddress = normalizeRequiredText(
+                shippingAddress,
+                "Shipping address",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.shipping-address-max-chars", 500));
+        String cleanedRecipientName = recipientName == null
+                ? order.getRecipientName()
+                : normalizeOptionalText(
+                        recipientName,
+                        "Recipient name",
+                        runtimeConfig == null ? 120 : runtimeConfig.getInt("order.recipient-name-max-chars", 120));
+        if (cleanedRecipientName != null && cleanedRecipientName.isEmpty()) {
+            cleanedRecipientName = order.getRecipientName();
+        }
+        String cleanedRecipientPhone = recipientPhone == null
+                ? order.getRecipientPhone()
+                : normalizeOptionalPhone(
+                        recipientPhone,
+                        "Recipient phone",
+                        runtimeConfig == null ? 60 : runtimeConfig.getInt("order.recipient-phone-max-chars", 60));
+        if (cleanedRecipientPhone == null && recipientPhone == null) {
+            cleanedRecipientPhone = order.getRecipientPhone();
+        }
+        String cleanedCustomerNote;
+        if (updateCustomerNote) {
+            String note = normalizeOptionalText(customerNote, "Customer note", 500);
+            cleanedCustomerNote = note.isEmpty() ? null : note;
+        } else {
+            cleanedCustomerNote = order.getCustomerNote();
+        }
+        int updated = orderRepository.updateShippingAddressIfEditable(
+                id, cleanedAddress, cleanedRecipientName, cleanedRecipientPhone, cleanedCustomerNote);
+        if (updated == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Shipping address can only be updated before shipment");
+        }
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
+        Order refreshed = orderRepository.findById(id);
+        return refreshed != null ? refreshed : order;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Order updateInvoice(Long id,
+                               Boolean invoiceRequested,
+                               String taxRfc,
+                               String taxLegalName,
+                               String taxCfdiUse,
+                               String taxPostalCode,
+                               String taxRegime) {
+        Order order = findOrderForUpdate(id);
+        if (order == null) {
+            return null;
+        }
+        if ("CANCELLED".equals(order.getStatus()) || "REFUNDED".equals(order.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Invoice details cannot be updated for cancelled or refunded orders");
+        }
+        NormalizedTaxInvoice invoice = normalizeAndValidateTaxInvoice(
+                invoiceRequested, taxRfc, taxLegalName, taxCfdiUse, taxPostalCode, taxRegime);
+        int updated = orderRepository.updateInvoiceIfEditable(
+                id,
+                invoice.invoiceRequested,
+                invoice.taxRfc,
+                invoice.taxLegalName,
+                invoice.taxCfdiUse,
+                invoice.taxPostalCode,
+                invoice.taxRegime);
+        if (updated == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Invoice details cannot be updated for cancelled or refunded orders");
+        }
+        Order refreshed = orderRepository.findById(id);
+        return refreshed != null ? refreshed : order;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public boolean cancelOrderForPaymentExpiry(Long id) {
         return cancelPendingPaymentOrder(id, false);
@@ -1959,8 +2267,198 @@ public class OrderService implements OrderModule {
         }
     }
 
+    @Scheduled(fixedDelayString = "${order.auto-complete-scan-ms:3600000}")
+    public AutoCompleteOrdersResult autoCompleteShippedOrders() {
+        int autoCompleteDays = orderAutoCompleteDays();
+        if (autoCompleteDays <= 0) {
+            return new AutoCompleteOrdersResult(0, 0, 0, 0, List.of(), List.of(), Map.of());
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(autoCompleteDays);
+        int batchSize = orderAutoCompleteBatchSize();
+        Long afterId = null;
+        int scannedCount = 0;
+        int skippedCount = 0;
+        List<Long> completedOrderIds = new ArrayList<>();
+        List<Long> failedOrderIds = new ArrayList<>();
+        Map<Long, String> failureMessages = new LinkedHashMap<>();
+        while (true) {
+            List<Order> shippedOrders = orderRepository.findShippedBefore(cutoff, afterId, batchSize);
+            if (shippedOrders == null || shippedOrders.isEmpty()) {
+                return new AutoCompleteOrdersResult(
+                        scannedCount, completedOrderIds.size(), skippedCount, failedOrderIds.size(),
+                        completedOrderIds, failedOrderIds, failureMessages);
+            }
+            Long nextAfterId = lastOrderId(afterId, shippedOrders);
+            for (Order order : shippedOrders) {
+                if (order == null || order.getId() == null) {
+                    skippedCount++;
+                    continue;
+                }
+                scannedCount++;
+                try {
+                    AutoCompleteOrderStatus status = autoCompleteSingleShippedOrderInNewTransaction(order.getId());
+                    if (status == AutoCompleteOrderStatus.COMPLETED) {
+                        completedOrderIds.add(order.getId());
+                    } else {
+                        skippedCount++;
+                    }
+                } catch (RuntimeException ex) {
+                    failedOrderIds.add(order.getId());
+                    String msg = ex.getMessage();
+                    if (msg == null || msg.isBlank()) {
+                        msg = ex.getClass().getSimpleName();
+                    }
+                    failureMessages.put(order.getId(), msg.length() > 240 ? msg.substring(0, 240) : msg);
+                    log.warn("Skipping auto-completion during scan for order {}", order.getId(), ex);
+                }
+            }
+            if (shippedOrders.size() < batchSize || nextAfterId == null || nextAfterId.equals(afterId)) {
+                return new AutoCompleteOrdersResult(
+                        scannedCount, completedOrderIds.size(), skippedCount, failedOrderIds.size(),
+                        completedOrderIds, failedOrderIds, failureMessages);
+            }
+            afterId = nextAfterId;
+        }
+    }
+
+    private int orderAutoCompleteDays() {
+        if (runtimeConfig == null) {
+            return DEFAULT_AUTO_COMPLETE_DAYS;
+        }
+        String primary = trimToNull(runtimeConfig.getString("order.auto-complete-days", ""));
+        if (primary != null) {
+            try {
+                return Integer.parseInt(primary);
+            } catch (NumberFormatException ignored) {
+                return DEFAULT_AUTO_COMPLETE_DAYS;
+            }
+        }
+        return runtimeConfig.getInt("orders.auto-complete-days", DEFAULT_AUTO_COMPLETE_DAYS);
+    }
+
+    private int orderAutoCompleteBatchSize() {
+        int configured = runtimeConfig == null
+                ? DEFAULT_AUTO_COMPLETE_BATCH_SIZE
+                : runtimeConfig.getInt("order.auto-complete-batch-size", DEFAULT_AUTO_COMPLETE_BATCH_SIZE);
+        return Math.max(1, Math.min(configured, HARD_AUTO_COMPLETE_BATCH_SIZE_LIMIT));
+    }
+
+    private AutoCompleteOrderStatus autoCompleteSingleShippedOrderInNewTransaction(Long orderId) {
+        if (transactionManager == null) {
+            return autoCompleteSingleShippedOrder(orderId);
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        AutoCompleteOrderStatus[] result = {AutoCompleteOrderStatus.SKIPPED};
+        template.executeWithoutResult(status -> result[0] = autoCompleteSingleShippedOrder(orderId));
+        return result[0];
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
+    public AutoCompleteOrderStatus autoCompleteSingleShippedOrder(Long orderId) {
+        int autoCompleteDays = orderAutoCompleteDays();
+        if (autoCompleteDays <= 0) {
+            return AutoCompleteOrderStatus.SKIPPED;
+        }
+        Order order = findOrderForUpdate(orderId);
+        if (order == null || !"SHIPPED".equals(order.getStatus())) {
+            return AutoCompleteOrderStatus.SKIPPED;
+        }
+        LocalDateTime effectiveShippedAt = order.getShippedAt() != null
+                ? order.getShippedAt()
+                : (order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(autoCompleteDays);
+        if (effectiveShippedAt == null || effectiveShippedAt.isAfter(cutoff)) {
+            return AutoCompleteOrderStatus.SKIPPED;
+        }
+        int updated = orderRepository.updateStatusIfCurrent(orderId, "SHIPPED", "COMPLETED");
+        if (updated == 0) {
+            return AutoCompleteOrderStatus.SKIPPED;
+        }
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
+        notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCompleted(
+                OrderLifecycleNotificationCopy.resolveLocale(),
+                safeOrderNo(order)
+        ));
+        return AutoCompleteOrderStatus.COMPLETED;
+    }
+
+    public enum AutoCompleteOrderStatus {
+        COMPLETED,
+        SKIPPED
+    }
+
+    public static class AutoCompleteOrdersResult {
+        private final int scannedCount;
+        private final int completedCount;
+        private final int skippedCount;
+        private final int failedCount;
+        private final List<Long> completedOrderIds;
+        private final List<Long> failedOrderIds;
+        private final Map<Long, String> failureMessages;
+
+        public AutoCompleteOrdersResult(int scannedCount,
+                                        int completedCount,
+                                        int skippedCount,
+                                        int failedCount,
+                                        List<Long> completedOrderIds,
+                                        List<Long> failedOrderIds,
+                                        Map<Long, String> failureMessages) {
+            this.scannedCount = scannedCount;
+            this.completedCount = completedCount;
+            this.skippedCount = skippedCount;
+            this.failedCount = failedCount;
+            this.completedOrderIds = Collections.unmodifiableList(new ArrayList<>(completedOrderIds));
+            this.failedOrderIds = Collections.unmodifiableList(new ArrayList<>(failedOrderIds));
+            this.failureMessages = Collections.unmodifiableMap(new LinkedHashMap<>(failureMessages));
+        }
+
+        public int getScannedCount() {
+            return scannedCount;
+        }
+
+        public int getCompletedCount() {
+            return completedCount;
+        }
+
+        public int getSkippedCount() {
+            return skippedCount;
+        }
+
+        public int getFailedCount() {
+            return failedCount;
+        }
+
+        public List<Long> getCompletedOrderIds() {
+            return completedOrderIds;
+        }
+
+        public List<Long> getFailedOrderIds() {
+            return failedOrderIds;
+        }
+
+        public Map<Long, String> getFailureMessages() {
+            return failureMessages;
+        }
+
+        public boolean hasFailures() {
+            return failedCount > 0;
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public boolean requestReturn(Long id, Long userId, String reason) {
+        return requestReturn(id, userId, reason, null, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean requestReturn(Long id,
+                                 Long userId,
+                                 String reason,
+                                 List<String> imageUrls,
+                                 List<ReturnItemSelection> items) {
         Order order = orderRepository.findById(id);
         if (order == null) {
             return false;
@@ -1975,15 +2473,84 @@ public class OrderService implements OrderModule {
         if (deadline == null || LocalDateTime.now().isAfter(deadline)) {
             throw new IllegalStateException("Return window has expired");
         }
-        String cleanedReason = normalizeOptionalText(reason, "Return reason", runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        String cleanedReason = normalizeOptionalText(
+                reason,
+                "Return reason",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        List<String> normalizedImages = normalizeReturnImagesForOrder(id, imageUrls);
+        Map<Long, Integer> selectedItemQuantities = validateReturnItemSelections(id, items);
+
         boolean updated = orderRepository.requestReturnIfCurrent(id, "COMPLETED", cleanedReason) > 0;
         if (updated) {
+            if (!normalizedImages.isEmpty()) {
+                orderRepository.updateReturnImageUrls(id, ReviewImageUrlCodec.toJson(normalizedImages));
+            }
+            if (!selectedItemQuantities.isEmpty() && orderItemRepository != null) {
+                orderItemRepository.resetReturnedQuantitiesByOrderId(id);
+                for (Map.Entry<Long, Integer> entry : selectedItemQuantities.entrySet()) {
+                    orderItemRepository.updateReturnedQuantity(entry.getKey(), entry.getValue());
+                }
+            }
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnRequested(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
             ));
         }
         return updated;
+    }
+
+    private List<String> normalizeReturnImagesForOrder(Long orderId, List<String> imageUrls) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return List.of();
+        }
+        if (returnImageService != null) {
+            return returnImageService.normalizeImageUrlsForOrder(orderId, imageUrls);
+        }
+        if (imageUrls.size() > ReturnImageService.MAX_RETURN_IMAGES) {
+            throw new IllegalArgumentException("At most " + ReturnImageService.MAX_RETURN_IMAGES + " return evidence images are allowed");
+        }
+        List<String> cleaned = new ArrayList<>();
+        for (String url : imageUrls) {
+            String trimmed = trimToNull(url);
+            if (trimmed != null) {
+                cleaned.add(trimmed);
+            }
+        }
+        return cleaned;
+    }
+
+    private Map<Long, Integer> validateReturnItemSelections(Long orderId, List<ReturnItemSelection> selections) {
+        if (selections == null || selections.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<OrderItem> orderItems = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(orderId);
+        Map<Long, OrderItem> itemById = new LinkedHashMap<>();
+        if (orderItems != null) {
+            for (OrderItem item : orderItems) {
+                if (item != null && item.getId() != null) {
+                    itemById.put(item.getId(), item);
+                }
+            }
+        }
+        Map<Long, Integer> requested = new LinkedHashMap<>();
+        for (ReturnItemSelection selection : selections) {
+            if (selection == null || selection.getOrderItemId() == null || selection.getOrderItemId() <= 0) {
+                throw new IllegalArgumentException("Return item ID is invalid");
+            }
+            if (requested.containsKey(selection.getOrderItemId())) {
+                throw new IllegalArgumentException("Duplicate return item ID: " + selection.getOrderItemId());
+            }
+            OrderItem item = itemById.get(selection.getOrderItemId());
+            if (item == null) {
+                throw new IllegalArgumentException("Order item does not belong to this order");
+            }
+            int maxQty = item.getQuantity() == null ? 0 : item.getQuantity();
+            if (selection.getQuantity() < 1 || selection.getQuantity() > maxQty) {
+                throw new IllegalArgumentException("Return quantity must be between 1 and " + maxQty);
+            }
+            requested.put(selection.getOrderItemId(), selection.getQuantity());
+        }
+        return requested;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -2025,6 +2592,9 @@ public class OrderService implements OrderModule {
                 runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
         boolean updated = orderRepository.rejectReturnIfCurrent(id, "RETURN_REQUESTED") > 0;
         if (updated) {
+            if (orderItemRepository != null) {
+                orderItemRepository.resetReturnedQuantitiesByOrderId(id);
+            }
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnRejected(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order),
@@ -2088,8 +2658,14 @@ public class OrderService implements OrderModule {
             return true;
         }
         Order order = claim.order;
-        refundService.refundPaidPayment(order, order.getReturnReason());
-        return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order));
+        List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(order.getId());
+        BigDecimal scopedReturnAmount = computeProportionalReturnRefundAmount(order, items);
+        if (scopedReturnAmount != null) {
+            refundService.refundPaidPayment(order, order.getReturnReason(), null, scopedReturnAmount);
+        } else {
+            refundService.refundPaidPayment(order, order.getReturnReason());
+        }
+        return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, scopedReturnAmount));
     }
 
     private ReturnRefundClaim claimOrderForReturnRefund(Long id) {
@@ -2114,9 +2690,16 @@ public class OrderService implements OrderModule {
         return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
     }
 
-    private boolean finalizeCompletedReturnRefund(Order order) {
+    private boolean finalizeCompletedReturnRefund(Order order, BigDecimal scopedReturnAmount) {
         Long id = order.getId();
-        int updated = orderRepository.completeReturnAndRefundIfCurrent(id, RETURN_REFUNDING);
+        int updated;
+        if (scopedReturnAmount != null) {
+            BigDecimal existingRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
+            BigDecimal cumulative = existingRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP);
+            updated = orderRepository.recordPartialRefund(id, RETURN_REFUNDING, "RETURNED", order.getReturnReason(), cumulative);
+        } else {
+            updated = orderRepository.completeReturnAndRefundIfCurrent(id, RETURN_REFUNDING);
+        }
         if (updated == 0) {
             Order latest = orderRepository.findById(id);
             if (latest != null && "RETURNED".equals(latest.getStatus())) {
@@ -2126,8 +2709,12 @@ public class OrderService implements OrderModule {
             throw new IllegalStateException("Return refund finalization failed");
         }
         List<OrderItem> items = orderItemRepository.findByOrderId(id);
-        restoreStock(items);
-        releaseOrderCoupon(order);
+        restoreStockForRefundOrReturn(items);
+        if (scopedReturnAmount == null) {
+            releaseOrderCoupon(order);
+        }
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnCompleted(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2136,20 +2723,27 @@ public class OrderService implements OrderModule {
     }
 
     public Payment refundOrder(Long id, String reason, boolean restock) {
-        return refundOrder(id, reason, restock, null);
+        return refundOrder(id, reason, restock, null, null);
     }
 
     public Payment refundOrder(Long id, String reason, boolean restock, String manualRefundReference) {
+        return refundOrder(id, reason, restock, manualRefundReference, null);
+    }
+
+    public Payment refundOrder(Long id, String reason, boolean restock, String manualRefundReference, BigDecimal amount) {
+        BigDecimal normalizedAmount = normalizeOptionalRefundAmount(amount);
         // Phase 1: short transaction to validate and durably commit RETURN_REFUNDING
         // before calling external providers so row locks are never held across HTTP.
-        DirectRefundClaim claim = executeInNewTransaction(() -> claimOrderForDirectRefund(id, reason));
+        DirectRefundClaim claim = executeInNewTransaction(() -> claimOrderForDirectRefund(id, reason, normalizedAmount));
         if (claim.alreadyRefundedPayment != null) {
             return claim.alreadyRefundedPayment;
         }
         Order order = claim.order;
         Payment refundedPayment;
         try {
-            refundedPayment = refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference);
+            refundedPayment = normalizedAmount == null
+                    ? refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference)
+                    : refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference, normalizedAmount);
         } catch (IllegalArgumentException validationError) {
             if (claim.transitionedToRefunding) {
                 executeInNewTransaction(() -> {
@@ -2159,17 +2753,92 @@ public class OrderService implements OrderModule {
             }
             throw validationError;
         }
-        // Phase 2: short transaction to finalize REFUNDED, restore stock, release coupon, and notify.
+        // Phase 2: short transaction to finalize REFUNDED (or partial refund), restore stock, release coupon, and notify.
         return executeInNewTransaction(() -> finalizeDirectOrderRefund(
                 order,
                 claim.previousStatus,
                 claim.reconciliationRefund,
                 claim.cleanedReason,
                 restock,
+                normalizedAmount,
                 refundedPayment));
     }
 
-    private DirectRefundClaim claimOrderForDirectRefund(Long id, String reason) {
+    private BigDecimal normalizeOptionalRefundAmount(BigDecimal amount) {
+        if (amount == null) {
+            return null;
+        }
+        BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Refund amount must be greater than zero");
+        }
+        return scaled;
+    }
+
+    private BigDecimal computeProportionalReturnRefundAmount(Order order, List<OrderItem> items) {
+        if (order == null || order.getTotalAmount() == null || items == null || items.isEmpty()) {
+            return null;
+        }
+        boolean hasItemSelection = false;
+        BigDecimal allItemsSubtotal = BigDecimal.ZERO;
+        BigDecimal returnedItemsSubtotal = BigDecimal.ZERO;
+        for (OrderItem item : items) {
+            if (item == null || item.getPrice() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+            allItemsSubtotal = allItemsSubtotal.add(item.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+            int returnedQty = item.getReturnedQuantity() == null ? 0 : item.getReturnedQuantity();
+            if (returnedQty > 0) {
+                hasItemSelection = true;
+                int clampedQty = Math.min(returnedQty, item.getQuantity());
+                returnedItemsSubtotal = returnedItemsSubtotal.add(item.getPrice().multiply(BigDecimal.valueOf(clampedQty)));
+            }
+        }
+        if (!hasItemSelection || allItemsSubtotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        if (returnedItemsSubtotal.compareTo(allItemsSubtotal) >= 0) {
+            return null;
+        }
+        BigDecimal proportional = order.getTotalAmount()
+                .multiply(returnedItemsSubtotal)
+                .divide(allItemsSubtotal, 2, RoundingMode.HALF_UP);
+        BigDecimal alreadyRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
+        BigDecimal remaining = order.getTotalAmount().subtract(alreadyRefunded).setScale(2, RoundingMode.HALF_UP);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        BigDecimal capped = proportional.min(remaining);
+        return capped.compareTo(remaining) >= 0 ? null : capped;
+    }
+
+    private void restoreStockForRefundOrReturn(List<OrderItem> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        boolean hasItemScopedReturn = items.stream()
+                .anyMatch(item -> item != null && item.getReturnedQuantity() != null && item.getReturnedQuantity() > 0);
+        if (!hasItemScopedReturn) {
+            restoreStock(items);
+            return;
+        }
+        List<OrderItem> returnedOnly = new ArrayList<>();
+        for (OrderItem item : items) {
+            if (item == null || item.getReturnedQuantity() == null || item.getReturnedQuantity() <= 0) {
+                continue;
+            }
+            OrderItem copy = new OrderItem();
+            copy.setId(item.getId());
+            copy.setOrderId(item.getOrderId());
+            copy.setProductId(item.getProductId());
+            copy.setQuantity(Math.min(item.getReturnedQuantity(), item.getQuantity() == null ? item.getReturnedQuantity() : item.getQuantity()));
+            copy.setSelectedSpecs(item.getSelectedSpecs());
+            returnedOnly.add(copy);
+        }
+        restoreStock(returnedOnly);
+    }
+
+    private DirectRefundClaim claimOrderForDirectRefund(Long id, String reason, BigDecimal requestedAmount) {
         Order order = findOrderForUpdate(id);
         if (order == null) {
             throw new IllegalArgumentException("Order not found");
@@ -2186,6 +2855,9 @@ public class OrderService implements OrderModule {
         if ("REFUNDED".equals(order.getStatus()) || "RETURNED".equals(order.getStatus())) {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
+                if (requestedAmount != null) {
+                    throw new IllegalStateException("Order has already been fully refunded");
+                }
                 releaseOrderCoupon(order);
                 return DirectRefundClaim.alreadyRefunded(refunded);
             }
@@ -2224,8 +2896,43 @@ public class OrderService implements OrderModule {
                                               boolean reconciliationRefund,
                                               String cleanedReason,
                                               boolean restock,
+                                              BigDecimal requestedAmount,
                                               Payment refundedPayment) {
         String finalizeFromStatus = reconciliationRefund ? previousStatus : RETURN_REFUNDING;
+        boolean partialRefund = requestedAmount != null
+                && refundedPayment != null
+                && !"REFUNDED".equals(refundedPayment.getStatus());
+        if (partialRefund) {
+            String nextStatus = reconciliationRefund
+                    ? previousStatus
+                    : ("RETURN_SHIPPED".equals(previousStatus)
+                            ? "RETURNED"
+                            : (RETURN_REFUNDING.equals(previousStatus) ? "COMPLETED" : previousStatus));
+            BigDecimal existingOrderRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
+            BigDecimal cumulativeRefunded = refundedPayment.getRefundedAmount() != null
+                    ? refundedPayment.getRefundedAmount()
+                    : existingOrderRefunded.add(requestedAmount).setScale(2, RoundingMode.HALF_UP);
+            int updated = orderRepository.recordPartialRefund(
+                    order.getId(), finalizeFromStatus, nextStatus, cleanedReason, cumulativeRefunded);
+            if (updated == 0) {
+                throw new IllegalStateException("Order partial refund finalization failed");
+            }
+            if (restock) {
+                List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+                boolean hasItemScopedReturn = items != null && items.stream()
+                        .anyMatch(item -> item != null && item.getReturnedQuantity() != null && item.getReturnedQuantity() > 0);
+                if (hasItemScopedReturn) {
+                    restoreStockForRefundOrReturn(items);
+                }
+            }
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
+            notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
+                    OrderLifecycleNotificationCopy.resolveLocale(),
+                    safeOrderNo(order)
+            ));
+            return refundedPayment;
+        }
         int updated = orderRepository.markRefunded(order.getId(), finalizeFromStatus, cleanedReason);
         if (updated == 0) {
             Order latest = orderRepository.findById(order.getId());
@@ -2242,8 +2949,9 @@ public class OrderService implements OrderModule {
         boolean shouldRestock = shouldRestockRefundStatus(previousStatus, restock);
         if (shouldRestock) {
             List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
-            restoreStock(items);
-            if ("PENDING_PAYMENT".equals(previousStatus) && seckillService != null) {
+            restoreStockForRefundOrReturn(items);
+            if (("PENDING_PAYMENT".equals(previousStatus) || "PENDING_SHIPMENT".equals(previousStatus))
+                    && seckillService != null) {
                 seckillService.releaseClaimForOrder(order.getId());
             }
         } else {
@@ -2256,6 +2964,8 @@ public class OrderService implements OrderModule {
             );
         }
         releaseOrderCoupon(order);
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)

@@ -20,7 +20,7 @@ public class CheckoutRequest {
     private List<@NotNull @Min(1) Long> cartItemIds;
 
     @NotEmpty
-    @Size(max = 2000)
+    @Size(max = 500)
     private String shippingAddress;
 
     @NotBlank
@@ -46,4 +46,21 @@ public class CheckoutRequest {
 
     @Size(max = 500)
     private String customerNote;
+
+    private Boolean invoiceRequested;
+
+    @Size(max = 13)
+    private String taxRfc;
+
+    @Size(max = 200)
+    private String taxLegalName;
+
+    @Size(max = 10)
+    private String taxCfdiUse;
+
+    @Size(max = 10)
+    private String taxPostalCode;
+
+    @Size(max = 10)
+    private String taxRegime;
 }

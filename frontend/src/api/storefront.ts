@@ -12,11 +12,17 @@ import type {
   CategoryPublic,
   CouponPublic,
   CouponQuote,
+  GuestOrderCredentials,
   LogisticsCarrier,
   LogisticsTrackResponse,
   Order,
+  OrderCancelResponse,
   OrderCustomer,
+  OrderInvoicePayload,
   OrderItemCustomer,
+  OrderReturnItemSelection,
+  OrderReturnRequestPayload,
+  OrderShippingAddressUpdatePayload,
   OrderTrackResult,
   PaymentChannel,
   PaymentCustomer,
@@ -31,9 +37,12 @@ import type {
   ReviewHelpfulToggleResponse,
   ReviewSortOption,
   ReviewStatsSummary,
+  ReviewUpdatePayload,
   ReviewableOrder,
   SearchSuggestResponse,
   SeckillCampaign,
+  StockAlert,
+  StockAlertSyncResponse,
   SupportMessageCustomer,
   SupportSessionCustomer,
   SupportWebSocketTicket,
@@ -458,7 +467,7 @@ export const seckillApi = {
             itemId: toPathId(payload.itemId),
             quantity: normalizeQuantityParam(payload.quantity),
             selectedSpecs: normalizeTextParam(payload.selectedSpecs, MAX_SELECTED_SPECS_LENGTH) || undefined,
-            shippingAddress: normalizeTextParam(payload.shippingAddress, 2000),
+            shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
             recipientName: normalizeTextParam(payload.recipientName, 120),
             recipientPhone: normalizeTextParam(payload.recipientPhone, 40),
             contactEmail: normalizeEmailParam(payload.contactEmail) || undefined,
@@ -568,6 +577,102 @@ const normalizeOrderShipmentBody = (payload: string | OrderShipmentPayload, trac
     };
 };
 
+const normalizeOrderInvoiceBody = (payload: OrderInvoicePayload) => {
+    const invoiceRequested = Boolean(payload?.invoiceRequested);
+    if (!invoiceRequested) {
+        return {
+            invoiceRequested: false,
+            taxRfc: null,
+            taxLegalName: null,
+            taxCfdiUse: null,
+            taxPostalCode: null,
+            taxRegime: null,
+        };
+    }
+    const taxRfc = normalizeTextParam(payload?.taxRfc, 13).toUpperCase() || null;
+    const taxLegalName = normalizeTextParam(payload?.taxLegalName, 200) || null;
+    const taxCfdiUse = normalizeTextParam(payload?.taxCfdiUse, 10).toUpperCase() || null;
+    const taxPostalCode = normalizeTextParam(payload?.taxPostalCode, 10) || null;
+    const taxRegime = normalizeTextParam(payload?.taxRegime, 10) || null;
+    return {
+        invoiceRequested: true,
+        taxRfc,
+        taxLegalName,
+        taxCfdiUse,
+        taxPostalCode,
+        taxRegime,
+    };
+};
+
+const normalizeOptionalCheckoutInvoiceFields = (payload?: Partial<OrderInvoicePayload>) => {
+    if (!payload || payload.invoiceRequested === undefined) return {};
+    return normalizeOrderInvoiceBody({
+        invoiceRequested: Boolean(payload.invoiceRequested),
+        taxRfc: payload.taxRfc,
+        taxLegalName: payload.taxLegalName,
+        taxCfdiUse: payload.taxCfdiUse,
+        taxPostalCode: payload.taxPostalCode,
+        taxRegime: payload.taxRegime,
+    });
+};
+
+const resolveGuestOrderAuth = (creds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
+    const email = normalizeEmailParam(creds?.email || creds?.guestEmail);
+    const orderNo = normalizeOrderTrackingNumber(creds?.orderNo || '');
+    const explicitToken = normalizeTextParam(creds?.guestAccessToken, 512);
+    if (explicitToken && orderNo) {
+        return {
+            body: { guestAccessToken: explicitToken, orderNo },
+            config: anonymousRequestConfig(withRequestOptions({
+                headers: { 'X-Guest-Access-Token': explicitToken },
+            }, options)),
+        };
+    }
+    const credentials = guestParams(email, orderNo);
+    if (!credentials) return null;
+    return {
+        body: credentials,
+        config: guestRequestConfig(email, orderNo, withRequestOptions({}, options)),
+    };
+};
+
+const normalizeReturnImageUrls = (values?: unknown): string[] => {
+    if (!Array.isArray(values)) return [];
+    const normalized: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of values) {
+        const text = normalizeTextParam(raw, 2048);
+        if (!text) continue;
+        let accepted = '';
+        if (/^(?:\/api)?\/orders\/(?:(?:\d+|guest\/\d+)\/)?return-images\/[A-Za-z0-9._-]+$/.test(text)) {
+            accepted = text;
+        } else {
+            const persistent = normalizeImageListParam([text], 1, 2048);
+            if (persistent.length > 0) accepted = persistent[0];
+        }
+        if (!accepted || seen.has(accepted)) continue;
+        seen.add(accepted);
+        normalized.push(accepted);
+        if (normalized.length >= 4) break;
+    }
+    return normalized;
+};
+
+const normalizeReturnItems = (items?: OrderReturnItemSelection[]): OrderReturnItemSelection[] => {
+    if (!Array.isArray(items)) return [];
+    const normalized: OrderReturnItemSelection[] = [];
+    const seen = new Set<number>();
+    for (const item of items) {
+        const orderItemId = normalizePositiveInt(item?.orderItemId);
+        const quantity = normalizePositiveInt(item?.quantity);
+        if (!orderItemId || !quantity || seen.has(orderItemId)) continue;
+        seen.add(orderItemId);
+        normalized.push({ orderItemId, quantity });
+        if (normalized.length >= 100) break;
+    }
+    return normalized;
+};
+
 // 订单相关 API
 export const orderApi = {
     getAll: (options?: ApiRequestOptions) => api.get<Order[]>('/orders', withRequestOptions({}, options)).then(withArrayData),
@@ -636,7 +741,23 @@ export const orderApi = {
         }
         return request;
     },
-    checkout: (payload: { cartItemIds: number[]; shippingAddress: string; paymentMethod: string; userCouponId?: number | null; autoSelectCoupon?: boolean; recipientName?: string; recipientPhone?: string; contactEmail?: string; customerNote?: string | null }, options?: CheckoutRequestOptions) => {
+    checkout: (payload: {
+        cartItemIds: number[];
+        shippingAddress: string;
+        paymentMethod: string;
+        userCouponId?: number | null;
+        autoSelectCoupon?: boolean;
+        recipientName?: string;
+        recipientPhone?: string;
+        contactEmail?: string;
+        customerNote?: string | null;
+        invoiceRequested?: boolean;
+        taxRfc?: string | null;
+        taxLegalName?: string | null;
+        taxCfdiUse?: string | null;
+        taxPostalCode?: string | null;
+        taxRegime?: string | null;
+    }, options?: CheckoutRequestOptions) => {
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
         return api.post<OrderCustomer>('/orders/checkout/me', {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
@@ -648,6 +769,7 @@ export const orderApi = {
             userCouponId: normalizePositiveInt(payload.userCouponId) || null,
             ...(payload.autoSelectCoupon !== undefined ? { autoSelectCoupon: Boolean(payload.autoSelectCoupon) } : {}),
             ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
+            ...normalizeOptionalCheckoutInvoiceFields(payload),
         }, checkoutIdempotencyConfig(options)).finally(clearCouponCache);
     },
     guestCheckout: (payload: {
@@ -658,6 +780,12 @@ export const orderApi = {
         paymentMethod: string;
         couponCode?: string | null;
         customerNote?: string | null;
+        invoiceRequested?: boolean;
+        taxRfc?: string | null;
+        taxLegalName?: string | null;
+        taxCfdiUse?: string | null;
+        taxPostalCode?: string | null;
+        taxRegime?: string | null;
         items: Array<{ productId: number; quantity: number; selectedSpecs?: string }>;
     }, options?: CheckoutRequestOptions) => {
         const guestEmail = normalizeEmailParam(payload.guestEmail);
@@ -674,24 +802,151 @@ export const orderApi = {
             paymentMethod: normalizeTextParam(payload.paymentMethod, 40),
             ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
             ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
+            ...normalizeOptionalCheckoutInvoiceFields(payload),
             items: normalizeGuestCheckoutItems(payload.items),
         }, checkoutIdempotencyConfig(options));
     },
     cancel: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
-        api.post(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
+        api.post<OrderCancelResponse>(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
             .finally(() => {
                 clearOrderTrackCache();
                 clearCouponCache();
             }),
+    cancelOrder: (id: number, payload?: { reason?: string }, options?: ApiRequestOptions) => {
+        const reason = normalizeTextParam(payload?.reason, 500);
+        return api.post<OrderCancelResponse>(
+            `/orders/${toPathId(id)}/cancel`,
+            reason ? { reason } : {},
+            withRequestOptions({}, options),
+        ).finally(() => {
+            clearOrderTrackCache();
+            clearCouponCache();
+        });
+    },
+    cancelGuestOrder: (id: number, payload: GuestOrderCredentials & { reason?: string }, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(payload, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        const reason = normalizeTextParam(payload?.reason, 500);
+        return api.post<OrderCancelResponse>(
+            `/orders/guest/${toPathId(id)}/cancel`,
+            {
+                ...guestAuth.body,
+                ...(reason ? { reason } : {}),
+            },
+            guestAuth.config,
+        ).finally(() => {
+            clearOrderTrackCache();
+            clearCouponCache();
+        });
+    },
+    updateShippingAddress: (id: number, payload: OrderShippingAddressUpdatePayload, options?: ApiRequestOptions) => {
+        const shippingAddress = normalizeTextParam(payload?.shippingAddress, 500);
+        const recipientName = normalizeTextParam(payload?.recipientName, 120);
+        const recipientPhone = normalizeTextParam(payload?.recipientPhone, 60);
+        const hasCustomerNote = payload?.customerNote !== undefined;
+        const customerNote = hasCustomerNote ? normalizeTextParam(payload?.customerNote, MAX_CUSTOMER_NOTE_LENGTH) : undefined;
+        return api.put<OrderCustomer>(
+            `/orders/${toPathId(id)}/shipping-address`,
+            {
+                shippingAddress,
+                ...(recipientName ? { recipientName } : {}),
+                ...(recipientPhone ? { recipientPhone } : {}),
+                ...(hasCustomerNote ? { customerNote: customerNote || null } : {}),
+            },
+            withRequestOptions({}, options),
+        ).finally(clearOrderTrackCache);
+    },
+    updateGuestShippingAddress: (id: number, payload: OrderShippingAddressUpdatePayload & GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(payload, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        const shippingAddress = normalizeTextParam(payload?.shippingAddress, 500);
+        const recipientName = normalizeTextParam(payload?.recipientName, 120);
+        const recipientPhone = normalizeTextParam(payload?.recipientPhone, 60);
+        const hasCustomerNote = payload?.customerNote !== undefined;
+        const customerNote = hasCustomerNote ? normalizeTextParam(payload?.customerNote, MAX_CUSTOMER_NOTE_LENGTH) : undefined;
+        return api.post<OrderCustomer>(
+            `/orders/guest/${toPathId(id)}/shipping-address`,
+            {
+                ...guestAuth.body,
+                shippingAddress,
+                ...(recipientName ? { recipientName } : {}),
+                ...(recipientPhone ? { recipientPhone } : {}),
+                ...(hasCustomerNote ? { customerNote: customerNote || null } : {}),
+            },
+            guestAuth.config,
+        ).finally(clearOrderTrackCache);
+    },
     confirm: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
         api.post(`${guestOrderPath(id, guestEmail, orderNo)}/confirm`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
             .finally(clearOrderTrackCache),
+    uploadReturnImage: (file: File, options?: ApiRequestOptions) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        return options
+            ? api.post<{ imageUrl: string }>('/orders/return-images', formData, withRequestOptions({}, options))
+            : api.post<{ imageUrl: string }>('/orders/return-images', formData);
+    },
+    uploadGuestReturnImage: (file: File, creds: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(creds, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        Object.entries(guestAuth.body).forEach(([key, value]) => {
+            if (value) formData.append(key, String(value));
+        });
+        return api.post<{ imageUrl: string }>('/orders/guest/return-images', formData, guestAuth.config);
+    },
+    requestReturn: (
+        id: number,
+        payload: OrderReturnRequestPayload,
+        guestCreds?: GuestOrderCredentials,
+        options?: ApiRequestOptions,
+    ) => {
+        const guestAuth = guestCreds ? resolveGuestOrderAuth(guestCreds, options) : null;
+        const imageUrls = normalizeReturnImageUrls(payload?.imageUrls);
+        const items = normalizeReturnItems(payload?.items);
+        const body = {
+            reason: normalizeTextParam(payload?.reason, 500),
+            ...(imageUrls.length > 0 ? { imageUrls } : {}),
+            ...(items.length > 0 ? { items } : {}),
+            ...(guestAuth ? guestAuth.body : {}),
+        };
+        const path = guestAuth ? `/orders/guest/${toPathId(id)}/return` : `/orders/${toPathId(id)}/return`;
+        const config = guestAuth ? guestAuth.config : withRequestOptions({}, options);
+        return api.post<OrderCustomer>(path, body, config).finally(clearOrderTrackCache);
+    },
     returnOrder: (id: number, reason?: string, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => {
         const credentials = guestParams(guestEmail, orderNo);
         return api.post(`${guestOrderPath(id, guestEmail, orderNo)}/return`, {
             reason: normalizeTextParam(reason, 500),
             ...(credentials || {}),
         }, guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options))).finally(clearOrderTrackCache);
+    },
+    updateInvoice: (id: number, payload: OrderInvoicePayload, options?: ApiRequestOptions) =>
+        api.put<OrderCustomer>(
+            `/orders/${toPathId(id)}/invoice`,
+            normalizeOrderInvoiceBody(payload),
+            withRequestOptions({}, options),
+        ).finally(clearOrderTrackCache),
+    updateGuestInvoice: (id: number, payload: OrderInvoicePayload & GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(payload, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        return api.post<OrderCustomer>(
+            `/orders/guest/${toPathId(id)}/invoice`,
+            {
+                ...guestAuth.body,
+                ...normalizeOrderInvoiceBody(payload),
+            },
+            guestAuth.config,
+        ).finally(clearOrderTrackCache);
     },
     submitReturnShipment: (id: number, returnTrackingNumber: string, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => {
         const credentials = guestParams(guestEmail, orderNo);
@@ -827,6 +1082,17 @@ export const paymentApi = {
         : api.post<AdminPayment>(`/payments/${toPathId(paymentId)}/simulate-callback`),
     sync: (paymentId: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => api.post<PaymentCustomer>(`/payments/${toPathId(paymentId)}/sync`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options))),
     syncByOrder: (orderId: number, options?: ApiRequestOptions) => api.post<PaymentCustomer[]>(`/payments/order/${toPathId(orderId)}/sync`, {}, withRequestOptions({}, options)).then(withArrayData),
+    syncGuestOrderPayment: (orderId: number, creds: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(creds, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        return api.post<PaymentCustomer[]>(
+            `/payments/guest/order/${toPathId(orderId)}/sync`,
+            guestAuth.body,
+            guestAuth.config,
+        ).then(withArrayData);
+    },
     callback: (payload: {
         orderNo: string;
         channel: string;
@@ -976,6 +1242,45 @@ export const reviewApi = {
             : api.post<PublicReview>(`/reviews/product/${toPathId(productId)}`, body)
         ).finally(() => clearReviewCache(toPathId(productId)));
     },
+    updateReview: (id: number, payload: ReviewUpdatePayload, options?: ApiRequestOptions) => {
+        const hasImages = payload?.imageUrls !== undefined;
+        const normalizedImageUrls = hasImages ? normalizeImageListParam(payload.imageUrls, 4, 2048) : undefined;
+        const body = {
+            rating: Math.max(1, Math.min(5, Math.floor(Number(payload?.rating) || 0))),
+            comment: normalizeTextParam(payload?.comment, MAX_REVIEW_COMMENT_LENGTH),
+            ...(hasImages ? { imageUrls: normalizedImageUrls } : {}),
+        };
+        return (options
+            ? api.put<PublicReview>(`/reviews/${toPathId(id)}`, body, withRequestOptions({}, options))
+            : api.put<PublicReview>(`/reviews/${toPathId(id)}`, body)
+        ).finally(() => {
+            clearReviewCache();
+            clearProductCache();
+        });
+    },
+    deleteReview: (id: number, options?: ApiRequestOptions) => (options
+        ? api.delete(`/reviews/${toPathId(id)}`, withRequestOptions({}, options))
+        : api.delete(`/reviews/${toPathId(id)}`)
+    ).finally(() => {
+        clearReviewCache();
+        clearProductCache();
+    }),
+};
+
+export const stockAlertApi = {
+    list: (options?: ApiRequestOptions) =>
+        api.get<StockAlert[]>('/stock-alerts/me', withRequestOptions({}, options)).then(withArrayData),
+    create: (productId: number, options?: ApiRequestOptions) =>
+        api.post<StockAlert>('/stock-alerts/me', { productId: toPathId(productId) }, withRequestOptions({}, options)),
+    remove: (productId: number, options?: ApiRequestOptions) => (options
+        ? api.delete(`/stock-alerts/me/${toPathId(productId)}`, withRequestOptions({}, options))
+        : api.delete(`/stock-alerts/me/${toPathId(productId)}`)),
+    sync: (productIds: number[], options?: ApiRequestOptions) =>
+        api.post<StockAlertSyncResponse>(
+            '/stock-alerts/me/sync',
+            { productIds: normalizePositiveIntList(productIds, 50) },
+            withRequestOptions({}, options),
+        ).then(withArrayData),
 };
 
 export const questionApi = {

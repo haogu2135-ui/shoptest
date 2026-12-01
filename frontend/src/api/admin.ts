@@ -169,15 +169,27 @@ interface AdminProductBatchStatusResponse {
 }
 
 export const adminApi = {
-    getDashboard: (options?: ApiRequestOptions & { days?: number }) => {
+    getDashboard: (options?: ApiRequestOptions & { days?: number; startDate?: string; endDate?: string }) => {
         const normalizedDays = options?.days == null
             ? undefined
-            : normalizeBoundedPositiveInt(options.days, 7, 31);
-        const requestConfig = normalizedDays !== undefined
-            ? withRequestOptions({ params: { days: normalizedDays } }, options)
+            : normalizeBoundedPositiveInt(options.days, 7, 365);
+        const rawStartDate = normalizeTextParam(options?.startDate, 10);
+        const rawEndDate = normalizeTextParam(options?.endDate, 10);
+        const normalizedStartDate = /^\d{4}-\d{2}-\d{2}$/.test(rawStartDate) ? rawStartDate : undefined;
+        const normalizedEndDate = /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) ? rawEndDate : undefined;
+        const hasRangeParams = normalizedDays !== undefined || Boolean(normalizedStartDate) || Boolean(normalizedEndDate);
+        const queryParams = hasRangeParams
+            ? {
+                ...(normalizedDays !== undefined ? { days: normalizedDays } : {}),
+                ...(normalizedStartDate ? { startDate: normalizedStartDate } : {}),
+                ...(normalizedEndDate ? { endDate: normalizedEndDate } : {}),
+            }
+            : undefined;
+        const requestConfig = queryParams
+            ? withRequestOptions({ params: queryParams }, options)
             : withRequestOptions({}, options);
-        if (normalizedDays !== undefined) {
-            const cacheKey = String(normalizedDays);
+        if (hasRangeParams) {
+            const cacheKey = `${normalizedDays ?? ''}:${normalizedStartDate ?? ''}:${normalizedEndDate ?? ''}`;
             if (options?.bypassCache) {
                 adminRuntime.dashboardCacheByDays.delete(cacheKey);
             }
@@ -664,12 +676,18 @@ export const adminApi = {
         clearBrandCache();
         clearProductCache();
     }),
-    refundOrder: (id: number, payload: { reason?: string; restock?: boolean; manualRefundReference?: string }, options?: ApiRequestOptions) =>
-        postWithOptions<{ message: string; payment: AdminPayment }>(`/admin/orders/${toPathId(id)}/refund`, {
-            reason: normalizeTextParam(payload.reason, 1000) || undefined,
+    refundOrder: (id: number, payload: { reason?: string; restock?: boolean; manualRefundReference?: string; amount?: number }, options?: ApiRequestOptions) => {
+        const parsedAmount = payload.amount === undefined || payload.amount === null ? undefined : Number(payload.amount);
+        const normalizedAmount = parsedAmount !== undefined && Number.isFinite(parsedAmount) && parsedAmount > 0
+            ? Math.round(parsedAmount * 100) / 100
+            : undefined;
+        return postWithOptions<{ message: string; payment: AdminPayment }>(`/admin/orders/${toPathId(id)}/refund`, {
+            reason: normalizeTextParam(payload.reason, 500) || undefined,
             restock: Boolean(payload.restock),
             manualRefundReference: normalizeTextParam(payload.manualRefundReference, 128) || undefined,
-        }, options).finally(clearAdminOrderCache),
+            ...(normalizedAmount !== undefined ? { amount: normalizedAmount } : {}),
+        }, options).finally(clearAdminOrderCache);
+    },
     batchShipOrders: (orderIds: number[], trackingPrefix: string, trackingCarrierCode?: string, options?: ApiRequestOptions) =>
         postWithOptions<AdminOrderBatchShipResponse>('/admin/orders/batch-ship', {
             orderIds: normalizePositiveIntList(orderIds, 100),

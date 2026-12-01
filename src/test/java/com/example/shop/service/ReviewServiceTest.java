@@ -22,9 +22,11 @@ import com.example.shop.util.ReviewImageUrlCodec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -32,11 +34,13 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import javax.persistence.Column;
 import javax.persistence.Transient;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,6 +77,8 @@ class ReviewServiceTest {
         when(runtimeConfig.getInt("review.max-comment-chars", 1000)).thenReturn(80);
         when(runtimeConfig.getInt("review.max-reply-chars", 1000)).thenReturn(80);
         when(runtimeConfig.getInt("review.max-images", 4)).thenReturn(4);
+        when(runtimeConfig.getInt("review.edit-window-days", 30)).thenReturn(30);
+        when(runtimeConfig.getBoolean("review.edit-requires-remoderation", true)).thenReturn(true);
         when(runtimeConfig.getString("review.image.public-path", "/uploads/reviews")).thenReturn("/uploads/reviews");
 
         Product product = new Product();
@@ -168,35 +174,151 @@ class ReviewServiceTest {
     }
 
     @Test
-    void reviewAggregateStatsRemainReadTimeTransientProductFields() throws Exception {
+    void productRatingStatsArePersistedAndSyncedOnReviewMutations() throws Exception {
         String reviewServiceSource = Files.readString(
                 Path.of("src/main/java/com/example/shop/service/impl/ReviewServiceImpl.java"));
         String productServiceSource = Files.readString(
                 Path.of("src/main/java/com/example/shop/service/impl/ProductServiceImpl.java"));
 
-        String addReviewBody = sourceSlice(
-                reviewServiceSource,
-                "public Review addReview(",
-                "private boolean isDuplicateReviewConstraintViolation");
         String updateStatusBody = sourceSlice(
                 reviewServiceSource,
                 "public Review updateReviewStatus(",
-                "public AdminReviewResponse updateReviewStatusForAdmin");
+                "private void evictProductCache");
 
-        assertFalse(addReviewBody.contains("findAverageRatingByProductId"));
-        assertFalse(addReviewBody.contains("productRepository.save"));
-        assertFalse(addReviewBody.contains("updateProductReviewStats"));
-        assertFalse(addReviewBody.contains("updateProductScore"));
-        assertFalse(updateStatusBody.contains("findAverageRatingByProductId"));
-        assertFalse(updateStatusBody.contains("productRepository.save"));
-        assertFalse(updateStatusBody.contains("updateProductReviewStats"));
-        assertFalse(updateStatusBody.contains("updateProductScore"));
-        assertTransientReviewStatField("positiveRate");
-        assertTransientReviewStatField("averageRating");
-        assertTransientReviewStatField("reviewCount");
-        assertTrue(productServiceSource.contains("reviewRepository.summarizeApprovedReviewsByProductIds(productIds)"));
-        assertTrue(productServiceSource.contains("product.setAverageRating"));
-        assertTrue(productServiceSource.contains("product.setReviewCount"));
+        assertTrue(updateStatusBody.contains("syncProductRatingStats("));
+        assertTrue(reviewServiceSource.contains("productRepository.syncRatingStatsByProductId(productId)"));
+        assertPersistedReviewStatField("positiveRate", "positive_rate");
+        assertPersistedReviewStatField("averageRating", "average_rating");
+        assertPersistedReviewStatField("reviewCount", "review_count");
+        assertFalse(productServiceSource.contains("approvedAverageRatingExpression"));
+        assertFalse(productServiceSource.contains("approvedReviewCountExpression"));
+        assertFalse(productServiceSource.contains("approvedPositiveRateExpression"));
+        assertTrue(productServiceSource.contains("root.<BigDecimal>get(\"averageRating\")"));
+        assertTrue(productServiceSource.contains("root.<Integer>get(\"reviewCount\")"));
+        assertTrue(productServiceSource.contains("root.<BigDecimal>get(\"positiveRate\")"));
+    }
+
+    @Test
+    void updateOwnReviewUpdatesFieldsRemoderatesAndSyncsProductRatingStats() {
+        ProductService productService = mock(ProductService.class);
+        ReflectionTestUtils.setField(service, "productService", productService);
+
+        Product product = new Product();
+        product.setId(7L);
+        User user = new User();
+        user.setId(3L);
+        Review review = new Review();
+        review.setId(44L);
+        review.setProduct(product);
+        review.setUser(user);
+        review.setRating(5);
+        review.setComment("Original");
+        review.setImageUrls("[\"/uploads/reviews/123e4567-e89b-12d3-a456-426614174000.jpg\"]");
+        review.setStatus("APPROVED");
+        review.setCreatedAt(LocalDateTime.now().minusDays(5));
+
+        when(reviewRepository.findById(44L)).thenReturn(Optional.of(review));
+
+        Review updated = service.updateOwnReview(44L, 3L, 4, "  Updated comment  ", null);
+
+        assertEquals(4, updated.getRating());
+        assertEquals("Updated comment", updated.getComment());
+        assertEquals("PENDING", updated.getStatus());
+        assertNotNull(updated.getUpdatedAt());
+        assertEquals("[\"/uploads/reviews/123e4567-e89b-12d3-a456-426614174000.jpg\"]", updated.getImageUrls());
+        verify(productRepository).syncRatingStatsByProductId(7L);
+        verify(productService).evictProductCache(7L);
+
+        when(runtimeConfig.getBoolean("review.edit-requires-remoderation", true)).thenReturn(false);
+        review.setStatus("APPROVED");
+        Review keptApproved = service.updateOwnReview(44L, 3L, 5, "Second edit", List.of());
+        assertEquals("APPROVED", keptApproved.getStatus());
+        assertEquals("[]", keptApproved.getImageUrls());
+    }
+
+    @Test
+    void updateOwnReviewEnforcesOwnershipHiddenStateAndEditWindow() {
+        Product product = new Product();
+        product.setId(7L);
+        User owner = new User();
+        owner.setId(3L);
+
+        Review review = new Review();
+        review.setId(45L);
+        review.setProduct(product);
+        review.setUser(owner);
+        review.setStatus("APPROVED");
+        review.setCreatedAt(LocalDateTime.now().minusDays(2));
+        when(reviewRepository.findById(45L)).thenReturn(Optional.of(review));
+
+        ResponseStatusException forbidden = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateOwnReview(45L, 99L, 4, "Hijack", List.of()));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+
+        review.setStatus("HIDDEN");
+        ResponseStatusException hidden = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateOwnReview(45L, 3L, 4, "Edit hidden", List.of()));
+        assertEquals(HttpStatus.CONFLICT, hidden.getStatus());
+
+        review.setStatus("APPROVED");
+        review.setCreatedAt(LocalDateTime.now().minusDays(31));
+        ResponseStatusException expired = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateOwnReview(45L, 3L, 4, "Too late", List.of()));
+        assertEquals(HttpStatus.CONFLICT, expired.getStatus());
+    }
+
+    @Test
+    void deleteOwnReviewRemovesVotesAndReviewAndSyncsStats() {
+        ReviewHelpfulVoteRepository voteRepository = mock(ReviewHelpfulVoteRepository.class);
+        ProductService productService = mock(ProductService.class);
+        ReflectionTestUtils.setField(service, "reviewHelpfulVoteRepository", voteRepository);
+        ReflectionTestUtils.setField(service, "productService", productService);
+
+        Product product = new Product();
+        product.setId(7L);
+        User owner = new User();
+        owner.setId(3L);
+        Review review = new Review();
+        review.setId(46L);
+        review.setProduct(product);
+        review.setUser(owner);
+        review.setStatus("APPROVED");
+
+        when(reviewRepository.findById(46L)).thenReturn(Optional.of(review));
+
+        ResponseStatusException forbidden = assertThrows(
+                ResponseStatusException.class,
+                () -> service.deleteOwnReview(46L, 99L));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+
+        service.deleteOwnReview(46L, 3L);
+
+        verify(voteRepository).deleteByReviewId(46L);
+        verify(reviewRepository).delete(review);
+        verify(productRepository).syncRatingStatsByProductId(7L);
+        verify(productService).evictProductCache(7L);
+    }
+
+    @Test
+    void updateReviewStatusSyncsDenormalizedProductRatingStats() {
+        ProductService productService = mock(ProductService.class);
+        ReflectionTestUtils.setField(service, "productService", productService);
+
+        Product product = new Product();
+        product.setId(7L);
+        Review review = new Review();
+        review.setId(47L);
+        review.setProduct(product);
+        review.setStatus("PENDING");
+        when(reviewRepository.findById(47L)).thenReturn(Optional.of(review));
+
+        service.updateReviewStatus(47L, "APPROVED");
+
+        verify(productRepository).syncRatingStatsByProductId(7L);
+        verify(productService).evictProductCache(7L);
     }
 
     @Test
@@ -381,7 +503,11 @@ class ReviewServiceTest {
         return source.substring(start, end);
     }
 
-    private static void assertTransientReviewStatField(String fieldName) throws NoSuchFieldException {
-        assertNotNull(Product.class.getDeclaredField(fieldName).getAnnotation(Transient.class));
+    private static void assertPersistedReviewStatField(String fieldName, String expectedColumnName) throws NoSuchFieldException {
+        java.lang.reflect.Field field = Product.class.getDeclaredField(fieldName);
+        assertNull(field.getAnnotation(Transient.class), fieldName + " should be persisted, not @Transient");
+        Column column = field.getAnnotation(Column.class);
+        assertNotNull(column, fieldName + " must declare @Column");
+        assertEquals(expectedColumnName, column.name());
     }
 }

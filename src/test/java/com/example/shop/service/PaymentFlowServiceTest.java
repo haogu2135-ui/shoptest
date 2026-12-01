@@ -886,14 +886,14 @@ class PaymentFlowServiceTest {
         when(cartItemMapper.findByIdsForUpdate(List.of(1L))).thenReturn(List.of(item));
         when(productRepository.findAllByIdForUpdate(List.of(3L))).thenReturn(List.of(product));
         when(productRepository.decreaseStock(3L, 2)).thenReturn(1);
-        when(couponService.quote(eq(7L), any(), eq(6L))).thenReturn(
+        when(couponService.quote(eq(7L), any(), any(), eq(6L), eq(true))).thenReturn(
                 new com.example.shop.dto.CouponQuoteResponse(
                         new BigDecimal("100.00"),
                         new BigDecimal("20.00"),
                         new BigDecimal("80.00"),
                         6L,
                         List.of()));
-        when(couponService.useCoupon(7L, 6L, new BigDecimal("100.00"), 42L))
+        when(couponService.useCoupon(eq(7L), eq(6L), any(), any(), eq(new BigDecimal("100.00")), eq(42L)))
                 .thenReturn(new CouponService.AppliedCoupon(6L, 5L, "Spring coupon", new BigDecimal("20.00")));
         org.mockito.Mockito.doAnswer(invocation -> {
             Order order = invocation.getArgument(0);
@@ -962,7 +962,7 @@ class PaymentFlowServiceTest {
 
         when(cartItemMapper.findByIds(List.of(10L))).thenReturn(List.of(item));
         when(productRepository.findAllById(List.of(3L))).thenReturn(List.of(product));
-        when(couponService.quote(eq(7L), any(), eq(null))).thenReturn(
+        when(couponService.quote(eq(7L), any(), any(), eq(null), eq(true))).thenReturn(
                 new CouponQuoteResponse(
                         new BigDecimal("129.90"),
                         BigDecimal.ZERO,
@@ -1026,7 +1026,7 @@ class PaymentFlowServiceTest {
         when(cartItemMapper.findByIdsForUpdate(List.of(1L))).thenReturn(List.of(item));
         when(productRepository.findAllByIdForUpdate(List.of(3L))).thenReturn(List.of(product));
         when(productRepository.decreaseStock(3L, 2)).thenReturn(1);
-        when(couponService.quote(eq(7L), any(), eq(null))).thenAnswer(invocation -> {
+        when(couponService.quote(eq(7L), any(), any(), eq(null), eq(true))).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             List<CartItem> quotedItems = invocation.getArgument(1, List.class);
             BigDecimal subtotal = quotedItems.stream()

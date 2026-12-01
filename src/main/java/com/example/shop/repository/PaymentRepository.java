@@ -41,6 +41,10 @@ public interface PaymentRepository {
                               @Param("callbackAt") java.time.LocalDateTime callbackAt);
     int markRefunding(@Param("id") Long id);
     int markRefunded(@Param("id") Long id, @Param("refundReference") String refundReference);
+    int recordPartialRefund(@Param("id") Long id,
+                            @Param("refundedAmount") java.math.BigDecimal refundedAmount,
+                            @Param("refundReference") String refundReference,
+                            @Param("nextStatus") String nextStatus);
     int revertRefunding(@Param("id") Long id, @Param("status") String status);
     int markFailed(@Param("id") Long id);
     int markExpired(@Param("id") Long id);

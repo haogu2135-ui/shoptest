@@ -449,7 +449,11 @@
       "discountBadge": "-{percent}% DTO.",
       "estimatedShipping": "Envío estimado",
       "shippingCalculated": "Calculado al pagar",
-      "totalPayable": "Total a pagar"
+      "totalPayable": "Total a pagar",
+      "tabAll": "Todas las campañas",
+      "tabLive": "En curso",
+      "tabUpcoming": "Próximamente",
+      "discountOffBadge": "-{percent}% DTO."
     },
     "adminSeckill": {
       "eyebrow": "Operación de campañas",
@@ -561,7 +565,10 @@
       "lastUpdated": "Actualizado",
       "shareLatestOrder": "Compartir pedido reciente",
       "recommendedActions": "Siguientes pasos recomendados",
-      "recommendedActionsWithOrder": "Elige un tema y adjunta el pedido más reciente"
+      "recommendedActionsWithOrder": "Elige un tema y adjunta el pedido más reciente",
+      "closeSessionConfirmTitle": "¿Cerrar esta sesión de soporte?",
+      "closeSessionConfirmDesc": "Puedes iniciar un nuevo chat en cualquier momento si aún necesitas ayuda.",
+      "closeSessionConfirmOk": "Cerrar sesión"
     },
     "coupons": {
       "title": "Cupones",
@@ -680,7 +687,12 @@
       "redeemCodeSubmit": "Canjear",
       "redeemCodeEmpty": "Ingresa un código promocional para canjear",
       "redeemCodeSuccess": "¡Código \"{code}\" agregado a tu cartera!",
-      "redeemCodeFailed": "No se pudo canjear el código promocional"
+      "redeemCodeFailed": "No se pudo canjear el código promocional",
+      "scopeAll": "Toda la tienda",
+      "scopeCategory": "Categorías seleccionadas",
+      "scopeProduct": "Productos seleccionados",
+      "remainingClaims": "Quedan {remaining} canjes",
+      "maxClaimsPerUser": "Hasta {count} por cliente"
     },
     "cart": {
       "title": "Carrito",
@@ -818,7 +830,9 @@
       "savingsBreakdownTitle": "Resumen de ahorros y promociones",
       "originalSubtotal": "Subtotal original",
       "estimatedSavings": "Ahorro estimado",
-      "promoEligibleHint": "Aplica un código promocional o cupón al finalizar para ahorrar más."
+      "promoEligibleHint": "Aplica un código promocional o cupón al finalizar para ahorrar más.",
+      "savedForLaterLink": "Guardados para después ({count})",
+      "viewAddOnsBelow": "Ver complementos recomendados abajo"
     },
     "addOnAssistant": {
       "title": "Sugerencias para completar",
@@ -1326,7 +1340,11 @@
       "emptyHint": "Explora productos y toca “Avisarme” cuando un artículo se agote.",
       "emptyWishlist": "Abrir favoritos",
       "emptyPetFinder": "Encontrar producto ideal",
-      "emptyCoupons": "Ver cupones"
+      "emptyCoupons": "Ver cupones",
+      "syncedToAccount": "Sincronizado con tu cuenta: te avisaremos por correo cuando vuelva a haber stock.",
+      "guestLocalFallback": "Inicia sesión para recibir alertas de reposición por correo en todos tus dispositivos.",
+      "notifiedStatus": "Repuesto y notificado",
+      "activeStatus": "En seguimiento"
     },
     "petFinder": {
       "title": "Buscador para mascotas",
@@ -1381,7 +1399,10 @@
       },
       "seoDescription": "Encuentra productos para mascotas por presupuesto, tipo de mascota y estilo de vida.",
       "emptyHint": "Prueba un presupuesto o tipo de mascota más amplio, o revisa todo el catálogo.",
-      "emptyCoupons": "Ver cupones"
+      "emptyCoupons": "Ver cupones",
+      "resetFilters": "Restablecer filtros",
+      "matchScorePercent": "{percent}% compatible",
+      "quickAdd": "Agregar rápido"
     },
     "petGallery": {
       "eyebrow": "Galería comunitaria",
@@ -1546,7 +1567,15 @@
       "lightboxPrev": "Foto anterior",
       "lightboxNext": "Foto siguiente",
       "writeReview": "Escribir reseña",
-      "hideComposer": "Cerrar formulario"
+      "hideComposer": "Cerrar formulario",
+      "editReview": "Editar reseña",
+      "deleteReview": "Eliminar reseña",
+      "deleteReviewConfirmTitle": "¿Eliminar esta reseña?",
+      "deleteReviewConfirmDesc": "Esta acción no se puede deshacer.",
+      "reviewUpdated": "Reseña actualizada.",
+      "reviewUpdatedPending": "Reseña actualizada y enviada a revisión.",
+      "reviewDeleted": "Reseña eliminada.",
+      "saveReviewChanges": "Guardar cambios"
     },
     "ask": {
       "title": "Preguntar a la comunidad",
@@ -1641,7 +1670,9 @@
       "stickyRecovery": "Acciones de recuperación de pago",
       "copyOrderNo": "Copiar pedido",
       "orderNoCopied": "Copiado",
-      "copyOrderNoFailed": "No se pudo copiar el número de pedido"
+      "copyOrderNoFailed": "No se pudo copiar el número de pedido",
+      "retryOrSwitchPayment": "Reintentar / Cambiar método de pago",
+      "switchPaymentMethodHint": "Este pago expiró o falló. Inicia un nuevo intento o elige otro método."
     },
     "checkout": {
       "loadFailed": "No se pudo cargar la información de pago",
@@ -1913,7 +1944,8 @@
       "applyBestCoupon": "Aplicar mejor cupón (ahorra {amount})",
       "zeroPayableConfirmed": "Pedido confirmado: cubierto totalmente por tu cupón.",
       "zeroPayableSubmit": "Confirmar pedido ({amount})",
-      "promoCodeGuestApplied": "El código promocional {code} se aplicará al confirmar el pedido."
+      "promoCodeGuestApplied": "El código promocional {code} se aplicará al confirmar el pedido.",
+      "taxInvoiceToggle": "Necesito factura fiscal SAT / CFDI (México)"
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -1993,7 +2025,24 @@
       "paymentReturnEmailRequiredTitle": "Confirma el correo de compra para reanudar el pago",
       "paymentReturnEmailRequiredText": "Encontramos un retorno de pago para este pedido. Ingresa el mismo correo del checkout y rastrea el pedido para verificar el estado o continuar el pago.",
       "returnReasonMinLengthHint": "Ingresa al menos {min} caracteres para describir el motivo de la devolución.",
-      "returnTrackingFormatHint": "Ingresa un número de guía válido (al menos {min} letras, dígitos o guiones)."
+      "returnTrackingFormatHint": "Ingresa un número de guía válido (al menos {min} letras, dígitos o guiones).",
+      "cancelPreShipment": "Cancelar pedido y reembolsar",
+      "cancelReasonLabel": "Motivo de cancelación (opcional)",
+      "cancelReasonPlaceholder": "Cuéntanos por qué cancelas este pedido",
+      "cancelOrderSuccess": "Pedido cancelado correctamente.",
+      "cancelOrderRefunded": "Pedido cancelado y reembolso automático iniciado.",
+      "cancelManualRefundHint": "El reembolso automático no está disponible para este método de pago. Contacta a soporte.",
+      "editShippingAddress": "Editar dirección de envío",
+      "editShippingAddressTitle": "Actualizar dirección antes del envío",
+      "saveShippingAddress": "Guardar dirección",
+      "shippingAddressUpdated": "Dirección de envío actualizada.",
+      "returnEvidencePhotos": "Fotos de evidencia para devolución (hasta 4)",
+      "uploadReturnPhoto": "Subir foto",
+      "returnItemsTitle": "Selecciona los artículos a devolver",
+      "returnQuantityLabel": "Cant. a devolver",
+      "returnRejectionReason": "Motivo del rechazo de devolución",
+      "refundedAmountLabel": "Monto reembolsado",
+      "syncPaymentStatus": "Actualizar estado de pago"
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -2477,7 +2526,18 @@
       "buyAgain": "Comprar de nuevo",
       "buyAgainLoading": "Verificando stock...",
       "writeReview": "Escribir reseña",
-      "writeReviewAria": "Escribir una reseña para el pedido {orderNo}"
+      "writeReviewAria": "Escribir una reseña para el pedido {orderNo}",
+      "privacySecurityTitle": "Seguridad y privacidad de la cuenta",
+      "exportMyData": "Exportar mis datos (JSON)",
+      "exportMyDataDesc": "Descarga una copia de tu perfil, pedidos, direcciones, mascotas, reseñas y alertas.",
+      "exportMyDataSuccess": "La exportación de tus datos está lista.",
+      "deactivateAccount": "Desactivar / Eliminar cuenta",
+      "deactivateAccountTitle": "Confirmar desactivación de cuenta",
+      "deactivateAccountWarning": "Esto anonimiza permanentemente tu cuenta y cierra tu sesión. Los pedidos en curso deben finalizar primero.",
+      "deactivatePasswordPlaceholder": "Ingresa tu contraseña actual para confirmar",
+      "deactivateEmailCodePlaceholder": "O ingresa tu código de verificación por correo",
+      "deactivateConfirmBtn": "Desactivar cuenta",
+      "deactivateSuccess": "Tu cuenta ha sido desactivada."
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",
@@ -2621,8 +2681,28 @@
       "lineTotal": "Total línea",
       "grandTotal": "Total general",
       "freeShipping": "Gratis",
-      "policyFooter": "Gracias por comprar en ShopMX. Aplican devoluciones sin complicaciones por 30 días y soporte 24/7 para mascotas en artículos elegibles. Conserva este recibo comercial como comprobante.",
-      "printFallbackBlocked": "No se pudo abrir el diálogo de impresión automáticamente. Usa el menú de impresión de tu navegador (Ctrl/Cmd + P)."
+      "policyFooter": "Gracias por comprar en ShopMX. Aplican devoluciones sin complicaciones durante {days} días y soporte para mascotas 24/7 en artículos elegibles. Conserva este comprobante comercial para tus registros.",
+      "printFallbackBlocked": "No se pudo abrir el diálogo de impresión automáticamente. Usa el menú de impresión de tu navegador (Ctrl/Cmd + P).",
+      "returnWindowBadge": "Devoluciones en {days} días",
+      "taxSectionTitle": "Factura fiscal SAT / CFDI (México)",
+      "taxRfc": "RFC",
+      "taxRfcPlaceholder": "ej. XAXX010101000",
+      "taxLegalName": "Nombre o razón social",
+      "taxLegalNamePlaceholder": "Nombre completo o razón social",
+      "taxCfdiUse": "Uso de CFDI",
+      "taxPostalCode": "Código postal fiscal",
+      "taxPostalCodePlaceholder": "Código postal de 5 dígitos (ej. 06600)",
+      "taxRegime": "Régimen fiscal",
+      "taxRegimePlaceholder": "Clave SAT de 3 dígitos (opcional, ej. 601)",
+      "requestTaxInvoice": "Solicitar factura CFDI",
+      "editTaxInvoice": "Editar datos fiscales CFDI",
+      "saveTaxInvoice": "Guardar datos fiscales",
+      "taxInvoiceSaved": "Datos fiscales guardados.",
+      "taxInvoiceSaveFailed": "No se pudieron guardar los datos fiscales. Inténtalo de nuevo.",
+      "taxRfcInvalid": "Ingresa un RFC mexicano válido de 12 o 13 caracteres.",
+      "taxLegalNameRequired": "Ingresa el nombre o razón social para facturar.",
+      "taxPostalCodeInvalid": "Ingresa un código postal mexicano válido de 5 dígitos.",
+      "taxRegimeInvalid": "El régimen fiscal debe ser una clave SAT de 3 dígitos (ej. 601)."
     }
   },
   "notFound": {

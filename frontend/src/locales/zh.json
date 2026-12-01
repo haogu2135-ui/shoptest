@@ -563,7 +563,11 @@
       "discountBadge": "省{percent}%",
       "estimatedShipping": "预计运费",
       "shippingCalculated": "支付时计算",
-      "totalPayable": "应付总额"
+      "totalPayable": "应付总额",
+      "tabAll": "全部活动",
+      "tabLive": "正在进行",
+      "tabUpcoming": "即将开始",
+      "discountOffBadge": "立省 {percent}%"
     },
     "adminSeckill": {
       "eyebrow": "运营活动",
@@ -675,7 +679,10 @@
       "lastUpdated": "更新",
       "shareLatestOrder": "发送最近订单",
       "recommendedActions": "推荐下一步",
-      "recommendedActionsWithOrder": "选择问题并附上最近订单"
+      "recommendedActionsWithOrder": "选择问题并附上最近订单",
+      "closeSessionConfirmTitle": "确定结束当前客服会话吗？",
+      "closeSessionConfirmDesc": "如需继续咨询，您可随时发起新的客服会话。",
+      "closeSessionConfirmOk": "结束会话"
     },
     "adminSupport": {
       "title": "在线客服",
@@ -720,7 +727,8 @@
       "replyNoUnread": "暂无未读客户消息",
       "orderWorkflowTitle": "订单流程",
       "draftReady": "草稿已就绪",
-      "draftMissing": "暂无草稿"
+      "draftMissing": "暂无草稿",
+      "openInOrderManagement": "在订单管理中查看"
     },
     "coupons": {
       "title": "优惠券",
@@ -839,7 +847,12 @@
       "redeemCodeSubmit": "立即兑换",
       "redeemCodeEmpty": "请输入优惠码后再兑换",
       "redeemCodeSuccess": "优惠码“{code}”已添加到我的优惠券！",
-      "redeemCodeFailed": "优惠码兑换失败，请检查后重试"
+      "redeemCodeFailed": "优惠码兑换失败，请检查后重试",
+      "scopeAll": "全场通用",
+      "scopeCategory": "指定分类可用",
+      "scopeProduct": "指定商品可用",
+      "remainingClaims": "还可领取 {remaining} 次",
+      "maxClaimsPerUser": "每人限领 {count} 张"
     },
     "adminCoupons": {
       "title": "优惠券",
@@ -919,7 +932,15 @@
       "promoCode": "优惠码",
       "promoCodePlaceholder": "选填（如 PET10，自动转大写）",
       "promoCodeMaxLength": "优惠码不能超过 {count} 个字符",
-      "noPromoCode": "无优惠码"
+      "noPromoCode": "无优惠码",
+      "applicableScope": "适用范围",
+      "applicableScopeAll": "全场商品",
+      "applicableScopeCategory": "指定分类",
+      "applicableScopeProduct": "指定商品",
+      "applicableCategories": "适用分类",
+      "applicableProducts": "适用商品",
+      "maxClaimsPerUser": "每人限领次数",
+      "discountPreview": "预览：满 {orderAmount} 可省 {savings}"
     },
     "cart": {
       "title": "购物车",
@@ -1057,7 +1078,9 @@
       "savingsBreakdownTitle": "优惠与省钱明细",
       "originalSubtotal": "原价小计",
       "estimatedSavings": "预计立省",
-      "promoEligibleHint": "结账时可使用优惠码或优惠券再享折扣。"
+      "promoEligibleHint": "结账时可使用优惠码或优惠券再享折扣。",
+      "savedForLaterLink": "稍后购买（{count}）",
+      "viewAddOnsBelow": "查看下方凑单推荐"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -1562,7 +1585,15 @@
       "lightboxPrev": "上一张",
       "lightboxNext": "下一张",
       "writeReview": "写评价",
-      "hideComposer": "收起评价表单"
+      "hideComposer": "收起评价表单",
+      "editReview": "编辑评价",
+      "deleteReview": "删除评价",
+      "deleteReviewConfirmTitle": "确定删除这条评价吗？",
+      "deleteReviewConfirmDesc": "删除后将无法恢复。",
+      "reviewUpdated": "评价已更新。",
+      "reviewUpdatedPending": "评价已更新，正在等待审核。",
+      "reviewDeleted": "评价已删除。",
+      "saveReviewChanges": "保存修改"
     },
     "ask": {
       "title": "向大家提问",
@@ -1657,7 +1688,9 @@
       "stickyRecovery": "支付恢复操作",
       "copyOrderNo": "复制订单号",
       "orderNoCopied": "已复制",
-      "copyOrderNoFailed": "无法复制订单号"
+      "copyOrderNoFailed": "无法复制订单号",
+      "retryOrSwitchPayment": "重新支付 / 更换支付方式",
+      "switchPaymentMethodHint": "该笔支付已过期或失败，请重新发起支付或更换其他支付方式。"
     },
     "checkout": {
       "loadFailed": "结算信息加载失败",
@@ -1929,7 +1962,8 @@
       "applyBestCoupon": "一键用最优券（省 {amount}）",
       "zeroPayableConfirmed": "订单已确认——优惠券已全额抵扣。",
       "zeroPayableSubmit": "确认下单（{amount}）",
-      "promoCodeGuestApplied": "优惠码 {code} 将在提交订单时生效。"
+      "promoCodeGuestApplied": "优惠码 {code} 将在提交订单时生效。",
+      "taxInvoiceToggle": "需要墨西哥 SAT / CFDI 税务发票"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -2009,7 +2043,24 @@
       "paymentReturnEmailRequiredTitle": "请确认结账邮箱以继续支付",
       "paymentReturnEmailRequiredText": "检测到该订单的支付回跳。请输入下单时使用的邮箱，再查询订单以核对状态或继续支付。",
       "returnReasonMinLengthHint": "请至少输入 {min} 个字符以说明退货原因。",
-      "returnTrackingFormatHint": "请输入有效的退货物流单号（至少 {min} 位字母、数字或连字符）。"
+      "returnTrackingFormatHint": "请输入有效的退货物流单号（至少 {min} 位字母、数字或连字符）。",
+      "cancelPreShipment": "取消订单并退款",
+      "cancelReasonLabel": "取消原因（可选）",
+      "cancelReasonPlaceholder": "请填写取消订单的原因",
+      "cancelOrderSuccess": "订单已成功取消。",
+      "cancelOrderRefunded": "订单已取消，并已发起自动退款。",
+      "cancelManualRefundHint": "当前支付方式暂不支持自动退款，请联系客服处理。",
+      "editShippingAddress": "修改收货地址",
+      "editShippingAddressTitle": "发货前修改收货地址",
+      "saveShippingAddress": "保存地址",
+      "shippingAddressUpdated": "收货地址已更新。",
+      "returnEvidencePhotos": "退货凭证照片（最多 4 张）",
+      "uploadReturnPhoto": "上传照片",
+      "returnItemsTitle": "选择要退货的商品",
+      "returnQuantityLabel": "退货数量",
+      "returnRejectionReason": "退货驳回原因",
+      "refundedAmountLabel": "已退款金额",
+      "syncPaymentStatus": "刷新支付状态"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -2118,7 +2169,16 @@
       "exportMetric": "指标",
       "exportValue": "数值",
       "exportDate": "日期",
-      "donutShare": "{percent}%"
+      "donutShare": "{percent}%",
+      "periodScopedBadge": "所选周期",
+      "allTimeBadge": "累计",
+      "customRange": "自定义日期",
+      "vsPreviousPeriod": "较上一周期",
+      "categoryRevenueTitle": "分类营收分布",
+      "brandRevenueTitle": "品牌营收分布",
+      "repeatBuyersTitle": "复购买家",
+      "repeatBuyerRate": "复购率",
+      "uniqueBuyers": "下单买家数"
     },
     "adminUsers": {
       "title": "用户",
@@ -2168,7 +2228,8 @@
       "emailInvalid": "请输入有效邮箱地址",
       "emailTooLong": "邮箱不能超过 120 个字符",
       "phoneTooLong": "手机号不能超过 40 个字符",
-      "addressTooLong": "地址不能超过 260 个字符"
+      "addressTooLong": "地址不能超过 260 个字符",
+      "identityReadOnlyNote": "出于账户安全与审计合规考虑，用户名、邮箱和手机号在此处为只读。"
     },
     "announcementAdmin": {
       "title": "平台公告",
@@ -2803,7 +2864,11 @@
       "noCustomerNote": "无备注",
       "rejectReturnReasonLabel": "拒绝退货原因（选填）",
       "rejectReturnReasonPlaceholder": "请说明无法批准退货申请的原因（最多 500 字）",
-      "restockRefundHint": "如商品已破损、拆封或未退回可售库存，请取消勾选。"
+      "restockRefundHint": "如商品已破损、拆封或未退回可售库存，请取消勾选。",
+      "returnEvidencePhotos": "退货凭证照片",
+      "partialRefundAmount": "退款金额（留空则退剩余全额）",
+      "refundedAmount": "已退款金额",
+      "taxInvoiceDetails": "SAT / CFDI 发票信息"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -2925,7 +2990,10 @@
         "PENDING": "待审核",
         "APPROVED": "已通过",
         "HIDDEN": "已隐藏"
-      }
+      },
+      "batchApprove": "批量通过",
+      "batchHide": "批量隐藏",
+      "photoPreviewTitle": "评价图片预览"
     },
     "adminQuestions": {
       "title": "商品问答",
@@ -3414,7 +3482,14 @@
         "localized": "多语言",
         "commercialHook": "钩子"
       },
-      "currentPageFilterScope": "仅筛选当前页（已加载 {count} 条）"
+      "currentPageFilterScope": "仅筛选当前页（已加载 {count} 条）",
+      "clearLimitedTimePromo": "清除限时促销",
+      "clearDiscount": "清除折扣",
+      "limitedTimePriceValidation": "限时特价必须低于商品原售价。",
+      "originalPriceValidation": "划线原价必须高于商品售价。",
+      "bundleValidationRequired": "启用组合套装时，请至少添加一个商品且套装价格大于 0。",
+      "variantQuickFill": "批量填充规格",
+      "variantQuickFillApply": "应用到全部规格"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -3898,7 +3973,18 @@
       "buyAgain": "再次购买",
       "buyAgainLoading": "正在检查库存...",
       "writeReview": "去评价",
-      "writeReviewAria": "评价订单 {orderNo}"
+      "writeReviewAria": "评价订单 {orderNo}",
+      "privacySecurityTitle": "账户安全与隐私",
+      "exportMyData": "导出我的数据 (JSON)",
+      "exportMyDataDesc": "下载您的个人资料、订单、收货地址、宠物档案、评价与到货提醒副本。",
+      "exportMyDataSuccess": "您的账户数据已开始导出。",
+      "deactivateAccount": "注销 / 删除账户",
+      "deactivateAccountTitle": "确认注销账户",
+      "deactivateAccountWarning": "此操作将永久匿名化您的账户并退出登录。如有进行中的订单，需先完成后再注销。",
+      "deactivatePasswordPlaceholder": "请输入当前密码以确认操作",
+      "deactivateEmailCodePlaceholder": "或输入邮箱验证码确认",
+      "deactivateConfirmBtn": "确认注销",
+      "deactivateSuccess": "您的账户已注销。"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4079,7 +4165,10 @@
       },
       "seoDescription": "按预算、宠物类型和生活方式找到合适的宠物商品推荐。",
       "emptyHint": "可放宽预算或宠物类型，或直接浏览全部商品。",
-      "emptyCoupons": "去领券"
+      "emptyCoupons": "去领券",
+      "resetFilters": "重置筛选条件",
+      "matchScorePercent": "匹配度 {percent}%",
+      "quickAdd": "快速加购"
     },
     "petGallery": {
       "eyebrow": "社区图库",
@@ -4196,7 +4285,11 @@
       "emptyHint": "浏览商品，遇到售罄时可点击“到货通知”。",
       "emptyWishlist": "打开收藏",
       "emptyPetFinder": "智能找商品",
-      "emptyCoupons": "去领券"
+      "emptyCoupons": "去领券",
+      "syncedToAccount": "已同步至您的账户，商品补货后将第一时间邮件通知您。",
+      "guestLocalFallback": "登录后可跨设备同步并接收补货邮件提醒。",
+      "notifiedStatus": "已补货并通知",
+      "activeStatus": "监控中"
     },
     "auditLogs": {
       "title": "安全审计日志",
@@ -4614,8 +4707,28 @@
       "lineTotal": "小计",
       "grandTotal": "应付总额",
       "freeShipping": "免运费",
-      "policyFooter": "感谢您在 ShopMX 购物。符合条件的商品支持 30 天无忧退换货与 7×24 宠物客服支持。请妥善保存本商业购物凭证。",
-      "printFallbackBlocked": "无法自动打开打印窗口，请使用浏览器的打印菜单（Ctrl/Cmd + P）。"
+      "policyFooter": "感谢您在 ShopMX 购物。符合条件的商品享有 {days} 天无忧退换货与 7×24 宠物客服支持。请妥善保存此商业收据以备查验。",
+      "printFallbackBlocked": "无法自动打开打印窗口，请使用浏览器的打印菜单（Ctrl/Cmd + P）。",
+      "returnWindowBadge": "{days}天无忧退换",
+      "taxSectionTitle": "墨西哥 SAT / CFDI 税务发票",
+      "taxRfc": "RFC 税号",
+      "taxRfcPlaceholder": "例如 XAXX010101000",
+      "taxLegalName": "法定名称 / 公司抬头",
+      "taxLegalNamePlaceholder": "请输入法定姓名或公司名称",
+      "taxCfdiUse": "CFDI 用途代码",
+      "taxPostalCode": "税务邮政编码",
+      "taxPostalCodePlaceholder": "5位邮政编码（如 06600）",
+      "taxRegime": "税务制度代码",
+      "taxRegimePlaceholder": "3位 SAT 税制代码（可选，如 601）",
+      "requestTaxInvoice": "申请 CFDI 税务发票",
+      "editTaxInvoice": "修改 CFDI 发票信息",
+      "saveTaxInvoice": "保存发票信息",
+      "taxInvoiceSaved": "税务发票信息已保存。",
+      "taxInvoiceSaveFailed": "保存税务发票信息失败，请重试。",
+      "taxRfcInvalid": "请输入有效的 12 或 13 位墨西哥 RFC 税号。",
+      "taxLegalNameRequired": "请输入用于开票的法定名称或公司抬头。",
+      "taxPostalCodeInvalid": "请输入有效的 5 位墨西哥邮政编码。",
+      "taxRegimeInvalid": "税务制度代码必须为 3 位数字（如 601）。"
     },
     "dockerAdmin": {
       "eyebrow": "容器运维",

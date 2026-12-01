@@ -44,8 +44,25 @@ public interface OrderRepository {
     List<Order> findPendingPaymentBefore(@Param("cutoff") LocalDateTime cutoff,
                                          @Param("afterId") Long afterId,
                                          @Param("limit") int limit);
+    List<Order> findShippedBefore(@Param("cutoff") LocalDateTime cutoff,
+                                  @Param("afterId") Long afterId,
+                                  @Param("limit") int limit);
     int insert(Order order);
     int update(Order order);
+    int updateShippingAddressIfEditable(@Param("id") Long id,
+                                        @Param("shippingAddress") String shippingAddress,
+                                        @Param("recipientName") String recipientName,
+                                        @Param("recipientPhone") String recipientPhone,
+                                        @Param("customerNote") String customerNote);
+    int updateInvoiceIfEditable(@Param("id") Long id,
+                                @Param("invoiceRequested") boolean invoiceRequested,
+                                @Param("taxRfc") String taxRfc,
+                                @Param("taxLegalName") String taxLegalName,
+                                @Param("taxCfdiUse") String taxCfdiUse,
+                                @Param("taxPostalCode") String taxPostalCode,
+                                @Param("taxRegime") String taxRegime);
+    int updateReturnImageUrls(@Param("id") Long id,
+                              @Param("returnImageUrls") String returnImageUrls);
     int updateStatus(@Param("id") Long id, @Param("status") String status);
     int updateStatusIfCurrent(@Param("id") Long id, @Param("currentStatus") String currentStatus, @Param("status") String status);
     int requestReturnIfCurrent(@Param("id") Long id,
@@ -66,6 +83,11 @@ public interface OrderRepository {
     int markReturnRefundingIfCurrent(@Param("id") Long id, @Param("currentStatus") String currentStatus, @Param("status") String status);
     int completeReturnAndRefundIfCurrent(@Param("id") Long id, @Param("currentStatus") String currentStatus);
     int markRefunded(@Param("id") Long id, @Param("currentStatus") String currentStatus, @Param("reason") String reason);
+    int recordPartialRefund(@Param("id") Long id,
+                            @Param("currentStatus") String currentStatus,
+                            @Param("nextStatus") String nextStatus,
+                            @Param("reason") String reason,
+                            @Param("refundedAmount") java.math.BigDecimal refundedAmount);
     int updatePaymentMethodIfCurrent(@Param("id") Long id,
                                      @Param("currentStatus") String currentStatus,
                                      @Param("paymentMethod") String paymentMethod);

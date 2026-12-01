@@ -1,7 +1,47 @@
-import type { OrderCustomer, OrderItemCustomer, PaymentCustomer } from '../types';
+import type { OrderCustomer, OrderItemCustomer, PaymentCustomer, TaxCfdiUseCode } from '../types';
 import { formatSafeDateTime } from './dateFormat';
 import { paymentMethodLabel } from './paymentMethods';
 import { formatSelectedSpecs, parseSelectedSpecs } from './selectedSpecs';
+
+export const DEFAULT_RETURN_WINDOW_DAYS = 7;
+
+export const SAT_CFDI_USE_CODES: readonly TaxCfdiUseCode[] = [
+  'G01',
+  'G03',
+  'I01',
+  'I02',
+  'I03',
+  'I04',
+  'I05',
+  'I06',
+  'I07',
+  'I08',
+  'D01',
+  'D02',
+  'D03',
+  'D04',
+  'D05',
+  'D06',
+  'D07',
+  'D08',
+  'D09',
+  'D10',
+  'S01',
+  'CP01',
+  'CN01',
+];
+
+export const MEXICO_RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+export const MEXICO_POSTAL_CODE_REGEX = /^\d{5}$/;
+export const MEXICO_TAX_REGIME_REGEX = /^\d{3}$/;
+
+export const resolveReturnWindowDays = (days?: number | null): number => {
+  const parsed = Number(days);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return Math.min(365, Math.floor(parsed));
+  }
+  return DEFAULT_RETURN_WINDOW_DAYS;
+};
 
 export type OrderReceiptTranslate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -56,7 +96,15 @@ export type OrderReceiptDocumentData = {
   discountAmount: number;
   couponLabel: string;
   grandTotal: number;
+  returnWindowDays: number;
   policyFooter: string;
+  invoiceRequested: boolean;
+  hasTaxInvoice: boolean;
+  taxRfc: string;
+  taxLegalName: string;
+  taxCfdiUse: string;
+  taxPostalCode: string;
+  taxRegime: string;
 };
 
 export type BuildOrderReceiptHtmlParams = {
@@ -66,6 +114,7 @@ export type BuildOrderReceiptHtmlParams = {
   contactEmail?: string;
   paymentStatus?: string;
   transactionId?: string;
+  returnWindowDays?: number;
   dateLocale: string;
   language: string;
   formatMoney: (amount?: number | null) => string;
@@ -150,6 +199,7 @@ export const buildOrderReceiptData = ({
   contactEmail,
   paymentStatus,
   transactionId,
+  returnWindowDays,
   dateLocale,
   language,
   formatOrderStatusLabel,
@@ -239,9 +289,23 @@ export const buildOrderReceiptData = ({
   const couponLabel = order.couponName
     ? `${t('pages.checkout.coupon')} (${order.couponName})`
     : t('pages.checkout.coupon');
+  const resolvedReturnWindowDays = resolveReturnWindowDays(returnWindowDays);
   const policyFooter = t('pages.orderInvoice.policyFooter', {
-    defaultValue: 'Thank you for shopping with ShopMX. 30-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.',
+    days: resolvedReturnWindowDays,
+    defaultValue: `Thank you for shopping with ShopMX. ${resolvedReturnWindowDays}-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.`,
   });
+
+  const taxRfc = String(order.taxRfc || '').trim().toUpperCase();
+  const taxLegalName = String(order.taxLegalName || '').trim();
+  const taxCfdiUse = String(order.taxCfdiUse || '').trim().toUpperCase();
+  const taxPostalCode = String(order.taxPostalCode || '').trim();
+  const taxRegime = String(order.taxRegime || '').trim();
+  const invoiceRequested = Boolean(
+    order.invoiceRequested || taxRfc || taxLegalName || taxCfdiUse || taxPostalCode || taxRegime,
+  );
+  const hasTaxInvoice = Boolean(
+    invoiceRequested && (taxRfc || taxLegalName || taxCfdiUse || taxPostalCode || taxRegime),
+  );
 
   return {
     orderIdentifier,
@@ -269,7 +333,15 @@ export const buildOrderReceiptData = ({
     discountAmount,
     couponLabel,
     grandTotal: Number(order.totalAmount || 0),
+    returnWindowDays: resolvedReturnWindowDays,
     policyFooter,
+    invoiceRequested,
+    hasTaxInvoice,
+    taxRfc,
+    taxLegalName,
+    taxCfdiUse,
+    taxPostalCode,
+    taxRegime,
   };
 };
 
@@ -317,6 +389,9 @@ export const buildOrderReceiptHtml = ({
       .order-subtitle { font-size: 13px; color: #4b5d53; margin: 0; }
       .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-bottom: 18px; font-size: 13px; }
       .meta-label { color: #4b5d53; display: block; font-size: 12px; margin-bottom: 2px; }
+      .tax-invoice { border: 1px solid #d9e2dc; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; background: #f8fbf9; }
+      .tax-invoice-title { font-size: 13px; font-weight: 700; color: #124734; margin: 0 0 8px; }
+      .tax-invoice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 13px; }
       .sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: nowrap; color: #35473d; }
       table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
       th, td { border-bottom: 1px solid #e6ece8; padding: 8px 6px; text-align: left; vertical-align: top; }
@@ -358,6 +433,16 @@ export const buildOrderReceiptHtml = ({
         <div style="grid-column: 1 / -1;"><span class="meta-label">${escapeReceiptHtml(t('pages.checkout.address'))}</span>${escapeReceiptHtml(data.shippingAddress)}</div>
         ${data.customerNote ? `<div style="grid-column: 1 / -1;"><span class="meta-label">${escapeReceiptHtml(t('pages.profile.customerNote'))}</span>${escapeReceiptHtml(data.customerNote)}</div>` : ''}
       </section>
+      ${data.hasTaxInvoice ? `<section class="tax-invoice">
+        <h2 class="tax-invoice-title">${escapeReceiptHtml(t('pages.orderInvoice.taxSectionTitle', { defaultValue: 'Mexico SAT / CFDI Tax Invoice' }))}</h2>
+        <div class="tax-invoice-grid">
+          ${data.taxRfc ? `<div><span class="meta-label">${escapeReceiptHtml(t('pages.orderInvoice.taxRfc', { defaultValue: 'RFC' }))}</span>${escapeReceiptHtml(data.taxRfc)}</div>` : ''}
+          ${data.taxLegalName ? `<div><span class="meta-label">${escapeReceiptHtml(t('pages.orderInvoice.taxLegalName', { defaultValue: 'Legal Name / Business Name' }))}</span>${escapeReceiptHtml(data.taxLegalName)}</div>` : ''}
+          ${data.taxCfdiUse ? `<div><span class="meta-label">${escapeReceiptHtml(t('pages.orderInvoice.taxCfdiUse', { defaultValue: 'CFDI Use' }))}</span>${escapeReceiptHtml(data.taxCfdiUse)}</div>` : ''}
+          ${data.taxPostalCode ? `<div><span class="meta-label">${escapeReceiptHtml(t('pages.orderInvoice.taxPostalCode', { defaultValue: 'Fiscal Postal Code' }))}</span>${escapeReceiptHtml(data.taxPostalCode)}</div>` : ''}
+          ${data.taxRegime ? `<div><span class="meta-label">${escapeReceiptHtml(t('pages.orderInvoice.taxRegime', { defaultValue: 'Tax Regime' }))}</span>${escapeReceiptHtml(data.taxRegime)}</div>` : ''}
+        </div>
+      </section>` : ''}
       <table>
         <thead>
           <tr>

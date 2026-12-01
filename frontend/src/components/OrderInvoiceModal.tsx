@@ -1,16 +1,23 @@
-import React, { useEffect, useMemo } from 'react';
-import type { OrderItemCustomer } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { OrderInvoicePayload, OrderItemCustomer, TaxCfdiUseCode } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import {
   buildOrderReceiptData,
+  MEXICO_POSTAL_CODE_REGEX,
+  MEXICO_RFC_REGEX,
+  MEXICO_TAX_REGIME_REGEX,
+  SAT_CFDI_USE_CODES,
   type OrderReceiptOrder,
   type OrderReceiptPaymentSummary,
   type OrderReceiptTranslate,
 } from '../utils/orderReceipt';
+import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import ShopButton from './ShopButton';
 import { ShopIcon, SI } from './ShopIcon';
+import ShopInput from './ShopInput';
 import ShopModal from './ShopModal';
+import ShopSelect from './ShopSelect';
 import ShopTag from './ShopTag';
 import './OrderInvoiceModal.css';
 
@@ -25,6 +32,9 @@ export type OrderInvoiceModalProps = {
   contactEmail?: string;
   paymentStatus?: string;
   transactionId?: string;
+  returnWindowDays?: number;
+  canEditTaxInvoice?: boolean;
+  onSaveTaxInvoice?: (payload: OrderInvoicePayload) => Promise<OrderReceiptOrder | void> | void;
   dateLocale: string;
   language: string;
   formatMoney: (amount?: number | null) => string;
@@ -49,6 +59,9 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
   contactEmail,
   paymentStatus,
   transactionId,
+  returnWindowDays,
+  canEditTaxInvoice,
+  onSaveTaxInvoice,
   dateLocale,
   language,
   formatMoney,
@@ -59,25 +72,51 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
   t,
   onPrint,
 }) => {
+  const [orderOverride, setOrderOverride] = useState<OrderReceiptOrder | null>(null);
+  const [editingTax, setEditingTax] = useState(false);
+  const [savingTax, setSavingTax] = useState(false);
+  const [taxError, setTaxError] = useState('');
+  const [taxRfc, setTaxRfc] = useState('');
+  const [taxLegalName, setTaxLegalName] = useState('');
+  const [taxCfdiUse, setTaxCfdiUse] = useState<string>('G03');
+  const [taxPostalCode, setTaxPostalCode] = useState('');
+  const [taxRegime, setTaxRegime] = useState('');
+
+  const effectiveOrder = useMemo(() => {
+    if (!order) return null;
+    if (orderOverride && orderOverride.id === order.id) {
+      return { ...order, ...orderOverride };
+    }
+    return order;
+  }, [order, orderOverride]);
+
   useEffect(() => {
-    if (!open || !order || typeof document === 'undefined') {
+    setOrderOverride(null);
+    setEditingTax(false);
+    setSavingTax(false);
+    setTaxError('');
+  }, [open, order?.id]);
+
+  useEffect(() => {
+    if (!open || !effectiveOrder || typeof document === 'undefined') {
       return;
     }
     document.body.classList.add(PRINT_ACTIVE_BODY_CLASS);
     return () => {
       document.body.classList.remove(PRINT_ACTIVE_BODY_CLASS);
     };
-  }, [open, order]);
+  }, [open, effectiveOrder]);
 
   const data = useMemo(() => {
-    if (!order) return null;
+    if (!effectiveOrder) return null;
     return buildOrderReceiptData({
-      order,
+      order: effectiveOrder,
       items,
       payments,
       contactEmail,
       paymentStatus,
       transactionId,
+      returnWindowDays,
       dateLocale,
       language,
       formatOrderStatusLabel,
@@ -88,21 +127,103 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
   }, [
     contactEmail,
     dateLocale,
+    effectiveOrder,
     formatItemName,
     formatOrderStatusLabel,
     formatPaymentStatusLabel,
     items,
     language,
-    order,
     paymentStatus,
     payments,
+    returnWindowDays,
     t,
     transactionId,
   ]);
 
-  if (!order || !data) {
+  const cfdiOptions = useMemo(
+    () => SAT_CFDI_USE_CODES.map((code) => ({ label: code, value: code })),
+    [],
+  );
+
+  if (!effectiveOrder || !data) {
     return null;
   }
+
+  const normalizedOrderStatus = String(effectiveOrder.status || '').trim().toUpperCase();
+  const taxEditable = Boolean(onSaveTaxInvoice)
+    && (canEditTaxInvoice ?? (normalizedOrderStatus !== 'CANCELLED' && normalizedOrderStatus !== 'REFUNDED'));
+
+  const openTaxEditor = () => {
+    setTaxRfc(data.taxRfc || '');
+    setTaxLegalName(data.taxLegalName || '');
+    setTaxCfdiUse(
+      SAT_CFDI_USE_CODES.includes(data.taxCfdiUse as TaxCfdiUseCode) ? data.taxCfdiUse : 'G03',
+    );
+    setTaxPostalCode(data.taxPostalCode || '');
+    setTaxRegime(data.taxRegime || '');
+    setTaxError('');
+    setEditingTax(true);
+  };
+
+  const handleSaveTax = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!onSaveTaxInvoice || savingTax) return;
+    const normalizedRfc = taxRfc.trim().toUpperCase();
+    const normalizedLegalName = taxLegalName.trim();
+    const normalizedCfdiUse = taxCfdiUse.trim().toUpperCase() || 'G03';
+    const normalizedPostalCode = taxPostalCode.trim();
+    const normalizedRegime = taxRegime.trim();
+
+    if (!MEXICO_RFC_REGEX.test(normalizedRfc)) {
+      setTaxError(t('pages.orderInvoice.taxRfcInvalid', { defaultValue: 'Enter a valid 12- or 13-character Mexican RFC.' }));
+      return;
+    }
+    if (!normalizedLegalName || normalizedLegalName.length > 200) {
+      setTaxError(t('pages.orderInvoice.taxLegalNameRequired', { defaultValue: 'Enter the legal or business name for invoicing.' }));
+      return;
+    }
+    if (!MEXICO_POSTAL_CODE_REGEX.test(normalizedPostalCode)) {
+      setTaxError(t('pages.orderInvoice.taxPostalCodeInvalid', { defaultValue: 'Enter a valid 5-digit Mexican postal code.' }));
+      return;
+    }
+    if (normalizedRegime && !MEXICO_TAX_REGIME_REGEX.test(normalizedRegime)) {
+      setTaxError(t('pages.orderInvoice.taxRegimeInvalid', { defaultValue: 'Tax regime must be a 3-digit SAT code (e.g. 601).' }));
+      return;
+    }
+
+    const payload: OrderInvoicePayload = {
+      invoiceRequested: true,
+      taxRfc: normalizedRfc,
+      taxLegalName: normalizedLegalName,
+      taxCfdiUse: SAT_CFDI_USE_CODES.includes(normalizedCfdiUse as TaxCfdiUseCode) ? normalizedCfdiUse : 'G03',
+      taxPostalCode: normalizedPostalCode,
+      taxRegime: normalizedRegime || null,
+    };
+
+    setSavingTax(true);
+    setTaxError('');
+    try {
+      const updated = await onSaveTaxInvoice(payload);
+      setOrderOverride({
+        ...effectiveOrder,
+        ...(updated || {}),
+        ...payload,
+      });
+      setEditingTax(false);
+      announceAccessibleMessage(
+        t('pages.orderInvoice.taxInvoiceSaved', { defaultValue: 'Tax invoice details saved.' }),
+        'success',
+      );
+    } catch (error: unknown) {
+      const fallback = t('pages.orderInvoice.taxInvoiceSaveFailed', {
+        defaultValue: 'Could not save tax invoice details. Please try again.',
+      });
+      setTaxError(getApiErrorMessage(error, fallback));
+      reportNonBlockingError('OrderInvoiceModal.saveTaxInvoice', error);
+    } finally {
+      setSavingTax(false);
+    }
+  };
 
   const modalTitle = t('pages.orderInvoice.modalTitle', {
     id: data.orderIdentifier,
@@ -112,7 +233,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
     defaultValue: 'Print / Save PDF',
   });
   const closeLabel = t('common.close', { defaultValue: 'Close' });
-  const statusColor = getOrderStatusColor ? getOrderStatusColor(order.status) : 'default';
+  const statusColor = getOrderStatusColor ? getOrderStatusColor(effectiveOrder.status) : 'default';
 
   const handlePrint = () => {
     if (onPrint) {
@@ -271,6 +392,153 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
           </section>
         ) : null}
 
+        {(data.hasTaxInvoice || taxEditable) ? (
+          <section
+            className={`order-invoice__taxCard ${data.hasTaxInvoice ? '' : 'order-invoice__noPrint'}`}
+            data-order-invoice-tax="true"
+          >
+            <div className="order-invoice__taxHeader">
+              <h3 className="order-invoice__sectionTitle">
+                {t('pages.orderInvoice.taxSectionTitle', { defaultValue: 'Mexico SAT / CFDI Tax Invoice' })}
+              </h3>
+              {taxEditable && !editingTax ? (
+                <ShopButton
+                  size="small"
+                  className="order-invoice__noPrint"
+                  data-order-invoice-tax-edit="true"
+                  onClick={openTaxEditor}
+                >
+                  {data.hasTaxInvoice
+                    ? t('pages.orderInvoice.editTaxInvoice', { defaultValue: 'Edit CFDI Tax Invoice' })
+                    : t('pages.orderInvoice.requestTaxInvoice', { defaultValue: 'Request CFDI Tax Invoice' })}
+                </ShopButton>
+              ) : null}
+            </div>
+
+            {data.hasTaxInvoice && !editingTax ? (
+              <dl className="order-invoice__dl order-invoice__taxGrid">
+                {data.taxRfc ? (
+                  <div className="order-invoice__dlRow">
+                    <dt>{t('pages.orderInvoice.taxRfc', { defaultValue: 'RFC' })}</dt>
+                    <dd className="order-invoice__mono" data-order-invoice-rfc="true">{data.taxRfc}</dd>
+                  </div>
+                ) : null}
+                {data.taxLegalName ? (
+                  <div className="order-invoice__dlRow">
+                    <dt>{t('pages.orderInvoice.taxLegalName', { defaultValue: 'Legal / Business Name' })}</dt>
+                    <dd>{data.taxLegalName}</dd>
+                  </div>
+                ) : null}
+                {data.taxCfdiUse ? (
+                  <div className="order-invoice__dlRow">
+                    <dt>{t('pages.orderInvoice.taxCfdiUse', { defaultValue: 'CFDI Use' })}</dt>
+                    <dd className="order-invoice__mono">{data.taxCfdiUse}</dd>
+                  </div>
+                ) : null}
+                {data.taxPostalCode ? (
+                  <div className="order-invoice__dlRow">
+                    <dt>{t('pages.orderInvoice.taxPostalCode', { defaultValue: 'Fiscal Postal Code' })}</dt>
+                    <dd className="order-invoice__mono">{data.taxPostalCode}</dd>
+                  </div>
+                ) : null}
+                {data.taxRegime ? (
+                  <div className="order-invoice__dlRow">
+                    <dt>{t('pages.orderInvoice.taxRegime', { defaultValue: 'Tax Regime' })}</dt>
+                    <dd className="order-invoice__mono">{data.taxRegime}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
+
+            {editingTax && taxEditable ? (
+              <form className="order-invoice__taxForm order-invoice__noPrint" onSubmit={handleSaveTax} noValidate>
+                <div className="order-invoice__taxFields">
+                  <label className="order-invoice__taxField">
+                    <span>{t('pages.orderInvoice.taxRfc', { defaultValue: 'RFC' })}</span>
+                    <ShopInput
+                      value={taxRfc}
+                      maxLength={13}
+                      required
+                      aria-label={t('pages.orderInvoice.taxRfc', { defaultValue: 'RFC' })}
+                      placeholder={t('pages.orderInvoice.taxRfcPlaceholder', { defaultValue: 'e.g. XAXX010101000' })}
+                      onChange={(event) => setTaxRfc(event.target.value.toUpperCase())}
+                    />
+                  </label>
+                  <label className="order-invoice__taxField">
+                    <span>{t('pages.orderInvoice.taxLegalName', { defaultValue: 'Legal / Business Name' })}</span>
+                    <ShopInput
+                      value={taxLegalName}
+                      maxLength={200}
+                      required
+                      aria-label={t('pages.orderInvoice.taxLegalName', { defaultValue: 'Legal / Business Name' })}
+                      placeholder={t('pages.orderInvoice.taxLegalNamePlaceholder', { defaultValue: 'Full legal or company name' })}
+                      onChange={(event) => setTaxLegalName(event.target.value)}
+                    />
+                  </label>
+                  <label className="order-invoice__taxField">
+                    <span>{t('pages.orderInvoice.taxCfdiUse', { defaultValue: 'CFDI Use' })}</span>
+                    <ShopSelect
+                      value={taxCfdiUse}
+                      options={cfdiOptions}
+                      ariaLabel={t('pages.orderInvoice.taxCfdiUse', { defaultValue: 'CFDI Use' })}
+                      onChange={(value) => setTaxCfdiUse(String(value || 'G03'))}
+                    />
+                  </label>
+                  <label className="order-invoice__taxField">
+                    <span>{t('pages.orderInvoice.taxPostalCode', { defaultValue: 'Fiscal Postal Code' })}</span>
+                    <ShopInput
+                      value={taxPostalCode}
+                      maxLength={5}
+                      inputMode="numeric"
+                      required
+                      aria-label={t('pages.orderInvoice.taxPostalCode', { defaultValue: 'Fiscal Postal Code' })}
+                      placeholder={t('pages.orderInvoice.taxPostalCodePlaceholder', { defaultValue: '5-digit postal code (e.g. 06600)' })}
+                      onChange={(event) => setTaxPostalCode(event.target.value.replace(/\D/g, '').slice(0, 5))}
+                    />
+                  </label>
+                  <label className="order-invoice__taxField">
+                    <span>{t('pages.orderInvoice.taxRegime', { defaultValue: 'Tax Regime' })}</span>
+                    <ShopInput
+                      value={taxRegime}
+                      maxLength={3}
+                      inputMode="numeric"
+                      aria-label={t('pages.orderInvoice.taxRegime', { defaultValue: 'Tax Regime' })}
+                      placeholder={t('pages.orderInvoice.taxRegimePlaceholder', { defaultValue: '3-digit SAT code (optional, e.g. 601)' })}
+                      onChange={(event) => setTaxRegime(event.target.value.replace(/\D/g, '').slice(0, 3))}
+                    />
+                  </label>
+                </div>
+                {taxError ? (
+                  <div className="order-invoice__taxError" role="alert">
+                    {taxError}
+                  </div>
+                ) : null}
+                <div className="order-invoice__taxFormActions">
+                  <ShopButton
+                    size="small"
+                    disabled={savingTax}
+                    onClick={() => {
+                      setEditingTax(false);
+                      setTaxError('');
+                    }}
+                  >
+                    {t('common.cancel', { defaultValue: 'Cancel' })}
+                  </ShopButton>
+                  <ShopButton
+                    size="small"
+                    type="primary"
+                    htmlType="submit"
+                    loading={savingTax}
+                    data-order-invoice-tax-save="true"
+                  >
+                    {t('pages.orderInvoice.saveTaxInvoice', { defaultValue: 'Save Tax Details' })}
+                  </ShopButton>
+                </div>
+              </form>
+            ) : null}
+          </section>
+        ) : null}
+
         <section className="order-invoice__tableWrap" aria-label={t('pages.profile.orderItems', { defaultValue: 'Order items' })}>
           <table className="order-invoice__table">
             <thead>
@@ -334,7 +602,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
 
         <footer className="order-invoice__footer">
           <div className="order-invoice__trustRow">
-            <span>{t('footer.guaranteeReturnsTitle', { defaultValue: '30-Day Returns' })}</span>
+            <span>{t('pages.orderInvoice.returnWindowBadge', { days: data.returnWindowDays, defaultValue: '{days}-Day Returns' })}</span>
             <span>{t('footer.guaranteeSupportTitle', { defaultValue: '24/7 Pet Care Support' })}</span>
           </div>
           <p className="order-invoice__policyText">{data.policyFooter}</p>

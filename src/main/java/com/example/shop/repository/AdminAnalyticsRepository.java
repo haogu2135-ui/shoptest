@@ -1,0 +1,28 @@
+package com.example.shop.repository;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Mapper
+public interface AdminAnalyticsRepository {
+    Map<String, Object> periodMetrics(@Param("start") LocalDateTime start,
+                                      @Param("endExclusive") LocalDateTime endExclusive);
+
+    List<Map<String, Object>> salesTrend(@Param("start") LocalDateTime start,
+                                         @Param("endExclusive") LocalDateTime endExclusive);
+
+    List<Map<String, Object>> categoryRevenueBreakdown(@Param("start") LocalDateTime start,
+                                                       @Param("endExclusive") LocalDateTime endExclusive,
+                                                       @Param("limit") int limit);
+
+    List<Map<String, Object>> brandRevenueBreakdown(@Param("start") LocalDateTime start,
+                                                    @Param("endExclusive") LocalDateTime endExclusive,
+                                                    @Param("limit") int limit);
+
+    Map<String, Object> repeatBuyerStats(@Param("start") LocalDateTime start,
+                                         @Param("endExclusive") LocalDateTime endExclusive);
+}

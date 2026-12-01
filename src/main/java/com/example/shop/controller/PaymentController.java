@@ -85,7 +85,8 @@ public class PaymentController {
                         "create", "/payments",
                         "channels", "/payments/channels",
                         "order", "/payments/order/{orderId}",
-                        "syncOrder", "/payments/order/{orderId}/sync"));
+                        "syncOrder", "/payments/order/{orderId}/sync",
+                        "syncGuestOrder", "/payments/guest/order/{orderId}/sync"));
     }
 
     @PostMapping
@@ -215,6 +216,31 @@ public class PaymentController {
             throw e;
         } catch (ResponseStatusException e) {
             auditLogService.record("PAYMENT_SYNC_ORDER", "FAILURE", authentication, "ORDER", orderId, request,
+                    reasonOf(e), null);
+            recordPaymentBlacklistFailureIfSuspicious(request, e);
+            throw e;
+        }
+    }
+
+    @PostMapping("/guest/order/{orderId}/sync")
+    public ResponseEntity<List<PaymentCustomerResponse>> syncGuestOrderPayments(@PathVariable Long orderId,
+                                                                                @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
+                                                                                HttpServletRequest request) {
+        try {
+            requireSecurePaymentTransport(request);
+            GuestOrderAccessRequest access = requireGuestAccessRequest(body);
+            assertCanSeeGuestOrder(orderId, access.getGuestEmail(), access.getOrderNo(), access.getGuestAccessToken(), request);
+            List<Payment> payments = paymentService.syncPaymentsByOrderId(orderId);
+            auditLogService.record("PAYMENT_SYNC_ORDER", "SUCCESS", null, "ORDER", orderId, request,
+                    "Guest order payment states synced", "count=" + payments.size());
+            return noStore(customerPaymentResponses(payments));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("PAYMENT_SYNC_ORDER", "FAILURE", null, "ORDER", orderId, request,
+                    e.getMessage(), null);
+            recordPaymentBlacklistFailureIfSuspicious(request, e);
+            throw e;
+        } catch (ResponseStatusException e) {
+            auditLogService.record("PAYMENT_SYNC_ORDER", "FAILURE", null, "ORDER", orderId, request,
                     reasonOf(e), null);
             recordPaymentBlacklistFailureIfSuspicious(request, e);
             throw e;

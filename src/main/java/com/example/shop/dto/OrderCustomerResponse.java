@@ -1,9 +1,11 @@
 package com.example.shop.dto;
 
 import com.example.shop.entity.Order;
+import com.example.shop.util.ReviewImageUrlCodec;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class OrderCustomerResponse {
     private Long id;
@@ -26,6 +28,14 @@ public class OrderCustomerResponse {
     private String trackingCarrierName;
     private String returnTrackingNumber;
     private String returnReason;
+    private List<String> returnImageUrls;
+    private BigDecimal refundedAmount;
+    private Boolean invoiceRequested;
+    private String taxRfc;
+    private String taxLegalName;
+    private String taxCfdiUse;
+    private String taxPostalCode;
+    private String taxRegime;
     private LocalDateTime returnRequestedAt;
     private LocalDateTime returnApprovedAt;
     private LocalDateTime returnRejectedAt;
@@ -68,6 +78,14 @@ public class OrderCustomerResponse {
         response.setTrackingCarrierName(order.getTrackingCarrierName());
         response.setReturnTrackingNumber(order.getReturnTrackingNumber());
         response.setReturnReason(order.getReturnReason());
+        response.setReturnImageUrls(ReviewImageUrlCodec.parse(order.getReturnImageUrls()));
+        response.setRefundedAmount(order.getRefundedAmount() == null ? BigDecimal.ZERO.setScale(2) : order.getRefundedAmount());
+        response.setInvoiceRequested(Boolean.TRUE.equals(order.getInvoiceRequested()));
+        response.setTaxRfc(order.getTaxRfc());
+        response.setTaxLegalName(order.getTaxLegalName());
+        response.setTaxCfdiUse(order.getTaxCfdiUse());
+        response.setTaxPostalCode(order.getTaxPostalCode());
+        response.setTaxRegime(order.getTaxRegime());
         response.setReturnRequestedAt(order.getReturnRequestedAt());
         response.setReturnApprovedAt(order.getReturnApprovedAt());
         response.setReturnRejectedAt(order.getReturnRejectedAt());
@@ -285,6 +303,70 @@ public class OrderCustomerResponse {
 
     public void setReturnReason(String returnReason) {
         this.returnReason = returnReason;
+    }
+
+    public List<String> getReturnImageUrls() {
+        return returnImageUrls;
+    }
+
+    public void setReturnImageUrls(List<String> returnImageUrls) {
+        this.returnImageUrls = returnImageUrls;
+    }
+
+    public BigDecimal getRefundedAmount() {
+        return refundedAmount;
+    }
+
+    public void setRefundedAmount(BigDecimal refundedAmount) {
+        this.refundedAmount = refundedAmount;
+    }
+
+    public Boolean getInvoiceRequested() {
+        return invoiceRequested;
+    }
+
+    public void setInvoiceRequested(Boolean invoiceRequested) {
+        this.invoiceRequested = invoiceRequested;
+    }
+
+    public String getTaxRfc() {
+        return taxRfc;
+    }
+
+    public void setTaxRfc(String taxRfc) {
+        this.taxRfc = taxRfc;
+    }
+
+    public String getTaxLegalName() {
+        return taxLegalName;
+    }
+
+    public void setTaxLegalName(String taxLegalName) {
+        this.taxLegalName = taxLegalName;
+    }
+
+    public String getTaxCfdiUse() {
+        return taxCfdiUse;
+    }
+
+    public void setTaxCfdiUse(String taxCfdiUse) {
+        this.taxCfdiUse = taxCfdiUse;
+    }
+
+    public String getTaxPostalCode() {
+        return taxPostalCode;
+    }
+
+    public void setTaxPostalCode(String taxPostalCode) {
+        this.taxPostalCode = taxPostalCode;
+    }
+
+    public String getTaxRegime() {
+        return taxRegime;
+    }
+
+    public void setTaxRegime(String taxRegime) {
+        this.taxRegime = taxRegime;
     }
 
     public LocalDateTime getReturnRequestedAt() {

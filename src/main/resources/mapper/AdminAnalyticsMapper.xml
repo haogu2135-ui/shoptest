@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.shop.repository.AdminAnalyticsRepository">
+
+    <select id="periodMetrics" resultType="java.util.HashMap">
+        SELECT
+            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN 1 END) AS paidOrders,
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
+            COALESCE(SUM(CASE
+                WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN
+                    CASE WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount ELSE COALESCE(total_amount, 0) END
+                WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount
+                ELSE 0
+            END), 0) AS refundedAmount
+        FROM orders
+        WHERE created_at &gt;= #{start}
+          AND created_at &lt; #{endExclusive}
+    </select>
+
+    <select id="salesTrend" resultType="java.util.HashMap">
+        SELECT
+            DATE(created_at) AS trendDate,
+            COUNT(*) AS orderCount,
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
+        FROM orders
+        WHERE created_at &gt;= #{start}
+          AND created_at &lt; #{endExclusive}
+        GROUP BY DATE(created_at)
+        ORDER BY trendDate ASC
+    </select>
+
+    <select id="categoryRevenueBreakdown" resultType="java.util.HashMap">
+        SELECT
+            p.category_id AS categoryId,
+            COALESCE(NULLIF(TRIM(MAX(c.name)), ''), CASE WHEN p.category_id IS NULL THEN 'Uncategorized' ELSE CONCAT('#', p.category_id) END) AS categoryName,
+            COUNT(DISTINCT oi.order_id) AS orders,
+            COALESCE(SUM(oi.quantity), 0) AS quantity,
+            COALESCE(SUM(oi.price * oi.quantity), 0) AS revenue
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE o.created_at &gt;= #{start}
+          AND o.created_at &lt; #{endExclusive}
+          AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+        GROUP BY p.category_id
+        ORDER BY revenue DESC, quantity DESC, categoryId ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="brandRevenueBreakdown" resultType="java.util.HashMap">
+        SELECT
+            COALESCE(NULLIF(TRIM(p.brand), ''), 'Unbranded') AS brand,
+            COUNT(DISTINCT oi.order_id) AS orders,
+            COALESCE(SUM(oi.quantity), 0) AS quantity,
+            COALESCE(SUM(oi.price * oi.quantity), 0) AS revenue
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        WHERE o.created_at &gt;= #{start}
+          AND o.created_at &lt; #{endExclusive}
+          AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+        GROUP BY COALESCE(NULLIF(TRIM(p.brand), ''), 'Unbranded')
+        ORDER BY revenue DESC, quantity DESC, brand ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="repeatBuyerStats" resultType="java.util.HashMap">
+        SELECT
+            COUNT(*) AS uniqueBuyers,
+            COALESCE(SUM(CASE WHEN buyer_orders.order_count &gt;= 2 THEN 1 ELSE 0 END), 0) AS repeatBuyers
+        FROM (
+            SELECT o.user_id, COUNT(*) AS order_count
+            FROM orders o
+            WHERE o.user_id IS NOT NULL
+              AND o.created_at &gt;= #{start}
+              AND o.created_at &lt; #{endExclusive}
+              AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+            GROUP BY o.user_id
+        ) buyer_orders
+    </select>
+</mapper>

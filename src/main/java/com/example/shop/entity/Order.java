@@ -61,6 +61,21 @@ public class Order implements Serializable {
     private String returnTrackingNumber;
     @Size(max = 1000)
     private String returnReason;
+    @Size(max = 4096)
+    private String returnImageUrls;
+    @DecimalMin("0.00")
+    private BigDecimal refundedAmount;
+    private Boolean invoiceRequested;
+    @Size(max = 13)
+    private String taxRfc;
+    @Size(max = 200)
+    private String taxLegalName;
+    @Size(max = 10)
+    private String taxCfdiUse;
+    @Size(max = 10)
+    private String taxPostalCode;
+    @Size(max = 10)
+    private String taxRegime;
     private LocalDateTime returnRequestedAt;
     private LocalDateTime returnApprovedAt;
     private LocalDateTime returnRejectedAt;

@@ -132,14 +132,26 @@ public class Product {
     private static final ObjectMapper mapper = new ObjectMapper();
     private static final Set<String> SPECIFICATION_METADATA_PREFIXES = Set.of("options.", "i18n.", "bundle.");
 
-    @Transient
-    private BigDecimal positiveRate;
+    @Column(name = "positive_rate", nullable = false, precision = 5, scale = 2)
+    private BigDecimal positiveRate = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-    @Transient
-    private BigDecimal averageRating;
+    @Column(name = "average_rating", nullable = false, precision = 3, scale = 2)
+    private BigDecimal averageRating = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-    @Transient
-    private Long reviewCount;
+    @Column(name = "review_count", nullable = false)
+    private Integer reviewCount = 0;
+
+    public Long getReviewCount() {
+        return reviewCount == null ? 0L : reviewCount.longValue();
+    }
+
+    public void setReviewCount(Long reviewCount) {
+        if (reviewCount == null || reviewCount <= 0L) {
+            this.reviewCount = 0;
+        } else {
+            this.reviewCount = (int) Math.min(reviewCount, Integer.MAX_VALUE);
+        }
+    }
 
     @Transient
     @JsonIgnore
@@ -593,11 +605,25 @@ public class Product {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        ensureRatingStatDefaults();
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+        ensureRatingStatDefaults();
+    }
+
+    private void ensureRatingStatDefaults() {
+        if (averageRating == null) {
+            averageRating = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (positiveRate == null) {
+            positiveRate = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (reviewCount == null || reviewCount < 0) {
+            reviewCount = 0;
+        }
     }
 
     private List<Map<String, Object>> normalizeVariantList(List<Map<String, Object>> values) {

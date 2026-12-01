@@ -46,4 +46,9 @@ public class UserCoupon implements Serializable {
     private LocalDateTime endAt;
     @Size(max = 2000)
     private String description;
+    @Size(max = 20)
+    private String applicableScope;
+    private String applicableCategoryIds;
+    private String applicableProductIds;
+    private Integer maxClaimsPerUser;
 }

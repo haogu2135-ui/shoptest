@@ -107,7 +107,16 @@
       "exportMetric": "Métrica",
       "exportValue": "Valor",
       "exportDate": "Fecha",
-      "donutShare": "{percent}%"
+      "donutShare": "{percent}%",
+      "periodScopedBadge": "Periodo seleccionado",
+      "allTimeBadge": "Histórico",
+      "customRange": "Rango personalizado",
+      "vsPreviousPeriod": "vs periodo anterior",
+      "categoryRevenueTitle": "Ingresos por categoría",
+      "brandRevenueTitle": "Ingresos por marca",
+      "repeatBuyersTitle": "Compradores recurrentes",
+      "repeatBuyerRate": "Tasa de recompra",
+      "uniqueBuyers": "Compradores únicos"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -188,7 +197,8 @@
       "replyNoUnread": "Sin mensaje nuevo del cliente",
       "orderWorkflowTitle": "Flujo del pedido",
       "draftReady": "Borrador listo",
-      "draftMissing": "Sin borrador"
+      "draftMissing": "Sin borrador",
+      "openInOrderManagement": "Abrir en gestión de pedidos"
     },
     "adminUsers": {
       "title": "Usuarios",
@@ -238,7 +248,8 @@
       "emailInvalid": "Ingresa un correo válido",
       "emailTooLong": "El correo debe tener 120 caracteres o menos",
       "phoneTooLong": "El teléfono debe tener 40 caracteres o menos",
-      "addressTooLong": "La dirección debe tener 260 caracteres o menos"
+      "addressTooLong": "La dirección debe tener 260 caracteres o menos",
+      "identityReadOnlyNote": "El usuario, correo y teléfono son de solo lectura aquí por seguridad y auditoría."
     },
     "alertAdmin": {
       "title": "Centro de alertas",
@@ -1524,7 +1535,14 @@
         "localized": "Traducción",
         "commercialHook": "Argumento"
       },
-      "currentPageFilterScope": "Filtra la página actual ({count} cargados)"
+      "currentPageFilterScope": "Filtra la página actual ({count} cargados)",
+      "clearLimitedTimePromo": "Quitar promoción temporal",
+      "clearDiscount": "Quitar descuento",
+      "limitedTimePriceValidation": "El precio promocional debe ser menor que el precio base.",
+      "originalPriceValidation": "El precio original debe ser mayor que el precio base.",
+      "bundleValidationRequired": "Agrega al menos un artículo y un precio positivo al habilitar el paquete.",
+      "variantQuickFill": "Rellenar variantes en lote",
+      "variantQuickFillApply": "Aplicar a todas las variantes"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -1792,7 +1810,15 @@
       "promoCode": "Código promocional",
       "promoCodePlaceholder": "Opcional (ej. PET10, se convierte a mayúsculas)",
       "promoCodeMaxLength": "El código no puede exceder {count} caracteres",
-      "noPromoCode": "Sin código"
+      "noPromoCode": "Sin código",
+      "applicableScope": "Alcance aplicable",
+      "applicableScopeAll": "Todos los productos",
+      "applicableScopeCategory": "Categorías específicas",
+      "applicableScopeProduct": "Productos específicos",
+      "applicableCategories": "Categorías elegibles",
+      "applicableProducts": "Productos elegibles",
+      "maxClaimsPerUser": "Máximo de canjes por usuario",
+      "discountPreview": "Vista previa: pedido de {orderAmount} ahorra {savings}"
     },
     "adminOrders": {
       "title": "Pedidos",
@@ -1946,7 +1972,11 @@
       "noCustomerNote": "Sin nota de entrega",
       "rejectReturnReasonLabel": "Motivo del rechazo de devolución (opcional)",
       "rejectReturnReasonPlaceholder": "Explica por qué no se puede aprobar la devolución (máx. 500 caracteres)",
-      "restockRefundHint": "Desmarca si los artículos están dañados, abiertos o no vuelven al inventario vendible."
+      "restockRefundHint": "Desmarca si los artículos están dañados, abiertos o no vuelven al inventario vendible.",
+      "returnEvidencePhotos": "Fotos de evidencia de devolución",
+      "partialRefundAmount": "Monto a reembolsar (vacío para el total restante)",
+      "refundedAmount": "Monto reembolsado",
+      "taxInvoiceDetails": "Factura fiscal SAT / CFDI"
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -1981,7 +2011,10 @@
         "PENDING": "Pendiente",
         "APPROVED": "Aprobada",
         "HIDDEN": "Oculta"
-      }
+      },
+      "batchApprove": "Aprobar seleccionadas",
+      "batchHide": "Ocultar seleccionadas",
+      "photoPreviewTitle": "Vista previa de foto de reseña"
     },
     "dockerAdmin": {
       "eyebrow": "Operaciones de contenedores",

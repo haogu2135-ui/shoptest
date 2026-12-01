@@ -974,29 +974,44 @@ public class PaymentService implements PaymentModule {
             log.warn("Mercado Pago webhook ignored unavailable payment payload: dataId={}", dataId);
             return null;
         }
+        return processMercadoPagoPaymentPayload(null, providerPayment, dataId, "Mercado Pago webhook");
+    }
 
+    private Payment processMercadoPagoPaymentPayload(Payment knownPayment,
+                                                     JsonNode providerPayment,
+                                                     String fallbackProviderReference,
+                                                     String sourceLabel) {
+        if (providerPayment == null || providerPayment.isNull()) {
+            return null;
+        }
         String status = firstNonBlank(readText(providerPayment, "status"), "").toLowerCase(Locale.ROOT);
         String externalReference = firstNonBlank(
                 readText(providerPayment, "external_reference"),
                 readText(providerPayment, "externalReference"));
-        String providerReference = firstNonBlank(readText(providerPayment, "id"), dataId);
+        String providerReference = firstNonBlank(readText(providerPayment, "id"), fallbackProviderReference);
         String transactionId = firstNonBlank(
                 readNestedText(providerPayment, "transaction_details", "payment_method_reference_id"),
                 readText(providerPayment, "payment_method_id"),
                 providerReference);
 
-        Payment payment = null;
-        if (!isBlank(externalReference)) {
-            payment = paymentRepository.findByOrderNoAndChannel(externalReference, "MERCADO_PAGO");
-        }
+        Payment payment = knownPayment;
         if (payment == null) {
-            payment = paymentRepository.findByProviderReference(providerReference);
-        }
-        if (payment == null) {
-            payment = paymentRepository.findByTransactionId(providerReference);
-        }
-        if (payment == null) {
-            throw new IllegalArgumentException("Payment not found");
+            if (!isBlank(externalReference)) {
+                payment = paymentRepository.findByOrderNoAndChannel(externalReference, "MERCADO_PAGO");
+            }
+            if (payment == null) {
+                payment = paymentRepository.findByProviderReference(providerReference);
+            }
+            if (payment == null) {
+                payment = paymentRepository.findByTransactionId(providerReference);
+            }
+            if (payment == null) {
+                throw new IllegalArgumentException("Payment not found");
+            }
+        } else if (!isBlank(externalReference)
+                && !isBlank(payment.getOrderNo())
+                && !payment.getOrderNo().equalsIgnoreCase(externalReference.trim())) {
+            throw new IllegalArgumentException("Mercado Pago payment external_reference mismatch");
         }
         if (!"MERCADO_PAGO".equalsIgnoreCase(String.valueOf(payment.getChannel()))) {
             throw new IllegalArgumentException("Payment channel is not Mercado Pago");
@@ -1033,41 +1048,41 @@ public class PaymentService implements PaymentModule {
             if (updated == 0) {
                 Payment latest = paymentRepository.findById(payment.getId());
                 if (latest != null && PAID.equals(latest.getStatus())) {
-                    logPaymentLifecycle("Mercado Pago webhook observed already paid payment", latest);
+                    logPaymentLifecycle(sourceLabel + " observed already paid payment", latest);
                     return latest;
                 }
                 throw new IllegalStateException("Mercado Pago payment state update failed");
             }
             cancelSiblingPendingPayments(payment);
-            logPaymentLifecycle("Mercado Pago webhook marked payment paid", payment, PAID);
+            logPaymentLifecycle(sourceLabel + " marked payment paid", payment, PAID);
             return paymentRepository.findById(payment.getId());
         }
 
         if ("refunded".equals(status)) {
             String refundRef = firstNonBlank(providerReference, transactionId, "MP-REFUND-" + payment.getId());
-            return recordExternalProviderRefund(payment, refundRef, "Mercado Pago webhook refunded");
+            return recordExternalProviderRefund(payment, refundRef, sourceLabel + " refunded");
         }
 
         if ("charged_back".equals(status) || "in_mediation".equals(status)) {
             return markPaymentReconciliationRequiredForPostPaidEvent(
                     payment,
-                    "Mercado Pago webhook status=" + status + ", providerReference=" + providerReference);
+                    sourceLabel + " status=" + status + ", providerReference=" + providerReference);
         }
 
         if (("rejected".equals(status) || "cancelled".equals(status) || "canceled".equals(status))
                 && PENDING.equals(payment.getStatus())) {
             if (isStaleMercadoPagoFailure(payment, providerReference, providerPayment)) {
-                log.info("Mercado Pago webhook ignored stale failure for refreshed pending payment: paymentId={}, providerReference={}",
-                        payment.getId(), providerReference);
+                log.info("{} ignored stale failure for refreshed pending payment: paymentId={}, providerReference={}",
+                        sourceLabel, payment.getId(), providerReference);
                 return payment;
             }
             paymentRepository.markFailed(payment.getId());
             Payment latest = paymentRepository.findById(payment.getId());
-            logPaymentLifecycle("Mercado Pago webhook marked payment failed", latest == null ? payment : latest, FAILED);
+            logPaymentLifecycle(sourceLabel + " marked payment failed", latest == null ? payment : latest, FAILED);
             return latest;
         }
 
-        log.debug("Mercado Pago webhook acknowledged non-terminal status: paymentId={}, status={}", payment.getId(), status);
+        log.debug("{} acknowledged non-terminal status: paymentId={}, status={}", sourceLabel, payment.getId(), status);
         return paymentRepository.findById(payment.getId());
     }
 
@@ -1984,15 +1999,28 @@ public class PaymentService implements PaymentModule {
     }
 
     private Payment syncProviderPaymentState(Payment payment) {
-        String secretKey = stripeSecretKey();
-        if (payment == null || isBlank(secretKey)) {
+        if (payment == null) {
             return null;
         }
         if (!PENDING.equals(payment.getStatus()) && !requiresProviderPaidReconciliation(payment)) {
             return null;
         }
         PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-        if (channel == null || !channel.isStripeProvider()) {
+        if (channel != null && channel.isStripeProvider()) {
+            return syncStripePaymentState(payment, channel);
+        }
+        if (isMercadoPagoSyncTarget(payment, channel)) {
+            return syncMercadoPagoPaymentState(payment);
+        }
+        if (channel != null && channel.isGenericApiProvider() && !isBlank(channel.getStatusUrl())) {
+            return syncGenericApiPaymentState(payment, channel);
+        }
+        return null;
+    }
+
+    private Payment syncStripePaymentState(Payment payment, PaymentChannelConfig.Channel channel) {
+        String secretKey = stripeSecretKey();
+        if (isBlank(secretKey)) {
             return null;
         }
         String sessionId = firstNonBlank(payment.getProviderReference(), payment.getTransactionId());
@@ -2050,6 +2078,201 @@ public class PaymentService implements PaymentModule {
             log.warn("Stripe payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
             return null;
+        }
+    }
+
+    private boolean isMercadoPagoSyncTarget(Payment payment, PaymentChannelConfig.Channel channel) {
+        if (payment == null) {
+            return false;
+        }
+        if ("MERCADO_PAGO".equalsIgnoreCase(trimToNull(payment.getChannel()))) {
+            return true;
+        }
+        return channel != null && ("MERCADO_PAGO".equalsIgnoreCase(channel.getCode())
+                || "MERCADO_PAGO".equalsIgnoreCase(channel.getProvider()));
+    }
+
+    private Payment syncMercadoPagoPaymentState(Payment payment) {
+        String accessToken = mercadoPagoAccessToken();
+        if (isBlank(accessToken)) {
+            return null;
+        }
+        try {
+            String providerRef = trimToNull(firstNonBlank(payment.getProviderReference(), payment.getTransactionId()));
+            JsonNode providerPayment = null;
+            if (providerRef != null && providerRef.matches("^\\d+$")) {
+                providerPayment = fetchMercadoPagoPayment(providerRef, accessToken);
+            }
+            if (providerPayment == null && !isBlank(payment.getOrderNo())) {
+                providerPayment = searchLatestMercadoPagoPaymentByExternalReference(payment.getOrderNo(), accessToken);
+            }
+            if (providerPayment == null || providerPayment.isNull()) {
+                return null;
+            }
+            return processMercadoPagoPaymentPayload(payment, providerPayment, providerRef, "Mercado Pago sync");
+        } catch (RuntimeException e) {
+            log.warn("Mercado Pago payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
+                    payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            return null;
+        }
+    }
+
+    private JsonNode searchLatestMercadoPagoPaymentByExternalReference(String orderNo, String accessToken) {
+        String rawUrl = mercadoPagoApiBaseUrl()
+                + "/v1/payments/search?external_reference=" + urlEncode(orderNo)
+                + "&sort=date_created&criteria=desc";
+        String safeUrl = GatewayUrlValidator.requireOutboundHttpUrl(
+                rawUrl,
+                paymentGatewayAllowLocal(),
+                "Mercado Pago payment search URL");
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(accessToken);
+            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+            ResponseEntity<String> response = executeMercadoPagoLookup(() -> restTemplate.exchange(
+                    safeUrl,
+                    HttpMethod.GET,
+                    new HttpEntity<>(headers),
+                    String.class));
+            if (!response.getStatusCode().is2xxSuccessful() || isBlank(response.getBody())) {
+                return null;
+            }
+            JsonNode root = objectMapper.readTree(response.getBody());
+            JsonNode results = root == null ? null : root.get("results");
+            if (results != null && results.isArray() && results.size() > 0) {
+                return results.get(0);
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("Mercado Pago payment search failed: orderNo={}", orderNo, e);
+            return null;
+        }
+    }
+
+    private Payment syncGenericApiPaymentState(Payment payment, PaymentChannelConfig.Channel channel) {
+        String rawStatusUrl = buildGenericApiStatusUrl(channel.getStatusUrl(), payment);
+        String safeUrl = GatewayUrlValidator.requireOutboundHttpUrl(
+                rawStatusUrl,
+                paymentGatewayAllowLocal(),
+                "Payment status URL");
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+            String authHeaderName = trimToNull(channel.getAuthHeaderName());
+            String authHeaderValue = trimToNull(channel.getAuthHeaderValue());
+            if (authHeaderName != null && authHeaderValue != null) {
+                headers.set(authHeaderName, authHeaderValue);
+            }
+            ResponseEntity<String> response = circuitBreakerService == null
+                    ? restTemplate.exchange(safeUrl, HttpMethod.GET, new HttpEntity<>(headers), String.class)
+                    : circuitBreakerService.execute("payment-lookup-" + channel.getCode(), () -> restTemplate.exchange(
+                            safeUrl, HttpMethod.GET, new HttpEntity<>(headers), String.class));
+            if (!response.getStatusCode().is2xxSuccessful() || isBlank(response.getBody())) {
+                return null;
+            }
+            JsonNode root = objectMapper.readTree(response.getBody());
+            String rawStatus = firstNonBlank(readText(root, "status"), readText(root, "paymentStatus"));
+            if (isBlank(rawStatus)) {
+                return null;
+            }
+            String normalizedStatus = rawStatus.trim().toUpperCase(Locale.ROOT);
+            String providerRef = firstNonBlank(
+                    readText(root, "providerReference"),
+                    readText(root, "reference"),
+                    readText(root, "id"),
+                    payment.getProviderReference());
+            String txId = firstNonBlank(
+                    readText(root, "transactionId"),
+                    readText(root, "transaction_id"),
+                    providerRef,
+                    payment.getTransactionId());
+            if ("PAID".equals(normalizedStatus) || "SUCCESS".equals(normalizedStatus)
+                    || "SUCCEEDED".equals(normalizedStatus) || "APPROVED".equals(normalizedStatus)
+                    || "COMPLETED".equals(normalizedStatus)) {
+                validateGenericApiSyncAmountAndCurrency(root, payment, channel);
+                LocalDateTime callbackAt = LocalDateTime.now(ZoneOffset.UTC);
+                if (requiresProviderPaidReconciliation(payment)) {
+                    return markProviderPaidReconciliationRequired(payment, txId, providerRef, callbackAt);
+                }
+                Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(payment, txId, providerRef, callbackAt);
+                if (reconcilePayment != null) {
+                    return reconcilePayment;
+                }
+                int updated = paymentRepository.markPaidDetailed(payment.getId(), txId, providerRef, callbackAt);
+                if (updated == 0) {
+                    Payment latest = paymentRepository.findById(payment.getId());
+                    if (latest != null && PAID.equals(latest.getStatus())) {
+                        return latest;
+                    }
+                    throw new IllegalStateException("Generic API payment state update failed");
+                }
+                cancelSiblingPendingPayments(payment);
+                Payment syncedPaid = paymentRepository.findById(payment.getId());
+                logPaymentLifecycle("Generic API sync marked payment paid", syncedPaid == null ? payment : syncedPaid, PAID);
+                return syncedPaid;
+            }
+            if (("EXPIRED".equals(normalizedStatus) || "TIMEOUT".equals(normalizedStatus))
+                    && PENDING.equals(payment.getStatus())) {
+                expirePayment(payment, true);
+                Payment expired = paymentRepository.findById(payment.getId());
+                logPaymentLifecycle("Generic API sync marked payment expired", expired == null ? payment : expired, EXPIRED);
+                return expired;
+            }
+            if (("FAILED".equals(normalizedStatus) || "REJECTED".equals(normalizedStatus)
+                    || "CANCELLED".equals(normalizedStatus) || "CANCELED".equals(normalizedStatus))
+                    && PENDING.equals(payment.getStatus())) {
+                paymentRepository.markFailed(payment.getId());
+                Payment failed = paymentRepository.findById(payment.getId());
+                logPaymentLifecycle("Generic API sync marked payment failed", failed == null ? payment : failed, FAILED);
+                return failed;
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("Generic API payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
+                    payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            return null;
+        }
+    }
+
+    private String buildGenericApiStatusUrl(String template, Payment payment) {
+        String trimmed = template == null ? "" : template.trim();
+        boolean hasPlaceholder = trimmed.contains("{orderNo}")
+                || trimmed.contains("{paymentId}")
+                || trimmed.contains("{transactionId}")
+                || trimmed.contains("{providerReference}");
+        if (hasPlaceholder) {
+            return trimmed
+                    .replace("{orderNo}", urlEncode(firstNonBlank(payment.getOrderNo(), "")))
+                    .replace("{paymentId}", urlEncode(payment.getId() == null ? "" : String.valueOf(payment.getId())))
+                    .replace("{transactionId}", urlEncode(firstNonBlank(payment.getTransactionId(), "")))
+                    .replace("{providerReference}", urlEncode(firstNonBlank(payment.getProviderReference(), "")));
+        }
+        String separator = trimmed.contains("?") ? "&" : "?";
+        StringBuilder builder = new StringBuilder(trimmed)
+                .append(separator).append("orderNo=").append(urlEncode(firstNonBlank(payment.getOrderNo(), "")));
+        if (payment.getId() != null) {
+            builder.append("&paymentId=").append(payment.getId());
+        }
+        if (!isBlank(payment.getProviderReference())) {
+            builder.append("&providerReference=").append(urlEncode(payment.getProviderReference()));
+        }
+        return builder.toString();
+    }
+
+    private void validateGenericApiSyncAmountAndCurrency(JsonNode root, Payment payment, PaymentChannelConfig.Channel channel) {
+        String amountText = firstNonBlank(readText(root, "amount"), readText(root, "paidAmount"));
+        if (!isBlank(amountText)) {
+            BigDecimal actualAmount = new BigDecimal(amountText.trim());
+            if (payment.getAmount() == null || actualAmount.compareTo(payment.getAmount()) != 0) {
+                throw new IllegalArgumentException("Generic API payment amount mismatch");
+            }
+        }
+        String currencyText = trimToNull(readText(root, "currency"));
+        if (currencyText != null) {
+            String expectedCurrency = resolveCurrency(channel);
+            if (!expectedCurrency.equalsIgnoreCase(currencyText)) {
+                throw new IllegalArgumentException("Generic API payment currency mismatch");
+            }
         }
     }
 

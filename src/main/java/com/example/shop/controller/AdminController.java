@@ -40,6 +40,7 @@ import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.entity.LogisticsCarrier;
 import com.example.shop.service.OrderItemService;
+import com.example.shop.service.AdminAnalyticsService;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.BrandService;
 import com.example.shop.service.CategoryService;
@@ -62,6 +63,7 @@ import com.example.shop.util.CsvUtils;
 import com.example.shop.util.ProductStatusUtils;
 import com.example.shop.util.ProductListQueryValidator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -137,6 +139,9 @@ public class AdminController {
     private final AdminRoleService adminRoleService;
     private final PaymentRepository paymentRepository;
     private final RuntimeConfigService runtimeConfig;
+
+    @Autowired(required = false)
+    private AdminAnalyticsService adminAnalyticsService;
 
     @GetMapping("/products")
     public ResponseEntity<ProductAdminPageResponse> getProducts(@RequestParam(required = false) String keyword,
@@ -606,17 +611,36 @@ public class AdminController {
     // ==================== Dashboard ====================
 
     public ResponseEntity<Map<String, Object>> getDashboard() {
-        return getDashboard(null);
+        return getDashboard(null, null, null);
+    }
+
+    public ResponseEntity<Map<String, Object>> getDashboard(Integer days) {
+        return getDashboard(days, null, null);
     }
 
     @GetMapping("/dashboard")
-    public ResponseEntity<Map<String, Object>> getDashboard(@RequestParam(required = false) Integer days) {
+    public ResponseEntity<Map<String, Object>> getDashboard(@RequestParam(required = false) Integer days,
+                                                            @RequestParam(required = false) String startDate,
+                                                            @RequestParam(required = false) String endDate) {
+        boolean hasCustomRange = (startDate != null && !startDate.isBlank()) || (endDate != null && !endDate.isBlank());
+        AdminAnalyticsService.DateRange resolvedRange = null;
         int safeDays = resolveDashboardDays(days);
+        if (adminAnalyticsService != null) {
+            try {
+                resolvedRange = adminAnalyticsService.resolveDateRange(days, startDate, endDate);
+                safeDays = resolvedRange.getDays();
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+            }
+        } else if (hasCustomRange) {
+            resolvedRange = resolveFallbackDateRange(days, startDate, endDate);
+            safeDays = resolvedRange.getDays();
+        }
         Map<String, Long> productSummary = productService.countDashboardProductSummary();
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("days", safeDays);
         stats.put("totalProducts", productSummary.getOrDefault("totalProducts", 0L));
-        stats.putAll(orderService.getDashboardOrderStats(null, safeDays, 5));
+        stats.putAll(orderService.getDashboardOrderStats(null, Math.min(safeDays, 31), 5));
         stats.put("totalUsers", userService.count());
         stats.put("activeProducts", productSummary.getOrDefault("activeProducts", 0L));
         stats.put("inactiveProducts", productSummary.getOrDefault("inactiveProducts", 0L));
@@ -624,15 +648,57 @@ public class AdminController {
         stats.put("lowStockProducts", productSummary.getOrDefault("lowStockProducts", 0L));
         stats.put("topProducts", orderItemService.getTopProductsByPaidStatuses(orderService.dashboardRevenueStatuses(), 8));
         stats.put("lowStockList", productService.findLowStockProducts(8));
+        if (adminAnalyticsService != null && resolvedRange != null) {
+            Map<String, Object> analytics = adminAnalyticsService.buildDashboardAnalytics(resolvedRange);
+            stats.put("dateRange", analytics.get("dateRange"));
+            stats.put("periodComparison", analytics.get("periodComparison"));
+            stats.put("categoryRevenueBreakdown", analytics.get("categoryRevenueBreakdown"));
+            stats.put("brandRevenueBreakdown", analytics.get("brandRevenueBreakdown"));
+            stats.put("repeatBuyerStats", analytics.get("repeatBuyerStats"));
+            if (hasCustomRange || safeDays > 31) {
+                stats.put("salesTrend", analytics.get("salesTrend"));
+            }
+        } else if (resolvedRange != null) {
+            stats.put("dateRange", resolvedRange.toMap());
+        }
 
         return ResponseEntity.ok(stats);
     }
 
     private int resolveDashboardDays(Integer days) {
         if (days == null || days <= 0) {
-            return 7;
+            return AdminAnalyticsService.DEFAULT_DAYS;
         }
-        return Math.min(days, 31);
+        return Math.min(days, AdminAnalyticsService.MAX_DAYS);
+    }
+
+    private AdminAnalyticsService.DateRange resolveFallbackDateRange(Integer days, String startDate, String endDate) {
+        try {
+            LocalDate today = LocalDate.now();
+            LocalDate start = (startDate == null || startDate.isBlank()) ? null : LocalDate.parse(startDate.trim());
+            LocalDate end = (endDate == null || endDate.isBlank()) ? null : LocalDate.parse(endDate.trim());
+            if (start == null && end == null) {
+                int safeDays = resolveDashboardDays(days);
+                return new AdminAnalyticsService.DateRange(today.minusDays(safeDays - 1L), today, safeDays);
+            }
+            if (start == null) {
+                int safeDays = resolveDashboardDays(days);
+                start = end.minusDays(safeDays - 1L);
+            } else if (end == null) {
+                end = today.isBefore(start) ? start : today;
+            }
+            if (end.isBefore(start)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "endDate must be on or after startDate");
+            }
+            long span = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1L;
+            if (span > AdminAnalyticsService.MAX_DAYS) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Date range cannot exceed " + AdminAnalyticsService.MAX_DAYS + " days");
+            }
+            return new AdminAnalyticsService.DateRange(start, end, (int) span);
+        } catch (DateTimeParseException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate and endDate must use YYYY-MM-DD format", ex);
+        }
     }
 
     private String normalizeProductStatus(String status) {
@@ -1350,12 +1416,17 @@ public class AdminController {
         String reason = body == null || body.get("reason") == null ? "" : String.valueOf(body.get("reason"));
         boolean restock = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("restock", "false")));
         String manualRefundReference = body == null || body.get("manualRefundReference") == null ? null : String.valueOf(body.get("manualRefundReference"));
+        BigDecimal refundAmount = null;
         try {
+            refundAmount = parseOptionalPositiveMoney(body == null ? null : body.get("amount"), "Refund amount");
             Order order = orderService.getOrderById(id);
             boolean effectiveRestock = orderService.shouldRestockRefund(order, restock);
-            Payment payment = orderService.refundOrder(id, reason, effectiveRestock, manualRefundReference);
+            Payment payment = refundAmount != null
+                    ? orderService.refundOrder(id, reason, effectiveRestock, manualRefundReference, refundAmount)
+                    : orderService.refundOrder(id, reason, effectiveRestock, manualRefundReference);
             String restockAudit = "restock=" + effectiveRestock
-                    + (effectiveRestock != restock ? ",requestedRestock=" + restock : "");
+                    + (effectiveRestock != restock ? ",requestedRestock=" + restock : "")
+                    + (refundAmount != null ? ",amount=" + refundAmount.toPlainString() : "");
             auditLogService.record("REFUND_COMPLETE", "SUCCESS", authentication, "ORDER", id, request,
                     "Order refunded",
                     "paymentId=" + payment.getId() + ",channel=" + payment.getChannel() + ",reference=" + payment.getRefundReference() + "," + restockAudit);
@@ -1365,8 +1436,27 @@ public class AdminController {
             ));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("REFUND_COMPLETE", "FAILURE", authentication, "ORDER", id, request,
-                    e.getMessage(), "restock=" + restock);
+                    e.getMessage(), "restock=" + restock + (refundAmount != null ? ",amount=" + refundAmount.toPlainString() : ""));
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private BigDecimal parseOptionalPositiveMoney(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            return null;
+        }
+        String text = String.valueOf(rawValue).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            BigDecimal parsed = new BigDecimal(text);
+            if (parsed.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(fieldName + " must be greater than zero");
+            }
+            return parsed;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(fieldName + " must be a valid number", ex);
         }
     }
 
@@ -2512,6 +2602,8 @@ public class AdminController {
         return "name=" + normalizeAdminFilter(coupon.getName(), 80)
                 + ",type=" + coupon.getCouponType()
                 + ",scope=" + coupon.getScope()
+                + ",applicableScope=" + coupon.getApplicableScope()
+                + ",maxClaimsPerUser=" + coupon.getMaxClaimsPerUser()
                 + ",status=" + coupon.getStatus()
                 + ",totalQuantity=" + coupon.getTotalQuantity()
                 + ",claimedQuantity=" + coupon.getClaimedQuantity();
@@ -2524,6 +2616,8 @@ public class AdminController {
         return "name=" + normalizeAdminFilter(request.getName(), 80)
                 + ",type=" + normalizeAdminFilter(request.getCouponType(), 40)
                 + ",scope=" + normalizeAdminFilter(request.getScope(), 40)
+                + ",applicableScope=" + normalizeAdminFilter(request.getApplicableScope(), 20)
+                + ",maxClaimsPerUser=" + request.getMaxClaimsPerUser()
                 + ",status=" + normalizeAdminFilter(request.getStatus(), 40)
                 + ",totalQuantity=" + request.getTotalQuantity();
     }

@@ -63,6 +63,92 @@ public class OrderEmailNotificationService {
         return false;
     }
 
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendBackInStockEmail(String email, String productName, Long productId) {
+        String normalizedEmail = normalizeEmail(email);
+        String safeProductName = trimmedOrNull(productName);
+        if (normalizedEmail == null || safeProductName == null || productId == null || productId <= 0) {
+            return false;
+        }
+        List<MailAccountProperties.Account> accounts = randomizedConfiguredAccounts();
+        if (accounts.isEmpty()) {
+            return false;
+        }
+        String productUrl = storefrontBaseUrl() + "/products/" + productId;
+        String title = "Back in stock: " + safeProductName;
+        String plainText = safeProductName + " is back in stock and ready to order.\n\nView product: " + productUrl;
+        Exception lastFailure = null;
+        for (MailAccountProperties.Account account : accounts) {
+            try {
+                sendBackInStockMailWithAccount(account, normalizedEmail, title, safeProductName, plainText, productUrl);
+                return true;
+            } catch (Exception e) {
+                lastFailure = e;
+                log.warn("Back-in-stock email send failed through SMTP account {}", maskEmail(account.getUsername()), e);
+            }
+        }
+        if (lastFailure != null) {
+            log.warn("Back-in-stock email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
+        }
+        return false;
+    }
+
+    private void sendBackInStockMailWithAccount(
+            MailAccountProperties.Account account,
+            String to,
+            String title,
+            String productName,
+            String plainText,
+            String productUrl
+    ) {
+        try {
+            JavaMailSenderImpl sender = mailSenderFor(account);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            String brandName = brandName();
+            String from = account.getFrom().trim();
+            helper.setFrom(from, brandName);
+            helper.setTo(to);
+            helper.setSubject(brandName + " - " + title);
+            helper.setText(plainText, renderBackInStockHtml(brandName, title, productName, productUrl));
+            sender.send(message);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailPreparationException("Unable to prepare back-in-stock email", e);
+        }
+    }
+
+    String renderBackInStockHtml(String brandName, String title, String productName, String productUrl) {
+        String safeBrand = escapeHtml(brandName);
+        String safeTitle = escapeHtml(title);
+        String safeProductName = escapeHtml(productName);
+        String safeProductUrl = escapeHtml(productUrl);
+        String footer = "You are receiving this email because you subscribed to a restock alert at " + brandName + ".";
+        return "<!doctype html>"
+                + "<html lang=\"en\"><head><meta charset=\"UTF-8\"/>"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>"
+                + "<title>" + safeTitle + "</title></head>"
+                + "<body style=\"margin:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif;color:#173f2b;\">"
+                + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">" + safeTitle + " — " + safeBrand + "</div>"
+                + "<div style=\"max-width:560px;margin:0 auto;padding:28px 16px;\">"
+                + "<div style=\"background:#ffffff;border:1px solid #e4ebe4;border-radius:10px;padding:28px 24px;\">"
+                + "<div style=\"font-size:22px;font-weight:800;color:#ee4d2d;margin-bottom:6px;\">" + safeBrand + "</div>"
+                + "<div style=\"font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:#7a8a80;margin-bottom:16px;\">BACK IN STOCK</div>"
+                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + safeProductName + " is available again</div>"
+                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:22px;\">"
+                + "Good news! <strong>" + safeProductName + "</strong> is back in stock. Order now while supplies last."
+                + "</div>"
+                + "<div style=\"margin:0 0 18px 0;\">"
+                + "<a href=\"" + safeProductUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
+                + "text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:8px;\">View product</a>"
+                + "</div>"
+                + "<div style=\"font-size:12px;line-height:1.55;color:#7a8a80;border-top:1px solid #eef3ef;padding-top:14px;\">"
+                + escapeHtml(footer)
+                + "</div>"
+                + "</div>"
+                + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
+                + "</div></body></html>";
+    }
+
     private void sendMailWithAccount(MailAccountProperties.Account account, String to, String title, String messageText) {
         try {
             JavaMailSenderImpl sender = mailSenderFor(account);

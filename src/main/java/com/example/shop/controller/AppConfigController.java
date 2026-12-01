@@ -22,10 +22,13 @@ public class AppConfigController {
 
     @GetMapping("/config")
     public AppConfigResponse config() {
+        int configuredReturnWindowDays = runtimeConfig.getInt("order.return-window-days", 7);
+        int returnWindowDays = configuredReturnWindowDays > 0 ? configuredReturnWindowDays : 7;
         return new AppConfigResponse(
                 mailAccountProperties.hasConfiguredAccount(),
                 positiveMoney(runtimeConfig.getBigDecimal("order.default-shipping-fee", new BigDecimal("30.00"))),
-                positiveMoney(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
+                positiveMoney(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"))),
+                returnWindowDays
         );
     }
 

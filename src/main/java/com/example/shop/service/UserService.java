@@ -1,19 +1,49 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.OrderCustomerResponse;
+import com.example.shop.dto.OrderItemCustomerResponse;
+import com.example.shop.dto.SupportSessionCustomerResponse;
+import com.example.shop.dto.UserAddressResponse;
 import com.example.shop.dto.UserAdminSummaryResponse;
+import com.example.shop.dto.UserCouponResponse;
+import com.example.shop.entity.Notification;
+import com.example.shop.entity.Order;
+import com.example.shop.entity.OrderItem;
+import com.example.shop.entity.PetProfile;
+import com.example.shop.entity.StockAlert;
+import com.example.shop.entity.SupportSession;
 import com.example.shop.entity.User;
+import com.example.shop.entity.UserAddress;
+import com.example.shop.entity.UserCoupon;
+import com.example.shop.entity.Wishlist;
 import com.example.shop.module.user.UserModule;
+import com.example.shop.repository.NotificationMapper;
+import com.example.shop.repository.OrderItemRepository;
+import com.example.shop.repository.OrderRepository;
+import com.example.shop.repository.PetProfileMapper;
+import com.example.shop.repository.StockAlertRepository;
+import com.example.shop.repository.SupportSessionMapper;
+import com.example.shop.repository.UserAddressMapper;
+import com.example.shop.repository.UserCouponMapper;
 import com.example.shop.repository.UserMapper;
+import com.example.shop.repository.WishlistMapper;
+import com.example.shop.util.ReviewImageUrlCodec;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +81,43 @@ public class UserService implements UserModule {
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+
+    private static final int EXPORT_SECTION_LIMIT = 200;
+    private static final int DEACTIVATE_ORDER_SCAN_BATCH = 500;
+    private static final int DEACTIVATE_ORDER_SCAN_MAX = 2000;
+
+    @Autowired(required = false)
+    private UserAddressMapper userAddressMapper;
+
+    @Autowired(required = false)
+    private PetProfileMapper petProfileMapper;
+
+    @Autowired(required = false)
+    private OrderRepository orderRepository;
+
+    @Autowired(required = false)
+    private OrderItemRepository orderItemRepository;
+
+    @Autowired(required = false)
+    private WishlistMapper wishlistMapper;
+
+    @Autowired(required = false)
+    private UserCouponMapper userCouponMapper;
+
+    @Autowired(required = false)
+    private StockAlertRepository stockAlertRepository;
+
+    @Autowired(required = false)
+    private NotificationMapper notificationMapper;
+
+    @Autowired(required = false)
+    private SupportSessionMapper supportSessionMapper;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired(required = false)
+    private ObjectProvider<OrderService> orderServiceProvider;
 
     @Value("${user.dashboard-count-cache-ms:5000}")
     private long dashboardCountCacheMs = 5000L;
@@ -387,6 +454,356 @@ public class UserService implements UserModule {
         invalidateCountCache();
         User updated = userMapper.findById(id);
         return updated != null ? updated : anonymized;
+    }
+
+    @Override
+    public boolean matchesPassword(Long userId, String rawPassword) {
+        if (userId == null || rawPassword == null || rawPassword.trim().isEmpty() || rawPassword.length() > PASSWORD_MAX_CHARS) {
+            return false;
+        }
+        User user = userMapper.findById(userId);
+        return user != null && user.getPassword() != null && passwordEncoder.matches(rawPassword, user.getPassword());
+    }
+
+    @Override
+    public Map<String, Object> exportUserData(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User is required");
+        }
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("exportedAt", Instant.now().toString());
+        snapshot.put("profile", buildExportProfile(user));
+        snapshot.put("addresses", buildExportAddresses(userId));
+        snapshot.put("pets", buildExportPets(userId));
+        snapshot.put("orders", buildExportOrders(userId));
+        snapshot.put("reviews", buildExportReviews(userId));
+        snapshot.put("wishlist", buildExportWishlist(userId));
+        snapshot.put("coupons", buildExportCoupons(userId));
+        snapshot.put("stockAlerts", buildExportStockAlerts(userId));
+        snapshot.put("notifications", buildExportNotifications(userId));
+        snapshot.put("supportSessions", buildExportSupportSessions(userId));
+        return snapshot;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deactivateOwnAccount(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User is required");
+        }
+        User current = userMapper.findByIdForUpdate(userId);
+        if (current == null) {
+            current = userMapper.findById(userId);
+        }
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        if ("DELETED".equalsIgnoreCase(current.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account is already deactivated");
+        }
+        if (isSuperAdmin(current) && countActiveSuperAdmins() <= 1L) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot deactivate the last SUPER_ADMIN account");
+        }
+
+        List<Long> pendingPaymentOrderIds = new ArrayList<>();
+        if (orderRepository != null) {
+            for (int offset = 0; offset < DEACTIVATE_ORDER_SCAN_MAX; offset += DEACTIVATE_ORDER_SCAN_BATCH) {
+                List<Order> batch = orderRepository.findByUserIdPage(userId, offset, DEACTIVATE_ORDER_SCAN_BATCH);
+                if (batch == null || batch.isEmpty()) {
+                    break;
+                }
+                for (Order order : batch) {
+                    if (order == null || order.getStatus() == null) {
+                        continue;
+                    }
+                    String status = order.getStatus().trim().toUpperCase(Locale.ROOT);
+                    if (isInFlightOrderStatus(status)) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Account cannot be deactivated while orders are in progress");
+                    }
+                    if ("PENDING_PAYMENT".equals(status) && order.getId() != null) {
+                        pendingPaymentOrderIds.add(order.getId());
+                    }
+                }
+                if (batch.size() < DEACTIVATE_ORDER_SCAN_BATCH) {
+                    break;
+                }
+            }
+        }
+
+        int cancelledPendingOrders = 0;
+        OrderService orderService = orderServiceProvider == null ? null : orderServiceProvider.getIfAvailable();
+        for (Long pendingOrderId : pendingPaymentOrderIds) {
+            if (orderService != null && orderService.cancelOrder(pendingOrderId)) {
+                cancelledPendingOrders++;
+            }
+        }
+
+        anonymizeDeletedUser(userId);
+        log.info("User self-deactivated account: userId={}, cancelledPendingOrders={}", userId, cancelledPendingOrders);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("message", "Account deactivated");
+        result.put("deactivated", true);
+        result.put("cancelledPendingOrders", cancelledPendingOrders);
+        return result;
+    }
+
+    private boolean isSuperAdmin(User user) {
+        if (user == null) {
+            return false;
+        }
+        return AdminRoleService.SUPER_ADMIN.equalsIgnoreCase(user.getRole())
+                || AdminRoleService.SUPER_ADMIN.equalsIgnoreCase(user.getRoleCode());
+    }
+
+    private long countActiveSuperAdmins() {
+        if (jdbcTemplate != null) {
+            try {
+                Long count = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM users WHERE UPPER(COALESCE(status, '')) = 'ACTIVE' "
+                                + "AND (UPPER(COALESCE(role, '')) = 'SUPER_ADMIN' OR UPPER(COALESCE(role_code, '')) = 'SUPER_ADMIN')",
+                        Long.class);
+                if (count != null) {
+                    return count;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Failed to count active SUPER_ADMIN users via JdbcTemplate; falling back to admin count", ex);
+            }
+        }
+        return userMapper.countAdminUsers();
+    }
+
+    private boolean isInFlightOrderStatus(String status) {
+        return "PENDING_SHIPMENT".equals(status)
+                || "SHIPPED".equals(status)
+                || status.startsWith("RETURN_");
+    }
+
+    private Map<String, Object> buildExportProfile(User user) {
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", user.getId());
+        profile.put("username", user.getUsername());
+        profile.put("email", user.getEmail());
+        profile.put("phone", user.getPhone());
+        profile.put("address", user.getAddress());
+        profile.put("role", user.getRole());
+        profile.put("status", user.getStatus());
+        profile.put("createdAt", user.getCreatedAt());
+        profile.put("updatedAt", user.getUpdatedAt());
+        return profile;
+    }
+
+    private List<UserAddressResponse> buildExportAddresses(Long userId) {
+        if (userAddressMapper == null) {
+            return List.of();
+        }
+        List<UserAddress> addresses = userAddressMapper.findByUserId(userId, EXPORT_SECTION_LIMIT);
+        if (addresses == null || addresses.isEmpty()) {
+            return List.of();
+        }
+        List<UserAddressResponse> responses = new ArrayList<>(addresses.size());
+        for (UserAddress address : addresses) {
+            if (address != null) {
+                responses.add(UserAddressResponse.from(address));
+            }
+        }
+        return responses;
+    }
+
+    private List<PetProfile> buildExportPets(Long userId) {
+        if (petProfileMapper == null) {
+            return List.of();
+        }
+        List<PetProfile> pets = petProfileMapper.findByUserId(userId, EXPORT_SECTION_LIMIT);
+        return pets == null ? List.of() : pets;
+    }
+
+    private List<Map<String, Object>> buildExportOrders(Long userId) {
+        if (orderRepository == null) {
+            return List.of();
+        }
+        List<Order> orders = orderRepository.findByUserIdPage(userId, 0, EXPORT_SECTION_LIMIT);
+        if (orders == null || orders.isEmpty()) {
+            return List.of();
+        }
+        List<Long> orderIds = new ArrayList<>(orders.size());
+        for (Order order : orders) {
+            if (order != null && order.getId() != null) {
+                orderIds.add(order.getId());
+            }
+        }
+        Map<Long, List<OrderItemCustomerResponse>> itemsByOrderId = new LinkedHashMap<>();
+        if (orderItemRepository != null && !orderIds.isEmpty()) {
+            List<OrderItem> allItems = orderItemRepository.findByOrderIds(orderIds);
+            if (allItems != null) {
+                for (OrderItem item : allItems) {
+                    if (item != null && item.getOrderId() != null) {
+                        itemsByOrderId.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>())
+                                .add(OrderItemCustomerResponse.from(item));
+                    }
+                }
+            }
+        }
+        List<Map<String, Object>> exportedOrders = new ArrayList<>(orders.size());
+        for (Order order : orders) {
+            if (order == null) {
+                continue;
+            }
+            OrderCustomerResponse customerOrder = OrderCustomerResponse.from(order);
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", customerOrder.getId());
+            entry.put("orderNo", customerOrder.getOrderNo());
+            entry.put("status", customerOrder.getStatus());
+            entry.put("totalAmount", customerOrder.getTotalAmount());
+            entry.put("originalAmount", customerOrder.getOriginalAmount());
+            entry.put("discountAmount", customerOrder.getDiscountAmount());
+            entry.put("shippingFee", customerOrder.getShippingFee());
+            entry.put("refundedAmount", customerOrder.getRefundedAmount());
+            entry.put("couponName", customerOrder.getCouponName());
+            entry.put("paymentMethod", customerOrder.getPaymentMethod());
+            entry.put("shippingAddress", customerOrder.getShippingAddress());
+            entry.put("recipientName", customerOrder.getRecipientName());
+            entry.put("recipientPhone", customerOrder.getRecipientPhone());
+            entry.put("contactEmail", customerOrder.getContactEmail());
+            entry.put("customerNote", customerOrder.getCustomerNote());
+            entry.put("trackingNumber", customerOrder.getTrackingNumber());
+            entry.put("trackingCarrierCode", customerOrder.getTrackingCarrierCode());
+            entry.put("trackingCarrierName", customerOrder.getTrackingCarrierName());
+            entry.put("returnReason", customerOrder.getReturnReason());
+            entry.put("returnTrackingNumber", customerOrder.getReturnTrackingNumber());
+            entry.put("invoiceRequested", customerOrder.getInvoiceRequested());
+            entry.put("taxRfc", customerOrder.getTaxRfc());
+            entry.put("taxLegalName", customerOrder.getTaxLegalName());
+            entry.put("taxCfdiUse", customerOrder.getTaxCfdiUse());
+            entry.put("taxPostalCode", customerOrder.getTaxPostalCode());
+            entry.put("taxRegime", customerOrder.getTaxRegime());
+            entry.put("shippedAt", customerOrder.getShippedAt());
+            entry.put("completedAt", customerOrder.getCompletedAt());
+            entry.put("refundedAt", customerOrder.getRefundedAt());
+            entry.put("createdAt", customerOrder.getCreatedAt());
+            entry.put("items", itemsByOrderId.getOrDefault(order.getId(), List.of()));
+            exportedOrders.add(entry);
+        }
+        return exportedOrders;
+    }
+
+    private List<Map<String, Object>> buildExportReviews(Long userId) {
+        if (jdbcTemplate == null) {
+            return List.of();
+        }
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    "SELECT id, product_id, order_id, rating, comment, image_urls, status, "
+                            + "admin_reply, replied_at, helpful_count, created_at, updated_at "
+                            + "FROM reviews WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+                    userId, EXPORT_SECTION_LIMIT);
+            List<Map<String, Object>> reviews = new ArrayList<>(rows.size());
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", row.get("id"));
+                item.put("productId", row.get("product_id"));
+                item.put("orderId", row.get("order_id"));
+                item.put("rating", row.get("rating"));
+                item.put("comment", row.get("comment"));
+                Object imageUrls = row.get("image_urls");
+                item.put("imageUrls", ReviewImageUrlCodec.parse(imageUrls == null ? null : String.valueOf(imageUrls)));
+                item.put("status", row.get("status"));
+                item.put("adminReply", row.get("admin_reply"));
+                item.put("repliedAt", row.get("replied_at"));
+                item.put("helpfulCount", row.get("helpful_count"));
+                item.put("createdAt", row.get("created_at"));
+                item.put("updatedAt", row.get("updated_at"));
+                reviews.add(item);
+            }
+            return reviews;
+        } catch (RuntimeException ex) {
+            log.warn("Failed to load user reviews for data export: userId={}", userId, ex);
+            return List.of();
+        }
+    }
+
+    private List<Wishlist> buildExportWishlist(Long userId) {
+        if (wishlistMapper == null) {
+            return List.of();
+        }
+        List<Wishlist> items = wishlistMapper.findByUserId(userId, EXPORT_SECTION_LIMIT);
+        return items == null ? List.of() : items;
+    }
+
+    private List<UserCouponResponse> buildExportCoupons(Long userId) {
+        if (userCouponMapper == null) {
+            return List.of();
+        }
+        List<UserCoupon> coupons = userCouponMapper.findByUserIdLimited(userId, EXPORT_SECTION_LIMIT);
+        if (coupons == null || coupons.isEmpty()) {
+            return List.of();
+        }
+        List<UserCouponResponse> responses = new ArrayList<>(coupons.size());
+        for (UserCoupon coupon : coupons) {
+            if (coupon != null) {
+                responses.add(UserCouponResponse.from(coupon));
+            }
+        }
+        return responses;
+    }
+
+    private List<Map<String, Object>> buildExportStockAlerts(Long userId) {
+        if (stockAlertRepository == null) {
+            return List.of();
+        }
+        List<StockAlert> alerts = stockAlertRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        if (alerts == null || alerts.isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.min(alerts.size(), EXPORT_SECTION_LIMIT);
+        List<Map<String, Object>> exported = new ArrayList<>(limit);
+        for (int index = 0; index < limit; index++) {
+            StockAlert alert = alerts.get(index);
+            if (alert == null) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", alert.getId());
+            item.put("productId", alert.getProductId());
+            item.put("email", alert.getEmail());
+            item.put("status", alert.getStatus());
+            item.put("createdAt", alert.getCreatedAt());
+            item.put("notifiedAt", alert.getNotifiedAt());
+            exported.add(item);
+        }
+        return exported;
+    }
+
+    private List<Notification> buildExportNotifications(Long userId) {
+        if (notificationMapper == null) {
+            return List.of();
+        }
+        List<Notification> notifications = notificationMapper.findByUserIdPage(userId, EXPORT_SECTION_LIMIT, 0);
+        return notifications == null ? List.of() : notifications;
+    }
+
+    private List<SupportSessionCustomerResponse> buildExportSupportSessions(Long userId) {
+        if (supportSessionMapper == null) {
+            return List.of();
+        }
+        List<SupportSession> sessions = supportSessionMapper.findByUserId(userId, EXPORT_SECTION_LIMIT);
+        if (sessions == null || sessions.isEmpty()) {
+            return List.of();
+        }
+        List<SupportSessionCustomerResponse> summaries = new ArrayList<>(sessions.size());
+        for (SupportSession session : sessions) {
+            if (session != null) {
+                summaries.add(SupportSessionCustomerResponse.from(session));
+            }
+        }
+        return summaries;
     }
 
     public long count() {

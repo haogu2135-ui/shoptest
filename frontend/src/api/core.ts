@@ -1,6 +1,6 @@
 import axios, { AxiosHeaders } from 'axios';
 import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
-import { User, UserProfile, UserAdminSummary, AdminUserPage, Product, AdminProductPage, ProductPublic, ProductPublicPage, Category, CategoryPublic, Brand, BrandPublic, CartItem, Order, OrderCustomer, OrderItem, OrderItemCustomer, OrderTrackResult, Review, PublicReview, ReviewableOrder, DashboardStats, UserAddress, WishlistItem, AppNotification, PaymentCustomer, AdminPayment, PaymentChannel, ProductImportResult, ProductImportHistoryEntry, ProductUrlImportPreview, ProductQuestion, ProductQuestionPublic, ProductQuestionAdminSummary, SupportSession, SupportSessionCustomer, SupportWebSocketTicket, SupportAdminSummary, SupportAdminSessionPage, SupportMessage, SupportMessageCustomer, Coupon, CouponPublic, AdminCouponPage, CouponAdminSummary, UserCoupon, CouponQuote, LogisticsTrackResponse, PetProfile, LogisticsCarrier, PetGalleryPhotoPublic, AdminPetGalleryPhoto, AdminPetGalleryPage, PetGalleryQuota, AppConfig, SecurityAuditLog, SecurityAuditPurgeResponse, SecurityAuditSummary, AdminRole, PetBirthdayCouponConfig, AdminOrderPage, AdminReviewPage, AdminOrderBatchShipResponse, AdminRegistryStatus, AdminSystemStatus, AdminConfigCenterPublishRequest, AdminConfigCenterSnapshot, AdminLogDebugRequest, AdminLogManagementStatus, AdminTrafficControlStatus, SystemAlert, SystemAlertBatchActionResponse, SystemAlertPurgeResponse, SystemAlertSummary, AdminBugReport, AdminBugAttachmentUploadResponse, AdminBugReportPage, AdminBugReportSummary, IpBlacklistEntry, IpBlacklistBatchReleaseResponse, IpBlacklistStatus, SiteAnnouncement, SiteAnnouncementPublic, SiteAnnouncementAdminPage, SiteAnnouncementAdminSummary, ProductMutationPayload } from '../types';
+import { User, UserProfile, UserAdminSummary, AdminUserPage, Product, AdminProductPage, ProductPublic, ProductPublicPage, Category, CategoryPublic, Brand, BrandPublic, CartItem, Order, OrderCustomer, OrderItem, OrderItemCustomer, OrderTrackResult, Review, PublicReview, ReviewableOrder, DashboardStats, UserAddress, WishlistItem, AppNotification, PaymentCustomer, AdminPayment, PaymentChannel, ProductImportResult, ProductImportHistoryEntry, ProductUrlImportPreview, ProductQuestion, ProductQuestionPublic, ProductQuestionAdminSummary, SupportSession, SupportSessionCustomer, SupportWebSocketTicket, SupportAdminSummary, SupportAdminSessionPage, SupportMessage, SupportMessageCustomer, Coupon, CouponPublic, AdminCouponPage, CouponAdminSummary, UserCoupon, CouponQuote, LogisticsTrackResponse, PetProfile, LogisticsCarrier, PetGalleryPhotoPublic, AdminPetGalleryPhoto, AdminPetGalleryPage, PetGalleryQuota, AppConfig, SecurityAuditLog, SecurityAuditPurgeResponse, SecurityAuditSummary, AdminRole, PetBirthdayCouponConfig, AdminOrderPage, AdminReviewPage, AdminOrderBatchShipResponse, AdminRegistryStatus, AdminSystemStatus, AdminConfigCenterPublishRequest, AdminConfigCenterSnapshot, AdminLogDebugRequest, AdminLogManagementStatus, AdminTrafficControlStatus, SystemAlert, SystemAlertBatchActionResponse, SystemAlertPurgeResponse, SystemAlertSummary, AdminBugReport, AdminBugAttachmentUploadResponse, AdminBugReportPage, AdminBugReportSummary, IpBlacklistEntry, IpBlacklistBatchReleaseResponse, IpBlacklistStatus, SiteAnnouncement, SiteAnnouncementPublic, SiteAnnouncementAdminPage, SiteAnnouncementAdminSummary, ProductMutationPayload, UserDataExport, UserDeactivatePayload, UserDeactivateResponse } from '../types';
 import { buildLoginUrl, getCurrentRelativeUrl } from '../utils/authRedirect';
 import { AUTH_SESSION_STORAGE_KEYS, dispatchAuthSessionChanged } from '../utils/authEvents';
 import { clearAuthClientState } from '../utils/authClientStateCleanup';
@@ -369,8 +369,36 @@ const hasOwn = (value: object, key: PropertyKey) => Object.prototype.hasOwnPrope
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
-const normalizeNullableProductValue = <T,>(value: unknown, normalize: (raw: unknown) => T) =>
-    value === null ? null : normalize(value);
+export const normalizeNullableProductValue = <T,>(
+    value: unknown,
+    normalize: (raw: unknown) => T,
+    options?: { emptyAsNull?: boolean; undefinedAsNull?: boolean },
+): T | null | undefined => {
+    if (value === null) return null;
+    if (value === undefined) return options?.undefinedAsNull ? null : undefined;
+    if (options?.emptyAsNull && typeof value === 'string' && value.trim() === '') return null;
+    const normalized = normalize(value);
+    if (options?.emptyAsNull && normalized === '') return null;
+    return normalized;
+};
+
+const normalizeNullableProductNumber = (
+    value: unknown,
+    normalize: (raw: unknown) => number,
+): number | null => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'string' && value.trim() === '') return null;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return null;
+    return normalize(numeric);
+};
+
+const normalizeNullableProductText = (value: unknown, maxLength: number): string | null =>
+    normalizeNullableProductValue(
+        value,
+        (raw) => normalizeTextParam(raw, maxLength),
+        { emptyAsNull: true, undefinedAsNull: true },
+    ) ?? null;
 
 export const normalizeStringListParam = (values: unknown, limit = 30, maxLength = 500) => {
     const normalizedLimit = Number.isSafeInteger(limit) && limit >= 0 ? limit : 30;
@@ -461,31 +489,32 @@ const PRODUCT_DESCRIPTION_MAX_LENGTH = 1000;
 
 export const normalizeProductPayload = (product: ProductMutationPayload) => {
     product = (product || {}) as ProductMutationPayload;
-    const payload: Partial<Product> = {};
-    if (hasOwn(product, 'name')) payload.name = normalizeNullableProductValue(product.name, (value) => normalizeTextParam(value, PRODUCT_NAME_MAX_LENGTH)) as Product['name'];
-    if (hasOwn(product, 'description')) payload.description = normalizeNullableProductValue(product.description, (value) => normalizeTextParam(value, PRODUCT_DESCRIPTION_MAX_LENGTH)) as Product['description'];
-    if (hasOwn(product, 'price')) payload.price = normalizeNullableProductValue(product.price, normalizeNonNegativeNumberParam) as Product['price'];
-    if (hasOwn(product, 'stock')) payload.stock = normalizeNullableProductValue(product.stock, normalizeNonNegativeIntParam) as Product['stock'];
-    if (hasOwn(product, 'categoryId')) payload.categoryId = normalizeNullableProductValue(product.categoryId, (value) => normalizePositiveInt(value) || 0) as Product['categoryId'];
-    if (hasOwn(product, 'isFeatured')) payload.isFeatured = Boolean(product.isFeatured);
-    if (hasOwn(product, 'imageUrl')) payload.imageUrl = normalizeNullableProductValue(product.imageUrl, (value) => normalizeImageUrlParam(value, MAX_PRODUCT_IMAGE_URL_LENGTH)) as Product['imageUrl'];
-    if (hasOwn(product, 'status')) payload.status = normalizeNullableProductValue(product.status, (value) => normalizeTextParam(value, MAX_PRODUCT_STATUS_LENGTH).toUpperCase()) as Product['status'];
-    if (hasOwn(product, 'brand')) payload.brand = normalizeNullableProductValue(product.brand, (value) => normalizeTextParam(value, 120)) as Product['brand'];
-    if (hasOwn(product, 'tag')) payload.tag = normalizeNullableProductValue(product.tag, (value) => normalizeTextParam(value, 80)) as Product['tag'];
-    if (hasOwn(product, 'warranty')) payload.warranty = normalizeNullableProductValue(product.warranty, (value) => normalizeTextParam(value, 500)) as Product['warranty'];
-    if (hasOwn(product, 'shipping')) payload.shipping = normalizeNullableProductValue(product.shipping, (value) => normalizeTextParam(value, 500)) as Product['shipping'];
-    if (hasOwn(product, 'originalPrice')) payload.originalPrice = normalizeNullableProductValue(product.originalPrice, normalizeNonNegativeNumberParam) as Product['originalPrice'];
-    if (hasOwn(product, 'discount')) payload.discount = normalizeNullableProductValue(product.discount, (value) => normalizeNonNegativeNumberParam(value, 0, 100)) as Product['discount'];
-    if (hasOwn(product, 'limitedTimePrice')) payload.limitedTimePrice = normalizeNullableProductValue(product.limitedTimePrice, normalizeNonNegativeNumberParam) as Product['limitedTimePrice'];
-    if (hasOwn(product, 'limitedTimeStartAt')) payload.limitedTimeStartAt = normalizeNullableProductValue(product.limitedTimeStartAt, (value) => normalizeTextParam(value, 40)) as Product['limitedTimeStartAt'];
-    if (hasOwn(product, 'limitedTimeEndAt')) payload.limitedTimeEndAt = normalizeNullableProductValue(product.limitedTimeEndAt, (value) => normalizeTextParam(value, 40)) as Product['limitedTimeEndAt'];
-    if (hasOwn(product, 'freeShipping')) payload.freeShipping = Boolean(product.freeShipping);
-    if (hasOwn(product, 'freeShippingThreshold')) payload.freeShippingThreshold = normalizeNullableProductValue(product.freeShippingThreshold, normalizeNonNegativeNumberParam) as Product['freeShippingThreshold'];
-    if (hasOwn(product, 'images')) payload.images = normalizeNullableProductValue(product.images, (value) => normalizeImageListParam(value, 40, 2048)) as Product['images'];
-    if (hasOwn(product, 'specifications')) payload.specifications = normalizeNullableProductValue(product.specifications, normalizeProductSpecifications) as Product['specifications'];
-    if (hasOwn(product, 'detailContent')) payload.detailContent = normalizeNullableProductValue(product.detailContent, normalizeProductDetailContent) as Product['detailContent'];
-    if (hasOwn(product, 'variants')) payload.variants = normalizeNullableProductValue(product.variants, normalizeProductVariants) as Product['variants'];
-    if (hasOwn(product, 'updatedAt')) payload.updatedAt = normalizeNullableProductValue(product.updatedAt, (value) => normalizeTextParam(value, 80)) as Product['updatedAt'];
+    const payload: ProductMutationPayload = {};
+    if (hasOwn(product, 'name') && product.name !== undefined) payload.name = normalizeNullableProductValue(product.name, (value) => normalizeTextParam(value, PRODUCT_NAME_MAX_LENGTH)) as Product['name'];
+    if (hasOwn(product, 'description') && product.description !== undefined) payload.description = normalizeNullableProductValue(product.description, (value) => normalizeTextParam(value, PRODUCT_DESCRIPTION_MAX_LENGTH)) as Product['description'];
+    if (hasOwn(product, 'price') && product.price !== undefined) payload.price = normalizeNullableProductValue(product.price, normalizeNonNegativeNumberParam) as Product['price'];
+    if (hasOwn(product, 'stock') && product.stock !== undefined) payload.stock = normalizeNullableProductValue(product.stock, normalizeNonNegativeIntParam) as Product['stock'];
+    if (hasOwn(product, 'categoryId') && product.categoryId !== undefined) payload.categoryId = normalizeNullableProductValue(product.categoryId, (value) => normalizePositiveInt(value) || 0) as Product['categoryId'];
+    if (hasOwn(product, 'isFeatured') && product.isFeatured !== undefined) payload.isFeatured = Boolean(product.isFeatured);
+    if (hasOwn(product, 'imageUrl') && product.imageUrl !== undefined) payload.imageUrl = normalizeNullableProductValue(product.imageUrl, (value) => normalizeImageUrlParam(value, MAX_PRODUCT_IMAGE_URL_LENGTH)) as Product['imageUrl'];
+    if (hasOwn(product, 'status') && product.status !== undefined) payload.status = normalizeNullableProductValue(product.status, (value) => normalizeTextParam(value, MAX_PRODUCT_STATUS_LENGTH).toUpperCase()) as Product['status'];
+    if (hasOwn(product, 'brand')) payload.brand = normalizeNullableProductText(product.brand, 120);
+    if (hasOwn(product, 'tag')) payload.tag = normalizeNullableProductText(product.tag, 80);
+    if (hasOwn(product, 'warranty')) payload.warranty = normalizeNullableProductText(product.warranty, 500) as Product['warranty'];
+    if (hasOwn(product, 'shipping')) payload.shipping = normalizeNullableProductText(product.shipping, 500) as Product['shipping'];
+    if (hasOwn(product, 'originalPrice')) payload.originalPrice = normalizeNullableProductNumber(product.originalPrice, normalizeNonNegativeNumberParam);
+    if (hasOwn(product, 'discount')) payload.discount = normalizeNullableProductNumber(product.discount, (value) => normalizeNonNegativeNumberParam(value, 0, 100));
+    if (hasOwn(product, 'limitedTimePrice')) payload.limitedTimePrice = normalizeNullableProductNumber(product.limitedTimePrice, normalizeNonNegativeNumberParam);
+    if (hasOwn(product, 'limitedTimeStartAt')) payload.limitedTimeStartAt = normalizeNullableProductText(product.limitedTimeStartAt, 40);
+    if (hasOwn(product, 'limitedTimeEndAt')) payload.limitedTimeEndAt = normalizeNullableProductText(product.limitedTimeEndAt, 40);
+    if (hasOwn(product, 'freeShipping') && product.freeShipping !== undefined) payload.freeShipping = Boolean(product.freeShipping);
+    if (hasOwn(product, 'freeShippingThreshold')) payload.freeShippingThreshold = normalizeNullableProductNumber(product.freeShippingThreshold, normalizeNonNegativeNumberParam);
+    if (hasOwn(product, 'bestSellerRank')) payload.bestSellerRank = normalizeNullableProductNumber(product.bestSellerRank, (value) => normalizeNonNegativeIntParam(value, 0, 100_000));
+    if (hasOwn(product, 'images') && product.images !== undefined) payload.images = normalizeNullableProductValue(product.images, (value) => normalizeImageListParam(value, 40, 2048)) as ProductMutationPayload['images'];
+    if (hasOwn(product, 'specifications') && product.specifications !== undefined) payload.specifications = normalizeNullableProductValue(product.specifications, normalizeProductSpecifications) as ProductMutationPayload['specifications'];
+    if (hasOwn(product, 'detailContent') && product.detailContent !== undefined) payload.detailContent = normalizeNullableProductValue(product.detailContent, normalizeProductDetailContent) as ProductMutationPayload['detailContent'];
+    if (hasOwn(product, 'variants') && product.variants !== undefined) payload.variants = normalizeNullableProductValue(product.variants, normalizeProductVariants) as ProductMutationPayload['variants'];
+    if (hasOwn(product, 'updatedAt') && product.updatedAt !== undefined) payload.updatedAt = normalizeNullableProductValue(product.updatedAt, (value) => normalizeTextParam(value, 80)) as Product['updatedAt'];
     return payload;
 };
 
@@ -519,6 +548,25 @@ export const normalizeCouponPayload = (coupon: Partial<Coupon>) => {
     if (hasOwn(source, 'startAt')) payload.startAt = normalizeCouponMutationValue(source.startAt, (value) => normalizeTextParam(value, 40));
     if (hasOwn(source, 'endAt')) payload.endAt = normalizeCouponMutationValue(source.endAt, (value) => normalizeTextParam(value, 40));
     if (hasOwn(source, 'description')) payload.description = normalizeCouponMutationValue(source.description, (value) => normalizeTextParam(value, 1000));
+    if (hasOwn(source, 'applicableScope')) {
+        const normalizedScope = normalizeCouponMutationValue(source.applicableScope, (value) => normalizeTextParam(value, 20).toUpperCase());
+        payload.applicableScope = normalizedScope && ['ALL', 'CATEGORY', 'PRODUCT'].includes(normalizedScope) ? normalizedScope : 'ALL';
+    }
+    if (hasOwn(source, 'applicableCategoryIds')) {
+        payload.applicableCategoryIds = source.applicableCategoryIds === null || source.applicableCategoryIds === undefined
+            ? null
+            : normalizePositiveIntList(Array.isArray(source.applicableCategoryIds) ? source.applicableCategoryIds : [], 200);
+    }
+    if (hasOwn(source, 'applicableProductIds')) {
+        payload.applicableProductIds = source.applicableProductIds === null || source.applicableProductIds === undefined
+            ? null
+            : normalizePositiveIntList(Array.isArray(source.applicableProductIds) ? source.applicableProductIds : [], 500);
+    }
+    if (hasOwn(source, 'maxClaimsPerUser')) {
+        payload.maxClaimsPerUser = source.maxClaimsPerUser === null || source.maxClaimsPerUser === undefined
+            ? null
+            : normalizeBoundedPositiveInt(source.maxClaimsPerUser, 1, 1000);
+    }
     return payload;
 };
 
@@ -2043,7 +2091,23 @@ export const userApi = {
         api.put('/users/password', {
             oldPassword: normalizePasswordParam(oldPassword, 'Current password'),
             newPassword: normalizePasswordParam(newPassword, 'New password'),
-        })
+        }),
+    exportMyData: (options?: ApiRequestOptions) =>
+        api.get<UserDataExport>('/users/me/export', withRequestOptions({}, options)),
+    deactivateAccount: (payload: UserDeactivatePayload, options?: ApiRequestOptions) => {
+        const body: Record<string, unknown> = {};
+        if (payload?.currentPassword) {
+            body.currentPassword = normalizePasswordParam(payload.currentPassword, 'Current password');
+        }
+        if (payload?.emailCode) {
+            body.emailCode = normalizeEmailCodeParam(payload.emailCode);
+        }
+        if (payload?.refreshToken) {
+            const refreshToken = normalizeTextParam(payload.refreshToken, 512);
+            if (refreshToken) body.refreshToken = refreshToken;
+        }
+        return api.post<UserDeactivateResponse>('/users/me/deactivate', body, withRequestOptions({}, options));
+    },
 };
 
 export type ProductListFilters = {

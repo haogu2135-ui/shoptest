@@ -9,6 +9,7 @@ public class OrderItemCustomerResponse {
     private Long id;
     private Long productId;
     private Integer quantity;
+    private Integer returnedQuantity;
     private BigDecimal price;
     private String productName;
     private String imageUrl;
@@ -23,6 +24,7 @@ public class OrderItemCustomerResponse {
         response.setId(item.getId());
         response.setProductId(item.getProductId());
         response.setQuantity(item.getQuantity());
+        response.setReturnedQuantity(item.getReturnedQuantity() == null ? 0 : item.getReturnedQuantity());
         response.setPrice(item.getPrice());
         response.setProductName(item.getProductName());
         response.setImageUrl(item.getImageUrl());
@@ -53,6 +55,14 @@ public class OrderItemCustomerResponse {
 
     public void setQuantity(Integer quantity) {
         this.quantity = quantity;
+    }
+
+    public Integer getReturnedQuantity() {
+        return returnedQuantity;
+    }
+
+    public void setReturnedQuantity(Integer returnedQuantity) {
+        this.returnedQuantity = returnedQuantity;
     }
 
     public BigDecimal getPrice() {

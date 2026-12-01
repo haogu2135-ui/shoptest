@@ -1,9 +1,11 @@
 package com.example.shop.dto;
 
+import com.example.shop.entity.Coupon;
 import com.example.shop.entity.UserCoupon;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class UserCouponResponse {
     private Long id;
@@ -21,6 +23,10 @@ public class UserCouponResponse {
     private LocalDateTime startAt;
     private LocalDateTime endAt;
     private String description;
+    private String applicableScope;
+    private List<Long> applicableCategoryIds;
+    private List<Long> applicableProductIds;
+    private Integer maxClaimsPerUser;
 
     public static UserCouponResponse from(UserCoupon userCoupon) {
         if (userCoupon == null) {
@@ -42,6 +48,12 @@ public class UserCouponResponse {
         response.setStartAt(userCoupon.getStartAt());
         response.setEndAt(userCoupon.getEndAt());
         response.setDescription(userCoupon.getDescription());
+        response.setApplicableScope(userCoupon.getApplicableScope() == null || userCoupon.getApplicableScope().isBlank()
+                ? "ALL" : userCoupon.getApplicableScope());
+        response.setApplicableCategoryIds(Coupon.parseIdList(userCoupon.getApplicableCategoryIds()));
+        response.setApplicableProductIds(Coupon.parseIdList(userCoupon.getApplicableProductIds()));
+        response.setMaxClaimsPerUser(userCoupon.getMaxClaimsPerUser() == null || userCoupon.getMaxClaimsPerUser() < 1
+                ? 1 : userCoupon.getMaxClaimsPerUser());
         return response;
     }
 
@@ -163,5 +175,37 @@ public class UserCouponResponse {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getApplicableScope() {
+        return applicableScope;
+    }
+
+    public void setApplicableScope(String applicableScope) {
+        this.applicableScope = applicableScope;
+    }
+
+    public List<Long> getApplicableCategoryIds() {
+        return applicableCategoryIds;
+    }
+
+    public void setApplicableCategoryIds(List<Long> applicableCategoryIds) {
+        this.applicableCategoryIds = applicableCategoryIds;
+    }
+
+    public List<Long> getApplicableProductIds() {
+        return applicableProductIds;
+    }
+
+    public void setApplicableProductIds(List<Long> applicableProductIds) {
+        this.applicableProductIds = applicableProductIds;
+    }
+
+    public Integer getMaxClaimsPerUser() {
+        return maxClaimsPerUser;
+    }
+
+    public void setMaxClaimsPerUser(Integer maxClaimsPerUser) {
+        this.maxClaimsPerUser = maxClaimsPerUser;
     }
 }

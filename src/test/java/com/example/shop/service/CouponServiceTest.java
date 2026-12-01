@@ -1,10 +1,18 @@
 package com.example.shop.service;
 
 import com.example.shop.dto.CouponAdminSummaryResponse;
+import com.example.shop.dto.CouponPublicResponse;
+import com.example.shop.dto.CouponQuoteResponse;
+import com.example.shop.dto.CouponUpsertRequest;
+import com.example.shop.dto.UserCouponResponse;
+import com.example.shop.entity.Category;
 import com.example.shop.entity.Coupon;
 import com.example.shop.entity.CartItem;
+import com.example.shop.entity.Product;
 import com.example.shop.entity.UserCoupon;
+import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.CouponRepository;
+import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserCouponMapper;
 import com.example.shop.repository.UserMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,12 +20,16 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -460,6 +472,156 @@ class CouponServiceTest {
                 java.nio.file.Path.of("src/main/java/com/example/shop/controller/AdminController.java"));
         org.junit.jupiter.api.Assertions.assertTrue(
                 adminController.contains("@Valid @RequestBody(required = false) CouponGrantRequest request"));
+    }
+
+    @Test
+    void saveValidatesAndPersistsApplicableScopeAndMaxClaimsPerUser() {
+        CouponUpsertRequest categoryReq = new CouponUpsertRequest();
+        categoryReq.setName("Cat Food Promo");
+        categoryReq.setCouponType("FULL_REDUCTION");
+        categoryReq.setReductionAmount(new BigDecimal("15.00"));
+        categoryReq.setApplicableScope("category");
+        categoryReq.setApplicableCategoryIds(Arrays.asList(10L, 10L, 20L, -1L));
+        categoryReq.setApplicableProductIds(List.of(99L));
+        categoryReq.setMaxClaimsPerUser(3);
+        when(couponRepository.save(any(Coupon.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Coupon saved = service.save(categoryReq, null);
+
+        assertEquals("CATEGORY", saved.getApplicableScope());
+        assertEquals(List.of(10L, 20L), saved.getApplicableCategoryIdList());
+        assertEquals(List.of(), saved.getApplicableProductIdList());
+        assertEquals(3, saved.getMaxClaimsPerUser());
+
+        CouponPublicResponse pub = CouponPublicResponse.from(saved);
+        assertEquals("CATEGORY", pub.getApplicableScope());
+        assertEquals(List.of(10L, 20L), pub.getApplicableCategoryIds());
+        assertEquals(3, pub.getMaxClaimsPerUser());
+
+        CouponUpsertRequest missingCategories = new CouponUpsertRequest();
+        missingCategories.setName("Broken Scope");
+        missingCategories.setCouponType("FULL_REDUCTION");
+        missingCategories.setReductionAmount(new BigDecimal("5.00"));
+        missingCategories.setApplicableScope("CATEGORY");
+        assertThrows(IllegalArgumentException.class, () -> service.save(missingCategories, null));
+
+        CouponUpsertRequest invalidClaims = new CouponUpsertRequest();
+        invalidClaims.setName("Bad Claims");
+        invalidClaims.setCouponType("FULL_REDUCTION");
+        invalidClaims.setReductionAmount(new BigDecimal("5.00"));
+        invalidClaims.setMaxClaimsPerUser(0);
+        assertThrows(IllegalArgumentException.class, () -> service.save(invalidClaims, null));
+    }
+
+    @Test
+    void claimAndRedeemByCodeEnforceMaxClaimsPerUserUnderRowLock() {
+        Coupon coupon = activePublicCoupon();
+        coupon.setId(5L);
+        coupon.setCode("MULTI3");
+        coupon.setMaxClaimsPerUser(2);
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(coupon));
+        when(couponRepository.findByCodeIgnoreCase("MULTI3")).thenReturn(Optional.of(coupon));
+        when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1);
+        when(userCouponMapper.insert(any(UserCoupon.class))).thenAnswer(inv -> {
+            UserCoupon uc = inv.getArgument(0);
+            uc.setId(91L);
+            return 1;
+        });
+        UserCoupon loaded = new UserCoupon();
+        loaded.setId(91L);
+        loaded.setCouponId(5L);
+        loaded.setUserId(9L);
+        loaded.setStatus("UNUSED");
+        loaded.setMaxClaimsPerUser(2);
+        when(userCouponMapper.findById(91L)).thenReturn(loaded);
+
+        when(userCouponMapper.countByCouponIdAndUserId(5L, 9L)).thenReturn(1);
+        UserCoupon secondClaim = service.claim(5L, 9L);
+        assertEquals(91L, secondClaim.getId());
+        assertEquals(2, UserCouponResponse.from(secondClaim).getMaxClaimsPerUser());
+
+        when(userCouponMapper.countByCouponIdAndUserId(5L, 9L)).thenReturn(2);
+        IllegalStateException claimLimitError = assertThrows(IllegalStateException.class, () -> service.claim(5L, 9L));
+        assertEquals("Coupon claim limit reached", claimLimitError.getMessage());
+
+        ResponseStatusException redeemLimitError = assertThrows(ResponseStatusException.class,
+                () -> service.redeemByCode("MULTI3", 9L));
+        assertEquals(HttpStatus.CONFLICT, redeemLimitError.getStatus());
+    }
+
+    @Test
+    void quoteAndUseCouponRespectProductScopeAndCategoryTreeExpansion() {
+        ProductRepository productRepository = mock(ProductRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "categoryRepository", categoryRepository);
+
+        Category childCat = new Category();
+        childCat.setId(101L);
+        childCat.setParentId(10L);
+        when(categoryRepository.findByParentIdIn(List.of(10L))).thenReturn(List.of(childCat));
+        when(categoryRepository.findByParentIdIn(List.of(101L))).thenReturn(List.of());
+
+        Product eligibleProduct = new Product();
+        eligibleProduct.setId(1L);
+        eligibleProduct.setCategoryId(101L);
+        Product otherProduct = new Product();
+        otherProduct.setId(2L);
+        otherProduct.setCategoryId(20L);
+        Map<Long, Product> productById = Map.of(1L, eligibleProduct, 2L, otherProduct);
+
+        CartItem eligibleItem = new CartItem();
+        eligibleItem.setProductId(1L);
+        eligibleItem.setPrice(new BigDecimal("40.00"));
+        eligibleItem.setQuantity(1);
+        CartItem otherItem = new CartItem();
+        otherItem.setProductId(2L);
+        otherItem.setPrice(new BigDecimal("100.00"));
+        otherItem.setQuantity(1);
+
+        UserCoupon categoryCoupon = new UserCoupon();
+        categoryCoupon.setId(50L);
+        categoryCoupon.setCouponId(5L);
+        categoryCoupon.setCouponName("Cat 10 Off");
+        categoryCoupon.setStatus("UNUSED");
+        categoryCoupon.setCouponStatus("ACTIVE");
+        categoryCoupon.setCouponType("FULL_REDUCTION");
+        categoryCoupon.setThresholdAmount(new BigDecimal("30.00"));
+        categoryCoupon.setReductionAmount(new BigDecimal("50.00"));
+        categoryCoupon.setApplicableScope("CATEGORY");
+        categoryCoupon.setApplicableCategoryIds("[10]");
+
+        when(userCouponMapper.findUnusedByUserIdLimited(eq(3L), eq(100))).thenReturn(List.of(categoryCoupon));
+        when(userCouponMapper.findByIdAndUserId(50L, 3L)).thenReturn(categoryCoupon);
+        when(userCouponMapper.markUsed(50L, 700L)).thenReturn(1);
+        when(couponRepository.incrementUsedCount(5L)).thenReturn(1);
+
+        CouponQuoteResponse quote = service.quote(3L, List.of(eligibleItem, otherItem), productById, 50L, false);
+        assertEquals(new BigDecimal("140.00"), quote.getSubtotal());
+        // Discount capped at eligibleSubtotal (40.00), not full cart subtotal (140.00)
+        assertEquals(new BigDecimal("40.00"), quote.getDiscountAmount());
+        assertEquals(new BigDecimal("100.00"), quote.getPayableAmount());
+
+        CouponService.AppliedCoupon applied = service.useCoupon(
+                3L, 50L, List.of(eligibleItem, otherItem), productById, new BigDecimal("140.00"), 700L);
+        assertEquals(new BigDecimal("40.00"), applied.getDiscountAmount());
+
+        // Product-scoped coupon rejects cart with no matching product
+        UserCoupon productCoupon = new UserCoupon();
+        productCoupon.setId(51L);
+        productCoupon.setCouponId(6L);
+        productCoupon.setStatus("UNUSED");
+        productCoupon.setCouponStatus("ACTIVE");
+        productCoupon.setCouponType("FULL_REDUCTION");
+        productCoupon.setThresholdAmount(BigDecimal.ZERO);
+        productCoupon.setReductionAmount(new BigDecimal("10.00"));
+        productCoupon.setApplicableScope("PRODUCT");
+        productCoupon.setApplicableProductIds("[999]");
+        when(userCouponMapper.findByIdAndUserId(51L, 3L)).thenReturn(productCoupon);
+
+        IllegalStateException mismatch = assertThrows(IllegalStateException.class,
+                () -> service.quote(3L, List.of(eligibleItem, otherItem), productById, 51L, false));
+        assertEquals("Coupon is not applicable to selected items", mismatch.getMessage());
     }
 
     private Coupon activePublicCoupon() {

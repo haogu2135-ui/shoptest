@@ -39,8 +39,32 @@ public interface OrderModule extends CheckoutModule {
 
     boolean cancelOrder(Long id);
 
+    default OrderCancelResult cancelOrderByCustomer(Long id, String reason) {
+        boolean cancelled = cancelOrder(id);
+        return cancelled ? OrderCancelResult.cancelled() : null;
+    }
+
     /** Cancels an expired unpaid order without closing a concurrently refreshed payment. */
     boolean cancelOrderForPaymentExpiry(Long id);
+
+    default Order updateShippingAddress(Long id,
+                                        String shippingAddress,
+                                        String recipientName,
+                                        String recipientPhone,
+                                        String customerNote,
+                                        boolean updateCustomerNote) {
+        throw new UnsupportedOperationException("Shipping address update is not supported");
+    }
+
+    default Order updateInvoice(Long id,
+                                Boolean invoiceRequested,
+                                String taxRfc,
+                                String taxLegalName,
+                                String taxCfdiUse,
+                                String taxPostalCode,
+                                String taxRegime) {
+        throw new UnsupportedOperationException("Invoice update is not supported");
+    }
 
     Payment confirmPayment(Long id, String transactionId);
 
@@ -49,6 +73,10 @@ public interface OrderModule extends CheckoutModule {
     boolean updateOrderStatus(Long id, String status);
 
     boolean requestReturn(Long id, Long userId, String reason);
+
+    default boolean requestReturn(Long id, Long userId, String reason, List<String> imageUrls, List<ReturnItemSelection> items) {
+        return requestReturn(id, userId, reason);
+    }
 
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);
 
@@ -62,4 +90,54 @@ public interface OrderModule extends CheckoutModule {
     boolean isGuestOrder(Order order);
 
     String guestOrderEmailFingerprintValue(Order order);
+
+    final class OrderCancelResult {
+        private final String status;
+        private final boolean refunded;
+        private final String message;
+
+        public OrderCancelResult(String status, boolean refunded, String message) {
+            this.status = status;
+            this.refunded = refunded;
+            this.message = message;
+        }
+
+        public static OrderCancelResult cancelled() {
+            return new OrderCancelResult("CANCELLED", false, "Order cancelled");
+        }
+
+        public static OrderCancelResult refunded() {
+            return new OrderCancelResult("REFUNDED", true, "Order cancelled and refunded");
+        }
+
+        public String getStatus() {
+            return status;
+        }
+
+        public boolean isRefunded() {
+            return refunded;
+        }
+
+        public String getMessage() {
+            return message;
+        }
+    }
+
+    final class ReturnItemSelection {
+        private final Long orderItemId;
+        private final int quantity;
+
+        public ReturnItemSelection(Long orderItemId, int quantity) {
+            this.orderItemId = orderItemId;
+            this.quantity = quantity;
+        }
+
+        public Long getOrderItemId() {
+            return orderItemId;
+        }
+
+        public int getQuantity() {
+            return quantity;
+        }
+    }
 }

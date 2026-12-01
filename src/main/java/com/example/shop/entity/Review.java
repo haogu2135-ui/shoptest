@@ -72,6 +72,9 @@ public class Review {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
     @JsonProperty("productId")
     public Long getProductId() {
         return product != null ? product.getId() : null;

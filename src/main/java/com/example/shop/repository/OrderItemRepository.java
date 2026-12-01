@@ -14,5 +14,7 @@ public interface OrderItemRepository {
     OrderItem findByOrderIdAndProductId(@Param("orderId") Long orderId, @Param("productId") Long productId);
     int insert(OrderItem orderItem);
     int insertBatch(@Param("items") List<OrderItem> items);
+    int updateReturnedQuantity(@Param("id") Long id, @Param("returnedQuantity") int returnedQuantity);
+    int resetReturnedQuantitiesByOrderId(@Param("orderId") Long orderId);
     int deleteByOrderId(Long orderId);
 }

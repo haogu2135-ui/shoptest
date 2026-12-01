@@ -1,0 +1,366 @@
+package com.example.shop.service;
+
+import com.example.shop.repository.AdminAnalyticsRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AdminAnalyticsService {
+    public static final int DEFAULT_DAYS = 7;
+    public static final int MAX_DAYS = 365;
+    public static final int TOP_BREAKDOWN_LIMIT = 10;
+
+    private final AdminAnalyticsRepository analyticsRepository;
+    private Clock clock = Clock.systemDefaultZone();
+
+    void setClock(Clock clock) {
+        this.clock = clock == null ? Clock.systemDefaultZone() : clock;
+    }
+
+    public DateRange resolveDateRange(Integer days, String startDateText, String endDateText) {
+        LocalDate today = LocalDate.now(clock);
+        boolean hasStart = startDateText != null && !startDateText.isBlank();
+        boolean hasEnd = endDateText != null && !endDateText.isBlank();
+
+        if (!hasStart && !hasEnd) {
+            int safeDays = (days == null || days <= 0) ? DEFAULT_DAYS : Math.min(days, MAX_DAYS);
+            LocalDate start = today.minusDays(safeDays - 1L);
+            return new DateRange(start, today, safeDays);
+        }
+
+        LocalDate start = hasStart ? parseDate(startDateText, "startDate") : null;
+        LocalDate end = hasEnd ? parseDate(endDateText, "endDate") : null;
+        if (start == null) {
+            int safeDays = (days == null || days <= 0) ? DEFAULT_DAYS : Math.min(days, MAX_DAYS);
+            start = end.minusDays(safeDays - 1L);
+        } else if (end == null) {
+            end = today.isBefore(start) ? start : today;
+        }
+        if (end.isBefore(start)) {
+            throw new IllegalArgumentException("endDate must be on or after startDate");
+        }
+        long span = ChronoUnit.DAYS.between(start, end) + 1L;
+        if (span > MAX_DAYS) {
+            throw new IllegalArgumentException("Date range cannot exceed " + MAX_DAYS + " days");
+        }
+        return new DateRange(start, end, (int) span);
+    }
+
+    public Map<String, Object> buildDashboardAnalytics(Integer days, String startDateText, String endDateText) {
+        DateRange range = resolveDateRange(days, startDateText, endDateText);
+        return buildDashboardAnalytics(range);
+    }
+
+    public Map<String, Object> buildDashboardAnalytics(DateRange range) {
+        LocalDateTime currentStart = range.getStartDate().atStartOfDay();
+        LocalDateTime currentEndExclusive = range.getEndDate().plusDays(1L).atStartOfDay();
+        LocalDateTime previousStart = range.getStartDate().minusDays(range.getDays()).atStartOfDay();
+        LocalDateTime previousEndExclusive = currentStart;
+
+        PeriodMetrics currentMetrics = toPeriodMetrics(analyticsRepository.periodMetrics(currentStart, currentEndExclusive));
+        PeriodMetrics previousMetrics = toPeriodMetrics(analyticsRepository.periodMetrics(previousStart, previousEndExclusive));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dateRange", range.toMap());
+        result.put("periodComparison", buildPeriodComparison(currentMetrics, previousMetrics));
+        result.put("categoryRevenueBreakdown", normalizeCategoryBreakdown(
+                analyticsRepository.categoryRevenueBreakdown(currentStart, currentEndExclusive, TOP_BREAKDOWN_LIMIT)));
+        result.put("brandRevenueBreakdown", normalizeBrandBreakdown(
+                analyticsRepository.brandRevenueBreakdown(currentStart, currentEndExclusive, TOP_BREAKDOWN_LIMIT)));
+        result.put("repeatBuyerStats", buildRepeatBuyerStats(
+                analyticsRepository.repeatBuyerStats(currentStart, currentEndExclusive)));
+        result.put("salesTrend", buildSalesTrend(range,
+                analyticsRepository.salesTrend(currentStart, currentEndExclusive)));
+        log.debug("Computed admin dashboard analytics for {}..{} ({} days)",
+                range.getStartDate(), range.getEndDate(), range.getDays());
+        return result;
+    }
+
+    private Map<String, Object> buildPeriodComparison(PeriodMetrics current, PeriodMetrics previous) {
+        Map<String, Object> deltaPercent = new LinkedHashMap<>();
+        deltaPercent.put("netRevenue", computeDeltaPercent(current.netRevenue, previous.netRevenue));
+        deltaPercent.put("paidOrders", computeDeltaPercent(BigDecimal.valueOf(current.paidOrders), BigDecimal.valueOf(previous.paidOrders)));
+        deltaPercent.put("averageOrderValue", computeDeltaPercent(current.averageOrderValue, previous.averageOrderValue));
+        deltaPercent.put("refundedAmount", computeDeltaPercent(current.refundedAmount, previous.refundedAmount));
+
+        Map<String, Object> comparison = new LinkedHashMap<>();
+        comparison.put("current", current.toMap());
+        comparison.put("previous", previous.toMap());
+        comparison.put("deltaPercent", deltaPercent);
+        return comparison;
+    }
+
+    private BigDecimal computeDeltaPercent(BigDecimal current, BigDecimal previous) {
+        if (previous == null || previous.compareTo(BigDecimal.ZERO) == 0) {
+            return null;
+        }
+        BigDecimal safeCurrent = current == null ? BigDecimal.ZERO : current;
+        return safeCurrent.subtract(previous)
+                .multiply(BigDecimal.valueOf(100L))
+                .divide(previous, 2, RoundingMode.HALF_UP);
+    }
+
+    private PeriodMetrics toPeriodMetrics(Map<String, Object> row) {
+        long paidOrders = mapLong(row, "paidOrders");
+        BigDecimal netRevenue = mapMoney(row, "netRevenue");
+        BigDecimal refundedAmount = mapMoney(row, "refundedAmount");
+        BigDecimal averageOrderValue = paidOrders <= 0
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : netRevenue.divide(BigDecimal.valueOf(paidOrders), 2, RoundingMode.HALF_UP);
+        return new PeriodMetrics(netRevenue, paidOrders, averageOrderValue, refundedAmount);
+    }
+
+    private List<Map<String, Object>> normalizeCategoryBreakdown(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("categoryId", mapNullableLong(row, "categoryId"));
+            String categoryName = mapString(row, "categoryName");
+            item.put("categoryName", categoryName == null || categoryName.isBlank() ? "Uncategorized" : categoryName);
+            item.put("orders", mapLong(row, "orders"));
+            item.put("quantity", mapLong(row, "quantity"));
+            item.put("revenue", mapMoney(row, "revenue"));
+            list.add(item);
+        }
+        return list;
+    }
+
+    private List<Map<String, Object>> normalizeBrandBreakdown(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            String brand = mapString(row, "brand");
+            item.put("brand", brand == null || brand.isBlank() ? "Unbranded" : brand);
+            item.put("orders", mapLong(row, "orders"));
+            item.put("quantity", mapLong(row, "quantity"));
+            item.put("revenue", mapMoney(row, "revenue"));
+            list.add(item);
+        }
+        return list;
+    }
+
+    private Map<String, Object> buildRepeatBuyerStats(Map<String, Object> row) {
+        long uniqueBuyers = mapLong(row, "uniqueBuyers");
+        long repeatBuyers = mapLong(row, "repeatBuyers");
+        BigDecimal repeatBuyerRate = uniqueBuyers <= 0
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(repeatBuyers * 100L)
+                        .divide(BigDecimal.valueOf(uniqueBuyers), 2, RoundingMode.HALF_UP);
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("uniqueBuyers", uniqueBuyers);
+        stats.put("repeatBuyers", repeatBuyers);
+        stats.put("repeatBuyerRate", repeatBuyerRate);
+        return stats;
+    }
+
+    private List<Map<String, Object>> buildSalesTrend(DateRange range, List<Map<String, Object>> rows) {
+        Map<String, Map<String, Object>> byDate = new LinkedHashMap<>();
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                if (row == null) {
+                    continue;
+                }
+                String dateKey = normalizeDateKey(mapValue(row, "trendDate"));
+                if (dateKey != null) {
+                    byDate.put(dateKey, row);
+                }
+            }
+        }
+        List<Map<String, Object>> trend = new ArrayList<>(range.getDays());
+        for (int offset = 0; offset < range.getDays(); offset++) {
+            String dateKey = range.getStartDate().plusDays(offset).toString();
+            Map<String, Object> row = byDate.get(dateKey);
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("date", dateKey);
+            point.put("orders", row == null ? 0L : mapLong(row, "orderCount"));
+            point.put("revenue", row == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : mapMoney(row, "revenue"));
+            trend.add(point);
+        }
+        return trend;
+    }
+
+    private LocalDate parseDate(String text, String fieldName) {
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException(fieldName + " must use YYYY-MM-DD format", ex);
+        }
+    }
+
+    private String normalizeDateKey(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String raw = String.valueOf(value).trim();
+        if (raw.length() >= 10) {
+            return raw.substring(0, 10);
+        }
+        return raw.isEmpty() ? null : raw;
+    }
+
+    private Object mapValue(Map<String, Object> row, String key) {
+        if (row == null || row.isEmpty()) {
+            return null;
+        }
+        if (row.containsKey(key)) {
+            return row.get(key);
+        }
+        String lower = key.toLowerCase(Locale.ROOT);
+        if (row.containsKey(lower)) {
+            return row.get(lower);
+        }
+        String upper = key.toUpperCase(Locale.ROOT);
+        if (row.containsKey(upper)) {
+            return row.get(upper);
+        }
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private long mapLong(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String && !((String) value).isBlank()) {
+            try {
+                return Long.parseLong(((String) value).trim());
+            } catch (NumberFormatException ignored) {
+                return 0L;
+            }
+        }
+        return 0L;
+    }
+
+    private Long mapNullableLong(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        String raw = String.valueOf(value).trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private BigDecimal mapMoney(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        if (value instanceof BigDecimal) {
+            return ((BigDecimal) value).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof Number) {
+            return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof String && !((String) value).isBlank()) {
+            try {
+                return new BigDecimal(((String) value).trim()).setScale(2, RoundingMode.HALF_UP);
+            } catch (NumberFormatException ignored) {
+                return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+        }
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private String mapString(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        return value == null ? null : String.valueOf(value).trim();
+    }
+
+    public static final class DateRange {
+        private final LocalDate startDate;
+        private final LocalDate endDate;
+        private final int days;
+
+        public DateRange(LocalDate startDate, LocalDate endDate, int days) {
+            this.startDate = startDate;
+            this.endDate = endDate;
+            this.days = days;
+        }
+
+        public LocalDate getStartDate() {
+            return startDate;
+        }
+
+        public LocalDate getEndDate() {
+            return endDate;
+        }
+
+        public int getDays() {
+            return days;
+        }
+
+        public Map<String, Object> toMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("startDate", startDate.toString());
+            map.put("endDate", endDate.toString());
+            map.put("days", days);
+            return map;
+        }
+    }
+
+    private static final class PeriodMetrics {
+        private final BigDecimal netRevenue;
+        private final long paidOrders;
+        private final BigDecimal averageOrderValue;
+        private final BigDecimal refundedAmount;
+
+        private PeriodMetrics(BigDecimal netRevenue,
+                              long paidOrders,
+                              BigDecimal averageOrderValue,
+                              BigDecimal refundedAmount) {
+            this.netRevenue = netRevenue;
+            this.paidOrders = paidOrders;
+            this.averageOrderValue = averageOrderValue;
+            this.refundedAmount = refundedAmount;
+        }
+
+        private Map<String, Object> toMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("netRevenue", netRevenue);
+            map.put("paidOrders", paidOrders);
+            map.put("averageOrderValue", averageOrderValue);
+            map.put("refundedAmount", refundedAmount);
+            return map;
+        }
+    }
+}

@@ -50,6 +50,17 @@ let activeScrollLocks = 0;
 let savedBodyOverflow: string | null = null;
 let savedBodyPaddingRight: string | null = null;
 
+type ActiveFocusTrapEntry = {
+  id: symbol;
+};
+
+const activeTrapStack: ActiveFocusTrapEntry[] = [];
+
+const isTopFocusTrap = (entry: ActiveFocusTrapEntry): boolean =>
+  activeTrapStack.length > 0 && activeTrapStack[activeTrapStack.length - 1] === entry;
+
+export const hasActiveFocusTrap = (): boolean => activeTrapStack.length > 0;
+
 export type ActivateFocusTrapOptions = {
   /** Panel/dialog root that owns the trap. */
   getPanel: () => HTMLElement | null;
@@ -89,6 +100,9 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
 
   const { body } = document;
   let cleanedUp = false;
+  const trapEntry: ActiveFocusTrapEntry = { id: Symbol('focus-trap') };
+  activeTrapStack.push(trapEntry);
+
   if (lockBodyScroll) {
     if (activeScrollLocks === 0) {
       savedBodyOverflow = body.style.overflow;
@@ -109,6 +123,7 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
     : null;
 
   const focusInitial = () => {
+    if (cleanedUp || !isTopFocusTrap(trapEntry)) return;
     const panel = getPanel();
     if (!panel) return;
     const focusables = getFocusableElements(panel, { excludeClassNames });
@@ -131,6 +146,7 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   const timerId = window.setTimeout(focusInitial, initialFocusDelayMs);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!isTopFocusTrap(trapEntry)) return;
     if (event.key === 'Escape' && escapeEnabled) {
       event.preventDefault();
       onEscape?.();
@@ -166,6 +182,11 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   return () => {
     if (cleanedUp) return;
     cleanedUp = true;
+    const wasTop = isTopFocusTrap(trapEntry);
+    const stackIndex = activeTrapStack.lastIndexOf(trapEntry);
+    if (stackIndex >= 0) {
+      activeTrapStack.splice(stackIndex, 1);
+    }
     window.clearTimeout(timerId);
     if (lockBodyScroll) {
       activeScrollLocks = Math.max(0, activeScrollLocks - 1);
@@ -177,6 +198,9 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
       }
     }
     window.removeEventListener('keydown', onKeyDown);
+    if (!wasTop) {
+      return;
+    }
     if (previouslyFocused?.isConnected && typeof previouslyFocused.focus === 'function') {
       previouslyFocused.focus();
       return;

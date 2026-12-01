@@ -1,6 +1,8 @@
 import type { OrderCustomer, OrderItemCustomer } from '../types';
 import {
+  buildOrderReceiptData,
   buildOrderReceiptHtml,
+  DEFAULT_RETURN_WINDOW_DAYS,
   escapeReceiptHtml,
   extractOrderItemVariantSku,
   openPrintableOrderReceipt,
@@ -196,5 +198,59 @@ describe('orderReceipt', () => {
     expect(html).toContain('SKU-&lt;CAT&gt;-01');
     expect(html).toContain('txn_&lt;b&gt;9988&lt;/b&gt;');
     expect(html).toContain('policy-footer');
+  });
+
+  it('uses dynamic returnWindowDays (defaulting to 7) and renders escaped Mexico SAT CFDI/RFC tax invoice details', () => {
+    const tWithDefault = (key: string, params?: Record<string, string | number>) => {
+      let text = typeof params?.defaultValue === 'string' ? params.defaultValue : t(key, params);
+      Object.entries(params || {}).forEach(([name, value]) => {
+        if (name === 'defaultValue') return;
+        text = text.replace(`{${name}}`, String(value));
+      });
+      return text;
+    };
+
+    const defaultData = buildOrderReceiptData({
+      order: baseOrder,
+      items: baseItems,
+      dateLocale: 'en-US',
+      language: 'en',
+      formatOrderStatusLabel: (status) => status || '-',
+      formatItemName: (item) => item.productName || `#${item.productId}`,
+      t: tWithDefault,
+    });
+    expect(defaultData.returnWindowDays).toBe(DEFAULT_RETURN_WINDOW_DAYS);
+    expect(defaultData.returnWindowDays).toBe(7);
+    expect(defaultData.policyFooter).toContain('7-day hassle-free returns');
+    expect(defaultData.policyFooter).not.toContain('30-day');
+    expect(defaultData.hasTaxInvoice).toBe(false);
+
+    const html = buildOrderReceiptHtml({
+      order: {
+        ...baseOrder,
+        invoiceRequested: true,
+        taxRfc: 'xaXX010101000',
+        taxLegalName: 'Mascotas <Felices> S.A. de C.V.',
+        taxCfdiUse: 'g03',
+        taxPostalCode: '06600',
+        taxRegime: '601',
+      },
+      items: baseItems,
+      returnWindowDays: 14,
+      dateLocale: 'en-US',
+      language: 'en',
+      formatMoney: (value) => `$${Number(value || 0).toFixed(2)}`,
+      formatOrderStatusLabel: (status) => status || '-',
+      formatItemName: (item) => item.productName || `#${item.productId}`,
+      t: tWithDefault,
+    });
+
+    expect(html).toContain('14-day hassle-free returns');
+    expect(html).toContain('tax-invoice');
+    expect(html).toContain('XAXX010101000');
+    expect(html).toContain('Mascotas &lt;Felices&gt; S.A. de C.V.');
+    expect(html).toContain('G03');
+    expect(html).toContain('06600');
+    expect(html).toContain('601');
   });
 });

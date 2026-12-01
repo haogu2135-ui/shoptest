@@ -1,10 +1,12 @@
 package com.example.shop.dto;
 
 import com.example.shop.entity.Order;
+import com.example.shop.util.ReviewImageUrlCodec;
 import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class AdminOrderResponse {
@@ -35,6 +37,14 @@ public class AdminOrderResponse {
     private String trackingCarrierName;
     private String returnTrackingNumber;
     private String returnReason;
+    private List<String> returnImageUrls;
+    private BigDecimal refundedAmount;
+    private Boolean invoiceRequested;
+    private String taxRfc;
+    private String taxLegalName;
+    private String taxCfdiUse;
+    private String taxPostalCode;
+    private String taxRegime;
     private LocalDateTime returnRequestedAt;
     private LocalDateTime returnApprovedAt;
     private LocalDateTime returnRejectedAt;
@@ -81,6 +91,14 @@ public class AdminOrderResponse {
         response.setTrackingCarrierName(order.getTrackingCarrierName());
         response.setReturnTrackingNumber(order.getReturnTrackingNumber());
         response.setReturnReason(order.getReturnReason());
+        response.setReturnImageUrls(ReviewImageUrlCodec.parse(order.getReturnImageUrls()));
+        response.setRefundedAmount(order.getRefundedAmount() == null ? BigDecimal.ZERO.setScale(2) : order.getRefundedAmount());
+        response.setInvoiceRequested(Boolean.TRUE.equals(order.getInvoiceRequested()));
+        response.setTaxRfc(order.getTaxRfc());
+        response.setTaxLegalName(order.getTaxLegalName());
+        response.setTaxCfdiUse(order.getTaxCfdiUse());
+        response.setTaxPostalCode(order.getTaxPostalCode());
+        response.setTaxRegime(order.getTaxRegime());
         response.setReturnRequestedAt(order.getReturnRequestedAt());
         response.setReturnApprovedAt(order.getReturnApprovedAt());
         response.setReturnRejectedAt(order.getReturnRejectedAt());

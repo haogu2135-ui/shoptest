@@ -7,10 +7,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -262,6 +265,51 @@ class ProductSaveServiceTest {
         Product saved = service.save(product);
 
         assertEquals(12, saved.getStock());
+    }
+
+    @Test
+    void saveTriggersRestockAlertNotificationAfterCommitWhenStockTransitionsFromZeroToPositive() {
+        StockAlertService stockAlertService = mock(StockAlertService.class);
+        ReflectionTestUtils.setField(service, "stockAlertService", stockAlertService);
+
+        Product product = validProduct();
+        product.setId(55L);
+        product.setStock(10);
+        when(productRepository.findStockById(55L)).thenReturn(Optional.of(0));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.save(product);
+            verify(stockAlertService, never()).notifyRestockedProducts(any());
+
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(stockAlertService).notifyRestockedProducts(List.of(55L));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void saveDoesNotTriggerRestockAlertWhenPreviouslyInStockOrInactive() {
+        StockAlertService stockAlertService = mock(StockAlertService.class);
+        ReflectionTestUtils.setField(service, "stockAlertService", stockAlertService);
+
+        Product alreadyInStock = validProduct();
+        alreadyInStock.setId(56L);
+        alreadyInStock.setStock(20);
+        when(productRepository.findStockById(56L)).thenReturn(Optional.of(5));
+        service.save(alreadyInStock);
+
+        Product inactive = validProduct();
+        inactive.setId(57L);
+        inactive.setStock(20);
+        inactive.setStatus("INACTIVE");
+        when(productRepository.findStockById(57L)).thenReturn(Optional.of(0));
+        service.save(inactive);
+
+        verify(stockAlertService, never()).notifyRestockedProducts(any());
     }
 
     private Product validProduct() {

@@ -15,6 +15,7 @@ public class PaymentCustomerResponse {
     private Long orderId;
     private String orderNo;
     private BigDecimal amount;
+    private BigDecimal refundedAmount;
     private String channel;
     private String currency;
     private String status;
@@ -48,6 +49,7 @@ public class PaymentCustomerResponse {
         response.setOrderId(payment.getOrderId());
         response.setOrderNo(payment.getOrderNo());
         response.setAmount(payment.getAmount());
+        response.setRefundedAmount(payment.getRefundedAmount() == null ? BigDecimal.ZERO.setScale(2) : payment.getRefundedAmount());
         response.setChannel(payment.getChannel());
         response.setCurrency(currency);
         response.setStatus(payment.getStatus());

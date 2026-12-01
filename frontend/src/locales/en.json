@@ -563,7 +563,11 @@
       "discountBadge": "-{percent}% OFF",
       "estimatedShipping": "Estimated shipping",
       "shippingCalculated": "Calculated at payment",
-      "totalPayable": "Total payable"
+      "totalPayable": "Total payable",
+      "tabAll": "All Campaigns",
+      "tabLive": "Live Now",
+      "tabUpcoming": "Upcoming",
+      "discountOffBadge": "-{percent}% OFF"
     },
     "adminSeckill": {
       "eyebrow": "Campaign operations",
@@ -808,7 +812,10 @@
       "lastUpdated": "Updated",
       "shareLatestOrder": "Share latest order",
       "recommendedActions": "Recommended next steps",
-      "recommendedActionsWithOrder": "Pick a topic and attach the latest order"
+      "recommendedActionsWithOrder": "Pick a topic and attach the latest order",
+      "closeSessionConfirmTitle": "End this support session?",
+      "closeSessionConfirmDesc": "You can start a new chat anytime if you still need help.",
+      "closeSessionConfirmOk": "End session"
     },
     "coupons": {
       "title": "Coupons",
@@ -927,7 +934,12 @@
       "redeemCodeSubmit": "Redeem",
       "redeemCodeEmpty": "Enter a promo code to redeem",
       "redeemCodeSuccess": "Promo code \"{code}\" added to your wallet!",
-      "redeemCodeFailed": "Could not redeem promo code"
+      "redeemCodeFailed": "Could not redeem promo code",
+      "scopeAll": "Storewide",
+      "scopeCategory": "Selected Categories",
+      "scopeProduct": "Selected Products",
+      "remainingClaims": "{remaining} claims left",
+      "maxClaimsPerUser": "Up to {count} per shopper"
     },
     "adminCoupons": {
       "title": "Coupons",
@@ -1007,7 +1019,15 @@
       "promoCode": "Promo Code",
       "promoCodePlaceholder": "Optional (e.g. PET10, auto-uppercased)",
       "promoCodeMaxLength": "Promo code cannot exceed {count} characters",
-      "noPromoCode": "No code"
+      "noPromoCode": "No code",
+      "applicableScope": "Applicable Scope",
+      "applicableScopeAll": "All Products",
+      "applicableScopeCategory": "Specific Categories",
+      "applicableScopeProduct": "Specific Products",
+      "applicableCategories": "Eligible Categories",
+      "applicableProducts": "Eligible Products",
+      "maxClaimsPerUser": "Max Claims Per User",
+      "discountPreview": "Preview: {orderAmount} order saves {savings}"
     },
     "cart": {
       "title": "Cart",
@@ -1145,7 +1165,9 @@
       "savingsBreakdownTitle": "Savings & Promo Estimate",
       "originalSubtotal": "Original Subtotal",
       "estimatedSavings": "Estimated Savings",
-      "promoEligibleHint": "Apply a promo code or coupon at checkout for extra savings."
+      "promoEligibleHint": "Apply a promo code or coupon at checkout for extra savings.",
+      "savedForLaterLink": "Saved for later ({count})",
+      "viewAddOnsBelow": "View recommended add-ons below"
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -1324,7 +1346,15 @@
       "lightboxPrev": "Previous photo",
       "lightboxNext": "Next photo",
       "writeReview": "Write a review",
-      "hideComposer": "Close review form"
+      "hideComposer": "Close review form",
+      "editReview": "Edit Review",
+      "deleteReview": "Delete Review",
+      "deleteReviewConfirmTitle": "Delete this review?",
+      "deleteReviewConfirmDesc": "This action cannot be undone.",
+      "reviewUpdated": "Review updated.",
+      "reviewUpdatedPending": "Review updated and submitted for moderation.",
+      "reviewDeleted": "Review deleted.",
+      "saveReviewChanges": "Save Changes"
     },
     "ask": {
       "title": "Ask the community",
@@ -1419,7 +1449,9 @@
       "stickyRecovery": "Payment recovery actions",
       "copyOrderNo": "Copy order no",
       "orderNoCopied": "Copied",
-      "copyOrderNoFailed": "Could not copy order number"
+      "copyOrderNoFailed": "Could not copy order number",
+      "retryOrSwitchPayment": "Retry / Switch Payment Method",
+      "switchPaymentMethodHint": "This payment expired or failed. Start a new payment attempt or choose another method."
     },
     "checkout": {
       "loadFailed": "Failed to load checkout information",
@@ -1691,7 +1723,8 @@
       "applyBestCoupon": "Apply best coupon (save {amount})",
       "zeroPayableConfirmed": "Order confirmed — fully covered by your coupon.",
       "zeroPayableSubmit": "Confirm order ({amount})",
-      "promoCodeGuestApplied": "Promo code {code} will be applied at order confirmation."
+      "promoCodeGuestApplied": "Promo code {code} will be applied at order confirmation.",
+      "taxInvoiceToggle": "I need a Mexico SAT / CFDI tax invoice"
     },
     "orderTracking": {
       "title": "Track order",
@@ -1771,7 +1804,24 @@
       "paymentReturnEmailRequiredTitle": "Confirm checkout email to resume payment",
       "paymentReturnEmailRequiredText": "We found a payment return for this order. Enter the same email used at checkout, then track the order to verify status or continue payment.",
       "returnReasonMinLengthHint": "Please enter at least {min} characters describing the return reason.",
-      "returnTrackingFormatHint": "Enter a valid tracking number (at least {min} letters, digits, or hyphens)."
+      "returnTrackingFormatHint": "Enter a valid tracking number (at least {min} letters, digits, or hyphens).",
+      "cancelPreShipment": "Cancel Order & Refund",
+      "cancelReasonLabel": "Cancellation reason (optional)",
+      "cancelReasonPlaceholder": "Tell us why you are cancelling this order",
+      "cancelOrderSuccess": "Order cancelled successfully.",
+      "cancelOrderRefunded": "Order cancelled and automatic refund initiated.",
+      "cancelManualRefundHint": "Automatic refund is unavailable for this payment method. Please contact support.",
+      "editShippingAddress": "Edit Shipping Address",
+      "editShippingAddressTitle": "Update Pre-Shipment Shipping Address",
+      "saveShippingAddress": "Save Address",
+      "shippingAddressUpdated": "Shipping address updated.",
+      "returnEvidencePhotos": "Return evidence photos (up to 4)",
+      "uploadReturnPhoto": "Upload Photo",
+      "returnItemsTitle": "Select items to return",
+      "returnQuantityLabel": "Return qty",
+      "returnRejectionReason": "Return rejection reason",
+      "refundedAmountLabel": "Refunded amount",
+      "syncPaymentStatus": "Refresh Payment Status"
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -1880,7 +1930,16 @@
       "exportMetric": "Metric",
       "exportValue": "Value",
       "exportDate": "Date",
-      "donutShare": "{percent}%"
+      "donutShare": "{percent}%",
+      "periodScopedBadge": "Selected Period",
+      "allTimeBadge": "All-Time",
+      "customRange": "Custom Range",
+      "vsPreviousPeriod": "vs previous period",
+      "categoryRevenueTitle": "Revenue by Category",
+      "brandRevenueTitle": "Revenue by Brand",
+      "repeatBuyersTitle": "Repeat Buyers",
+      "repeatBuyerRate": "Repeat Buyer Rate",
+      "uniqueBuyers": "Unique Buyers"
     },
     "adminUsers": {
       "title": "Users",
@@ -1930,7 +1989,8 @@
       "emailInvalid": "Enter a valid email address",
       "emailTooLong": "Email must be 120 characters or fewer",
       "phoneTooLong": "Phone must be 40 characters or fewer",
-      "addressTooLong": "Address must be 260 characters or fewer"
+      "addressTooLong": "Address must be 260 characters or fewer",
+      "identityReadOnlyNote": "Username, email, and phone are read-only here for account security and audit integrity."
     },
     "announcementAdmin": {
       "title": "Site Announcements",
@@ -2446,7 +2506,10 @@
         "PENDING": "Pending",
         "APPROVED": "Approved",
         "HIDDEN": "Hidden"
-      }
+      },
+      "batchApprove": "Approve Selected",
+      "batchHide": "Hide Selected",
+      "photoPreviewTitle": "Review Photo Preview"
     },
     "adminQuestions": {
       "title": "Product questions",
@@ -2527,7 +2590,8 @@
       "replyNoUnread": "No unread customer message",
       "orderWorkflowTitle": "Order workflow",
       "draftReady": "Draft ready",
-      "draftMissing": "No draft"
+      "draftMissing": "No draft",
+      "openInOrderManagement": "Open in Order Management"
     },
     "profile": {
       "printReceipt": "Print receipt",
@@ -2813,7 +2877,18 @@
       "buyAgain": "Buy again",
       "buyAgainLoading": "Checking stock...",
       "writeReview": "Write review",
-      "writeReviewAria": "Write a review for order {orderNo}"
+      "writeReviewAria": "Write a review for order {orderNo}",
+      "privacySecurityTitle": "Account Security & Privacy",
+      "exportMyData": "Export My Data (JSON)",
+      "exportMyDataDesc": "Download a copy of your profile, orders, addresses, pets, reviews, and alerts.",
+      "exportMyDataSuccess": "Your account data export is ready.",
+      "deactivateAccount": "Deactivate / Delete Account",
+      "deactivateAccountTitle": "Confirm Account Deactivation",
+      "deactivateAccountWarning": "This permanently anonymizes your account and signs you out. Active in-flight orders must finish first.",
+      "deactivatePasswordPlaceholder": "Enter your current password to confirm",
+      "deactivateEmailCodePlaceholder": "Or enter your email verification code",
+      "deactivateConfirmBtn": "Deactivate Account",
+      "deactivateSuccess": "Your account has been deactivated."
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3042,7 +3117,11 @@
       "noCustomerNote": "No delivery note",
       "rejectReturnReasonLabel": "Return rejection reason (optional)",
       "rejectReturnReasonPlaceholder": "Explain why the return request cannot be approved (max 500 chars)",
-      "restockRefundHint": "Uncheck if items are damaged, opened, or not returned to sellable inventory."
+      "restockRefundHint": "Uncheck if items are damaged, opened, or not returned to sellable inventory.",
+      "returnEvidencePhotos": "Return Evidence Photos",
+      "partialRefundAmount": "Refund Amount (leave blank for full remaining)",
+      "refundedAmount": "Refunded Amount",
+      "taxInvoiceDetails": "SAT / CFDI Tax Invoice"
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3931,7 +4010,14 @@
         "localized": "i18n",
         "commercialHook": "Hook"
       },
-      "currentPageFilterScope": "Filters current page ({count} loaded)"
+      "currentPageFilterScope": "Filters current page ({count} loaded)",
+      "clearLimitedTimePromo": "Clear limited-time promo",
+      "clearDiscount": "Clear discount",
+      "limitedTimePriceValidation": "Limited-time price must be lower than base price.",
+      "originalPriceValidation": "Original price must be higher than base price.",
+      "bundleValidationRequired": "Add at least one bundle item and a positive bundle price when bundle is enabled.",
+      "variantQuickFill": "Bulk Fill Variants",
+      "variantQuickFillApply": "Apply to All Variants"
     },
     "productList": {
       "title": "Categories",
@@ -4178,7 +4264,11 @@
       "emptyHint": "Browse products and tap “Notify me” when an item is sold out.",
       "emptyWishlist": "Open wishlist",
       "emptyPetFinder": "Find a pet fit",
-      "emptyCoupons": "Browse coupons"
+      "emptyCoupons": "Browse coupons",
+      "syncedToAccount": "Synced with your account — we'll email you when back in stock.",
+      "guestLocalFallback": "Sign in to receive back-in-stock email alerts across devices.",
+      "notifiedStatus": "Restocked & Notified",
+      "activeStatus": "Watching"
     },
     "petFinder": {
       "title": "Pet finder",
@@ -4233,7 +4323,10 @@
       },
       "seoDescription": "Find the right pet products by budget, pet type, and lifestyle with personalized recommendations.",
       "emptyHint": "Try a wider budget or pet type, or browse the full catalog.",
-      "emptyCoupons": "Browse coupons"
+      "emptyCoupons": "Browse coupons",
+      "resetFilters": "Reset Finder Filters",
+      "matchScorePercent": "{percent}% match",
+      "quickAdd": "Quick Add"
     },
     "petGallery": {
       "eyebrow": "Community gallery",
@@ -4614,8 +4707,28 @@
       "lineTotal": "Line total",
       "grandTotal": "Grand total",
       "freeShipping": "Free",
-      "policyFooter": "Thank you for shopping with ShopMX. 30-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.",
-      "printFallbackBlocked": "Print dialog could not be opened automatically. Please use your browser print menu (Ctrl/Cmd + P)."
+      "policyFooter": "Thank you for shopping with ShopMX. {days}-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.",
+      "printFallbackBlocked": "Print dialog could not be opened automatically. Please use your browser print menu (Ctrl/Cmd + P).",
+      "returnWindowBadge": "{days}-Day Returns",
+      "taxSectionTitle": "Mexico SAT / CFDI Tax Invoice",
+      "taxRfc": "RFC",
+      "taxRfcPlaceholder": "e.g. XAXX010101000",
+      "taxLegalName": "Legal / Business Name",
+      "taxLegalNamePlaceholder": "Full legal or company name",
+      "taxCfdiUse": "CFDI Use",
+      "taxPostalCode": "Fiscal Postal Code",
+      "taxPostalCodePlaceholder": "5-digit postal code (e.g. 06600)",
+      "taxRegime": "Tax Regime",
+      "taxRegimePlaceholder": "3-digit SAT code (optional, e.g. 601)",
+      "requestTaxInvoice": "Request CFDI Tax Invoice",
+      "editTaxInvoice": "Edit CFDI Tax Invoice",
+      "saveTaxInvoice": "Save Tax Details",
+      "taxInvoiceSaved": "Tax invoice details saved.",
+      "taxInvoiceSaveFailed": "Could not save tax invoice details. Please try again.",
+      "taxRfcInvalid": "Enter a valid 12- or 13-character Mexican RFC.",
+      "taxLegalNameRequired": "Enter the legal or business name for invoicing.",
+      "taxPostalCodeInvalid": "Enter a valid 5-digit Mexican postal code.",
+      "taxRegimeInvalid": "Tax regime must be a 3-digit SAT code (e.g. 601)."
     },
     "dockerAdmin": {
       "eyebrow": "Container operations",

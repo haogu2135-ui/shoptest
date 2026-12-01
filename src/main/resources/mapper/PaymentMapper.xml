@@ -6,6 +6,7 @@
         <result property="orderId" column="order_id"/>
         <result property="orderNo" column="order_no"/>
         <result property="amount" column="amount"/>
+        <result property="refundedAmount" column="refunded_amount"/>
         <result property="channel" column="channel"/>
         <result property="status" column="status"/>
         <result property="paymentUrl" column="payment_url"/>
@@ -111,13 +112,14 @@
     </select>
 
     <insert id="insert" parameterType="com.example.shop.entity.Payment" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO payments (order_id, order_no, amount, channel, status, payment_url, transaction_id, provider_reference, refund_reference, expires_at, paid_at, refunded_at, callback_at, created_at, updated_at)
-        VALUES (#{orderId}, #{orderNo}, #{amount}, #{channel}, #{status}, #{paymentUrl}, #{transactionId}, #{providerReference}, #{refundReference}, #{expiresAt}, #{paidAt}, #{refundedAt}, #{callbackAt}, #{createdAt}, #{updatedAt})
+        INSERT INTO payments (order_id, order_no, amount, refunded_amount, channel, status, payment_url, transaction_id, provider_reference, refund_reference, expires_at, paid_at, refunded_at, callback_at, created_at, updated_at)
+        VALUES (#{orderId}, #{orderNo}, #{amount}, COALESCE(#{refundedAmount}, 0.00), #{channel}, #{status}, #{paymentUrl}, #{transactionId}, #{providerReference}, #{refundReference}, #{expiresAt}, #{paidAt}, #{refundedAt}, #{callbackAt}, #{createdAt}, #{updatedAt})
     </insert>
 
     <update id="update" parameterType="com.example.shop.entity.Payment">
         UPDATE payments
         SET amount = #{amount},
+            refunded_amount = COALESCE(#{refundedAmount}, 0.00),
             channel = #{channel},
             status = #{status},
             payment_url = #{paymentUrl},
@@ -201,6 +203,17 @@
     <update id="markRefunded">
         UPDATE payments
         SET status = 'REFUNDED',
+            refunded_amount = amount,
+            refund_reference = #{refundReference},
+            refunded_at = NOW(),
+            updated_at = NOW()
+        WHERE id = #{id} AND status = 'REFUNDING'
+    </update>
+
+    <update id="recordPartialRefund">
+        UPDATE payments
+        SET status = #{nextStatus},
+            refunded_amount = #{refundedAmount},
             refund_reference = #{refundReference},
             refunded_at = NOW(),
             updated_at = NOW()

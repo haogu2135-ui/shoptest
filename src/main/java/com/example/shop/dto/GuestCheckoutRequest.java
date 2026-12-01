@@ -27,7 +27,7 @@ public class GuestCheckoutRequest {
     private String guestPhone;
 
     @NotBlank
-    @Size(max = 2000)
+    @Size(max = 500)
     private String shippingAddress;
 
     @NotBlank
@@ -44,4 +44,21 @@ public class GuestCheckoutRequest {
 
     @Size(max = 64)
     private String couponCode;
+
+    private Boolean invoiceRequested;
+
+    @Size(max = 13)
+    private String taxRfc;
+
+    @Size(max = 200)
+    private String taxLegalName;
+
+    @Size(max = 10)
+    private String taxCfdiUse;
+
+    @Size(max = 10)
+    private String taxPostalCode;
+
+    @Size(max = 10)
+    private String taxRegime;
 }

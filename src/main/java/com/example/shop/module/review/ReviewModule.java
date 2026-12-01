@@ -33,5 +33,9 @@ public interface ReviewModule {
 
     Review addReview(Long productId, Long userId, Long orderId, int rating, String comment, List<String> imageUrls);
 
+    Review updateOwnReview(Long reviewId, Long userId, int rating, String comment, List<String> imageUrls);
+
+    void deleteOwnReview(Long reviewId, Long userId);
+
     List<ReviewableOrderResponse> getReviewableOrders(Long productId, Long userId);
 }

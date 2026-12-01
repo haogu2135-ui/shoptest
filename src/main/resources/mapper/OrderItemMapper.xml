@@ -6,6 +6,7 @@
         <result property="orderId" column="order_id"/>
         <result property="productId" column="product_id"/>
         <result property="quantity" column="quantity"/>
+        <result property="returnedQuantity" column="returned_quantity"/>
         <result property="price" column="price"/>
         <result property="createdAt" column="created_at"/>
         <result property="productNameSnapshot" column="product_name_snapshot"/>
@@ -68,17 +69,29 @@
     </select>
 
     <insert id="insert" parameterType="com.example.shop.entity.OrderItem" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO order_items (order_id, product_id, quantity, price, product_name_snapshot, image_url_snapshot, selected_specs, created_at)
-        VALUES (#{orderId}, #{productId}, #{quantity}, #{price}, #{productNameSnapshot}, #{imageUrlSnapshot}, #{selectedSpecs}, #{createdAt})
+        INSERT INTO order_items (order_id, product_id, quantity, returned_quantity, price, product_name_snapshot, image_url_snapshot, selected_specs, created_at)
+        VALUES (#{orderId}, #{productId}, #{quantity}, COALESCE(#{returnedQuantity}, 0), #{price}, #{productNameSnapshot}, #{imageUrlSnapshot}, #{selectedSpecs}, #{createdAt})
     </insert>
 
     <insert id="insertBatch">
-        INSERT INTO order_items (order_id, product_id, quantity, price, product_name_snapshot, image_url_snapshot, selected_specs, created_at)
+        INSERT INTO order_items (order_id, product_id, quantity, returned_quantity, price, product_name_snapshot, image_url_snapshot, selected_specs, created_at)
         VALUES
         <foreach collection="items" item="item" separator=",">
-            (#{item.orderId}, #{item.productId}, #{item.quantity}, #{item.price}, #{item.productNameSnapshot}, #{item.imageUrlSnapshot}, #{item.selectedSpecs}, #{item.createdAt})
+            (#{item.orderId}, #{item.productId}, #{item.quantity}, COALESCE(#{item.returnedQuantity}, 0), #{item.price}, #{item.productNameSnapshot}, #{item.imageUrlSnapshot}, #{item.selectedSpecs}, #{item.createdAt})
         </foreach>
     </insert>
+
+    <update id="updateReturnedQuantity">
+        UPDATE order_items
+        SET returned_quantity = #{returnedQuantity}
+        WHERE id = #{id}
+    </update>
+
+    <update id="resetReturnedQuantitiesByOrderId">
+        UPDATE order_items
+        SET returned_quantity = 0
+        WHERE order_id = #{orderId}
+    </update>
 
     <delete id="deleteByOrderId">
         DELETE FROM order_items WHERE order_id = #{orderId}

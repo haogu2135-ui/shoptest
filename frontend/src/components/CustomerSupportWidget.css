@@ -3530,3 +3530,8 @@ body .customer-support-widget__orderModalRoot .customer-support-widget__orderMod
     pointer-events: none !important;
   }
 }
+
+/* Round 2: Keep Close Session confirmation popconfirm stacked above the open support panel */
+body .customer-support-widget__closeConfirm.shop-popconfirm {
+  z-index: 10030 !important;
+}

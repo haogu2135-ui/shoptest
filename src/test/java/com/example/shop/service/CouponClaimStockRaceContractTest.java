@@ -56,8 +56,8 @@ class CouponClaimStockRaceContractTest {
     @Test
     void claimCreatesUserCouponOnlyAfterAtomicStockIncrementSucceeds() {
         UserCoupon inserted = userCoupon(10L, 9L, 5L);
-        when(couponRepository.findById(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
-        when(userCouponMapper.findByCouponIdAndUserId(5L, 9L)).thenReturn(null);
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
+        when(userCouponMapper.countByCouponIdAndUserId(5L, 9L)).thenReturn(0);
         when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1);
         when(userCouponMapper.insert(any(UserCoupon.class))).thenAnswer(invocation -> {
             UserCoupon userCoupon = invocation.getArgument(0);
@@ -70,16 +70,16 @@ class CouponClaimStockRaceContractTest {
 
         assertEquals(10L, claimed.getId());
         InOrder inOrder = inOrder(couponRepository, userCouponMapper);
-        inOrder.verify(couponRepository).findById(5L);
-        inOrder.verify(userCouponMapper).findByCouponIdAndUserId(5L, 9L);
+        inOrder.verify(couponRepository).findByIdForUpdate(5L);
+        inOrder.verify(userCouponMapper).countByCouponIdAndUserId(5L, 9L);
         inOrder.verify(couponRepository).incrementClaimedQuantity(5L);
         inOrder.verify(userCouponMapper).insert(any(UserCoupon.class));
     }
 
     @Test
     void claimDoesNotInsertUserCouponWhenAtomicStockIncrementFails() {
-        when(couponRepository.findById(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
-        when(userCouponMapper.findByCouponIdAndUserId(5L, 9L)).thenReturn(null);
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
+        when(userCouponMapper.countByCouponIdAndUserId(5L, 9L)).thenReturn(0);
         when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(0);
 
         IllegalStateException error = assertThrows(IllegalStateException.class, () -> service.claim(5L, 9L));
@@ -92,8 +92,9 @@ class CouponClaimStockRaceContractTest {
     @Test
     void claimRefundsAtomicStockIncrementWhenDuplicateInsertLosesUserRace() {
         UserCoupon existing = userCoupon(11L, 9L, 5L);
-        when(couponRepository.findById(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
-        when(userCouponMapper.findByCouponIdAndUserId(5L, 9L)).thenReturn(null, existing);
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
+        when(userCouponMapper.countByCouponIdAndUserId(5L, 9L)).thenReturn(0);
+        when(userCouponMapper.findByCouponIdAndUserId(5L, 9L)).thenReturn(existing);
         when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1);
         when(userCouponMapper.insert(any(UserCoupon.class))).thenThrow(new DuplicateKeyException("duplicate"));
 

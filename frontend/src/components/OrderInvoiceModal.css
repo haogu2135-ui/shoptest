@@ -160,6 +160,64 @@
   overflow-wrap: anywhere;
 }
 
+.order-invoice__taxCard {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #d8e6dd;
+  border-radius: 10px;
+  background: #f8fbf9;
+}
+
+.order-invoice__taxHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.order-invoice__taxHeader .order-invoice__sectionTitle {
+  margin: 0;
+}
+
+.order-invoice__taxGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.order-invoice__taxForm {
+  display: grid;
+  gap: 12px;
+}
+
+.order-invoice__taxFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.order-invoice__taxField {
+  display: grid;
+  gap: 4px;
+  color: #35473d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.order-invoice__taxError {
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.order-invoice__taxFormActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .order-invoice__tableWrap {
   width: 100%;
   overflow-x: auto;
@@ -305,6 +363,11 @@
   }
 
   .order-invoice__metaGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-invoice__taxGrid,
+  .order-invoice__taxFields {
     grid-template-columns: minmax(0, 1fr);
   }
 

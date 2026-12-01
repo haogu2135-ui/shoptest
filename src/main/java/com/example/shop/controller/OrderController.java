@@ -18,22 +18,31 @@ import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
+import com.example.shop.service.ImageStorageService;
 import com.example.shop.service.OrderItemService;
 import com.example.shop.module.order.OrderModule;
 import com.example.shop.service.IpBlacklistService;
+import com.example.shop.service.ReturnImageService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.SecurityAuditLogService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.validation.Valid;
 import javax.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +52,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/orders")
 @RequiredArgsConstructor
+@Slf4j
 public class OrderController {
     private static final int HARD_LEGACY_ADMIN_ORDER_LIST_LIMIT = 500;
     private static final int DEFAULT_CUSTOMER_ORDER_PAGE = 0;
@@ -63,6 +73,8 @@ public class OrderController {
     private GuestAccessRateLimitService guestAccessRateLimitService;
     @Autowired(required = false)
     private GuestAccessTokenService guestAccessTokenService;
+    @Autowired(required = false)
+    private ReturnImageService returnImageService;
 
     @PostMapping
     public ResponseEntity<?> createOrder(Authentication authentication) {
@@ -288,6 +300,10 @@ public class OrderController {
                                                   HttpServletRequest request,
                                                   boolean allowGuestCredentials) {
         assertGuestMutationAllowed(body, allowGuestCredentials, request);
+        String reason = body == null ? null : body.get("reason");
+        if (reason != null && reason.trim().length() > 500) {
+            throw new IllegalArgumentException("Cancel reason must be 500 characters or less");
+        }
         try {
             Order order = orderService.getOrderById(id);
             if (order == null) {
@@ -301,17 +317,260 @@ public class OrderController {
                     guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
                     allowGuestCredentials,
                     request);
-            if (!orderService.cancelOrder(id)) {
-                throw new IllegalStateException("Order cancellation failed");
+            OrderModule.OrderCancelResult result;
+            if ("PENDING_PAYMENT".equals(order.getStatus())) {
+                if (!orderService.cancelOrder(id)) {
+                    throw new IllegalStateException("Order cancellation failed");
+                }
+                result = OrderModule.OrderCancelResult.cancelled();
+            } else {
+                result = orderService.cancelOrderByCustomer(id, reason);
+                if (result == null) {
+                    throw new IllegalStateException("Order cancellation failed");
+                }
             }
             auditLogService.record("ORDER_CANCEL", "SUCCESS", authentication, "ORDER", id, request,
-                    "Order cancelled", null);
-            return ResponseEntity.ok(Map.of("message", "Order cancelled"));
-        } catch (IllegalStateException e) {
+                    result.getMessage(), reason == null ? "status=" + result.getStatus() : "status=" + result.getStatus() + ", reason=" + auditMetadataValue(reason));
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("message", result.getMessage());
+            response.put("status", result.getStatus());
+            response.put("refunded", result.isRefunded());
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("ORDER_CANCEL", "FAILURE", authentication, "ORDER", id, request,
                     e.getMessage(), null);
             throw e;
+        } catch (ResponseStatusException e) {
+            auditLogService.record("ORDER_CANCEL", "FAILURE", authentication, "ORDER", id, request,
+                    reasonOf(e), null);
+            throw e;
         }
+    }
+
+    @PutMapping("/{id}/shipping-address")
+    public ResponseEntity<OrderCustomerResponse> updateShippingAddress(@PathVariable Long id,
+                                                                       @RequestBody(required = false) Map<String, String> body,
+                                                                       Authentication authentication,
+                                                                       HttpServletRequest request) {
+        return updateShippingAddressInternal(id, body, authentication, request, false);
+    }
+
+    @PostMapping("/guest/{id}/shipping-address")
+    public ResponseEntity<OrderCustomerResponse> updateGuestShippingAddress(@PathVariable Long id,
+                                                                            @RequestBody(required = false) Map<String, String> body,
+                                                                            HttpServletRequest request) {
+        return updateShippingAddressInternal(id, body, null, request, true);
+    }
+
+    private ResponseEntity<OrderCustomerResponse> updateShippingAddressInternal(Long id,
+                                                                                Map<String, String> body,
+                                                                                Authentication authentication,
+                                                                                HttpServletRequest request,
+                                                                                boolean allowGuestCredentials) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shipping address payload is required");
+        }
+        assertGuestMutationAllowed(body, allowGuestCredentials, request);
+        try {
+            Order order = orderService.getOrderById(id);
+            if (order == null) {
+                recordGuestMutationFailure(body, allowGuestCredentials, request);
+                recordGuestOrderOperationFailure(allowGuestCredentials, request, "guest-order not found");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            resolveCustomerUserId(order, authentication,
+                    guestBodyValue(body, "guestEmail", allowGuestCredentials),
+                    guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
+                    "Shipping address update is not available for this order",
+                    request,
+                    AdminRoleService.ORDER_STATUS_PERMISSION,
+                    true);
+            Order updated = orderService.updateShippingAddress(
+                    id,
+                    body.get("shippingAddress"),
+                    body.get("recipientName"),
+                    body.get("recipientPhone"),
+                    body.get("customerNote"),
+                    body.containsKey("customerNote"));
+            if (updated == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            auditLogService.record("ORDER_ADDRESS_UPDATE", "SUCCESS", authentication, "ORDER", id, request,
+                    "Order shipping address updated", "orderNo=" + auditMetadataValue(updated.getOrderNo()));
+            return ResponseEntity.ok(toCustomerOrder(updated));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("ORDER_ADDRESS_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    e.getMessage(), null);
+            throw e;
+        } catch (ResponseStatusException e) {
+            auditLogService.record("ORDER_ADDRESS_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    reasonOf(e), null);
+            throw e;
+        }
+    }
+
+    @PutMapping("/{id}/invoice")
+    public ResponseEntity<OrderCustomerResponse> updateInvoice(@PathVariable Long id,
+                                                               @RequestBody(required = false) Map<String, ?> body,
+                                                               Authentication authentication,
+                                                               HttpServletRequest request) {
+        return updateInvoiceInternal(id, body, authentication, request, false);
+    }
+
+    @PostMapping("/guest/{id}/invoice")
+    public ResponseEntity<OrderCustomerResponse> updateGuestInvoice(@PathVariable Long id,
+                                                                    @RequestBody(required = false) Map<String, ?> body,
+                                                                    HttpServletRequest request) {
+        return updateInvoiceInternal(id, body, null, request, true);
+    }
+
+    private ResponseEntity<OrderCustomerResponse> updateInvoiceInternal(Long id,
+                                                                        Map<String, ?> body,
+                                                                        Authentication authentication,
+                                                                        HttpServletRequest request,
+                                                                        boolean allowGuestCredentials) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invoice payload is required");
+        }
+        String guestEmail = allowGuestCredentials ? mapStringValue(body, "guestEmail") : null;
+        String orderNo = allowGuestCredentials ? mapStringValue(body, "orderNo") : null;
+        String guestAccessToken = allowGuestCredentials ? mapStringValue(body, "guestAccessToken") : null;
+        if (allowGuestCredentials) {
+            assertGuestAccessAllowed("order-mutation", orderNo, guestEmail, request);
+        }
+        try {
+            Order order = orderService.getOrderById(id);
+            if (order == null) {
+                if (allowGuestCredentials) {
+                    recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
+                    recordGuestOrderOperationFailure(true, request, "guest-order not found");
+                }
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            resolveCustomerUserId(order, authentication,
+                    guestEmail,
+                    orderNo,
+                    guestAccessToken,
+                    allowGuestCredentials,
+                    "Invoice update is not available for this order",
+                    request,
+                    AdminRoleService.ORDER_STATUS_PERMISSION,
+                    true);
+            Boolean invoiceRequested = parseBooleanFlag(body.get("invoiceRequested"), true);
+            Order updated = orderService.updateInvoice(
+                    id,
+                    invoiceRequested,
+                    mapStringValue(body, "taxRfc"),
+                    mapStringValue(body, "taxLegalName"),
+                    mapStringValue(body, "taxCfdiUse"),
+                    mapStringValue(body, "taxPostalCode"),
+                    mapStringValue(body, "taxRegime"));
+            if (updated == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            auditLogService.record("ORDER_INVOICE_UPDATE", "SUCCESS", authentication, "ORDER", id, request,
+                    "Order invoice details updated",
+                    "orderNo=" + auditMetadataValue(updated.getOrderNo()) + ", invoiceRequested=" + Boolean.TRUE.equals(updated.getInvoiceRequested()));
+            return ResponseEntity.ok(toCustomerOrder(updated));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("ORDER_INVOICE_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    e.getMessage(), null);
+            throw e;
+        } catch (ResponseStatusException e) {
+            auditLogService.record("ORDER_INVOICE_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    reasonOf(e), null);
+            throw e;
+        }
+    }
+
+    @PostMapping("/return-images")
+    public ResponseEntity<Map<String, String>> uploadReturnImage(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            Authentication authentication,
+            HttpServletRequest request) {
+        SecurityUtils.requireUser(authentication);
+        if (returnImageService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Return image upload is unavailable");
+        }
+        ImageStorageService.StoredImage stored = returnImageService.upload(file);
+        auditLogService.record("RETURN_IMAGE_UPLOAD", "SUCCESS", authentication, "ORDER", null, request,
+                "Return evidence image uploaded", "filename=" + stored.getFilename());
+        return ResponseEntity.ok(Map.of("imageUrl", stored.getPublicUrl(), "filename", stored.getFilename()));
+    }
+
+    @PostMapping("/guest/return-images")
+    public ResponseEntity<Map<String, String>> uploadGuestReturnImage(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "guestEmail", required = false) String guestEmail,
+            @RequestParam(value = "orderNo", required = false) String orderNo,
+            @RequestParam(value = "guestAccessToken", required = false) String guestAccessToken,
+            HttpServletRequest request) {
+        assertGuestAccessAllowed("order-mutation", orderNo, guestEmail, request);
+        if (returnImageService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Return image upload is unavailable");
+        }
+        String effectiveToken = hasText(guestAccessToken)
+                ? guestAccessToken
+                : request == null ? null : request.getHeader(GuestAccessTokenService.HEADER_NAME);
+        Order order;
+        if (hasText(effectiveToken)) {
+            if (!hasText(orderNo)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "orderNo is required");
+            }
+            order = resolveTokenGuestOrder(orderNo, effectiveToken);
+        } else {
+            if (!hasGuestCredentials(guestEmail, orderNo)) {
+                recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Guest order credentials are required");
+            }
+            order = orderService.getTrackableOrderForInternalUse(orderNo, guestEmail);
+            if (order == null || !orderService.guestOrderAccessMatches(order, guestEmail, orderNo)) {
+                recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
+                ipBlacklistService.recordLoginFailure(request, "guest-return-image credentials failed");
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Guest order access is not available for this order");
+            }
+        }
+        ImageStorageService.StoredImage stored = returnImageService.upload(file);
+        auditLogService.record("RETURN_IMAGE_UPLOAD", "SUCCESS", null, "ORDER", order.getId(), request,
+                "Guest return evidence image uploaded", "filename=" + stored.getFilename());
+        return ResponseEntity.ok(Map.of("imageUrl", stored.getPublicUrl(), "filename", stored.getFilename()));
+    }
+
+    @GetMapping("/{id}/return-images/{filename:.+}")
+    public ResponseEntity<Resource> getReturnImage(@PathVariable Long id,
+                                                   @PathVariable String filename,
+                                                   Authentication authentication) {
+        Order order = requireVisibleOrder(id, authentication);
+        return serveOrderReturnImage(order, filename);
+    }
+
+    @PostMapping("/guest/{id}/return-images/{filename:.+}")
+    public ResponseEntity<Resource> getGuestReturnImage(@PathVariable Long id,
+                                                        @PathVariable String filename,
+                                                        @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
+                                                        HttpServletRequest request) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest order access payload is required");
+        }
+        Order order = requireGuestVisibleOrder(id, body.getGuestEmail(), body.getOrderNo(), body.getGuestAccessToken(), request);
+        return serveOrderReturnImage(order, filename);
+    }
+
+    private ResponseEntity<Resource> serveOrderReturnImage(Order order, String filename) {
+        if (returnImageService == null || !returnImageService.isFilenameAttachedToOrder(order.getReturnImageUrls(), filename)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Return evidence image not found");
+        }
+        ReturnImageService.ReturnImageResource resource = returnImageService.load(filename);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(resource.getContentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(resource.getFilename())
+                        .build()
+                        .toString())
+                .body(resource.getResource());
     }
 
     @PostMapping("/{id}/pay")
@@ -418,7 +677,7 @@ public class OrderController {
 
     @PostMapping("/{id}/return")
     public ResponseEntity<?> returnOrder(@PathVariable Long id,
-                                         @RequestBody(required = false) Map<String, String> body,
+                                         @RequestBody(required = false) Map<String, ?> body,
                                          Authentication authentication,
                                          HttpServletRequest request) {
         return returnOrderInternal(id, body, authentication, request, false);
@@ -426,35 +685,47 @@ public class OrderController {
 
     @PostMapping("/guest/{id}/return")
     public ResponseEntity<?> returnGuestOrder(@PathVariable Long id,
-                                              @RequestBody(required = false) Map<String, String> body,
+                                              @RequestBody(required = false) Map<String, ?> body,
                                               HttpServletRequest request) {
         return returnOrderInternal(id, body, null, request, true);
     }
 
     private ResponseEntity<?> returnOrderInternal(Long id,
-                                                  Map<String, String> body,
+                                                  Map<String, ?> body,
                                                   Authentication authentication,
                                                   HttpServletRequest request,
                                                   boolean allowGuestCredentials) {
-        String reason = body != null ? body.get("reason") : null;
-        assertGuestMutationAllowed(body, allowGuestCredentials, request);
+        String reason = mapStringValue(body, "reason");
+        String guestEmail = allowGuestCredentials ? mapStringValue(body, "guestEmail") : null;
+        String orderNo = allowGuestCredentials ? mapStringValue(body, "orderNo") : null;
+        String guestAccessToken = allowGuestCredentials ? mapStringValue(body, "guestAccessToken") : null;
+        if (allowGuestCredentials) {
+            assertGuestAccessAllowed("order-mutation", orderNo, guestEmail, request);
+        }
         try {
             Order order = orderService.getOrderById(id);
             if (order == null) {
-                recordGuestMutationFailure(body, allowGuestCredentials, request);
-                recordGuestOrderOperationFailure(allowGuestCredentials, request, "guest-order not found");
+                if (allowGuestCredentials) {
+                    recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
+                    recordGuestOrderOperationFailure(true, request, "guest-order not found");
+                }
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
             }
             Long userId = resolveCustomerUserId(order, authentication,
-                    guestBodyValue(body, "guestEmail", allowGuestCredentials),
-                    guestBodyValue(body, "orderNo", allowGuestCredentials),
-                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    guestEmail,
+                    orderNo,
+                    guestAccessToken,
                     allowGuestCredentials,
                     "Return request is not available for this order",
                     request,
                     null,
                     false);
-            if (!orderService.requestReturn(id, userId, reason)) {
+            List<String> imageUrls = parseStringList(body == null ? null : body.get("imageUrls"));
+            List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+            boolean requested = imageUrls.isEmpty() && items.isEmpty()
+                    ? orderService.requestReturn(id, userId, reason)
+                    : orderService.requestReturn(id, userId, reason, imageUrls, items);
+            if (!requested) {
                 auditLogService.record("RETURN_REQUEST", "FAILURE", authentication, "ORDER", id, request,
                         "Order not found or return request was not applied", reason == null ? null : "reason=" + reason);
                 throw new IllegalStateException("Return request failed");
@@ -466,6 +737,98 @@ public class OrderController {
             auditLogService.record("RETURN_REQUEST", "FAILURE", authentication, "ORDER", id, request,
                     e.getMessage(), reason == null ? null : "reason=" + reason);
             throw e;
+        }
+    }
+
+    private String mapStringValue(Map<String, ?> body, String key) {
+        if (body == null || key == null) {
+            return null;
+        }
+        Object raw = body.get(key);
+        if (raw == null) {
+            return null;
+        }
+        return raw instanceof String ? (String) raw : String.valueOf(raw);
+    }
+
+    private Boolean parseBooleanFlag(Object raw, boolean defaultValue) {
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (raw instanceof Boolean) {
+            return (Boolean) raw;
+        }
+        return Boolean.parseBoolean(String.valueOf(raw).trim());
+    }
+
+    private List<String> parseStringList(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?>)) {
+            throw new IllegalArgumentException("imageUrls must be a list of strings");
+        }
+        List<?> list = (List<?>) raw;
+        List<String> result = new ArrayList<>(list.size());
+        for (Object entry : list) {
+            if (entry != null) {
+                String text = String.valueOf(entry).trim();
+                if (!text.isEmpty()) {
+                    result.add(text);
+                }
+            }
+        }
+        return result;
+    }
+
+    private List<OrderModule.ReturnItemSelection> parseReturnItems(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?>)) {
+            throw new IllegalArgumentException("items must be a list of return item selections");
+        }
+        List<?> list = (List<?>) raw;
+        List<OrderModule.ReturnItemSelection> selections = new ArrayList<>(list.size());
+        for (Object entry : list) {
+            if (!(entry instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("Each return item must specify orderItemId and quantity");
+            }
+            Map<?, ?> map = (Map<?, ?>) entry;
+            Long orderItemId = parsePositiveLong(map.get("orderItemId"), "orderItemId");
+            int quantity = parsePositiveInt(map.get("quantity"), "quantity");
+            selections.add(new OrderModule.ReturnItemSelection(orderItemId, quantity));
+        }
+        return selections;
+    }
+
+    private Long parsePositiveLong(Object raw, String field) {
+        if (raw == null) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        try {
+            long value = raw instanceof Number ? ((Number) raw).longValue() : Long.parseLong(String.valueOf(raw).trim());
+            if (value <= 0) {
+                throw new IllegalArgumentException(field + " must be positive");
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(field + " must be a valid number");
+        }
+    }
+
+    private int parsePositiveInt(Object raw, String field) {
+        if (raw == null) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        try {
+            int value = raw instanceof Number ? ((Number) raw).intValue() : Integer.parseInt(String.valueOf(raw).trim());
+            if (value <= 0) {
+                throw new IllegalArgumentException(field + " must be positive");
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(field + " must be a valid integer");
         }
     }
 

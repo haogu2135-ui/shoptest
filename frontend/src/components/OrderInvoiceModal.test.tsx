@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { OrderItemCustomer } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import type { OrderReceiptOrder, OrderReceiptPaymentSummary } from '../utils/orderReceipt';
@@ -211,5 +211,63 @@ describe('OrderInvoiceModal', () => {
     fontSizes.forEach((size) => {
       expect(size).toBeGreaterThanOrEqual(12);
     });
+  });
+
+  it('displays Mexico SAT CFDI/RFC details, validates & saves tax invoice updates, and renders dynamic returnWindowDays', async () => {
+    const onSaveTaxInvoice = jest.fn(async (payload) => ({
+      ...sampleOrder,
+      ...payload,
+    }));
+
+    render(
+      <OrderInvoiceModal
+        open
+        onClose={jest.fn()}
+        order={sampleOrder}
+        items={sampleItems}
+        returnWindowDays={10}
+        onSaveTaxInvoice={onSaveTaxInvoice}
+        dateLocale="en-US"
+        language="en"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => status || '-'}
+        formatItemName={(item) => item.productName || `#${item.productId}`}
+        t={t}
+      />,
+    );
+
+    expect(screen.getByText('10-Day Returns')).toBeInTheDocument();
+    expect(screen.getByText(/10-day hassle-free returns/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Request CFDI Tax Invoice/i }));
+
+    // Invalid RFC triggers inline alert and blocks submit.
+    fireEvent.change(screen.getByLabelText('RFC'), { target: { value: 'BADRFC' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Tax Details/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid 12- or 13-character Mexican RFC/i);
+    expect(onSaveTaxInvoice).not.toHaveBeenCalled();
+
+    // Valid Mexico SAT CFDI payload saves and renders in the printable invoice card.
+    fireEvent.change(screen.getByLabelText('RFC'), { target: { value: 'xaxx010101000' } });
+    fireEvent.change(screen.getByLabelText('Legal / Business Name'), { target: { value: 'Mascotas MX SA de CV' } });
+    fireEvent.change(screen.getByLabelText('Fiscal Postal Code'), { target: { value: '06600' } });
+    fireEvent.change(screen.getByLabelText('Tax Regime'), { target: { value: '601' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Tax Details/i }));
+
+    await waitFor(() => {
+      expect(onSaveTaxInvoice).toHaveBeenCalledWith({
+        invoiceRequested: true,
+        taxRfc: 'XAXX010101000',
+        taxLegalName: 'Mascotas MX SA de CV',
+        taxCfdiUse: 'G03',
+        taxPostalCode: '06600',
+        taxRegime: '601',
+      });
+    });
+
+    expect(await screen.findByText('XAXX010101000')).toBeInTheDocument();
+    expect(screen.getByText('Mascotas MX SA de CV')).toBeInTheDocument();
+    expect(screen.getByText('06600')).toBeInTheDocument();
+    expect(screen.getByText('601')).toBeInTheDocument();
   });
 });

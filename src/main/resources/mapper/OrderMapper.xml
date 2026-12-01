@@ -30,6 +30,14 @@
         <result property="trackingCarrierName" column="tracking_carrier_name"/>
         <result property="returnTrackingNumber" column="return_tracking_number"/>
         <result property="returnReason" column="return_reason"/>
+        <result property="returnImageUrls" column="return_image_urls"/>
+        <result property="refundedAmount" column="refunded_amount"/>
+        <result property="invoiceRequested" column="invoice_requested"/>
+        <result property="taxRfc" column="tax_rfc"/>
+        <result property="taxLegalName" column="tax_legal_name"/>
+        <result property="taxCfdiUse" column="tax_cfdi_use"/>
+        <result property="taxPostalCode" column="tax_postal_code"/>
+        <result property="taxRegime" column="tax_regime"/>
         <result property="returnRequestedAt" column="return_requested_at"/>
         <result property="returnApprovedAt" column="return_approved_at"/>
         <result property="returnRejectedAt" column="return_rejected_at"/>
@@ -439,9 +447,20 @@
         LIMIT #{limit}
     </select>
 
+    <select id="findShippedBefore" resultMap="orderMap">
+        SELECT * FROM orders
+        WHERE status = 'SHIPPED'
+          AND COALESCE(shipped_at, updated_at, created_at) &lt;= #{cutoff}
+        <if test="afterId != null">
+          AND id &gt; #{afterId}
+        </if>
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
     <insert id="insert" parameterType="com.example.shop.entity.Order" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, customer_note, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
-        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, #{customerNote}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
+        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, customer_note, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_image_urls, refunded_amount, invoice_requested, tax_rfc, tax_legal_name, tax_cfdi_use, tax_postal_code, tax_regime, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
+        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, #{customerNote}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnImageUrls}, COALESCE(#{refundedAmount}, 0.00), COALESCE(#{invoiceRequested}, FALSE), #{taxRfc}, #{taxLegalName}, #{taxCfdiUse}, #{taxPostalCode}, #{taxRegime}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
     </insert>
 
     <update id="update" parameterType="com.example.shop.entity.Order">
@@ -468,6 +487,14 @@
             tracking_carrier_name = #{trackingCarrierName},
             return_tracking_number = #{returnTrackingNumber},
             return_reason = #{returnReason},
+            return_image_urls = #{returnImageUrls},
+            refunded_amount = COALESCE(#{refundedAmount}, 0.00),
+            invoice_requested = COALESCE(#{invoiceRequested}, FALSE),
+            tax_rfc = #{taxRfc},
+            tax_legal_name = #{taxLegalName},
+            tax_cfdi_use = #{taxCfdiUse},
+            tax_postal_code = #{taxPostalCode},
+            tax_regime = #{taxRegime},
             return_requested_at = #{returnRequestedAt},
             return_approved_at = #{returnApprovedAt},
             return_rejected_at = #{returnRejectedAt},
@@ -477,6 +504,37 @@
             shipped_at = #{shippedAt},
             completed_at = #{completedAt},
             updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateShippingAddressIfEditable">
+        UPDATE orders
+        SET shipping_address = #{shippingAddress},
+            recipient_name = #{recipientName},
+            recipient_phone = #{recipientPhone},
+            customer_note = #{customerNote},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status IN ('PENDING_PAYMENT', 'PENDING_SHIPMENT')
+    </update>
+
+    <update id="updateInvoiceIfEditable">
+        UPDATE orders
+        SET invoice_requested = #{invoiceRequested},
+            tax_rfc = #{taxRfc},
+            tax_legal_name = #{taxLegalName},
+            tax_cfdi_use = #{taxCfdiUse},
+            tax_postal_code = #{taxPostalCode},
+            tax_regime = #{taxRegime},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status NOT IN ('CANCELLED', 'REFUNDED')
+    </update>
+
+    <update id="updateReturnImageUrls">
+        UPDATE orders
+        SET return_image_urls = #{returnImageUrls},
+            updated_at = NOW()
         WHERE id = #{id}
     </update>
 
@@ -566,6 +624,10 @@
     <update id="completeReturnAndRefundIfCurrent">
         UPDATE orders
         SET status = 'RETURNED',
+            refunded_amount = CASE
+                WHEN refunded_amount IS NULL OR refunded_amount &lt;= 0 THEN total_amount
+                ELSE refunded_amount
+            END,
             returned_at = NOW(),
             refunded_at = NOW(),
             updated_at = NOW()
@@ -580,6 +642,21 @@
                 WHEN #{reason} IS NULL OR #{reason} = '' THEN return_reason
                 ELSE #{reason}
             END,
+            refunded_amount = total_amount,
+            refunded_at = NOW(),
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status = #{currentStatus}
+    </update>
+
+    <update id="recordPartialRefund">
+        UPDATE orders
+        SET status = #{nextStatus},
+            return_reason = CASE
+                WHEN #{reason} IS NULL OR #{reason} = '' THEN return_reason
+                ELSE #{reason}
+            END,
+            refunded_amount = #{refundedAmount},
             refunded_at = NOW(),
             updated_at = NOW()
         WHERE id = #{id}

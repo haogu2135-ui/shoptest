@@ -21,13 +21,17 @@
         <result property="startAt" column="start_at"/>
         <result property="endAt" column="end_at"/>
         <result property="description" column="description"/>
+        <result property="applicableScope" column="applicable_scope"/>
+        <result property="applicableCategoryIds" column="applicable_category_ids"/>
+        <result property="applicableProductIds" column="applicable_product_ids"/>
+        <result property="maxClaimsPerUser" column="max_claims_per_user"/>
     </resultMap>
 
     <sql id="userCouponColumns">
         uc.id, uc.user_id, uc.coupon_id, uc.status, uc.order_id, uc.claimed_at, uc.used_at,
         c.name AS coupon_name, c.code AS coupon_code, c.coupon_type, c.scope AS coupon_scope, c.status AS coupon_status, c.threshold_amount,
         c.reduction_amount, c.discount_percent, c.max_discount_amount, c.start_at, c.end_at,
-        c.description
+        c.description, c.applicable_scope, c.applicable_category_ids, c.applicable_product_ids, c.max_claims_per_user
     </sql>
 
     <select id="findById" resultMap="userCouponMap">
@@ -49,7 +53,25 @@
         FROM user_coupons uc
         JOIN coupons c ON c.id = uc.coupon_id
         WHERE uc.coupon_id = #{couponId} AND uc.user_id = #{userId}
+        ORDER BY uc.status ASC, uc.id DESC
         LIMIT 1
+    </select>
+
+    <select id="findUnusedByCouponIdAndUserId" resultMap="userCouponMap">
+        SELECT <include refid="userCouponColumns"/>
+        FROM user_coupons uc
+        JOIN coupons c ON c.id = uc.coupon_id
+        WHERE uc.coupon_id = #{couponId}
+          AND uc.user_id = #{userId}
+          AND uc.status = 'UNUSED'
+        ORDER BY uc.id ASC
+        LIMIT 1
+    </select>
+
+    <select id="countByCouponIdAndUserId" resultType="int">
+        SELECT COUNT(*)
+        FROM user_coupons
+        WHERE coupon_id = #{couponId} AND user_id = #{userId}
     </select>
 
     <select id="findUserIdsByCouponIdAndUserIdIn" resultType="long">

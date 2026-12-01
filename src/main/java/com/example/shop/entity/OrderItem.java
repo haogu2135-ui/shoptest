@@ -21,6 +21,8 @@ public class OrderItem implements Serializable {
     @NotNull
     @Min(1)
     private Integer quantity;
+    @Min(0)
+    private Integer returnedQuantity;
     @NotNull
     @DecimalMin("0.00")
     private BigDecimal price;

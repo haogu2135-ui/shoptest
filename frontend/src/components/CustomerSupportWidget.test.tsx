@@ -286,4 +286,21 @@ describe('CustomerSupportWidget reconnect cleanup source contracts', () => {
     expect(css).toMatch(/\.customer-support-widget__assistStatus[\s\S]*?white-space:\s*normal\s*!important;[\s\S]*?overflow:\s*visible\s*!important;/);
     expect(css).toMatch(/\.customer-support-widget__welcomeQuickReplies button[\s\S]*?white-space:\s*normal\s*!important;[\s\S]*?overflow-wrap:\s*anywhere;/);
   });
+
+  it('guards Close Session with ShopPopconfirm and yields Escape/Tab/focusin to active nested focus traps', () => {
+    const source = readWidgetSource();
+    const css = readWidgetCss();
+
+    expect(source).toContain("import ShopPopconfirm from './ShopPopconfirm';");
+    expect(source).toContain("import { hasActiveFocusTrap } from '../utils/focusTrap';");
+    expect(source).toContain('<ShopPopconfirm');
+    expect(source).toContain("title={t('pages.support.closeSessionConfirmTitle')}");
+    expect(source).toContain("description={t('pages.support.closeSessionConfirmDesc')}");
+    expect(source).toContain('rootClassName="customer-support-widget__closeConfirm"');
+    expect(source).toContain('onConfirm={closeSession}');
+    expect(source).not.toContain('onClick={closeSession}');
+    expect(source).toContain('if (event.key !== \'Escape\' || event.defaultPrevented || hasActiveFocusTrap()) return;');
+    expect(source).toContain('if (hasActiveFocusTrap()) return;');
+    expect(css).toMatch(/body \.customer-support-widget__closeConfirm\.shop-popconfirm\s*\{\s*z-index:\s*10030\s*!important;\s*\}/);
+  });
 });

@@ -157,6 +157,23 @@ class ProductInventoryBatchAndExportServiceTest {
         assertEquals(PageRequest.of(2, 500), pageableCaptor.getValue());
     }
 
+    @Test
+    void batchAdjustStockTriggersRestockAlertOnlyForActiveProductsMovingFromZeroToPositive() {
+        StockAlertService stockAlertService = mock(StockAlertService.class);
+        ReflectionTestUtils.setField(service, "stockAlertService", stockAlertService);
+
+        Product oosActive = product(10L, 0, false);
+        Product inStockActive = product(11L, 3, false);
+        Product oosInactive = product(12L, 0, false);
+        oosInactive.setStatus("INACTIVE");
+        when(productRepository.findAllByIdForUpdate(List.of(10L, 11L, 12L)))
+                .thenReturn(List.of(oosActive, inStockActive, oosInactive));
+
+        service.batchAdjustStock(List.of(10L, 11L, 12L), "INCREASE", 5, 100);
+
+        verify(stockAlertService).notifyRestockedProducts(List.of(10L));
+    }
+
     private Product product(Long id, Integer stock, boolean featured) {
         Product product = new Product();
         product.setId(id);

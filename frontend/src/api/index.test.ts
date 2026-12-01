@@ -3439,4 +3439,298 @@ const { adminApi } = require('./admin');
       },
     ]);
   });
+
+  it('normalizes nullable product fields to null on undefined/empty instead of coercing to 0 or empty string', () => {
+    const { normalizeProductPayload } = require('./core');
+
+    const cleared = normalizeProductPayload({
+      name: 'Cat Scratcher',
+      price: 49.5,
+      originalPrice: undefined,
+      discount: '' as unknown as number,
+      limitedTimePrice: undefined,
+      freeShippingThreshold: '' as unknown as number,
+      bestSellerRank: undefined,
+      tag: '   ',
+      brand: undefined,
+    });
+    expect(cleared).toEqual({
+      name: 'Cat Scratcher',
+      price: 49.5,
+      originalPrice: null,
+      discount: null,
+      limitedTimePrice: null,
+      freeShippingThreshold: null,
+      bestSellerRank: null,
+      tag: null,
+      brand: null,
+    });
+
+    const untouched = normalizeProductPayload({ name: 'Minimal Update', price: undefined });
+    expect(untouched).toEqual({ name: 'Minimal Update' });
+    expect('originalPrice' in untouched).toBe(false);
+    expect('price' in untouched).toBe(false);
+
+    const populated = normalizeProductPayload({
+      originalPrice: 89.9,
+      discount: 15,
+      limitedTimePrice: 39.9,
+      freeShippingThreshold: 199,
+      bestSellerRank: 2,
+      tag: '  bestseller ',
+      brand: ' PawsCo ',
+    });
+    expect(populated).toEqual({
+      originalPrice: 89.9,
+      discount: 15,
+      limitedTimePrice: 39.9,
+      freeShippingThreshold: 199,
+      bestSellerRank: 2,
+      tag: 'bestseller',
+      brand: 'PawsCo',
+    });
+  });
+
+  it('wires Round 2 storefront, account, payment, review, stock-alert and admin API contracts with aligned caps', async () => {
+    const { orderApi, paymentApi, reviewApi, seckillApi, stockAlertApi } = require('./storefront');
+    const { userApi } = require('./core');
+    const { adminApi } = require('./admin');
+
+    // Seckill shippingAddress cap aligned to 500
+    mockPost.mockResolvedValueOnce({ data: { id: 10 } });
+    await seckillApi.purchase(1, {
+      itemId: 2,
+      quantity: 1,
+      shippingAddress: 'S'.repeat(900),
+      recipientName: 'Ana',
+      recipientPhone: '5511223344',
+      paymentMethod: 'STRIPE',
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/seckill/campaigns/1/purchase',
+      expect.objectContaining({ shippingAddress: 'S'.repeat(500) }),
+      expect.any(Object),
+    );
+
+    // Order self-service cancel & guest cancel
+    mockPost.mockResolvedValueOnce({ data: { status: 'REFUNDED', refunded: true } });
+    await orderApi.cancelOrder(12, { reason: 'C'.repeat(700) });
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/12/cancel', { reason: 'C'.repeat(500) }, {});
+
+    mockPost.mockResolvedValueOnce({ data: { status: 'CANCELLED', refunded: false } });
+    await orderApi.cancelGuestOrder(12, { orderNo: 'SO12', email: 'guest@example.com', reason: 'Changed mind' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/cancel',
+      { guestEmail: 'guest@example.com', orderNo: 'SO12', reason: 'Changed mind' },
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    // Pre-shipment shipping address update (auth & guest)
+    mockPut.mockResolvedValueOnce({ data: { id: 12 } });
+    await orderApi.updateShippingAddress(12, {
+      shippingAddress: 'A'.repeat(700),
+      recipientName: 'Maria',
+      recipientPhone: '5500112233',
+      customerNote: 'Ring bell',
+    });
+    expect(mockPut).toHaveBeenLastCalledWith(
+      '/orders/12/shipping-address',
+      {
+        shippingAddress: 'A'.repeat(500),
+        recipientName: 'Maria',
+        recipientPhone: '5500112233',
+        customerNote: 'Ring bell',
+      },
+      {},
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { id: 12 } });
+    await orderApi.updateGuestShippingAddress(12, {
+      orderNo: 'SO12',
+      email: 'guest@example.com',
+      shippingAddress: 'Reforma 100',
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/shipping-address',
+      {
+        guestEmail: 'guest@example.com',
+        orderNo: 'SO12',
+        shippingAddress: 'Reforma 100',
+      },
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    // Return image upload (auth & guest) & item-level return request
+    const photoFile = new File(['img'], 'damage.jpg', { type: 'image/jpeg' });
+    mockPost.mockResolvedValueOnce({ data: { imageUrl: '/orders/12/return-images/damage.jpg' } });
+    await orderApi.uploadReturnImage(photoFile);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/return-images', expect.any(FormData));
+
+    mockPost.mockResolvedValueOnce({ data: { imageUrl: '/orders/guest/12/return-images/damage.jpg' } });
+    await orderApi.uploadGuestReturnImage(photoFile, { orderNo: 'SO12', email: 'guest@example.com' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/return-images',
+      expect.any(FormData),
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { id: 12, status: 'RETURN_REQUESTED' } });
+    await orderApi.requestReturn(12, {
+      reason: 'Damaged zipper',
+      imageUrls: ['/orders/12/return-images/damage.jpg', '/uploads/returns/box.jpg'],
+      items: [{ orderItemId: 44, quantity: 1 }],
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/12/return',
+      {
+        reason: 'Damaged zipper',
+        imageUrls: ['/orders/12/return-images/damage.jpg', '/uploads/returns/box.jpg'],
+        items: [{ orderItemId: 44, quantity: 1 }],
+      },
+      {},
+    );
+
+    // CFDI / RFC invoice update (auth & guest)
+    mockPut.mockResolvedValueOnce({ data: { id: 12, invoiceRequested: true } });
+    await orderApi.updateInvoice(12, {
+      invoiceRequested: true,
+      taxRfc: 'xaxx010101000',
+      taxLegalName: 'Mascotas MX',
+      taxCfdiUse: 'g03',
+      taxPostalCode: '06600',
+      taxRegime: '601',
+    });
+    expect(mockPut).toHaveBeenLastCalledWith(
+      '/orders/12/invoice',
+      {
+        invoiceRequested: true,
+        taxRfc: 'XAXX010101000',
+        taxLegalName: 'Mascotas MX',
+        taxCfdiUse: 'G03',
+        taxPostalCode: '06600',
+        taxRegime: '601',
+      },
+      {},
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { id: 12, invoiceRequested: true } });
+    await orderApi.updateGuestInvoice(12, {
+      orderNo: 'SO12',
+      email: 'guest@example.com',
+      invoiceRequested: true,
+      taxRfc: 'XAXX010101000',
+      taxLegalName: 'Guest Corp',
+      taxCfdiUse: 'G03',
+      taxPostalCode: '06600',
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/invoice',
+      expect.objectContaining({
+        guestEmail: 'guest@example.com',
+        orderNo: 'SO12',
+        invoiceRequested: true,
+        taxRfc: 'XAXX010101000',
+      }),
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    // Guest payment sync
+    mockPost.mockResolvedValueOnce({ data: [{ id: 7, status: 'PAID' }] });
+    const syncedPayments = await paymentApi.syncGuestOrderPayment(12, { orderNo: 'SO12', email: 'guest@example.com' });
+    expect(syncedPayments.data).toHaveLength(1);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/payments/guest/order/12/sync',
+      { guestEmail: 'guest@example.com', orderNo: 'SO12' },
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    // Stock alerts API
+    mockGet.mockResolvedValueOnce({ data: [{ id: 1, productId: 5, status: 'ACTIVE' }] });
+    const alerts = await stockAlertApi.list();
+    expect(alerts.data).toHaveLength(1);
+    expect(mockGet).toHaveBeenLastCalledWith('/stock-alerts/me', {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 2, productId: 9, status: 'ACTIVE' } });
+    await stockAlertApi.create(9);
+    expect(mockPost).toHaveBeenLastCalledWith('/stock-alerts/me', { productId: 9 }, {});
+
+    mockDelete.mockResolvedValueOnce({ data: {} });
+    await stockAlertApi.remove(9);
+    expect(mockDelete).toHaveBeenLastCalledWith('/stock-alerts/me/9');
+
+    mockPost.mockResolvedValueOnce({ data: [{ id: 2, productId: 9, status: 'ACTIVE' }, { id: 3, productId: 10, status: 'ACTIVE' }] });
+    const syncedAlerts = await stockAlertApi.sync([9, 10, 9]);
+    expect(syncedAlerts.data).toHaveLength(2);
+    expect(mockPost).toHaveBeenLastCalledWith('/stock-alerts/me/sync', { productIds: [9, 10] }, {});
+
+    // Self-service review edit & delete
+    mockPut.mockResolvedValueOnce({ data: { id: 33, rating: 4, comment: 'Updated' } });
+    await reviewApi.updateReview(33, { rating: 4, comment: 'Updated', imageUrls: ['/uploads/reviews/r1.jpg'] });
+    expect(mockPut).toHaveBeenLastCalledWith('/reviews/33', {
+      rating: 4,
+      comment: 'Updated',
+      imageUrls: ['/uploads/reviews/r1.jpg'],
+    });
+
+    mockDelete.mockResolvedValueOnce({ data: {} });
+    await reviewApi.deleteReview(33);
+    expect(mockDelete).toHaveBeenLastCalledWith('/reviews/33');
+
+    // User privacy export & deactivation
+    mockGet.mockResolvedValueOnce({ data: { exportedAt: '2026-12-01T00:00:00Z' } });
+    await userApi.exportMyData();
+    expect(mockGet).toHaveBeenLastCalledWith('/users/me/export', {});
+
+    mockPost.mockResolvedValueOnce({ data: { deactivated: true } });
+    await userApi.deactivateAccount({ currentPassword: 'SecretPassword1!', refreshToken: 'rt-1' });
+    expect(mockPost).toHaveBeenLastCalledWith('/users/me/deactivate', {
+      currentPassword: 'SecretPassword1!',
+      refreshToken: 'rt-1',
+    }, {});
+
+    // Admin refundOrder cap 500 + partial amount
+    mockPost.mockResolvedValueOnce({ data: { message: 'ok', payment: { id: 1 } } });
+    await adminApi.refundOrder(12, { reason: 'R'.repeat(800), restock: true, amount: 25.555 });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/admin/orders/12/refund',
+      expect.objectContaining({
+        reason: 'R'.repeat(500),
+        restock: true,
+        amount: 25.56,
+      }),
+    );
+
+    // Admin dashboard custom date range + 365-day cap
+    mockGet.mockResolvedValueOnce({ data: { totalProducts: 1, totalOrders: 1, totalUsers: 1, totalRevenue: 100, recentOrders: [], orderStatusBreakdown: {} } });
+    await adminApi.getDashboard({ days: 500 });
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/dashboard', expect.objectContaining({ params: { days: 365 } }));
+
+    mockGet.mockResolvedValueOnce({ data: { totalProducts: 1, totalOrders: 1, totalUsers: 1, totalRevenue: 100, recentOrders: [], orderStatusBreakdown: {} } });
+    await adminApi.getDashboard({ startDate: '2026-01-01', endDate: '2026-03-31' });
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/dashboard', expect.objectContaining({
+      params: { startDate: '2026-01-01', endDate: '2026-03-31' },
+    }));
+
+    // Admin coupon scoping & maxClaimsPerUser
+    mockPost.mockResolvedValueOnce({ data: { id: 88 } });
+    await adminApi.createCoupon({
+      name: 'Cat Food Promo',
+      couponType: 'FULL_REDUCTION',
+      applicableScope: 'CATEGORY',
+      applicableCategoryIds: [3, 5],
+      applicableProductIds: [11],
+      maxClaimsPerUser: 3,
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/admin/coupons',
+      expect.objectContaining({
+        name: 'Cat Food Promo',
+        couponType: 'FULL_REDUCTION',
+        applicableScope: 'CATEGORY',
+        applicableCategoryIds: [3, 5],
+        applicableProductIds: [11],
+        maxClaimsPerUser: 3,
+      }),
+    );
+  });
 });

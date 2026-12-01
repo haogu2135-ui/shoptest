@@ -9,13 +9,13 @@ import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.entity.Category;
 import com.example.shop.entity.PetProfile;
 import com.example.shop.entity.Product;
-import com.example.shop.entity.Review;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.service.ProductService;
 import com.example.shop.service.RuntimeConfigService;
+import com.example.shop.service.StockAlertService;
 import com.example.shop.util.CsvUtils;
 import com.example.shop.util.ImageUrlValidator;
 import com.example.shop.util.ProductStatusUtils;
@@ -38,6 +38,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.persistence.criteria.CriteriaBuilder;
@@ -46,7 +48,6 @@ import javax.persistence.criteria.Expression;
 import javax.persistence.criteria.Order;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
-import javax.persistence.criteria.Subquery;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -220,8 +221,11 @@ public class ProductServiceImpl implements ProductService {
     @Autowired
     private CategoryRepository categoryRepository;
 
-    @Autowired
+    @Autowired(required = false)
     private ReviewRepository reviewRepository;
+
+    @Autowired(required = false)
+    private StockAlertService stockAlertService;
 
     @Autowired
     private PetProfileMapper petProfileMapper;
@@ -346,8 +350,8 @@ public class ProductServiceImpl implements ProductService {
                         criteriaBuilder.greaterThan(root.<Integer>get("stock"), 0)));
             }
             if (query.getMinRating() != null && query.getMinRating().compareTo(BigDecimal.ZERO) > 0) {
-                Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
-                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating().doubleValue()));
+                Expression<BigDecimal> averageRating = criteriaBuilder.coalesce(root.<BigDecimal>get("averageRating"), BigDecimal.ZERO);
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating()));
             }
             Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root);
             if (minPrice != null) {
@@ -384,9 +388,9 @@ public class ProductServiceImpl implements ProductService {
             return;
         }
         if ("positiverate".equals(sortSpec.field)) {
-            Expression<Double> positiveRate = approvedPositiveRateExpression(criteriaQuery, criteriaBuilder, root);
-            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
-            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<BigDecimal> positiveRate = criteriaBuilder.coalesce(root.<BigDecimal>get("positiveRate"), BigDecimal.ZERO);
+            Expression<BigDecimal> averageRating = criteriaBuilder.coalesce(root.<BigDecimal>get("averageRating"), BigDecimal.ZERO);
+            Expression<Integer> reviewCount = criteriaBuilder.coalesce(root.<Integer>get("reviewCount"), 0);
             orders.add(sortSpec.descending ? criteriaBuilder.desc(positiveRate) : criteriaBuilder.asc(positiveRate));
             orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
             orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
@@ -395,8 +399,8 @@ public class ProductServiceImpl implements ProductService {
             return;
         }
         if ("rating".equals(sortSpec.field) || "averagerating".equals(sortSpec.field)) {
-            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
-            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<BigDecimal> averageRating = criteriaBuilder.coalesce(root.<BigDecimal>get("averageRating"), BigDecimal.ZERO);
+            Expression<Integer> reviewCount = criteriaBuilder.coalesce(root.<Integer>get("reviewCount"), 0);
             orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
             orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
             orders.add(criteriaBuilder.asc(root.<Long>get("id")));
@@ -404,8 +408,8 @@ public class ProductServiceImpl implements ProductService {
             return;
         }
         if ("reviews".equals(sortSpec.field) || "reviewcount".equals(sortSpec.field)) {
-            Expression<Long> reviewCount = approvedReviewCountExpression(criteriaQuery, criteriaBuilder, root);
-            Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
+            Expression<Integer> reviewCount = criteriaBuilder.coalesce(root.<Integer>get("reviewCount"), 0);
+            Expression<BigDecimal> averageRating = criteriaBuilder.coalesce(root.<BigDecimal>get("averageRating"), BigDecimal.ZERO);
             orders.add(sortSpec.descending ? criteriaBuilder.desc(reviewCount) : criteriaBuilder.asc(reviewCount));
             orders.add(sortSpec.descending ? criteriaBuilder.desc(averageRating) : criteriaBuilder.asc(averageRating));
             orders.add(criteriaBuilder.asc(root.<Long>get("id")));
@@ -545,46 +549,6 @@ public class ProductServiceImpl implements ProductService {
     private Expression<BigDecimal> savingsValue(CriteriaBuilder criteriaBuilder, Root<Product> root) {
         Expression<BigDecimal> basePrice = criteriaBuilder.coalesce(root.<BigDecimal>get("originalPrice"), root.<BigDecimal>get("price"));
         return criteriaBuilder.diff(basePrice, effectivePriceExpression(criteriaBuilder, root));
-    }
-
-    private Expression<Double> approvedPositiveRateExpression(CriteriaQuery<?> criteriaQuery,
-                                                              CriteriaBuilder criteriaBuilder,
-                                                              Root<Product> root) {
-        Subquery<Double> subquery = criteriaQuery.subquery(Double.class);
-        Root<Review> reviewRoot = subquery.from(Review.class);
-        Expression<Double> positiveScore = criteriaBuilder.<Double>selectCase()
-                .when(criteriaBuilder.greaterThanOrEqualTo(reviewRoot.<Integer>get("rating"), 4), 100.0d)
-                .otherwise(0.0d);
-        subquery.select(criteriaBuilder.avg(positiveScore));
-        subquery.where(
-                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
-                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
-        return criteriaBuilder.coalesce(subquery, 0.0d);
-    }
-
-    private Expression<Double> approvedAverageRatingExpression(CriteriaQuery<?> criteriaQuery,
-                                                               CriteriaBuilder criteriaBuilder,
-                                                               Root<Product> root) {
-        Subquery<Double> subquery = criteriaQuery.subquery(Double.class);
-        Root<Review> reviewRoot = subquery.from(Review.class);
-        Expression<Number> ratingAsNumber = criteriaBuilder.prod(reviewRoot.<Number>get("rating"), 1.0d);
-        subquery.select(criteriaBuilder.avg(ratingAsNumber));
-        subquery.where(
-                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
-                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
-        return criteriaBuilder.coalesce(subquery, 0.0d);
-    }
-
-    private Expression<Long> approvedReviewCountExpression(CriteriaQuery<?> criteriaQuery,
-                                                           CriteriaBuilder criteriaBuilder,
-                                                           Root<Product> root) {
-        Subquery<Long> subquery = criteriaQuery.subquery(Long.class);
-        Root<Review> reviewRoot = subquery.from(Review.class);
-        subquery.select(criteriaBuilder.count(reviewRoot));
-        subquery.where(
-                criteriaBuilder.equal(reviewRoot.get("product").get("id"), root.get("id")),
-                criteriaBuilder.equal(reviewRoot.get("status"), "APPROVED"));
-        return criteriaBuilder.coalesce(subquery, 0L);
     }
 
     private void addCollectionPredicates(List<Predicate> predicates,
@@ -921,8 +885,8 @@ public class ProductServiceImpl implements ProductService {
                         criteriaBuilder.greaterThan(root.<Integer>get("stock"), 0)));
             }
             if (query.getMinRating() != null && query.getMinRating().compareTo(BigDecimal.ZERO) > 0) {
-                Expression<Double> averageRating = approvedAverageRatingExpression(criteriaQuery, criteriaBuilder, root);
-                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating().doubleValue()));
+                Expression<BigDecimal> averageRating = criteriaBuilder.coalesce(root.<BigDecimal>get("averageRating"), BigDecimal.ZERO);
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(averageRating, query.getMinRating()));
             }
             Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root);
             if (minPrice != null) {
@@ -1110,10 +1074,22 @@ public class ProductServiceImpl implements ProductService {
         validateDirectProduct(product);
         applyOutOfStockFeaturedHygiene(product);
         validateDirectProductNameUniqueness(product);
+        boolean wasOutOfStock = false;
+        if (stockAlertService != null && product.getId() != null) {
+            Optional<Integer> previousStock = productRepository.findStockById(product.getId());
+            wasOutOfStock = previousStock.isPresent() && previousStock.get() <= 0;
+        }
         try {
             Product saved = productRepository.save(product);
             invalidateProductSearchCacheForProduct(saved);
             evictCategoryReferenceCache();
+            if (wasOutOfStock
+                    && saved.getId() != null
+                    && saved.getStock() != null
+                    && saved.getStock() > 0
+                    && ProductStatusUtils.isPublicProduct(saved)) {
+                scheduleRestockNotificationsAfterCommit(List.of(saved.getId()));
+            }
             return saved;
         } catch (DataIntegrityViolationException e) {
             if (isProductCategoryNameConstraintViolation(e)) {
@@ -1184,6 +1160,7 @@ public class ProductServiceImpl implements ProductService {
         List<Long> updatedIds = new ArrayList<>(uniqueIds.size());
         List<Long> failedIds = new ArrayList<>();
         List<Product> updatedProducts = new ArrayList<>(uniqueIds.size());
+        List<Long> restockedIds = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
         for (Long id : uniqueIds) {
             Product product = productById.get(id);
@@ -1191,9 +1168,14 @@ public class ProductServiceImpl implements ProductService {
                 failedIds.add(id);
                 continue;
             }
+            int previousStock = product.getStock() == null ? 0 : product.getStock();
             applyBatchStockAdjustment(product, normalizedMode, amount);
             product.setUpdatedAt(now);
             applyOutOfStockFeaturedHygiene(product);
+            int newStock = product.getStock() == null ? 0 : product.getStock();
+            if (previousStock <= 0 && newStock > 0 && ProductStatusUtils.isPublicProduct(product)) {
+                restockedIds.add(id);
+            }
             updatedProducts.add(product);
             updatedIds.add(id);
         }
@@ -1201,6 +1183,9 @@ public class ProductServiceImpl implements ProductService {
             productRepository.saveAll(updatedProducts);
             clearProductSearchCache();
             evictCategoryReferenceCache();
+            if (!restockedIds.isEmpty()) {
+                scheduleRestockNotificationsAfterCommit(restockedIds);
+            }
         }
         return AdminProductBatchStockResponse.of(updatedIds, failedIds, safeMax);
     }
@@ -2245,11 +2230,27 @@ public class ProductServiceImpl implements ProductService {
         result.setReadyToImport(result.getFailed() == 0 && result.getTotalRows() > 0);
         if (!preview && result.isReadyToImport()) {
             try {
-                importRows.stream()
-                        .map(this::saveImportRow)
-                        .forEach(this::invalidateProductSearchCacheForProduct);
+                List<Long> restockedIds = new ArrayList<>();
+                for (ProductImportRow row : importRows) {
+                    Integer previousStock = row.existingProduct == null
+                            ? null
+                            : (row.existingProduct.getStock() == null ? 0 : row.existingProduct.getStock());
+                    Product saved = saveImportRow(row);
+                    invalidateProductSearchCacheForProduct(saved);
+                    if (previousStock != null
+                            && previousStock <= 0
+                            && saved.getId() != null
+                            && saved.getStock() != null
+                            && saved.getStock() > 0
+                            && ProductStatusUtils.isPublicProduct(saved)) {
+                        restockedIds.add(saved.getId());
+                    }
+                }
                 result.setApplied(true);
                 evictCategoryReferenceCache();
+                if (!restockedIds.isEmpty()) {
+                    scheduleRestockNotificationsAfterCommit(restockedIds);
+                }
             } catch (RuntimeException ex) {
                 markCurrentTransactionRollbackOnly();
                 result.setApplied(false);
@@ -4491,94 +4492,62 @@ public class ProductServiceImpl implements ProductService {
                 .collect(Collectors.toList());
     }
 
+    private void scheduleRestockNotificationsAfterCommit(Collection<Long> restockedIds) {
+        if (stockAlertService == null || restockedIds == null || restockedIds.isEmpty()) {
+            return;
+        }
+        List<Long> targetIds = restockedIds.stream()
+                .filter(id -> id != null && id > 0)
+                .distinct()
+                .collect(Collectors.toList());
+        if (targetIds.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        stockAlertService.notifyRestockedProducts(targetIds);
+                    } catch (RuntimeException ex) {
+                        log.warn("Post-commit stock alert notification failed for productIds={}", targetIds, ex);
+                    }
+                }
+            });
+        } else {
+            try {
+                stockAlertService.notifyRestockedProducts(targetIds);
+            } catch (RuntimeException ex) {
+                log.warn("Stock alert notification failed for productIds={}", targetIds, ex);
+            }
+        }
+    }
+
     private List<Product> enrichReviewStats(List<Product> products) {
         if (products == null || products.isEmpty()) {
             return products;
         }
-        List<Long> productIds = products.stream()
-                .map(Product::getId)
-                .filter(id -> id != null && id > 0)
-                .distinct()
-                .collect(Collectors.toList());
-        if (productIds.isEmpty()) {
-            products.forEach(product -> applyReviewStats(product, null));
-            return products;
-        }
-        Map<Long, ProductReviewStats> statsByProductId;
-        try {
-            statsByProductId = reviewRepository.summarizeApprovedReviewsByProductIds(productIds).stream()
-                    .collect(Collectors.toMap(
-                            row -> ((Number) row[0]).longValue(),
-                            row -> new ProductReviewStats(
-                                    ((Number) row[1]).longValue(),
-                                    row[2] == null ? 0L : ((Number) row[2]).longValue(),
-                                    reviewStatDecimal(row[3])
-                            )
-                    ));
-        } catch (RuntimeException ex) {
-            statsByProductId = Map.of();
-        }
-        Map<Long, ProductReviewStats> resolvedStatsByProductId = statsByProductId;
-        products.forEach(product -> applyReviewStats(product, resolvedStatsByProductId.get(product.getId())));
+        products.forEach(this::ensureReviewStatsDefaults);
         return products;
     }
 
     private Product enrichReviewStats(Product product) {
-        if (product == null || product.getId() == null) {
-            return product;
-        }
-        ProductReviewStats stats;
-        try {
-            stats = reviewRepository.summarizeApprovedReviewsByProductIds(List.of(product.getId())).stream()
-                    .findFirst()
-                    .map(row -> new ProductReviewStats(
-                            ((Number) row[1]).longValue(),
-                            row[2] == null ? 0L : ((Number) row[2]).longValue(),
-                            reviewStatDecimal(row[3])
-                    ))
-                    .orElse(null);
-        } catch (RuntimeException ex) {
-            stats = null;
-        }
-        applyReviewStats(product, stats);
+        ensureReviewStatsDefaults(product);
         return product;
     }
 
-    private void applyReviewStats(Product product, ProductReviewStats stats) {
+    private void ensureReviewStatsDefaults(Product product) {
         if (product == null) {
             return;
         }
-        long reviewCount = stats == null ? 0L : stats.reviewCount;
-        long positiveCount = stats == null ? 0L : stats.positiveCount;
-        BigDecimal positiveRate = reviewCount == 0
-                ? ZERO_REVIEW_STAT
-                : BigDecimal.valueOf(positiveCount)
-                        .multiply(BigDecimal.valueOf(100))
-                        .divide(BigDecimal.valueOf(reviewCount), 1, RoundingMode.HALF_UP);
-        product.setReviewCount(reviewCount);
-        product.setPositiveRate(positiveRate);
-        product.setAverageRating(stats == null ? ZERO_REVIEW_STAT : stats.averageRating);
-    }
-
-    private BigDecimal reviewStatDecimal(Object value) {
-        if (value == null) {
-            return ZERO_REVIEW_STAT;
+        if (product.getReviewCount() == null) {
+            product.setReviewCount(0L);
         }
-        if (value instanceof BigDecimal) {
-            return ((BigDecimal) value).setScale(1, RoundingMode.HALF_UP);
+        if (product.getAverageRating() == null) {
+            product.setAverageRating(ZERO_REVIEW_STAT);
         }
-        return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(1, RoundingMode.HALF_UP);
-    }
-
-    private static class ProductReviewStats {
-        private final long reviewCount;
-        private final long positiveCount;
-        private final BigDecimal averageRating;
-
-        private ProductReviewStats(long reviewCount, long positiveCount, BigDecimal averageRating) {
-            this.reviewCount = reviewCount;
-            this.positiveCount = positiveCount;
-            this.averageRating = averageRating;
+        if (product.getPositiveRate() == null) {
+            product.setPositiveRate(ZERO_REVIEW_STAT);
         }
     }
 }

@@ -517,6 +517,39 @@ class CommerceSchemaContractTest {
             assertTrue(baselineMigration.contains(indexName), "V1 baseline should mirror " + indexName);
             assertTrue(schemaConfig.contains(indexName), "CommerceSchemaConfig should mirror " + indexName);
         }
+
+        String round2Migration = readResource("db/migration/V14__round2_commercial_completeness.sql");
+        assertTrue(round2Migration.contains("information_schema.columns"), "V14 should guard column additions idempotently");
+        assertTrue(round2Migration.contains("information_schema.statistics"), "V14 should guard index additions/drops idempotently");
+        for (String snippet : java.util.List.of(
+                "ADD COLUMN return_image_urls TEXT NULL",
+                "ADD COLUMN refunded_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00",
+                "ADD COLUMN invoice_requested BOOLEAN NOT NULL DEFAULT FALSE",
+                "ADD COLUMN tax_rfc VARCHAR(13) NULL",
+                "ADD COLUMN tax_legal_name VARCHAR(200) NULL",
+                "ADD COLUMN tax_cfdi_use VARCHAR(10) NULL",
+                "ADD COLUMN tax_postal_code VARCHAR(10) NULL",
+                "ADD COLUMN tax_regime VARCHAR(10) NULL",
+                "idx_orders_status_shipped_at (status, shipped_at, id)",
+                "ADD COLUMN returned_quantity INT NOT NULL DEFAULT 0",
+                "ADD COLUMN average_rating DECIMAL(3,2) NOT NULL DEFAULT 0.00",
+                "ADD COLUMN review_count INT NOT NULL DEFAULT 0",
+                "ADD COLUMN positive_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00",
+                "idx_products_status_avg_rating (status, average_rating, review_count, id)",
+                "idx_products_status_review_count (status, review_count, average_rating, id)",
+                "ADD COLUMN updated_at TIMESTAMP NULL",
+                "ADD COLUMN applicable_scope VARCHAR(20) NOT NULL DEFAULT ''ALL''",
+                "ADD COLUMN applicable_category_ids TEXT NULL",
+                "ADD COLUMN applicable_product_ids TEXT NULL",
+                "ADD COLUMN max_claims_per_user INT NOT NULL DEFAULT 1",
+                "CREATE TABLE IF NOT EXISTS stock_alerts")) {
+            assertTrue(round2Migration.contains(snippet), "V14 should include: " + snippet);
+        }
+        int createUserCouponIdx = round2Migration.indexOf("ADD INDEX idx_user_coupons_user_coupon (user_id, coupon_id)");
+        int dropUserCouponUk = round2Migration.indexOf("DROP INDEX uk_user_coupon");
+        assertTrue(createUserCouponIdx > 0, "V14 should create idx_user_coupons_user_coupon");
+        assertTrue(dropUserCouponUk > createUserCouponIdx,
+                "V14 must create idx_user_coupons_user_coupon BEFORE dropping uk_user_coupon to preserve FK index coverage");
     }
 
     @Test

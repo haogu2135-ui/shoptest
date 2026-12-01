@@ -16,6 +16,7 @@ public class PublicReviewResponse {
     private String adminReply;
     private LocalDateTime repliedAt;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
     private boolean editableByCurrentUser;
     private int helpfulCount;
     private boolean userHasVoted;
@@ -38,6 +39,7 @@ public class PublicReviewResponse {
         response.setAdminReply(review.getAdminReply());
         response.setRepliedAt(review.getRepliedAt());
         response.setCreatedAt(review.getCreatedAt());
+        response.setUpdatedAt(review.getUpdatedAt());
         response.setEditableByCurrentUser(currentUserId != null && currentUserId.equals(review.getUserId()));
         response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
         response.setUserHasVoted(userHasVoted);
@@ -125,6 +127,14 @@ public class PublicReviewResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public boolean isEditableByCurrentUser() {

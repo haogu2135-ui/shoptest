@@ -140,6 +140,7 @@ public class PaymentChannelConfig {
         private String refundMode = "MANUAL";
         private String checkoutUrl;
         private String createUrl;
+        private String statusUrl;
         private String refundUrl;
         private String authHeaderName;
         private String authHeaderValue;

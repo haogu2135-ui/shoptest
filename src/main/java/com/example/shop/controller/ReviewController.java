@@ -11,6 +11,7 @@ import com.example.shop.module.review.ReviewModule;
 import com.example.shop.service.ReviewImageService;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,9 +23,15 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;
+import javax.validation.constraints.Max;
+import javax.validation.constraints.Min;
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Positive;
+import javax.validation.constraints.Size;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/reviews")
@@ -112,6 +119,48 @@ public class ReviewController {
                                                                Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         return ResponseEntity.ok(reviewService.toggleHelpful(id, userDetails.getId()));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<PublicReviewResponse> updateReview(
+            @Positive @PathVariable Long id,
+            @Valid @RequestBody(required = false) ReviewUpdateRequest request,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Review payload is required");
+        }
+        return ResponseEntity.ok(PublicReviewResponse.from(reviewService.updateOwnReview(
+                id,
+                userDetails.getId(),
+                request.getRating(),
+                request.getComment(),
+                request.getImageUrls()
+        ), userDetails.getId()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, String>> deleteReview(
+            @Positive @PathVariable Long id,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        reviewService.deleteOwnReview(id, userDetails.getId());
+        return ResponseEntity.ok(Map.of("message", "Review deleted"));
+    }
+
+    @Data
+    public static class ReviewUpdateRequest {
+        @NotNull
+        @Min(1)
+        @Max(5)
+        private Integer rating;
+
+        @NotBlank
+        @Size(max = 1000)
+        private String comment;
+
+        @Size(max = 8)
+        private List<@Size(max = 2048) String> imageUrls;
     }
 
     public ResponseEntity<ProductReviewsResponse> getProductReviews(Long productId,

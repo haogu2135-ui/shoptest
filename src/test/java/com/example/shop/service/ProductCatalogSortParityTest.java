@@ -9,6 +9,7 @@ import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.service.impl.ProductServiceImpl;
+import com.example.shop.service.impl.ReviewServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,18 +58,26 @@ class ProductCatalogSortParityTest {
     private UserRepository userRepository;
 
     private ProductServiceImpl productService;
+    private ReviewServiceImpl reviewService;
 
     @BeforeEach
     void setUp() {
         productService = new ProductServiceImpl();
+        reviewService = new ReviewServiceImpl();
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000)).thenReturn(0L);
         when(runtimeConfig.getInt("product.public-default-page-size", 20)).thenReturn(20);
         when(runtimeConfig.getInt("product.public-max-page-size", 100)).thenReturn(100);
+        when(runtimeConfig.getInt("review.max-comment-chars", 1000)).thenReturn(1000);
+        when(runtimeConfig.getInt("review.edit-window-days", 30)).thenReturn(30);
+        when(runtimeConfig.getBoolean("review.edit-requires-remoderation", true)).thenReturn(false);
         ReflectionTestUtils.setField(productService, "productRepository", productRepository);
         ReflectionTestUtils.setField(productService, "categoryRepository", categoryRepository);
         ReflectionTestUtils.setField(productService, "reviewRepository", reviewRepository);
         ReflectionTestUtils.setField(productService, "runtimeConfig", runtimeConfig);
+        ReflectionTestUtils.setField(reviewService, "productRepository", productRepository);
+        ReflectionTestUtils.setField(reviewService, "reviewRepository", reviewRepository);
+        ReflectionTestUtils.setField(reviewService, "runtimeConfig", runtimeConfig);
     }
 
     @Test
@@ -174,6 +183,23 @@ class ProductCatalogSortParityTest {
                 List.of(productC.getId(), productA.getId(), productB.getId(), productD.getId(), productE.getId()),
                 sortedIds("reviewCount,desc")
         );
+
+        // Verify minRating filter uses denormalized averageRating directly
+        ProductListQuery minRatingQuery = new ProductListQuery();
+        minRatingQuery.setPage(0);
+        minRatingQuery.setSize(20);
+        minRatingQuery.setMinRating(new BigDecimal("4.5"));
+        minRatingQuery.setSort("rating-desc");
+        List<Long> highRatedIds = productService.findPublicProductPage(minRatingQuery).getContent().stream()
+                .map(Product::getId)
+                .collect(Collectors.toList());
+        assertEquals(List.of(productB.getId()), highRatedIds);
+
+        // Verify persisted rating stats on Product A
+        Product reloadedA = productRepository.findById(productA.getId()).orElseThrow();
+        assertEquals(0, new BigDecimal("4.00").compareTo(reloadedA.getAverageRating()));
+        assertEquals(2L, reloadedA.getReviewCount());
+        assertEquals(0, new BigDecimal("50.00").compareTo(reloadedA.getPositiveRate()));
     }
 
     private List<Long> sortedIds(String sort) {
@@ -204,6 +230,7 @@ class ProductCatalogSortParityTest {
         review.setStatus(status);
         review.setComment("Review " + rating);
         reviewRepository.saveAndFlush(review);
+        reviewService.syncProductRatingStats(product.getId());
     }
 
     @SpringBootConfiguration

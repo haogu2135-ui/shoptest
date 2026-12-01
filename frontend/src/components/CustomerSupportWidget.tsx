@@ -4,7 +4,9 @@ import { ShopIcon, SI } from './ShopIcon';
 import { ShopTextArea } from './ShopInput';
 import ShopBadge from './ShopBadge';
 import ShopModal from './ShopModal';
+import ShopPopconfirm from './ShopPopconfirm';
 import ShopSelect from './ShopSelect';
+import { hasActiveFocusTrap } from '../utils/focusTrap';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController, orderApi, supportApi, supportWebSocketProtocols, supportWebSocketUrl } from '../api';
 import type { OrderCustomer, OrderItemCustomer, SupportMessageCustomer, SupportSessionCustomer } from '../types';
@@ -906,7 +908,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
   useEffect(() => {
     if (!open) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || hasActiveFocusTrap()) return;
       event.preventDefault();
       if (orderSelectOpen) {
         setOrderSelectOpen(false);
@@ -929,7 +931,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     const supportButtonNode = supportButtonRef.current;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusFirstElement = () => {
-      if (orderDetailOpenRef.current || orderSelectOpenRef.current) return;
+      if (orderDetailOpenRef.current || orderSelectOpenRef.current || hasActiveFocusTrap()) return;
       const currentPanel = panelRef.current;
       if (!currentPanel) return;
       const [firstElement] = getFocusableSupportElements(currentPanel);
@@ -937,12 +939,13 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     };
     const focusTimer = window.setTimeout(focusFirstElement, 0);
     const handleFocusIn = (event: FocusEvent) => {
-      if (orderDetailOpenRef.current || orderSelectOpenRef.current) return;
+      if (orderDetailOpenRef.current || orderSelectOpenRef.current || hasActiveFocusTrap()) return;
       if (event.target instanceof Node && panel.contains(event.target)) return;
       focusFirstElement();
     };
     const handleTabKey = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || orderDetailOpenRef.current || orderSelectOpenRef.current) return;
+      if (hasActiveFocusTrap()) return;
       const focusableElements = getFocusableSupportElements(panel);
       if (focusableElements.length === 0) {
         event.preventDefault();
@@ -1699,7 +1702,18 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
                 autoSize={{ minRows: 2, maxRows: 4 }}
               />
               <div className="customer-support-widget__actions">
-                <ShopButton className="customer-support-widget__secondaryAction" aria-label={supportCloseSessionLabel} title={supportCloseSessionLabel} disabled={conversationUnavailable || mutationPending || Boolean(activeGuestContext) || !session || session.status !== 'OPEN'} onClick={closeSession}>{t('pages.support.closeSession')}</ShopButton>
+                <ShopPopconfirm
+                  title={t('pages.support.closeSessionConfirmTitle')}
+                  description={t('pages.support.closeSessionConfirmDesc')}
+                  okText={t('pages.support.closeSessionConfirmOk')}
+                  cancelText={t('common.cancel')}
+                  okDanger
+                  rootClassName="customer-support-widget__closeConfirm"
+                  disabled={conversationUnavailable || mutationPending || Boolean(activeGuestContext) || !session || session.status !== 'OPEN'}
+                  onConfirm={closeSession}
+                >
+                  <ShopButton className="customer-support-widget__secondaryAction" aria-label={supportCloseSessionLabel} title={supportCloseSessionLabel} disabled={conversationUnavailable || mutationPending || Boolean(activeGuestContext) || !session || session.status !== 'OPEN'}>{t('pages.support.closeSession')}</ShopButton>
+                </ShopPopconfirm>
                 <ShopButton className="customer-support-widget__primaryAction" type="primary" icon={<ShopIcon path={SI.send} />} aria-label={supportSendLabel} title={supportSendLabel} loading={sending} disabled={conversationUnavailable || mutationPending || sending || (canSendSupportMessage && (messageTooLong || messageLength === 0))} onClick={send}>{canSendSupportMessage ? t('common.send') : t('pages.auth.login')}</ShopButton>
               </div>
             </div>

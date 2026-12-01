@@ -350,14 +350,97 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteReview(Long id) {
         Long productId = reviewRepository.findById(id)
-                .map(Review::getProduct)
-                .map(Product::getId)
+                .map(Review::getProductId)
                 .orElse(null);
         if (reviewHelpfulVoteRepository != null) {
             reviewHelpfulVoteRepository.deleteByReviewId(id);
         }
         reviewRepository.deleteById(id);
+        reviewRepository.flush();
+        syncProductRatingStats(productId);
         evictProductCache(productId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Review updateOwnReview(Long reviewId, Long userId, int rating, String comment, List<String> imageUrls) {
+        if (reviewId == null || reviewId <= 0) {
+            throw new IllegalArgumentException("Review ID must be positive");
+        }
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
+        if (!userId.equals(review.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only edit your own reviews");
+        }
+        if ("HIDDEN".equalsIgnoreCase(review.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hidden reviews cannot be edited");
+        }
+        int editWindowDays = normalizedEditWindowDays();
+        if (editWindowDays <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Review editing is disabled");
+        }
+        LocalDateTime createdAt = review.getCreatedAt();
+        if (createdAt == null || createdAt.isBefore(LocalDateTime.now().minusDays(editWindowDays))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Review edit window has expired");
+        }
+        if (rating < 1 || rating > 5) {
+            throw new IllegalArgumentException("Rating must be between 1 and 5");
+        }
+        String normalizedComment = normalizeReviewText(comment, normalizedMaxCommentChars(), "Comment");
+        if (normalizedComment.isEmpty()) {
+            throw new IllegalArgumentException("Comment is required");
+        }
+        review.setRating(rating);
+        review.setComment(normalizedComment);
+        if (imageUrls != null) {
+            List<String> normalizedImageUrls = normalizeReviewImageUrls(imageUrls);
+            review.setImageUrls(ReviewImageUrlCodec.toJson(normalizedImageUrls));
+        }
+        review.setUpdatedAt(LocalDateTime.now());
+        if (isEditRemoderationRequired()) {
+            review.setStatus("PENDING");
+        }
+        Review saved = reviewRepository.save(review);
+        reviewRepository.flush();
+        Long productId = saved.getProductId();
+        syncProductRatingStats(productId);
+        evictProductCache(productId);
+        return saved;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteOwnReview(Long reviewId, Long userId) {
+        if (reviewId == null || reviewId <= 0) {
+            throw new IllegalArgumentException("Review ID must be positive");
+        }
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
+        if (!userId.equals(review.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only delete your own reviews");
+        }
+        Long productId = review.getProductId();
+        if (reviewHelpfulVoteRepository != null) {
+            reviewHelpfulVoteRepository.deleteByReviewId(reviewId);
+        }
+        reviewRepository.delete(review);
+        reviewRepository.flush();
+        syncProductRatingStats(productId);
+        evictProductCache(productId);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void syncProductRatingStats(Long productId) {
+        if (productId == null || productId <= 0 || productRepository == null) {
+            return;
+        }
+        productRepository.syncRatingStatsByProductId(productId);
     }
 
     @Override
@@ -430,7 +513,13 @@ public class ReviewServiceImpl implements ReviewService {
         review.setStatus("PENDING");
 
         try {
-            return reviewRepository.save(review);
+            Review saved = reviewRepository.save(review);
+            if ("APPROVED".equalsIgnoreCase(saved.getStatus())) {
+                reviewRepository.flush();
+                syncProductRatingStats(productId);
+                evictProductCache(productId);
+            }
+            return saved;
         } catch (DataIntegrityViolationException ex) {
             if (isDuplicateReviewConstraintViolation(ex)) {
                 throw new IllegalStateException("This product has already been reviewed for this order", ex);
@@ -489,7 +578,10 @@ public class ReviewServiceImpl implements ReviewService {
         }
         review.setStatus(normalized);
         Review saved = reviewRepository.save(review);
-        evictProductCache(saved.getProduct() == null ? null : saved.getProduct().getId());
+        reviewRepository.flush();
+        Long productId = saved.getProductId();
+        syncProductRatingStats(productId);
+        evictProductCache(productId);
         return saved;
     }
 
@@ -673,6 +765,14 @@ public class ReviewServiceImpl implements ReviewService {
 
     private int normalizedMaxImages() {
         return Math.max(0, Math.min(runtimeConfig.getInt("review.max-images", 4), 8));
+    }
+
+    private int normalizedEditWindowDays() {
+        return runtimeConfig == null ? 30 : runtimeConfig.getInt("review.edit-window-days", 30);
+    }
+
+    private boolean isEditRemoderationRequired() {
+        return runtimeConfig == null || runtimeConfig.getBoolean("review.edit-requires-remoderation", true);
     }
 
     private String normalizedReviewImagePublicPath() {

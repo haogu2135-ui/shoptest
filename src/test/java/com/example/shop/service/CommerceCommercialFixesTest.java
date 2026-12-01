@@ -380,7 +380,7 @@ class CommerceCommercialFixesTest {
         when(cartItemMapper.findByIdsForUpdate(List.of(100L))).thenReturn(List.of(cartItem));
         when(productRepository.findAllByIdForUpdate(List.of(10L))).thenReturn(List.of(product));
         when(productRepository.decreaseStock(10L, 1)).thenReturn(1);
-        when(couponService.quote(eq(7L), any(), eq(null)))
+        when(couponService.quote(eq(7L), any(), any(), eq(null), eq(true)))
                 .thenReturn(new CouponQuoteResponse(
                         new BigDecimal("150.00"),
                         new BigDecimal("150.00"),
@@ -391,7 +391,7 @@ class CommerceCommercialFixesTest {
             invocation.getArgument(0, Order.class).setId(900L);
             return 1;
         }).when(orderRepository).insert(any(Order.class));
-        when(couponService.useCoupon(7L, 55L, new BigDecimal("150.00"), 900L))
+        when(couponService.useCoupon(eq(7L), eq(55L), any(), any(), eq(new BigDecimal("150.00")), eq(900L)))
                 .thenReturn(new CouponService.AppliedCoupon(55L, 5L, "FULL150", new BigDecimal("150.00")));
 
         OrderService orderService = new OrderService();
@@ -419,7 +419,7 @@ class CommerceCommercialFixesTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(order.getTotalAmount()));
         assertEquals(new BigDecimal("150.00"), order.getDiscountAmount());
         verify(productRepository).decreaseStock(10L, 1);
-        verify(couponService).useCoupon(7L, 55L, new BigDecimal("150.00"), 900L);
+        verify(couponService).useCoupon(eq(7L), eq(55L), any(), any(), eq(new BigDecimal("150.00")), eq(900L));
         verify(orderRepository).update(order);
         verify(cartItemMapper).deleteByIds(List.of(100L));
         verify(productService).evictProductCaches(List.of(10L));

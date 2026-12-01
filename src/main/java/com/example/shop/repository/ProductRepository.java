@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
@@ -125,6 +126,18 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Product p set p.status = :status, p.updatedAt = CURRENT_TIMESTAMP where p.id in :ids")
     int updateStatusByIdIn(@Param("ids") List<Long> ids, @Param("status") String status);
+
+    @Query("select coalesce(p.stock, 0) from Product p where p.id = :id")
+    Optional<Integer> findStockById(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "update products set"
+            + " average_rating = coalesce((select round(avg(cast(r.rating as decimal(10,4))), 2) from reviews r where r.product_id = :productId and r.status = 'APPROVED'), 0.00),"
+            + " review_count = (select count(*) from reviews r where r.product_id = :productId and r.status = 'APPROVED'),"
+            + " positive_rate = coalesce((select round(avg(case when r.rating >= 4 then 100.0000 else 0.0000 end), 2) from reviews r where r.product_id = :productId and r.status = 'APPROVED'), 0.00)"
+            + " where id = :productId",
+            nativeQuery = true)
+    int syncRatingStatsByProductId(@Param("productId") Long productId);
 
     interface ProductDashboardCounts {
         Long getTotalProducts();

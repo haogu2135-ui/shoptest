@@ -53,6 +53,41 @@ export interface AdminRole {
     updatedAt?: string;
 }
 
+export interface DashboardPeriodMetrics {
+    netRevenue: number;
+    paidOrders: number;
+    averageOrderValue: number;
+    refundedAmount: number;
+}
+
+export interface DashboardPeriodDeltaPercent {
+    netRevenue: number | null;
+    paidOrders: number | null;
+    averageOrderValue: number | null;
+    refundedAmount: number | null;
+}
+
+export interface DashboardCategoryRevenueItem {
+    categoryId?: number | null;
+    categoryName: string;
+    orders: number;
+    quantity: number;
+    revenue: number;
+}
+
+export interface DashboardBrandRevenueItem {
+    brand: string;
+    orders: number;
+    quantity: number;
+    revenue: number;
+}
+
+export interface DashboardRepeatBuyerStats {
+    uniqueBuyers: number;
+    repeatBuyers: number;
+    repeatBuyerRate: number;
+}
+
 export interface DashboardStats {
     totalProducts: number;
     totalOrders: number;
@@ -86,6 +121,19 @@ export interface DashboardStats {
     averageOrderValue?: number;
     conversionRate?: number;
     days?: number;
+    dateRange?: {
+        startDate: string;
+        endDate: string;
+        days: number;
+    };
+    periodComparison?: {
+        current: DashboardPeriodMetrics;
+        previous: DashboardPeriodMetrics;
+        deltaPercent: DashboardPeriodDeltaPercent;
+    };
+    categoryRevenueBreakdown?: DashboardCategoryRevenueItem[];
+    brandRevenueBreakdown?: DashboardBrandRevenueItem[];
+    repeatBuyerStats?: DashboardRepeatBuyerStats;
     recentOrders: Order[];
     orderStatusBreakdown: Record<string, number>;
     paymentMethodBreakdown?: Record<string, number>;
@@ -547,6 +595,7 @@ export interface Product {
     effectiveDiscountPercent?: number;
     freeShipping?: boolean;
     freeShippingThreshold?: number;
+    bestSellerRank?: number | null;
     tag?: string;
     rating?: number;
     averageRating?: number;
@@ -627,6 +676,7 @@ export interface ProductPublic {
     effectiveDiscountPercent?: number;
     freeShipping?: boolean;
     freeShippingThreshold?: number;
+    bestSellerRank?: number | null;
     tag?: string;
     status?: string;
     averageRating?: number;
@@ -735,7 +785,19 @@ export interface ProductDetailBlock {
 
 export type ProductMutationPayload = Omit<
     Partial<Product>,
-    'images' | 'specifications' | 'detailContent' | 'variants' | 'limitedTimeStartAt' | 'limitedTimeEndAt'
+    | 'images'
+    | 'specifications'
+    | 'detailContent'
+    | 'variants'
+    | 'limitedTimeStartAt'
+    | 'limitedTimeEndAt'
+    | 'originalPrice'
+    | 'discount'
+    | 'limitedTimePrice'
+    | 'freeShippingThreshold'
+    | 'bestSellerRank'
+    | 'tag'
+    | 'brand'
 > & {
     images?: Product['images'] | null;
     specifications?: Product['specifications'] | null;
@@ -743,6 +805,13 @@ export type ProductMutationPayload = Omit<
     variants?: Product['variants'] | null;
     limitedTimeStartAt?: Product['limitedTimeStartAt'] | null;
     limitedTimeEndAt?: Product['limitedTimeEndAt'] | null;
+    originalPrice?: Product['originalPrice'] | null;
+    discount?: Product['discount'] | null;
+    limitedTimePrice?: Product['limitedTimePrice'] | null;
+    freeShippingThreshold?: Product['freeShippingThreshold'] | null;
+    bestSellerRank?: number | null;
+    tag?: Product['tag'] | null;
+    brand?: Product['brand'] | null;
 };
 
 export interface ProductImportRowError {
@@ -916,6 +985,15 @@ export interface Order {
     trackingCarrierName?: string;
     returnTrackingNumber?: string;
     returnReason?: string;
+    returnImageUrls?: string[] | string | null;
+    returnRejectionReason?: string | null;
+    refundedAmount?: number;
+    invoiceRequested?: boolean;
+    taxRfc?: string | null;
+    taxLegalName?: string | null;
+    taxCfdiUse?: string | null;
+    taxPostalCode?: string | null;
+    taxRegime?: string | null;
     returnRequestedAt?: string;
     returnApprovedAt?: string;
     returnRejectedAt?: string;
@@ -954,6 +1032,15 @@ export interface OrderCustomer {
     trackingCarrierName?: string;
     returnTrackingNumber?: string;
     returnReason?: string;
+    returnImageUrls?: string[] | string | null;
+    returnRejectionReason?: string | null;
+    refundedAmount?: number;
+    invoiceRequested?: boolean;
+    taxRfc?: string | null;
+    taxLegalName?: string | null;
+    taxCfdiUse?: string | null;
+    taxPostalCode?: string | null;
+    taxRegime?: string | null;
     returnRequestedAt?: string;
     returnApprovedAt?: string;
     returnRejectedAt?: string;
@@ -1048,6 +1135,11 @@ export interface CouponPublic {
     startAt?: string;
     endAt?: string;
     description?: string;
+    applicableScope?: 'ALL' | 'CATEGORY' | 'PRODUCT' | string;
+    applicableCategoryIds?: number[] | null;
+    applicableProductIds?: number[] | null;
+    maxClaimsPerUser?: number;
+    userClaimedCount?: number;
 }
 
 export interface Coupon extends CouponPublic {
@@ -1121,6 +1213,11 @@ export interface UserCoupon {
     startAt?: string;
     endAt?: string;
     description?: string;
+    applicableScope?: 'ALL' | 'CATEGORY' | 'PRODUCT' | string;
+    applicableCategoryIds?: number[] | null;
+    applicableProductIds?: number[] | null;
+    maxClaimsPerUser?: number;
+    userClaimedCount?: number;
 }
 
 export interface CouponQuote {
@@ -1137,6 +1234,7 @@ export interface OrderItem {
     orderId?: number;
     productId: number;
     quantity: number;
+    returnedQuantity?: number;
     price: number;
     productName: string;
     imageUrl: string;
@@ -1148,6 +1246,7 @@ export interface OrderItemCustomer {
     id: number;
     productId: number;
     quantity: number;
+    returnedQuantity?: number;
     price: number;
     productName: string;
     imageUrl: string;
@@ -1247,6 +1346,7 @@ export interface Review {
     status?: string;
     username: string;
     createdAt: string;
+    updatedAt?: string;
     orderId?: number;
     adminReply?: string;
     repliedAt?: string;
@@ -1264,6 +1364,7 @@ export interface PublicReview {
     imageUrls?: string[];
     username: string;
     createdAt: string;
+    updatedAt?: string;
     adminReply?: string;
     repliedAt?: string;
     helpfulCount?: number;
@@ -1376,6 +1477,7 @@ export interface PaymentCustomer {
     expiresAt?: string;
     paidAt?: string;
     refundedAt?: string;
+    refundedAmount?: number;
     createdAt: string;
     updatedAt?: string;
 }
@@ -1404,6 +1506,122 @@ export interface AppConfig {
     emailCodeEnabled?: boolean;
     defaultShippingFee?: number;
     freeShippingThreshold?: number;
+    returnWindowDays?: number;
+}
+
+export type TaxCfdiUseCode =
+    | 'G01'
+    | 'G03'
+    | 'I01'
+    | 'I02'
+    | 'I03'
+    | 'I04'
+    | 'I05'
+    | 'I06'
+    | 'I07'
+    | 'I08'
+    | 'D01'
+    | 'D02'
+    | 'D03'
+    | 'D04'
+    | 'D05'
+    | 'D06'
+    | 'D07'
+    | 'D08'
+    | 'D09'
+    | 'D10'
+    | 'S01'
+    | 'CP01'
+    | 'CN01';
+
+export interface OrderInvoicePayload {
+    invoiceRequested: boolean;
+    taxRfc?: string | null;
+    taxLegalName?: string | null;
+    taxCfdiUse?: string | null;
+    taxPostalCode?: string | null;
+    taxRegime?: string | null;
+}
+
+export interface GuestOrderCredentials {
+    email?: string;
+    guestEmail?: string;
+    orderNo?: string;
+    guestAccessToken?: string;
+}
+
+export interface OrderCancelResponse {
+    message?: string;
+    status?: 'CANCELLED' | 'REFUNDED' | string;
+    refunded?: boolean;
+}
+
+export interface OrderShippingAddressUpdatePayload {
+    shippingAddress: string;
+    recipientName?: string;
+    recipientPhone?: string;
+    customerNote?: string | null;
+}
+
+export interface OrderReturnItemSelection {
+    orderItemId: number;
+    quantity: number;
+}
+
+export interface OrderReturnRequestPayload {
+    reason: string;
+    imageUrls?: string[];
+    items?: OrderReturnItemSelection[];
+}
+
+export interface StockAlert {
+    id: number;
+    userId?: number;
+    productId: number;
+    productName?: string;
+    imageUrl?: string;
+    price?: number;
+    stock?: number;
+    productStatus?: string;
+    status: 'ACTIVE' | 'NOTIFIED' | string;
+    email?: string | null;
+    inStock?: boolean;
+    createdAt?: string;
+    notifiedAt?: string | null;
+}
+
+export type StockAlertSyncResponse = StockAlert[];
+
+export interface ReviewUpdatePayload {
+    rating: number;
+    comment: string;
+    imageUrls?: string[];
+}
+
+export interface UserDataExport {
+    exportedAt?: string;
+    profile?: UserProfile & Record<string, unknown>;
+    addresses?: UserAddress[];
+    pets?: PetProfile[];
+    orders?: OrderCustomer[];
+    reviews?: PublicReview[];
+    wishlist?: WishlistItem[];
+    coupons?: UserCoupon[];
+    stockAlerts?: StockAlert[];
+    notifications?: AppNotification[];
+    supportSessions?: SupportSessionCustomer[];
+    [key: string]: unknown;
+}
+
+export interface UserDeactivatePayload {
+    currentPassword?: string;
+    emailCode?: string;
+    refreshToken?: string | null;
+}
+
+export interface UserDeactivateResponse {
+    message?: string;
+    deactivated?: boolean;
 }
 
 export interface SecurityAuditLog {

@@ -45,7 +45,9 @@ public class RateLimitService {
             "/auth/password-reset-code", "/auth/email-code", "/auth/email-login", "/auth/refresh");
     private static final Set<String> PAYMENT_SYNC_PATHS = Set.of(
             "/payment/{id}/sync", "/payment/{orderNo}/sync", "/payment/order/{id}/sync",
-            "/payments/{id}/sync", "/payments/{orderNo}/sync", "/payments/order/{id}/sync");
+            "/payment/guest/order/{id}/sync", "/payment/guest/order/{orderNo}/sync",
+            "/payments/{id}/sync", "/payments/{orderNo}/sync", "/payments/order/{id}/sync",
+            "/payments/guest/order/{id}/sync", "/payments/guest/order/{orderNo}/sync");
     private static final Set<String> PAYMENT_CALLBACK_PATHS = Set.of(
             "/payment/callback", "/payments/callback", "/payment/stripe/webhook",
             "/payments/stripe/webhook", "/payment/mercado-pago/webhook",
@@ -222,6 +224,10 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.ws-ticket-per-minute", 20),
                 positiveInt("traffic.rate-limit.profile-email-code-per-minute", 5),
                 positiveInt("traffic.rate-limit.logistics-track-per-minute", 20),
+                positiveInt("traffic.rate-limit.user-export-per-hour", 3),
+                positiveInt("traffic.rate-limit.user-deactivate-per-hour", 5),
+                positiveInt("traffic.rate-limit.return-image-upload-per-minute", 15),
+                positiveInt("traffic.rate-limit.stock-alert-write-per-minute", 30),
                 runtimeConfig.getBoolean("traffic.rate-limit.redis-enabled", true),
                 runtimeConfig.getString("traffic.rate-limit.redis-key-prefix", "shop:rate-limit"),
                 Math.max(10, Math.min(5000, runtimeConfig.getInt("traffic.rate-limit.redis-clear-scan-count", 500))),
@@ -381,8 +387,21 @@ public class RateLimitService {
         if ("GET".equals(method) && isAdminOrderListPath(path)) {
             return new EndpointLimit("GET", "admin:orders:list", config.adminOrderListPerMinute, 60);
         }
+        if ("GET".equals(method) && path.equals("/users/me/export")) {
+            return new EndpointLimit("GET", "user:export", config.userExportPerHour, 3600);
+        }
+        if (("POST".equals(method) && path.equals("/users/me/deactivate"))
+                || ("DELETE".equals(method) && path.equals("/users/me"))) {
+            return new EndpointLimit("*", "user:deactivate", config.userDeactivatePerHour, 3600);
+        }
+        if (("POST".equals(method) || "DELETE".equals(method)) && isStockAlertWritePath(path)) {
+            return new EndpointLimit("*", "stock-alerts:write", config.stockAlertWritePerMinute, 60);
+        }
         if ("GET".equals(method) && isGuestOrderLookupPath(path)) {
             return new EndpointLimit("GET", "orders:guest-lookup", config.guestOrderLookupPerMinute, 60);
+        }
+        if ("POST".equals(method) && isPaymentSyncPath(path)) {
+            return new EndpointLimit("POST", "payment:sync", config.paymentSyncPerMinute, 60);
         }
         if ("POST".equals(method) && isGuestOrderLookupPath(path)) {
             return new EndpointLimit("POST", "orders:guest-lookup", config.guestOrderLookupPerMinute, 60);
@@ -450,6 +469,9 @@ public class RateLimitService {
         if (path.equals("/reviews/images")) {
             return new EndpointLimit("POST", "reviews:images", config.reviewImageUploadPerMinute, 60);
         }
+        if (path.equals("/orders/return-images")) {
+            return new EndpointLimit("POST", "orders:return-images", config.returnImageUploadPerMinute, 60);
+        }
         if (path.equals("/pet-gallery")) {
             return new EndpointLimit("POST", "pet-gallery:upload", config.petGalleryUploadPerMinute, 60);
         }
@@ -496,11 +518,18 @@ public class RateLimitService {
     }
 
     private boolean isGuestOrderMutationPath(String path) {
-        return path.startsWith("/orders/guest/")
+        return path.equals("/orders/guest/return-images")
+                || (path.startsWith("/orders/guest/")
                 && (path.endsWith("/cancel")
                 || path.endsWith("/confirm")
                 || path.endsWith("/return")
-                || path.endsWith("/return-shipment"));
+                || path.endsWith("/return-shipment")
+                || path.endsWith("/shipping-address")
+                || path.endsWith("/invoice")));
+    }
+
+    private boolean isStockAlertWritePath(String path) {
+        return path != null && (path.equals("/stock-alerts/me") || path.startsWith("/stock-alerts/me/"));
     }
 
     private boolean isCartWritePath(String method, String path) {
@@ -758,6 +787,10 @@ public class RateLimitService {
         private final int wsTicketPerMinute;
         private final int profileEmailCodePerMinute;
         private final int logisticsTrackPerMinute;
+        private final int userExportPerHour;
+        private final int userDeactivatePerHour;
+        private final int returnImageUploadPerMinute;
+        private final int stockAlertWritePerMinute;
         private final boolean redisEnabled;
         private final String redisKeyPrefix;
         private final int redisClearScanCount;
@@ -799,6 +832,10 @@ public class RateLimitService {
                        int wsTicketPerMinute,
                        int profileEmailCodePerMinute,
                        int logisticsTrackPerMinute,
+                       int userExportPerHour,
+                       int userDeactivatePerHour,
+                       int returnImageUploadPerMinute,
+                       int stockAlertWritePerMinute,
                        boolean redisEnabled,
                        String redisKeyPrefix,
                        int redisClearScanCount,
@@ -839,6 +876,10 @@ public class RateLimitService {
             this.wsTicketPerMinute = wsTicketPerMinute;
             this.profileEmailCodePerMinute = profileEmailCodePerMinute;
             this.logisticsTrackPerMinute = logisticsTrackPerMinute;
+            this.userExportPerHour = userExportPerHour;
+            this.userDeactivatePerHour = userDeactivatePerHour;
+            this.returnImageUploadPerMinute = returnImageUploadPerMinute;
+            this.stockAlertWritePerMinute = stockAlertWritePerMinute;
             this.redisEnabled = redisEnabled;
             this.redisKeyPrefix = redisKeyPrefix;
             this.redisClearScanCount = redisClearScanCount;

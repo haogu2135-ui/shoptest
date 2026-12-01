@@ -73,17 +73,41 @@ public class RefundService {
         }
     }
 
+    public boolean isAutoRefundable(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        if (shouldRefundViaStripe(payment, channel)) {
+            return !isBlank(stripeSecretKey());
+        }
+        if (shouldRefundViaGenericApi(channel)) {
+            return true;
+        }
+        if (shouldRefundViaMercadoPago(payment, channel)) {
+            return !isBlank(mercadoPagoAccessToken());
+        }
+        return false;
+    }
+
     public Payment refundPaidPayment(Order order, String reason) {
-        return refundPaidPayment(order, reason, null);
+        return refundPaidPayment(order, reason, null, null);
     }
 
     public Payment refundPaidPayment(Order order, String reason, String manualRefundReference) {
+        return refundPaidPayment(order, reason, manualRefundReference, null);
+    }
+
+    public Payment refundPaidPayment(Order order, String reason, String manualRefundReference, BigDecimal requestedAmount) {
         String normalizedReason = normalizeReason(reason);
         String normalizedManualReference = normalizeManualRefundReference(manualRefundReference);
+        BigDecimal normalizedRequestedAmount = normalizeRequestedRefundAmount(requestedAmount);
         // Commit the REFUNDING crash-recovery transition in a short transaction
         // before issuing external provider HTTP calls so DB locks are never held
         // across network I/O and a downstream rollback cannot erase in-flight state.
-        RefundClaim claim = executeInNewTransaction(() -> claimPaymentForRefund(order));
+        RefundClaim claim = executeInNewTransaction(() -> claimPaymentForRefund(order, normalizedRequestedAmount));
         if (claim.alreadyRefunded) {
             return claim.payment;
         }
@@ -92,24 +116,47 @@ public class RefundService {
                 claim.payment,
                 normalizedReason,
                 normalizedManualReference,
+                claim.effectiveRefundAmount,
+                claim.alreadyRefundedAmount,
+                claim.partialRefund,
                 claim.newlyClaimed,
                 claim.claimedStatus);
     }
 
-    private RefundClaim claimPaymentForRefund(Order order) {
+    private BigDecimal normalizeRequestedRefundAmount(BigDecimal requestedAmount) {
+        if (requestedAmount == null) {
+            return null;
+        }
+        BigDecimal scaled = requestedAmount.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Refund amount must be greater than zero");
+        }
+        return scaled;
+    }
+
+    private RefundClaim claimPaymentForRefund(Order order, BigDecimal requestedAmount) {
         Payment payment = findLatestRefundablePayment(order.getId());
         if (payment == null) {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
+                if (requestedAmount != null) {
+                    throw new IllegalStateException("Payment has already been fully refunded");
+                }
                 return RefundClaim.alreadyRefunded(refunded);
             }
             Payment latest = paymentRepository.findLatestByOrderId(order.getId());
             if (latest != null && STATUS_REFUNDING.equals(latest.getStatus())) {
                 assertRefundingNotActivelyInFlight(latest);
-                return RefundClaim.existingRefunding(latest);
+                BigDecimal already = safeRefundedAmount(latest);
+                BigDecimal effective = resolveEffectiveRefundAmount(latest, already, requestedAmount);
+                boolean partial = already.add(effective).compareTo(latest.getAmount()) < 0;
+                return RefundClaim.existingRefunding(latest, effective, already, partial);
             }
             throw new IllegalStateException("No paid payment found for refund");
         }
+        BigDecimal alreadyRefunded = safeRefundedAmount(payment);
+        BigDecimal effectiveAmount = resolveEffectiveRefundAmount(payment, alreadyRefunded, requestedAmount);
+        boolean partialRefund = alreadyRefunded.add(effectiveAmount).compareTo(payment.getAmount()) < 0;
         String claimedStatus = refundClaimRevertStatus(payment);
         int claimed = paymentRepository.markRefunding(payment.getId());
         if (claimed == 0) {
@@ -121,28 +168,66 @@ public class RefundService {
                 Payment latest = paymentRepository.findById(payment.getId());
                 Payment target = latest == null ? payment : latest;
                 assertRefundingNotActivelyInFlight(target);
-                return RefundClaim.existingRefunding(target);
+                BigDecimal latestAlready = safeRefundedAmount(target);
+                BigDecimal latestEffective = resolveEffectiveRefundAmount(target, latestAlready, requestedAmount);
+                boolean latestPartial = latestAlready.add(latestEffective).compareTo(target.getAmount()) < 0;
+                return RefundClaim.existingRefunding(target, latestEffective, latestAlready, latestPartial);
             }
             throw new IllegalStateException("Refund state claim failed");
         }
-        return RefundClaim.newlyClaimed(payment, claimedStatus);
+        return RefundClaim.newlyClaimed(payment, claimedStatus, effectiveAmount, alreadyRefunded, partialRefund);
     }
 
-    private Payment completeRefundingPayment(Order order, Payment payment, String normalizedReason, String normalizedManualReference, boolean newlyClaimed, String claimedStatus) {
+    private BigDecimal safeRefundedAmount(Payment payment) {
+        if (payment == null || payment.getRefundedAmount() == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return payment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal resolveEffectiveRefundAmount(Payment payment, BigDecimal alreadyRefunded, BigDecimal requestedAmount) {
+        BigDecimal paymentAmount = payment == null ? null : payment.getAmount();
+        if (paymentAmount == null || paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("Payment amount is invalid");
+        }
+        BigDecimal remaining = paymentAmount.subtract(alreadyRefunded).setScale(2, RoundingMode.HALF_UP);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("No refundable balance remains for this payment");
+        }
+        if (requestedAmount == null) {
+            return remaining;
+        }
+        if (requestedAmount.compareTo(remaining) > 0) {
+            throw new IllegalArgumentException("Refund amount exceeds remaining refundable balance of " + remaining.toPlainString());
+        }
+        return requestedAmount;
+    }
+
+    private Payment completeRefundingPayment(Order order,
+                                             Payment payment,
+                                             String normalizedReason,
+                                             String normalizedManualReference,
+                                             BigDecimal effectiveRefundAmount,
+                                             BigDecimal alreadyRefundedAmount,
+                                             boolean partialRefund,
+                                             boolean newlyClaimed,
+                                             String claimedStatus) {
         Long paymentId = payment.getId();
         if (paymentId != null && !inFlightRefundPaymentIds.add(paymentId)) {
             throw new IllegalStateException("Refund is already in progress for this payment");
         }
         try {
             PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            String idempotencyKey = refundIdempotencyKey(order, payment, alreadyRefundedAmount, effectiveRefundAmount, partialRefund);
             String refundReference;
             try {
                 if (shouldRefundViaStripe(payment, channel)) {
-                    refundReference = refundStripePayment(order, payment);
+                    boolean explicitAmount = partialRefund || alreadyRefundedAmount.compareTo(BigDecimal.ZERO) > 0;
+                    refundReference = refundStripePayment(order, payment, effectiveRefundAmount, explicitAmount, idempotencyKey);
                 } else if (shouldRefundViaGenericApi(channel)) {
-                    refundReference = refundGenericApiPayment(order, payment, channel, normalizedReason);
+                    refundReference = refundGenericApiPayment(order, payment, channel, normalizedReason, effectiveRefundAmount, idempotencyKey);
                 } else if (shouldRefundViaMercadoPago(payment, channel)) {
-                    refundReference = refundMercadoPagoPayment(order, payment);
+                    refundReference = refundMercadoPagoPayment(order, payment, effectiveRefundAmount, idempotencyKey);
                 } else {
                     if (isBlank(normalizedManualReference)) {
                         throw new IllegalArgumentException(
@@ -160,12 +245,45 @@ public class RefundService {
                 throw e;
             }
             final String finalizedRefundReference = refundReference;
+            if (partialRefund) {
+                BigDecimal cumulativeRefunded = alreadyRefundedAmount.add(effectiveRefundAmount).setScale(2, RoundingMode.HALF_UP);
+                String combinedReference = appendRefundReference(payment.getRefundReference(), finalizedRefundReference);
+                return executeInNewTransaction(() -> finalizePartialRefundedPayment(
+                        payment.getId(), cumulativeRefunded, combinedReference, claimedStatus));
+            }
             return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), finalizedRefundReference));
         } finally {
             if (paymentId != null) {
                 inFlightRefundPaymentIds.remove(paymentId);
             }
         }
+    }
+
+    private Payment finalizePartialRefundedPayment(Long paymentId,
+                                                   BigDecimal cumulativeRefunded,
+                                                   String combinedReference,
+                                                   String nextStatus) {
+        int updated = paymentRepository.recordPartialRefund(paymentId, cumulativeRefunded, combinedReference, nextStatus);
+        if (updated == 0) {
+            throw new IllegalStateException("Partial refund state update failed");
+        }
+        return paymentRepository.findById(paymentId);
+    }
+
+    private String appendRefundReference(String existingReference, String newReference) {
+        String existing = trimToNull(existingReference);
+        String next = trimToNull(newReference);
+        if (existing == null) {
+            return next;
+        }
+        if (next == null || existing.equals(next)) {
+            return existing;
+        }
+        String combined = existing + "," + next;
+        if (combined.length() <= 128) {
+            return combined;
+        }
+        return next.length() <= 128 ? next : next.substring(0, 128);
     }
 
     private Payment finalizeRefundedPayment(Long paymentId, String refundReference) {
@@ -190,24 +308,43 @@ public class RefundService {
         private final boolean alreadyRefunded;
         private final boolean newlyClaimed;
         private final String claimedStatus;
+        private final BigDecimal effectiveRefundAmount;
+        private final BigDecimal alreadyRefundedAmount;
+        private final boolean partialRefund;
 
-        private RefundClaim(Payment payment, boolean alreadyRefunded, boolean newlyClaimed, String claimedStatus) {
+        private RefundClaim(Payment payment,
+                            boolean alreadyRefunded,
+                            boolean newlyClaimed,
+                            String claimedStatus,
+                            BigDecimal effectiveRefundAmount,
+                            BigDecimal alreadyRefundedAmount,
+                            boolean partialRefund) {
             this.payment = payment;
             this.alreadyRefunded = alreadyRefunded;
             this.newlyClaimed = newlyClaimed;
             this.claimedStatus = claimedStatus;
+            this.effectiveRefundAmount = effectiveRefundAmount;
+            this.alreadyRefundedAmount = alreadyRefundedAmount;
+            this.partialRefund = partialRefund;
         }
 
         private static RefundClaim alreadyRefunded(Payment payment) {
-            return new RefundClaim(payment, true, false, STATUS_PAID);
+            return new RefundClaim(payment, true, false, STATUS_PAID, BigDecimal.ZERO, BigDecimal.ZERO, false);
         }
 
-        private static RefundClaim existingRefunding(Payment payment) {
-            return new RefundClaim(payment, false, false, STATUS_PAID);
+        private static RefundClaim existingRefunding(Payment payment,
+                                                     BigDecimal effectiveRefundAmount,
+                                                     BigDecimal alreadyRefundedAmount,
+                                                     boolean partialRefund) {
+            return new RefundClaim(payment, false, false, STATUS_PAID, effectiveRefundAmount, alreadyRefundedAmount, partialRefund);
         }
 
-        private static RefundClaim newlyClaimed(Payment payment, String claimedStatus) {
-            return new RefundClaim(payment, false, true, claimedStatus);
+        private static RefundClaim newlyClaimed(Payment payment,
+                                                String claimedStatus,
+                                                BigDecimal effectiveRefundAmount,
+                                                BigDecimal alreadyRefundedAmount,
+                                                boolean partialRefund) {
+            return new RefundClaim(payment, false, true, claimedStatus, effectiveRefundAmount, alreadyRefundedAmount, partialRefund);
         }
     }
 
@@ -293,7 +430,7 @@ public class RefundService {
         return !isBlank(mercadoPagoAccessToken());
     }
 
-    private String refundMercadoPagoPayment(Order order, Payment payment) {
+    private String refundMercadoPagoPayment(Order order, Payment payment, BigDecimal refundAmount, String idempotencyKey) {
         String accessToken = mercadoPagoAccessToken();
         if (isBlank(accessToken)) {
             throw new IllegalStateException("Mercado Pago access token is not configured");
@@ -302,8 +439,7 @@ public class RefundService {
         if (isBlank(providerPaymentId)) {
             throw new IllegalStateException("Mercado Pago payment reference is missing");
         }
-        BigDecimal paymentAmount = payment.getAmount();
-        if (paymentAmount == null || paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (refundAmount == null || refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalStateException("Payment amount is invalid");
         }
         String baseUrl = mercadoPagoApiBaseUrl().replaceAll("/+$", "");
@@ -313,7 +449,6 @@ public class RefundService {
         boolean allowLocal = runtimeConfig != null && runtimeConfig.getBoolean("payment.gateway-allow-local", false);
         String safeRefundUrl = GatewayUrlValidator.requireOutboundHttpUrl(rawRefundUrl, allowLocal, "Mercado Pago refund URL");
 
-        String idempotencyKey = refundIdempotencyKey(order, payment);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setAccept(List.of(MediaType.APPLICATION_JSON));
@@ -321,7 +456,7 @@ public class RefundService {
         headers.set("X-Idempotency-Key", idempotencyKey);
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("amount", paymentAmount.setScale(2, RoundingMode.HALF_UP));
+        payload.put("amount", refundAmount.setScale(2, RoundingMode.HALF_UP));
 
         ResponseEntity<String> response;
         try {
@@ -337,10 +472,10 @@ public class RefundService {
         if (!response.getStatusCode().is2xxSuccessful()) {
             throw new IllegalStateException("Mercado Pago refund failed with status " + response.getStatusCodeValue());
         }
-        return parseMercadoPagoRefundReference(response.getBody(), payment);
+        return parseMercadoPagoRefundReference(response.getBody(), refundAmount);
     }
 
-    private String parseMercadoPagoRefundReference(String responseBody, Payment payment) {
+    private String parseMercadoPagoRefundReference(String responseBody, BigDecimal expectedAmount) {
         if (isBlank(responseBody)) {
             throw new IllegalStateException("Mercado Pago refund response is empty");
         }
@@ -360,7 +495,6 @@ public class RefundService {
             } catch (NumberFormatException e) {
                 throw new IllegalStateException("Mercado Pago refund response amount is invalid");
             }
-            BigDecimal expectedAmount = payment.getAmount();
             if (expectedAmount == null || refundedAmount.compareTo(expectedAmount) != 0) {
                 throw new IllegalStateException("Mercado Pago refund amount mismatch");
             }
@@ -394,7 +528,7 @@ public class RefundService {
         return configured == null ? "https://api.mercadopago.com" : configured;
     }
 
-    private String refundStripePayment(Order order, Payment payment) {
+    private String refundStripePayment(Order order, Payment payment, BigDecimal refundAmount, boolean explicitAmount, String idempotencyKey) {
         String secretKey = stripeSecretKey();
         if (isBlank(secretKey)) {
             throw new IllegalStateException("Stripe secret key is not configured");
@@ -403,19 +537,28 @@ public class RefundService {
         if (isBlank(paymentIntent)) {
             throw new IllegalStateException("Stripe payment intent is missing");
         }
+        PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        if (channel == null) {
+            throw new IllegalStateException("Stripe payment channel is not configured");
+        }
+        String expectedCurrency = resolveCurrency(channel);
         try {
-            Refund refund = Refund.create(RefundCreateParams.builder()
-                    .setPaymentIntent(paymentIntent)
-                    .build(),
-                    stripeRequestOptions(secretKey, "return-refund-" + order.getId() + "-" + payment.getId()));
-            validateStripeRefund(refund, payment);
+            RefundCreateParams.Builder paramsBuilder = RefundCreateParams.builder()
+                    .setPaymentIntent(paymentIntent);
+            if (explicitAmount) {
+                paramsBuilder.setAmount(toStripeMinorUnit(refundAmount, expectedCurrency));
+            }
+            Refund refund = Refund.create(
+                    paramsBuilder.build(),
+                    stripeRequestOptions(secretKey, idempotencyKey));
+            validateStripeRefund(refund, payment, refundAmount);
             return refund.getId();
         } catch (StripeException e) {
             throw stripeProviderUnavailable("Stripe refund failed", e);
         }
     }
 
-    private void validateStripeRefund(Refund refund, Payment payment) {
+    private void validateStripeRefund(Refund refund, Payment payment, BigDecimal expectedRefundAmount) {
         if (refund == null || isBlank(refund.getId())) {
             throw new IllegalStateException("Stripe refund response is missing refund reference");
         }
@@ -431,7 +574,7 @@ public class RefundService {
         if (actualCurrency == null || !expectedCurrency.equalsIgnoreCase(actualCurrency)) {
             throw new IllegalStateException("Stripe refund currency mismatch");
         }
-        long expectedAmount = toStripeMinorUnit(payment.getAmount(), expectedCurrency);
+        long expectedAmount = toStripeMinorUnit(expectedRefundAmount, expectedCurrency);
         if (refund.getAmount() == null || refund.getAmount().longValue() != expectedAmount) {
             throw new IllegalStateException("Stripe refund amount mismatch");
         }
@@ -475,7 +618,12 @@ public class RefundService {
         }
     }
 
-    private String refundGenericApiPayment(Order order, Payment payment, PaymentChannelConfig.Channel channel, String reason) {
+    private String refundGenericApiPayment(Order order,
+                                           Payment payment,
+                                           PaymentChannelConfig.Channel channel,
+                                           String reason,
+                                           BigDecimal refundAmount,
+                                           String idempotencyKey) {
         String refundUrl = trimToNull(channel.getRefundUrl());
         if (refundUrl == null) {
             throw new IllegalStateException("Refund URL is not configured for channel " + channel.getCode());
@@ -488,11 +636,10 @@ public class RefundService {
         payload.put("transactionId", payment.getTransactionId());
         payload.put("providerReference", payment.getProviderReference());
         payload.put("channel", payment.getChannel());
-        payload.put("amount", normalizeAmount(payment.getAmount()));
+        payload.put("amount", normalizeAmount(refundAmount));
         payload.put("currency", resolveCurrency(channel));
         payload.put("reason", firstNonBlank(reason, "RETURN_COMPLETED"));
         payload.put("merchantId", trimToNull(channel.getMerchantId()));
-        String idempotencyKey = refundIdempotencyKey(order, payment);
         payload.put("idempotencyKey", idempotencyKey);
         ResponseEntity<String> response;
         try {
@@ -507,7 +654,7 @@ public class RefundService {
         if (!response.getStatusCode().is2xxSuccessful()) {
             throw new IllegalStateException("Gateway refund request failed with status " + response.getStatusCodeValue());
         }
-        return parseRefundReference(response.getBody(), payment, channel);
+        return parseRefundReference(response.getBody(), refundAmount, channel);
     }
 
     private HttpHeaders buildHeaders(PaymentChannelConfig.Channel channel, String idempotencyKey) {
@@ -522,7 +669,7 @@ public class RefundService {
         return headers;
     }
 
-    private String parseRefundReference(String responseBody, Payment payment, PaymentChannelConfig.Channel channel) {
+    private String parseRefundReference(String responseBody, BigDecimal expectedAmount, PaymentChannelConfig.Channel channel) {
         if (isBlank(responseBody)) {
             throw new IllegalStateException("Gateway refund response is empty");
         }
@@ -535,7 +682,7 @@ public class RefundService {
                     throw new IllegalStateException("Gateway refund rejected with status " + status);
                 }
             }
-            validateGatewayRefundAmount(root, payment, channel);
+            validateGatewayRefundAmount(root, expectedAmount, channel);
             String reference = firstNonBlank(
                     readText(root, "refundReference"),
                     readText(root, "refundId"),
@@ -552,7 +699,7 @@ public class RefundService {
         }
     }
 
-    private void validateGatewayRefundAmount(JsonNode root, Payment payment, PaymentChannelConfig.Channel channel) {
+    private void validateGatewayRefundAmount(JsonNode root, BigDecimal expectedAmount, PaymentChannelConfig.Channel channel) {
         String amountText = firstNonBlank(
                 readText(root, "amount"),
                 readText(root, "refundAmount"),
@@ -567,7 +714,6 @@ public class RefundService {
         } catch (NumberFormatException e) {
             throw new IllegalStateException("Gateway refund response amount is invalid");
         }
-        BigDecimal expectedAmount = payment.getAmount();
         if (expectedAmount == null || refundedAmount.compareTo(expectedAmount) != 0) {
             throw new IllegalStateException("Gateway refund response amount mismatch");
         }
@@ -601,8 +747,16 @@ public class RefundService {
         return amount == null ? "0" : amount.stripTrailingZeros().toPlainString();
     }
 
-    private String refundIdempotencyKey(Order order, Payment payment) {
-        return "return-refund-" + order.getId() + "-" + payment.getId();
+    private String refundIdempotencyKey(Order order,
+                                        Payment payment,
+                                        BigDecimal alreadyRefundedAmount,
+                                        BigDecimal effectiveRefundAmount,
+                                        boolean partialRefund) {
+        String base = "return-refund-" + order.getId() + "-" + payment.getId();
+        if (!partialRefund && (alreadyRefundedAmount == null || alreadyRefundedAmount.compareTo(BigDecimal.ZERO) == 0)) {
+            return base;
+        }
+        return base + "-" + normalizeAmount(alreadyRefundedAmount) + "-" + normalizeAmount(effectiveRefundAmount);
     }
 
     private String normalizeReason(String reason) {

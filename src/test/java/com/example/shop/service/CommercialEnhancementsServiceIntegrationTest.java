@@ -278,6 +278,7 @@ class CommercialEnhancementsServiceIntegrationTest {
         duplicate.setDiscountPercent(90);
         assertThrows(IllegalArgumentException.class, () -> couponService.save(duplicate, null));
 
+        when(userCouponMapper.countByCouponIdAndUserId(saved.getId(), alice.getId())).thenReturn(0);
         when(userCouponMapper.findByCouponIdAndUserId(saved.getId(), alice.getId())).thenReturn(null);
         when(userCouponMapper.insert(any(UserCoupon.class))).thenAnswer(inv -> {
             UserCoupon uc = inv.getArgument(0);
@@ -290,6 +291,7 @@ class CommercialEnhancementsServiceIntegrationTest {
         assertEquals("SUMMER_10", redeemed.getCode());
         assertEquals(saved.getId(), redeemed.getCouponId());
 
+        when(userCouponMapper.countByCouponIdAndUserId(saved.getId(), alice.getId())).thenReturn(1);
         when(userCouponMapper.findByCouponIdAndUserId(saved.getId(), alice.getId())).thenReturn(redeemed);
         ResponseStatusException alreadyClaimed = assertThrows(ResponseStatusException.class,
                 () -> couponService.redeemByCode("SUMMER_10", alice.getId()));

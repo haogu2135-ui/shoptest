@@ -1,5 +1,7 @@
 package com.example.shop.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import javax.persistence.Column;
@@ -12,6 +14,10 @@ import javax.persistence.Table;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import javax.validation.constraints.DecimalMin;
 import javax.validation.constraints.Max;
 import javax.validation.constraints.Min;
@@ -93,9 +99,106 @@ public class Coupon implements Serializable {
     @Size(max = 2000)
     private String description;
 
+    @Column(name = "applicable_scope", nullable = false, length = 20)
+    @NotBlank
+    @Size(max = 20)
+    private String applicableScope = "ALL";
+
+    @Column(name = "applicable_category_ids", columnDefinition = "TEXT")
+    @JsonIgnore
+    private String applicableCategoryIds;
+
+    @Column(name = "applicable_product_ids", columnDefinition = "TEXT")
+    @JsonIgnore
+    private String applicableProductIds;
+
+    @Column(name = "max_claims_per_user", nullable = false)
+    @Min(1)
+    private Integer maxClaimsPerUser = 1;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @JsonProperty("applicableCategoryIds")
+    public List<Long> getApplicableCategoryIdList() {
+        return parseIdList(applicableCategoryIds);
+    }
+
+    @JsonProperty("applicableCategoryIds")
+    public void setApplicableCategoryIdList(List<Long> ids) {
+        this.applicableCategoryIds = formatIdList(ids);
+    }
+
+    @JsonProperty("applicableProductIds")
+    public List<Long> getApplicableProductIdList() {
+        return parseIdList(applicableProductIds);
+    }
+
+    @JsonProperty("applicableProductIds")
+    public void setApplicableProductIdList(List<Long> ids) {
+        this.applicableProductIds = formatIdList(ids);
+    }
+
+    public static List<Long> parseIdList(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        String cleaned = raw.trim();
+        if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
+            cleaned = cleaned.substring(1, cleaned.length() - 1).trim();
+        }
+        if (cleaned.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> unique = new LinkedHashSet<>();
+        for (String token : cleaned.split(",")) {
+            String trimmed = token == null ? "" : token.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length() >= 2) {
+                trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+            }
+            if (trimmed.matches("\\d+")) {
+                try {
+                    long parsed = Long.parseLong(trimmed);
+                    if (parsed > 0) {
+                        unique.add(parsed);
+                    }
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+            }
+        }
+        return unique.isEmpty() ? List.of() : new ArrayList<>(unique);
+    }
+
+    public static String formatIdList(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return null;
+        }
+        Set<Long> unique = new LinkedHashSet<>();
+        for (Long id : ids) {
+            if (id != null && id > 0) {
+                unique.add(id);
+            }
+        }
+        if (unique.isEmpty()) {
+            return null;
+        }
+        StringBuilder builder = new StringBuilder("[");
+        boolean first = true;
+        for (Long id : unique) {
+            if (!first) {
+                builder.append(',');
+            }
+            builder.append(id);
+            first = false;
+        }
+        builder.append(']');
+        return builder.toString();
+    }
 }

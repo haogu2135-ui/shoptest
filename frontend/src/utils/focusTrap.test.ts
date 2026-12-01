@@ -1,4 +1,4 @@
-import { activateFocusTrap, getFocusableElements } from './focusTrap';
+import { activateFocusTrap, getFocusableElements, hasActiveFocusTrap } from './focusTrap';
 
 describe('focusTrap', () => {
   it('finds focusable elements and excludes masked controls', () => {
@@ -189,6 +189,124 @@ describe('focusTrap', () => {
     customFallback.remove();
     panel.remove();
     main.remove();
+    jest.useRealTimers();
+  });
+
+  it('uses a LIFO stack so only the topmost nested trap handles Escape and Tab', () => {
+    jest.useFakeTimers();
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const outerPanel = document.createElement('div');
+    outerPanel.tabIndex = -1;
+    outerPanel.innerHTML = `
+      <button type="button" class="outer-first">Outer First</button>
+      <button type="button" class="outer-last">Outer Last</button>
+    `;
+    const innerPanel = document.createElement('div');
+    innerPanel.tabIndex = -1;
+    innerPanel.innerHTML = `
+      <button type="button" class="inner-first">Inner First</button>
+      <button type="button" class="inner-last">Inner Last</button>
+    `;
+    document.body.appendChild(outerPanel);
+    document.body.appendChild(innerPanel);
+
+    const outerEscape = jest.fn();
+    const innerEscape = jest.fn();
+
+    expect(hasActiveFocusTrap()).toBe(false);
+    const cleanupOuter = activateFocusTrap({
+      getPanel: () => outerPanel,
+      onEscape: outerEscape,
+    });
+    jest.runOnlyPendingTimers();
+    expect(hasActiveFocusTrap()).toBe(true);
+    expect(outerPanel.querySelector('.outer-first')).toHaveFocus();
+
+    const cleanupInner = activateFocusTrap({
+      getPanel: () => innerPanel,
+      onEscape: innerEscape,
+    });
+    jest.runOnlyPendingTimers();
+    expect(innerPanel.querySelector('.inner-first')).toHaveFocus();
+
+    // Pressing Escape only invokes the topmost trap.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(innerEscape).toHaveBeenCalledTimes(1);
+    expect(outerEscape).not.toHaveBeenCalled();
+
+    // Tabbing inside the inner trap wraps strictly within the inner panel (never yanked to outer).
+    const innerFirst = innerPanel.querySelector('.inner-first') as HTMLButtonElement;
+    const innerLast = innerPanel.querySelector('.inner-last') as HTMLButtonElement;
+    innerLast.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(innerFirst).toHaveFocus();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(innerLast).toHaveFocus();
+
+    // Closing the inner trap restores focus to outer and re-enables outer Escape/Tab.
+    cleanupInner();
+    expect(hasActiveFocusTrap()).toBe(true);
+    expect(outerPanel.querySelector('.outer-first')).toHaveFocus();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(outerEscape).toHaveBeenCalledTimes(1);
+    expect(innerEscape).toHaveBeenCalledTimes(1);
+
+    cleanupOuter();
+    expect(hasActiveFocusTrap()).toBe(false);
+    expect(trigger).toHaveFocus();
+
+    outerPanel.remove();
+    innerPanel.remove();
+    trigger.remove();
+    jest.useRealTimers();
+  });
+
+  it('prevents lower traps from handling Escape when top trap disables Escape, and avoids focus theft on out-of-order cleanup', () => {
+    jest.useFakeTimers();
+    const outerPanel = document.createElement('div');
+    outerPanel.tabIndex = -1;
+    outerPanel.innerHTML = '<button type="button" class="outer-btn">Outer</button>';
+    const innerPanel = document.createElement('div');
+    innerPanel.tabIndex = -1;
+    innerPanel.innerHTML = '<button type="button" class="inner-btn">Inner</button>';
+    document.body.appendChild(outerPanel);
+    document.body.appendChild(innerPanel);
+
+    const outerEscape = jest.fn();
+    const cleanupOuter = activateFocusTrap({
+      getPanel: () => outerPanel,
+      onEscape: outerEscape,
+    });
+    jest.runOnlyPendingTimers();
+
+    const cleanupInner = activateFocusTrap({
+      getPanel: () => innerPanel,
+      escapeEnabled: false,
+    });
+    jest.runOnlyPendingTimers();
+
+    const innerBtn = innerPanel.querySelector('.inner-btn') as HTMLButtonElement;
+    expect(innerBtn).toHaveFocus();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(outerEscape).not.toHaveBeenCalled();
+
+    // Out-of-order cleanup of outer must not steal focus away from inner.
+    cleanupOuter();
+    expect(innerBtn).toHaveFocus();
+    expect(hasActiveFocusTrap()).toBe(true);
+
+    cleanupInner();
+    expect(hasActiveFocusTrap()).toBe(false);
+
+    outerPanel.remove();
+    innerPanel.remove();
     jest.useRealTimers();
   });
 });

@@ -580,6 +580,45 @@ class RateLimitServiceTest {
         assertEquals(105, status.getAcceptedRequests());
     }
 
+    @Test
+    void round2PrivacyGuestMutationAndPaymentSyncPathsUseDedicatedLimits() {
+        when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.user-export-per-hour", 3)).thenReturn(3);
+        when(runtimeConfig.getInt("traffic.rate-limit.user-deactivate-per-hour", 5)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.guest-order-mutation-per-minute", 10)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.payment-sync-per-minute", 30)).thenReturn(2);
+        when(runtimeConfig.getInt("traffic.rate-limit.stock-alert-write-per-minute", 30)).thenReturn(2);
+
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "alice", "n/a", List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
+
+        assertTrue(service.check(request("GET", "/users/me/export"), auth).isAllowed());
+        assertTrue(service.check(request("GET", "/users/me/export"), auth).isAllowed());
+        assertTrue(service.check(request("GET", "/users/me/export"), auth).isAllowed());
+        assertFalse(service.check(request("GET", "/users/me/export"), auth).isAllowed());
+        assertHotBucketPath("user:export");
+
+        assertTrue(service.check(request("POST", "/users/me/deactivate"), auth).isAllowed());
+        assertTrue(service.check(request("DELETE", "/users/me"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/users/me/deactivate"), auth).isAllowed());
+        assertHotBucketPath("user:deactivate");
+
+        assertTrue(service.check(request("POST", "/orders/guest/return-images"), null).isAllowed());
+        assertTrue(service.check(request("POST", "/orders/guest/99/shipping-address"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/orders/guest/99/invoice"), null).isAllowed());
+        assertHotBucketPath("orders:guest-mutation");
+
+        assertTrue(service.check(request("POST", "/payments/guest/order/99/sync"), null).isAllowed());
+        assertTrue(service.check(request("POST", "/payments/guest/order/100/sync"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/payments/guest/order/101/sync"), null).isAllowed());
+        assertHotBucketPath("payment:sync");
+
+        assertTrue(service.check(request("POST", "/stock-alerts/me"), auth).isAllowed());
+        assertTrue(service.check(request("DELETE", "/stock-alerts/me/55"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/stock-alerts/me/sync"), auth).isAllowed());
+        assertHotBucketPath("stock-alerts:write");
+    }
+
     private MockHttpServletRequest request(String method, String path) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setRemoteAddr("203.0.113.9");

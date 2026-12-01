@@ -23,6 +23,8 @@ public class Payment implements Serializable {
     @NotNull
     @DecimalMin("0.00")
     private BigDecimal amount;
+    @DecimalMin("0.00")
+    private BigDecimal refundedAmount;
     @NotBlank
     @Size(max = 30)
     private String channel;
