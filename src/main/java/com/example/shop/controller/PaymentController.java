@@ -98,7 +98,7 @@ public class PaymentController {
             auditLogService.record("PAYMENT_CREATE", "SUCCESS", authentication, "PAYMENT", payment.getId(), httpRequest,
                     "Payment created",
                     "orderId=" + request.getOrderId() + ",channel=" + payment.getChannel() + ",amount=" + payment.getAmount());
-            return ResponseEntity.ok(customerPaymentResponse(payment));
+            return noStore(customerPaymentResponse(payment));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_CREATE", "FAILURE", authentication, "ORDER", request.getOrderId(), httpRequest,
                     e.getMessage(), "channel=" + request.getChannel());
@@ -123,7 +123,7 @@ public class PaymentController {
             Payment payment = paymentService.simulatePaid(id);
             auditLogService.record("PAYMENT_SIMULATE_PAID", "SUCCESS", authentication, "PAYMENT", id, request,
                     "Payment simulated as paid", payment.getOrderNo());
-            return ResponseEntity.ok(paymentResponse(payment));
+            return noStore(paymentResponse(payment));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_SIMULATE_PAID", "FAILURE", authentication, "PAYMENT", id, request,
                     e.getMessage(), null);
@@ -147,7 +147,7 @@ public class PaymentController {
             Payment payment = paymentService.simulateCallback(id);
             auditLogService.record("PAYMENT_SIMULATE_CALLBACK", "SUCCESS", authentication, "PAYMENT", id, request,
                     "Payment callback simulated", payment.getOrderNo());
-            return ResponseEntity.ok(paymentResponse(payment));
+            return noStore(paymentResponse(payment));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_SIMULATE_CALLBACK", "FAILURE", authentication, "PAYMENT", id, request,
                     e.getMessage(), null);
@@ -176,7 +176,7 @@ public class PaymentController {
             Payment payment = paymentService.syncPayment(id);
             auditLogService.record("PAYMENT_SYNC", "SUCCESS", authentication, "PAYMENT", id, request,
                     "Payment state synced", payment.getOrderNo());
-            return ResponseEntity.ok(customerPaymentResponse(payment));
+            return noStore(customerPaymentResponse(payment));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_SYNC", "FAILURE", authentication, "PAYMENT", id, request,
                     e.getMessage(), null);
@@ -203,7 +203,7 @@ public class PaymentController {
             List<Payment> payments = paymentService.syncPaymentsByOrderId(orderId);
             auditLogService.record("PAYMENT_SYNC_ORDER", "SUCCESS", authentication, "ORDER", orderId, request,
                     "Order payment states synced", "count=" + payments.size());
-            return ResponseEntity.ok(customerPaymentResponses(payments));
+            return noStore(customerPaymentResponses(payments));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_SYNC_ORDER", "FAILURE", authentication, "ORDER", orderId, request,
                     e.getMessage(), null);
@@ -228,7 +228,7 @@ public class PaymentController {
             auditLogService.record("PAYMENT_CALLBACK", "SUCCESS", null, null, null, "PAYMENT", payment.getId(), httpRequest,
                     "Payment callback accepted",
                     "orderNo=" + request.getOrderNo() + ",channel=" + request.getChannel() + ",status=" + request.getStatus());
-            return ResponseEntity.ok(Map.of("received", true));
+            return noStore(Map.of("received", true));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_CALLBACK", "FAILURE", null, null, null, "ORDER", request.getOrderNo(), httpRequest,
                     e.getMessage(), "channel=" + request.getChannel());
@@ -252,7 +252,7 @@ public class PaymentController {
             auditLogService.record("STRIPE_WEBHOOK", "SUCCESS", null, null, null,
                     "PAYMENT", payment != null ? payment.getId() : null, request,
                     "Stripe webhook accepted", evidenceMetadata);
-            return ResponseEntity.ok(Map.of("received", true));
+            return noStore(Map.of("received", true));
         } catch (IllegalArgumentException e) {
             auditLogService.record("STRIPE_WEBHOOK", "FAILURE", null, null, null, "PAYMENT", null, request, e.getMessage(), null);
             recordPaymentBlacklistFailureIfSuspicious(request, e);
@@ -285,7 +285,7 @@ public class PaymentController {
             auditLogService.record("MERCADO_PAGO_WEBHOOK", "SUCCESS", null, null, null,
                     "PAYMENT", payment != null ? payment.getId() : null, request,
                     "Mercado Pago webhook accepted", evidenceMetadata);
-            return ResponseEntity.ok(Map.of("received", true));
+            return noStore(Map.of("received", true));
         } catch (IllegalArgumentException e) {
             auditLogService.record("MERCADO_PAGO_WEBHOOK", "FAILURE", null, null, null, "PAYMENT", null, request, e.getMessage(), null);
             recordPaymentBlacklistFailureIfSuspicious(request, e);
@@ -301,7 +301,7 @@ public class PaymentController {
                                                                        Authentication authentication) {
         assertCanSeeOrder(orderId, authentication);
         List<Payment> payments = paymentService.findStoredByOrderId(orderId);
-        return ResponseEntity.ok(customerPaymentResponses(payments));
+        return noStore(customerPaymentResponses(payments));
     }
 
     @PostMapping("/guest/order/{orderId}")
@@ -311,7 +311,7 @@ public class PaymentController {
         requireSecurePaymentTransport(request);
         GuestOrderAccessRequest access = requireGuestAccessRequest(body);
         assertCanSeeGuestOrder(orderId, access.getGuestEmail(), access.getOrderNo(), access.getGuestAccessToken(), request);
-        return ResponseEntity.ok(customerPaymentResponses(paymentService.findStoredByOrderId(orderId)));
+        return noStore(customerPaymentResponses(paymentService.findStoredByOrderId(orderId)));
     }
 
     @GetMapping("/order/{orderId}/latest")
@@ -319,7 +319,7 @@ public class PaymentController {
                                                                        Authentication authentication) {
         assertCanSeeOrder(orderId, authentication);
         Payment payment = paymentService.findStoredLatestByOrderId(orderId);
-        return payment != null ? ResponseEntity.ok(customerPaymentResponse(payment)) : ResponseEntity.notFound().build();
+        return payment != null ? noStore(customerPaymentResponse(payment)) : notFoundNoStore();
     }
 
     @PostMapping("/guest/order/{orderId}/latest")
@@ -330,7 +330,7 @@ public class PaymentController {
         GuestOrderAccessRequest access = requireGuestAccessRequest(body);
         assertCanSeeGuestOrder(orderId, access.getGuestEmail(), access.getOrderNo(), access.getGuestAccessToken(), request);
         Payment payment = paymentService.findStoredLatestByOrderId(orderId);
-        return payment != null ? ResponseEntity.ok(customerPaymentResponse(payment)) : ResponseEntity.notFound().build();
+        return payment != null ? noStore(customerPaymentResponse(payment)) : notFoundNoStore();
     }
 
     private GuestOrderAccessRequest requireGuestAccessRequest(GuestOrderAccessRequest body) {
@@ -512,6 +512,18 @@ public class PaymentController {
         return PaymentResponse.from(payment, resolvePaymentCurrency(payment));
     }
 
+    private <T> ResponseEntity<T> noStore(T body) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(body);
+    }
+
+    private <T> ResponseEntity<T> notFoundNoStore() {
+        return ResponseEntity.notFound()
+                .cacheControl(CacheControl.noStore())
+                .build();
+    }
+
     private PaymentCustomerResponse customerPaymentResponse(Payment payment) {
         return PaymentCustomerResponse.from(payment, resolvePaymentCurrency(payment));
     }
@@ -587,13 +599,13 @@ public class PaymentController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> webhookEvidence() {
         if (webhookEvidenceService == null) {
-            return ResponseEntity.ok(Map.of(
+            return noStore(Map.of(
                     "stripe", Map.of("successCount", 0),
                     "mercadoPago", Map.of("successCount", 0),
                     "anyProviderLikeSuccess", false
             ));
         }
-        return ResponseEntity.ok(webhookEvidenceService.snapshot());
+        return noStore(webhookEvidenceService.snapshot());
     }
 
 }

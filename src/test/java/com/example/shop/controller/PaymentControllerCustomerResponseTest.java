@@ -64,6 +64,7 @@ class PaymentControllerCustomerResponseTest {
                 authentication);
 
         assertEquals(200, response.getStatusCodeValue());
+        assertNoStore(response);
         assertNotNull(response.getBody());
         PaymentCustomerResponse body = response.getBody().get(0);
         assertEquals(payment.getId(), body.getId());
@@ -86,6 +87,7 @@ class PaymentControllerCustomerResponseTest {
                 new MockHttpServletRequest("POST", "/payments/guest/order/42/latest"));
 
         assertEquals(200, response.getStatusCodeValue());
+        assertNoStore(response);
         assertNotNull(response.getBody());
         assertNoRefundReference(response.getBody());
     }
@@ -156,6 +158,10 @@ class PaymentControllerCustomerResponseTest {
     private void assertNoRefundReference(PaymentCustomerResponse body) {
         Map<?, ?> serialized = objectMapper.convertValue(body, Map.class);
         assertFalse(serialized.containsKey("refundReference"));
+    }
+
+    private void assertNoStore(ResponseEntity<?> response) {
+        assertEquals("no-store", response.getHeaders().getCacheControl());
     }
 
     private Payment refundedPayment() {
