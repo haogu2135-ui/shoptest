@@ -58,6 +58,26 @@
         LIMIT #{limit}
     </select>
 
+    <select id="findCoPurchasedProducts" resultType="java.util.HashMap">
+        SELECT
+            oi2.product_id AS productId,
+            COUNT(DISTINCT oi1.order_id) AS coPurchaseCount
+        FROM order_items oi1
+        INNER JOIN order_items oi2
+            ON oi2.order_id = oi1.order_id
+           AND oi2.product_id IS NOT NULL
+           AND oi2.product_id &lt;&gt; oi1.product_id
+        INNER JOIN orders o ON o.id = oi1.order_id
+        WHERE oi1.product_id = #{productId}
+          AND o.status IN
+        <foreach collection="paidStatuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+        GROUP BY oi2.product_id
+        ORDER BY coPurchaseCount DESC, oi2.product_id ASC
+        LIMIT #{limit}
+    </select>
+
     <select id="findByOrderIdAndProductId" resultMap="orderItemMap">
         SELECT oi.*,
                COALESCE(p.name, oi.product_name_snapshot, CONCAT('#', oi.product_id)) as product_name,

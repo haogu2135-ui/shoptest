@@ -44,10 +44,14 @@
   touch-action: manipulation;
 }
 
-.shop-dropdown__item:hover,
-.shop-dropdown__item:focus-visible {
+.shop-dropdown__item:hover {
   background: rgba(18, 71, 52, 0.07);
-  outline: none;
+}
+
+.shop-dropdown__item:focus-visible {
+  background: rgba(18, 71, 52, 0.09);
+  outline: 2px solid #124734;
+  outline-offset: 2px;
 }
 
 .shop-dropdown__item--expanded,

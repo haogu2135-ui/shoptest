@@ -3,6 +3,7 @@ import type { AxiosResponse } from 'axios';
 import type {
   AdminPayment,
   AppNotification,
+  BoughtTogetherResponse,
   Brand,
   BrandPublic,
   CartItem,
@@ -15,6 +16,8 @@ import type {
   GuestOrderCredentials,
   LogisticsCarrier,
   LogisticsTrackResponse,
+  LoyaltyRedeemResponse,
+  LoyaltySummary,
   Order,
   OrderCancelResponse,
   OrderCustomer,
@@ -412,7 +415,29 @@ export const productApi = {
                     }
                     return normalized;
                 }), options);
-    }
+    },
+    getBoughtTogether: (id: number, limit = 4, options?: ApiRequestOptions) => {
+        const productId = normalizePositiveInt(id);
+        if (!productId) {
+            return Promise.resolve({
+                data: { productId: 0, items: [] },
+            } as unknown as AxiosResponse<BoughtTogetherResponse>);
+        }
+        const normalizedLimit = normalizeBoundedPositiveInt(limit, 4, 8);
+        return api.get<BoughtTogetherResponse>(
+            `/products/${productId}/bought-together`,
+            anonymousGetConfig({ params: { limit: normalizedLimit } }, options),
+        ).then((response) => {
+            const raw = response?.data as Partial<BoughtTogetherResponse> | null | undefined;
+            return {
+                ...response,
+                data: {
+                    productId: Number(raw?.productId) || productId,
+                    items: Array.isArray(raw?.items) ? raw.items : [],
+                },
+            } as AxiosResponse<BoughtTogetherResponse>;
+        });
+    },
 };
 
 export const searchApi = {
@@ -1752,4 +1777,20 @@ export const supportApi = {
     markGuestRead: (sessionId: number, orderNo: string, email: string, options?: ApiRequestOptions) => api.put(`/support/guest/sessions/${toPathId(sessionId)}/read`, {
         ...(guestParams(email, orderNo) || { orderNo: normalizeOrderTrackingNumber(orderNo) }),
     }, guestRequestConfig(email, orderNo, withRequestOptions({}, options))),
+};
+
+export const loyaltyApi = {
+    getMyLoyalty: (options?: ApiRequestOptions) =>
+        api.get<LoyaltySummary>('/loyalty/me', withRequestOptions({}, options)),
+    redeemReward: (rewardCode: string, options?: ApiRequestOptions) => {
+        const normalizedCode = normalizeTextParam(rewardCode, 64).toUpperCase();
+        if (!normalizedCode) {
+            return Promise.reject(new Error('Reward code is required'));
+        }
+        return api.post<LoyaltyRedeemResponse>(
+            '/loyalty/me/redeem',
+            { rewardCode: normalizedCode },
+            withRequestOptions({}, options),
+        ).finally(clearCouponCache);
+    },
 };

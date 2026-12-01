@@ -713,11 +713,16 @@
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.product-review__histRow:hover,
-.product-review__histRow:focus-visible {
+.product-review__histRow:hover {
   background: #edf6f0;
   border-color: #c5decb;
-  outline: none;
+}
+
+.product-review__histRow:focus-visible {
+  background: #edf6f0;
+  border-color: #124734;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
 }
 
 .product-review__histRow--active {
@@ -788,11 +793,16 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.product-review__filterPill:hover,
+.product-review__filterPill:hover {
+  border-color: #124734;
+  background: #eff7f2;
+}
+
 .product-review__filterPill:focus-visible {
   border-color: #124734;
   background: #eff7f2;
-  outline: none;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
 }
 
 .product-review__filterPill--active {
@@ -843,11 +853,16 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.product-review__helpfulBtn:hover:not(:disabled),
+.product-review__helpfulBtn:hover:not(:disabled) {
+  border-color: #124734;
+  background: #f0f8f3;
+}
+
 .product-review__helpfulBtn:focus-visible:not(:disabled) {
   border-color: #124734;
   background: #f0f8f3;
-  outline: none;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
 }
 
 .product-review__helpfulBtn--voted {
@@ -873,12 +888,18 @@
   transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.product-review__galleryBtn:hover,
+.product-review__galleryBtn:hover {
+  border-color: #124734;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(18, 71, 52, 0.14);
+}
+
 .product-review__galleryBtn:focus-visible {
   border-color: #124734;
   transform: translateY(-1px);
   box-shadow: 0 6px 14px rgba(18, 71, 52, 0.14);
-  outline: none;
+  outline: 2px solid #124734;
+  outline-offset: 2px;
 }
 
 .product-review__galleryBtn img {

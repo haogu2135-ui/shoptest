@@ -139,7 +139,17 @@
       "stockAlertDemandEmpty": "No hay alertas activas de reposición en este momento.",
       "stockAlertDemandProduct": "Producto",
       "stockAlertDemandStock": "Stock",
-      "stockAlertDemandActive": "Alertas activas"
+      "stockAlertDemandActive": "Alertas activas",
+      "abandonedCartsTitle": "Carritos abandonados ({hours}h+)",
+      "abandonedCartsSubtitle": "Artículos inactivos en carrito pendientes de recuperación",
+      "abandonedCartsCount": "Carritos abandonados",
+      "abandonedCartsItems": "Unidades en carrito",
+      "abandonedCartsValue": "Valor potencial",
+      "abandonedCartsEmpty": "No hay carritos abandonados con más de {hours}h en este momento.",
+      "abandonedCartsUsers": "Compradores",
+      "abandonedCartsQty": "Cant. carrito",
+      "abandonedCartsPotential": "Ingreso potencial",
+      "exportFullBiCsv": "Exportar CSV BI completo"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -2032,7 +2042,12 @@
       "csvShipFailed": "No se pudo procesar el CSV de envíos. Verifica el formato e inténtalo de nuevo.",
       "csvShipFileRequired": "Por favor selecciona primero un archivo CSV.",
       "returnRejectionReason": "Motivo de rechazo de devolución",
-      "returnEvidenceTitle": "Fotos de evidencia de devolución"
+      "returnEvidenceTitle": "Fotos de evidencia de devolución",
+      "csvShipDownloadBlank": "Descargar plantilla CSV vacía",
+      "csvShipDownloadPending": "Descargar CSV de pedidos pendientes",
+      "csvShipPartialWarning": "Se enviaron {shipped} pedidos, pero fallaron {failed} filas; revisa los errores abajo.",
+      "csvShipAllFailed": "No se envió ningún pedido ({failed} filas fallaron). Corrige los errores abajo e inténtalo de nuevo.",
+      "csvShipAlreadyApplied": "Este lote CSV ya se aplicó. Sube un archivo nuevo para ejecutar otro lote."
     },
     "adminReviews": {
       "title": "Reseñas",

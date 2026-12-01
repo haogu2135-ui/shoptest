@@ -1463,7 +1463,8 @@
       "orderNoCopied": "Copied",
       "copyOrderNoFailed": "Could not copy order number",
       "retryOrSwitchPayment": "Retry / Switch Payment Method",
-      "switchPaymentMethodHint": "This payment expired or failed. Start a new payment attempt or choose another method."
+      "switchPaymentMethodHint": "This payment expired or failed. Start a new payment attempt or choose another method.",
+      "printVoucher": "Print Payment Voucher"
     },
     "checkout": {
       "loadFailed": "Failed to load checkout information",
@@ -1976,7 +1977,17 @@
       "stockAlertDemandEmpty": "No active out-of-stock restock alerts right now.",
       "stockAlertDemandProduct": "Product",
       "stockAlertDemandStock": "Stock",
-      "stockAlertDemandActive": "Active Alerts"
+      "stockAlertDemandActive": "Active Alerts",
+      "abandonedCartsTitle": "Abandoned Carts ({hours}h+)",
+      "abandonedCartsSubtitle": "Stale cart items waiting for checkout recovery and follow-up",
+      "abandonedCartsCount": "Abandoned Carts",
+      "abandonedCartsItems": "Stale Cart Units",
+      "abandonedCartsValue": "Potential Cart Value",
+      "abandonedCartsEmpty": "No abandoned carts older than {hours}h right now.",
+      "abandonedCartsUsers": "Shoppers",
+      "abandonedCartsQty": "Cart Qty",
+      "abandonedCartsPotential": "Potential Revenue",
+      "exportFullBiCsv": "Export Full BI CSV"
     },
     "adminUsers": {
       "title": "Users",
@@ -2941,7 +2952,43 @@
       "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
       "reorderGoToCart": "Go to Cart",
       "reorderNothingAdded": "No items from this order could be added to your cart right now.",
-      "returnQtyAria": "Return quantity for {name}"
+      "returnQtyAria": "Return quantity for {name}",
+      "rewardsTab": "Rewards",
+      "rewardsTitle": "Member Rewards & Points",
+      "rewardsSubtitle": "Earn points on every completed order and redeem them for instant store vouchers.",
+      "pointsBalance": "Available Points",
+      "lifetimeSpend": "Lifetime Spend",
+      "tierMultiplier": "{multiplier}x points earn rate",
+      "nextTierProgress": "Spend {amount} more to unlock {tier}",
+      "maxTierReached": "You have reached our highest member tier!",
+      "tiers": {
+        "BRONZE": "Bronze",
+        "SILVER": "Silver",
+        "GOLD": "Gold",
+        "PAW_VIP": "Paw VIP"
+      },
+      "redeemCatalogTitle": "Redeem Points for Vouchers",
+      "redeemButton": "Redeem ({points} pts)",
+      "redeemConfirmTitle": "Redeem {amount} voucher?",
+      "redeemConfirmDesc": "Use {points} points for {amount} off orders over {threshold} (valid {days} days).",
+      "redeemSuccess": "Voucher redeemed and added to your Coupons wallet!",
+      "insufficientPoints": "Need {points} more points",
+      "ledgerTitle": "Points Activity",
+      "ledgerEmpty": "No points activity yet. Complete an order to start earning rewards.",
+      "ledgerEvents": {
+        "ORDER_EARN": "Order Earned",
+        "ORDER_CLAWBACK": "Order Refund Adjustment",
+        "REDEEM_COUPON": "Voucher Redeemed",
+        "ADMIN_ADJUST": "Account Adjustment"
+      },
+      "reorderReasons": {
+        "PRODUCT_NOT_FOUND": "Product no longer exists",
+        "PRODUCT_UNAVAILABLE": "Product is currently unavailable",
+        "VARIANT_UNAVAILABLE": "Selected variant is no longer available",
+        "OUT_OF_STOCK": "Currently out of stock",
+        "MAX_QUANTITY_REACHED": "Maximum available quantity is already in your cart",
+        "CART_UNAVAILABLE": "Could not be added to cart"
+      }
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3193,7 +3240,12 @@
       "csvShipFailed": "Failed to process shipment CSV. Please check the file format and try again.",
       "csvShipFileRequired": "Please select a CSV file first.",
       "returnRejectionReason": "Return Rejection Reason",
-      "returnEvidenceTitle": "Return Evidence Photos"
+      "returnEvidenceTitle": "Return Evidence Photos",
+      "csvShipDownloadBlank": "Download Blank CSV Template",
+      "csvShipDownloadPending": "Download Pending Orders CSV",
+      "csvShipPartialWarning": "Shipped {shipped} orders, but {failed} rows failed — review errors below.",
+      "csvShipAllFailed": "No orders were shipped ({failed} rows failed). Fix the errors below and retry.",
+      "csvShipAlreadyApplied": "This CSV batch has already been applied. Upload a new file to run another batch."
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -4722,7 +4774,16 @@
       "deliveryEtaMarketInvalid": "Enter a valid postal code (e.g. {example}).",
       "deliveryEtaMarketHelper": "Format example: {example}",
       "deliveryEtaMarketResult": "Postal code {postalCode} ({zone}): estimated delivery in {min}-{max} business days.",
-      "deliveryEtaZoneInternational": "International Express"
+      "deliveryEtaZoneInternational": "International Express",
+      "fbtTitle": "Frequently Bought Together",
+      "fbtSubtitle": "Bundle essentials other pet parents picked alongside this item.",
+      "fbtCoPurchasedBadge": "Bought together {count}x",
+      "fbtRecommendedBadge": "Popular pairing",
+      "fbtSelectedTotal": "Selected total ({count})",
+      "fbtAddBundle": "Add {count} Items to Cart",
+      "fbtAddedBundle": "Added {count} bundle items to your cart",
+      "fbtSelectAll": "Select all",
+      "fbtThisItem": "This item"
     },
     "permissions": {
       "title": "Permission management",

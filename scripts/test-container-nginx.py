@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,7 +62,9 @@ class ContainerNginxTest(unittest.TestCase):
             sock.bind(('127.0.0.1', 0))
             cls.port = sock.getsockname()[1]
         config = (ROOT / 'frontend/nginx.container.conf').read_text()
-        config = config.replace('listen 80;', f'listen 127.0.0.1:{cls.port};')
+        if 'listen 8080;' not in config:
+            raise AssertionError('frontend/nginx.container.conf must listen on unprivileged port 8080')
+        config = config.replace('listen 8080;', f'listen 127.0.0.1:{cls.port};')
         config = config.replace('/usr/share/nginx/html', str(html))
         config = config.replace('http://backend:8081', f'http://127.0.0.1:{cls.backend.server_port}')
         config_path = directory / 'nginx.conf'
@@ -264,6 +267,85 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertNotIn('immutable', headers.get('Cache-Control', ''))
         self.assertEqual(self.request('/static/app.js.map')[0], 404)
+
+
+class ContainerHardeningContractTest(unittest.TestCase):
+    def test_frontend_container_runs_unprivileged_on_port_8080(self):
+        dockerfile = (ROOT / 'deploy/frontend.Dockerfile').read_text()
+        container_conf = (ROOT / 'frontend/nginx.container.conf').read_text()
+
+        self.assertIn('FROM nginxinc/nginx-unprivileged:1.27-alpine', dockerfile)
+        self.assertNotIn('FROM nginx:1.27-alpine', dockerfile)
+        self.assertIn('EXPOSE 8080', dockerfile)
+        self.assertNotIn('EXPOSE 80\n', dockerfile)
+        self.assertIn('http://127.0.0.1:8080/healthz', dockerfile)
+
+        self.assertIn('listen 8080;', container_conf)
+        self.assertNotIn('listen 80;', container_conf)
+
+    def test_java_dockerfiles_use_exec_for_sigterm_and_non_root_user(self):
+        for rel_path in (
+            'deploy/backend.Dockerfile',
+            'deploy/backend.source.Dockerfile',
+            'deploy/gateway.Dockerfile',
+        ):
+            content = (ROOT / rel_path).read_text()
+            self.assertIn('USER shoptest', content, rel_path)
+            self.assertIn('exec java $JAVA_OPTS -jar ', content, rel_path)
+            self.assertNotIn('"java $JAVA_OPTS -jar ', content, rel_path)
+
+    def test_docker_compose_files_enforce_least_privilege_hardening(self):
+        compose_files = (
+            'deploy/docker-compose.container.yml',
+            'deploy/docker-compose.backend.yml',
+            'deploy/docker-compose.nacos-gateway.yml',
+            'deploy/docker-compose.frontend-edge.yml',
+        )
+        loaded = {}
+        for rel_path in compose_files:
+            doc = yaml.safe_load((ROOT / rel_path).read_text())
+            self.assertIsInstance(doc, dict, rel_path)
+            services = doc.get('services')
+            self.assertIsInstance(services, dict, rel_path)
+            self.assertTrue(services, rel_path)
+            loaded[rel_path] = services
+
+            for svc_name, svc in services.items():
+                label = f'{rel_path}:{svc_name}'
+                self.assertIs(svc.get('read_only'), True, f'{label} must set read_only: true')
+                self.assertIn('ALL', svc.get('cap_drop', []), f'{label} must drop ALL capabilities')
+                self.assertIn(
+                    'no-new-privileges:true',
+                    svc.get('security_opt', []),
+                    f'{label} must set security_opt no-new-privileges:true',
+                )
+                tmpfs = svc.get('tmpfs', [])
+                self.assertIn('/tmp', tmpfs, f'{label} must mount /tmp as tmpfs')
+                if rel_path != 'deploy/docker-compose.frontend-edge.yml':
+                    self.assertFalse(svc.get('cap_add'), f'{label} must not add Linux capabilities')
+
+        container_services = loaded['deploy/docker-compose.container.yml']
+        self.assertIn(
+            '${SHOP_BIND_IP:-127.0.0.1}:${SHOP_HTTP_PORT:-8088}:8080',
+            container_services['frontend'].get('ports', []),
+        )
+        for path in ('/tmp', '/var/cache/nginx', '/var/run'):
+            self.assertIn(path, container_services['frontend'].get('tmpfs', []))
+        self.assertIn('uploads:/app/uploads', container_services['backend'].get('volumes', []))
+
+        backend_services = loaded['deploy/docker-compose.backend.yml']
+        self.assertIn('../uploads:/app/uploads', backend_services['shoptest-backend'].get('volumes', []))
+
+        nacos_services = loaded['deploy/docker-compose.nacos-gateway.yml']
+        self.assertIn('redis-data:/data', nacos_services['redis'].get('volumes', []))
+        self.assertIn('../uploads:/app/uploads', nacos_services['backend'].get('volumes', []))
+        self.assertIn('nacos-data:/home/nacos/data', nacos_services['nacos'].get('volumes', []))
+        self.assertIn('nacos-logs:/home/nacos/logs', nacos_services['nacos'].get('volumes', []))
+
+        edge_frontend = loaded['deploy/docker-compose.frontend-edge.yml']['shoptest-frontend']
+        self.assertEqual(edge_frontend.get('cap_add'), ['NET_BIND_SERVICE'])
+        for path in ('/tmp', '/var/cache/nginx', '/var/run', '/etc/nginx/conf.d'):
+            self.assertIn(path, edge_frontend.get('tmpfs', []))
 
 
 if __name__ == '__main__':

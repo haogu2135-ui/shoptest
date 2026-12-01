@@ -1,5 +1,7 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.BoughtTogetherProductResponse;
+import com.example.shop.dto.BoughtTogetherResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicPageResponse;
@@ -166,6 +168,15 @@ public class ProductController {
             return ResponseEntity.ok(List.of());
         }
         return ResponseEntity.ok(toPublicListItems(productService.findRelatedProducts(id, product.getCategoryId())));
+    }
+
+    @GetMapping("/{id}/bought-together")
+    public ResponseEntity<BoughtTogetherResponse> getBoughtTogether(
+            @PathVariable Long id,
+            @RequestParam(required = false, defaultValue = "4") Integer limit) {
+        int requestedLimit = limit == null ? 4 : limit;
+        List<BoughtTogetherProductResponse> items = productService.findFrequentlyBoughtTogether(id, requestedLimit);
+        return ResponseEntity.ok(BoughtTogetherResponse.of(id, items));
     }
 
     @GetMapping("/{id}")

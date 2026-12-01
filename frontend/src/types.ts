@@ -117,6 +117,26 @@ export interface DashboardStockAlertDemandItem {
     activeAlerts: number;
 }
 
+export interface AbandonedCartProductItem {
+    productId: number;
+    productName: string;
+    sku?: string | null;
+    brand?: string | null;
+    stock: number;
+    price: number;
+    cartUsers: number;
+    totalQuantity: number;
+    potentialRevenue: number;
+}
+
+export interface AbandonedCartInsights {
+    staleHours: number;
+    abandonedCartCount: number;
+    abandonedItemCount: number;
+    abandonedValue: number;
+    topProducts: AbandonedCartProductItem[];
+}
+
 export interface DashboardStats {
     totalProducts: number;
     totalOrders: number;
@@ -166,6 +186,7 @@ export interface DashboardStats {
     orderFunnel?: DashboardOrderFunnel;
     couponRoi?: DashboardCouponRoiItem[];
     topStockAlertDemand?: DashboardStockAlertDemandItem[];
+    abandonedCartInsights?: AbandonedCartInsights;
     recentOrders: Order[];
     orderStatusBreakdown: Record<string, number>;
     paymentMethodBreakdown?: Record<string, number>;
@@ -735,6 +756,18 @@ export interface ProductPublicPage {
     totalPages: number;
     hasNext: boolean;
     hasPrevious?: boolean;
+}
+
+export type BoughtTogetherSource = 'CO_PURCHASE' | 'CATEGORY_FALLBACK';
+
+export interface BoughtTogetherProduct extends ProductPublic {
+    coPurchaseCount: number;
+    source: BoughtTogetherSource | string;
+}
+
+export interface BoughtTogetherResponse {
+    productId: number;
+    items: BoughtTogetherProduct[];
 }
 
 export interface SeckillItem {
@@ -1834,4 +1867,45 @@ export interface SupportMessageCustomer {
 export interface SupportMessage extends SupportMessageCustomer {
     isReadByAdmin?: boolean;
     senderName?: string;
+}
+
+export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PAW_VIP';
+
+export type LoyaltyLedgerEventType = 'ORDER_EARN' | 'ORDER_CLAWBACK' | 'REDEEM_COUPON' | 'ADMIN_ADJUST' | string;
+
+export interface LoyaltyRewardOption {
+    code: string;
+    pointsCost: number;
+    reductionAmount: number;
+    thresholdAmount: number;
+    validDays: number;
+}
+
+export interface LoyaltyLedgerEntry {
+    id: number;
+    deltaPoints: number;
+    balanceAfter: number;
+    eventType: LoyaltyLedgerEventType;
+    referenceType?: string | null;
+    referenceId?: number | null;
+    description?: string | null;
+    createdAt: string;
+}
+
+export interface LoyaltySummary {
+    pointsBalance: number;
+    lifetimePoints: number;
+    lifetimeSpend: number;
+    tier: LoyaltyTier;
+    tierMultiplier: number;
+    nextTier: LoyaltyTier | null;
+    spendToNextTier: number;
+    rewardCatalog: LoyaltyRewardOption[];
+    recentLedger: LoyaltyLedgerEntry[];
+}
+
+export interface LoyaltyRedeemResponse {
+    pointsBalance: number;
+    coupon: Coupon;
+    userCoupon: UserCoupon;
 }

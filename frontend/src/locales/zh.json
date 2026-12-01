@@ -1708,7 +1708,8 @@
       "orderNoCopied": "已复制",
       "copyOrderNoFailed": "无法复制订单号",
       "retryOrSwitchPayment": "重新支付 / 更换支付方式",
-      "switchPaymentMethodHint": "该笔支付已过期或失败，请重新发起支付或更换其他支付方式。"
+      "switchPaymentMethodHint": "该笔支付已过期或失败，请重新发起支付或更换其他支付方式。",
+      "printVoucher": "打印付款凭证"
     },
     "checkout": {
       "loadFailed": "结算信息加载失败",
@@ -2221,7 +2222,17 @@
       "stockAlertDemandEmpty": "当前暂无生效中的缺货补货提醒。",
       "stockAlertDemandProduct": "商品",
       "stockAlertDemandStock": "当前库存",
-      "stockAlertDemandActive": "订阅人数"
+      "stockAlertDemandActive": "订阅人数",
+      "abandonedCartsTitle": "沉睡购物车洞察（超过 {hours} 小时）",
+      "abandonedCartsSubtitle": "长时间未结账的购物车商品与潜在待转化营收",
+      "abandonedCartsCount": "沉睡购物车数",
+      "abandonedCartsItems": "滞留商品件数",
+      "abandonedCartsValue": "潜在流失金额",
+      "abandonedCartsEmpty": "当前暂无超过 {hours} 小时的沉睡购物车。",
+      "abandonedCartsUsers": "涉及买家",
+      "abandonedCartsQty": "加购件数",
+      "abandonedCartsPotential": "潜在营收",
+      "exportFullBiCsv": "导出完整商业分析 CSV"
     },
     "adminUsers": {
       "title": "用户",
@@ -2935,7 +2946,12 @@
       "csvShipFailed": "处理发货 CSV 失败，请检查文件格式后重试。",
       "csvShipFileRequired": "请先选择一个 CSV 文件。",
       "returnRejectionReason": "退货拒绝原因",
-      "returnEvidenceTitle": "退货凭证图片"
+      "returnEvidenceTitle": "退货凭证图片",
+      "csvShipDownloadBlank": "下载空白 CSV 模板",
+      "csvShipDownloadPending": "下载待发货订单 CSV",
+      "csvShipPartialWarning": "已成功发货 {shipped} 笔，但有 {failed} 行失败，请查看下方错误详情。",
+      "csvShipAllFailed": "没有订单成功发货（{failed} 行失败），请修正下方错误后重试。",
+      "csvShipAlreadyApplied": "该 CSV 批次已执行完成，请重新选择文件后再执行新批次。"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3758,7 +3774,16 @@
       "deliveryEtaMarketInvalid": "请输入有效邮编（示例：{example}）。",
       "deliveryEtaMarketHelper": "格式示例：{example}",
       "deliveryEtaMarketResult": "邮编 {postalCode}（{zone}）：预计 {min}-{max} 个工作日送达。",
-      "deliveryEtaZoneInternational": "国际速递"
+      "deliveryEtaZoneInternational": "国际速递",
+      "fbtTitle": "经常一起购买",
+      "fbtSubtitle": "搭配其他宠主常一起选购的热门好物，一键打包加购。",
+      "fbtCoPurchasedBadge": "{count} 位买家一起购买",
+      "fbtRecommendedBadge": "精选搭配",
+      "fbtSelectedTotal": "已选合计（{count} 件）",
+      "fbtAddBundle": "一键加购所选 {count} 件",
+      "fbtAddedBundle": "已将 {count} 件组合商品加入购物车",
+      "fbtSelectAll": "全选搭配",
+      "fbtThisItem": "当前商品"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4066,7 +4091,43 @@
       "reorderPriceChangeLine": "{name}：{oldPrice} → {currentPrice}",
       "reorderGoToCart": "前往购物车",
       "reorderNothingAdded": "该订单中的商品当前均无法加入购物车。",
-      "returnQtyAria": "{name} 的退货数量"
+      "returnQtyAria": "{name} 的退货数量",
+      "rewardsTab": "积分权益",
+      "rewardsTitle": "会员积分与等级权益",
+      "rewardsSubtitle": "每笔已完成订单均可赚取积分，随时兑换专属立减优惠券。",
+      "pointsBalance": "可用积分",
+      "lifetimeSpend": "累计消费",
+      "tierMultiplier": "{multiplier} 倍积分回馈",
+      "nextTierProgress": "再消费 {amount} 即可升级至 {tier}",
+      "maxTierReached": "您已达到最高会员等级！",
+      "tiers": {
+        "BRONZE": "青铜会员",
+        "SILVER": "白银会员",
+        "GOLD": "黄金会员",
+        "PAW_VIP": "爪印 VIP"
+      },
+      "redeemCatalogTitle": "积分兑换专属优惠券",
+      "redeemButton": "立即兑换（{points} 积分）",
+      "redeemConfirmTitle": "确认兑换 {amount} 优惠券？",
+      "redeemConfirmDesc": "消耗 {points} 积分兑换满 {threshold} 减 {amount} 优惠券（有效期 {days} 天）。",
+      "redeemSuccess": "兑换成功！优惠券已发放至您的卡券包。",
+      "insufficientPoints": "还差 {points} 积分",
+      "ledgerTitle": "积分明细",
+      "ledgerEmpty": "暂无积分记录，完成订单后即可开始累积积分。",
+      "ledgerEvents": {
+        "ORDER_EARN": "订单完成奖励",
+        "ORDER_CLAWBACK": "订单退款扣回",
+        "REDEEM_COUPON": "积分兑换优惠券",
+        "ADMIN_ADJUST": "账户积分调整"
+      },
+      "reorderReasons": {
+        "PRODUCT_NOT_FOUND": "商品已不存在",
+        "PRODUCT_UNAVAILABLE": "商品暂不可售",
+        "VARIANT_UNAVAILABLE": "所选规格已下架或不可售",
+        "OUT_OF_STOCK": "当前已售罄",
+        "MAX_QUANTITY_REACHED": "购物车中已达到可购数量上限",
+        "CART_UNAVAILABLE": "暂时无法加入购物车"
+      }
     },
     "brandAdmin": {
       "title": "品牌管理",

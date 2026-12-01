@@ -11,6 +11,9 @@ import { useCountdownTicker } from '../hooks/useCountdownTicker';
 import { getPostLoginRedirectTarget } from '../utils/authRedirect';
 import { getGuestCartItems } from '../utils/guestCart';
 import { mergeGuestCartOnSignIn } from '../utils/guestCartMerge';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
+import { syncGuestSavedItemsToAccount } from '../utils/saveForLater';
+import { syncGuestStockAlertsToAccount } from '../utils/stockAlerts';
 import { getLocalStorageItem, getSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
@@ -174,6 +177,12 @@ const Login: React.FC = () => {
     if (!token) {
       throw new Error(t('pages.auth.loginFailed'));
     }
+    void syncGuestStockAlertsToAccount().catch((error) => {
+      reportNonBlockingError('Login.syncGuestStockAlerts', error);
+    });
+    void syncGuestSavedItemsToAccount().catch((error) => {
+      reportNonBlockingError('Login.syncGuestSavedItems', error);
+    });
     await mergeGuestCartOnSignIn({
       t,
       shouldAnnounce: () => mountedRef.current,

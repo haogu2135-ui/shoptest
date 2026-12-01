@@ -9,6 +9,8 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { isAuthExpiredError } from '../utils/apiError';
 const loadAuthCore = () => import(/* webpackChunkName: "api-core" */ '../api/core');
 const loadGuestCartMerge = () => import(/* webpackChunkName: "guest-cart-merge" */ '../utils/guestCartMerge');
+const loadStockAlerts = () => import(/* webpackChunkName: "stock-alerts" */ '../utils/stockAlerts');
+const loadSaveForLater = () => import(/* webpackChunkName: "save-for-later" */ '../utils/saveForLater');
 const GUEST_CART_STORAGE_KEY = 'shop-guest-cart';
 
 
@@ -161,6 +163,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
                         setToken(persistedToken);
                         setLocalStorageItem('role', effectiveRole);
                         setUser({ id: id as number, username: displayName, role: effectiveRole, roleCode: roleCode || undefined, email: '' });
+                        void loadStockAlerts()
+                            .then(({ syncGuestStockAlertsToAccount }) => syncGuestStockAlertsToAccount())
+                            .catch((syncError) => {
+                                reportNonBlockingError('useAuth.syncGuestStockAlerts', syncError);
+                            });
+                        void loadSaveForLater()
+                            .then(({ syncGuestSavedItemsToAccount }) => syncGuestSavedItemsToAccount())
+                            .catch((syncError) => {
+                                reportNonBlockingError('useAuth.syncGuestSavedItems', syncError);
+                            });
                         const rawGuestCart = getLocalStorageItem(GUEST_CART_STORAGE_KEY);
                         if (rawGuestCart && rawGuestCart.trim() && rawGuestCart.trim() !== '[]') {
                             try {

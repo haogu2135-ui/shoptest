@@ -11,6 +11,9 @@ public interface OrderItemRepository {
     List<OrderItem> findByOrderIds(@Param("orderIds") List<Long> orderIds);
     List<java.util.Map<String, Object>> findTopProductsByOrderStatuses(@Param("statuses") List<String> statuses,
                                                                         @Param("limit") int limit);
+    List<java.util.Map<String, Object>> findCoPurchasedProducts(@Param("productId") Long productId,
+                                                                @Param("paidStatuses") List<String> paidStatuses,
+                                                                @Param("limit") int limit);
     OrderItem findByOrderIdAndProductId(@Param("orderId") Long orderId, @Param("productId") Long productId);
     int insert(OrderItem orderItem);
     int insertBatch(@Param("items") List<OrderItem> items);

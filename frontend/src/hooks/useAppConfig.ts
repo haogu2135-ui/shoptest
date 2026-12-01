@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { appConfigApi } from '../api';
 import type { AppConfig } from '../types';
+import { applyRuntimeFxRates } from '../utils/market';
 
 const envFallbackConfig: AppConfig = {
   emailCodeEnabled: process.env.REACT_APP_EMAIL_CODE_ENABLED === 'true',
@@ -25,6 +26,7 @@ const loadAppConfig = () => {
         cachedConfig = response.data;
         cachedUntil = Date.now() + APP_CONFIG_REFRESH_MS;
         cachedError = false;
+        applyRuntimeFxRates(response.data);
         notify();
         return response.data;
       })

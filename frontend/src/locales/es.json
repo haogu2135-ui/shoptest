@@ -1690,7 +1690,8 @@
       "orderNoCopied": "Copiado",
       "copyOrderNoFailed": "No se pudo copiar el número de pedido",
       "retryOrSwitchPayment": "Reintentar / Cambiar método de pago",
-      "switchPaymentMethodHint": "Este pago expiró o falló. Inicia un nuevo intento o elige otro método."
+      "switchPaymentMethodHint": "Este pago expiró o falló. Inicia un nuevo intento o elige otro método.",
+      "printVoucher": "Imprimir comprobante de pago"
     },
     "checkout": {
       "loadFailed": "No se pudo cargar la información de pago",
@@ -2260,7 +2261,16 @@
       "deliveryEtaMarketInvalid": "Ingresa un código postal válido (ej. {example}).",
       "deliveryEtaMarketHelper": "Ejemplo de formato: {example}",
       "deliveryEtaMarketResult": "Código postal {postalCode} ({zone}): entrega estimada en {min}-{max} días hábiles.",
-      "deliveryEtaZoneInternational": "Envío internacional exprés"
+      "deliveryEtaZoneInternational": "Envío internacional exprés",
+      "fbtTitle": "Comprados juntos con frecuencia",
+      "fbtSubtitle": "Combina los básicos que otros dueños de mascotas eligen junto con este producto.",
+      "fbtCoPurchasedBadge": "Comprado junto {count} veces",
+      "fbtRecommendedBadge": "Combinación popular",
+      "fbtSelectedTotal": "Total seleccionado ({count})",
+      "fbtAddBundle": "Añadir {count} artículos al carrito",
+      "fbtAddedBundle": "Se añadieron {count} artículos del paquete al carrito",
+      "fbtSelectAll": "Seleccionar todo",
+      "fbtThisItem": "Este artículo"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",
@@ -2568,7 +2578,43 @@
       "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
       "reorderGoToCart": "Ir al carrito",
       "reorderNothingAdded": "Por ahora no se pudo agregar ningún artículo de este pedido al carrito.",
-      "returnQtyAria": "Cantidad a devolver para {name}"
+      "returnQtyAria": "Cantidad a devolver para {name}",
+      "rewardsTab": "Recompensas",
+      "rewardsTitle": "Puntos y recompensas de miembro",
+      "rewardsSubtitle": "Acumula puntos en cada pedido completado y canjéalos por cupones instantáneos.",
+      "pointsBalance": "Puntos disponibles",
+      "lifetimeSpend": "Gasto acumulado",
+      "tierMultiplier": "Acumulación de puntos {multiplier}x",
+      "nextTierProgress": "Compra {amount} más para desbloquear {tier}",
+      "maxTierReached": "¡Has alcanzado nuestro nivel más alto de miembro!",
+      "tiers": {
+        "BRONZE": "Bronce",
+        "SILVER": "Plata",
+        "GOLD": "Oro",
+        "PAW_VIP": "Paw VIP"
+      },
+      "redeemCatalogTitle": "Canjear puntos por cupones",
+      "redeemButton": "Canjear ({points} pts)",
+      "redeemConfirmTitle": "¿Canjear cupón de {amount}?",
+      "redeemConfirmDesc": "Usa {points} puntos por {amount} de descuento en pedidos de {threshold} o más (válido {days} días).",
+      "redeemSuccess": "¡Cupón canjeado y añadido a tu cartera de cupones!",
+      "insufficientPoints": "Faltan {points} puntos",
+      "ledgerTitle": "Historial de puntos",
+      "ledgerEmpty": "Aún no hay movimientos de puntos. Completa un pedido para empezar a acumular.",
+      "ledgerEvents": {
+        "ORDER_EARN": "Puntos por pedido",
+        "ORDER_CLAWBACK": "Ajuste por reembolso",
+        "REDEEM_COUPON": "Canje por cupón",
+        "ADMIN_ADJUST": "Ajuste de cuenta"
+      },
+      "reorderReasons": {
+        "PRODUCT_NOT_FOUND": "El producto ya no existe",
+        "PRODUCT_UNAVAILABLE": "El producto no está disponible actualmente",
+        "VARIANT_UNAVAILABLE": "La variante seleccionada ya no está disponible",
+        "OUT_OF_STOCK": "Actualmente agotado",
+        "MAX_QUANTITY_REACHED": "Ya tienes la cantidad máxima disponible en tu carrito",
+        "CART_UNAVAILABLE": "No se pudo añadir al carrito"
+      }
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",

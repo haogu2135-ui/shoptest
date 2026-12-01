@@ -2,6 +2,7 @@ package com.example.shop.service.impl;
 
 import com.example.shop.dto.AdminProductBatchStockRequest;
 import com.example.shop.dto.AdminProductBatchStockResponse;
+import com.example.shop.dto.BoughtTogetherProductResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.ProductListQuery;
@@ -10,6 +11,7 @@ import com.example.shop.entity.Category;
 import com.example.shop.entity.PetProfile;
 import com.example.shop.entity.Product;
 import com.example.shop.repository.CategoryRepository;
+import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewRepository;
@@ -93,6 +95,15 @@ public class ProductServiceImpl implements ProductService {
     private static final BigDecimal ZERO_REVIEW_STAT = BigDecimal.ZERO.setScale(1);
     private static final int DEFAULT_FEATURED_PRODUCT_LIMIT = 12;
     private static final int MAX_FEATURED_PRODUCT_LIMIT = 36;
+    private static final int DEFAULT_FBT_LIMIT = 4;
+    private static final int MAX_FBT_LIMIT = 8;
+    private static final String FBT_SOURCE_CO_PURCHASE = "CO_PURCHASE";
+    private static final String FBT_SOURCE_CATEGORY_FALLBACK = "CATEGORY_FALLBACK";
+    private static final List<String> CO_PURCHASE_PAID_STATUSES = List.of(
+            "PENDING_SHIPMENT",
+            "SHIPPED",
+            "COMPLETED"
+    );
     private static final int HARD_PUBLIC_PRODUCT_PAGE_SIZE_LIMIT = 100;
     private static final int HARD_ADMIN_PRODUCT_PAGE_SIZE_LIMIT = 500;
     private static final int HARD_ADMIN_INVENTORY_EXPORT_LIMIT = 50_000;
@@ -227,6 +238,9 @@ public class ProductServiceImpl implements ProductService {
     @Autowired(required = false)
     private StockAlertService stockAlertService;
 
+    @Autowired(required = false)
+    private OrderItemRepository orderItemRepository;
+
     @Autowired
     private PetProfileMapper petProfileMapper;
     @Autowired
@@ -240,6 +254,7 @@ public class ProductServiceImpl implements ProductService {
     private final AtomicLong productSearchCacheEpoch = new AtomicLong(0L);
     private final ConcurrentMap<String, CompletableFuture<List<Product>>> inFlightProductLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<Page<Product>>> inFlightProductPageLoads = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<List<BoughtTogetherProductResponse>>> inFlightFbtLoads = new ConcurrentHashMap<>();
 
     @Override
     public List<Product> findAll() {
@@ -2059,6 +2074,127 @@ public class ProductServiceImpl implements ProductService {
                 .filter(this::hasSellableStock)
                 .limit(8)
                 .collect(Collectors.toList())));
+    }
+
+    @Override
+    public List<BoughtTogetherProductResponse> findFrequentlyBoughtTogether(Long productId, int limit) {
+        if (productId == null || productId <= 0) {
+            return List.of();
+        }
+        int normalizedLimit = Math.max(1, Math.min(limit <= 0 ? DEFAULT_FBT_LIMIT : limit, MAX_FBT_LIMIT));
+        String cacheKey = "fbt:" + productId + ":" + normalizedLimit;
+        return getCachedBoughtTogether(cacheKey, () -> findFrequentlyBoughtTogetherUncached(productId, normalizedLimit));
+    }
+
+    private List<BoughtTogetherProductResponse> findFrequentlyBoughtTogetherUncached(Long productId, int limit) {
+        Product anchor = findPublicById(productId).orElse(null);
+        if (anchor == null) {
+            return List.of();
+        }
+        List<BoughtTogetherProductResponse> items = new ArrayList<>(limit);
+        Set<Long> seenIds = new LinkedHashSet<>();
+        seenIds.add(productId);
+
+        if (orderItemRepository != null) {
+            int fetchLimit = Math.min(40, Math.max(limit * 3, 12));
+            List<Map<String, Object>> coPurchasedRows = orderItemRepository.findCoPurchasedProducts(
+                    productId, CO_PURCHASE_PAID_STATUSES, fetchLimit);
+            Map<Long, Long> countsByProductId = new LinkedHashMap<>();
+            if (coPurchasedRows != null) {
+                for (Map<String, Object> row : coPurchasedRows) {
+                    Long coProductId = extractMapLong(row, "productId");
+                    Long count = extractMapLong(row, "coPurchaseCount");
+                    if (coProductId != null && coProductId > 0 && !productId.equals(coProductId)
+                            && count != null && count > 0) {
+                        countsByProductId.putIfAbsent(coProductId, count);
+                    }
+                }
+            }
+            if (!countsByProductId.isEmpty()) {
+                List<Product> fetched = enrichReviewStats(productRepository.findAllById(countsByProductId.keySet()));
+                Map<Long, Product> productById = new LinkedHashMap<>();
+                if (fetched != null) {
+                    for (Product candidate : fetched) {
+                        if (candidate != null && candidate.getId() != null) {
+                            productById.put(candidate.getId(), candidate);
+                        }
+                    }
+                }
+                for (Map.Entry<Long, Long> entry : countsByProductId.entrySet()) {
+                    if (items.size() >= limit) {
+                        break;
+                    }
+                    Product candidate = productById.get(entry.getKey());
+                    if (candidate == null
+                            || !seenIds.add(candidate.getId())
+                            || !isPublicCatalogProduct(candidate)
+                            || !hasSellableStock(candidate)) {
+                        continue;
+                    }
+                    items.add(BoughtTogetherProductResponse.from(candidate, entry.getValue(), FBT_SOURCE_CO_PURCHASE));
+                }
+            }
+        }
+
+        if (items.size() < limit && anchor.getCategoryId() != null) {
+            int fallbackWindow = Math.max(14, limit * 3);
+            List<Product> categoryCandidates = enrichReviewStats(
+                    productRepository.findActiveByCategoryId(anchor.getCategoryId(), PageRequest.of(0, fallbackWindow)));
+            if (categoryCandidates != null) {
+                for (Product candidate : categoryCandidates) {
+                    if (items.size() >= limit) {
+                        break;
+                    }
+                    if (candidate == null
+                            || candidate.getId() == null
+                            || !seenIds.add(candidate.getId())
+                            || !isPublicCatalogProduct(candidate)
+                            || !hasSellableStock(candidate)) {
+                        continue;
+                    }
+                    items.add(BoughtTogetherProductResponse.from(candidate, 0L, FBT_SOURCE_CATEGORY_FALLBACK));
+                }
+            }
+        }
+
+        return items;
+    }
+
+    private Long extractMapLong(Map<String, Object> row, String key) {
+        if (row == null || row.isEmpty()) {
+            return null;
+        }
+        Object raw = row.get(key);
+        if (raw == null) {
+            raw = row.get(key.toLowerCase(Locale.ROOT));
+        }
+        if (raw == null) {
+            raw = row.get(key.toUpperCase(Locale.ROOT));
+        }
+        if (raw == null) {
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
+                    raw = entry.getValue();
+                    break;
+                }
+            }
+        }
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number) {
+            return ((Number) raw).longValue();
+        }
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException ex) {
+            log.debug("Ignoring non-numeric co-purchase field {}={}", key, text, ex);
+            return null;
+        }
     }
 
     @Override
@@ -4279,6 +4415,63 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    private List<BoughtTogetherProductResponse> getCachedBoughtTogether(String cacheKey, BoughtTogetherLoader loader) {
+        long searchCacheTtlMs = runtimeConfig == null ? 0L : runtimeConfig.getLong("product.search-cache-ttl-ms", 30000);
+        long normalizedTtlMs = Math.max(0, searchCacheTtlMs);
+        if (normalizedTtlMs <= 0) {
+            return loader.load();
+        }
+        long now = System.currentTimeMillis();
+        synchronized (productSearchCacheLock) {
+            ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+            if (cached != null && cached.isBoughtTogetherEntry() && now - cached.createdAt <= normalizedTtlMs) {
+                return new ArrayList<>(cached.boughtTogetherItems);
+            }
+        }
+        CompletableFuture<List<BoughtTogetherProductResponse>> newFuture = new CompletableFuture<>();
+        CompletableFuture<List<BoughtTogetherProductResponse>> existingFuture = inFlightFbtLoads.putIfAbsent(cacheKey, newFuture);
+        if (existingFuture != null) {
+            return new ArrayList<>(awaitInFlightLoad(existingFuture));
+        }
+        try {
+            long epochBeforeLoad;
+            synchronized (productSearchCacheLock) {
+                ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+                if (cached != null && cached.isBoughtTogetherEntry() && System.currentTimeMillis() - cached.createdAt <= normalizedTtlMs) {
+                    List<BoughtTogetherProductResponse> hit = new ArrayList<>(cached.boughtTogetherItems);
+                    newFuture.complete(hit);
+                    return hit;
+                }
+                epochBeforeLoad = productSearchCacheEpoch.get();
+            }
+            List<BoughtTogetherProductResponse> loaded = loader.load();
+            List<BoughtTogetherProductResponse> safeItems = loaded == null ? List.of() : new ArrayList<>(loaded);
+            long completedAt = System.currentTimeMillis();
+            synchronized (productSearchCacheLock) {
+                if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                    int maxEntries = Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80));
+                    if (productSearchCache.size() >= maxEntries) {
+                        evictOldestProductSearchCacheEntry();
+                    }
+                    productSearchCache.put(cacheKey, ProductSearchCacheEntry.boughtTogether(completedAt, new ArrayList<>(safeItems)));
+                }
+            }
+            newFuture.complete(safeItems);
+            return new ArrayList<>(safeItems);
+        } catch (Throwable ex) {
+            newFuture.completeExceptionally(ex);
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            if (ex instanceof Error) {
+                throw (Error) ex;
+            }
+            throw new IllegalStateException("Bought-together cache load failed", ex);
+        } finally {
+            inFlightFbtLoads.remove(cacheKey, newFuture);
+        }
+    }
+
     @Override
     public void evictProductCache(Long productId) {
         if (productId == null || productId <= 0) {
@@ -4302,11 +4495,14 @@ public class ProductServiceImpl implements ProductService {
         synchronized (productSearchCacheLock) {
             productSearchCache.entrySet().removeIf(entry -> {
                 String key = entry.getKey();
-                if (key.startsWith("public:page:") || key.startsWith("featured:") || key.startsWith("discount:") || key.startsWith("add-on:")) {
+                if (key.startsWith("public:page:") || key.startsWith("featured:") || key.startsWith("discount:")
+                        || key.startsWith("add-on:") || key.startsWith("fbt:")) {
                     return true;
                 }
                 for (Long productId : uniqueIds) {
-                    if (entry.getValue().containsProductId(productId) || key.startsWith("related:" + productId + ":")) {
+                    if (entry.getValue().containsProductId(productId)
+                            || key.startsWith("related:" + productId + ":")
+                            || key.startsWith("fbt:" + productId + ":")) {
                         return true;
                     }
                 }
@@ -4350,10 +4546,15 @@ public class ProductServiceImpl implements ProductService {
                                                             boolean featuredCandidate,
                                                             boolean discountCandidate,
                                                             boolean publicCandidate) {
-        if (productId != null && (entry.containsProductId(productId) || cacheKey.startsWith("related:" + productId + ":"))) {
+        if (productId != null && (entry.containsProductId(productId)
+                || cacheKey.startsWith("related:" + productId + ":")
+                || cacheKey.startsWith("fbt:" + productId + ":"))) {
             return true;
         }
         if (categoryId != null && cacheKey.startsWith("related:") && cacheKey.endsWith(":" + categoryId)) {
+            return true;
+        }
+        if (categoryId != null && cacheKey.startsWith("fbt:")) {
             return true;
         }
         if (featuredCandidate && cacheKey.startsWith("featured:")) {
@@ -4363,6 +4564,9 @@ public class ProductServiceImpl implements ProductService {
             return true;
         }
         if (publicCandidate && cacheKey.startsWith("public:page:")) {
+            return true;
+        }
+        if (publicCandidate && cacheKey.startsWith("fbt:")) {
             return true;
         }
         return publicCandidate && cacheKey.startsWith("add-on:");
@@ -4401,29 +4605,60 @@ public class ProductServiceImpl implements ProductService {
         Page<Product> load();
     }
 
+    @FunctionalInterface
+    private interface BoughtTogetherLoader {
+        List<BoughtTogetherProductResponse> load();
+    }
+
     private static class ProductSearchCacheEntry {
         private final long createdAt;
         private final List<Product> products;
         private final Long totalElements;
         private final Pageable pageable;
+        private final List<BoughtTogetherProductResponse> boughtTogetherItems;
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products) {
-            this(createdAt, products, null, null);
+            this(createdAt, products, null, null, null);
         }
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products, Long totalElements, Pageable pageable) {
+            this(createdAt, products, totalElements, pageable, null);
+        }
+
+        private ProductSearchCacheEntry(long createdAt,
+                                        List<Product> products,
+                                        Long totalElements,
+                                        Pageable pageable,
+                                        List<BoughtTogetherProductResponse> boughtTogetherItems) {
             this.createdAt = createdAt;
-            this.products = products;
+            this.products = products == null ? List.of() : products;
             this.totalElements = totalElements;
             this.pageable = pageable;
+            this.boughtTogetherItems = boughtTogetherItems;
+        }
+
+        private static ProductSearchCacheEntry boughtTogether(long createdAt,
+                                                              List<BoughtTogetherProductResponse> items) {
+            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, items == null ? List.of() : items);
         }
 
         private boolean isPageEntry() {
             return totalElements != null && pageable != null;
         }
 
+        private boolean isBoughtTogetherEntry() {
+            return boughtTogetherItems != null;
+        }
+
         private boolean containsProductId(Long productId) {
-            return productId != null && products.stream().anyMatch(product -> productId.equals(product.getId()));
+            if (productId == null) {
+                return false;
+            }
+            if (products.stream().anyMatch(product -> productId.equals(product.getId()))) {
+                return true;
+            }
+            return boughtTogetherItems != null
+                    && boughtTogetherItems.stream().anyMatch(item -> item != null && productId.equals(item.getId()));
         }
     }
 

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.shop.dto.AdminProductBatchStockResponse;
+import com.example.shop.dto.BoughtTogetherProductResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.SearchSuggestResponse;
@@ -32,6 +33,9 @@ public interface ProductService extends CatalogModule {
     Optional<Product> findPublicById(Long id);
     @Override
     List<Product> findRelatedProducts(Long productId, Long categoryId);
+    default List<BoughtTogetherProductResponse> findFrequentlyBoughtTogether(Long productId, int limit) {
+        return List.of();
+    }
     @Override
     List<Product> findAddOnCandidates(BigDecimal targetAmount, List<Long> excludedProductIds, int limit);
     @Override

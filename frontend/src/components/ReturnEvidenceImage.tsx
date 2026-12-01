@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { orderApi } from '../api';
 import type { GuestOrderCredentials } from '../types';
+import { loadGuestSupportContext } from '../utils/guestSupportContext';
 import { resolveDefaultLabel, useSafeOptionalLanguage } from '../utils/optionalLanguage';
 import './ReturnEvidenceImage.css';
 
@@ -52,13 +53,29 @@ const isUnattachedReturnImageUrl = (value: string): boolean => {
   return /^\/orders\/(?:guest\/)?return-images\/[A-Za-z0-9._-]+$/.test(normalized);
 };
 
-const hasUsableGuestCreds = (creds?: GuestOrderCredentials | null): creds is GuestOrderCredentials => {
-  if (!creds) return false;
+const resolveEffectiveGuestCreds = (creds?: GuestOrderCredentials | null): {
+  email: string;
+  orderNo: string;
+  guestAccessToken: string;
+} | null => {
+  if (!creds) return null;
   const orderNo = String(creds.orderNo || '').trim();
-  if (!orderNo) return false;
-  if (String(creds.guestAccessToken || '').trim()) return true;
-  const email = String(creds.email || creds.guestEmail || '').trim();
-  return Boolean(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+  if (!orderNo) return null;
+  const explicitEmail = String(creds.email || creds.guestEmail || '').trim();
+  const explicitToken = String(creds.guestAccessToken || '').trim();
+  const hasValidExplicitEmail = Boolean(explicitEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(explicitEmail));
+  let email = explicitEmail;
+  let guestAccessToken = explicitToken;
+  if (!guestAccessToken && !hasValidExplicitEmail) {
+    const storedContext = loadGuestSupportContext();
+    if (storedContext?.orderNo && storedContext.orderNo.trim().toUpperCase() === orderNo.toUpperCase()) {
+      guestAccessToken = String(storedContext.accessToken || '').trim();
+      email = String(storedContext.email || '').trim();
+    }
+  }
+  const hasValidEmail = Boolean(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+  if (!guestAccessToken && !hasValidEmail) return null;
+  return { email, orderNo, guestAccessToken };
 };
 
 const ReturnEvidenceImage: React.FC<ReturnEvidenceImageProps> = ({
@@ -74,10 +91,11 @@ const ReturnEvidenceImage: React.FC<ReturnEvidenceImageProps> = ({
 }) => {
   const lang = useSafeOptionalLanguage();
   const normalizedSrc = String(src || '').trim();
-  const guestEmail = String(guestCredentials?.email || guestCredentials?.guestEmail || '').trim();
-  const guestOrderNo = String(guestCredentials?.orderNo || '').trim();
-  const guestAccessToken = String(guestCredentials?.guestAccessToken || '').trim();
-  const useGuestFetcher = hasUsableGuestCreds(guestCredentials);
+  const effectiveGuestCreds = resolveEffectiveGuestCreds(guestCredentials);
+  const guestEmail = effectiveGuestCreds?.email || '';
+  const guestOrderNo = effectiveGuestCreds?.orderNo || '';
+  const guestAccessToken = effectiveGuestCreds?.guestAccessToken || '';
+  const useGuestFetcher = Boolean(effectiveGuestCreds);
 
   const isLocal = Boolean(normalizedSrc) && isLocalPreviewUrl(normalizedSrc);
   const protectedPath = !isLocal && normalizedSrc ? resolveProtectedReturnImagePath(normalizedSrc) : null;

@@ -1,6 +1,11 @@
 package com.example.shop.service;
 
 import com.example.shop.config.MailAccountProperties;
+import com.example.shop.entity.Order;
+import com.example.shop.entity.OrderItem;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.mail.MessagingException;
 import javax.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -35,8 +44,85 @@ public class OrderEmailNotificationService {
     @Value("${app.storefront-base-url:https://petsanything.com}")
     private String storefrontBaseUrlConfig = "https://petsanything.com";
 
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class OrderEmailLineItem {
+        private String productName;
+        private String selectedSpecs;
+        private int quantity;
+        private BigDecimal unitPrice;
+        private BigDecimal lineTotal;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class OrderEmailContext {
+        private String orderNo;
+        private String status;
+        private BigDecimal originalAmount;
+        private BigDecimal discountAmount;
+        private BigDecimal shippingFee;
+        private BigDecimal totalAmount;
+        private String trackingCarrierName;
+        private String trackingCarrierCode;
+        private String trackingNumber;
+        private List<OrderEmailLineItem> items;
+
+        public static OrderEmailContext from(Order order, List<OrderItem> orderItems) {
+            if (order == null) {
+                return null;
+            }
+            List<OrderEmailLineItem> lineItems = new ArrayList<>();
+            if (orderItems != null) {
+                for (OrderItem item : orderItems) {
+                    if (item == null) {
+                        continue;
+                    }
+                    String name = item.getProductNameSnapshot();
+                    if (name == null || name.isBlank()) {
+                        name = item.getProductName();
+                    }
+                    if (name == null || name.isBlank()) {
+                        name = item.getProductId() != null ? "Product #" + item.getProductId() : "Item";
+                    }
+                    int qty = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
+                    BigDecimal unitPrice = item.getPrice() == null
+                            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                            : item.getPrice().setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+                    lineItems.add(new OrderEmailLineItem(
+                            name.trim(),
+                            item.getSelectedSpecs(),
+                            qty,
+                            unitPrice,
+                            lineTotal
+                    ));
+                }
+            }
+            return new OrderEmailContext(
+                    order.getOrderNo(),
+                    order.getStatus(),
+                    order.getOriginalAmount(),
+                    order.getDiscountAmount(),
+                    order.getShippingFee(),
+                    order.getTotalAmount(),
+                    order.getTrackingCarrierName(),
+                    order.getTrackingCarrierCode(),
+                    order.getTrackingNumber(),
+                    lineItems
+            );
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
     public boolean trySendOrderStatusEmail(String email, String title, String message) {
+        return trySendOrderStatusEmail(email, title, message, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendOrderStatusEmail(String email, String title, String message, OrderEmailContext context) {
         String normalizedEmail = normalizeEmail(email);
         String normalizedTitle = title == null ? "" : title.trim();
         String normalizedMessage = message == null ? "" : message.trim();
@@ -50,7 +136,7 @@ public class OrderEmailNotificationService {
         Exception lastFailure = null;
         for (MailAccountProperties.Account account : accounts) {
             try {
-                sendMailWithAccount(account, normalizedEmail, normalizedTitle, normalizedMessage);
+                sendMailWithAccount(account, normalizedEmail, normalizedTitle, normalizedMessage, context);
                 return true;
             } catch (Exception e) {
                 lastFailure = e;
@@ -65,6 +151,11 @@ public class OrderEmailNotificationService {
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
     public boolean trySendBackInStockEmail(String email, String productName, Long productId) {
+        return trySendBackInStockEmail(email, productName, productId, Locale.ENGLISH);
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendBackInStockEmail(String email, String productName, Long productId, Locale locale) {
         String normalizedEmail = normalizeEmail(email);
         String safeProductName = trimmedOrNull(productName);
         if (normalizedEmail == null || safeProductName == null || productId == null || productId <= 0) {
@@ -74,13 +165,24 @@ public class OrderEmailNotificationService {
         if (accounts.isEmpty()) {
             return false;
         }
+        String language = resolveLocaleLanguage(locale, null, null);
         String productUrl = storefrontBaseUrl() + "/products/" + productId;
-        String title = "Back in stock: " + safeProductName;
-        String plainText = safeProductName + " is back in stock and ready to order.\n\nView product: " + productUrl;
+        String title = emailCopy(
+                language,
+                "Back in stock: " + safeProductName,
+                "商品已补货：" + safeProductName,
+                "De vuelta en stock: " + safeProductName
+        );
+        String plainText = emailCopy(
+                language,
+                safeProductName + " is back in stock and ready to order.\n\nView product: " + productUrl,
+                safeProductName + " 已重新补货，现可下单购买。\n\n查看商品：" + productUrl,
+                safeProductName + " vuelve a estar disponible y listo para ordenar.\n\nVer producto: " + productUrl
+        );
         Exception lastFailure = null;
         for (MailAccountProperties.Account account : accounts) {
             try {
-                sendBackInStockMailWithAccount(account, normalizedEmail, title, safeProductName, plainText, productUrl);
+                sendBackInStockMailWithAccount(account, normalizedEmail, title, safeProductName, plainText, productUrl, locale);
                 return true;
             } catch (Exception e) {
                 lastFailure = e;
@@ -99,7 +201,8 @@ public class OrderEmailNotificationService {
             String title,
             String productName,
             String plainText,
-            String productUrl
+            String productUrl,
+            Locale locale
     ) {
         try {
             JavaMailSenderImpl sender = mailSenderFor(account);
@@ -110,7 +213,7 @@ public class OrderEmailNotificationService {
             helper.setFrom(from, brandName);
             helper.setTo(to);
             helper.setSubject(brandName + " - " + title);
-            helper.setText(plainText, renderBackInStockHtml(brandName, title, productName, productUrl));
+            helper.setText(plainText, renderBackInStockHtml(brandName, title, productName, productUrl, locale));
             sender.send(message);
         } catch (MessagingException | UnsupportedEncodingException e) {
             throw new MailPreparationException("Unable to prepare back-in-stock email", e);
@@ -118,72 +221,36 @@ public class OrderEmailNotificationService {
     }
 
     String renderBackInStockHtml(String brandName, String title, String productName, String productUrl) {
+        return renderBackInStockHtml(brandName, title, productName, productUrl, null);
+    }
+
+    String renderBackInStockHtml(String brandName, String title, String productName, String productUrl, Locale locale) {
+        String language = resolveLocaleLanguage(locale, title, productName);
+        String langAttr = htmlLangAttr(language);
         String safeBrand = escapeHtml(brandName);
         String safeTitle = escapeHtml(title);
         String safeProductName = escapeHtml(productName);
         String safeProductUrl = escapeHtml(productUrl);
-        String footer = "You are receiving this email because you subscribed to a restock alert at " + brandName + ".";
-        return "<!doctype html>"
-                + "<html lang=\"en\"><head><meta charset=\"UTF-8\"/>"
-                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>"
-                + "<title>" + safeTitle + "</title></head>"
-                + "<body style=\"margin:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif;color:#173f2b;\">"
-                + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">" + safeTitle + " — " + safeBrand + "</div>"
-                + "<div style=\"max-width:560px;margin:0 auto;padding:28px 16px;\">"
-                + "<div style=\"background:#ffffff;border:1px solid #e4ebe4;border-radius:10px;padding:28px 24px;\">"
-                + "<div style=\"font-size:22px;font-weight:800;color:#ee4d2d;margin-bottom:6px;\">" + safeBrand + "</div>"
-                + "<div style=\"font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:#7a8a80;margin-bottom:16px;\">BACK IN STOCK</div>"
-                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + safeProductName + " is available again</div>"
-                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:22px;\">"
-                + "Good news! <strong>" + safeProductName + "</strong> is back in stock. Order now while supplies last."
-                + "</div>"
-                + "<div style=\"margin:0 0 18px 0;\">"
-                + "<a href=\"" + safeProductUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
-                + "text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:8px;\">View product</a>"
-                + "</div>"
-                + "<div style=\"font-size:12px;line-height:1.55;color:#7a8a80;border-top:1px solid #eef3ef;padding-top:14px;\">"
-                + escapeHtml(footer)
-                + "</div>"
-                + "</div>"
-                + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
-                + "</div></body></html>";
-    }
-
-    private void sendMailWithAccount(MailAccountProperties.Account account, String to, String title, String messageText) {
-        try {
-            JavaMailSenderImpl sender = mailSenderFor(account);
-            MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            String brandName = brandName();
-            String from = account.getFrom().trim();
-            helper.setFrom(from, brandName);
-            helper.setTo(to);
-            helper.setSubject(brandName + " - " + title);
-            helper.setText(messageText, renderHtml(brandName, title, messageText));
-            sender.send(message);
-        } catch (MessagingException | UnsupportedEncodingException e) {
-            throw new MailPreparationException("Unable to prepare order status email", e);
-        }
-    }
-
-    String renderHtml(String brandName, String title, String messageText) {
-        String language = detectEmailLanguage(title, messageText);
-        String safeBrand = escapeHtml(brandName);
-        String safeTitle = escapeHtml(title);
-        String safeMessage = escapeHtml(messageText).replace("\n", "<br/>");
-        String storefrontBaseUrl = storefrontBaseUrl();
-        String ordersUrl = escapeHtml(storefrontBaseUrl + "/profile?tab=orders");
-        String trackUrl = escapeHtml(storefrontBaseUrl + "/track-order");
-        String eyebrow = emailCopy(language, "ORDER_UPDATE", "订单动态", "Actualización del pedido");
-        String ordersCta = emailCopy(language, "View my orders", "查看我的订单", "Ver mis pedidos");
-        String trackCta = emailCopy(language, "Track order", "物流查询", "Rastrear pedido");
+        String eyebrow = emailCopy(language, "BACK IN STOCK", "补货通知", "DE VUELTA EN STOCK");
+        String headline = emailCopy(
+                language,
+                safeProductName + " is available again",
+                safeProductName + " 现已恢复有货",
+                safeProductName + " vuelve a estar disponible"
+        );
+        String bodyCopy = emailCopy(
+                language,
+                "Good news! <strong>" + safeProductName + "</strong> is back in stock. Order now while supplies last.",
+                "好消息！<strong>" + safeProductName + "</strong> 已重新补货，库存有限，欢迎立即选购。",
+                "¡Buenas noticias! <strong>" + safeProductName + "</strong> volvió a estar disponible. Haz tu pedido antes de que se agote."
+        );
+        String ctaLabel = emailCopy(language, "View product", "立即查看商品", "Ver producto");
         String footer = emailCopy(
                 language,
-                "You are receiving this email because there was an update on your " + brandName + " order. If you did not place this order, contact support from your account.",
-                "您收到此邮件是因为您在 " + brandName + " 的订单状态有更新。如非本人操作，请通过账户联系客服。",
-                "Recibiste este correo porque hubo una actualización en tu pedido de " + brandName + ". Si no realizaste este pedido, contacta a soporte desde tu cuenta."
+                "You are receiving this email because you subscribed to a restock alert at " + brandName + ".",
+                "您收到此邮件是因为您在 " + brandName + " 订阅了该商品的到货提醒。",
+                "Recibiste este correo porque te suscribiste a una alerta de reposición en " + brandName + "."
         );
-        String langAttr = "zh".equals(language) ? "zh-CN" : ("es".equals(language) ? "es-MX" : "en");
         return "<!doctype html>"
                 + "<html lang=\"" + langAttr + "\"><head><meta charset=\"UTF-8\"/>"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>"
@@ -195,15 +262,14 @@ public class OrderEmailNotificationService {
                 + "<div style=\"font-size:22px;font-weight:800;color:#ee4d2d;margin-bottom:6px;\">" + safeBrand + "</div>"
                 + "<div style=\"font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:#7a8a80;margin-bottom:16px;\">"
                 + eyebrow + "</div>"
-                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + safeTitle + "</div>"
-                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:22px;\">" + safeMessage + "</div>"
+                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + headline + "</div>"
+                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:22px;\">"
+                + bodyCopy
+                + "</div>"
                 + "<div style=\"margin:0 0 18px 0;\">"
-                + "<a href=\"" + ordersUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
+                + "<a href=\"" + safeProductUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
                 + "text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:8px;\">"
-                + ordersCta + "</a>"
-                + "<a href=\"" + trackUrl + "\" style=\"display:inline-block;margin-left:10px;background:#ffffff;color:#173f2b;"
-                + "text-decoration:none;font-weight:700;font-size:14px;padding:11px 16px;border-radius:8px;"
-                + "border:1px solid #d5e0d7;\">" + trackCta + "</a>"
+                + ctaLabel + "</a>"
                 + "</div>"
                 + "<div style=\"font-size:12px;line-height:1.55;color:#7a8a80;border-top:1px solid #eef3ef;padding-top:14px;\">"
                 + escapeHtml(footer)
@@ -211,6 +277,292 @@ public class OrderEmailNotificationService {
                 + "</div>"
                 + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
                 + "</div></body></html>";
+    }
+
+    private void sendMailWithAccount(
+            MailAccountProperties.Account account,
+            String to,
+            String title,
+            String messageText,
+            OrderEmailContext context
+    ) {
+        try {
+            JavaMailSenderImpl sender = mailSenderFor(account);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            String brandName = brandName();
+            String from = account.getFrom().trim();
+            helper.setFrom(from, brandName);
+            helper.setTo(to);
+            helper.setSubject(brandName + " - " + title);
+            String plainText = buildPlainText(messageText, context);
+            helper.setText(plainText, renderHtml(brandName, title, messageText, context));
+            sender.send(message);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailPreparationException("Unable to prepare order status email", e);
+        }
+    }
+
+    String renderHtml(String brandName, String title, String messageText) {
+        return renderHtml(brandName, title, messageText, null);
+    }
+
+    String renderHtml(String brandName, String title, String messageText, OrderEmailContext context) {
+        String language = detectEmailLanguage(title, messageText);
+        String safeBrand = escapeHtml(brandName);
+        String safeTitle = escapeHtml(title);
+        String safeMessage = escapeHtml(messageText).replace("\n", "<br/>");
+        String storefrontBaseUrl = storefrontBaseUrl();
+        String ordersUrl = escapeHtml(storefrontBaseUrl + "/profile?tab=orders");
+        String orderNo = context == null ? null : trimmedOrNull(context.getOrderNo());
+        String trackUrlRaw = orderNo == null
+                ? storefrontBaseUrl + "/track-order"
+                : storefrontBaseUrl + "/track-order?orderNo=" + URLEncoder.encode(orderNo, StandardCharsets.UTF_8);
+        String trackUrl = escapeHtml(trackUrlRaw);
+        String eyebrow = emailCopy(language, "ORDER_UPDATE", "订单动态", "Actualización del pedido");
+        String ordersCta = emailCopy(language, "View my orders", "查看我的订单", "Ver mis pedidos");
+        String trackCta = emailCopy(language, "Track order", "物流查询", "Rastrear pedido");
+        String footer = emailCopy(
+                language,
+                "You are receiving this email because there was an update on your " + brandName + " order. If you did not place this order, contact support from your account.",
+                "您收到此邮件是因为您在 " + brandName + " 的订单状态有更新。如非本人操作，请通过账户联系客服。",
+                "Recibiste este correo porque hubo una actualización en tu pedido de " + brandName + ". Si no realizaste este pedido, contacta a soporte desde tu cuenta."
+        );
+        String langAttr = htmlLangAttr(language);
+
+        StringBuilder sections = new StringBuilder();
+        if (orderNo != null) {
+            String orderNoLabel = emailCopy(language, "Order", "订单号", "Pedido");
+            sections.append("<div style=\"display:inline-block;background:#f3f7f4;border:1px solid #d5e0d7;border-radius:6px;"
+                    + "padding:6px 10px;font-size:12px;font-weight:700;color:#173f2b;margin-bottom:16px;\">")
+                    .append(orderNoLabel).append(" #").append(escapeHtml(orderNo))
+                    .append("</div>");
+        }
+
+        if (context != null) {
+            appendTrackingCard(sections, context, language);
+            appendLineItemsTable(sections, context, language);
+            appendTotalsBreakdown(sections, context, language);
+        }
+
+        return "<!doctype html>"
+                + "<html lang=\"" + langAttr + "\"><head><meta charset=\"UTF-8\"/>"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>"
+                + "<title>" + safeTitle + "</title></head>"
+                + "<body style=\"margin:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif;color:#173f2b;\">"
+                + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">" + safeTitle + " — " + safeBrand + "</div>"
+                + "<div style=\"max-width:600px;margin:0 auto;padding:28px 16px;\">"
+                + "<div style=\"background:#ffffff;border:1px solid #e4ebe4;border-radius:10px;padding:28px 24px;\">"
+                + "<div style=\"font-size:22px;font-weight:800;color:#ee4d2d;margin-bottom:6px;\">" + safeBrand + "</div>"
+                + "<div style=\"font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:#7a8a80;margin-bottom:16px;\">"
+                + eyebrow + "</div>"
+                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + safeTitle + "</div>"
+                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:20px;\">" + safeMessage + "</div>"
+                + sections
+                + "<div style=\"margin:0 0 18px 0;\">"
+                + "<a href=\"" + ordersUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
+                + "text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:8px;margin-bottom:8px;\">"
+                + ordersCta + "</a>"
+                + "<a href=\"" + trackUrl + "\" style=\"display:inline-block;margin-left:10px;background:#ffffff;color:#173f2b;"
+                + "text-decoration:none;font-weight:700;font-size:14px;padding:11px 16px;border-radius:8px;"
+                + "border:1px solid #d5e0d7;margin-bottom:8px;\">" + trackCta + "</a>"
+                + "</div>"
+                + "<div style=\"font-size:12px;line-height:1.55;color:#7a8a80;border-top:1px solid #eef3ef;padding-top:14px;\">"
+                + escapeHtml(footer)
+                + "</div>"
+                + "</div>"
+                + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
+                + "</div></body></html>";
+    }
+
+    private void appendTrackingCard(StringBuilder out, OrderEmailContext context, String language) {
+        String trackingNumber = trimmedOrNull(context.getTrackingNumber());
+        String carrier = trimmedOrNull(context.getTrackingCarrierName());
+        if (carrier == null) {
+            carrier = trimmedOrNull(context.getTrackingCarrierCode());
+        }
+        if (trackingNumber == null && carrier == null) {
+            return;
+        }
+        String heading = emailCopy(language, "Shipment Tracking", "物流追踪信息", "Seguimiento del envío");
+        String carrierLabel = emailCopy(language, "Carrier", "承运商", "Paquetería");
+        String numberLabel = emailCopy(language, "Tracking Number", "运单号", "Número de guía");
+        out.append("<div style=\"background:#f4f9f5;border:1px solid #cfe2d4;border-radius:8px;padding:14px 16px;margin-bottom:20px;\">")
+                .append("<div style=\"font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#124734;margin-bottom:8px;\">")
+                .append(heading)
+                .append("</div>");
+        if (carrier != null) {
+            out.append("<div style=\"font-size:13px;color:#2c4235;margin-bottom:4px;\"><strong>")
+                    .append(carrierLabel).append(":</strong> ")
+                    .append(escapeHtml(carrier))
+                    .append("</div>");
+        }
+        if (trackingNumber != null) {
+            out.append("<div style=\"font-size:13px;color:#2c4235;\"><strong>")
+                    .append(numberLabel).append(":</strong> <span style=\"font-family:monospace;font-weight:700;\">")
+                    .append(escapeHtml(trackingNumber))
+                    .append("</span></div>");
+        }
+        out.append("</div>");
+    }
+
+    private void appendLineItemsTable(StringBuilder out, OrderEmailContext context, String language) {
+        List<OrderEmailLineItem> items = context.getItems();
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        String itemHeader = emailCopy(language, "Item", "商品", "Producto");
+        String qtyHeader = emailCopy(language, "Qty", "数量", "Cant.");
+        String priceHeader = emailCopy(language, "Amount", "金额", "Importe");
+
+        out.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" "
+                + "style=\"border-collapse:collapse;margin-bottom:18px;font-size:13px;\">")
+                .append("<thead><tr>")
+                .append("<th align=\"left\" style=\"padding:8px 6px;border-bottom:2px solid #e4ebe4;color:#5c6f63;font-weight:700;\">")
+                .append(itemHeader).append("</th>")
+                .append("<th align=\"center\" style=\"padding:8px 6px;border-bottom:2px solid #e4ebe4;color:#5c6f63;font-weight:700;width:54px;\">")
+                .append(qtyHeader).append("</th>")
+                .append("<th align=\"right\" style=\"padding:8px 6px;border-bottom:2px solid #e4ebe4;color:#5c6f63;font-weight:700;width:110px;\">")
+                .append(priceHeader).append("</th>")
+                .append("</tr></thead><tbody>");
+
+        for (OrderEmailLineItem item : items) {
+            if (item == null) {
+                continue;
+            }
+            String safeName = escapeHtml(trimmedOrNull(item.getProductName()) == null ? "Item" : item.getProductName().trim());
+            String safeSpecs = trimmedOrNull(item.getSelectedSpecs());
+            BigDecimal lineTotal = item.getLineTotal();
+            if (lineTotal == null && item.getUnitPrice() != null) {
+                lineTotal = item.getUnitPrice().multiply(BigDecimal.valueOf(Math.max(1, item.getQuantity())));
+            }
+            out.append("<tr>")
+                    .append("<td style=\"padding:10px 6px;border-bottom:1px solid #eef3ef;color:#173f2b;vertical-align:top;\">")
+                    .append("<div style=\"font-weight:600;\">").append(safeName).append("</div>");
+            if (safeSpecs != null) {
+                out.append("<div style=\"font-size:12px;color:#7a8a80;margin-top:2px;\">")
+                        .append(escapeHtml(safeSpecs))
+                        .append("</div>");
+            }
+            out.append("</td>")
+                    .append("<td align=\"center\" style=\"padding:10px 6px;border-bottom:1px solid #eef3ef;color:#3d4f44;vertical-align:top;\">")
+                    .append(Math.max(1, item.getQuantity()))
+                    .append("</td>")
+                    .append("<td align=\"right\" style=\"padding:10px 6px;border-bottom:1px solid #eef3ef;color:#173f2b;font-weight:600;vertical-align:top;white-space:nowrap;\">")
+                    .append(formatMxn(lineTotal))
+                    .append("</td>")
+                    .append("</tr>");
+        }
+        out.append("</tbody></table>");
+    }
+
+    private void appendTotalsBreakdown(StringBuilder out, OrderEmailContext context, String language) {
+        if (context.getTotalAmount() == null && context.getOriginalAmount() == null) {
+            return;
+        }
+        BigDecimal total = normalizeMoney(context.getTotalAmount() != null ? context.getTotalAmount() : context.getOriginalAmount());
+        BigDecimal discount = normalizeMoney(context.getDiscountAmount());
+        BigDecimal shipping = normalizeMoney(context.getShippingFee());
+        BigDecimal subtotal = context.getOriginalAmount() != null
+                ? normalizeMoney(context.getOriginalAmount())
+                : total.subtract(shipping).add(discount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        String subtotalLabel = emailCopy(language, "Subtotal", "商品小计", "Subtotal");
+        String discountLabel = emailCopy(language, "Discount", "优惠减免", "Descuento");
+        String shippingLabel = emailCopy(language, "Shipping", "运费", "Envío");
+        String freeShipping = emailCopy(language, "Free", "免运费", "Gratis");
+        String totalLabel = emailCopy(language, "Total", "订单总计", "Total");
+
+        out.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" "
+                + "style=\"border-collapse:collapse;background:#fafcfa;border:1px solid #eef3ef;border-radius:8px;margin-bottom:20px;font-size:13px;\">")
+                .append("<tbody>")
+                .append("<tr><td style=\"padding:8px 12px;color:#5c6f63;\">").append(subtotalLabel)
+                .append("</td><td align=\"right\" style=\"padding:8px 12px;color:#173f2b;white-space:nowrap;\">")
+                .append(formatMxn(subtotal)).append("</td></tr>");
+
+        if (discount.compareTo(BigDecimal.ZERO) > 0) {
+            out.append("<tr><td style=\"padding:6px 12px;color:#5c6f63;\">").append(discountLabel)
+                    .append("</td><td align=\"right\" style=\"padding:6px 12px;color:#15803d;font-weight:600;white-space:nowrap;\">-")
+                    .append(formatMxn(discount)).append("</td></tr>");
+        }
+
+        out.append("<tr><td style=\"padding:6px 12px;color:#5c6f63;\">").append(shippingLabel)
+                .append("</td><td align=\"right\" style=\"padding:6px 12px;color:#173f2b;white-space:nowrap;\">")
+                .append(shipping.compareTo(BigDecimal.ZERO) == 0 ? freeShipping : formatMxn(shipping))
+                .append("</td></tr>")
+                .append("<tr><td style=\"padding:10px 12px;border-top:1px solid #e4ebe4;font-weight:700;font-size:14px;color:#173f2b;\">")
+                .append(totalLabel)
+                .append("</td><td align=\"right\" style=\"padding:10px 12px;border-top:1px solid #e4ebe4;font-weight:800;font-size:15px;color:#ee4d2d;white-space:nowrap;\">")
+                .append(formatMxn(total)).append("</td></tr>")
+                .append("</tbody></table>");
+    }
+
+    private String buildPlainText(String messageText, OrderEmailContext context) {
+        if (context == null) {
+            return messageText;
+        }
+        StringBuilder sb = new StringBuilder(messageText);
+        String orderNo = trimmedOrNull(context.getOrderNo());
+        if (orderNo != null) {
+            sb.append("\n\nOrder: #").append(orderNo);
+        }
+        String trackingNumber = trimmedOrNull(context.getTrackingNumber());
+        String carrier = trimmedOrNull(context.getTrackingCarrierName());
+        if (carrier == null) {
+            carrier = trimmedOrNull(context.getTrackingCarrierCode());
+        }
+        if (carrier != null || trackingNumber != null) {
+            sb.append("\nTracking: ");
+            if (carrier != null) {
+                sb.append(carrier);
+            }
+            if (trackingNumber != null) {
+                if (carrier != null) {
+                    sb.append(" - ");
+                }
+                sb.append(trackingNumber);
+            }
+        }
+        if (context.getTotalAmount() != null) {
+            sb.append("\nTotal: ").append(formatMxn(context.getTotalAmount()));
+        }
+        if (orderNo != null) {
+            sb.append("\nTrack order: ")
+                    .append(storefrontBaseUrl())
+                    .append("/track-order?orderNo=")
+                    .append(URLEncoder.encode(orderNo, StandardCharsets.UTF_8));
+        }
+        return sb.toString();
+    }
+
+    private String resolveLocaleLanguage(Locale locale, String title, String fallbackSample) {
+        if (locale != null && locale.getLanguage() != null && !locale.getLanguage().isBlank()) {
+            String lang = locale.getLanguage().toLowerCase(Locale.ROOT);
+            if ("zh".equals(lang)) {
+                return "zh";
+            }
+            if ("es".equals(lang)) {
+                return "es";
+            }
+            return "en";
+        }
+        return detectEmailLanguage(title, fallbackSample);
+    }
+
+    private String htmlLangAttr(String language) {
+        return "zh".equals(language) ? "zh-CN" : ("es".equals(language) ? "es-MX" : "en");
+    }
+
+    private String formatMxn(BigDecimal amount) {
+        BigDecimal normalized = normalizeMoney(amount);
+        return "$" + normalized.toPlainString() + " MXN";
+    }
+
+    private BigDecimal normalizeMoney(BigDecimal value) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     private String detectEmailLanguage(String title, String messageText) {
@@ -231,7 +583,8 @@ public class OrderEmailNotificationService {
                 || lower.contains("envio")
                 || lower.contains("reembolso")
                 || lower.contains("guía")
-                || lower.contains("guia")) {
+                || lower.contains("guia")
+                || lower.contains("stock") && lower.contains("vuelta")) {
             return "es";
         }
         return "en";

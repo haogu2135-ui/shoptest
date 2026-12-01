@@ -1714,3 +1714,42 @@ body.shop-mobile-app .shop-api-error-banner {
     align-items: flex-start;
   }
 }
+
+@media print {
+  .shop-nav,
+  .shop-nav__bottomBar,
+  .mobile-bottom-nav,
+  .shop-footer,
+  .customer-support-widget,
+  .customer-support-widget__button,
+  .customer-support-widget__panel,
+  .customer-support-widget__backdrop,
+  .app-support-launcher,
+  .cookie-consent-banner,
+  .shop-skip-link,
+  .skip-link,
+  .scroll-to-top,
+  .back-to-top,
+  .shop-print-hide,
+  [data-print-hide="true"] {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .shop-app-shell {
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #shop-main-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+}

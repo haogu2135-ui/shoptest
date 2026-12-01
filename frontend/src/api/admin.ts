@@ -2,6 +2,7 @@ import type { AxiosResponse } from 'axios';
 import { cachedGet, withAbortSignal } from './cache';
 import { dispatchDomEvent } from '../utils/domEvents';
 import type {
+  AbandonedCartInsights,
   User,
   UserAdminSummary,
   AdminUserPage,
@@ -260,6 +261,13 @@ export const adminApi = {
         }
         return withAbortSignal(request, options?.signal);
     },
+    getAbandonedCarts: (staleHours = 24, limit = 10, options?: ApiRequestOptions) =>
+        api.get<AbandonedCartInsights>('/admin/analytics/abandoned-carts', withRequestOptions({
+            params: {
+                staleHours: normalizeBoundedPositiveInt(staleHours, 24, 720),
+                limit: normalizeBoundedPositiveInt(limit, 10, 50),
+            },
+        }, options)),
     getRegistryStatus: (options?: ApiRequestOptions) =>
         api.get<AdminRegistryStatus>('/admin/registry', withRequestOptions({}, options)),
     getSystemStatus: (options?: ApiRequestOptions) =>
@@ -709,6 +717,11 @@ export const adminApi = {
             }
         });
     },
+    downloadBatchShipTemplate: (includePending = true, options?: ApiRequestOptions) =>
+        api.get<Blob>('/admin/orders/batch-ship/template', withRequestOptions({
+            params: { includePending: Boolean(includePending) },
+            responseType: 'blob',
+        }, options)),
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
         putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>
