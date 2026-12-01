@@ -7,6 +7,7 @@
         <result property="productId" column="product_id"/>
         <result property="quantity" column="quantity"/>
         <result property="returnedQuantity" column="returned_quantity"/>
+        <result property="restockedQuantity" column="restocked_quantity"/>
         <result property="price" column="price"/>
         <result property="createdAt" column="created_at"/>
         <result property="productNameSnapshot" column="product_name_snapshot"/>
@@ -104,6 +105,12 @@
     <update id="updateReturnedQuantity">
         UPDATE order_items
         SET returned_quantity = #{returnedQuantity}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateRestockedQuantity">
+        UPDATE order_items
+        SET restocked_quantity = #{restockedQuantity}
         WHERE id = #{id}
     </update>
 

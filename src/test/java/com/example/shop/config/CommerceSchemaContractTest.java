@@ -584,6 +584,25 @@ class CommerceSchemaContractTest {
                 "idx_orders_coupon_created_status (coupon_id, created_at, status)")) {
             assertTrue(round4Migration.contains(snippet), "V16 should include: " + snippet);
         }
+
+        String round5Migration = readResource("db/migration/V17__round5_commercial_integrity.sql");
+        assertTrue(round5Migration.contains("information_schema.columns"), "V17 should guard column additions idempotently");
+        assertTrue(round5Migration.contains("information_schema.statistics"), "V17 should guard index additions/drops idempotently");
+        for (String snippet : java.util.List.of(
+                "ADD COLUMN restocked_quantity INT NOT NULL DEFAULT 0",
+                "idx_orders_created_status_coupon (created_at, status, coupon_id)",
+                "ADD COLUMN reference_key VARCHAR(120) NULL",
+                "ADD COLUMN spend_delta DECIMAL(12,2) NULL",
+                "idx_loyalty_ledger_event_ref (event_type, reference_type, reference_id)",
+                "uk_loyalty_event_ref_key (event_type, reference_key)",
+                "DROP INDEX uk_loyalty_event_ref")) {
+            assertTrue(round5Migration.contains(snippet), "V17 should include: " + snippet);
+        }
+        int createLoyaltyEventRefIdx = round5Migration.indexOf("ADD INDEX idx_loyalty_ledger_event_ref");
+        int createLoyaltyRefKeyUk = round5Migration.indexOf("ADD UNIQUE INDEX uk_loyalty_event_ref_key");
+        int dropOldLoyaltyUk = round5Migration.indexOf("DROP INDEX uk_loyalty_event_ref");
+        assertTrue(createLoyaltyEventRefIdx > 0 && createLoyaltyRefKeyUk > 0 && dropOldLoyaltyUk > createLoyaltyRefKeyUk,
+                "V17 must add replacement loyalty_ledger indexes before dropping uk_loyalty_event_ref");
     }
 
     @Test

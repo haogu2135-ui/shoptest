@@ -92,10 +92,12 @@ public class AdminRoleService {
     public static final String QUESTIONS_DELETE_PERMISSION = "questions:delete";
     public static final String SECKILL_WRITE_PERMISSION = "seckill:write";
     public static final String SECKILL_STATUS_PERMISSION = "seckill:status";
+    public static final String LOYALTY_PAGE_PERMISSION = "loyalty";
+    public static final String LOYALTY_ADJUST_PERMISSION = "loyalty:adjust";
 
     public static final List<String> ADMIN_PAGES = List.of(
             "dashboard", "products", "brands", "categories", "orders", "logistics-carriers",
-            "users", "permissions", "reviews", "questions", "coupons", "notifications", "announcements", "seckill", "audit-logs", "alerts", BUGS_PAGE_PERMISSION, "ip-blacklist", "logs", "support", "pet-gallery", "registry", "config-center", "traffic-control", "docker", "system");
+            "users", "permissions", "reviews", "questions", "coupons", LOYALTY_PAGE_PERMISSION, "notifications", "announcements", "seckill", "audit-logs", "alerts", BUGS_PAGE_PERMISSION, "ip-blacklist", "logs", "support", "pet-gallery", "registry", "config-center", "traffic-control", "docker", "system");
     public static final List<String> ADMIN_ACTION_PERMISSIONS = List.of(
             ORDER_STATUS_PERMISSION,
             ORDER_FULFILLMENT_PERMISSION,
@@ -160,7 +162,8 @@ public class AdminRoleService {
             QUESTIONS_ANSWER_PERMISSION,
             QUESTIONS_DELETE_PERMISSION,
             SECKILL_WRITE_PERMISSION,
-            SECKILL_STATUS_PERMISSION);
+            SECKILL_STATUS_PERMISSION,
+            LOYALTY_ADJUST_PERMISSION);
     private static final Set<String> SUPER_ADMIN_ONLY_PERMISSIONS = Set.of(
             "permissions",
             "docker",
@@ -172,6 +175,8 @@ public class AdminRoleService {
             "logs",
             LOGS_DEBUG_PERMISSION,
             LOGS_DOWNLOAD_PERMISSION,
+            "system",
+            SYSTEM_STATUS_PERMISSION,
             AUDIT_LOGS_PURGE_PERMISSION);
     private static final List<String> ALL_ADMIN_PERMISSIONS = allAdminPermissions();
     private static final List<String> DEFAULT_ADMIN_PERMISSIONS = defaultAdminPermissions();
@@ -213,6 +218,7 @@ public class AdminRoleService {
             Map.entry("/reviews", "reviews"),
             Map.entry("/questions", "questions"),
             Map.entry("/coupons", "coupons"),
+            Map.entry("/loyalty", LOYALTY_PAGE_PERMISSION),
             Map.entry("/notifications", "notifications"),
             Map.entry("/announcements", "announcements"),
             Map.entry("/seckill", "seckill"),
@@ -400,6 +406,12 @@ public class AdminRoleService {
         if (path.matches("/users/[^/]+/role-code")) {
             return "permissions";
         }
+        if (path.matches("/users/[^/]+/loyalty/adjust")) {
+            return LOYALTY_ADJUST_PERMISSION;
+        }
+        if (path.matches("/users/[^/]+/loyalty(?:/.*)?")) {
+            return LOYALTY_PAGE_PERMISSION;
+        }
         for (Map.Entry<String, String> entry : PATH_PERMISSIONS.entrySet()) {
             if (path.equals(entry.getKey()) || path.startsWith(entry.getKey() + "/")) {
                 return entry.getValue();
@@ -550,7 +562,7 @@ public class AdminRoleService {
     }
 
     private void addMissingPermissions(String code, List<String> permissions) {
-        List<String> sanitizedPermissions = sanitizePermissions(permissions);
+        List<String> sanitizedPermissions = sanitizePermissions(permissions, SUPER_ADMIN.equals(code));
         if (sanitizedPermissions.isEmpty()) {
             return;
         }
@@ -590,7 +602,14 @@ public class AdminRoleService {
     }
 
     private List<String> sanitizePermissions(List<String> permissions) {
+        return sanitizePermissions(permissions, false);
+    }
+
+    private List<String> sanitizePermissions(List<String> permissions, boolean allowPermissionsPage) {
         Set<String> allowed = new LinkedHashSet<>(ALL_ADMIN_PERMISSIONS);
+        if (!allowPermissionsPage) {
+            allowed.remove("permissions");
+        }
         List<String> source = permissions == null ? List.of() : permissions;
         Set<String> seenRaw = new LinkedHashSet<>(source.size());
         List<String> sanitized = new ArrayList<>(source.size());

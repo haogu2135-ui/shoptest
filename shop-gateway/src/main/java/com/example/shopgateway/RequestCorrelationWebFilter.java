@@ -1,15 +1,16 @@
 package com.example.shopgateway;
 
-import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
+import reactor.util.context.Context;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +22,7 @@ public class RequestCorrelationWebFilter implements WebFilter {
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
     public static final String REQUEST_ID_ATTRIBUTE = "requestId";
+    public static final String REQUEST_ID_CONTEXT_KEY = REQUEST_ID_ATTRIBUTE;
 
     private static final int MAX_REQUEST_ID_LENGTH = 96;
     private static final Pattern SAFE_REQUEST_ID = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_REQUEST_ID_LENGTH + "}");
@@ -38,19 +40,49 @@ public class RequestCorrelationWebFilter implements WebFilter {
         correlatedExchange.getAttributes().put(REQUEST_ID_ATTRIBUTE, requestId);
         HttpHeaders responseHeaders = correlatedExchange.getResponse().getHeaders();
         responseHeaders.set(REQUEST_ID_HEADER, requestId);
-        applyDefaultSecurityHeaders(responseHeaders);
-        MDC.put(REQUEST_ID_ATTRIBUTE, requestId);
+        applyDefaultSecurityHeaders(responseHeaders, request);
         return chain.filter(correlatedExchange)
-            .doFinally((signalType) -> MDC.remove(REQUEST_ID_ATTRIBUTE));
+            .contextWrite(Context.of(REQUEST_ID_CONTEXT_KEY, requestId));
     }
 
-    private void applyDefaultSecurityHeaders(HttpHeaders headers) {
+    private void applyDefaultSecurityHeaders(HttpHeaders headers, ServerHttpRequest request) {
         headers.putIfAbsent("X-Content-Type-Options", List.of("nosniff"));
         headers.putIfAbsent("X-Frame-Options", List.of("DENY"));
         headers.putIfAbsent("Referrer-Policy", List.of("strict-origin-when-cross-origin"));
         headers.putIfAbsent("Permissions-Policy", List.of("camera=(), microphone=(), geolocation=(), payment=()"));
         headers.putIfAbsent("Content-Security-Policy", List.of("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"));
-        headers.putIfAbsent(HttpHeaders.CACHE_CONTROL, List.of("no-store"));
+        if (!isCacheablePublicRead(request)) {
+            headers.putIfAbsent(HttpHeaders.CACHE_CONTROL, List.of("no-store"));
+        }
+    }
+
+    static boolean isCacheablePublicRead(ServerHttpRequest request) {
+        HttpMethod method = request.getMethod();
+        if (method != HttpMethod.GET && method != HttpMethod.HEAD) {
+            return false;
+        }
+        String path = request.getPath().pathWithinApplication().value();
+        if (path == null || path.isBlank() || path.contains("..")) {
+            return false;
+        }
+        if (matchesSegmentPrefix(path, "/products/personalized-recommendations")
+            || matchesSegmentPrefix(path, "/gateway/catalog/products/personalized-recommendations")) {
+            return false;
+        }
+        return matchesSegmentPrefix(path, "/uploads")
+            || matchesSegmentPrefix(path, "/products")
+            || matchesSegmentPrefix(path, "/gateway/catalog/products")
+            || matchesSegmentPrefix(path, "/categories")
+            || matchesSegmentPrefix(path, "/gateway/catalog/categories")
+            || matchesSegmentPrefix(path, "/brands")
+            || matchesSegmentPrefix(path, "/gateway/catalog/brands")
+            || "/app/config".equals(path)
+            || "/gateway/app/app/config".equals(path)
+            || matchesSegmentPrefix(path, "/banners");
+    }
+
+    private static boolean matchesSegmentPrefix(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
     }
 
     private String resolveRequestId(String requestId, String correlationId) {

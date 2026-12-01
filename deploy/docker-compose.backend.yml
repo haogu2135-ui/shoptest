@@ -13,6 +13,8 @@ services:
     pids_limit: 512
     env_file:
       - ./backend.env
+    environment:
+      LOG_FILE_NAME: ${LOG_FILE_NAME:-/tmp/logs/shop-backend.log}
     ports:
       - "${BACKEND_BIND_IP:-127.0.0.1}:${BACKEND_HOST_PORT:-8081}:8081"
     volumes:
@@ -24,8 +26,11 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp
+      - /app/logs
+      - /home/shoptest/logs
+      - /home/shoptest/nacos
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/actuator/health >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10

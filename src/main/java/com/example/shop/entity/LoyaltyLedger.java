@@ -15,6 +15,7 @@ import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Size;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -22,13 +23,19 @@ import java.time.LocalDateTime;
 @Table(
         name = "loyalty_ledger",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_loyalty_event_ref",
-                columnNames = {"event_type", "reference_type", "reference_id"}
+                name = "uk_loyalty_event_ref_key",
+                columnNames = {"event_type", "reference_key"}
         ),
-        indexes = @Index(
-                name = "idx_loyalty_ledger_user_created",
-                columnList = "user_id,created_at,id"
-        )
+        indexes = {
+                @Index(
+                        name = "idx_loyalty_ledger_user_created",
+                        columnList = "user_id,created_at,id"
+                ),
+                @Index(
+                        name = "idx_loyalty_ledger_event_ref",
+                        columnList = "event_type,reference_type,reference_id"
+                )
+        }
 )
 public class LoyaltyLedger implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -60,6 +67,13 @@ public class LoyaltyLedger implements Serializable {
 
     @Column(name = "reference_id")
     private Long referenceId;
+
+    @Column(name = "reference_key", length = 120)
+    @Size(max = 120)
+    private String referenceKey;
+
+    @Column(name = "spend_delta", precision = 12, scale = 2)
+    private BigDecimal spendDelta;
 
     @Column(name = "description", length = 255)
     @Size(max = 255)

@@ -76,7 +76,12 @@ class GatewayRouteConfigTest {
             "/payment/stripe/webhook",
             "/home",
             "/home/featured",
-            "/sitemap.xml"
+            "/sitemap.xml",
+            "/loyalty",
+            "/loyalty/me",
+            "/loyalty/me/redeem",
+            "/stock-alerts",
+            "/stock-alerts/me"
         );
 
         for (String path : expectedPaths) {
@@ -117,7 +122,11 @@ class GatewayRouteConfigTest {
             "/gateway/payment/payments/callback",
             "/gateway/payment/payment/webhook",
             "/gateway/identity/auth/login",
-            "/gateway/app/home/bootstrap"
+            "/gateway/app/home/bootstrap",
+            "/gateway/customer/loyalty/me",
+            "/gateway/customer/loyalty/me/redeem",
+            "/gateway/customer/stock-alerts",
+            "/gateway/customer/stock-alerts/me"
         );
 
         for (String path : allowedDomainPaths) {
@@ -126,6 +135,24 @@ class GatewayRouteConfigTest {
                 .anyMatch(route -> Boolean.TRUE.equals(Mono.from(route.getPredicate().apply(exchange)).block()));
             assertThat(anyMatched)
                 .as("Expected gateway route to match legitimate domain path %s", path)
+                .isTrue();
+        }
+
+        Route customerRoute = routes.stream()
+            .filter(route -> "shop-customer".equals(route.getId()))
+            .findFirst()
+            .orElse(null);
+        assertThat(customerRoute).isNotNull();
+        for (String path : List.of(
+            "/gateway/customer/loyalty/me",
+            "/gateway/customer/loyalty/me/redeem",
+            "/gateway/customer/stock-alerts",
+            "/gateway/customer/stock-alerts/me"
+        )) {
+            MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path).build());
+            Boolean matched = Mono.from(customerRoute.getPredicate().apply(exchange)).block();
+            assertThat(matched)
+                .as("Expected shop-customer route to match path %s", path)
                 .isTrue();
         }
     }

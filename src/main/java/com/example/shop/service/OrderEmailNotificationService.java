@@ -1,13 +1,15 @@
 package com.example.shop.service;
 
+import com.example.shop.config.EmailAsyncConfig;
 import com.example.shop.config.MailAccountProperties;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -30,19 +32,33 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Pattern;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class OrderEmailNotificationService {
     private static final String DEFAULT_STOREFRONT_BASE_URL = "https://petsanything.com";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private final MailAccountProperties mailAccountProperties;
+    private final Executor emailTaskExecutor;
     private final Map<String, JavaMailSenderImpl> mailSenderCache = new ConcurrentHashMap<>();
 
     @Value("${app.storefront-base-url:https://petsanything.com}")
     private String storefrontBaseUrlConfig = "https://petsanything.com";
+
+    public OrderEmailNotificationService(MailAccountProperties mailAccountProperties) {
+        this(mailAccountProperties, null);
+    }
+
+    @Autowired
+    public OrderEmailNotificationService(
+            MailAccountProperties mailAccountProperties,
+            @Qualifier(EmailAsyncConfig.EMAIL_NOTIFICATION_EXECUTOR) @Autowired(required = false) Executor emailTaskExecutor) {
+        this.mailAccountProperties = mailAccountProperties;
+        this.emailTaskExecutor = emailTaskExecutor;
+    }
 
     @Data
     @NoArgsConstructor
@@ -133,6 +149,20 @@ public class OrderEmailNotificationService {
         if (accounts.isEmpty()) {
             return false;
         }
+        OrderEmailContext snapshot = copyContext(context);
+        return dispatchEmailTask(
+                "order-status",
+                normalizedEmail,
+                () -> sendOrderStatusEmailInternal(accounts, normalizedEmail, normalizedTitle, normalizedMessage, snapshot));
+    }
+
+    private boolean sendOrderStatusEmailInternal(
+            List<MailAccountProperties.Account> accounts,
+            String normalizedEmail,
+            String normalizedTitle,
+            String normalizedMessage,
+            OrderEmailContext context
+    ) {
         Exception lastFailure = null;
         for (MailAccountProperties.Account account : accounts) {
             try {
@@ -179,6 +209,21 @@ public class OrderEmailNotificationService {
                 safeProductName + " 已重新补货，现可下单购买。\n\n查看商品：" + productUrl,
                 safeProductName + " vuelve a estar disponible y listo para ordenar.\n\nVer producto: " + productUrl
         );
+        return dispatchEmailTask(
+                "back-in-stock",
+                normalizedEmail,
+                () -> sendBackInStockEmailInternal(accounts, normalizedEmail, title, safeProductName, plainText, productUrl, locale));
+    }
+
+    private boolean sendBackInStockEmailInternal(
+            List<MailAccountProperties.Account> accounts,
+            String normalizedEmail,
+            String title,
+            String safeProductName,
+            String plainText,
+            String productUrl,
+            Locale locale
+    ) {
         Exception lastFailure = null;
         for (MailAccountProperties.Account account : accounts) {
             try {
@@ -193,6 +238,252 @@ public class OrderEmailNotificationService {
             log.warn("Back-in-stock email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
         }
         return false;
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendAbandonedCartReminderEmail(
+            String email,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName
+    ) {
+        return trySendAbandonedCartReminderEmail(email, customerName, itemCount, estimatedValue, topProductName, Locale.ENGLISH);
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendAbandonedCartReminderEmail(
+            String email,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            Locale locale
+    ) {
+        String normalizedEmail = normalizeEmail(email);
+        if (normalizedEmail == null || itemCount <= 0) {
+            return false;
+        }
+        List<MailAccountProperties.Account> accounts = randomizedConfiguredAccounts();
+        if (accounts.isEmpty()) {
+            return false;
+        }
+        String language = resolveLocaleLanguage(locale, topProductName, customerName);
+        String cartUrl = storefrontBaseUrl() + "/cart";
+        String safeName = trimmedOrNull(customerName);
+        String safeProductName = trimmedOrNull(topProductName);
+        BigDecimal safeValue = normalizeMoney(estimatedValue);
+        String title = emailCopy(
+                language,
+                "Items waiting in your cart",
+                "您的购物车还有心仪商品待结算",
+                "Tienes artículos esperando en tu carrito"
+        );
+        String plainText = buildAbandonedCartPlainText(language, safeName, itemCount, safeValue, safeProductName, cartUrl);
+        return dispatchEmailTask(
+                "abandoned-cart-reminder",
+                normalizedEmail,
+                () -> sendAbandonedCartReminderInternal(
+                        accounts, normalizedEmail, title, safeName, itemCount, safeValue, safeProductName, plainText, cartUrl, locale));
+    }
+
+    private boolean sendAbandonedCartReminderInternal(
+            List<MailAccountProperties.Account> accounts,
+            String normalizedEmail,
+            String title,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            String plainText,
+            String cartUrl,
+            Locale locale
+    ) {
+        Exception lastFailure = null;
+        for (MailAccountProperties.Account account : accounts) {
+            try {
+                sendAbandonedCartMailWithAccount(
+                        account, normalizedEmail, title, customerName, itemCount, estimatedValue, topProductName, plainText, cartUrl, locale);
+                return true;
+            } catch (Exception e) {
+                lastFailure = e;
+                log.warn("Abandoned cart reminder email send failed through SMTP account {}", maskEmail(account.getUsername()), e);
+            }
+        }
+        if (lastFailure != null) {
+            log.warn("Abandoned cart reminder email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
+        }
+        return false;
+    }
+
+    private void sendAbandonedCartMailWithAccount(
+            MailAccountProperties.Account account,
+            String to,
+            String title,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            String plainText,
+            String cartUrl,
+            Locale locale
+    ) {
+        try {
+            JavaMailSenderImpl sender = mailSenderFor(account);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            String brandName = brandName();
+            String from = account.getFrom().trim();
+            helper.setFrom(from, brandName);
+            helper.setTo(to);
+            helper.setSubject(brandName + " - " + title);
+            helper.setText(plainText, renderAbandonedCartReminderHtml(
+                    brandName, title, customerName, itemCount, estimatedValue, topProductName, cartUrl, locale));
+            sender.send(message);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailPreparationException("Unable to prepare abandoned cart reminder email", e);
+        }
+    }
+
+    private String buildAbandonedCartPlainText(
+            String language,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            String cartUrl
+    ) {
+        String greeting = customerName == null
+                ? emailCopy(language, "Hello,", "您好，", "Hola,")
+                : emailCopy(language, "Hi " + customerName + ",", customerName + " 您好，", "Hola " + customerName + ",");
+        String detail = topProductName == null
+                ? emailCopy(
+                        language,
+                        "You still have " + itemCount + " item(s) waiting in your cart (est. " + formatMxn(estimatedValue) + ").",
+                        "您的购物车中还有 " + itemCount + " 件商品等待结算（约 " + formatMxn(estimatedValue) + "）。",
+                        "Aún tienes " + itemCount + " artículo(s) esperando en tu carrito (aprox. " + formatMxn(estimatedValue) + ").")
+                : emailCopy(
+                        language,
+                        "You still have " + itemCount + " item(s) in your cart including " + topProductName + " (est. " + formatMxn(estimatedValue) + ").",
+                        "您的购物车中还有包括 " + topProductName + " 在内的 " + itemCount + " 件商品待结算（约 " + formatMxn(estimatedValue) + "）。",
+                        "Aún tienes " + itemCount + " artículo(s) en tu carrito, incluido " + topProductName + " (aprox. " + formatMxn(estimatedValue) + ").");
+        String cta = emailCopy(language, "Return to cart: ", "返回购物车：", "Volver al carrito: ");
+        return greeting + "\n\n" + detail + "\n\n" + cta + cartUrl;
+    }
+
+    String renderAbandonedCartReminderHtml(
+            String brandName,
+            String title,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            String cartUrl,
+            Locale locale
+    ) {
+        String language = resolveLocaleLanguage(locale, title, topProductName);
+        String langAttr = htmlLangAttr(language);
+        String safeBrand = escapeHtml(brandName);
+        String safeTitle = escapeHtml(title);
+        String safeCartUrl = escapeHtml(cartUrl);
+        String eyebrow = emailCopy(language, "CART REMINDER", "购物车提醒", "RECORDATORIO DE CARRITO");
+        String greeting = trimmedOrNull(customerName) == null
+                ? emailCopy(language, "Your pet essentials are still waiting", "您的宠物品还在购物车中等待结算", "Los productos de tu mascota siguen esperando")
+                : emailCopy(
+                        language,
+                        "Hi " + escapeHtml(customerName.trim()) + ", your cart is still ready",
+                        escapeHtml(customerName.trim()) + "，您的购物车已为您保留",
+                        "Hola " + escapeHtml(customerName.trim()) + ", tu carrito sigue listo");
+        String itemCopy = trimmedOrNull(topProductName) == null
+                ? emailCopy(
+                        language,
+                        "You left <strong>" + itemCount + "</strong> item(s) worth <strong>" + formatMxn(estimatedValue) + "</strong> in your cart.",
+                        "您的购物车中还留有 <strong>" + itemCount + "</strong> 件商品，预计金额 <strong>" + formatMxn(estimatedValue) + "</strong>。",
+                        "Dejaste <strong>" + itemCount + "</strong> artículo(s) por <strong>" + formatMxn(estimatedValue) + "</strong> en tu carrito.")
+                : emailCopy(
+                        language,
+                        "You left <strong>" + itemCount + "</strong> item(s) including <strong>" + escapeHtml(topProductName.trim()) + "</strong> (est. <strong>" + formatMxn(estimatedValue) + "</strong>) in your cart.",
+                        "您的购物车中还留有包含 <strong>" + escapeHtml(topProductName.trim()) + "</strong> 在内的 <strong>" + itemCount + "</strong> 件商品（预计 <strong>" + formatMxn(estimatedValue) + "</strong>）。",
+                        "Dejaste <strong>" + itemCount + "</strong> artículo(s), incluido <strong>" + escapeHtml(topProductName.trim()) + "</strong> (aprox. <strong>" + formatMxn(estimatedValue) + "</strong>), en tu carrito.");
+        String ctaLabel = emailCopy(language, "Complete your order", "去购物车结算", "Completar mi pedido");
+        String footer = emailCopy(
+                language,
+                "You are receiving this reminder because you have items saved in your " + brandName + " shopping cart.",
+                "您收到此提醒是因为您在 " + brandName + " 的购物车中有待结算商品。",
+                "Recibiste este recordatorio porque tienes artículos guardados en tu carrito de " + brandName + ".");
+        return "<!doctype html>"
+                + "<html lang=\"" + langAttr + "\"><head><meta charset=\"UTF-8\"/>"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>"
+                + "<title>" + safeTitle + "</title></head>"
+                + "<body style=\"margin:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif;color:#173f2b;\">"
+                + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">" + safeTitle + " — " + safeBrand + "</div>"
+                + "<div style=\"max-width:560px;margin:0 auto;padding:28px 16px;\">"
+                + "<div style=\"background:#ffffff;border:1px solid #e4ebe4;border-radius:10px;padding:28px 24px;\">"
+                + "<div style=\"font-size:22px;font-weight:800;color:#ee4d2d;margin-bottom:6px;\">" + safeBrand + "</div>"
+                + "<div style=\"font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:#7a8a80;margin-bottom:16px;\">"
+                + eyebrow + "</div>"
+                + "<div style=\"font-size:18px;font-weight:700;margin-bottom:12px;color:#173f2b;\">" + greeting + "</div>"
+                + "<div style=\"font-size:15px;line-height:1.65;color:#3d4f44;margin-bottom:22px;\">"
+                + itemCopy + "</div>"
+                + "<div style=\"margin:0 0 18px 0;\">"
+                + "<a href=\"" + safeCartUrl + "\" style=\"display:inline-block;background:#ee4d2d;color:#ffffff;"
+                + "text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:8px;\">"
+                + ctaLabel + "</a></div>"
+                + "<div style=\"font-size:12px;line-height:1.55;color:#7a8a80;border-top:1px solid #eef3ef;padding-top:14px;\">"
+                + escapeHtml(footer) + "</div>"
+                + "</div>"
+                + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
+                + "</div></body></html>";
+    }
+
+    private boolean dispatchEmailTask(String category, String normalizedEmail, java.util.function.BooleanSupplier deliveryAction) {
+        if (emailTaskExecutor == null) {
+            return deliveryAction.getAsBoolean();
+        }
+        try {
+            emailTaskExecutor.execute(() -> {
+                try {
+                    deliveryAction.getAsBoolean();
+                } catch (RuntimeException ex) {
+                    log.warn("Unexpected failure during async {} email delivery to {}", category, maskEmail(normalizedEmail), ex);
+                }
+            });
+            return true;
+        } catch (RejectedExecutionException ex) {
+            log.warn("Async email executor saturated; dropping {} email for {}", category, maskEmail(normalizedEmail), ex);
+            return false;
+        }
+    }
+
+    private OrderEmailContext copyContext(OrderEmailContext source) {
+        if (source == null) {
+            return null;
+        }
+        List<OrderEmailLineItem> copiedItems = null;
+        if (source.getItems() != null) {
+            copiedItems = new ArrayList<>(source.getItems().size());
+            for (OrderEmailLineItem item : source.getItems()) {
+                if (item != null) {
+                    copiedItems.add(new OrderEmailLineItem(
+                            item.getProductName(),
+                            item.getSelectedSpecs(),
+                            item.getQuantity(),
+                            item.getUnitPrice(),
+                            item.getLineTotal()));
+                }
+            }
+        }
+        return new OrderEmailContext(
+                source.getOrderNo(),
+                source.getStatus(),
+                source.getOriginalAmount(),
+                source.getDiscountAmount(),
+                source.getShippingFee(),
+                source.getTotalAmount(),
+                source.getTrackingCarrierName(),
+                source.getTrackingCarrierCode(),
+                source.getTrackingNumber(),
+                copiedItems);
     }
 
     private void sendBackInStockMailWithAccount(

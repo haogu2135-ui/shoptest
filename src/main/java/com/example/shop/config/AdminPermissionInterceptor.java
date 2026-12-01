@@ -44,11 +44,35 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         UserDetailsImpl user = SecurityUtils.requireUser(authentication);
+        if (isLoyaltyAdjustRequest(request, path)) {
+            if (adminRoleService.hasPermission(user.getId(), AdminRoleService.LOYALTY_ADJUST_PERMISSION)) {
+                return true;
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+        }
+        if (isReadOnlyUserLoyaltyRequest(request, path)) {
+            if (adminRoleService.hasPermission(user.getId(), AdminRoleService.LOYALTY_PAGE_PERMISSION)
+                    || adminRoleService.hasPermission(user.getId(), "users")
+                    || adminRoleService.canAccess(user.getId(), path)) {
+                return true;
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+        }
         if (adminRoleService.canAccess(user.getId(), path)) {
             return true;
         }
         if (isReadOnlyLogisticsCarrierOptionRequest(request, path)
                 && adminRoleService.hasPermission(user.getId(), AdminRoleService.ORDER_FULFILLMENT_PERMISSION)) {
+            return true;
+        }
+        if (isReadOnlyProductPickerRequest(request, path)
+                && (adminRoleService.hasPermission(user.getId(), "seckill")
+                || adminRoleService.hasPermission(user.getId(), "coupons"))) {
+            return true;
+        }
+        if (isReadOnlyUserPickerRequest(request, path)
+                && (adminRoleService.hasPermission(user.getId(), "coupons")
+                || adminRoleService.hasPermission(user.getId(), AdminRoleService.LOYALTY_PAGE_PERMISSION))) {
             return true;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
@@ -61,6 +85,29 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
     private boolean isReadOnlyLogisticsCarrierOptionRequest(HttpServletRequest request, String path) {
         return HttpMethod.GET.matches(request.getMethod())
                 && "/admin/logistics-carriers".equals(path);
+    }
+
+    private boolean isReadOnlyProductPickerRequest(HttpServletRequest request, String path) {
+        return HttpMethod.GET.matches(request.getMethod())
+                && ("/admin/products".equals(path) || "/admin/products/categories/options".equals(path));
+    }
+
+    private boolean isReadOnlyUserPickerRequest(HttpServletRequest request, String path) {
+        return HttpMethod.GET.matches(request.getMethod())
+                && "/admin/users".equals(path);
+    }
+
+    private boolean isReadOnlyUserLoyaltyRequest(HttpServletRequest request, String path) {
+        return HttpMethod.GET.matches(request.getMethod())
+                && path != null
+                && path.matches("^/admin/users/[^/]+/loyalty(?:/ledger)?$");
+    }
+
+    private boolean isLoyaltyAdjustRequest(HttpServletRequest request, String path) {
+        return HttpMethod.POST.matches(request.getMethod())
+                && path != null
+                && (path.matches("^/admin/users/[^/]+/loyalty/adjust$")
+                || path.matches("^/admin/loyalty/accounts/[^/]+/adjust$"));
     }
 
     private String resolvePath(HttpServletRequest request) {

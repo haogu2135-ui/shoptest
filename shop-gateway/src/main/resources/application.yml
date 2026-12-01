@@ -62,7 +62,7 @@ spring:
         - id: shop-direct-api
           uri: lb://shop-backend
           predicates:
-            - Path=/app,/app/**,/auth,/auth/**,/users,/users/**,/products,/products/**,/categories,/categories/**,/brands,/brands/**,/reviews,/reviews/**,/product-questions,/product-questions/**,/pet-gallery,/pet-gallery/**,/addresses,/addresses/**,/wishlist,/wishlist/**,/pet-profiles,/pet-profiles/**,/cart,/cart/**,/coupons,/coupons/**,/orders,/orders/**,/payments,/payments/**,/payment,/payment/**,/support,/support/**,/notifications,/notifications/**,/announcements,/announcements/**,/logistics,/logistics/**,/admin,/admin/**,/seckill,/seckill/**,/search,/search/**,/errors,/favorites,/favorites/**,/user,/user/**,/home,/home/**,/sitemap.xml
+            - Path=/app,/app/**,/auth,/auth/**,/users,/users/**,/products,/products/**,/categories,/categories/**,/brands,/brands/**,/reviews,/reviews/**,/product-questions,/product-questions/**,/pet-gallery,/pet-gallery/**,/addresses,/addresses/**,/wishlist,/wishlist/**,/pet-profiles,/pet-profiles/**,/cart,/cart/**,/coupons,/coupons/**,/orders,/orders/**,/payments,/payments/**,/payment,/payment/**,/support,/support/**,/notifications,/notifications/**,/announcements,/announcements/**,/logistics,/logistics/**,/admin,/admin/**,/seckill,/seckill/**,/search,/search/**,/errors,/favorites,/favorites/**,/user,/user/**,/home,/home/**,/sitemap.xml,/loyalty,/loyalty/**,/stock-alerts,/stock-alerts/**
         - id: shop-app
           uri: lb://shop-backend
           predicates:
@@ -84,7 +84,7 @@ spring:
         - id: shop-customer
           uri: lb://shop-backend
           predicates:
-            - Path=/gateway/customer/addresses,/gateway/customer/addresses/**,/gateway/customer/wishlist,/gateway/customer/wishlist/**,/gateway/customer/pet-profiles,/gateway/customer/pet-profiles/**,/gateway/customer/favorites,/gateway/customer/favorites/**
+            - Path=/gateway/customer/addresses,/gateway/customer/addresses/**,/gateway/customer/wishlist,/gateway/customer/wishlist/**,/gateway/customer/pet-profiles,/gateway/customer/pet-profiles/**,/gateway/customer/favorites,/gateway/customer/favorites/**,/gateway/customer/loyalty,/gateway/customer/loyalty/**,/gateway/customer/stock-alerts,/gateway/customer/stock-alerts/**
           filters:
             - StripPrefix=2
         - id: shop-commerce

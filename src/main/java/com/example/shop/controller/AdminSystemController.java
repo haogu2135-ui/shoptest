@@ -114,11 +114,15 @@ public class AdminSystemController {
 
     /**
      * Super-admin operational payload for System Monitor.
-     * Includes sanitized production checks (payment webhook readiness, issues/warnings)
-     * while still omitting infrastructure secrets (DB URLs, Redis hosts, Nacos addresses).
+     * Includes sanitized operational telemetry (latency, sanitized errors/warnings,
+     * Nacos feature flags, payment webhook readiness) while still omitting infrastructure
+     * secrets and internal hosts/paths (DB URLs, Redis hosts, Nacos addresses, disk paths).
      */
     private Map<String, Object> adminOperationalStatusPayload(Map<String, Object> detailed) {
         Map<String, Object> payload = publicStatusPayload(detailed);
+        payload.put("database", operationalComponentHealth(detailed.get("database"), false));
+        payload.put("redis", operationalComponentHealth(detailed.get("redis"), false));
+        payload.put("nacos", operationalComponentHealth(detailed.get("nacos"), true));
         Object application = detailed.get("application");
         if (application instanceof Map) {
             payload.put("application", copyStringKeyedMap((Map<?, ?>) application));
@@ -142,6 +146,41 @@ public class AdminSystemController {
             payload.put("disk", diskPayload);
         }
         payload.put("productionConfig", publicProductionConfig(detailed.get("productionConfig")));
+        return payload;
+    }
+
+    private Map<String, Object> operationalComponentHealth(Object component, boolean includeNacosFlags) {
+        Map<String, Object> source = component instanceof Map ? castStringKeyedMap(component) : Collections.emptyMap();
+        Map<String, Object> payload = componentHealth(source);
+        if (source.containsKey("latencyMs")) {
+            payload.put("latencyMs", source.get("latencyMs"));
+        }
+        Object error = source.get("error");
+        if (error != null) {
+            String sanitizedError = sanitizeOperationalText(String.valueOf(error), 240);
+            if (!sanitizedError.isBlank()) {
+                payload.put("error", sanitizedError);
+            }
+        }
+        if (includeNacosFlags) {
+            if (source.containsKey("configEnabled")) {
+                payload.put("configEnabled", source.get("configEnabled"));
+            }
+            if (source.containsKey("discoveryEnabled")) {
+                payload.put("discoveryEnabled", source.get("discoveryEnabled"));
+            }
+            if (source.containsKey("registerEnabled")) {
+                payload.put("registerEnabled", source.get("registerEnabled"));
+            }
+            Object warnings = source.get("warnings");
+            if (warnings instanceof List) {
+                payload.put("warnings", sanitizeOperationalMessages(castStringList(warnings)));
+            }
+            Object errors = source.get("errors");
+            if (errors instanceof List) {
+                payload.put("errors", sanitizeOperationalMessages(castStringList(errors)));
+            }
+        }
         return payload;
     }
 
@@ -1081,6 +1120,27 @@ public class AdminSystemController {
                 .map((value) -> sanitizeText(value, 240))
                 .filter((value) -> !value.isBlank())
                 .collect(Collectors.toList());
+    }
+
+    private List<String> sanitizeOperationalMessages(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return values.stream()
+                .map((value) -> sanitizeOperationalText(value, 240))
+                .filter((value) -> !value.isBlank())
+                .collect(Collectors.toList());
+    }
+
+    private String sanitizeOperationalText(String value, int maxLength) {
+        if (value == null) {
+            return "";
+        }
+        String sanitized = sanitizeText(value, maxLength * 2)
+                .replaceAll("(?i)jdbc:[^\\s,;]+", "jdbc:[redacted]")
+                .replaceAll("(?i)(?:/(?:home|var|etc|opt|srv|root|tmp|app|usr)/[^\\s,;'\"]+)", "[path]")
+                .replaceAll("(?i)[A-Z]:\\\\[^\\s,;'\"]+", "[path]");
+        return sanitized.length() > maxLength ? sanitized.substring(0, maxLength) : sanitized;
     }
 
     private String sanitizeText(String value, int maxLength) {

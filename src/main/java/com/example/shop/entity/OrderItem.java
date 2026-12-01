@@ -23,6 +23,8 @@ public class OrderItem implements Serializable {
     private Integer quantity;
     @Min(0)
     private Integer returnedQuantity;
+    @Min(0)
+    private Integer restockedQuantity;
     @NotNull
     @DecimalMin("0.00")
     private BigDecimal price;
