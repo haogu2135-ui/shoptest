@@ -89,9 +89,12 @@ describe('ProductCompare stale data guards', () => {
 
     expect(source).toContain('const compareActionsDisabled = compareLoadError;');
     expect(source).toContain("announceAccessibleMessage(t('pages.compare.staleDataWarning'), 'warning')");
-    expect(source).toContain('disabled={isSoldOut || compareActionsDisabled}');
-    expect(source).toContain('disabled={directReadyProducts.length === 0 || compareActionsDisabled}');
-    expect(source.match(/disabled=\{compareActionsDisabled\}/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(source).toContain('disabled={isSoldOut || compareActionsDisabled || isAddingProduct}');
+    expect(source).toContain('disabled={directReadyProducts.length === 0 || compareActionsDisabled || addingDirectReady}');
+    expect(source).toContain('disabled={compareActionsDisabled || isTogglingAlert}');
+    expect(source).toContain('<SkeletonLoader');
+    expect(source).toContain('pruningStaleIdsRef.current');
+    expect(source).toContain("t('pages.compare.notifyMe')");
   });
 });
 

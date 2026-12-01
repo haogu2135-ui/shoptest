@@ -15,18 +15,16 @@ describe('AdminDashboard type-safety guards', () => {
     expect(source).not.toContain('as any');
   });
 
-  it('announces the dashboard spinner loading state as a busy status region', () => {
-    const loadingMarkupStart = source.indexOf('className="admin-dashboard__loading"');
-    const loadingSource = source.slice(Math.max(0, loadingMarkupStart - 120), loadingMarkupStart + 420);
+  it('announces the dashboard skeleton loading state as an accessible status region', () => {
+    const loadingMarkupStart = source.indexOf('className="admin-dashboard__loading admin-dashboard__loading--skeleton"');
+    const loadingSource = source.slice(Math.max(0, loadingMarkupStart - 120), loadingMarkupStart + 460);
 
     expect(loadingMarkupStart).toBeGreaterThan(-1);
     expect(loadingSource).toContain('if (loading)');
-    expect(loadingSource).toContain('className="admin-dashboard__loading"');
-    expect(loadingSource).toContain('role="status"');
-    expect(loadingSource).toContain('aria-live="polite"');
-    expect(loadingSource).toContain('aria-busy="true"');
+    expect(loadingSource).toContain('admin-dashboard__loading--skeleton');
+    expect(loadingSource).toContain('<ShopSkeleton');
     expect(loadingSource).toContain("aria-label={`${t('pages.adminDashboard.title')}: ${t('common.loading')}`}");
-    expect(loadingSource).toContain('<ShopSpin size="large" />');
+    expect(source).not.toContain('<ShopSpin size="large" />');
   });
 
   it('keeps dashboard charts exposed with accessible image labels', () => {

@@ -125,13 +125,17 @@ describe('StockAlerts action lifecycle guards', () => {
     expect(page).toContain("window.removeEventListener('storage', refreshFromStorage);");
   });
 
-  it('syncs stock alerts with backend stockAlertApi, consolidates stacked chrome, and renders SkeletonLoader', () => {
+  it('syncs stock alerts via auth-aware store, avoids event double-fetch, checks clearAll rejections, and renders SkeletonLoader', () => {
     const page = readStockAlertsPage();
     const panels = fs.readFileSync(path.resolve(__dirname, 'stockAlertsPanels.tsx'), 'utf8');
 
-    expect(page).toContain('stockAlertApi.sync');
-    expect(page).toContain('stockAlertApi.list');
-    expect(page).toContain('stockAlertApi.remove');
+    expect(page).toContain('syncGuestStockAlertsToAccount');
+    expect(page).toContain('unsubscribeStockAlert');
+    expect(page).toContain('STOCK_ALERTS_UPDATED_EVENT');
+    expect(page).toContain("detail?.source === 'sync' || detail?.source === 'remote' || detail?.source === 'clear'");
+    expect(page).toContain('Promise.allSettled');
+    expect(page).toContain("if (result.status === 'rejected')");
+    expect(page).toContain('if (failedItems.length > 0)');
     expect(panels).toContain("t('pages.stockAlerts.syncedToAccount')");
     expect(panels).toContain("t('pages.stockAlerts.guestLocalFallback')");
     expect(panels).toContain("t('pages.stockAlerts.notifiedStatus')");

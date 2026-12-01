@@ -625,10 +625,10 @@ const BrandManagement: React.FC = () => {
                     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
                       return Promise.resolve();
                     }
-                  } catch {
-                    // fall through
+                    return Promise.reject(new Error(t('pages.productAdmin.richInvalidUrl')));
+                  } catch (_error: unknown) {
+                    return Promise.reject(new Error(t('pages.productAdmin.richInvalidUrl')));
                   }
-                  return Promise.reject(new Error(t('pages.productAdmin.richInvalidUrl')));
                 },
               },
             ]}
@@ -655,10 +655,10 @@ const BrandManagement: React.FC = () => {
                     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
                       return Promise.resolve();
                     }
-                  } catch {
-                    // fall through
+                    return Promise.reject(new Error(t('pages.productAdmin.urlImportInvalid')));
+                  } catch (_error: unknown) {
+                    return Promise.reject(new Error(t('pages.productAdmin.urlImportInvalid')));
                   }
-                  return Promise.reject(new Error(t('pages.productAdmin.urlImportInvalid')));
                 },
               },
             ]}

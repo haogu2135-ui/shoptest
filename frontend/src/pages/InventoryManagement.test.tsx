@@ -371,7 +371,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     fireEvent.click(within(batchDialog).getByRole('button', { name: 'Apply to 1 products' }));
     expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
 
-    const confirmBtn = await screen.findByRole('button', { name: /zeroStockConfirmOk/i });
+    const confirmBtn = await screen.findByRole('button', { name: /Yes, set stock to 0/i });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {

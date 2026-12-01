@@ -4,6 +4,7 @@ import { couponApi, productApi, questionApi, reviewApi, wishlistApi } from '../a
 import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { addAppScrollListener } from '../utils/nativeScroll';
+import { hasActiveStockAlert, loadActiveStockAlertIds, subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import ProductDetail from './ProductDetail';
 import { ProductDetailRecentlyViewed } from './productDetailRecentlyViewed';
 import {
@@ -136,9 +137,14 @@ jest.mock('../utils/productViewPreferences', () => ({
 }));
 
 jest.mock('../utils/stockAlerts', () => ({
+  STOCK_ALERTS_UPDATED_EVENT: 'shop:stock-alerts-updated',
   addStockAlert: jest.fn(),
+  hasActiveStockAlert: jest.fn(() => false),
   hasStockAlert: jest.fn(() => false),
+  loadActiveStockAlertIds: jest.fn(() => Promise.resolve(new Set<number>())),
   removeStockAlert: jest.fn(),
+  subscribeStockAlert: jest.fn(() => Promise.resolve({ status: 'added', count: 1 })),
+  unsubscribeStockAlert: jest.fn(() => Promise.resolve({ removed: true, count: 0 })),
 }));
 
 jest.mock('../utils/productCompare', () => ({
@@ -536,6 +542,10 @@ describe('ProductDetail loading state', () => {
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({ data: [] });
     (reviewApi.getAll as jest.Mock).mockResolvedValue({ data: { reviews: [], averageRating: 0 } });
     (reviewApi.getReviewableOrders as jest.Mock).mockResolvedValue({ data: [] });
+    (hasActiveStockAlert as jest.Mock).mockReturnValue(false);
+    (loadActiveStockAlertIds as jest.Mock).mockResolvedValue(new Set<number>());
+    (subscribeStockAlert as jest.Mock).mockResolvedValue({ status: 'added', count: 1 });
+    (unsubscribeStockAlert as jest.Mock).mockResolvedValue({ removed: true, count: 0 });
   });
 
   afterEach(() => {
@@ -876,6 +886,10 @@ describe('ProductDetail polish and server review pagination', () => {
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({ data: [] });
     (reviewApi.getAll as jest.Mock).mockResolvedValue({ data: { reviews: [], averageRating: 0, total: 0, page: 0, size: 8 } });
     (reviewApi.getReviewableOrders as jest.Mock).mockResolvedValue({ data: [] });
+    (hasActiveStockAlert as jest.Mock).mockReturnValue(false);
+    (loadActiveStockAlertIds as jest.Mock).mockResolvedValue(new Set<number>());
+    (subscribeStockAlert as jest.Mock).mockResolvedValue({ status: 'added', count: 1 });
+    (unsubscribeStockAlert as jest.Mock).mockResolvedValue({ removed: true, count: 0 });
   });
 
   afterEach(() => {
@@ -1477,5 +1491,21 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(addendumCss).toContain('flex: 1 1 0 !important;');
     expect(addendumCss).toContain('.product-detail-page .product-option-radio');
     expect(addendumCss).toContain('flex-wrap: wrap !important;');
+  });
+
+  it('uses setInterval for limited-time countdown, wires review edit/delete callbacks, and uses auth-aware stock alerts', () => {
+    const page = readProductDetailSource();
+    const content = readProductDetailContentSource();
+    const engagement = readProductDetailEngagementSource();
+
+    expect(page).toContain('window.setInterval(() => setNow(Date.now()), 1000)');
+    expect(page).toContain('window.clearInterval(timer)');
+    expect(page).toContain('handleReviewUpdated');
+    expect(page).toContain('handleReviewDeleted');
+    expect(page).toContain('loadActiveStockAlertIds');
+    expect(content).toContain('onReviewUpdated={handleReviewUpdated}');
+    expect(content).toContain('onReviewDeleted={handleReviewDeleted}');
+    expect(engagement).toContain('subscribeStockAlert');
+    expect(engagement).toContain('unsubscribeStockAlert');
   });
 });

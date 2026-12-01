@@ -74,6 +74,23 @@ describe('LegalPage document routing', () => {
     renderAt('/terms');
     expect(screen.getByRole('link', { name: 'footer.privacy' })).toHaveAttribute('href', '/privacy');
   });
+
+  it('allows reopening cookie preferences on /privacy but omits it on /terms', () => {
+    const listener = jest.fn();
+    window.addEventListener('shop:open-cookie-consent', listener);
+    try {
+      const { unmount } = renderAt('/privacy');
+      const manageButton = screen.getByRole('button', { name: 'cookieConsent.managePreferences' });
+      manageButton.click();
+      expect(listener).toHaveBeenCalledTimes(1);
+      unmount();
+
+      renderAt('/terms');
+      expect(screen.queryByRole('button', { name: 'cookieConsent.managePreferences' })).not.toBeInTheDocument();
+    } finally {
+      window.removeEventListener('shop:open-cookie-consent', listener);
+    }
+  });
 });
 
 describe('LegalPage section heading styling contract', () => {

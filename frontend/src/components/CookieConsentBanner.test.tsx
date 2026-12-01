@@ -101,4 +101,15 @@ describe('CookieConsentBanner short-screen layout contract', () => {
     expect(css).toContain('@media (min-width: 1025px)');
     expect(css).toMatch(/@media \(min-width: 1025px\)[\s\S]*?\.cookie-consent-banner\s*\{[\s\S]*?left:\s*20px;[\s\S]*?right:\s*auto;[\s\S]*?max-width:\s*448px;/);
   });
+
+  it('supports reopening cookie preferences via custom event and closing with Escape', () => {
+    const source = readLocal('CookieConsentBanner.tsx');
+
+    expect(source).toContain("export const COOKIE_CONSENT_OPEN_EVENT = 'shop:open-cookie-consent';");
+    expect(source).toContain('window.addEventListener(COOKIE_CONSENT_OPEN_EVENT, handleOpenPreferences);');
+    expect(source).toContain("if (event.key !== 'Escape') return;");
+    expect(source).toContain("t('cookieConsent.preferencesUpdated')");
+    expect(source).toContain("t('cookieConsent.currentChoiceEssential')");
+    expect(source).toContain("t('cookieConsent.currentChoiceAll')");
+  });
 });

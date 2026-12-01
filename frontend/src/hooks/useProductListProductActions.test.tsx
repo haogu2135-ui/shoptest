@@ -46,9 +46,14 @@ jest.mock('../utils/productCompare', () => ({
   MAX_COMPARE_ITEMS: 4,
 }));
 
+const mockSubscribeStockAlert = jest.fn();
+const mockUnsubscribeStockAlert = jest.fn();
+
 jest.mock('../utils/stockAlerts', () => ({
   addStockAlert: jest.fn(),
   removeStockAlert: jest.fn(),
+  subscribeStockAlert: (...args: unknown[]) => mockSubscribeStockAlert(...args),
+  unsubscribeStockAlert: (...args: unknown[]) => mockUnsubscribeStockAlert(...args),
 }));
 
 jest.mock('../utils/productOptions', () => ({
@@ -229,5 +234,25 @@ describe('useProductListProductActions lifecycle', () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
     expect(setQuickAddProduct).not.toHaveBeenCalled();
     expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+  });
+
+  it('toggles auth-aware stock alerts via subscribeStockAlert and unsubscribeStockAlert', async () => {
+    mockSubscribeStockAlert.mockResolvedValueOnce({ status: 'added', count: 1 });
+    mockUnsubscribeStockAlert.mockResolvedValueOnce({ removed: true, count: 0 });
+    const ref = React.createRef<ProductListActions>();
+    render(<ActionProbe ref={ref} params={createParams()} />);
+
+    const event = { stopPropagation: jest.fn() } as unknown as React.MouseEvent;
+    await act(async () => {
+      await ref.current?.handleStockAlert(event, product, false);
+    });
+    expect(mockSubscribeStockAlert).toHaveBeenCalledWith(product);
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.stockAlerts.added', 'success');
+
+    await act(async () => {
+      await ref.current?.handleStockAlert(event, product, true);
+    });
+    expect(mockUnsubscribeStockAlert).toHaveBeenCalledWith(product.id);
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.stockAlerts.removed', 'success');
   });
 });

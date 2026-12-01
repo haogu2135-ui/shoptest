@@ -24,21 +24,26 @@ describe('NotFound mobile recovery layout contract', () => {
     expect(source).toContain("navigate('/track-order')");
   });
 
-  it('exposes the 404 result as a named and described status region', () => {
+  it('exposes the 404 result as a named and described status region without aria conflicts or nested status roles', () => {
     const source = readNotFoundSource();
 
     expect(source).toContain("const titleId = 'not-found-title';");
     expect(source).toContain("const subtitleId = 'not-found-subtitle';");
-    expect(source).toContain('aria-label={title}');
+    expect(source).not.toContain('aria-label={title}');
     expect(source).toContain('aria-labelledby={titleId}');
     expect(source).toContain('aria-describedby={subtitleId}');
     expect(source).toContain('id={titleId}');
     expect(source).toContain('id={subtitleId}');
-    expect(source).toContain('role="status"');
+    expect(source.match(/role="status"/g)).toHaveLength(1);
     expect(source).toContain('aria-live="polite"');
     expect(source).toContain('not-found-page__status');
     expect(source).toContain('not-found-page__hint');
     expect(source).toContain('not-found-page__resultExtra');
+    expect(source).toContain("location.pathname.startsWith('/admin')");
+    expect(source).toContain("t('notFound.backToAdmin')");
+    expect(source).toContain("navigate('/admin/dashboard')");
+    expect(source).toContain('not-found-page__search');
+    expect(source).toContain("t('notFound.searchPlaceholder')");
   });
 
   it('reserves fixed bottom-nav clearance for mobile recovery buttons', () => {

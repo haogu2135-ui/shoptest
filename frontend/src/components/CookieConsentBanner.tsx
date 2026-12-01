@@ -1,12 +1,14 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ShopIcon, SI } from './ShopIcon';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n';
-import { acceptCookieConsent, hasCookieConsent } from '../utils/cookieConsent';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import { acceptCookieConsent, hasCookieConsent, readCookieConsent } from '../utils/cookieConsent';
 import ShopButton from './ShopButton';
 import './CookieConsentBanner.css';
 
+export const COOKIE_CONSENT_OPEN_EVENT = 'shop:open-cookie-consent';
 const COOKIE_CONSENT_BODY_CLASS = 'shop-cookie-consent-visible';
 const COOKIE_CONSENT_CLEARANCE_VAR = '--shop-cookie-consent-clearance';
 
@@ -27,7 +29,47 @@ const CookieConsentBanner: React.FC = () => {
       return true;
     }
   });
+  const [reopened, setReopened] = useState(false);
   const bannerRef = useRef<HTMLDivElement | null>(null);
+
+  const accept = useCallback((essentialOnly: boolean) => {
+    const hadPreviousChoice = reopened || hasCookieConsent();
+    acceptCookieConsent({ essentialOnly });
+    setVisible(false);
+    setReopened(false);
+    if (hadPreviousChoice) {
+      announceAccessibleMessage(t('cookieConsent.preferencesUpdated'), 'success');
+    }
+  }, [reopened, t]);
+
+  useEffect(() => {
+    const handleOpenPreferences = () => {
+      setReopened(true);
+      setVisible(true);
+    };
+    window.addEventListener(COOKIE_CONSENT_OPEN_EVENT, handleOpenPreferences);
+    return () => {
+      window.removeEventListener(COOKIE_CONSENT_OPEN_EVENT, handleOpenPreferences);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (hasCookieConsent()) {
+        setVisible(false);
+        setReopened(false);
+      } else {
+        accept(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accept, visible]);
 
   useLayoutEffect(() => {
     if (!visible) {
@@ -72,10 +114,7 @@ const CookieConsentBanner: React.FC = () => {
 
   if (!visible) return null;
 
-  const accept = (essentialOnly: boolean) => {
-    acceptCookieConsent({ essentialOnly });
-    setVisible(false);
-  };
+  const currentConsent = readCookieConsent();
 
   const banner = (
     <div
@@ -96,6 +135,13 @@ const CookieConsentBanner: React.FC = () => {
           <p id="cookie-consent-banner-text" className="cookie-consent-banner__text">
             {t('cookieConsent.body')}
           </p>
+          {currentConsent ? (
+            <div className="cookie-consent-banner__status" data-cookie-consent-current={currentConsent.essentialOnly ? 'essential' : 'all'}>
+              {currentConsent.essentialOnly
+                ? t('cookieConsent.currentChoiceEssential')
+                : t('cookieConsent.currentChoiceAll')}
+            </div>
+          ) : null}
           <div className="cookie-consent-banner__legal" aria-label={t('cookieConsent.title')}>
             <Link to="/privacy" className="cookie-consent-banner__link">
               {t('footer.privacy')}

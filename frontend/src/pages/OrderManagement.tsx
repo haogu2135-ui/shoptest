@@ -2029,8 +2029,8 @@ const OrderManagement: React.FC = () => {
                   onChange={(value) => setRefundAmount(typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null)}
                   disabled={orderActionDisabled}
                   min={0.01}
-                  max={refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount}
                   precision={2}
+                  status={refundAmountExceedsRemaining ? 'error' : ''}
                   prefix={t('common.currencySymbol')}
                   placeholder={formatMoney(refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount)}
                   aria-label={t('pages.adminOrders.partialRefundAmount')}
@@ -2370,7 +2370,7 @@ const OrderManagement: React.FC = () => {
                 <div className="order-management-page__modalEvidenceSection">
                   <Table
                     className="order-management-page__modalEvidenceTable"
-                    rowKey={(row: AdminOrderBatchShipCsvRowError, index?: number) => `${row.rowNumber}-${row.orderNo || 'row'}-${index ?? 0}`}
+                    rowKey={(row: AdminOrderBatchShipCsvRowError) => `${row.rowNumber}-${row.orderNo || 'row'}-${row.reason}`}
                     dataSource={csvShipResult.rowErrors}
                     pagination={false}
                     size="small"

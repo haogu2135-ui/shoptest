@@ -848,6 +848,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     t,
   });
 
+  const billingContextValue = useMemo(
+    () => ({ currency, payableAmountMxn: toSafeMoney(payableAmount) }),
+    [currency, payableAmount],
+  );
+
   const bestCouponSuggestion = useMemo(() => {
     if (isGuestCheckout || !bestCouponCandidate) return null;
     if (bestCouponCandidate.coupon.id === selectedUserCouponId) return null;
@@ -1436,10 +1441,6 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   });
 
   const isZeroPayable = shippingQuoteReady && toSafeMoney(payableAmount) <= 0;
-  const billingContextValue = useMemo(
-    () => ({ currency, payableAmountMxn: toSafeMoney(payableAmount) }),
-    [currency, payableAmount],
-  );
 
   return (
     <CheckoutBillingContext.Provider value={billingContextValue}>

@@ -178,6 +178,9 @@ jest.mock('../utils/safeStorage', () => ({
 }));
 
 jest.mock('../utils/stockAlerts', () => ({
+  STOCK_ALERTS_UPDATED_EVENT: 'shop:stock-alerts-updated',
+  getActiveStockAlertCount: jest.fn(() => 0),
+  loadActiveStockAlertIds: jest.fn(() => Promise.resolve(new Set<number>())),
   readStockAlerts: jest.fn(() => []),
 }));
 
@@ -195,7 +198,7 @@ const {
 const { getGuestCartItems } = require('../utils/guestCart');
 const { scheduleIdleTask } = require('../utils/idleScheduler');
 const { readCompareProductIds } = require('../utils/productCompare');
-const { readStockAlerts } = require('../utils/stockAlerts');
+const { getActiveStockAlertCount, loadActiveStockAlertIds, readStockAlerts } = require('../utils/stockAlerts');
 const { getLocalStorageItem } = require('../utils/safeStorage');
 const { reportNonBlockingError } = require('../utils/nonBlockingError');
 const { announceAccessibleMessage } = require('../utils/accessibleMessage');
@@ -274,6 +277,8 @@ describe('Navbar Android app download entry', () => {
     (getGuestCartItems as jest.Mock).mockReturnValue([]);
     (readCompareProductIds as jest.Mock).mockReturnValue([]);
     (readStockAlerts as jest.Mock).mockReturnValue([]);
+    (getActiveStockAlertCount as jest.Mock).mockReturnValue(0);
+    (loadActiveStockAlertIds as jest.Mock).mockResolvedValue(new Set<number>());
     (fetchLatestMobileRelease as jest.Mock).mockResolvedValue(null);
     (resolveMobileReleaseDownloadUrl as jest.Mock).mockReturnValue('');
   });

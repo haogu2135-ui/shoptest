@@ -88,4 +88,11 @@ describe('AddOnAssistant type-safety guards', () => {
     expect(cssSource).toMatch(/\.add-on-assistant__header \.add-on-assistant__text\s*\{[^}]*display:\s*block;/);
     expect(cssSource).toMatch(/\.add-on-assistant__header \.add-on-assistant__text--secondary\s*\{[^}]*margin-top:\s*3px;/);
   });
+
+  it('links add-on product thumbnails and titles to product detail pages', () => {
+    expect(source).toContain("import { Link } from 'react-router-dom';");
+    expect(source).toContain('to={`/products/${product.id}`}');
+    expect(source).toContain('className="add-on-assistant__thumbLink"');
+    expect(source).toContain('className="add-on-assistant__text add-on-assistant__name add-on-assistant__nameLink"');
+  });
 });

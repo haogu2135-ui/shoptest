@@ -362,7 +362,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
         </div>
         {loading ? (
           <div
-            className="product-compare__loading"
+            className="product-compare__loading product-compare__spinnerSkeleton"
             role="status"
             aria-live="polite"
             aria-busy="true"

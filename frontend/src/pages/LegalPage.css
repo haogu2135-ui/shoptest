@@ -50,6 +50,10 @@
   margin-bottom: 0;
 }
 
+.legal-page__cookiePrefsAction {
+  margin-top: 12px;
+}
+
 /* Section headings render as <h2 className="legal-page__title">, so this has to
    match that class: keyed to legal-page__text it selected nothing and the
    headings fell through to the browser default h2 size. */

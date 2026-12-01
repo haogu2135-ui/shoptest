@@ -927,7 +927,7 @@ const InventoryManagement: React.FC = () => {
         <Text type="secondary" className="inventory-page__batchSubtitle">
           {t('pages.inventoryAdmin.batchAdjustSubtitle', { count: selectedProductIds.length })}
         </Text>
-        <Form form={batchForm} layout="vertical" requiredMark validateTrigger={['onChange', 'onBlur']}>
+        <Form form={batchForm} initialValues={{ mode: 'set', amount: 0 }} layout="vertical" requiredMark validateTrigger={['onChange', 'onBlur']}>
           <Form.Item
             name="mode"
             label={t('pages.inventoryAdmin.mode')}
