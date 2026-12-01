@@ -213,7 +213,7 @@ export const productApi = {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const normalizedPage = filters?.page == null ? undefined : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
-        const normalizedSize = filters?.size == null ? undefined : normalizeBoundedPositiveInt(filters.size, 50, 500);
+        const normalizedSize = filters?.size == null ? undefined : normalizeBoundedPositiveInt(filters.size, 50, 100);
         const params = new URLSearchParams();
         if (normalizedKeyword) params.append('keyword', normalizedKeyword);
         if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
@@ -237,7 +237,7 @@ export const productApi = {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const normalizedPage = filters?.page == null ? 0 : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
-        const normalizedSize = filters?.size == null ? 12 : normalizeBoundedPositiveInt(filters.size, 12, 500);
+        const normalizedSize = filters?.size == null ? 12 : normalizeBoundedPositiveInt(filters.size, 12, 100);
         const params = new URLSearchParams();
         if (normalizedKeyword) params.append('keyword', normalizedKeyword);
         if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
@@ -640,7 +640,7 @@ export const orderApi = {
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
         return api.post<OrderCustomer>('/orders/checkout/me', {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
-            shippingAddress: normalizeTextParam(payload.shippingAddress, 1000),
+            shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
             recipientName: normalizeTextParam(payload.recipientName, 120),
             recipientPhone: normalizeTextParam(payload.recipientPhone, 60),
             contactEmail: normalizeEmailParam(payload.contactEmail),
@@ -656,6 +656,7 @@ export const orderApi = {
         guestPhone: string;
         shippingAddress: string;
         paymentMethod: string;
+        couponCode?: string | null;
         customerNote?: string | null;
         items: Array<{ productId: number; quantity: number; selectedSpecs?: string }>;
     }, options?: CheckoutRequestOptions) => {
@@ -664,12 +665,14 @@ export const orderApi = {
             return Promise.reject(new Error('Guest email is required'));
         }
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
+        const normalizedCouponCode = normalizeTextParam(payload.couponCode, MAX_COUPON_CODE_LENGTH).toUpperCase();
         return api.post<OrderCustomer>('/orders/checkout/guest', {
             guestEmail,
             guestName: normalizeTextParam(payload.guestName, 120),
             guestPhone: normalizeTextParam(payload.guestPhone, 60),
-            shippingAddress: normalizeTextParam(payload.shippingAddress, 1000),
+            shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
             paymentMethod: normalizeTextParam(payload.paymentMethod, 40),
+            ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
             ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             items: normalizeGuestCheckoutItems(payload.items),
         }, checkoutIdempotencyConfig(options));
@@ -686,7 +689,7 @@ export const orderApi = {
     returnOrder: (id: number, reason?: string, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) => {
         const credentials = guestParams(guestEmail, orderNo);
         return api.post(`${guestOrderPath(id, guestEmail, orderNo)}/return`, {
-            reason: normalizeTextParam(reason, 1000),
+            reason: normalizeTextParam(reason, 500),
             ...(credentials || {}),
         }, guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options))).finally(clearOrderTrackCache);
     },

@@ -78,7 +78,7 @@
     right: 10px;
     bottom: calc(140px + env(safe-area-inset-bottom));
     width: min(292px, calc(100vw - 20px));
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: 30px minmax(0, 1fr) 28px;
     gap: 8px;
     display: grid;
     padding: 9px 10px;
@@ -113,7 +113,7 @@
 @media (max-width: 380px) {
   .social-proof-toast {
     width: min(260px, calc(100vw - 18px));
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
     padding: 8px;
   }
 

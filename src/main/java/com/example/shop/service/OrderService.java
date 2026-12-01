@@ -228,6 +228,21 @@ public class OrderService implements OrderModule {
         }
     }
 
+    private void requireValidCheckoutTotal(BigDecimal originalAmount, BigDecimal discountAmount, BigDecimal payableAmount) {
+        if (originalAmount == null || originalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("totalAmount must be greater than 0");
+        }
+        if (payableAmount == null || payableAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("totalAmount must not be negative");
+        }
+        boolean fullyCoveredByCoupon = payableAmount.compareTo(BigDecimal.ZERO) == 0
+                && discountAmount != null
+                && discountAmount.compareTo(BigDecimal.ZERO) > 0;
+        if (payableAmount.compareTo(BigDecimal.ZERO) <= 0 && !fullyCoveredByCoupon) {
+            throw new IllegalArgumentException("totalAmount must be greater than 0");
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Order checkout(CheckoutRequest request) {
         normalizeCheckoutRequest(request);
@@ -257,13 +272,13 @@ public class OrderService implements OrderModule {
         CouponQuoteResponse quote = Boolean.FALSE.equals(request.getAutoSelectCoupon())
                 ? couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId(), false)
                 : couponService.quote(request.getUserId(), selectedItems, request.getUserCouponId());
-        BigDecimal originalAmount = quote.getSubtotal();
+        BigDecimal originalAmount = normalizeMoney(quote.getSubtotal());
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
         quote.setShippingFee(shippingFee);
         Long effectiveUserCouponId = quote.getSelectedUserCouponId();
         BigDecimal discountAmount = normalizeMoney(quote.getDiscountAmount());
-        BigDecimal payableAmount = originalAmount.subtract(discountAmount).max(BigDecimal.ZERO).add(shippingFee);
-        requirePositiveCheckoutTotal(payableAmount);
+        BigDecimal payableAmount = normalizeMoney(originalAmount.subtract(discountAmount).max(BigDecimal.ZERO).add(shippingFee));
+        requireValidCheckoutTotal(originalAmount, discountAmount, payableAmount);
 
         Order order = new Order();
         order.setOrderNo(nextOrderNo());
@@ -285,21 +300,28 @@ public class OrderService implements OrderModule {
         order.setUpdatedAt(LocalDateTime.now());
         insertOrderWithGeneratedOrderNo(order);
 
-        if (effectiveUserCouponId != null && quote.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+        if (effectiveUserCouponId != null && discountAmount.compareTo(BigDecimal.ZERO) > 0) {
             CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
                     request.getUserId(), effectiveUserCouponId, originalAmount, order.getId());
             order.setCouponId(appliedCoupon.getCouponId());
             order.setCouponName(appliedCoupon.getCouponName());
             BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
+            BigDecimal finalPayable = normalizeMoney(originalAmount.subtract(appliedDiscountAmount).max(BigDecimal.ZERO).add(shippingFee));
+            requireValidCheckoutTotal(originalAmount, appliedDiscountAmount, finalPayable);
             order.setDiscountAmount(appliedDiscountAmount);
-            order.setTotalAmount(originalAmount.subtract(appliedDiscountAmount).max(BigDecimal.ZERO).add(shippingFee));
-            requirePositiveCheckoutTotal(order.getTotalAmount());
+            order.setTotalAmount(finalPayable);
+            if (finalPayable.compareTo(BigDecimal.ZERO) == 0) {
+                order.setStatus("PENDING_SHIPMENT");
+                log.info("Zero-payable order auto-confirmed via 100% coupon coverage: orderId={}, orderNo={}, userId={}, couponId={}, discountAmount={}",
+                        order.getId(), order.getOrderNo(), order.getUserId(), order.getCouponId(), appliedDiscountAmount);
+            }
             orderRepository.update(order);
         }
 
         insertCheckoutOrderItems(order.getId(), selectedItems);
 
         cartItemMapper.deleteByIds(request.getCartItemIds());
+        notifyOrderCreated(order);
         return order;
     }
 
@@ -335,14 +357,23 @@ public class OrderService implements OrderModule {
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
-        BigDecimal payableAmount = originalAmount.add(shippingFee);
+        BigDecimal payableAmount = normalizeMoney(originalAmount.add(shippingFee));
         requirePositiveCheckoutTotal(payableAmount);
+
+        Long guestUserCouponId = null;
+        if (!isBlank(request.getCouponCode()) && couponService != null) {
+            com.example.shop.entity.UserCoupon guestCoupon = couponService.resolveOrRedeemCodeForCheckout(
+                    request.getCouponCode(), guestUserId);
+            if (guestCoupon != null) {
+                guestUserCouponId = guestCoupon.getId();
+            }
+        }
 
         Order order = new Order();
         order.setOrderNo(nextOrderNo());
         order.setUserId(guestUserId);
         order.setOriginalAmount(originalAmount);
-        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setDiscountAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         order.setShippingFee(shippingFee);
         order.setTotalAmount(payableAmount);
         order.setStatus("PENDING_PAYMENT");
@@ -353,12 +384,51 @@ public class OrderService implements OrderModule {
         order.setCustomerNote(request.getCustomerNote());
         order.setGuestOrder(true);
         order.setPaymentMethod(request.getPaymentMethod());
+        order.setUserCouponId(guestUserCouponId);
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(LocalDateTime.now());
         insertOrderWithGeneratedOrderNo(order);
 
+        if (guestUserCouponId != null && couponService != null) {
+            CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
+                    guestUserId, guestUserCouponId, originalAmount, order.getId());
+            order.setCouponId(appliedCoupon.getCouponId());
+            order.setCouponName(appliedCoupon.getCouponName());
+            BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
+            BigDecimal finalPayable = normalizeMoney(originalAmount.subtract(appliedDiscountAmount).max(BigDecimal.ZERO).add(shippingFee));
+            requireValidCheckoutTotal(originalAmount, appliedDiscountAmount, finalPayable);
+            order.setDiscountAmount(appliedDiscountAmount);
+            order.setTotalAmount(finalPayable);
+            if (finalPayable.compareTo(BigDecimal.ZERO) == 0) {
+                order.setStatus("PENDING_SHIPMENT");
+                log.info("Zero-payable guest order auto-confirmed via 100% coupon coverage: orderId={}, orderNo={}, couponId={}, discountAmount={}",
+                        order.getId(), order.getOrderNo(), order.getCouponId(), appliedDiscountAmount);
+            }
+            orderRepository.update(order);
+        }
+
         insertCheckoutOrderItems(order.getId(), selectedItems);
+        notifyOrderCreated(order);
         return order;
+    }
+
+    private void notifyOrderCreated(Order order) {
+        if (order == null) {
+            return;
+        }
+        boolean zeroPayable = order.getTotalAmount() != null
+                && order.getTotalAmount().compareTo(BigDecimal.ZERO) == 0
+                && "PENDING_SHIPMENT".equals(order.getStatus());
+        String amountPlain = order.getTotalAmount() == null
+                ? null
+                : order.getTotalAmount().stripTrailingZeros().toPlainString();
+        notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCreated(
+                OrderLifecycleNotificationCopy.resolveLocale(),
+                safeOrderNo(order),
+                amountPlain,
+                order.getPaymentMethod(),
+                zeroPayable
+        ));
     }
 
     private void insertCheckoutOrderItems(Long orderId, List<CartItem> selectedItems) {
@@ -433,6 +503,7 @@ public class OrderService implements OrderModule {
         appendFingerprintPart(builder, request.getGuestPhone());
         appendFingerprintPart(builder, request.getShippingAddress());
         appendFingerprintPart(builder, request.getCustomerNote());
+        appendFingerprintPart(builder, request.getCouponCode());
         appendFingerprintPart(builder, request.getPaymentMethod());
         for (GuestCheckoutItemRequest item : request.getItems()) {
             appendFingerprintPart(builder, item.getProductId());
@@ -848,6 +919,8 @@ public class OrderService implements OrderModule {
         request.setShippingAddress(normalizeRequiredText(request.getShippingAddress(), "Shipping address", runtimeConfig.getInt("order.shipping-address-max-chars", 500)));
         String normalizedCustomerNote = normalizeOptionalText(request.getCustomerNote(), "Customer note", 500);
         request.setCustomerNote(normalizedCustomerNote.isEmpty() ? null : normalizedCustomerNote);
+        String normalizedCouponCode = normalizeOptionalText(request.getCouponCode(), "Coupon code", 64);
+        request.setCouponCode(normalizedCouponCode.isEmpty() ? null : normalizedCouponCode.toUpperCase(Locale.ROOT));
         request.setPaymentMethod(normalizeRequiredText(request.getPaymentMethod(), "Payment method", runtimeConfig.getInt("order.payment-method-max-chars", 40)));
         request.setItems(normalizeGuestItems(request.getItems()));
     }
@@ -1957,7 +2030,8 @@ public class OrderService implements OrderModule {
         }
         boolean updated = orderRepository.updatePaymentMethodIfCurrent(id, "PENDING_PAYMENT", normalizedMethod) > 0;
         if (updated) {
-            invalidateOrderReadCaches();
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
         }
         return updated;
     }

@@ -184,7 +184,7 @@ describe('api parameter normalization', () => {
 
     expect(mockPost.mock.calls[0]).toEqual([
       '/auth/login',
-      { username: 'USERNAME', password: ' secret ' },
+      { username: 'USERName', password: ' secret ' },
       expect.objectContaining({ skipAuthHeader: true, skipAuthRedirect: true }),
     ]);
     expect(mockPost.mock.calls[1]).toEqual([
@@ -204,7 +204,7 @@ describe('api parameter normalization', () => {
     expect(mockPost.mock.calls[4]).toEqual([
       '/auth/forgot-password',
       {
-        login: 'USERNAME',
+        login: 'USERName',
         email: 'user@example.com',
         code: '123456',
         newPassword: ' new password ',
@@ -3378,5 +3378,65 @@ const { adminApi } = require('./admin');
     const dash14 = await adminApi.getDashboard({ days: 14 });
     expect(dash14.data.days).toBe(14);
     expect(mockGet).toHaveBeenLastCalledWith('/admin/dashboard', expect.objectContaining({ params: { days: 14 } }));
+  });
+
+  it('aligns frontend payload length/page-size caps with backend constraints and forwards guest couponCode & admin rejectionReason', async () => {
+    const { orderApi, productApi, supportApi } = require('./storefront');
+    const { adminApi } = require('./admin');
+
+    mockGet.mockResolvedValueOnce({ data: [] });
+    await productApi.getAll(undefined, undefined, undefined, { size: 500 });
+    expect((mockGet.mock.calls[0][1].params as URLSearchParams).get('size')).toBe('100');
+
+    mockGet.mockResolvedValueOnce({ data: { content: [], totalElements: 0, totalPages: 0, number: 0, size: 100 } });
+    await productApi.getPage(undefined, undefined, undefined, { size: 500 });
+    expect((mockGet.mock.calls[1][1].params as URLSearchParams).get('size')).toBe('100');
+
+    mockPost.mockResolvedValueOnce({ data: { id: 1 } });
+    await orderApi.checkout({
+      cartItemIds: [1],
+      shippingAddress: 'A'.repeat(800),
+      paymentMethod: 'STRIPE',
+    });
+    expect(mockPost.mock.calls[0][1].shippingAddress).toHaveLength(500);
+
+    mockPost.mockResolvedValueOnce({ data: { id: 2 } });
+    await orderApi.guestCheckout({
+      guestEmail: 'guest@example.com',
+      guestName: 'Ana',
+      guestPhone: '5512345678',
+      shippingAddress: 'B'.repeat(800),
+      paymentMethod: 'OXXO',
+      couponCode: '  paws20  ',
+      items: [{ productId: 3, quantity: 1 }],
+    });
+    expect(mockPost.mock.calls[1][1].shippingAddress).toHaveLength(500);
+    expect(mockPost.mock.calls[1][1].couponCode).toBe('PAWS20');
+
+    mockPost.mockResolvedValueOnce({ data: { id: 2 } });
+    await orderApi.returnOrder(2, 'R'.repeat(800));
+    expect(mockPost.mock.calls[2][1].reason).toHaveLength(500);
+
+    mockPost.mockResolvedValueOnce({ data: { id: 3 } });
+    await supportApi.sendMessage('M'.repeat(2000), 10);
+    expect(mockPost.mock.calls[3][1].content).toHaveLength(1000);
+
+    mockPut.mockResolvedValueOnce({ data: { id: 4 } });
+    await adminApi.replyReview(4, 'X'.repeat(1500));
+    expect(mockPut.mock.calls[0][1].reply).toHaveLength(1000);
+
+    mockPut.mockResolvedValueOnce({ data: { id: 5 } });
+    await adminApi.updateOrderStatus(5, 'COMPLETED', undefined, undefined, {
+      rejectionReason: '  '.concat('Z'.repeat(600)),
+    });
+    expect(mockPut.mock.calls[1]).toEqual([
+      '/admin/orders/5/status',
+      {
+        status: 'COMPLETED',
+        trackingNumber: undefined,
+        trackingCarrierCode: undefined,
+        rejectionReason: 'Z'.repeat(500),
+      },
+    ]);
   });
 });

@@ -56,9 +56,83 @@ public class ProductVariantService {
 
     public Integer resolveStock(Product product, String selectedSpecs) {
         Optional<Map<String, Object>> variant = findSelectedVariant(product.getVariantsList(), parseSelectedSpecs(selectedSpecs));
-        if (!variant.isPresent()) return product.getStock();
-        Integer stock = integerValue(variant.get().get("stock"));
-        return stock == null ? product.getStock() : stock;
+        Integer rawStock;
+        if (!variant.isPresent()) {
+            rawStock = product.getStock();
+        } else {
+            Integer stock = integerValue(variant.get().get("stock"));
+            rawStock = stock == null ? product.getStock() : stock;
+        }
+        if (rawStock == null) {
+            return null;
+        }
+        int unitsPerQuantity = resolveStockUnitsPerQuantity(product, selectedSpecs);
+        return unitsPerQuantity <= 1 ? rawStock : Math.max(0, rawStock / unitsPerQuantity);
+    }
+
+    public int resolveStockUnitsPerQuantity(Product product, String selectedSpecs) {
+        if (product == null) {
+            return 1;
+        }
+        Map<String, String> selected = parseSelectedSpecs(selectedSpecs);
+        if (!PURCHASE_MODE_BUNDLE.equals(selected.get("_purchaseMode"))) {
+            return 1;
+        }
+        Map<String, String> specs = product.getSpecificationsMap();
+        if (specs == null || !"true".equalsIgnoreCase(specs.getOrDefault("bundle.enabled", "false"))) {
+            return 1;
+        }
+        Integer configuredUnits = integerValue(specs.get("bundle.stockUnits"));
+        if (configuredUnits != null && configuredUnits > 0) {
+            return configuredUnits;
+        }
+        List<Map<String, Object>> configuredItems = parseBundleItemsJson(specs.get("bundle.items"));
+        if (configuredItems != null && !configuredItems.isEmpty()) {
+            int totalUnits = 0;
+            for (Map<String, Object> item : configuredItems) {
+                if (item == null) {
+                    continue;
+                }
+                Integer itemQty = integerValue(item.get("quantity"));
+                totalUnits += (itemQty != null && itemQty > 0) ? itemQty : 1;
+            }
+            if (totalUnits > 0) {
+                return totalUnits;
+            }
+        }
+        return 1;
+    }
+
+    public String canonicalizeSelection(Product product, String selectedSpecs) {
+        String normalized = normalizeSpecs(selectedSpecs);
+        if (normalized == null || product == null) {
+            return normalized;
+        }
+        Map<String, String> selected = new LinkedHashMap<>(parseSelectedSpecs(normalized));
+        if (!PURCHASE_MODE_BUNDLE.equals(selected.get("_purchaseMode"))) {
+            return normalized;
+        }
+        Map<String, String> specs = product.getSpecificationsMap();
+        if (specs == null) {
+            return normalized;
+        }
+        String serverTitle = trimToNull(specs.get("bundle.title"));
+        if (serverTitle != null) {
+            selected.put("_bundleTitle", serverTitle);
+        } else {
+            selected.remove("_bundleTitle");
+        }
+        String serverItems = trimToNull(specs.get("bundle.items"));
+        if (serverItems != null) {
+            selected.put("_bundleItems", serverItems);
+        } else {
+            selected.remove("_bundleItems");
+        }
+        try {
+            return mapper.writeValueAsString(selected);
+        } catch (Exception e) {
+            return normalized;
+        }
     }
 
     public void validateSelection(Product product, String selectedSpecs) {
@@ -70,9 +144,21 @@ public class ProductVariantService {
         if (purchaseMode != null && !purchaseMode.trim().isEmpty() && !PURCHASE_MODE_BUNDLE.equals(purchaseMode)) {
             throw new IllegalArgumentException("Selected purchase mode is unavailable");
         }
+        if (!PURCHASE_MODE_BUNDLE.equals(purchaseMode)
+                && (selected.containsKey("_bundleTitle") || selected.containsKey("_bundleItems"))) {
+            throw new IllegalArgumentException("Bundle metadata is only allowed for bundle purchases");
+        }
+        Map<String, String> specs = product.getSpecificationsMap();
         for (String optionName : requiredOptions) {
-            if (selected.get(optionName) == null || selected.get(optionName).trim().isEmpty()) {
+            String chosenValue = selected.get(optionName);
+            if (chosenValue == null || chosenValue.trim().isEmpty()) {
                 throw new IllegalArgumentException("Please select " + optionName);
+            }
+            if (specs != null) {
+                List<String> allowedValues = optionValues(specs.get("options." + optionName));
+                if (!allowedValues.isEmpty() && !allowedValues.contains(chosenValue.trim())) {
+                    throw new IllegalArgumentException("Selected value for " + optionName + " is unavailable");
+                }
             }
         }
 
@@ -81,9 +167,82 @@ public class ProductVariantService {
             throw new IllegalArgumentException("Selected product variant is unavailable");
         }
 
-        if (PURCHASE_MODE_BUNDLE.equals(selected.get("_purchaseMode")) && resolveBundlePrice(product, selected) == null) {
-            throw new IllegalArgumentException("Selected bundle is unavailable");
+        if (PURCHASE_MODE_BUNDLE.equals(purchaseMode)) {
+            if (resolveBundlePrice(product, selected) == null) {
+                throw new IllegalArgumentException("Selected bundle is unavailable");
+            }
+            validateBundleMetadata(specs, selected);
         }
+    }
+
+    private void validateBundleMetadata(Map<String, String> specs, Map<String, String> selected) {
+        String serverTitle = specs == null ? null : trimToNull(specs.get("bundle.title"));
+        String clientTitle = trimToNull(selected.get("_bundleTitle"));
+        if (clientTitle != null && (serverTitle == null || !serverTitle.equals(clientTitle))) {
+            throw new IllegalArgumentException("Selected bundle title does not match product bundle");
+        }
+        String serverItemsRaw = specs == null ? null : trimToNull(specs.get("bundle.items"));
+        String clientItemsRaw = trimToNull(selected.get("_bundleItems"));
+        if (clientItemsRaw != null) {
+            if (serverItemsRaw == null) {
+                throw new IllegalArgumentException("Selected bundle items do not match product bundle");
+            }
+            List<Map<String, Object>> serverItems = parseBundleItemsJson(serverItemsRaw);
+            List<Map<String, Object>> clientItems = parseBundleItemsJson(clientItemsRaw);
+            if (serverItems != null && clientItems != null) {
+                if (!bundleItemsMatch(serverItems, clientItems)) {
+                    throw new IllegalArgumentException("Selected bundle items do not match product bundle");
+                }
+            } else if (!serverItemsRaw.equals(clientItemsRaw)) {
+                throw new IllegalArgumentException("Selected bundle items do not match product bundle");
+            }
+        }
+    }
+
+    private List<Map<String, Object>> parseBundleItemsJson(String raw) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null || !trimmed.startsWith("[")) {
+            return null;
+        }
+        try {
+            return mapper.readValue(trimmed, new TypeReference<List<Map<String, Object>>>() {});
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean bundleItemsMatch(List<Map<String, Object>> serverItems, List<Map<String, Object>> clientItems) {
+        if (serverItems.size() != clientItems.size()) {
+            return false;
+        }
+        for (int i = 0; i < serverItems.size(); i++) {
+            Map<String, Object> expected = serverItems.get(i);
+            Map<String, Object> actual = clientItems.get(i);
+            if (expected == null || actual == null) {
+                return false;
+            }
+            String expectedName = trimToNull(expected.get("name") == null ? null : String.valueOf(expected.get("name")));
+            String actualName = trimToNull(actual.get("name") == null ? null : String.valueOf(actual.get("name")));
+            if (expectedName == null ? actualName != null : !expectedName.equals(actualName)) {
+                return false;
+            }
+            Integer expectedQty = integerValue(expected.get("quantity"));
+            Integer actualQty = integerValue(actual.get("quantity"));
+            int exp = expectedQty == null ? 1 : expectedQty;
+            int act = actualQty == null ? 1 : actualQty;
+            if (exp != act) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     public boolean decreaseVariantStock(Product product, String selectedSpecs, Integer quantity) {
@@ -95,12 +254,13 @@ public class ProductVariantService {
         if (!selected.isPresent()) {
             return false;
         }
+        int unitsToDeduct = quantity * resolveStockUnitsPerQuantity(product, selectedSpecs);
         Map<String, Object> variant = selected.get();
         Integer stock = integerValue(variant.get("stock"));
-        if (stock == null || stock < quantity) {
+        if (stock == null || stock < unitsToDeduct) {
             throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
         }
-        variant.put("stock", stock - quantity);
+        variant.put("stock", stock - unitsToDeduct);
         writeVariants(product, variants);
         return true;
     }
@@ -114,9 +274,10 @@ public class ProductVariantService {
         if (!selected.isPresent()) {
             return false;
         }
+        int unitsToRestore = quantity * resolveStockUnitsPerQuantity(product, selectedSpecs);
         Map<String, Object> variant = selected.get();
         Integer stock = integerValue(variant.get("stock"));
-        variant.put("stock", (stock == null ? 0 : stock) + quantity);
+        variant.put("stock", (stock == null ? 0 : stock) + unitsToRestore);
         writeVariants(product, variants);
         return true;
     }

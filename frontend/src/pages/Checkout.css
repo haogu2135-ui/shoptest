@@ -5143,3 +5143,48 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Streamlined compact checkout header and 0-payable confirmation */
+.checkout-page__compactHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 4px 0 12px;
+}
+
+.checkout-page__compactHeader .checkout-page__title {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+  line-height: 1.2;
+}
+
+.checkout-page__compactHeader .checkout-page__stepProgress {
+  margin: 0;
+}
+
+.checkout-page__zeroPayableCard {
+  max-width: 640px;
+  margin: 24px auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 24px;
+}
+
+.checkout-page__zeroPayableIcon {
+  font-size: 40px;
+  color: #1d6f42;
+  line-height: 1;
+}
+
+.checkout-page__zeroPayableActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}

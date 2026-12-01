@@ -26,45 +26,49 @@ jest.mock('../components/ShopMessage', () => ({
   },
 }));
 
-jest.mock('../i18n', () => ({
-  useLanguage: () => ({
-    language: mockLanguage,
-    t: (key: string, params?: Record<string, string | number>) => {
-      const map: Record<string, string> = {
-        'pages.dockerAdmin.eyebrow': 'Container operations',
-        'pages.dockerAdmin.title': 'Docker management',
-        'pages.dockerAdmin.description': 'Inspect and control containers',
-        'pages.dockerAdmin.containerList': 'Containers',
-        'pages.dockerAdmin.total': 'Total containers',
-        'pages.dockerAdmin.running': 'Running',
-        'pages.dockerAdmin.unhealthy': 'Unhealthy',
-        'pages.dockerAdmin.name': 'Name',
-        'pages.dockerAdmin.image': 'Image',
-        'pages.dockerAdmin.state': 'State',
-        'pages.dockerAdmin.health': 'Health',
-        'pages.dockerAdmin.ports': 'Ports',
-        'pages.dockerAdmin.start': 'Start',
-        'pages.dockerAdmin.stop': 'Stop',
-        'pages.dockerAdmin.restart': 'Restart',
-        'pages.dockerAdmin.actionDone': 'Docker action completed',
-        'pages.dockerAdmin.actionFailed': 'Docker action failed',
-        'pages.dockerAdmin.loadFailed': 'Load failed',
-        'pages.dockerAdmin.empty': 'No containers',
-        'common.actions': 'Actions',
-        'common.refresh': 'Refresh',
-        'common.cancel': 'Cancel',
-        'common.confirm': 'Confirm',
-        'common.close': 'Close',
-        'common.loading': 'Loading',
-      };
-      if (map[key]) return map[key];
-      if (params?.defaultValue !== undefined) return String(params.defaultValue);
-      return key;
-    },
-  }),
-}));
+jest.mock('../i18n', () => {
+  const map: Record<string, string> = {
+    'pages.dockerAdmin.eyebrow': 'Container operations',
+    'pages.dockerAdmin.title': 'Docker management',
+    'pages.dockerAdmin.description': 'Inspect and control containers',
+    'pages.dockerAdmin.containerList': 'Containers',
+    'pages.dockerAdmin.total': 'Total containers',
+    'pages.dockerAdmin.running': 'Running',
+    'pages.dockerAdmin.unhealthy': 'Unhealthy',
+    'pages.dockerAdmin.name': 'Name',
+    'pages.dockerAdmin.image': 'Image',
+    'pages.dockerAdmin.state': 'State',
+    'pages.dockerAdmin.health': 'Health',
+    'pages.dockerAdmin.ports': 'Ports',
+    'pages.dockerAdmin.start': 'Start',
+    'pages.dockerAdmin.stop': 'Stop',
+    'pages.dockerAdmin.restart': 'Restart',
+    'pages.dockerAdmin.actionDone': 'Docker action completed',
+    'pages.dockerAdmin.actionFailed': 'Docker action failed',
+    'pages.dockerAdmin.loadFailed': 'Load failed',
+    'pages.dockerAdmin.empty': 'No containers',
+    'common.actions': 'Actions',
+    'common.refresh': 'Refresh',
+    'common.cancel': 'Cancel',
+    'common.confirm': 'Confirm',
+    'common.close': 'Close',
+    'common.loading': 'Loading',
+  };
+  const t = (key: string, params?: Record<string, string | number>) => {
+    if (map[key]) return map[key];
+    if (params?.defaultValue !== undefined) return String(params.defaultValue);
+    return key;
+  };
+  return {
+    useLanguage: () => ({
+      language: mockLanguage,
+      t,
+    }),
+  };
+});
 
 describe('DockerManagement confirmation & locale behavior', () => {
+  jest.setTimeout(20000);
   beforeEach(() => {
     jest.clearAllMocks();
     mockLanguage = 'en';

@@ -33,7 +33,7 @@
     "productId": "ID producto",
     "completed": "Completado",
     "itemsCount": "{count} artículos",
-    "tableTotal": "Total: {count}",
+    "tableTotal": "Total: {count} elementos",
     "send": "Enviar",
     "close": "Cerrar",
     "refresh": "Actualizar",
@@ -1908,7 +1908,10 @@
       "mexicoPhoneHint": "Teléfono celular de 10 dígitos en México (ej. 5512345678)",
       "bestCouponAvailableTitle": "Mejor cupón disponible: {name}",
       "bestCouponAvailableDesc": "Aplica este cupón para ahorrar {amount} en este pedido.",
-      "applyBestCoupon": "Aplicar mejor cupón (ahorra {amount})"
+      "applyBestCoupon": "Aplicar mejor cupón (ahorra {amount})",
+      "zeroPayableConfirmed": "Pedido confirmado: cubierto totalmente por tu cupón.",
+      "zeroPayableSubmit": "Confirmar pedido ({amount})",
+      "promoCodeGuestApplied": "El código promocional {code} se aplicará al confirmar el pedido."
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -2180,7 +2183,13 @@
       "deliveryEtaZoneMajorHub": "Ciudades principales de México",
       "deliveryEtaZoneNationwide": "Todo México",
       "deliveryEtaHelper": "Ingresa un CP de 5 dígitos en México para ver el tiempo estimado de entrega.",
-      "deliveryEtaClear": "Borrar código postal"
+      "deliveryEtaClear": "Borrar código postal",
+      "deliveryEtaMarketLabel": "Calcula la entrega por código postal",
+      "deliveryEtaMarketPlaceholder": "Ingresa código postal (ej. {example})",
+      "deliveryEtaMarketInvalid": "Ingresa un código postal válido (ej. {example}).",
+      "deliveryEtaMarketHelper": "Ejemplo de formato: {example}",
+      "deliveryEtaMarketResult": "Código postal {postalCode} ({zone}): entrega estimada en {min}-{max} días hábiles.",
+      "deliveryEtaZoneInternational": "Envío internacional exprés"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",

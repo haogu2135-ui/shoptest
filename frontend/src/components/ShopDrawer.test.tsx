@@ -139,4 +139,35 @@ describe('ShopDrawer', () => {
     expect(screen.getByRole('button', { name: 'Apply filters' })).toHaveFocus();
     jest.useRealTimers();
   });
+
+  it('preserves active input focus across parent re-renders with new inline onClose callbacks', () => {
+    jest.useFakeTimers();
+    const firstClose = jest.fn();
+    const secondClose = jest.fn();
+
+    const { rerender } = render(
+      <ShopDrawer open onClose={firstClose} title="Filters" ariaLabel="Product filters" closeLabel="Close filters">
+        <input type="text" aria-label="Keyword" value="dog" onChange={() => undefined} />
+      </ShopDrawer>,
+    );
+
+    jest.runOnlyPendingTimers();
+    const input = screen.getByRole('textbox', { name: 'Keyword' });
+    input.focus();
+    expect(input).toHaveFocus();
+
+    rerender(
+      <ShopDrawer open onClose={secondClose} title="Filters" ariaLabel="Product filters" closeLabel="Close filters">
+        <input type="text" aria-label="Keyword" value="dogs" onChange={() => undefined} />
+      </ShopDrawer>,
+    );
+
+    jest.runOnlyPendingTimers();
+    expect(screen.getByRole('textbox', { name: 'Keyword' })).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(secondClose).toHaveBeenCalledTimes(1);
+    expect(firstClose).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
 });

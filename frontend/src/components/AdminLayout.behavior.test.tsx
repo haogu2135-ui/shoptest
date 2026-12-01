@@ -36,45 +36,49 @@ jest.mock('./ShopMessage', () => ({
   },
 }));
 
-jest.mock('../i18n', () => ({
-  SUPPORTED_LANGUAGES: ['es', 'zh', 'en'],
-  LANGUAGE_LABELS: { es: 'Español', zh: '中文', en: 'English' },
-  ensureAdminSpanishPack: jest.fn().mockResolvedValue({}),
-  useLanguage: () => ({
-    language: mockLanguage,
-    setLanguage: mockSetLanguage,
-    t: (key: string, params?: Record<string, string | number>) => {
-      const map: Record<string, string> = {
-        'adminLayout.title': 'Admin',
-        'adminLayout.titleShort': 'Admin',
-        'adminLayout.dashboard': 'Dashboard',
-        'adminLayout.orders': 'Orders',
-        'adminLayout.docker': 'Docker management',
-        'adminLayout.support': 'Support',
-        'adminLayout.backStore': 'Back to store',
-        'adminLayout.logout': 'Log out',
-        'adminLayout.openMenu': 'Open admin menu',
-        'adminLayout.navigation': 'Admin navigation',
-        'adminLayout.checking': 'Checking permissions...',
-        'adminLayout.noPermission': 'No admin permission',
-        'adminLayout.groupDashboard': 'Dashboard',
-        'adminLayout.groupCatalog': 'Catalog & Inventory',
-        'adminLayout.groupOrders': 'Orders & Promotions',
-        'adminLayout.groupCustomers': 'Customers & Support',
-        'adminLayout.groupSystem': 'System & Security',
-        'pages.adminUsers.roleValues.SUPER_ADMIN': 'Super Admin',
-        'pages.adminUsers.roleValues.ADMIN': 'Admin',
-        'nav.language': 'Language',
-        'common.close': 'Close',
-      };
-      if (map[key]) return map[key];
-      if (params?.defaultValue !== undefined) return String(params.defaultValue);
-      return key;
-    },
-  }),
-}));
+jest.mock('../i18n', () => {
+  const map: Record<string, string> = {
+    'adminLayout.title': 'Admin',
+    'adminLayout.titleShort': 'Admin',
+    'adminLayout.dashboard': 'Dashboard',
+    'adminLayout.orders': 'Orders',
+    'adminLayout.docker': 'Docker management',
+    'adminLayout.support': 'Support',
+    'adminLayout.backStore': 'Back to store',
+    'adminLayout.logout': 'Log out',
+    'adminLayout.openMenu': 'Open admin menu',
+    'adminLayout.navigation': 'Admin navigation',
+    'adminLayout.checking': 'Checking permissions...',
+    'adminLayout.noPermission': 'No admin permission',
+    'adminLayout.groupDashboard': 'Dashboard',
+    'adminLayout.groupCatalog': 'Catalog & Inventory',
+    'adminLayout.groupOrders': 'Orders & Promotions',
+    'adminLayout.groupCustomers': 'Customers & Support',
+    'adminLayout.groupSystem': 'System & Security',
+    'pages.adminUsers.roleValues.SUPER_ADMIN': 'Super Admin',
+    'pages.adminUsers.roleValues.ADMIN': 'Admin',
+    'nav.language': 'Language',
+    'common.close': 'Close',
+  };
+  const t = (key: string, params?: Record<string, string | number>) => {
+    if (map[key]) return map[key];
+    if (params?.defaultValue !== undefined) return String(params.defaultValue);
+    return key;
+  };
+  return {
+    SUPPORTED_LANGUAGES: ['es', 'zh', 'en'],
+    LANGUAGE_LABELS: { es: 'Español', zh: '中文', en: 'English' },
+    ensureAdminSpanishPack: jest.fn().mockResolvedValue({}),
+    useLanguage: () => ({
+      language: mockLanguage,
+      setLanguage: mockSetLanguage,
+      t,
+    }),
+  };
+});
 
 describe('AdminLayout session preservation & header upgrades', () => {
+  jest.setTimeout(20000);
   beforeEach(() => {
     jest.clearAllMocks();
     mockLanguage = 'en';

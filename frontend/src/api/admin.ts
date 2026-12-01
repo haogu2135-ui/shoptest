@@ -546,12 +546,27 @@ export const adminApi = {
         params: normalizeAuditLogParams(params),
         responseType: 'blob',
     }, options)),
-    updateOrderStatus: (id: number, status: string, trackingNumber?: string, trackingCarrierCode?: string, options?: ApiRequestOptions) =>
-        putWithOptions(`/admin/orders/${toPathId(id)}/status`, {
-            status: normalizeTextParam(status, 40),
-            trackingNumber: normalizeTextParam(trackingNumber, 120) || undefined,
-            trackingCarrierCode: normalizeTextParam(trackingCarrierCode, 40) || undefined,
-        }, options).finally(clearAdminOrderCache),
+    updateOrderStatus: (
+        id: number,
+        status: string,
+        trackingNumber?: string,
+        trackingCarrierCode?: string,
+        options?: ApiRequestOptions & { rejectionReason?: string },
+    ) => {
+        const { rejectionReason, ...requestOptions } = options || {};
+        const normalizedRejectionReason = normalizeTextParam(rejectionReason, 500) || undefined;
+        const hasRequestOptions = Boolean(options && Object.keys(requestOptions).length > 0);
+        return putWithOptions(
+            `/admin/orders/${toPathId(id)}/status`,
+            {
+                status: normalizeTextParam(status, 40),
+                trackingNumber: normalizeTextParam(trackingNumber, 120) || undefined,
+                trackingCarrierCode: normalizeTextParam(trackingCarrierCode, 40) || undefined,
+                ...(normalizedRejectionReason ? { rejectionReason: normalizedRejectionReason } : {}),
+            },
+            hasRequestOptions ? requestOptions : undefined,
+        ).finally(clearAdminOrderCache);
+    },
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
     syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderCache),
@@ -696,7 +711,7 @@ export const adminApi = {
         clearReviewCache();
         clearAdminReviewCache();
     }),
-    replyReview: (id: number, reply: string, options?: ApiRequestOptions) => putWithOptions<Review>(`/admin/reviews/${toPathId(id)}/reply`, { reply: normalizeTextParam(reply, 2000) }, options).finally(() => {
+    replyReview: (id: number, reply: string, options?: ApiRequestOptions) => putWithOptions<Review>(`/admin/reviews/${toPathId(id)}/reply`, { reply: normalizeTextParam(reply, 1000) }, options).finally(() => {
         clearReviewCache();
         clearAdminReviewCache();
     }),

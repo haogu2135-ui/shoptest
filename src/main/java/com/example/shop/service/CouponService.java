@@ -343,6 +343,36 @@ public class CouponService implements CouponModule {
         return userCoupon;
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public UserCoupon resolveOrRedeemCodeForCheckout(String rawCode, Long userId) {
+        requirePositiveId(userId, "User");
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        if (code.isEmpty()) {
+            throw new IllegalArgumentException("Coupon code is required");
+        }
+        if (code.length() > 64) {
+            throw new IllegalArgumentException("Coupon code is too long");
+        }
+        Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new IllegalArgumentException("Coupon code not found"));
+        UserCoupon existing = userCouponMapper.findByCouponIdAndUserId(coupon.getId(), userId);
+        if (existing != null) {
+            if (UNUSED.equals(existing.getStatus())) {
+                return existing;
+            }
+            throw new IllegalStateException("Coupon code has already been used");
+        }
+        try {
+            return redeemByCode(code, userId);
+        } catch (ResponseStatusException e) {
+            String message = e.getReason() != null ? e.getReason() : "Coupon code is unavailable";
+            if (e.getStatus() == HttpStatus.NOT_FOUND || e.getStatus() == HttpStatus.BAD_REQUEST) {
+                throw new IllegalArgumentException(message, e);
+            }
+            throw new IllegalStateException(message, e);
+        }
+    }
+
     private String normalizeCouponCode(String rawCode) {
         if (rawCode == null) {
             return null;

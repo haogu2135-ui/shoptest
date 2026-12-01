@@ -100,9 +100,11 @@ jest.mock('../i18n', () => ({
   }),
 }));
 
+let mockMarketCurrency: 'USD' | 'MXN' | 'EUR' | 'GBP' | 'CAD' = 'USD';
+
 jest.mock('../hooks/useMarket', () => ({
   useMarket: () => ({
-    currency: 'USD',
+    currency: mockMarketCurrency,
     formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
     market: { freeShippingThreshold: 49, locale: 'en-US' },
     setCurrency: jest.fn(),
@@ -1136,6 +1138,7 @@ describe('ProductDetail polish and server review pagination', () => {
   });
 
   it('validates and calculates Mexico 5-digit CP delivery ETA and persists valid CP', async () => {
+    mockMarketCurrency = 'MXN';
     (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
     renderProductDetail();
     await screen.findByRole('heading', { name: 'Smart feeder bowl' });
@@ -1143,6 +1146,9 @@ describe('ProductDetail polish and server review pagination', () => {
     const estimator = screen.getByTestId('product-cp-estimator');
     const cpInput = screen.getByRole('textbox', { name: 'pages.productDetail.deliveryEtaLabel' });
     const submitBtn = screen.getByRole('button', { name: 'pages.productDetail.deliveryEtaButton' });
+
+    expect(cpInput).toHaveAttribute('inputmode', 'numeric');
+    expect(cpInput).toHaveAttribute('maxlength', '5');
 
     fireEvent.change(cpInput, { target: { value: '00099' } });
     fireEvent.click(submitBtn);
@@ -1156,6 +1162,74 @@ describe('ProductDetail polish and server review pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'pages.productDetail.deliveryEtaClear' }));
     expect(screen.queryByTestId('product-cp-estimator-result')).not.toBeInTheDocument();
     expect(removeLocalStorageItem).toHaveBeenCalledWith('shop_mexico_delivery_cp');
+    mockMarketCurrency = 'USD';
+  });
+
+  it('adapts Delivery ETA postal code inputMode, maxLength, and validation for CAD, GBP, and USD markets', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+
+    // CAD alphanumeric postal code
+    mockMarketCurrency = 'CAD';
+    const cadRender = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const cadInput = screen.getByRole('textbox', { name: 'pages.productDetail.deliveryEtaMarketLabel' });
+    expect(cadInput).toHaveAttribute('inputmode', 'text');
+    expect(cadInput).toHaveAttribute('maxlength', '7');
+    fireEvent.change(cadInput, { target: { value: 'm5v3l9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'pages.productDetail.deliveryEtaButton' }));
+    expect(await screen.findByTestId('product-cp-estimator-result')).toHaveTextContent('pages.productDetail.deliveryEtaMarketResult');
+    expect(setLocalStorageItem).toHaveBeenCalledWith('shop_delivery_postal_cad', 'M5V 3L9');
+    cadRender.unmount();
+
+    // GBP alphanumeric postcode
+    mockMarketCurrency = 'GBP';
+    const gbpRender = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const gbpInput = screen.getByRole('textbox', { name: 'pages.productDetail.deliveryEtaMarketLabel' });
+    expect(gbpInput).toHaveAttribute('inputmode', 'text');
+    expect(gbpInput).toHaveAttribute('maxlength', '8');
+    fireEvent.change(gbpInput, { target: { value: 'sw1a 1aa' } });
+    fireEvent.click(screen.getByRole('button', { name: 'pages.productDetail.deliveryEtaButton' }));
+    expect(await screen.findByTestId('product-cp-estimator-result')).toHaveTextContent('pages.productDetail.deliveryEtaMarketResult');
+    expect(setLocalStorageItem).toHaveBeenCalledWith('shop_delivery_postal_gbp', 'SW1A 1AA');
+    gbpRender.unmount();
+
+    // USD ZIP / ZIP+4
+    mockMarketCurrency = 'USD';
+    const usdRender = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const usdInput = screen.getByRole('textbox', { name: 'pages.productDetail.deliveryEtaMarketLabel' });
+    expect(usdInput).toHaveAttribute('inputmode', 'numeric');
+    expect(usdInput).toHaveAttribute('maxlength', '10');
+    fireEvent.change(usdInput, { target: { value: '10001-1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'pages.productDetail.deliveryEtaButton' }));
+    expect(await screen.findByTestId('product-cp-estimator-result')).toHaveTextContent('pages.productDetail.deliveryEtaMarketResult');
+    expect(setLocalStorageItem).toHaveBeenCalledWith('shop_delivery_postal_usd', '10001-1234');
+    usdRender.unmount();
+  });
+
+  it('deduplicates repeated price/subtotal and low-stock sub-blocks inside product-summary-card', async () => {
+    mockMarketCurrency = 'USD';
+    (productApi.getById as jest.Mock).mockResolvedValue({
+      data: {
+        ...loadedProduct,
+        stock: 3,
+      },
+    });
+    renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+
+    // Quantity = 1 without bundle should not render the redundant 4-row subtotal card
+    expect(document.querySelector('.product-purchase-summary')).toBeNull();
+    // Low stock should appear once in product-detail__lowStockAlert and not duplicate an orange tag inside product-compact-signals
+    expect(document.querySelectorAll('.product-detail__lowStockAlert')).toHaveLength(1);
+    expect(document.querySelector('.product-compact-signals .shop-tag')).toBeNull();
+
+    // Increasing quantity to 2 reveals the multi-unit purchase summary breakdown
+    fireEvent.click(screen.getByRole('button', { name: /pages\.productDetail\.increaseQuantity/i }));
+    await waitFor(() => {
+      expect(document.querySelector('.product-purchase-summary')).not.toBeNull();
+    });
   });
 
   it('filters storefront Q&A questions live and displays answered count', async () => {

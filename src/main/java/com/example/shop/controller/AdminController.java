@@ -1305,7 +1305,11 @@ public class AdminController {
             } else if ("RETURN_APPROVED".equals(newStatus)) {
                 updated = orderService.approveReturn(id);
             } else if ("COMPLETED".equals(newStatus) && "RETURN_REQUESTED".equals(order.getStatus())) {
-                updated = orderService.rejectReturn(id);
+                String rejectionReason = body.get("rejectionReason");
+                if (rejectionReason == null || rejectionReason.isBlank()) {
+                    rejectionReason = body.get("reason");
+                }
+                updated = orderService.rejectReturn(id, rejectionReason);
             } else if ("RETURNED".equals(newStatus)) {
                 updated = orderService.completeReturn(id);
             } else if ("SHIPPED".equals(newStatus)) {

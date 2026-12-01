@@ -165,7 +165,7 @@
       "closedSessions": "{count} cerradas",
       "unassignedSessions": "{count} sin asignar",
       "staleSessions": "{count} con más de {minutes} min",
-      "responseScore": "Score {score}",
+      "responseScore": "Puntuación {score}",
       "showNeedsReply": "Requiere respuesta",
       "showOpen": "Sesiones abiertas",
       "assignedTo": "Responsable",
@@ -322,13 +322,13 @@
         "REDIS": "Redis",
         "NETWORK": "Red",
         "IO": "I/O",
-        "NULL_POINTER": "Null pointer",
+        "NULL_POINTER": "Puntero nulo",
         "UPLOAD": "Carga",
         "JVM": "JVM",
         "DISK": "Disco",
         "LOGGING": "Logs",
         "CONFIG_CENTER": "Centro de configuración",
-        "CIRCUIT_BREAKER": "Circuit breaker",
+        "CIRCUIT_BREAKER": "Cortacircuitos",
         "RATE_LIMIT": "Límite de tráfico",
         "SECURITY": "Seguridad"
       },
@@ -723,7 +723,7 @@
       "openBugs": "Abiertos",
       "fixingBugs": "En corrección",
       "pendingRegression": "Pendiente de regresión",
-      "bug": "Bug",
+      "bug": "Incidencia",
       "severity": "Severidad",
       "status": "Estado",
       "owner": "Responsable",
@@ -840,7 +840,7 @@
       "applied": "Aplicada",
       "notApplied": "No aplicada",
       "publishTarget": "Destino de publicación",
-      "dataId": "Data ID",
+      "dataId": "ID de datos",
       "group": "Grupo",
       "namespace": "Espacio de nombres",
       "dataIdRequired": "Ingresa Data ID",
@@ -1459,7 +1459,7 @@
       "addMetafield": "Agregar campo",
       "removeSpec": "Quitar especificación",
       "searchEngineListing": "Listado en buscadores",
-      "myStore": "ShopMX Pet",
+      "myStore": "Tienda ShopMX Pet",
       "productTitlePreview": "Título del producto",
       "metaDescriptionPreview": "Aquí aparece la vista previa de descripción.",
       "draft": "Borrador",
@@ -1943,7 +1943,10 @@
       "nextActionRefundFollowCta": "Abrir detalle de reembolso",
       "nextActionInspectCta": "Inspeccionar pedido",
       "customerNote": "Nota del cliente",
-      "noCustomerNote": "Sin nota de entrega"
+      "noCustomerNote": "Sin nota de entrega",
+      "rejectReturnReasonLabel": "Motivo del rechazo de devolución (opcional)",
+      "rejectReturnReasonPlaceholder": "Explica por qué no se puede aprobar la devolución (máx. 500 caracteres)",
+      "restockRefundHint": "Desmarca si los artículos están dañados, abiertos o no vuelven al inventario vendible."
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2006,7 +2009,11 @@
         "unhealthy": "No saludable",
         "starting": "Iniciando",
         "none": "Sin reporte"
-      }
+      },
+      "confirmStopTitle": "¿Detener el contenedor {name}?",
+      "confirmStopDesc": "Detener este contenedor en producción puede interrumpir servicios dependientes.",
+      "confirmRestartTitle": "¿Reiniciar el contenedor {name}?",
+      "confirmRestartDesc": "Reiniciar este contenedor interrumpirá brevemente las conexiones activas."
     }
   },
   "adminLayout": {
@@ -2117,6 +2124,10 @@
     "registryStatusActions": "Estado del registro",
     "docker": "Gestión de Docker",
     "dockerReadActions": "Ver contenedores Docker",
-    "dockerActionActions": "Acciones del ciclo de vida de Docker"
+    "dockerActionActions": "Acciones del ciclo de vida de Docker",
+    "moduleSearchPlaceholder": "Buscar módulos de administración...",
+    "moduleSearchLabel": "Ir rápido a un módulo de administración",
+    "moduleSearchEmpty": "No se encontraron módulos",
+    "languageLabel": "Idioma del panel"
   }
 }

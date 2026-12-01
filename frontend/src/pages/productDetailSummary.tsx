@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
@@ -10,6 +10,9 @@ import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import ShopModal from '../components/ShopModal';
 import type { CouponPublic, ProductPublic as Product, ProductVariant } from '../types';
+import { useMarket } from '../hooks/useMarket';
+import type { CurrencyCode } from '../utils/market';
+import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { getCouponPayablePercent, getCouponRemaining, isCouponInValidWindow } from '../utils/couponCenter';
 import {
   clearSavedDeliveryPostalCode,
@@ -17,7 +20,6 @@ import {
   loadSavedDeliveryPostalCode,
   normalizeMexicoPostalCode,
   saveDeliveryPostalCode,
-  type MexicoDeliveryEstimate,
 } from '../utils/deliveryEstimator';
 import { getLocalizedOptionLabel, isSizeOptionName } from '../utils/localizedProductOptions';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -29,6 +31,142 @@ import {
 } from './productDetailHelpers';
 import { ProductDetailCompleteSet } from './productDetailRecommendations';
 import { ProductDetailMobileBuyBar } from './productDetailBuyBar';
+
+type MarketDeliveryEstimate = {
+  postalCode: string;
+  minDays: number;
+  maxDays: number;
+  zoneLabelKey: string;
+  zoneDefaultLabel?: string;
+};
+
+type MarketPostalRule = {
+  inputMode: 'numeric' | 'text';
+  maxLength: number;
+  example: string;
+  sanitize: (raw: string) => string;
+  estimate: (raw: string) => MarketDeliveryEstimate | null;
+};
+
+const normalizeSpacedAlphanumericPostal = (raw: string): string =>
+  raw.trim().toUpperCase().replace(/\s+/g, ' ');
+
+const MARKET_POSTAL_RULES: Record<CurrencyCode, MarketPostalRule> = {
+  MXN: {
+    inputMode: 'numeric',
+    maxLength: 5,
+    example: '06600',
+    sanitize: (raw) => raw.replace(/\D/g, '').slice(0, 5),
+    estimate: (raw) => {
+      const mx = estimateMexicoDelivery(normalizeMexicoPostalCode(raw));
+      return mx ? {
+        postalCode: mx.postalCode,
+        minDays: mx.minDays,
+        maxDays: mx.maxDays,
+        zoneLabelKey: mx.zoneLabelKey,
+      } : null;
+    },
+  },
+  USD: {
+    inputMode: 'numeric',
+    maxLength: 10,
+    example: '10001',
+    sanitize: (raw) => raw.replace(/[^0-9-]/g, '').slice(0, 10),
+    estimate: (raw) => {
+      const normalized = raw.trim().replace(/\s+/g, '');
+      if (!/^\d{5}(-\d{4})?$/.test(normalized)) return null;
+      const prefix = Number(normalized.slice(0, 5));
+      if (prefix < 501) return null;
+      return {
+        postalCode: normalized,
+        minDays: 2,
+        maxDays: 4,
+        zoneLabelKey: 'pages.productDetail.deliveryEtaZoneInternational',
+        zoneDefaultLabel: 'Standard Shipping',
+      };
+    },
+  },
+  CAD: {
+    inputMode: 'text',
+    maxLength: 7,
+    example: 'M5V 3L9',
+    sanitize: (raw) => raw.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 7),
+    estimate: (raw) => {
+      const compact = raw.trim().toUpperCase().replace(/[\s-]+/g, '');
+      if (!/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(compact)) return null;
+      return {
+        postalCode: `${compact.slice(0, 3)} ${compact.slice(3)}`,
+        minDays: 3,
+        maxDays: 6,
+        zoneLabelKey: 'pages.productDetail.deliveryEtaZoneInternational',
+        zoneDefaultLabel: 'Standard Shipping',
+      };
+    },
+  },
+  GBP: {
+    inputMode: 'text',
+    maxLength: 8,
+    example: 'SW1A 1AA',
+    sanitize: (raw) => raw.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8),
+    estimate: (raw) => {
+      const compact = raw.trim().toUpperCase().replace(/\s+/g, '');
+      if (!/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(compact)) return null;
+      const outward = compact.slice(0, -3);
+      const inward = compact.slice(-3);
+      return {
+        postalCode: `${outward} ${inward}`,
+        minDays: 4,
+        maxDays: 7,
+        zoneLabelKey: 'pages.productDetail.deliveryEtaZoneInternational',
+        zoneDefaultLabel: 'Standard Shipping',
+      };
+    },
+  },
+  EUR: {
+    inputMode: 'text',
+    maxLength: 10,
+    example: '28001',
+    sanitize: (raw) => raw.toUpperCase().replace(/[^A-Z0-9 -]/g, '').slice(0, 10),
+    estimate: (raw) => {
+      const normalized = normalizeSpacedAlphanumericPostal(raw);
+      if (!/^[A-Z0-9][A-Z0-9 -]{2,8}[A-Z0-9]$/.test(normalized)) return null;
+      return {
+        postalCode: normalized,
+        minDays: 4,
+        maxDays: 8,
+        zoneLabelKey: 'pages.productDetail.deliveryEtaZoneInternational',
+        zoneDefaultLabel: 'Standard Shipping',
+      };
+    },
+  },
+};
+
+const getMarketPostalStorageKey = (currency: CurrencyCode) => `shop_delivery_postal_${currency.toLowerCase()}`;
+
+const loadSavedMarketPostalCode = (currency: CurrencyCode): string => {
+  if (currency === 'MXN') return loadSavedDeliveryPostalCode();
+  const stored = getLocalStorageItem(getMarketPostalStorageKey(currency));
+  if (!stored) return '';
+  const rule = MARKET_POSTAL_RULES[currency] || MARKET_POSTAL_RULES.MXN;
+  const estimate = rule.estimate(stored);
+  return estimate ? estimate.postalCode : '';
+};
+
+const saveMarketPostalCode = (currency: CurrencyCode, postalCode: string): void => {
+  if (currency === 'MXN') {
+    saveDeliveryPostalCode(postalCode);
+    return;
+  }
+  setLocalStorageItem(getMarketPostalStorageKey(currency), postalCode);
+};
+
+const clearSavedMarketPostalCode = (currency: CurrencyCode): void => {
+  if (currency === 'MXN') {
+    clearSavedDeliveryPostalCode();
+    return;
+  }
+  removeLocalStorageItem(getMarketPostalStorageKey(currency));
+};
 
 type DeliveryPromiseView = {
   enabled: boolean;
@@ -78,6 +216,7 @@ export type ProductDetailSummaryProps = {
   claimingCouponId?: number | null;
   compareActionLabel: string;
   completeSetItems: Product[];
+  currency?: CurrencyCode;
   decisionChecklist: PurchaseChecklistItem[];
   decreaseQuantityLabel: string;
   deliveryPromise: DeliveryPromiseView;
@@ -188,6 +327,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   claimingCouponId = null,
   compareActionLabel,
   completeSetItems,
+  currency: currencyProp,
   decisionChecklist,
   decreaseQuantityLabel,
   deliveryPromise,
@@ -253,7 +393,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   recommendedSize,
   recommendedSizeLabel,
   recommendedSizeValue,
-  renderProductDetailAmountText,
+  renderProductDetailAmountText: _renderProductDetailAmountText,
   resetSelectedOptionsActionLabel,
   selectOptionValue,
   selectedOptionTags,
@@ -280,6 +420,10 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   useRecommendedPathActionLabel,
   variants,
 }) => {
+  const { currency: marketCurrency } = useMarket();
+  const activeCurrency: CurrencyCode = currencyProp || marketCurrency || 'MXN';
+  const isMexicoMarket = activeCurrency === 'MXN';
+  const postalRule = MARKET_POSTAL_RULES[activeCurrency] || MARKET_POSTAL_RULES.MXN;
   const visibleCoupons = availableCoupons
     .filter((coupon) => {
       const remaining = getCouponRemaining(coupon);
@@ -289,16 +433,16 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   const resolvedShareLabel = shareActionLabel || `${t('pages.productDetail.shareTitle')}: ${productName}`;
   const [deliveryPostalCode, setDeliveryPostalCode] = useState<string>(() => {
     try {
-      return loadSavedDeliveryPostalCode();
+      return loadSavedMarketPostalCode(activeCurrency);
     } catch (error) {
       reportNonBlockingError('ProductDetailSummary.loadSavedDeliveryPostalCode', error);
       return '';
     }
   });
-  const [deliveryEstimate, setDeliveryEstimate] = useState<MexicoDeliveryEstimate | null>(() => {
+  const [deliveryEstimate, setDeliveryEstimate] = useState<MarketDeliveryEstimate | null>(() => {
     try {
-      const saved = loadSavedDeliveryPostalCode();
-      return saved ? estimateMexicoDelivery(saved) : null;
+      const saved = loadSavedMarketPostalCode(activeCurrency);
+      return saved ? postalRule.estimate(saved) : null;
     } catch (error) {
       reportNonBlockingError('ProductDetailSummary.hydrateDeliveryEstimate', error);
       return null;
@@ -306,20 +450,37 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   });
   const [deliveryEstimateError, setDeliveryEstimateError] = useState<string | null>(null);
 
+  useEffect(() => {
+    try {
+      const saved = loadSavedMarketPostalCode(activeCurrency);
+      setDeliveryPostalCode(saved);
+      setDeliveryEstimate(saved ? (MARKET_POSTAL_RULES[activeCurrency] || MARKET_POSTAL_RULES.MXN).estimate(saved) : null);
+      setDeliveryEstimateError(null);
+    } catch (error) {
+      reportNonBlockingError('ProductDetailSummary.syncMarketDeliveryPostalCode', error);
+    }
+  }, [activeCurrency]);
+
   const handleCalculateDeliveryEta = (event?: React.FormEvent) => {
     event?.preventDefault();
-    const normalized = normalizeMexicoPostalCode(deliveryPostalCode);
-    const estimate = estimateMexicoDelivery(normalized);
+    const estimate = postalRule.estimate(deliveryPostalCode);
     if (!estimate) {
       setDeliveryEstimate(null);
-      setDeliveryEstimateError(t('pages.productDetail.deliveryEtaInvalid'));
+      setDeliveryEstimateError(
+        isMexicoMarket
+          ? t('pages.productDetail.deliveryEtaInvalid')
+          : t('pages.productDetail.deliveryEtaMarketInvalid', {
+              example: postalRule.example,
+              defaultValue: 'Enter a valid postal code (e.g. {example}).',
+            }),
+      );
       return;
     }
     setDeliveryPostalCode(estimate.postalCode);
     setDeliveryEstimate(estimate);
     setDeliveryEstimateError(null);
     try {
-      saveDeliveryPostalCode(estimate.postalCode);
+      saveMarketPostalCode(activeCurrency, estimate.postalCode);
     } catch (error) {
       reportNonBlockingError('ProductDetailSummary.saveDeliveryPostalCode', error);
     }
@@ -330,11 +491,29 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
     setDeliveryEstimate(null);
     setDeliveryEstimateError(null);
     try {
-      clearSavedDeliveryPostalCode();
+      clearSavedMarketPostalCode(activeCurrency);
     } catch (error) {
       reportNonBlockingError('ProductDetailSummary.clearSavedDeliveryPostalCode', error);
     }
   };
+
+  const showDetailedPurchaseSummary = quantity > 1 || Boolean(bundleInfo);
+  const showPurchaseReadiness = purchaseReadinessItems.some((item) => !item.ready);
+  const deliveryEtaLabel = isMexicoMarket
+    ? t('pages.productDetail.deliveryEtaLabel')
+    : t('pages.productDetail.deliveryEtaMarketLabel', { defaultValue: 'Postal / ZIP code' });
+  const deliveryEtaPlaceholder = isMexicoMarket
+    ? t('pages.productDetail.deliveryEtaPlaceholder')
+    : t('pages.productDetail.deliveryEtaMarketPlaceholder', {
+        example: postalRule.example,
+        defaultValue: 'e.g. {example}',
+      });
+  const deliveryEtaHelper = isMexicoMarket
+    ? t('pages.productDetail.deliveryEtaHelper')
+    : t('pages.productDetail.deliveryEtaMarketHelper', {
+        example: postalRule.example,
+        defaultValue: 'Enter your postal code (e.g. {example}) to preview transit time.',
+      });
 
   return (
   <>
@@ -404,9 +583,10 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 	                  <div className="product-compact-signals">
 	                    <span className={isLowStock ? 'product-detail__stockMeta product-detail__stockMeta--low' : 'product-detail__stockMeta'}>
                       {t('pages.productDetail.stock')}: {stockLabel}
-                      {isLowStock ? <ShopTag color="orange">{lowStockUrgencyLabel}</ShopTag> : null}
                     </span>
-	                    {priceSavingsAmount > 0 ? <span>{t('pages.productDetail.purchaseSavings')}: <span className="commerce-money">{formatMoney(priceSavingsAmount * quantity)}</span></span> : null}
+	                    {priceSavingsAmount > 0 && !showDetailedPurchaseSummary ? (
+                      <span>{t('pages.productDetail.purchaseSavings')}: <span className="commerce-money">{formatMoney(priceSavingsAmount)}</span></span>
+                    ) : null}
 	                  </div>
 	                </div>
 
@@ -508,13 +688,13 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     <div className="product-selected-summary__header">
                       <span className="product-detail-page__text product-detail-page__text--strong">{t('pages.productDetail.selectedOptionsTitle')}</span>
                       <div className="product-detail__chipRow">
-                        <span className={`product-detail-page__text ${hasUnavailableSelectedVariant ? 'product-detail-page__text--danger' : 'product-detail-page__text--secondary'}`}>
-                          {hasUnavailableSelectedVariant
-                            ? t('pages.productDetail.selectedVariantUnavailable')
-                            : hasCompleteOptions
-                              ? t('pages.productDetail.selectedVariantStock', { stock: stockLabel })
+                        {hasUnavailableSelectedVariant || !hasCompleteOptions ? (
+                          <span className={`product-detail-page__text ${hasUnavailableSelectedVariant ? 'product-detail-page__text--danger' : 'product-detail-page__text--secondary'}`}>
+                            {hasUnavailableSelectedVariant
+                              ? t('pages.productDetail.selectedVariantUnavailable')
                               : t('pages.productDetail.selectedOptionsEmpty')}
-                        </span>
+                          </span>
+                        ) : null}
                         {selectedOptionTags.length > 0 ? (
                           <ShopButton
                             size="small"
@@ -535,9 +715,6 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                         <ShopTag>{t('pages.productDetail.selectedOptionsEmpty')}</ShopTag>
                       )}
                       {selectedVariant?.sku ? <ShopTag>{t('pages.productDetail.selectedVariantSku', { sku: selectedVariant.sku })}</ShopTag> : null}
-                      {hasCompleteOptions && !hasUnavailableSelectedVariant ? (
-                        <ShopTag color="green">{renderProductDetailAmountText(t('pages.productDetail.selectedVariantPrice', { price: formatMoney(displayPrice) }), formatMoney(displayPrice))}</ShopTag>
-                      ) : null}
                     </div>
                   </div>
                 )}
@@ -755,7 +932,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </ShopButton>
                 </div>
 
-                <div className="product-cp-estimator" data-testid="product-cp-estimator">
+                <div className="product-cp-estimator" data-testid="product-cp-estimator" data-market-currency={activeCurrency}>
                   <div className="product-cp-estimator__header">
                     <ShopIcon path={SI.environment} />
                     <span>{t('pages.productDetail.deliveryEtaTitle')}</span>
@@ -764,14 +941,13 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     <ShopInput
                       className="product-cp-estimator__input"
                       value={deliveryPostalCode}
-                      inputMode="numeric"
-                      maxLength={5}
-                      placeholder={t('pages.productDetail.deliveryEtaPlaceholder')}
-                      aria-label={t('pages.productDetail.deliveryEtaLabel')}
-                      title={t('pages.productDetail.deliveryEtaLabel')}
+                      inputMode={postalRule.inputMode}
+                      maxLength={postalRule.maxLength}
+                      placeholder={deliveryEtaPlaceholder}
+                      aria-label={deliveryEtaLabel}
+                      title={deliveryEtaLabel}
                       onChange={(event) => {
-                        const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 5);
-                        setDeliveryPostalCode(digitsOnly);
+                        setDeliveryPostalCode(postalRule.sanitize(event.target.value));
                         if (deliveryEstimateError) setDeliveryEstimateError(null);
                       }}
                     />
@@ -800,17 +976,27 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   ) : deliveryEstimate ? (
                     <div className="product-cp-estimator__result" role="status" aria-live="polite" data-testid="product-cp-estimator-result">
                       <span className="product-cp-estimator__zone">
-                        {t('pages.productDetail.deliveryEtaResult', {
-                          postalCode: deliveryEstimate.postalCode,
-                          zone: t(deliveryEstimate.zoneLabelKey),
-                          min: deliveryEstimate.minDays,
-                          max: deliveryEstimate.maxDays,
-                        })}
+                        {isMexicoMarket
+                          ? t('pages.productDetail.deliveryEtaResult', {
+                              postalCode: deliveryEstimate.postalCode,
+                              zone: t(deliveryEstimate.zoneLabelKey),
+                              min: deliveryEstimate.minDays,
+                              max: deliveryEstimate.maxDays,
+                            })
+                          : t('pages.productDetail.deliveryEtaMarketResult', {
+                              postalCode: deliveryEstimate.postalCode,
+                              zone: t(deliveryEstimate.zoneLabelKey, {
+                                defaultValue: deliveryEstimate.zoneDefaultLabel || 'Standard Shipping',
+                              }),
+                              min: deliveryEstimate.minDays,
+                              max: deliveryEstimate.maxDays,
+                              defaultValue: 'Estimated delivery to {postalCode} ({zone}): {min}–{max} business days',
+                            })}
                       </span>
                     </div>
                   ) : (
                     <span className="product-detail-page__text product-detail-page__text--secondary">
-                      {t('pages.productDetail.deliveryEtaHelper')}
+                      {deliveryEtaHelper}
                     </span>
                   )}
                 </div>
@@ -877,6 +1063,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </div>
                 ) : null}
 
+                {showDetailedPurchaseSummary ? (
                 <div className="product-purchase-summary">
                   {bundleInfo ? (
                     <div className="product-purchase-summary__line">
@@ -903,7 +1090,9 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     <span className="product-detail-page__text product-detail-page__text--strong commerce-money">{formatMoney(purchaseSubtotal)}</span>
                   </div>
                 </div>
+                ) : null}
 
+	                {showPurchaseReadiness ? (
 	                <div className="product-purchase-readiness" role="list" aria-label={t('pages.productDetail.decisionTitle')}>
 	                  {purchaseReadinessItems.map((item) => (
                     <div
@@ -919,6 +1108,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     </div>
                   ))}
                 </div>
+                ) : null}
 
                 <ProductDetailCompleteSet
                   completeSetItems={completeSetItems}

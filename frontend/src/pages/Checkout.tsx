@@ -211,6 +211,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [couponManuallyChanged, setCouponManuallyChanged] = useState(false);
   const [couponQuoteRefreshKey, setCouponQuoteRefreshKey] = useState(0);
   const [promoCode, setPromoCode] = useState('');
+  const [appliedGuestPromoCode, setAppliedGuestPromoCode] = useState('');
   const [promoCodeApplying, setPromoCodeApplying] = useState(false);
   const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
   const [customerNote, setCustomerNote] = useState('');
@@ -726,8 +727,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
 
   const handleChangePromoCode = useCallback((value: string) => {
     setPromoCode(value);
+    if (isGuestCheckout) {
+      setAppliedGuestPromoCode('');
+    }
     setPromoCodeFeedback(null);
-  }, []);
+  }, [isGuestCheckout]);
 
   const handleApplyPromoCode = useCallback(async () => {
     if (promoCodeApplying) return;
@@ -739,9 +743,14 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       return;
     }
     if (isGuestCheckout) {
-      const msg = t('pages.checkout.promoCodeLoginRequired');
-      setPromoCodeFeedback({ type: 'warning', text: msg });
-      showCheckoutMessage('warning', msg);
+      setAppliedGuestPromoCode(trimmed);
+      setPromoCode(trimmed);
+      const msg = t('pages.checkout.promoCodeGuestApplied', {
+        code: trimmed,
+        defaultValue: 'Promo code "{code}" will be applied when you place your order.',
+      });
+      setPromoCodeFeedback({ type: 'success', text: msg });
+      showCheckoutMessage('success', msg);
       return;
     }
     if (typeof couponApi?.redeemCode !== 'function') {
@@ -801,6 +810,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     shippingPolicyText,
     shippingQuoteAlertDescription,
     shippingFeeText,
+    payableAmount,
     payableAmountText,
     selectedCoupon,
     bestCouponCandidate,
@@ -1039,6 +1049,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     createdOrder,
     customerNote,
     guestPaymentEmail,
+    guestPromoCode: isGuestCheckout ? (appliedGuestPromoCode || normalizeCheckoutText(promoCode, 64).toUpperCase()) : '',
     language,
     mountedRef,
     navigate,
@@ -1131,6 +1142,48 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   }
 
   if (createdOrder && !payment) {
+    const orderStatusUpper = String(createdOrder.status || '').trim().toUpperCase();
+    const isZeroPayableConfirmedOrder = orderStatusUpper === 'PENDING_SHIPMENT'
+      || orderStatusUpper === 'PAID'
+      || (createdOrder.totalAmount !== undefined && Number(createdOrder.totalAmount) <= 0);
+    if (isZeroPayableConfirmedOrder) {
+      return (
+        <div
+          className={`checkout-page checkout-page--${language} checkout-page__zeroPayableConfirmed`}
+          data-checkout-zero-payable-confirmed="true"
+        >
+          {renderCheckoutStatusLiveRegion()}
+          <section className="checkout-page__sectionCard checkout-page__zeroPayableCard" role="status" aria-live="polite">
+            <div className="checkout-page__zeroPayableIcon" aria-hidden="true">
+              <ShopIcon path={SI.checkCircle} />
+            </div>
+            <h1 className="checkout-page__title">
+              {t('pages.checkout.zeroPayableConfirmed', {
+                defaultValue: 'Order confirmed! Fully covered by your coupon — no payment needed.',
+              })}
+            </h1>
+            <p className="checkout-page__text checkout-page__text--secondary">
+              {t('pages.paymentInstructions.orderNo')}: <strong>{createdOrder.orderNo || createdOrder.id}</strong>
+              {' · '}
+              <span className="commerce-money">{formatMoney(createdOrder.totalAmount ?? 0)}</span>
+            </p>
+            <div className="checkout-page__zeroPayableActions">
+              <ShopButton type="primary" size="large" onClick={openTrackedOrder}>
+                {t('nav.trackOrder')}
+              </ShopButton>
+              {!guestPaymentEmail ? (
+                <ShopButton size="large" onClick={() => navigate('/profile?tab=orders')}>
+                  {t('pages.payment.viewOrder', { defaultValue: 'View orders' })}
+                </ShopButton>
+              ) : null}
+              <ShopButton size="large" onClick={() => navigate('/')}>
+                {t('common.backHome', { defaultValue: 'Back to home' })}
+              </ShopButton>
+            </div>
+          </section>
+        </div>
+      );
+    }
     return (
       <CheckoutPaymentPendingShell
         {...buildCheckoutPaymentPendingShellProps({
@@ -1370,7 +1423,9 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     onApplyPromoCode: handleApplyPromoCode,
   });
 
-  return <CheckoutMainShell {...shellProps} />;
+  const isZeroPayable = shippingQuoteReady && toSafeMoney(payableAmount) <= 0;
+
+  return <CheckoutMainShell {...shellProps} isZeroPayable={isZeroPayable} />;
 };
 
 const Checkout: React.FC = () => {

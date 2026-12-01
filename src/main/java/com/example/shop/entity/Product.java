@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.List;
@@ -139,6 +140,56 @@ public class Product {
 
     @Transient
     private Long reviewCount;
+
+    @Transient
+    @JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    private final Set<String> explicitlySetFields = new HashSet<>();
+
+    public boolean wasFieldExplicitlySet(String fieldName) {
+        return fieldName != null && explicitlySetFields.contains(fieldName);
+    }
+
+    public void setOriginalPrice(BigDecimal originalPrice) {
+        this.originalPrice = originalPrice;
+        this.explicitlySetFields.add("originalPrice");
+    }
+
+    public void setLimitedTimePrice(BigDecimal limitedTimePrice) {
+        this.limitedTimePrice = limitedTimePrice;
+        this.explicitlySetFields.add("limitedTimePrice");
+    }
+
+    public void setLimitedTimeStartAt(LocalDateTime limitedTimeStartAt) {
+        this.limitedTimeStartAt = limitedTimeStartAt;
+        this.explicitlySetFields.add("limitedTimeStartAt");
+    }
+
+    public void setLimitedTimeEndAt(LocalDateTime limitedTimeEndAt) {
+        this.limitedTimeEndAt = limitedTimeEndAt;
+        this.explicitlySetFields.add("limitedTimeEndAt");
+    }
+
+    public void setTag(String tag) {
+        this.tag = tag;
+        this.explicitlySetFields.add("tag");
+    }
+
+    public void setVariants(String variants) {
+        this.variants = variants;
+        this.explicitlySetFields.add("variants");
+    }
+
+    public void setFreeShippingThreshold(BigDecimal freeShippingThreshold) {
+        this.freeShippingThreshold = freeShippingThreshold;
+        this.explicitlySetFields.add("freeShippingThreshold");
+    }
+
+    public void setBestSellerRank(Integer bestSellerRank) {
+        this.bestSellerRank = bestSellerRank;
+        this.explicitlySetFields.add("bestSellerRank");
+    }
 
     public String getImageUrl() {
         String primary = emptyToNull(imageUrl);
@@ -438,6 +489,7 @@ public class Product {
 
     @JsonProperty("variants")
     public void setVariantsList(Object value) {
+        this.explicitlySetFields.add("variants");
         try {
             if (value == null) {
                 this.variants = null;

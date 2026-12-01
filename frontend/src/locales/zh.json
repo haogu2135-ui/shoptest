@@ -281,7 +281,11 @@
     "registryStatusActions": "注册中心状态",
     "docker": "Docker 管理",
     "dockerReadActions": "查看 Docker 容器",
-    "dockerActionActions": "Docker 生命周期操作"
+    "dockerActionActions": "Docker 生命周期操作",
+    "moduleSearchPlaceholder": "搜索后台模块...",
+    "moduleSearchLabel": "快速跳转后台模块",
+    "moduleSearchEmpty": "未找到匹配模块",
+    "languageLabel": "后台语言"
   },
   "nav": {
     "sell": "卖家中心",
@@ -1732,7 +1736,7 @@
       "expressHint": "先选择快捷支付方式，再确认下方配送信息。",
       "contact": "联系方式",
       "email": "邮箱",
-      "guestEmailPlaceholder": "name@example.com",
+      "guestEmailPlaceholder": "邮箱示例：name@example.com",
       "emailRequired": "请输入邮箱",
       "emailInvalid": "请输入有效邮箱",
       "guestHint": "正在以游客身份结账。支付后可创建账号，方便追踪后续订单。",
@@ -1920,7 +1924,10 @@
       "mexicoPhoneHint": "墨西哥 10 位手机号（如 5512345678）",
       "bestCouponAvailableTitle": "有更优惠的可用优惠券：{name}",
       "bestCouponAvailableDesc": "使用此优惠券本单可省 {amount}。",
-      "applyBestCoupon": "一键用最优券（省 {amount}）"
+      "applyBestCoupon": "一键用最优券（省 {amount}）",
+      "zeroPayableConfirmed": "订单已确认——优惠券已全额抵扣。",
+      "zeroPayableSubmit": "确认下单（{amount}）",
+      "promoCodeGuestApplied": "优惠码 {code} 将在提交订单时生效。"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -1928,7 +1935,7 @@
       "orderNoPlaceholder": "例如 SO202605...",
       "orderNoRequired": "请输入订单号",
       "email": "下单邮箱",
-      "emailPlaceholder": "name@example.com",
+      "emailPlaceholder": "邮箱示例：name@example.com",
       "emailRequired": "请输入下单邮箱",
       "search": "查询订单",
       "empty": "输入订单号和下单邮箱即可查看订单状态。",
@@ -2618,7 +2625,7 @@
       "applied": "已应用",
       "notApplied": "未应用",
       "publishTarget": "发布目标",
-      "dataId": "Data ID",
+      "dataId": "配置 ID",
       "group": "分组",
       "namespace": "命名空间",
       "dataIdRequired": "请输入 Data ID",
@@ -2791,7 +2798,10 @@
       "nextActionRefundFollowCta": "查看退款详情",
       "nextActionInspectCta": "查看订单",
       "customerNote": "买家备注",
-      "noCustomerNote": "无备注"
+      "noCustomerNote": "无备注",
+      "rejectReturnReasonLabel": "拒绝退货原因（选填）",
+      "rejectReturnReasonPlaceholder": "请说明无法批准退货申请的原因（最多 500 字）",
+      "restockRefundHint": "如商品已破损、拆封或未退回可售库存，请取消勾选。"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3373,7 +3383,7 @@
       "syncStockFromVariants": "从规格同步库存",
       "variantStockAutoSync": "存在规格时，保存会自动用规格总库存作为商品库存。",
       "stockSyncedFromVariants": "已从 {count} 个规格同步 {stock} 件库存",
-      "seoUrlPath": "https://petsanything.com/products/product-name",
+      "seoUrlPath": "https://petsanything.com/products/商品名称",
       "descriptionRichPlaceholder": "描述商品卖点、材质、适用场景和护理方式...",
       "categoryPlaceholder": "选择最精确的商品分类",
       "bundleTitlePlaceholder": "遛狗入门套装",
@@ -3545,7 +3555,7 @@
       "completeSetTitle": "顺手搭配",
       "completeSetText": "同类目热卖配件，可减少二次寻找。",
       "completeSetAdd": "加购",
-      "mobileBuybarMeta": "{price} · {stock}",
+      "mobileBuybarMeta": "{price}｜{stock}",
       "loadFailed": "商品加载失败",
       "loadFailedDescription": "请检查网络后重试，也可先浏览商品目录。",
       "lowStockUrgency": "仅剩 {count} 件",
@@ -3594,7 +3604,13 @@
       "deliveryEtaZoneMajorHub": "墨西哥主要中心城市",
       "deliveryEtaZoneNationwide": "墨西哥全国配送",
       "deliveryEtaHelper": "输入墨西哥 5 位邮编即可预览区域配送时效。",
-      "deliveryEtaClear": "清除邮编"
+      "deliveryEtaClear": "清除邮编",
+      "deliveryEtaMarketLabel": "按邮编估算送达时间",
+      "deliveryEtaMarketPlaceholder": "请输入邮编（示例：{example}）",
+      "deliveryEtaMarketInvalid": "请输入有效邮编（示例：{example}）。",
+      "deliveryEtaMarketHelper": "格式示例：{example}",
+      "deliveryEtaMarketResult": "邮编 {postalCode}（{zone}）：预计 {min}-{max} 个工作日送达。",
+      "deliveryEtaZoneInternational": "国际速递"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4625,7 +4641,11 @@
         "unhealthy": "不健康",
         "starting": "启动中",
         "none": "未上报"
-      }
+      },
+      "confirmStopTitle": "确认停止容器 {name}？",
+      "confirmStopDesc": "停止运行中的容器可能会中断相关服务。",
+      "confirmRestartTitle": "确认重启容器 {name}？",
+      "confirmRestartDesc": "重启运行中的容器会短暂中断当前连接。"
     }
   },
   "notFound": {

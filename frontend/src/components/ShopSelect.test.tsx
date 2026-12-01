@@ -206,4 +206,32 @@ describe('ShopSelect', () => {
     });
   });
 
+  it('dismisses on outside pointerdown and scrolls keyboard-active option into view', () => {
+    const onOpenChange = jest.fn();
+    render(
+      <ShopSelect
+        ariaLabel="Carrier"
+        open
+        onOpenChange={onOpenChange}
+        value="a"
+        options={[
+          { value: 'a', label: 'Option A' },
+          { value: 'b', label: 'Option B' },
+          { value: 'c', label: 'Option C' },
+        ]}
+      />,
+    );
+
+    const optionB = screen.getByRole('option', { name: 'Option B' });
+    const scrollIntoViewMock = jest.fn();
+    optionB.scrollIntoView = scrollIntoViewMock;
+
+    const listbox = screen.getByRole('listbox', { name: 'Carrier' });
+    fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'nearest' });
+
+    fireEvent.pointerDown(document.body);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
 });

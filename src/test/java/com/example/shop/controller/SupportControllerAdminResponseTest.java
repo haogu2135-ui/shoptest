@@ -14,6 +14,7 @@ import com.example.shop.service.PetBirthdayCouponService;
 import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.service.SupportService;
 import com.example.shop.service.SupportWebSocketTicketService;
+import com.example.shop.websocket.SupportWebSocketHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -426,6 +427,50 @@ class SupportControllerAdminResponseTest {
                 new MockHttpServletRequest("PUT", "/support/guest/sessions/55/read"));
         assertEquals(200, readRes.getStatusCodeValue());
         verify(supportService).markRead(55L, "USER");
+    }
+
+    @Test
+    void restSupportMessageEndpointsBroadcastToWebSocketHandler() {
+        SupportWebSocketHandler wsHandler = mock(SupportWebSocketHandler.class);
+        controller.setSupportWebSocketHandler(wsHandler);
+
+        // 1. Authenticated customer POST /support/messages
+        UserDetailsImpl customer = new UserDetailsImpl(
+                42L, "buyer", "buyer@example.com", "ACTIVE", "secret",
+                List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(customer, null, customer.getAuthorities()));
+        SupportSession customerSession = new SupportSession();
+        customerSession.setId(70L);
+        customerSession.setUserId(42L);
+        customerSession.setStatus("OPEN");
+        SupportMessage customerMsg = new SupportMessage();
+        customerMsg.setId(101L);
+        customerMsg.setSessionId(70L);
+        customerMsg.setSenderRole("USER");
+        customerMsg.setContent("Hello from REST");
+        when(supportService.sendUserMessage(42L, 70L, "Hello from REST")).thenReturn(customerMsg);
+        when(supportService.getSession(70L)).thenReturn(customerSession);
+
+        ResponseEntity<?> customerRes = controller.sendMyMessage(Map.of("sessionId", 70L, "content", "Hello from REST"));
+        assertEquals(HttpStatus.OK, customerRes.getStatusCode());
+        verify(wsHandler).broadcastMessage(customerMsg, customerSession);
+
+        // 2. Admin POST /admin/support/sessions/{id}/messages
+        Authentication adminAuth = adminAuthentication();
+        grantSupportPermission(AdminRoleService.SUPPORT_REPLY_PERMISSION);
+        SupportSession session = adminSession();
+        SupportMessage adminMsg = supportMessage();
+        when(supportService.getSession(55L)).thenReturn(session);
+        when(supportService.sendAdminMessage(7L, 55L, "Reply from REST", "ADMIN", false)).thenReturn(adminMsg);
+
+        ResponseEntity<?> adminRes = controller.sendSupportMessage(
+                55L,
+                Map.of("content", "Reply from REST"),
+                adminAuth,
+                new MockHttpServletRequest("POST", "/admin/support/sessions/55/messages"));
+        assertEquals(HttpStatus.OK, adminRes.getStatusCode());
+        verify(wsHandler).broadcastMessage(adminMsg, session);
     }
 
     private void assertNoContextKey(Map<?, ?> serialized) {

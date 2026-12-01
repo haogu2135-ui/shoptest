@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { act, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { clearStoredAuthSession, userApi } from './api/core';
-import { AccessibleMessageLiveRegion, AuthStartupGate } from './App';
+import { AccessibleMessageLiveRegion, AuthStartupGate, RouteScrollReset } from './App';
+import { scrollAppToTop } from './utils/nativeScroll';
 import { LanguageProvider } from './i18n';
 import enLocale from './locales/en.json';
 import esLocale from './locales/es.json';
@@ -49,6 +50,12 @@ jest.mock('./utils/nonBlockingError', () => ({
   reportNonBlockingError: jest.fn(),
 }));
 
+jest.mock('./utils/nativeScroll', () => ({
+  addAppScrollListener: jest.fn(() => jest.fn()),
+  getAppScrollMetrics: jest.fn(() => ({ scrollTop: 0 })),
+  scrollAppToTop: jest.fn(),
+}));
+
 type Deferred<T> = {
   promise: Promise<T>;
   resolve: (value: T) => void;
@@ -59,6 +66,7 @@ type TestAccessibleAnnouncement = {
   id: number;
   text: string;
   type?: string;
+  shellToast?: boolean;
 };
 
 type TestAccessibleMessageListener = (announcement: TestAccessibleAnnouncement) => void;
@@ -174,7 +182,8 @@ describe('AuthStartupGate', () => {
     expect(authGateSource).toContain('userApi.getProfile({ skipAuthRedirect: true })');
     expect(authGateSource).toContain('if (isAuthExpiredError(error))');
     expect(authGateSource).toContain('clearStoredAuthSession();');
-    expect(source).toContain("const AUTH_REQUIRED_ROUTE_PREFIXES = ['/admin', '/checkout', '/notifications', '/profile', '/wishlist'];");
+    expect(source).toContain("const AUTH_REQUIRED_ROUTE_PREFIXES = ['/admin', '/notifications', '/profile', '/wishlist'];");
+    expect(source).not.toContain("'/checkout', '/notifications'");
     expect(authGateSource).toContain('if (isAuthRequiredRoutePath(window.location.pathname)) {');
     expect(authGateSource).toContain('navigate(buildLoginUrlFromWindow(), { replace: true });');
     expect(authGateSource).toContain("reportNonBlockingError('AuthStartupGate.validateStoredSession', error);");
@@ -191,9 +200,8 @@ describe('AuthStartupGate', () => {
     const appSource = source.slice(source.indexOf('const App: React.FC'));
 
     expect(source).toContain("import { AuthProvider } from './hooks/useAuth';");
-    expect(source).toContain('const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {');
-    expect(source).toContain('return <Navigate to={buildLoginUrl(getCurrentRelativeUrl(location))} replace />;');
-    expect(source).toContain('const protectedRouteElement = (element: React.ReactElement) => (');
+    expect(source).not.toContain('const ProtectedRoute');
+    expect(source).not.toContain('const protectedRouteElement');
     expect(appSource).toContain('<AuthProvider>');
     expect(appSource).toContain('<AuthStartupGate>');
     expect(appSource).toContain('<Route path="profile" element={<Profile />} />');
@@ -491,5 +499,82 @@ describe('AccessibleMessageLiveRegion', () => {
     expect(appCss).toContain('.shop-footer a:focus-visible');
     expect(appCss).toContain('color: rgba(255, 255, 255, 0.82);');
     expect(appCss).not.toContain('rgba(255, 255, 255, 0.52)');
+    expect(appSource).toContain('<Link to="/cart">{t(\'footer.methods\')}</Link>');
+    expect(appSource).toContain('<Link to="/coupons">{t(\'pages.coupons.title\')}</Link>');
+  });
+
+  it('stacks multiple shell toasts above modals and allows manual dismissal', () => {
+    const appCss = fs.readFileSync(path.resolve(__dirname, 'App.css'), 'utf8');
+    expect(appCss).toContain('--shop-z-shell-toast: 10100;');
+    expect(appCss).toContain('--shop-z-support-open-button: 9350;');
+
+    render(
+      <LanguageProvider>
+        <AccessibleMessageLiveRegion />
+      </LanguageProvider>,
+    );
+
+    act(() => {
+      accessibleMessageListeners[0]({ id: 10, text: 'Added to cart', type: 'success', shellToast: true });
+      accessibleMessageListeners[0]({ id: 11, text: 'Coupon applied', type: 'info', shellToast: true });
+    });
+
+    expect(screen.getByText('Added to cart', { selector: '.app-shell-toast__text' })).toBeInTheDocument();
+    expect(screen.getByText('Coupon applied', { selector: '.app-shell-toast__text' })).toBeInTheDocument();
+
+    const dismissButtons = screen.getAllByRole('button', { name: 'Close' });
+    expect(dismissButtons).toHaveLength(2);
+    fireEvent.click(dismissButtons[0]);
+
+    expect(screen.queryByText('Added to cart', { selector: '.app-shell-toast__text' })).not.toBeInTheDocument();
+    expect(screen.getByText('Coupon applied', { selector: '.app-shell-toast__text' })).toBeInTheDocument();
+  });
+
+  it('preserves scroll position on POP navigation and query-string filter updates while resetting on PUSH pathname change', () => {
+    const NavHarness: React.FC = () => {
+      const navigate = useNavigate();
+      return (
+        <>
+          <RouteScrollReset />
+          <button type="button" onClick={() => navigate('/products?sort=price_asc')}>Filter</button>
+          <button type="button" onClick={() => navigate('/products/42')}>Open detail</button>
+          <button type="button" onClick={() => navigate(-1)}>Go back</button>
+        </>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/products']}>
+        <NavHarness />
+      </MemoryRouter>,
+    );
+
+    expect(scrollAppToTop).not.toHaveBeenCalled();
+
+    // Query-string change on the same pathname must not force scroll-to-top.
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(scrollAppToTop).not.toHaveBeenCalled();
+
+    // Pushing to a new pathname resets scroll to top.
+    fireEvent.click(screen.getByRole('button', { name: 'Open detail' }));
+    expect(scrollAppToTop).toHaveBeenCalledWith('auto');
+
+    (scrollAppToTop as jest.Mock).mockClear();
+
+    // Browser Back (POP) must preserve scroll position.
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(scrollAppToTop).not.toHaveBeenCalled();
+  });
+
+  it('keeps global index.css free of layout-breaking wildcard rules, ant-col gutter zeroing, and permanent table fades', () => {
+    const indexCss = fs.readFileSync(path.resolve(__dirname, 'index.css'), 'utf8');
+    expect(indexCss).not.toContain('[class*="price" i]');
+    expect(indexCss).not.toContain('[class*="count" i]');
+    expect(indexCss).not.toContain('[class*="total" i]');
+    expect(indexCss).not.toContain('[class*="discount" i]');
+    expect(indexCss).not.toMatch(/\.ant-col\s*\{\s*padding-left:\s*0\s*!important;/);
+    expect(indexCss).not.toContain('.ant-table-wrapper::before');
+    expect(indexCss).toContain('.ant-table.ant-table-ping-left .ant-table-container::before');
+    expect(indexCss).toContain('.ant-table.ant-table-ping-right .ant-table-container::after');
   });
 });

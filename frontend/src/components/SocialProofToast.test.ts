@@ -14,6 +14,9 @@ describe('SocialProofToast conversion trust contract', () => {
     expect(source).toContain('window.setTimeout');
     expect(source).toContain('conversionConfig.socialProof.rotateMs');
     expect(source).toContain('return () => window.clearTimeout(timer);');
+    expect(source).toContain('[activeIndex, dismissed, documentVisible, events.length]');
+    expect(source).toContain('social-proof-toast__close');
+    expect(source).toContain("aria-label={t('common.close')}");
     expect(source).toContain('useDocumentVisibility');
     expect(source).toContain('aria-live="polite"');
     expect(source).toContain("t('home.socialProofTitle')");

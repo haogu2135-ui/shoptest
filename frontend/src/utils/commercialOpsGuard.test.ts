@@ -770,7 +770,7 @@ expect(recommendationsPanel).toContain('export const ProductDetailRecommendation
     expect(helpers).toContain('export const buildHomeStoryCardDescriptors');
     expect(helpers).toContain('export const resolveHomeHeroFeaturedProduct');
     expect(helpers).toContain('export const buildHomeHeroFeaturedTag');
-    expect(page).toContain('buildHomeHeroSpotlightDescriptors({');
+    expect(page).not.toContain('buildHomeHeroSpotlightDescriptors({');
     expect(page).toContain('buildHomeConversionHighlightDescriptors({');
     expect(page).toContain('buildHomeStoryCardDescriptors({');
     expect(page).toContain('resolveHomeHeroFeaturedProduct({');

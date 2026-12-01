@@ -11,6 +11,7 @@ import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.module.catalog.CatalogModule;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,6 +63,8 @@ public interface ProductService extends CatalogModule {
     List<Product> findPublicFeaturedProducts();
     List<Product> search(String keyword, Long categoryId);
     void clearPersonalizedRecommendationCache(Long userId);
+    default void evictProductCache(Long productId) {}
+    default void evictProductCaches(Collection<Long> productIds) {}
     List<Product> findDiscountProducts();
     long countProducts();
     long countActiveProducts();

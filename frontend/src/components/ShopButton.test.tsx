@@ -66,4 +66,21 @@ describe('ShopButton', () => {
     render(<ShopButton icon={<span aria-hidden="true">+</span>} />);
     expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
   });
+
+  it('does not mirror verbose aria-label into native title unless title is explicitly provided', () => {
+    const { rerender } = render(
+      <ShopButton aria-label="View details: Premium Dog Bed - Best Sellers #1">
+        View details
+      </ShopButton>,
+    );
+    const button = screen.getByRole('button', { name: 'View details: Premium Dog Bed - Best Sellers #1' });
+    expect(button).not.toHaveAttribute('title');
+
+    rerender(
+      <ShopButton aria-label="View details: Premium Dog Bed" title="Open product">
+        View details
+      </ShopButton>,
+    );
+    expect(screen.getByRole('button', { name: 'View details: Premium Dog Bed' })).toHaveAttribute('title', 'Open product');
+  });
 });

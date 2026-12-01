@@ -1859,4 +1859,99 @@ describe('Checkout payment availability', () => {
       }
     }
   });
+
+  it('streamlines above-form checkout chrome and renders the paymentUnavailable alert only once', async () => {
+    const mainShell = readCheckoutMainShellSource();
+    expect(mainShell).not.toContain('<CheckoutHeroSection');
+    expect(mainShell).not.toContain('<CheckoutSummaryStrip');
+    expect(mainShell).not.toContain('<CheckoutConfirmationBand');
+    expect(mainShell.indexOf('<Form')).toBeLessThan(mainShell.indexOf('<CheckoutItemsCard'));
+    expect(mainShell.indexOf('<Form')).toBeLessThan(mainShell.indexOf('<CheckoutBenefitStrip'));
+    expect(mainShell.indexOf('<Form')).toBeLessThan(mainShell.indexOf('<CheckoutSupportCoachPanel'));
+
+    renderCheckout();
+
+    await screen.findAllByText('Payment methods are temporarily unavailable');
+    expect(document.querySelectorAll('[data-checkout-payment-unavailable="true"]')).toHaveLength(1);
+  });
+
+  it('handles 100%-coupon-covered 0-payable orders cleanly without invoking payment creation', async () => {
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: {
+        subtotal: 120,
+        discountAmount: 120,
+        shippingFee: 0,
+        payableAmount: 0,
+        selectedUserCouponId: 88,
+        availableCoupons: [{
+          id: 88,
+          couponName: '100% Off Gift',
+          couponType: 'FULL_REDUCTION',
+          thresholdAmount: 0,
+          reductionAmount: 120,
+        }],
+      },
+    });
+    (orderApi.checkout as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 777,
+        orderNo: 'ORD-FREE-777',
+        status: 'PENDING_SHIPMENT',
+        totalAmount: 0,
+      },
+    });
+
+    renderCheckout();
+
+    expect(await screen.findByRole('radio', { name: /Stripe/ }, { timeout: 5000 })).toBeInTheDocument();
+    await waitFor(() => {
+      const submitButton = document.querySelector('.checkout-page__submitButton') as HTMLButtonElement | null;
+      expect(submitButton).toBeTruthy();
+      expect(submitButton).not.toBeDisabled();
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(orderApi.checkout).toHaveBeenCalledTimes(1);
+    });
+    expect(paymentApi.create).not.toHaveBeenCalled();
+    expect(await screen.findByText(/ORD-FREE-777/)).toBeInTheDocument();
+    expect(document.querySelector('[data-checkout-zero-payable-confirmed="true"]')).toBeTruthy();
+  });
+
+  it('accepts guest promo codes cleanly and forwards couponCode to guestCheckout', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => false);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [901]);
+    (getGuestCartItems as jest.Mock).mockReturnValue([{
+      id: 901,
+      userId: 0,
+      productId: 101,
+      quantity: 1,
+      productName: 'Pet food',
+      imageUrl: 'https://cdn.example.com/pet-food.jpg',
+      price: 120,
+      stock: 5,
+      productStatus: 'ACTIVE',
+    }]);
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+
+    renderCheckout();
+
+    const promoInput = await screen.findByLabelText('Promo / Coupon Code');
+    await runCheckoutFormEvent(() => fireEvent.change(promoInput, { target: { value: '  pet10 ' } }));
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+    await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
+
+    expect(screen.queryByText('Sign in to redeem promo codes')).not.toBeInTheDocument();
+    expect(await screen.findByText(/PET10/)).toBeInTheDocument();
+
+    const orderActions = readCheckoutOrderActionsSource();
+    expect(orderActions).toContain('couponCode: normalizedGuestCouponCode');
+  });
 });

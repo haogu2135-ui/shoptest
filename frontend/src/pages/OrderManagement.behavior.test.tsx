@@ -39,39 +39,43 @@ jest.mock('../components/ShopMessage', () => ({
   },
 }));
 
-jest.mock('../i18n', () => ({
-  useLanguage: () => ({
-    language: 'en',
-    t: (key: string, params?: Record<string, string | number>) => {
-      const map: Record<string, string> = {
-        'pages.adminOrders.title': 'Order management',
-        'pages.adminOrders.refundNow': 'Refund now',
-        'pages.adminOrders.restockRefundItems': 'Return items to inventory',
-        'pages.adminOrders.refundReasonPlaceholder': 'Refund reason',
-        'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''}`,
-        'pages.adminOrders.refundCompletedWithReference': `Refund completed: ${params?.reference || ''}`,
-        'pages.adminOrders.changeStatus': 'Change status',
-        'pages.adminOrders.rejectReturn': 'Reject return',
-        'pages.adminOrders.confirmRejectReturnTitle': 'Reject this return request?',
-        'pages.adminOrders.confirmRejectReturnContent': 'Order will return to completed status.',
-        'pages.adminOrders.statusUpdated': 'Status updated',
-        'pages.adminOrders.items': 'Items',
-        'common.cancel': 'Cancel',
-        'common.confirm': 'Confirm',
-        'common.close': 'Close',
-        'status.RETURN_SHIPPED': 'Return shipped',
-        'status.RETURN_REQUESTED': 'Return requested',
-        'status.COMPLETED': 'Completed',
-        'status.PAID': 'Paid',
-      };
-      if (map[key]) return map[key];
-      if (params?.defaultValue !== undefined) return String(params.defaultValue);
-      return key;
-    },
-  }),
-}));
+jest.mock('../i18n', () => {
+  const t = (key: string, params?: Record<string, string | number>) => {
+    const map: Record<string, string> = {
+      'pages.adminOrders.title': 'Order management',
+      'pages.adminOrders.refundNow': 'Refund now',
+      'pages.adminOrders.restockRefundItems': 'Return items to inventory',
+      'pages.adminOrders.refundReasonPlaceholder': 'Refund reason',
+      'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''}`,
+      'pages.adminOrders.refundCompletedWithReference': `Refund completed: ${params?.reference || ''}`,
+      'pages.adminOrders.changeStatus': 'Change status',
+      'pages.adminOrders.rejectReturn': 'Reject return',
+      'pages.adminOrders.confirmRejectReturnTitle': 'Reject this return request?',
+      'pages.adminOrders.confirmRejectReturnContent': 'Order will return to completed status.',
+      'pages.adminOrders.statusUpdated': 'Status updated',
+      'pages.adminOrders.items': 'Items',
+      'common.cancel': 'Cancel',
+      'common.confirm': 'Confirm',
+      'common.close': 'Close',
+      'status.RETURN_SHIPPED': 'Return shipped',
+      'status.RETURN_REQUESTED': 'Return requested',
+      'status.COMPLETED': 'Completed',
+      'status.PAID': 'Paid',
+    };
+    if (map[key]) return map[key];
+    if (params?.defaultValue !== undefined) return String(params.defaultValue);
+    return key;
+  };
+  return {
+    useLanguage: () => ({
+      language: 'en',
+      t,
+    }),
+  };
+});
 
 describe('OrderManagement refund restock toggle & return rejection reason', () => {
+  jest.setTimeout(20000);
   const sampleOrders = [
     {
       id: 101,

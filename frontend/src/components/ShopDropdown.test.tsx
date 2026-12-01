@@ -121,4 +121,20 @@ describe('ShopDropdown', () => {
       expect(Number(menu.style.zIndex)).toBeGreaterThanOrEqual(9600);
     });
   });
+
+  it('dismisses the menu on outside pointerdown', () => {
+    const onOpenChange = jest.fn();
+    render(
+      <ShopDropdown
+        open
+        onOpenChange={onOpenChange}
+        items={[{ key: 'a', label: 'Track order', onClick: jest.fn() }]}
+      >
+        <button type="button">More</button>
+      </ShopDropdown>,
+    );
+
+    fireEvent.pointerDown(document.body);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

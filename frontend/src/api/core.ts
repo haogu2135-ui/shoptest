@@ -32,7 +32,7 @@ export const MAX_CUSTOMER_NOTE_LENGTH = 500;
 export const MAX_COUPON_CODE_LENGTH = 64;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_PRODUCT_IMAGE_URL_LENGTH = 2000;
-const MAX_SUPPORT_MESSAGE_LENGTH = 4000;
+const MAX_SUPPORT_MESSAGE_LENGTH = 1000;
 
 export const normalizePositiveInt = (value: unknown) => {
     const numeric = Number(value);
@@ -188,7 +188,7 @@ const normalizeLoginParam = (value: unknown, maxLength = 120) => {
             ? `+${compactLogin.slice(1).replace(/\D+/g, '')}`
             : compactLogin.replace(/\D+/g, '');
     }
-    return compactLogin.toUpperCase();
+    return compactLogin;
 };
 
 const normalizePhoneParam = (value: unknown, maxLength = 20) => {

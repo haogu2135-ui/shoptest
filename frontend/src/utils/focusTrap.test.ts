@@ -111,6 +111,38 @@ describe('focusTrap', () => {
     document.body.style.overflow = '';
   });
 
+  it('compensates desktop scrollbar width on scroll lock and restores body paddingRight on unlock', () => {
+    const originalInnerWidth = window.innerWidth;
+    const originalClientWidthDescriptor = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1185 });
+    document.body.style.paddingRight = '4px';
+
+    const panel = document.createElement('div');
+    panel.tabIndex = -1;
+    panel.innerHTML = '<button type="button">OK</button>';
+    document.body.appendChild(panel);
+
+    try {
+      const cleanup = activateFocusTrap({ getPanel: () => panel });
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.body.style.paddingRight).toBe('19px');
+
+      cleanup();
+      expect(document.body.style.overflow).toBe('');
+      expect(document.body.style.paddingRight).toBe('4px');
+    } finally {
+      panel.remove();
+      document.body.style.paddingRight = '';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth });
+      if (originalClientWidthDescriptor) {
+        Object.defineProperty(document.documentElement, 'clientWidth', originalClientWidthDescriptor);
+      } else {
+        delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      }
+    }
+  });
+
   it('restores focus to restoreFocusFallback or #shop-main-content when prior trigger is detached', () => {
     jest.useFakeTimers();
     const main = document.createElement('main');

@@ -208,4 +208,35 @@ describe('ShopModal', () => {
     expect(screen.getByRole('textbox', { name: 'Street' })).toHaveFocus();
     jest.useRealTimers();
   });
+
+  it('preserves active input focus across parent re-renders with new inline onClose callbacks', () => {
+    jest.useFakeTimers();
+    const firstClose = jest.fn();
+    const secondClose = jest.fn();
+
+    const { rerender } = render(
+      <ShopModal open onClose={firstClose} title="Edit notes" closeLabel="Close modal">
+        <input type="text" aria-label="Notes" value="a" onChange={() => undefined} />
+      </ShopModal>,
+    );
+
+    jest.runOnlyPendingTimers();
+    const input = screen.getByRole('textbox', { name: 'Notes' });
+    input.focus();
+    expect(input).toHaveFocus();
+
+    rerender(
+      <ShopModal open onClose={secondClose} title="Edit notes" closeLabel="Close modal">
+        <input type="text" aria-label="Notes" value="ab" onChange={() => undefined} />
+      </ShopModal>,
+    );
+
+    jest.runOnlyPendingTimers();
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(secondClose).toHaveBeenCalledTimes(1);
+    expect(firstClose).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
 });

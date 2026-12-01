@@ -94,13 +94,19 @@ describe('mediaAssets', () => {
   });
 
   it('returns optimized primary image URLs for resize-aware providers', () => {
-    const { getOptimizedImageUrl, imageFallbacks } = require('./mediaAssets');
+    const { buildResponsiveImageSrcSet, getOptimizedImageUrl, imageFallbacks } = require('./mediaAssets');
     const optimized = getOptimizedImageUrl('https://images.unsplash.com/photo-1?fit=crop&w=900&q=80', 640);
 
     expect(optimized).toContain('auto=format');
     expect(optimized).toContain('w=640');
     expect(optimized).toContain('q=76');
     expect(getOptimizedImageUrl('https://cdn.example.com/pet.jpg', 640)).toBe('https://cdn.example.com/pet.jpg');
+    expect(
+      getOptimizedImageUrl('https://signed.thirdparty-cdn.example.com/pet.jpg?w=800&sig=abc123', 640),
+    ).toBe('https://signed.thirdparty-cdn.example.com/pet.jpg?w=800&sig=abc123');
+    expect(
+      buildResponsiveImageSrcSet('https://signed.thirdparty-cdn.example.com/pet.jpg?w=800&sig=abc123', [320, 640]),
+    ).toBeUndefined();
     expect(getOptimizedImageUrl('https:\\\\images.unsplash.com\\photo-1?w=900', 640)).toBe('');
     expect(getOptimizedImageUrl('data:image/png;base64,abc', 640)).toBe('');
     expect(getOptimizedImageUrl('blob:https://app.example.com/id', 640)).toBe('');

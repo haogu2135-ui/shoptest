@@ -920,4 +920,26 @@ describe('Navbar Android app download entry', () => {
       expect(searchInput).toHaveValue('');
     });
   });
+
+  it('hides misleading Seller center link for guests and regular shoppers while showing it to admins', async () => {
+    // Guest view: no Seller center link in top bar or More dropdown.
+    const { unmount } = renderNavbar();
+    expect(screen.queryByRole('link', { name: 'Seller center' })).not.toBeInTheDocument();
+    const guestMore = (await screen.findAllByRole('button', { name: /^More:/ }))[0];
+    fireEvent.click(guestMore);
+    expect(screen.queryByRole('menuitem', { name: 'Seller center' })).not.toBeInTheDocument();
+    unmount();
+
+    // Admin view: Seller center link points to /admin.
+    mockUseAuth.mockReturnValue({
+      user: { id: 1, username: 'admin', role: 'ADMIN' },
+      token: 'admin-token',
+      login: mockLoginAuthSession,
+      logout: mockLogoutAuthSession,
+      loading: false,
+    });
+    renderNavbar();
+    const sellerLink = screen.getByRole('link', { name: 'Seller center' });
+    expect(sellerLink).toHaveAttribute('href', '/admin/dashboard');
+  });
 });

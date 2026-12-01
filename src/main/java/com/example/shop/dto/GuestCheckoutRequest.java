@@ -41,4 +41,7 @@ public class GuestCheckoutRequest {
 
     @Size(max = 500)
     private String customerNote;
+
+    @Size(max = 64)
+    private String couponCode;
 }

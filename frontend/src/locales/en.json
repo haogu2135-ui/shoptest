@@ -281,7 +281,11 @@
     "registryStatusActions": "Registry status",
     "docker": "Docker management",
     "dockerReadActions": "View Docker inventory",
-    "dockerActionActions": "Docker lifecycle actions"
+    "dockerActionActions": "Docker lifecycle actions",
+    "moduleSearchPlaceholder": "Search admin modules...",
+    "moduleSearchLabel": "Quick jump to admin module",
+    "moduleSearchEmpty": "No matching modules",
+    "languageLabel": "Admin language"
   },
   "nav": {
     "sell": "Seller center",
@@ -1682,7 +1686,10 @@
       "mexicoPhoneHint": "10-digit Mexico mobile number (e.g. 5512345678)",
       "bestCouponAvailableTitle": "Better coupon available: {name}",
       "bestCouponAvailableDesc": "Apply this coupon to save {amount} on this order.",
-      "applyBestCoupon": "Apply best coupon (save {amount})"
+      "applyBestCoupon": "Apply best coupon (save {amount})",
+      "zeroPayableConfirmed": "Order confirmed — fully covered by your coupon.",
+      "zeroPayableSubmit": "Confirm order ({amount})",
+      "promoCodeGuestApplied": "Promo code {code} will be applied at order confirmation."
     },
     "orderTracking": {
       "title": "Track order",
@@ -3030,7 +3037,10 @@
       "nextActionRefundFollowCta": "Open refund detail",
       "nextActionInspectCta": "Inspect order",
       "customerNote": "Customer Note",
-      "noCustomerNote": "No delivery note"
+      "noCustomerNote": "No delivery note",
+      "rejectReturnReasonLabel": "Return rejection reason (optional)",
+      "rejectReturnReasonPlaceholder": "Explain why the return request cannot be approved (max 500 chars)",
+      "restockRefundHint": "Uncheck if items are damaged, opened, or not returned to sellable inventory."
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -4527,7 +4537,13 @@
       "deliveryEtaZoneMajorHub": "Major Mexico Hub",
       "deliveryEtaZoneNationwide": "Nationwide Mexico",
       "deliveryEtaHelper": "Enter a 5-digit Mexico CP to preview regional transit time.",
-      "deliveryEtaClear": "Clear postal code"
+      "deliveryEtaClear": "Clear postal code",
+      "deliveryEtaMarketLabel": "Estimate delivery by postal code",
+      "deliveryEtaMarketPlaceholder": "Enter postal code (e.g. {example})",
+      "deliveryEtaMarketInvalid": "Enter a valid postal code (e.g. {example}).",
+      "deliveryEtaMarketHelper": "Format example: {example}",
+      "deliveryEtaMarketResult": "Postal code {postalCode} ({zone}): estimated delivery in {min}-{max} business days.",
+      "deliveryEtaZoneInternational": "International Express"
     },
     "permissions": {
       "title": "Permission management",
@@ -4625,7 +4641,11 @@
         "unhealthy": "Unhealthy",
         "starting": "Starting",
         "none": "Not reported"
-      }
+      },
+      "confirmStopTitle": "Stop container {name}?",
+      "confirmStopDesc": "Stopping this live container may interrupt dependent services.",
+      "confirmRestartTitle": "Restart container {name}?",
+      "confirmRestartDesc": "Restarting this live container will briefly interrupt active connections."
     }
   },
   "notFound": {
