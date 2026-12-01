@@ -18,7 +18,7 @@ import type { CartBenefitTarget } from '../../utils/cartBenefits';
 import type { PaymentMethodDetail } from '../../utils/paymentMethods';
 import { productImageFallback as checkoutImageFallback, resolveProductImage as resolveCheckoutImage } from '../../utils/productMedia';
 import type { Language } from '../../i18n';
-import type { CartItem, CouponQuote, OrderCustomer, ProductPublic as Product, UserAddress, UserCoupon } from '../../types';
+import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, ProductPublic as Product, UserAddress, UserCoupon } from '../../types';
 import type { ShopCascaderOption } from '../ShopCascader';
 import {
   type CheckoutCoachItem,
@@ -37,6 +37,7 @@ import {
   CheckoutGuestContactSection,
   CheckoutAddressSection,
   CheckoutOrderNoteSection,
+  CheckoutTaxInvoiceSection,
   CheckoutCouponAndSummarySection,
   type CheckoutBestCouponSuggestion,
 } from './CheckoutFormSections';
@@ -183,6 +184,8 @@ export type CheckoutMainShellProps = {
   confirmStepReady?: boolean;
   customerNote?: string;
   onChangeCustomerNote?: (next: string) => void;
+  taxInvoice?: OrderInvoicePayload;
+  onChangeTaxInvoice?: (next: OrderInvoicePayload) => void;
   promoCode?: string;
   promoCodeApplying?: boolean;
   promoCodeFeedback?: { type: 'success' | 'error' | 'warning'; text: string } | null;
@@ -324,6 +327,8 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     confirmStepReady = false,
     customerNote = '',
     onChangeCustomerNote,
+    taxInvoice,
+    onChangeTaxInvoice,
     promoCode = '',
     promoCodeApplying = false,
     promoCodeFeedback = null,
@@ -503,6 +508,14 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
               t={t}
               customerNote={customerNote}
               onChangeCustomerNote={onChangeCustomerNote}
+            />
+          ) : null}
+
+          {taxInvoice && onChangeTaxInvoice ? (
+            <CheckoutTaxInvoiceSection
+              t={t}
+              taxInvoice={taxInvoice}
+              onChangeTaxInvoice={onChangeTaxInvoice}
             />
           ) : null}
         </div>

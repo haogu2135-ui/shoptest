@@ -124,4 +124,21 @@ describe('StockAlerts action lifecycle guards', () => {
     expect(page).toContain("window.addEventListener('storage', refreshFromStorage);");
     expect(page).toContain("window.removeEventListener('storage', refreshFromStorage);");
   });
+
+  it('syncs stock alerts with backend stockAlertApi, consolidates stacked chrome, and renders SkeletonLoader', () => {
+    const page = readStockAlertsPage();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'stockAlertsPanels.tsx'), 'utf8');
+
+    expect(page).toContain('stockAlertApi.sync');
+    expect(page).toContain('stockAlertApi.list');
+    expect(page).toContain('stockAlertApi.remove');
+    expect(panels).toContain("t('pages.stockAlerts.syncedToAccount')");
+    expect(panels).toContain("t('pages.stockAlerts.guestLocalFallback')");
+    expect(panels).toContain("t('pages.stockAlerts.notifiedStatus')");
+    expect(panels).toContain("t('pages.stockAlerts.activeStatus')");
+    expect(panels).toContain('<SkeletonLoader');
+    expect(panels).not.toContain('stock-alerts__spinnerOverlay');
+    expect(panels).not.toContain('className="stock-alerts__recovery"');
+    expect(panels).not.toContain('stock-alerts__nextAction');
+  });
 });

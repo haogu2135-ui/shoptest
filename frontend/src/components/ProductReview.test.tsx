@@ -10,6 +10,8 @@ jest.mock('../api', () => ({
   reviewApi: {
     toggleHelpful: jest.fn(),
     uploadImage: jest.fn(),
+    updateReview: jest.fn(),
+    deleteReview: jest.fn(),
   },
 }));
 
@@ -445,5 +447,80 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('allows self-service editing and deleting reviews where editableByCurrentUser is true', async () => {
+    window.localStorage.setItem('token', 'user-token');
+    const editableReviews: PublicReview[] = [
+      {
+        id: 21,
+        productId: 50,
+        username: 'alice',
+        rating: 4,
+        comment: 'Original review text',
+        imageUrls: [],
+        createdAt: '2026-09-01T10:00:00Z',
+        editableByCurrentUser: true,
+      },
+      {
+        id: 22,
+        productId: 50,
+        username: 'bob',
+        rating: 5,
+        comment: 'Other shopper review',
+        imageUrls: [],
+        createdAt: '2026-09-02T10:00:00Z',
+        editableByCurrentUser: false,
+      },
+    ];
+    (reviewApi.updateReview as jest.Mock).mockResolvedValueOnce({
+      data: {
+        ...editableReviews[0],
+        rating: 4,
+        comment: 'Updated review text',
+      },
+    });
+    (reviewApi.deleteReview as jest.Mock).mockResolvedValueOnce({ data: {} });
+
+    try {
+      render(
+        <MemoryRouter>
+          <ProductReview
+            productId={50}
+            reviews={editableReviews}
+            reviewableOrders={[]}
+            onAddReview={jest.fn().mockResolvedValue(undefined)}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getAllByRole('button', { name: 'pages.review.editReview' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'pages.review.deleteReview' })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'pages.review.editReview' }));
+      const editDialog = screen.getByRole('dialog');
+      const editInput = editDialog.querySelector('textarea') as HTMLTextAreaElement;
+      expect(editInput).toBeTruthy();
+      expect(editInput.value).toBe('Original review text');
+      fireEvent.change(editInput, { target: { value: 'Updated review text' } });
+      fireEvent.click(screen.getByRole('button', { name: 'pages.review.saveReviewChanges' }));
+
+      await waitFor(() => expect(reviewApi.updateReview).toHaveBeenCalledWith(21, {
+        rating: 4,
+        comment: 'Updated review text',
+        imageUrls: [],
+      }));
+      expect(await screen.findByText('Updated review text')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'pages.review.deleteReview' }));
+      const confirmDeleteButtons = await screen.findAllByRole('button', { name: 'pages.review.deleteReview' });
+      fireEvent.click(confirmDeleteButtons[confirmDeleteButtons.length - 1]);
+
+      await waitFor(() => expect(reviewApi.deleteReview).toHaveBeenCalledWith(21));
+      await waitFor(() => expect(screen.queryByText('Updated review text')).not.toBeInTheDocument());
+      expect(screen.getByText('Other shopper review')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('token');
+    }
   });
 });

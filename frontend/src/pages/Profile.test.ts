@@ -692,4 +692,33 @@ ${paymentModal}`;
     expect(css).toMatch(/@media \(min-width:\s*781px\)[\s\S]*?\.profile-action-center__card\s*\{[\s\S]*?min-height:\s*48px;/);
   });
 
+  it('fixes clear-filter orderSearchText reset, adds PasswordStrengthMeter, privacy/export/deactivate controls, post-purchase modals, and SkeletonLoader', () => {
+    const ordersPanel = readProfileOrdersPanelSource();
+    const accountModals = readProfileAccountModalsSource();
+    const infoPanel = readProfileInfoPanelSource();
+    const orderDetail = readProfileOrderDetailModalSource();
+    const returnModals = readProfileReturnModalsSource();
+    const shell = readProfileShellSource();
+    const source = readProfileSource();
+
+    expect(ordersPanel).toMatch(/key:\s*'clear-filter'[\s\S]*?setOrderStatusFilter\('all'\);[\s\S]*?setOrderSearchText\(''\);/);
+    expect(accountModals).toContain('<PasswordStrengthMeter id="profile-change-password-strength"');
+    expect(infoPanel).toContain('data-profile-privacy-security="true"');
+    expect(infoPanel).toContain('userApi.exportMyData');
+    expect(infoPanel).toContain('userApi.deactivateAccount');
+    expect(shell).toContain('<SkeletonLoader');
+    expect(shell).not.toContain('profile-page__spinner');
+    expect(source).toContain('orderApi.cancelOrder');
+    expect(source).toContain('orderApi.updateShippingAddress');
+    expect(source).toContain('orderApi.uploadReturnImage');
+    expect(source).toContain('orderApi.requestReturn');
+    expect(source).toContain('orderApi.updateInvoice');
+    expect(orderDetail).toContain("t('pages.orderTracking.returnRejectionReason')");
+    expect(orderDetail).toContain("t('pages.orderTracking.refundedAmountLabel')");
+    expect(returnModals).toContain('data-profile-return-photos="true"');
+    expect(returnModals).toContain('data-profile-return-items="true"');
+    expect(returnModals).toContain("t('pages.orderTracking.cancelManualRefundHint')");
+    expect(returnModals).toContain("t('pages.orderTracking.editShippingAddressTitle')");
+  });
+
 });

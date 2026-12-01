@@ -6,7 +6,7 @@ import ShopButton from '../components/ShopButton';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
 import { addressApi, couponApi } from '../api';
-import type { CartItem, CouponQuote, OrderCustomer, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
+import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
 import { useLanguage, type Language } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useCheckoutPaymentLifecycle } from '../hooks/useCheckoutPaymentLifecycle';
@@ -215,6 +215,14 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [promoCodeApplying, setPromoCodeApplying] = useState(false);
   const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
   const [customerNote, setCustomerNote] = useState('');
+  const [taxInvoice, setTaxInvoice] = useState<OrderInvoicePayload>({
+    invoiceRequested: false,
+    taxRfc: '',
+    taxLegalName: '',
+    taxCfdiUse: 'G03',
+    taxPostalCode: '',
+    taxRegime: '',
+  });
   const [supportPanelOpen, setSupportPanelOpen] = useState(false);
   const [checkoutValidationAnnouncement, setCheckoutValidationAnnouncementState] = useState('');
   const [checkoutFieldErrors, setCheckoutFieldErrorsState] = useState<Record<string, string>>({});
@@ -1048,6 +1056,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     closeCheckoutRegionCascader,
     createdOrder,
     customerNote,
+    taxInvoice,
     guestPaymentEmail,
     guestPromoCode: isGuestCheckout ? (appliedGuestPromoCode || normalizeCheckoutText(promoCode, 64).toUpperCase()) : '',
     language,
@@ -1416,6 +1425,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     confirmStepReady: !checkoutSubmitDisabled,
     customerNote,
     onChangeCustomerNote: setCustomerNote,
+    taxInvoice,
+    onChangeTaxInvoice: setTaxInvoice,
     promoCode,
     promoCodeApplying,
     promoCodeFeedback,

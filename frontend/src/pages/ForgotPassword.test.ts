@@ -167,4 +167,13 @@ describe('ForgotPassword modularization', () => {
     expect(panels).toContain('<PasswordStrengthMeter id="forgot-password-strength" password={newPasswordValue} />');
     expect(panels).toContain('aria-describedby="forgot-password-strength"');
   });
+
+  it('surfaces backend API errors via getApiErrorMessage, normalizes email on blur, and caps confirmPassword length', () => {
+    const page = readPageOnly();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'forgotPasswordPanels.tsx'), 'utf8');
+    expect(page).toContain("import { getApiErrorMessage } from '../utils/apiError';");
+    expect(page).toContain("getApiErrorMessage(error, t('pages.auth.resetFailed'), language)");
+    expect(panels).toContain("onBlur={(event) => form.setFieldValue('email', normalizeEmail(event.target.value))}");
+    expect((panels.match(/maxLength=\{STRONG_PASSWORD_MAX_LENGTH\}/g) || []).length).toBe(2);
+  });
 });

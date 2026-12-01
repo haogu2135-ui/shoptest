@@ -316,7 +316,7 @@ describe('UserManagement admin search', () => {
       );
     });
 
-    const editBtn = await screen.findByRole('button', { name: /pages\.adminUsers\.editProfile: carlos/i });
+    const editBtn = await screen.findByRole('button', { name: /common\.edit: carlos/i });
     fireEvent.click(editBtn);
 
     expect(await screen.findByText('pages.adminUsers.identityReadOnlyNote')).toBeInTheDocument();

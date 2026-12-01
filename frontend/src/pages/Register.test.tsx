@@ -88,6 +88,7 @@ jest.mock('../i18n', () => ({
 }));
 
 jest.mock('../utils/safeStorage', () => ({
+  getLocalStorageItem: jest.fn(() => null),
   setSessionStorageItem: jest.fn(),
 }));
 
@@ -356,5 +357,25 @@ describe('Register modularization', () => {
 
     fireEvent.change(passwordInput, { target: { value: 'StrongPass123!' } });
     expect(document.querySelector('[data-password-strength="strong"]')).toBeTruthy();
+  });
+
+  it('redirects already-authenticated users cleanly and omits duplicate trust tag grid', async () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'registerPanels.tsx'), 'utf8');
+    expect(panels).not.toContain('register-page__trustGrid');
+
+    const { getLocalStorageItem } = require('../utils/safeStorage') as { getLocalStorageItem: jest.Mock };
+    getLocalStorageItem.mockReturnValueOnce('existing-session-token');
+    const { Route, Routes } = require('react-router-dom') as typeof import('react-router-dom');
+
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Routes>
+          <Route path="/register" element={<Register />} />
+          <Route path="/" element={<div data-testid="home-redirected">Home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('home-redirected')).toBeInTheDocument();
   });
 });

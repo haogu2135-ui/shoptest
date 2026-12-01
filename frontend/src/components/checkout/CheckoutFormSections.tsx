@@ -10,7 +10,13 @@ import ShopCascader, { type ShopCascaderOption } from '../ShopCascader';
 import ShopTag from '../ShopTag';
 import ShopAlert from '../ShopAlert';
 import ShopPopconfirm from '../ShopPopconfirm';
-import type { CartItem, UserAddress } from '../../types';
+import type { CartItem, OrderInvoicePayload, UserAddress } from '../../types';
+import {
+  MEXICO_POSTAL_CODE_REGEX,
+  MEXICO_RFC_REGEX,
+  MEXICO_TAX_REGIME_REGEX,
+  SAT_CFDI_USE_CODES,
+} from '../../utils/orderReceipt';
 import type { CheckoutTranslationFn } from '../../utils/checkoutHelpers';
 import {
   buildCheckoutPaymentUnavailableRecoveryDescriptors,
@@ -981,6 +987,132 @@ export const CheckoutOrderNoteSection: React.FC<CheckoutOrderNoteSectionProps> =
     </div>
   </section>
 );
+
+export type CheckoutTaxInvoiceSectionProps = {
+  t: Translate;
+  taxInvoice: OrderInvoicePayload;
+  onChangeTaxInvoice: (next: OrderInvoicePayload) => void;
+};
+
+export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps> = ({
+  t,
+  taxInvoice,
+  onChangeTaxInvoice,
+}) => {
+  const invoiceRequested = Boolean(taxInvoice.invoiceRequested);
+  const rfcValue = String(taxInvoice.taxRfc || '');
+  const legalNameValue = String(taxInvoice.taxLegalName || '');
+  const cfdiUseValue = String(taxInvoice.taxCfdiUse || 'G03');
+  const postalCodeValue = String(taxInvoice.taxPostalCode || '');
+  const regimeValue = String(taxInvoice.taxRegime || '');
+
+  const rfcInvalid = Boolean(rfcValue.trim()) && !MEXICO_RFC_REGEX.test(rfcValue.trim().toUpperCase());
+  const postalInvalid = Boolean(postalCodeValue.trim()) && !MEXICO_POSTAL_CODE_REGEX.test(postalCodeValue.trim());
+  const regimeInvalid = Boolean(regimeValue.trim()) && !MEXICO_TAX_REGIME_REGEX.test(regimeValue.trim());
+
+  const updateField = <K extends keyof OrderInvoicePayload>(field: K, value: OrderInvoicePayload[K]) => {
+    onChangeTaxInvoice({
+      ...taxInvoice,
+      [field]: value,
+    });
+  };
+
+  return (
+    <section
+      className="checkout-page__sectionCard checkout-page__taxInvoiceCard"
+      id="checkout-tax-invoice-card"
+      data-checkout-tax-invoice="true"
+      aria-label={t('pages.orderInvoice.taxSectionTitle')}
+    >
+      <div className="checkout-page__taxInvoiceToggleRow">
+        <ShopCheckbox
+          checked={invoiceRequested}
+          onChange={(event) => onChangeTaxInvoice({
+            ...taxInvoice,
+            invoiceRequested: event.target.checked,
+            taxCfdiUse: taxInvoice.taxCfdiUse || 'G03',
+          })}
+        >
+          <span className="checkout-page__taxInvoiceToggleLabel">{t('pages.checkout.taxInvoiceToggle')}</span>
+        </ShopCheckbox>
+      </div>
+      {invoiceRequested ? (
+        <div className="checkout-page__taxInvoiceFields" data-checkout-tax-invoice-fields="true">
+          <div className="checkout-page__taxInvoiceGrid">
+            <label className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxRfc')} *</span>
+              <ShopInput
+                value={rfcValue}
+                maxLength={13}
+                status={rfcInvalid ? 'error' : ''}
+                placeholder={t('pages.orderInvoice.taxRfcPlaceholder')}
+                aria-label={t('pages.orderInvoice.taxRfc')}
+                aria-invalid={rfcInvalid || undefined}
+                onChange={(event) => updateField('taxRfc', event.target.value.toUpperCase().replace(/\s+/g, '').slice(0, 13))}
+              />
+              {rfcInvalid ? (
+                <span className="checkout-page__taxFieldError" role="alert">{t('pages.orderInvoice.taxRfcInvalid')}</span>
+              ) : null}
+            </label>
+            <label className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxLegalName')} *</span>
+              <ShopInput
+                value={legalNameValue}
+                maxLength={200}
+                placeholder={t('pages.orderInvoice.taxLegalNamePlaceholder')}
+                aria-label={t('pages.orderInvoice.taxLegalName')}
+                onChange={(event) => updateField('taxLegalName', event.target.value.slice(0, 200))}
+              />
+            </label>
+            <label className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxCfdiUse')} *</span>
+              <ShopSelect
+                value={cfdiUseValue}
+                ariaLabel={t('pages.orderInvoice.taxCfdiUse')}
+                popupClassName="shop-mobile-popup-layer"
+                popupZIndex={2700}
+                options={SAT_CFDI_USE_CODES.map((code) => ({ value: code, label: code }))}
+                onChange={(value) => updateField('taxCfdiUse', value || 'G03')}
+              />
+            </label>
+            <label className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxPostalCode')} *</span>
+              <ShopInput
+                value={postalCodeValue}
+                maxLength={5}
+                inputMode="numeric"
+                status={postalInvalid ? 'error' : ''}
+                placeholder={t('pages.orderInvoice.taxPostalCodePlaceholder')}
+                aria-label={t('pages.orderInvoice.taxPostalCode')}
+                aria-invalid={postalInvalid || undefined}
+                onChange={(event) => updateField('taxPostalCode', event.target.value.replace(/\D+/g, '').slice(0, 5))}
+              />
+              {postalInvalid ? (
+                <span className="checkout-page__taxFieldError" role="alert">{t('pages.orderInvoice.taxPostalCodeInvalid')}</span>
+              ) : null}
+            </label>
+            <label className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxRegime')}</span>
+              <ShopInput
+                value={regimeValue}
+                maxLength={3}
+                inputMode="numeric"
+                status={regimeInvalid ? 'error' : ''}
+                placeholder={t('pages.orderInvoice.taxRegimePlaceholder')}
+                aria-label={t('pages.orderInvoice.taxRegime')}
+                aria-invalid={regimeInvalid || undefined}
+                onChange={(event) => updateField('taxRegime', event.target.value.replace(/\D+/g, '').slice(0, 3))}
+              />
+              {regimeInvalid ? (
+                <span className="checkout-page__taxFieldError" role="alert">{t('pages.orderInvoice.taxRegimeInvalid')}</span>
+              ) : null}
+            </label>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+};
 
 export type CheckoutBestCouponSuggestion = {
   id: number;

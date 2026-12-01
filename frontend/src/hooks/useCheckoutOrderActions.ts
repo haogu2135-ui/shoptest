@@ -2,7 +2,12 @@ import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateA
 import type { NavigateFunction } from 'react-router-dom';
 import { cartApi, clearStoredAuthSession, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
 import { addressApi } from '../api';
-import type { CartItem, CouponQuote, OrderCustomer, PaymentCustomer, ProductPublic as Product, UserAddress } from '../types';
+import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, PaymentCustomer, ProductPublic as Product, UserAddress } from '../types';
+import {
+  MEXICO_POSTAL_CODE_REGEX,
+  MEXICO_RFC_REGEX,
+  MEXICO_TAX_REGIME_REGEX,
+} from '../utils/orderReceipt';
 import type { Language } from '../i18n';
 import {
   buildCheckoutRecipientPayload,
@@ -48,6 +53,7 @@ type UseCheckoutOrderActionsParams = {
   closeCheckoutRegionCascader: () => void;
   createdOrder: OrderCustomer | null;
   customerNote?: string;
+  taxInvoice?: OrderInvoicePayload;
   guestPaymentEmail?: string;
   guestPromoCode?: string;
   language: Language;
@@ -115,6 +121,7 @@ export const useCheckoutOrderActions = ({
   closeCheckoutRegionCascader,
   createdOrder,
   customerNote = '',
+  taxInvoice,
   guestPaymentEmail,
   guestPromoCode = '',
   language,
@@ -300,6 +307,39 @@ export const useCheckoutOrderActions = ({
         return;
       }
 
+      const normalizedTaxInvoicePayload: Partial<OrderInvoicePayload> = {};
+      if (taxInvoice?.invoiceRequested) {
+        const normalizedRfc = normalizeCheckoutText(taxInvoice.taxRfc, 13).toUpperCase();
+        const normalizedLegalName = normalizeCheckoutText(taxInvoice.taxLegalName, 200);
+        const normalizedCfdiUse = normalizeCheckoutText(taxInvoice.taxCfdiUse, 10).toUpperCase() || 'G03';
+        const normalizedTaxPostalCode = normalizeCheckoutText(taxInvoice.taxPostalCode, 10);
+        const normalizedTaxRegime = normalizeCheckoutText(taxInvoice.taxRegime, 10);
+        if (!MEXICO_RFC_REGEX.test(normalizedRfc)) {
+          showCheckoutMessage('error', t('pages.orderInvoice.taxRfcInvalid'));
+          return;
+        }
+        if (!normalizedLegalName) {
+          showCheckoutMessage('error', t('pages.orderInvoice.taxLegalNameRequired'));
+          return;
+        }
+        if (!MEXICO_POSTAL_CODE_REGEX.test(normalizedTaxPostalCode)) {
+          showCheckoutMessage('error', t('pages.orderInvoice.taxPostalCodeInvalid'));
+          return;
+        }
+        if (normalizedTaxRegime && !MEXICO_TAX_REGIME_REGEX.test(normalizedTaxRegime)) {
+          showCheckoutMessage('error', t('pages.orderInvoice.taxRegimeInvalid'));
+          return;
+        }
+        normalizedTaxInvoicePayload.invoiceRequested = true;
+        normalizedTaxInvoicePayload.taxRfc = normalizedRfc;
+        normalizedTaxInvoicePayload.taxLegalName = normalizedLegalName;
+        normalizedTaxInvoicePayload.taxCfdiUse = normalizedCfdiUse;
+        normalizedTaxInvoicePayload.taxPostalCode = normalizedTaxPostalCode;
+        if (normalizedTaxRegime) {
+          normalizedTaxInvoicePayload.taxRegime = normalizedTaxRegime;
+        }
+      }
+
       const checkoutIdempotencyKey = getOrCreateCheckoutIdempotencyKey();
       setSubmitting(true);
       try {
@@ -316,6 +356,7 @@ export const useCheckoutOrderActions = ({
           items: buildGuestCheckoutOrderItems(cartItems),
           ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
           ...(normalizedGuestCouponCode ? { couponCode: normalizedGuestCouponCode } : {}),
+          ...normalizedTaxInvoicePayload,
         };
         const orderRes = hasToken
           ? await orderApi.checkout({
@@ -327,6 +368,7 @@ export const useCheckoutOrderActions = ({
               userCouponId: selectedUserCouponId,
               ...(selectedUserCouponId == null ? { autoSelectCoupon: false } : {}),
               ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
+              ...normalizedTaxInvoicePayload,
             }, { idempotencyKey: checkoutIdempotencyKey })
           : await orderApi.guestCheckout(guestCheckoutPayload, { idempotencyKey: checkoutIdempotencyKey });
         const submittedCartItems = cartItems.map((item) => ({ ...item }));

@@ -292,7 +292,7 @@ describe('Seckill page', () => {
     expect(within(dialog).getByText('Standard shipping is $8.00; free shipping starts at $100.00.')).toBeInTheDocument();
 
     // Switch saved address inside modal via ShopSelect
-    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Addresses (2)' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Addresses (2)' }));
     fireEvent.click(screen.getByRole('option', { name: /Carlos Ruiz/ }));
     expect(within(dialog).getByLabelText('Recipient name')).toHaveValue('Carlos Ruiz');
     expect(within(dialog).getByLabelText('Shipping address')).toHaveValue('Calle Norte 45, Monterrey');
@@ -380,7 +380,7 @@ describe('Seckill page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
 
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Payment method' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Payment method' }));
     expect(screen.getByRole('option', { name: 'Mercado Pago' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Alipay' })).not.toBeInTheDocument();
 

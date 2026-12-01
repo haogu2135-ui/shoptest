@@ -2067,3 +2067,43 @@
     padding: 10px 12px;
   }
 }
+
+.order-tracking-page__returnItems,
+.order-tracking-page__returnEvidence {
+  display: grid;
+  gap: 8px;
+}
+
+.order-tracking-page__returnItemRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.order-tracking-page__returnItemQty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.order-tracking-page__returnEvidenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.order-tracking-page__returnEvidenceItem {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.order-tracking-page__returnEvidenceThumb {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dce8e0;
+}

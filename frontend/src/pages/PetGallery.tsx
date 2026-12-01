@@ -313,7 +313,7 @@ const PetGallery: React.FC = () => {
         title: t('pages.petGallery.uploadLimitTitle'),
         text: t('pages.petGallery.uploadLimitText'),
         action: t('home.petUgcShopFeed'),
-        onClick: () => navigate('/products?keyword=pet'),
+        onClick: () => navigate('/products'),
         icon: <ShopIcon path={SI.shop} />,
       };
     }

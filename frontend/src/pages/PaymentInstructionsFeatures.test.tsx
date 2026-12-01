@@ -54,8 +54,10 @@ jest.mock('../i18n', () => {
     'pages.paymentInstructions.pendingTitle': 'Payment pending',
     'pages.paymentInstructions.recoveryEyebrow': 'Payment recovery',
     'pages.paymentInstructions.refreshStatus': 'Refresh payment status',
+    'pages.paymentInstructions.retryOrSwitchPayment': 'Retry / Switch Payment Method',
     'pages.paymentInstructions.retryVerify': 'Retry verification',
     'pages.paymentInstructions.statusLabel': 'Payment status',
+    'pages.paymentInstructions.switchPaymentMethodHint': 'This payment expired or failed. Start a new payment attempt or choose another method.',
     'pages.paymentInstructions.stepOne': 'Complete payment.',
     'pages.paymentInstructions.stepThree': 'Contact support.',
     'pages.paymentInstructions.stepTwo': 'Track order.',
@@ -240,6 +242,72 @@ describe('PaymentInstructions countdown and copy order number', () => {
     });
     expect(copyBtn).toHaveAttribute('data-copied', 'false');
 
+    unmount();
+  });
+
+  it('renders a direct Retry / Switch Payment Method CTA when payment is FAILED and creates a fresh payment attempt', async () => {
+    (orderApi.getMineByOrderNo as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 103,
+        orderNo: 'ORD-20261128-3003',
+        status: 'PENDING_PAYMENT',
+        totalAmount: 450,
+        paymentMethod: 'OXXO',
+        currency: 'MXN',
+      },
+    });
+    (paymentApi.getLatestByOrder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 204,
+        orderId: 103,
+        status: 'FAILED',
+        channel: 'OXXO',
+        amount: 450,
+        currency: 'MXN',
+      },
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { code: 'OXXO', displayName: 'OXXO' },
+        { code: 'STRIPE', displayName: 'Stripe' },
+      ],
+    });
+    (paymentApi.create as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 205,
+        orderId: 103,
+        status: 'PENDING',
+        channel: 'OXXO',
+        amount: 450,
+        currency: 'MXN',
+        paymentUrl: 'https://checkout.stripe.com/session/new',
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/payment/ORD-20261128-3003']}>
+        <Routes>
+          <Route path="/payment/:orderNo" element={<PaymentInstructions />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const retryButtons = await screen.findAllByRole('button', { name: /Retry \/ Switch Payment Method: Order number: ORD-20261128-3003/i });
+    const retryBtn = retryButtons[0];
+    expect(retryBtn).toBeInTheDocument();
+    expect(screen.getByText('This payment expired or failed. Start a new payment attempt or choose another method.')).toBeInTheDocument();
+
+    fireEvent.click(retryBtn);
+    await waitFor(() => expect(paymentApi.getChannels).toHaveBeenCalledTimes(1));
+
+    const modal = screen.getByRole('dialog');
+    const confirmBtn = Array.from(modal.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Retry / Switch Payment Method'),
+    );
+    expect(confirmBtn).toBeTruthy();
+    fireEvent.click(confirmBtn!);
+
+    await waitFor(() => expect(paymentApi.create).toHaveBeenCalledWith(103, 'OXXO', undefined, 'ORD-20261128-3003'));
     unmount();
   });
 });

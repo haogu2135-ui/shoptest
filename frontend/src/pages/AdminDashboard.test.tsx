@@ -152,7 +152,7 @@ jest.mock('../i18n', () => {
         'status.PENDING_SHIPMENT': 'Pending shipment',
         'status.SHIPPED': 'Shipped',
       };
-      return labels[key] || key;
+      return labels[key] || (params?.defaultValue !== undefined ? String(params.defaultValue) : key);
   };
   return {
     useLanguage: () => ({
@@ -521,7 +521,7 @@ describe('AdminDashboard chart accessibility', () => {
     const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
     fireEvent.change(dateInputs[0], { target: { value: '2026-05-01' } });
     fireEvent.change(dateInputs[1], { target: { value: '2026-05-31' } });
-    fireEvent.click(within(customBar).getByRole('button', { name: 'common.confirm' }));
+    fireEvent.click(within(customBar).getByRole('button', { name: 'Apply' }));
 
     await waitFor(() => {
       expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({

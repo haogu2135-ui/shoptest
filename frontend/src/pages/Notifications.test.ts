@@ -196,4 +196,14 @@ describe('Notifications modularization', () => {
     const openRelatedBody = page.slice(openRelatedStart, page.indexOf('const actionPlanDescriptor', openRelatedStart));
     expect(openRelatedBody.indexOf('handleMarkAsRead(item.id)')).toBeLessThan(openRelatedBody.indexOf('navigate(related.path)'));
   });
+
+  it('consolidates chrome, toggles active filter chips back to ALL, cleans h2 styling, and uses SkeletonLoader', () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'notificationsPanels.tsx'), 'utf8');
+    expect(panels).toContain('<SkeletonLoader');
+    expect(panels).not.toContain('notifications-page__spinner');
+    expect(panels).not.toContain('className="notifications-page__assistant"');
+    expect(panels).toContain("setQuickFilter((current) => (current === 'UNREAD' ? 'ALL' : 'UNREAD'))");
+    expect(panels).toContain('className="notifications-page__headerTitle"');
+    expect(panels).not.toContain("style={{ fontSize: '1rem'");
+  });
 });

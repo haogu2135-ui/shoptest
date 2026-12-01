@@ -24,15 +24,26 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new globalThis.AbortController(),
   orderApi: {
     cancel: jest.fn(),
+    cancelOrder: jest.fn(),
+    cancelGuestOrder: jest.fn(),
     confirm: jest.fn(),
+    requestReturn: jest.fn(),
     returnOrder: jest.fn(),
     submitReturnShipment: jest.fn(),
     track: jest.fn(),
+    updateGuestInvoice: jest.fn(),
+    updateGuestShippingAddress: jest.fn(),
+    updateInvoice: jest.fn(),
+    updateShippingAddress: jest.fn(),
+    uploadGuestReturnImage: jest.fn(),
+    uploadReturnImage: jest.fn(),
   },
   paymentApi: {
     create: jest.fn(),
     getByOrder: jest.fn(),
     getChannels: jest.fn(),
+    syncByOrder: jest.fn(),
+    syncGuestOrderPayment: jest.fn(),
   },
 }));
 
@@ -821,5 +832,75 @@ describe('OrderTracking after-sales return and refund polish', () => {
     ].forEach((gate) => {
       expect(source).toContain(gate);
     });
+  });
+
+  it('supports pre-shipment cancel with 409 manual-refund guidance, shipping address edit, guest payment sync, rejection reason, refunded amount, and collapses duplicate confidence banner', async () => {
+    const source = readOrderTrackingSource();
+    expect(source).not.toContain('className="order-tracking-page__confidence"');
+
+    const { paymentApi } = require('../api') as { paymentApi: { syncGuestOrderPayment: jest.Mock } };
+    (orderApi.track as jest.Mock).mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({
+      status: 'PENDING_SHIPMENT',
+      returnRejectionReason: 'Item seal opened',
+      refundedAmount: 45,
+    })));
+    (orderApi.cancelGuestOrder as jest.Mock).mockRejectedValueOnce({ response: { status: 409 } });
+    (orderApi.updateGuestShippingAddress as jest.Mock).mockResolvedValueOnce({
+      data: makeTrackedOrder({
+        status: 'PENDING_SHIPMENT',
+        shippingAddress: '200 Updated Pet Ave',
+      }),
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    expect(await screen.findByText('Item seal opened')).toBeInTheDocument();
+    expect(screen.getByText('$45.00')).toBeInTheDocument();
+
+    const cancelPreShipmentBtn = document.querySelector('[data-order-tracking-cancel-preshipment="true"]') as HTMLButtonElement;
+    expect(cancelPreShipmentBtn).toBeTruthy();
+    fireEvent.click(cancelPreShipmentBtn);
+
+    const dialog = screen.getByRole('dialog');
+    const confirmCancelBtn = Array.from(dialog.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('pages.orderTracking.cancelPreShipment'),
+    );
+    expect(confirmCancelBtn).toBeTruthy();
+    fireEvent.click(confirmCancelBtn!);
+
+    await waitFor(() => expect(orderApi.cancelGuestOrder).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('pages.orderTracking.cancelManualRefundHint')).toBeInTheDocument();
+
+    const closeBtn = Array.from(dialog.querySelectorAll('button')).find((btn) => btn.textContent === 'Cancel');
+    if (closeBtn) fireEvent.click(closeBtn);
+
+    const editAddrBtn = document.querySelector('[data-order-tracking-edit-address="true"]') as HTMLButtonElement;
+    expect(editAddrBtn).toBeTruthy();
+    fireEvent.click(editAddrBtn);
+
+    const addrInput = screen.getByLabelText('Address') as HTMLTextAreaElement;
+    fireEvent.change(addrInput, { target: { value: '200 Updated Pet Ave' } });
+    const saveAddrBtn = screen.getByRole('button', { name: 'pages.orderTracking.saveShippingAddress' });
+    fireEvent.click(saveAddrBtn);
+
+    await waitFor(() => expect(orderApi.updateGuestShippingAddress).toHaveBeenCalledWith(42, expect.objectContaining({
+      shippingAddress: '200 Updated Pet Ave',
+      email: 'guest@example.com',
+      orderNo: 'SO202606080001',
+    })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('200 Updated Pet Ave')).toBeInTheDocument();
+
+    expect(paymentApi.syncGuestOrderPayment).toBeDefined();
+    expect(source).toContain('paymentApi.syncGuestOrderPayment');
+    unmount();
   });
 });

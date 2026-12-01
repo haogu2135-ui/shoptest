@@ -1515,7 +1515,7 @@ describe('Checkout payment availability', () => {
       'utf8',
     ) as string;
 
-    expect(formSectionsSource.match(/popupZIndex=\{2700\}/g)?.length).toBe(2);
+    expect(formSectionsSource.match(/popupZIndex=\{2700\}/g)?.length).toBe(3);
     expect(formSectionsSource).not.toContain('popupZIndex={2400}');
     expect(checkoutCssSource).toMatch(/body \.checkout-region-cascader-popup\.shop-cascader__popup\s*\{\s*z-index:\s*2700;/);
   });
@@ -1956,5 +1956,97 @@ describe('Checkout payment availability', () => {
 
     const orderActions = readCheckoutOrderActionsSource();
     expect(orderActions).toContain('couponCode: normalizedGuestCouponCode');
+  });
+
+  it('toggles optional Mexico SAT/CFDI tax invoice section and forwards validated fields to orderApi.checkout', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [101]);
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 101,
+        userId: 1,
+        productId: 501,
+        quantity: 1,
+        productName: 'Deluxe Cat Tree',
+        imageUrl: 'https://cdn.example.com/tree.jpg',
+        price: 120,
+        stock: 5,
+        productStatus: 'ACTIVE',
+      }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 1,
+        recipientName: 'Ana Lopez',
+        phone: '5512345678',
+        region: ['CDMX', 'Cuauhtemoc'],
+        postalCode: '06600',
+        detailAddress: 'Av Reforma 123',
+        address: 'CDMX Cuauhtemoc 06600 Av Reforma 123',
+        isDefault: true,
+      }],
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: {
+        subtotal: 120,
+        discountAmount: 0,
+        shippingFee: 0,
+        payableAmount: 120,
+        selectedUserCouponId: null,
+        availableCoupons: [],
+      },
+    });
+    (orderApi.checkout as jest.Mock).mockResolvedValue({
+      data: {
+        id: 88,
+        orderNo: 'ORD-CFDI-88',
+        totalAmount: 120,
+        status: 'PENDING_PAYMENT',
+        invoiceRequested: true,
+        taxRfc: 'XAXX010101000',
+      },
+    });
+    (paymentApi.create as jest.Mock).mockResolvedValue({
+      data: { id: 90, orderId: 88, status: 'PENDING', channel: 'STRIPE' },
+    });
+
+    renderCheckout();
+
+    const taxToggle = await screen.findByRole('checkbox', { name: /Mexico SAT \/ CFDI/i });
+    expect(taxToggle).not.toBeChecked();
+    expect(screen.queryByLabelText('RFC')).not.toBeInTheDocument();
+
+    await runCheckoutFormEvent(() => fireEvent.click(taxToggle));
+    expect(taxToggle).toBeChecked();
+
+    await runCheckoutFormEvent(() => fireEvent.change(screen.getByLabelText('RFC'), { target: { value: 'xaxx010101000' } }));
+    await runCheckoutFormEvent(() => fireEvent.change(screen.getByLabelText('Legal / Business Name'), { target: { value: 'Mascotas MX SA de CV' } }));
+    await runCheckoutFormEvent(() => fireEvent.change(screen.getByLabelText('Fiscal Postal Code'), { target: { value: '06600' } }));
+    await runCheckoutFormEvent(() => fireEvent.change(screen.getByLabelText('Tax Regime'), { target: { value: '601' } }));
+
+    await waitFor(() => {
+      const submitButton = document.querySelector('.checkout-page__submitButton') as HTMLButtonElement | null;
+      expect(submitButton).toBeTruthy();
+      expect(submitButton).not.toBeDisabled();
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(orderApi.checkout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          invoiceRequested: true,
+          taxRfc: 'XAXX010101000',
+          taxLegalName: 'Mascotas MX SA de CV',
+          taxCfdiUse: 'G03',
+          taxPostalCode: '06600',
+          taxRegime: '601',
+        }),
+        expect.any(Object),
+      );
+    });
   });
 });
