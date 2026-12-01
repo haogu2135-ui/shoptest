@@ -8,6 +8,7 @@ import com.example.shop.entity.SupportMessage;
 import com.example.shop.entity.SupportSession;
 import com.example.shop.entity.User;
 import com.example.shop.repository.UserMapper;
+import com.example.shop.security.UserAccountStatusPolicy;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.RuntimeConfigService;
@@ -29,6 +30,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +46,7 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
     private static final String TICKET_PROTOCOL_PREFIX = "ticket.";
     private static final String SEC_WEBSOCKET_PROTOCOL_HEADER = "Sec-WebSocket-Protocol";
     private static final String LAST_ACTIVITY_AT_ATTRIBUTE = "lastActivityAt";
+    private static final String AUTHENTICATED_AT_ATTRIBUTE = "authenticatedAtMillis";
     private static final String FRAME_RATE_WINDOW_ATTRIBUTE = "frameRateWindow";
     private static final String FRAME_RATE_COUNT_ATTRIBUTE = "frameRateCount";
     private static final String READ_RATE_WINDOW_ATTRIBUTE = "readRateWindow";
@@ -83,6 +86,7 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
         String socketRole = supportAdminRole(user);
         session.getAttributes().put("role", socketRole);
         session.getAttributes().put("username", user.getUsername());
+        session.getAttributes().put(AUTHENTICATED_AT_ATTRIBUTE, System.currentTimeMillis());
         markSessionActivity(session);
         configureSessionLimits(session);
 
@@ -309,7 +313,7 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
                 return null;
             }
             User user = userMapper.findById(ticket.getUserId());
-            if (user == null || "BANNED".equalsIgnoreCase(user.getStatus())) {
+            if (!UserAccountStatusPolicy.canIssueUserSession(user)) {
                 return null;
             }
             if (tokenJti != null && !tokenJti.isBlank()) {
@@ -407,14 +411,81 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
             if (!sockets.isEmpty()) {
                 Map<String, Object> customerPayload = customerPayload(type, message, session);
                 for (WebSocketSession socket : sockets) {
-                    sendJsonQuietly(socket, customerPayload);
+                    if (isCustomerSessionStillAuthorized(socket)) {
+                        sendJsonQuietly(socket, customerPayload);
+                    }
                 }
             }
         }
-        Map<String, Object> adminPayload = adminPayload(type, message, session);
-        for (WebSocketSession adminSocket : snapshotAdminSessions()) {
-            sendJsonQuietly(adminSocket, adminPayload);
+        List<WebSocketSession> admins = snapshotAdminSessions();
+        if (!admins.isEmpty()) {
+            Map<String, Object> adminPayload = adminPayload(type, message, session);
+            for (WebSocketSession adminSocket : admins) {
+                if (isAdminSessionStillAuthorized(adminSocket)) {
+                    sendJsonQuietly(adminSocket, adminPayload);
+                }
+            }
         }
+    }
+
+    private boolean isCustomerSessionStillAuthorized(WebSocketSession socket) {
+        if (socket == null || !socket.isOpen()) {
+            return false;
+        }
+        if (closeIfTokenRevoked(socket)) {
+            return false;
+        }
+        Long userId = toLong(socket.getAttributes().get("userId"));
+        if (userId == null) {
+            return true;
+        }
+        User user = userMapper.findById(userId);
+        if (!UserAccountStatusPolicy.canIssueUserSession(user) || isPasswordChangedAfterSocketAuth(user, socket)) {
+            removeSession(socket);
+            closeSocketQuietly(socket, TOKEN_REVOKED);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean isAdminSessionStillAuthorized(WebSocketSession adminSocket) {
+        if (adminSocket == null || !adminSocket.isOpen()) {
+            return false;
+        }
+        if (closeIfTokenRevoked(adminSocket)) {
+            return false;
+        }
+        Long userId = toLong(adminSocket.getAttributes().get("userId"));
+        if (userId == null) {
+            removeSession(adminSocket);
+            closeSocketQuietly(adminSocket, TOKEN_REVOKED);
+            return false;
+        }
+        User user = userMapper.findById(userId);
+        if (!UserAccountStatusPolicy.canIssueUserSession(user)
+                || isPasswordChangedAfterSocketAuth(user, adminSocket)
+                || !isAdminRole(user.getRole())
+                || !adminRoleService.canAccess(userId, "/admin/support")) {
+            removeSession(adminSocket);
+            closeSocketQuietly(adminSocket, TOKEN_REVOKED);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean isPasswordChangedAfterSocketAuth(User user, WebSocketSession socket) {
+        if (user == null || user.getPasswordChangedAt() == null || socket == null) {
+            return false;
+        }
+        Long authenticatedAt = toLong(socket.getAttributes().get(AUTHENTICATED_AT_ATTRIBUTE));
+        if (authenticatedAt == null) {
+            return false;
+        }
+        long passwordChangedAtMillis = user.getPasswordChangedAt()
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
+        return passwordChangedAtMillis > authenticatedAt;
     }
 
     private boolean isCustomerSocketEligible(SupportSession session) {

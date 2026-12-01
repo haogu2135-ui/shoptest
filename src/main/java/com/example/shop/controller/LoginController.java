@@ -383,16 +383,19 @@ public class LoginController {
         }
 
         String refreshToken = body == null ? null : body.get("refreshToken");
-        if (refreshToken != null && !refreshToken.isBlank()) {
-            try {
-                tokenBlacklistService.revokeRefreshToken(refreshToken.trim());
-            } catch (Exception e) {
-                auditLogService.record("LOGOUT", "FAILURE", authentication, "USER", null, request,
-                        "Refresh token revoke failed", e.getClass().getSimpleName());
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(Map.of(
-                                "error", "Logout could not be completed safely. Please try again.",
-                                "code", "LOGOUT_REFRESH_REVOKE_FAILED"));
+        if (refreshToken != null) {
+            String trimmedRefreshToken = refreshToken.trim();
+            if (!trimmedRefreshToken.isEmpty() && trimmedRefreshToken.length() <= 128) {
+                try {
+                    tokenBlacklistService.revokeRefreshToken(trimmedRefreshToken);
+                } catch (Exception e) {
+                    auditLogService.record("LOGOUT", "FAILURE", authentication, "USER", null, request,
+                            "Refresh token revoke failed", e.getClass().getSimpleName());
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(Map.of(
+                                    "error", "Logout could not be completed safely. Please try again.",
+                                    "code", "LOGOUT_REFRESH_REVOKE_FAILED"));
+                }
             }
         }
         auditLogService.record("LOGOUT", "SUCCESS", authentication, "USER", null, request, "User logout", null);

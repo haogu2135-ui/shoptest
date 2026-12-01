@@ -82,8 +82,13 @@ class RequestCorrelationWebFilterTest {
         assertThat(requestId).matches("[A-Za-z0-9._:-]{1,96}");
         assertThat(downstreamHeader.get()).isEqualTo(requestId);
         assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
         assertThat(exchange.getResponse().getHeaders().getFirst("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Permissions-Policy"))
+            .isEqualTo("camera=(), microphone=(), geolocation=(), payment=()");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Content-Security-Policy"))
+            .isEqualTo("default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
     }
 
     @Test
@@ -91,11 +96,17 @@ class RequestCorrelationWebFilterTest {
         MockServerWebExchange exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/gateway/status")
         );
-        exchange.getResponse().getHeaders().set("X-Frame-Options", "DENY");
+        exchange.getResponse().getHeaders().set("X-Frame-Options", "SAMEORIGIN");
+        exchange.getResponse().getHeaders().set("Cache-Control", "public, max-age=60");
+        exchange.getResponse().getHeaders().set("Content-Security-Policy", "default-src 'self'");
 
         filter.filter(exchange, (filteredExchange) -> Mono.empty()).block();
 
-        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("public, max-age=60");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Content-Security-Policy")).isEqualTo("default-src 'self'");
         assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(exchange.getResponse().getHeaders().getFirst("Permissions-Policy"))
+            .isEqualTo("camera=(), microphone=(), geolocation=(), payment=()");
     }
 }

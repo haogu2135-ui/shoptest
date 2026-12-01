@@ -2,6 +2,7 @@ package com.example.shop.config;
 
 import com.example.shop.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -58,7 +59,7 @@ public class SecurityConfig {
             .and()
             .headers(headers -> headers
                     .contentTypeOptions(withDefaults())
-                    .frameOptions(frameOptions -> frameOptions.sameOrigin())
+                    .frameOptions(frameOptions -> frameOptions.deny())
                     .httpStrictTransportSecurity(hsts -> hsts
                             .includeSubDomains(true)
                             .preload(true)
@@ -66,9 +67,9 @@ public class SecurityConfig {
                     .referrerPolicy(referrer -> referrer
                             .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                     .addHeaderWriter((request, response) -> response.setHeader("Content-Security-Policy",
-                            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data: blob:; "
-                                    + "font-src 'self' data:; connect-src 'self' https: http: wss: ws:; "
-                                    + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"))
+                            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; "
+                                    + "font-src 'self' data:; connect-src 'self' https: wss:; "
+                                    + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"))
                     .addHeaderWriter((request, response) -> response.setHeader("Permissions-Policy",
                             "camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=(), browsing-topics=()")))
             .authorizeRequests()
@@ -151,6 +152,27 @@ public class SecurityConfig {
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
         return authConfig.getAuthenticationManager();
+    }
+
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<IpBlacklistFilter> ipBlacklistFilterRegistration(IpBlacklistFilter filter) {
+        FilterRegistrationBean<IpBlacklistFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
+        FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

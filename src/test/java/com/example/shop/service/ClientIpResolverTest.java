@@ -58,10 +58,19 @@ class ClientIpResolverTest {
     }
 
     @Test
+    void traversesForwardedForRightToLeftToDefeatLeftmostSpoofing() {
+        trustProxies("10.0.0.1,10.0.0.2");
+        MockHttpServletRequest request = request("10.0.0.1");
+        request.addHeader("X-Forwarded-For", "127.0.0.1, 198.51.100.25, 10.0.0.2, 10.0.0.1");
+
+        assertEquals("198.51.100.25", resolver.resolve(request));
+    }
+
+    @Test
     void rejectsMalformedForwardedAddressFromTrustedProxy() {
         trustProxies("10.0.0.1");
         MockHttpServletRequest request = request("10.0.0.1");
-        request.addHeader("X-Forwarded-For", "bad\r\nX: injected, 198.51.100.25");
+        request.addHeader("X-Forwarded-For", "198.51.100.25, bad\r\nX: injected");
 
         assertEquals("10.0.0.1", resolver.resolve(request));
     }

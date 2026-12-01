@@ -598,14 +598,31 @@ public class AdminRoleService {
         return List.copyOf(new LinkedHashSet<>(permissions));
     }
 
+    private static final Set<String> SUPER_ADMIN_ONLY_PERMISSIONS = Set.of(
+            "permissions",
+            "docker",
+            DOCKER_READ_PERMISSION,
+            DOCKER_ACTION_PERMISSION,
+            "config-center",
+            CONFIG_CENTER_APPLY_PERMISSION,
+            CONFIG_CENTER_PUBLISH_PERMISSION,
+            "logs",
+            LOGS_DEBUG_PERMISSION,
+            LOGS_DOWNLOAD_PERMISSION,
+            AUDIT_LOGS_PURGE_PERMISSION);
+
     private static List<String> defaultAdminPermissions() {
         List<String> permissions = new ArrayList<>(ADMIN_PAGES.size() + ADMIN_ACTION_PERMISSIONS.size());
         for (String page : ADMIN_PAGES) {
-            if (!"permissions".equals(page)) {
+            if (!SUPER_ADMIN_ONLY_PERMISSIONS.contains(page)) {
                 permissions.add(page);
             }
         }
-        permissions.addAll(ADMIN_ACTION_PERMISSIONS);
+        for (String action : ADMIN_ACTION_PERMISSIONS) {
+            if (!SUPER_ADMIN_ONLY_PERMISSIONS.contains(action)) {
+                permissions.add(action);
+            }
+        }
         return List.copyOf(new LinkedHashSet<>(permissions));
     }
 

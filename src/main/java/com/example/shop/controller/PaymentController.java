@@ -12,6 +12,7 @@ import com.example.shop.entity.Payment;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
+import com.example.shop.service.ClientIpResolver;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import com.example.shop.service.IpBlacklistService;
@@ -57,6 +58,8 @@ public class PaymentController {
     private GuestAccessTokenService guestAccessTokenService;
     @Autowired(required = false)
     private RuntimeConfigService runtimeConfigService;
+    @Autowired(required = false)
+    private ClientIpResolver clientIpResolver;
 
     @GetMapping("/channels")
     public List<PaymentChannelResponse> channels(HttpServletRequest request) {
@@ -199,6 +202,7 @@ public class PaymentController {
                                                                            Authentication authentication,
                                                                            HttpServletRequest request) {
         try {
+            requireSecurePaymentTransport(request);
             assertCanSeeOrder(orderId, authentication);
             List<Payment> payments = paymentService.syncPaymentsByOrderId(orderId);
             auditLogService.record("PAYMENT_SYNC_ORDER", "SUCCESS", authentication, "ORDER", orderId, request,
@@ -298,7 +302,9 @@ public class PaymentController {
 
     @GetMapping("/order/{orderId}")
     public ResponseEntity<List<PaymentCustomerResponse>> findByOrderId(@PathVariable Long orderId,
-                                                                       Authentication authentication) {
+                                                                       Authentication authentication,
+                                                                       HttpServletRequest request) {
+        requireSecurePaymentTransport(request);
         assertCanSeeOrder(orderId, authentication);
         List<Payment> payments = paymentService.findStoredByOrderId(orderId);
         return noStore(customerPaymentResponses(payments));
@@ -316,7 +322,9 @@ public class PaymentController {
 
     @GetMapping("/order/{orderId}/latest")
     public ResponseEntity<PaymentCustomerResponse> findLatestByOrderId(@PathVariable Long orderId,
-                                                                       Authentication authentication) {
+                                                                       Authentication authentication,
+                                                                       HttpServletRequest request) {
+        requireSecurePaymentTransport(request);
         assertCanSeeOrder(orderId, authentication);
         Payment payment = paymentService.findStoredLatestByOrderId(orderId);
         return payment != null ? noStore(customerPaymentResponse(payment)) : notFoundNoStore();
@@ -465,19 +473,26 @@ public class PaymentController {
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
         if (forwardedProto != null
                 && "https".equalsIgnoreCase(forwardedProto.split(",", 2)[0].trim())
-                && isTrustedForwardingProxy(request.getRemoteAddr())) {
+                && isTrustedForwardingProxy(request)) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Secure payment transport is required");
     }
 
-    private boolean isTrustedForwardingProxy(String remoteAddress) {
+    private boolean isTrustedForwardingProxy(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        if (clientIpResolver != null) {
+            return clientIpResolver.shouldTrustForwardedHeaders(request);
+        }
+        String remoteAddress = request.getRemoteAddr();
         if (remoteAddress == null || remoteAddress.trim().isEmpty()) {
             return false;
         }
         try {
             InetAddress address = InetAddress.getByName(remoteAddress.trim());
-            return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress();
+            return address.isLoopbackAddress();
         } catch (Exception ignored) {
             return false;
         }

@@ -6,6 +6,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.IOException;
+import java.net.HttpURLConnection;
+
 @Configuration
 public class HttpClientConfig {
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 5000;
@@ -29,7 +32,13 @@ public class HttpClientConfig {
     }
 
     public static SimpleClientHttpRequestFactory requestFactory(int connectTimeoutMs, int readTimeoutMs) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(HttpURLConnection connection, String httpMethod) throws IOException {
+                super.prepareConnection(connection, httpMethod);
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
         requestFactory.setConnectTimeout(normalizeTimeout(connectTimeoutMs, DEFAULT_CONNECT_TIMEOUT_MS));
         requestFactory.setReadTimeout(normalizeTimeout(readTimeoutMs, DEFAULT_READ_TIMEOUT_MS));
         return requestFactory;

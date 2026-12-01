@@ -54,7 +54,7 @@ spring:
               - Retry-After
             allowCredentials: true
       default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy, RETAIN_FIRST
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy Content-Security-Policy Permissions-Policy Strict-Transport-Security, RETAIN_FIRST
       routes:
         # Nginx serves the static storefront at / and proxies /api/* to this gateway
         # with the /api prefix stripped. Keep these direct paths alongside the

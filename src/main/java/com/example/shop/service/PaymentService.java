@@ -23,6 +23,7 @@ import com.stripe.param.checkout.SessionCreateParams;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -35,6 +36,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
@@ -66,6 +69,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -93,6 +98,9 @@ public class PaymentService implements PaymentModule {
     private static final String DEFAULT_MERCADO_PAGO_API_BASE_URL = "https://api.mercadopago.com";
     private static final long STRIPE_CHECKOUT_MIN_EXPIRE_MINUTES = 30L;
     private static final long STRIPE_CHECKOUT_MAX_EXPIRE_MINUTES = 1440L;
+    private static final long DEFAULT_WEBHOOK_REPLAY_DEDUP_TTL_SECONDS = 86400L;
+    private static final int MAX_LOCAL_PROCESSED_WEBHOOK_EVENTS = 10_000;
+    private static final String REDIS_WEBHOOK_DEDUP_PREFIX = "payment:webhook:processed:";
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -108,9 +116,12 @@ public class PaymentService implements PaymentModule {
     private CircuitBreakerService circuitBreakerService;
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
+    @Autowired(required = false)
+    private StringRedisTemplate stringRedisTemplate;
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ConcurrentMap<String, Long> localProcessedWebhookEvents = new ConcurrentHashMap<>();
 
     @Autowired
     public void setRestTemplate(RestTemplate restTemplate) {
@@ -594,6 +605,20 @@ public class PaymentService implements PaymentModule {
             log.warn("Stripe webhook rejected invalid signature");
             throw new IllegalArgumentException("Invalid Stripe webhook signature", e);
         }
+        String eventId = trimToNull(event.getId());
+        String dedupKey = eventId == null ? null : "stripe:" + eventId;
+        if (dedupKey != null && isWebhookEventAlreadyProcessed(dedupKey)) {
+            log.debug("Stripe webhook skipped already processed replay: eventId={}, type={}", eventId, event.getType());
+            return null;
+        }
+        Payment result = processStripeWebhookEvent(event);
+        if (dedupKey != null) {
+            markWebhookEventProcessedAfterCommit(dedupKey);
+        }
+        return result;
+    }
+
+    private Payment processStripeWebhookEvent(Event event) {
         String eventType = event.getType();
         if ("charge.refunded".equals(eventType)) {
             return handleStripeChargeRefundedEvent(event);
@@ -914,6 +939,21 @@ public class PaymentService implements PaymentModule {
             throw new IllegalArgumentException("Invalid Mercado Pago webhook signature");
         }
 
+        String normalizedRequestId = trimToNull(requestIdHeader);
+        String mpDedupKey = normalizedRequestId == null ? null : "mp:" + dataId + ":" + normalizedRequestId;
+        if (mpDedupKey != null && isWebhookEventAlreadyProcessed(mpDedupKey)) {
+            log.debug("Mercado Pago webhook skipped already processed replay: dataId={}, requestId={}", dataId, normalizedRequestId);
+            return null;
+        }
+
+        Payment result = processMercadoPagoWebhookPayment(dataId, accessToken);
+        if (mpDedupKey != null) {
+            markWebhookEventProcessedAfterCommit(mpDedupKey);
+        }
+        return result;
+    }
+
+    private Payment processMercadoPagoWebhookPayment(String dataId, String accessToken) {
         JsonNode providerPayment = fetchMercadoPagoPayment(dataId, accessToken);
         if (providerPayment == null || providerPayment.isNull()) {
             log.warn("Mercado Pago webhook ignored unavailable payment payload: dataId={}", dataId);
@@ -1207,11 +1247,112 @@ public class PaymentService implements PaymentModule {
 
     public String expectedSignature(PaymentCallbackRequest request) {
         assertProductionCallbackSecretConfigured();
-        String payload = request.getOrderNo() + "|" + normalizeConfiguredChannel(request.getChannel()) + "|"
-                + request.getTransactionId() + "|" + request.getStatus().toUpperCase(Locale.ROOT) + "|"
-                + request.getAmount().stripTrailingZeros().toPlainString() + "|"
+        String orderNo = requireSignatureSafeField(request.getOrderNo(), "orderNo");
+        String channel = requireSignatureSafeField(normalizeConfiguredChannel(request.getChannel()), "channel");
+        String transactionId = requireSignatureSafeField(request.getTransactionId(), "transactionId");
+        String providerReference = requireSignatureSafeField(trimToNull(request.getProviderReference()), "providerReference");
+        String status = requireSignatureSafeField(request.getStatus() == null ? null : request.getStatus().toUpperCase(Locale.ROOT), "status");
+        String amount = requireSignatureSafeField(
+                request.getAmount() == null ? null : request.getAmount().stripTrailingZeros().toPlainString(), "amount");
+        String payload = (orderNo == null ? "" : orderNo) + "|"
+                + (channel == null ? "" : channel) + "|"
+                + (transactionId == null ? "" : transactionId) + "|"
+                + (providerReference == null ? "" : providerReference) + "|"
+                + (status == null ? "" : status) + "|"
+                + (amount == null ? "" : amount) + "|"
                 + requiredCallbackTimestamp(request.getCallbackTimestamp());
         return hmacSha256Hex(payload, callbackSecret());
+    }
+
+    private String requireSignatureSafeField(String value, String fieldName) {
+        if (value == null) {
+            return null;
+        }
+        if (value.indexOf('|') >= 0 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Invalid delimiter character in payment callback " + fieldName);
+        }
+        return value;
+    }
+
+    private boolean isWebhookEventAlreadyProcessed(String dedupKey) {
+        if (isBlank(dedupKey)) {
+            return false;
+        }
+        String redisKey = REDIS_WEBHOOK_DEDUP_PREFIX + dedupKey;
+        if (stringRedisTemplate != null) {
+            try {
+                Boolean exists = stringRedisTemplate.hasKey(redisKey);
+                if (Boolean.TRUE.equals(exists)) {
+                    return true;
+                }
+            } catch (RuntimeException ex) {
+                log.debug("Redis webhook dedup lookup failed; checking local fallback: key={}", dedupKey, ex);
+            }
+        }
+        long nowMs = System.currentTimeMillis();
+        Long expiresAtMs = localProcessedWebhookEvents.get(dedupKey);
+        if (expiresAtMs == null) {
+            return false;
+        }
+        if (expiresAtMs <= nowMs) {
+            localProcessedWebhookEvents.remove(dedupKey, expiresAtMs);
+            return false;
+        }
+        return true;
+    }
+
+    private void markWebhookEventProcessedAfterCommit(String dedupKey) {
+        if (isBlank(dedupKey)) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    markWebhookEventProcessed(dedupKey);
+                }
+            });
+            return;
+        }
+        markWebhookEventProcessed(dedupKey);
+    }
+
+    private void markWebhookEventProcessed(String dedupKey) {
+        long ttlSeconds = webhookReplayDedupTtlSeconds();
+        if (stringRedisTemplate != null) {
+            try {
+                stringRedisTemplate.opsForValue().set(
+                        REDIS_WEBHOOK_DEDUP_PREFIX + dedupKey,
+                        "1",
+                        Duration.ofSeconds(ttlSeconds));
+                return;
+            } catch (RuntimeException ex) {
+                log.debug("Redis webhook dedup store failed; falling back to bounded local cache: key={}", dedupKey, ex);
+            }
+        }
+        long nowMs = System.currentTimeMillis();
+        long expiresAtMs = nowMs + ttlSeconds * 1000L;
+        if (localProcessedWebhookEvents.size() >= MAX_LOCAL_PROCESSED_WEBHOOK_EVENTS) {
+            localProcessedWebhookEvents.entrySet().removeIf(entry -> entry.getValue() <= nowMs);
+            while (localProcessedWebhookEvents.size() >= MAX_LOCAL_PROCESSED_WEBHOOK_EVENTS) {
+                Map.Entry<String, Long> oldest = localProcessedWebhookEvents.entrySet().stream()
+                        .min(Map.Entry.comparingByValue())
+                        .orElse(null);
+                if (oldest == null) {
+                    break;
+                }
+                localProcessedWebhookEvents.remove(oldest.getKey(), oldest.getValue());
+            }
+        }
+        localProcessedWebhookEvents.put(dedupKey, expiresAtMs);
+    }
+
+    private long webhookReplayDedupTtlSeconds() {
+        long configured = runtimeConfig == null
+                ? DEFAULT_WEBHOOK_REPLAY_DEDUP_TTL_SECONDS
+                : runtimeConfig.getLong("payment.webhook.replay-dedup-ttl-seconds", DEFAULT_WEBHOOK_REPLAY_DEDUP_TTL_SECONDS);
+        return Math.max(60L, Math.min(configured, 7L * 86400L));
     }
 
     private Payment createRedirectPayment(Order order, LocalDateTime now, PaymentChannelConfig.Channel channelConfig) {

@@ -183,7 +183,51 @@ class ConfigCenterServiceTest {
         assertFalse(snapshot.getProperties().containsKey("payment.gateway-allow-local"));
         assertFalse(snapshot.getProperties().containsKey("security.ip-blacklist.enabled"));
         assertFalse(snapshot.getProperties().containsKey("security.ip-blacklist.trusted-ips"));
+        assertFalse(snapshot.getProperties().containsKey("security.ip-blacklist.path-prefixes"));
+        assertFalse(snapshot.getProperties().containsKey("security.login.account-failure-threshold"));
+        assertFalse(snapshot.getProperties().containsKey("admin.bugs.attachment-upload-dir"));
         assertTrue(snapshot.getProperties().containsKey("order.default-shipping-fee"));
+    }
+
+    @Test
+    void rejectsProtectedPepperUploadDirRateLimitLoginAndOutboundUrlKeys() throws Exception {
+        environment.setProperty("admin.config-center.max-properties", "30");
+        environment.setProperty("app.mail.code-pepper", "live-otp-pepper-9999");
+        ConfigCenterPublishRequest request = request(
+                "app.mail.code-pepper=attacker-pepper-1234\n"
+                        + "review.image.upload-dir=/tmp/evil\n"
+                        + "pet-gallery.upload-dir=/tmp/evil2\n"
+                        + "review.image.public-path=/evil\n"
+                        + "pet-gallery.public-path=/evil2\n"
+                        + "traffic.rate-limit.enabled=false\n"
+                        + "traffic.rate-limit.skip-path-prefixes=/auth/\n"
+                        + "security.ip-blacklist.path-prefixes=\n"
+                        + "security.login.account-failure-threshold=999999\n"
+                        + "payment.geo.lookup-url=http://169.254.169.254/latest/meta-data/\n"
+                        + "logistics.api-url=http://127.0.0.1:8080/internal\n"
+                        + "kuaidi100.query-url=http://169.254.169.254/latest\n"
+                        + "order.default-shipping-fee=59.00\n");
+
+        ConfigCenterSnapshotResponse response = service.apply(request);
+
+        assertFalse(response.getErrors().isEmpty());
+        assertFalse(response.isRuntimeApplied());
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("app.mail.code-pepper")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("review.image.upload-dir")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("pet-gallery.upload-dir")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("review.image.public-path")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("pet-gallery.public-path")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("traffic.rate-limit.enabled")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("traffic.rate-limit.skip-path-prefixes")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("security.ip-blacklist.path-prefixes")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("security.login.account-failure-threshold")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("payment.geo.lookup-url")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("logistics.api-url")));
+        assertTrue(response.getErrors().stream().anyMatch(e -> e.contains("kuaidi100.query-url")));
+        assertTrue(response.getSensitiveKeys().contains("app.mail.code-pepper"));
+        assertFalse(response.getContent().contains("attacker-pepper-1234"));
+        assertFalse(response.getEffectiveProperties().get("app.mail.code-pepper").contains("live-otp-pepper-9999"));
+        assertFalse(response.getAllowedKeyPrefixes().contains("security.login."));
     }
 
     @Test

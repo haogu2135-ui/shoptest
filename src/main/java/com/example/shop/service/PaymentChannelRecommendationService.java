@@ -3,6 +3,7 @@ package com.example.shop.service;
 import com.example.shop.config.HttpClientConfig;
 import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.PaymentChannelResponse;
+import com.example.shop.util.GatewayUrlValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -156,12 +157,19 @@ public class PaymentChannelRecommendationService {
             return null;
         }
         String resolvedUrl = lookupUrl.replace("{ip}", URLEncoder.encode(clientIp, StandardCharsets.UTF_8));
+        String validatedUrl;
+        try {
+            validatedUrl = GatewayUrlValidator.requireOutboundHttpUrl(resolvedUrl, false, "Payment geo lookup URL");
+        } catch (IllegalStateException e) {
+            log.warn("Rejected unsafe payment geo lookup URL: {}", e.getMessage());
+            return null;
+        }
         RestTemplate restTemplate = geoLookupRestTemplate(geoConfig);
         try {
-            String responseBody = circuitBreakerService.execute("payment-geo-lookup", () -> restTemplate.getForObject(resolvedUrl, String.class));
+            String responseBody = circuitBreakerService.execute("payment-geo-lookup", () -> restTemplate.getForObject(validatedUrl, String.class));
             return parseCountryCode(responseBody);
         } catch (RestClientException e) {
-            log.debug("Payment geo lookup failed for ip {} via {}", clientIp, resolvedUrl, e);
+            log.debug("Payment geo lookup failed for ip {} via {}", clientIp, validatedUrl, e);
             return null;
         }
     }

@@ -136,7 +136,14 @@ public class LogisticsService implements LogisticsModule {
         }
         Order order = orderRepository.findById(orderId);
         if (order == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
+                UserDetailsImpl user = (UserDetailsImpl) authentication.getPrincipal();
+                if (SecurityUtils.isAdmin(user)) {
+                    requireOperationalTrackingPermission(authentication);
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+                }
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tracking access denied");
         }
         if (guestOrderAccessMatches(order, guestEmail, orderNo, guestAccessToken)) {
             return order;

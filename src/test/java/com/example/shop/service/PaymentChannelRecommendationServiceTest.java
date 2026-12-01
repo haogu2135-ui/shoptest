@@ -15,19 +15,24 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PaymentChannelRecommendationServiceTest {
     private PaymentChannelRecommendationService service;
     private RuntimeConfigService runtimeConfig;
+    private CircuitBreakerService circuitBreakerService;
     private PaymentChannelConfig config;
 
     @BeforeEach
     void setUp() {
         runtimeConfig = mock(RuntimeConfigService.class);
+        circuitBreakerService = mock(CircuitBreakerService.class);
         when(runtimeConfig.getString(eq(ClientIpResolver.TRUSTED_PROXIES_KEY), anyString()))
                 .thenReturn("127.0.0.1");
         config = new PaymentChannelConfig();
@@ -40,9 +45,21 @@ class PaymentChannelRecommendationServiceTest {
         config.getGeo().setFallbackCountry("MX");
         service = new PaymentChannelRecommendationService(
                 config,
-                mock(CircuitBreakerService.class),
+                circuitBreakerService,
                 new ClientIpResolver(runtimeConfig)
         );
+    }
+
+    @Test
+    void rejectsInternalOrPlaintextGeoLookupUrlBeforeOutboundCall() {
+        config.getGeo().setLookupUrl("http://169.254.169.254/latest/meta-data/{ip}");
+        MockHttpServletRequest request = request("203.0.113.55");
+
+        List<PaymentChannelResponse> response = service.buildChannelResponses(config.enabledChannels(), request);
+
+        assertEquals("MERCADO_PAGO", response.get(0).getCode());
+        assertEquals("MX", response.get(0).getRecommendedCountry());
+        verify(circuitBreakerService, never()).execute(anyString(), any());
     }
 
     @Test

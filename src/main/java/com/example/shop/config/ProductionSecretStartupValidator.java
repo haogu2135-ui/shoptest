@@ -54,7 +54,10 @@ public class ProductionSecretStartupValidator implements BeanFactoryPostProcesso
 
     private boolean isProductionMode(String mode) {
         String normalized = mode == null ? "production" : mode.trim().toLowerCase(Locale.ROOT);
-        return "production".equals(normalized) || "prod".equals(normalized);
+        return "production".equals(normalized)
+                || "prod".equals(normalized)
+                || "staging".equals(normalized)
+                || "stage".equals(normalized);
     }
 
     private void requireStrongSecret(List<String> issues, String propertyName, String value, List<String> extraPlaceholders) {

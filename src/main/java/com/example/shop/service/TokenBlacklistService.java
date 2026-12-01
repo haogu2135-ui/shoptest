@@ -310,13 +310,10 @@ public class TokenBlacklistService {
     }
 
     public void recordLoginFailure(String clientIp, String username) {
-        if (isTrustedClientIp(clientIp)) {
-            return;
-        }
         StringRedisTemplate redis = safeRedisTemplate();
 
-        // Per-IP rate limiting
-        if (clientIp != null && !clientIp.isBlank()) {
+        // Per-IP rate limiting (skipped for configured trusted IPs)
+        if (clientIp != null && !clientIp.isBlank() && !isTrustedClientIp(clientIp)) {
             String ipKey = LOGIN_ATTEMPT_PREFIX + clientIp;
             boolean ipRecordedInRedis = false;
             if (redis != null) {
@@ -333,7 +330,7 @@ public class TokenBlacklistService {
             }
         }
 
-        // Per-account lockout
+        // Per-account lockout (always enforced even when clientIp is trusted)
         String normalizedUsername = normalizeAccountKey(username);
         if (normalizedUsername != null) {
             String accountKey = ACCOUNT_LOCK_PREFIX + normalizedUsername;
@@ -610,18 +607,18 @@ public class TokenBlacklistService {
         return expiresAt != null && isLocalEntryActive(localAccessTokenBlacklist, tokenJti, expiresAt);
     }
 
-    private void rememberLocalRefreshTokenRevocation(String refreshToken) {
+    private void rememberLocalRefreshTokenRevocation(String refreshTokenHash) {
         long expiresAt = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(REFRESH_TOKEN_EXPIRE_DAYS);
-        localRefreshTokenRevocations.put(refreshToken, expiresAt);
+        localRefreshTokenRevocations.put(refreshTokenHash, expiresAt);
         pruneLocalExpirations(localRefreshTokenRevocations);
     }
 
-    private boolean isLocallyRevokedRefreshToken(String refreshToken) {
-        if (refreshToken == null || refreshToken.isBlank()) {
+    private boolean isLocallyRevokedRefreshTokenHash(String refreshTokenHash) {
+        if (refreshTokenHash == null || refreshTokenHash.isBlank()) {
             return false;
         }
-        Long expiresAt = localRefreshTokenRevocations.get(refreshToken);
-        return expiresAt != null && isLocalEntryActive(localRefreshTokenRevocations, refreshToken, expiresAt);
+        Long expiresAt = localRefreshTokenRevocations.get(refreshTokenHash);
+        return expiresAt != null && isLocalEntryActive(localRefreshTokenRevocations, refreshTokenHash, expiresAt);
     }
 
     private boolean isLocalEntryActive(ConcurrentMap<String, Long> entries, String key, long expiresAt) {
@@ -638,6 +635,17 @@ public class TokenBlacklistService {
             return;
         }
         pruneExpiredEntries(entries, System.currentTimeMillis());
+        int overflow = entries.size() - MAX_LOCAL_REVOCATION_ENTRIES;
+        if (overflow <= 0) {
+            return;
+        }
+        List<Map.Entry<String, Long>> candidates = new ArrayList<>(entries.entrySet());
+        candidates.sort(Comparator.comparingLong(entry -> entry.getValue() == null ? Long.MIN_VALUE : entry.getValue()));
+        int removeCount = Math.min(overflow, candidates.size());
+        for (int index = 0; index < removeCount; index++) {
+            Map.Entry<String, Long> victim = candidates.get(index);
+            entries.remove(victim.getKey(), victim.getValue());
+        }
     }
 
     private void pruneExpiredEntries(ConcurrentMap<String, Long> entries, long now) {

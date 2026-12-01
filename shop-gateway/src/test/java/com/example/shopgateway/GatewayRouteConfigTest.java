@@ -149,5 +149,12 @@ class GatewayRouteConfigTest {
         assertThat(environment.getProperty("server.error.include-binding-errors")).isEqualTo("never");
         assertThat(environment.getProperty("server.error.include-exception")).isEqualTo("false");
         assertThat(environment.getProperty("server.error.whitelabel.enabled")).isEqualTo("false");
+        String dedupeFilter = environment.getProperty("spring.cloud.gateway.default-filters[0]");
+        assertThat(dedupeFilter)
+            .contains("Content-Security-Policy")
+            .contains("Permissions-Policy")
+            .contains("Strict-Transport-Security")
+            .contains("X-Frame-Options")
+            .contains("RETAIN_FIRST");
     }
 }

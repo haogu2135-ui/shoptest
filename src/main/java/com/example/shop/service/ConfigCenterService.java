@@ -73,21 +73,25 @@ public class ConfigCenterService {
             "admin.audit-logs.",
             "alerts.",
             "security.ip-blacklist.",
-            "security.login.",
             "traffic.",
             "app.mail.",
             "app.storefront.",
             "logging.level.");
     private static final Pattern SENSITIVE_KEY_PATTERN = Pattern.compile(
-            ".*(password|passwd|pwd|secret|token|credential|private[-._]?key|access[-._]?key|api[-._]?key|auth[-._]?header|[._-]key$).*",
+            ".*(password|passwd|pwd|secret|token|pepper|credential|private[-._]?key|access[-._]?key|api[-._]?key|auth[-._]?header|[._-]key$).*",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PROTECTED_CONFIG_KEY_PATTERN = Pattern.compile(
             "^(?:(?:spring|server|management|mybatis|stripe|app\\.cors|app\\.websocket|"
-                    + "security\\.jwt|security\\.cors|security\\.session|logging\\.file|logging\\.pattern|"
+                    + "security\\.jwt|security\\.cors|security\\.session|security\\.login|"
+                    + "logging\\.file|logging\\.pattern|"
                     + "payment\\.mercado-pago|mercadopago)\\..*"
-                    + "|(?:app\\.jwt|admin\\.bootstrap-token|payment\\.simulation-|"
-                    + "payment\\.callback-secret|payment\\.gateway-allow-local|logistics\\.gateway-allow-local|"
-                    + "security\\.ip-blacklist\\.enabled|security\\.ip-blacklist\\.trusted-ips).*)$",
+                    + "|(?:app\\.jwt|app\\.mail\\.code-pepper|admin\\.bootstrap-token|payment\\.simulation-|"
+                    + "payment\\.callback-secret|payment\\.gateway-allow-local|payment\\.geo\\.lookup-url|"
+                    + "logistics\\.gateway-allow-local|logistics\\.api-url|kuaidi100\\.query-url|"
+                    + "traffic\\.rate-limit\\.enabled|traffic\\.rate-limit\\.skip-path-prefixes|"
+                    + "security\\.ip-blacklist\\.enabled|security\\.ip-blacklist\\.trusted-ips|"
+                    + "security\\.ip-blacklist\\.path-prefixes).*"
+                    + "|.*(?:^|[._-])(?:upload-dir|public-path)(?:$|[._-].*))$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ALLOWED_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-\\[\\]]+");
     private static final Pattern ALLOWED_PREFIX_PATTERN = Pattern.compile("[A-Za-z0-9_.\\-]+");
@@ -154,7 +158,6 @@ public class ConfigCenterService {
             "traffic.rate-limit.admin-bug-create-per-minute=20",
             "traffic.rate-limit.cart-write-per-minute=60",
             "traffic.rate-limit.pet-gallery-like-per-minute=20",
-            "admin.bugs.attachment-upload-dir=uploads/bug-reports",
             "admin.bugs.attachment-max-file-size-bytes=8388608",
             "admin.bugs.attachment-max-width=10000",
             "admin.bugs.attachment-max-height=10000",
@@ -163,10 +166,7 @@ public class ConfigCenterService {
             "security.ip-blacklist.window-minutes=15",
             "security.ip-blacklist.block-minutes=60",
             "security.ip-blacklist.block-all-paths=false",
-            "security.ip-blacklist.path-prefixes=/auth/login,/auth/email-login,/auth/email-code,/auth/password-reset-code,/auth/forgot-password,/auth/register,/auth/refresh,/users/create-admin,/admin,/payment,/payments,/orders/checkout/guest,/orders/track,/orders/guest,/support/guest,/ws/support",
             "security.ip-blacklist.admin.batch-release-max-size=100",
-            "security.login.account-failure-threshold=10",
-            "security.login.account-lockout-minutes=30",
             "");
 
     private final ConfigurableEnvironment environment;

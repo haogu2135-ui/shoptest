@@ -227,11 +227,15 @@ class SecurityConfigCorsTest {
     }
 
     @Test
-    void frameOptionsAreRestrictedToSameOrigin() throws Exception {
+    void frameOptionsAreDeniedAndSecurityFiltersDisableServletAutoRegistration() throws Exception {
         String source = java.nio.file.Files.readString(
                 java.nio.file.Paths.get("src/main/java/com/example/shop/config/SecurityConfig.java"));
 
-        assertTrue(source.contains(".frameOptions(frameOptions -> frameOptions.sameOrigin())"));
+        assertTrue(source.contains(".frameOptions(frameOptions -> frameOptions.deny())"));
+        assertTrue(source.contains("FilterRegistrationBean<JwtAuthenticationFilter>"));
+        assertTrue(source.contains("FilterRegistrationBean<IpBlacklistFilter>"));
+        assertTrue(source.contains("FilterRegistrationBean<RateLimitFilter>"));
+        assertTrue(source.contains("registration.setEnabled(false);"));
     }
 
     @Test
@@ -253,11 +257,12 @@ class SecurityConfigCorsTest {
 
         assertTrue(source.contains("\"Content-Security-Policy\""));
         assertTrue(source.contains("default-src 'self'"));
-        assertTrue(source.contains("img-src 'self' https: http: data: blob:"));
-        assertTrue(source.contains("connect-src 'self' https: http: wss: ws:"));
+        assertTrue(source.contains("img-src 'self' https: data: blob:"));
+        assertTrue(source.contains("connect-src 'self' https: wss:"));
         assertTrue(source.contains("object-src 'none'"));
         assertTrue(source.contains("base-uri 'self'"));
-        assertTrue(source.contains("frame-ancestors 'self'"));
+        assertTrue(source.contains("frame-ancestors 'none'"));
+        assertFalse(source.contains("connect-src 'self' https: http:"));
         assertFalse(source.contains("script-src 'self' 'unsafe-inline'"));
         assertFalse(source.contains("unsafe-eval"));
     }

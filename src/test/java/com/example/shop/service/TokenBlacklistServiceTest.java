@@ -40,9 +40,12 @@ class TokenBlacklistServiceTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOperations = mockValueOperations();
         when(redis.opsForValue()).thenReturn(valueOperations);
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("refresh-token");
+        assertFalse(hashedKey.contains("refresh-token"));
+        assertTrue(hashedKey.matches("refresh:[0-9a-f]{64}"));
         when(redis.execute(
                 anyRedisScript(),
-                org.mockito.ArgumentMatchers.eq(List.of("refresh:refresh-token"))))
+                org.mockito.ArgumentMatchers.eq(List.of(hashedKey))))
                 .thenReturn("mia");
         TokenBlacklistService service = new TokenBlacklistService(redisProvider(redis), mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
 
@@ -51,14 +54,14 @@ class TokenBlacklistServiceTest {
 
         assertEquals("mia", username);
         ArgumentCaptor<String> storedPayload = ArgumentCaptor.forClass(String.class);
-        verify(valueOperations).set(eq("refresh:refresh-token"), storedPayload.capture(), eq(7L), eq(TimeUnit.DAYS));
+        verify(valueOperations).set(eq(hashedKey), storedPayload.capture(), eq(7L), eq(TimeUnit.DAYS));
         assertTrue(storedPayload.getValue().startsWith("mia\n"));
         TokenBlacklistService.RefreshTokenRecord parsed =
                 TokenBlacklistService.parseRefreshTokenPayload(storedPayload.getValue());
         assertEquals("mia", parsed.getUsername());
         assertTrue(parsed.getIssuedAtMillis() != null && parsed.getIssuedAtMillis() > 0L);
-        verify(redis).execute(anyRedisScript(), org.mockito.ArgumentMatchers.eq(List.of("refresh:refresh-token")));
-        verify(redis, never()).delete("refresh:refresh-token");
+        verify(redis).execute(anyRedisScript(), org.mockito.ArgumentMatchers.eq(List.of(hashedKey)));
+        verify(redis, never()).delete(hashedKey);
         assertFalse(Files.exists(Path.of("src/main/java/com/example/shop/entity/RefreshToken.java")));
         assertFalse(Files.exists(Path.of("src/main/java/com/example/shop/service/RefreshTokenService.java")));
     }
@@ -66,9 +69,9 @@ class TokenBlacklistServiceTest {
     @Test
     void consumeRefreshTokenRecordParsesTimestampedAndLegacyPayloads() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
-        when(redis.execute(anyRedisScript(), eq(List.of("refresh:timestamped"))))
+        when(redis.execute(anyRedisScript(), eq(List.of(TokenBlacklistService.refreshTokenRedisKey("timestamped")))))
                 .thenReturn("mia\n1700000000123");
-        when(redis.execute(anyRedisScript(), eq(List.of("refresh:legacy"))))
+        when(redis.execute(anyRedisScript(), eq(List.of(TokenBlacklistService.refreshTokenRedisKey("legacy")))))
                 .thenReturn("mia");
         TokenBlacklistService service = new TokenBlacklistService(
                 redisProvider(redis), mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
@@ -98,7 +101,7 @@ class TokenBlacklistServiceTest {
         when(redis.opsForValue()).thenReturn(valueOperations);
         org.mockito.Mockito.doThrow(new RuntimeException("redis unavailable"))
                 .when(valueOperations)
-                .set(eq("refresh:refresh-token"), anyString(), eq(7L), eq(TimeUnit.DAYS));
+                .set(eq(TokenBlacklistService.refreshTokenRedisKey("refresh-token")), anyString(), eq(7L), eq(TimeUnit.DAYS));
         TokenBlacklistService service = new TokenBlacklistService(
                 redisProvider(redis), mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
 
@@ -130,26 +133,41 @@ class TokenBlacklistServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void revokedRefreshTokenCannotBeConsumedWhenRedisDeleteFails() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
-        when(redis.delete("refresh:refresh-token")).thenThrow(new RuntimeException("redis unavailable"));
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("refresh-token");
+        when(redis.delete(hashedKey)).thenThrow(new RuntimeException("redis unavailable"));
         ObjectProvider<StringRedisTemplate> redisProvider = redisProvider(redis);
         TokenBlacklistService service = new TokenBlacklistService(redisProvider, mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
 
         service.revokeRefreshToken("refresh-token");
 
         assertNull(service.consumeRefreshToken("refresh-token"));
+        ConcurrentMap<String, Long> refreshEntries =
+                (ConcurrentMap<String, Long>) ReflectionTestUtils.getField(service, "localRefreshTokenRevocations");
+        assertEquals(1, refreshEntries.size());
+        assertFalse(refreshEntries.containsKey("refresh-token"));
     }
 
     @Test
-    void locallyRevokedRefreshTokenSkipsRedisLookup() {
+    @SuppressWarnings("unchecked")
+    void revokeRefreshTokenAvoidsLocalHeapGrowthWhenRedisDeleteSucceedsAndRejectsOversizedTokens() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("refresh-token");
+        when(redis.delete(hashedKey)).thenReturn(true);
         ObjectProvider<StringRedisTemplate> redisProvider = redisProvider(redis);
         TokenBlacklistService service = new TokenBlacklistService(redisProvider, mock(RuntimeConfigService.class), mock(ClientIpResolver.class));
 
         service.revokeRefreshToken("refresh-token");
+        service.revokeRefreshToken("x".repeat(200));
+        service.revokeRefreshToken("bad token with spaces!");
         assertNull(service.consumeRefreshToken("refresh-token"));
 
+        ConcurrentMap<String, Long> refreshEntries =
+                (ConcurrentMap<String, Long>) ReflectionTestUtils.getField(service, "localRefreshTokenRevocations");
+        assertTrue(refreshEntries.isEmpty());
+        verify(redis).delete(hashedKey);
         verify(redis, never()).opsForValue();
     }
 
@@ -186,20 +204,22 @@ class TokenBlacklistServiceTest {
     }
 
     @Test
-    void trustedIpSkipsLoginFailureRateLimitCounters() {
-        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+    void trustedIpSkipsIpRateLimitButStillEnforcesAccountLockout() {
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         ClientIpResolver clientIpResolver = mock(ClientIpResolver.class);
         when(clientIpResolver.normalizeIpAddress("129.146.180.88")).thenReturn("129.146.180.88");
         when(runtimeConfig.getString("security.ip-blacklist.trusted-ips", "127.0.0.1,::1,0:0:0:0:0:0:0:1"))
                 .thenReturn("127.0.0.1,129.146.180.88");
         when(clientIpResolver.matchesAny("129.146.180.88", "127.0.0.1,129.146.180.88")).thenReturn(true);
-        TokenBlacklistService service = new TokenBlacklistService(redisProvider(redis), runtimeConfig, clientIpResolver);
+        when(runtimeConfig.getInt("security.login.account-failure-threshold", 10)).thenReturn(2);
+        when(runtimeConfig.getLong("security.login.account-lockout-minutes", 30L)).thenReturn(30L);
+        TokenBlacklistService service = new TokenBlacklistService(redisProvider(null), runtimeConfig, clientIpResolver);
 
+        service.recordLoginFailure("129.146.180.88", "demo@example.com");
         service.recordLoginFailure("129.146.180.88", "demo@example.com");
 
         assertFalse(service.isLoginRateLimited("129.146.180.88"));
-        verify(redis, never()).opsForValue();
+        assertTrue(service.isAccountLocked("demo@example.com"));
     }
 
     @Test

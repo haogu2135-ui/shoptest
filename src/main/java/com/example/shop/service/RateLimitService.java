@@ -41,7 +41,7 @@ public class RateLimitService {
     private static final Pattern HEX_SEGMENT_PATTERN = Pattern.compile("[0-9a-f]{16,}");
     private static final Pattern ORDER_SEGMENT_PATTERN = Pattern.compile("so\\d{10,}[0-9a-z]*");
     private static final Set<String> SENSITIVE_AUTH_PATHS = Set.of(
-            "/auth/login", "/auth/register", "/auth/forgot-password",
+            "/auth/login", "/auth/logout", "/auth/register", "/auth/forgot-password",
             "/auth/password-reset-code", "/auth/email-code", "/auth/email-login", "/auth/refresh");
     private static final Set<String> PAYMENT_SYNC_PATHS = Set.of(
             "/payment/{id}/sync", "/payment/{orderNo}/sync", "/payment/order/{id}/sync",
@@ -197,6 +197,7 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.password-reset-per-hour", 5),
                 positiveInt("traffic.rate-limit.email-login-per-minute", 10),
                 positiveInt("traffic.rate-limit.refresh-per-minute", 20),
+                positiveInt("traffic.rate-limit.logout-per-minute", 20),
                 positiveInt("traffic.rate-limit.admin-bootstrap-per-hour", 3),
                 positiveInt("traffic.rate-limit.guest-checkout-per-hour", 10),
                 positiveInt("traffic.rate-limit.search-per-minute", 30),
@@ -205,16 +206,22 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.payment-callback-per-minute", 60),
                 positiveInt("traffic.rate-limit.guest-order-lookup-per-minute", 20),
                 positiveInt("traffic.rate-limit.guest-order-mutation-per-minute", 10),
+                positiveInt("traffic.rate-limit.guest-support-per-minute", 20),
                 positiveInt("traffic.rate-limit.admin-order-list-per-minute", 60),
                 positiveInt("traffic.rate-limit.admin-bug-create-per-minute", 20),
+                positiveInt("traffic.rate-limit.admin-product-import-per-minute", 15),
                 positiveInt("traffic.rate-limit.cart-write-per-minute", 60),
                 positiveInt("traffic.rate-limit.pet-gallery-like-per-minute", 20),
                 positiveInt("traffic.rate-limit.seckill-purchase-per-minute", 10),
                 positiveInt("traffic.rate-limit.coupon-redeem-per-minute", 10),
+                positiveInt("traffic.rate-limit.coupon-claim-per-minute", 15),
                 positiveInt("traffic.rate-limit.member-checkout-per-minute", 10),
                 positiveInt("traffic.rate-limit.review-image-upload-per-minute", 15),
                 positiveInt("traffic.rate-limit.pet-gallery-upload-per-minute", 10),
                 positiveInt("traffic.rate-limit.client-error-report-per-minute", 20),
+                positiveInt("traffic.rate-limit.ws-ticket-per-minute", 20),
+                positiveInt("traffic.rate-limit.profile-email-code-per-minute", 5),
+                positiveInt("traffic.rate-limit.logistics-track-per-minute", 20),
                 runtimeConfig.getBoolean("traffic.rate-limit.redis-enabled", true),
                 runtimeConfig.getString("traffic.rate-limit.redis-key-prefix", "shop:rate-limit"),
                 Math.max(10, Math.min(5000, runtimeConfig.getInt("traffic.rate-limit.redis-clear-scan-count", 500))),
@@ -256,31 +263,52 @@ public class RateLimitService {
                 && authenticatedName != null && !"anonymousUser".equals(authenticatedName)) {
             return "user:" + authenticatedName;
         }
+        return ipClientKey(request);
+    }
+
+    private String ipClientKey(HttpServletRequest request) {
         String clientIp = clientIpResolver.resolve(request);
-        return "ip:" + (clientIp.isBlank() ? "unknown" : clientIp);
+        return "ip:" + (clientIp == null || clientIp.isBlank() ? "unknown" : clientIp);
     }
 
     private List<LimitKey> resolveLimits(HttpServletRequest request, Authentication authentication, Config config, Scope scope,
                                          String path) {
         List<LimitKey> limits = new ArrayList<>(3);
-        String client = clientKey(request, authentication);
         String method = request.getMethod() == null ? "" : request.getMethod().toUpperCase(Locale.ROOT);
+        boolean ipKeyed = isIpKeyedPublicOrAuthEndpoint(method, path);
+        String client = ipKeyed ? ipClientKey(request) : clientKey(request, authentication);
+        Scope effectiveScope = ipKeyed ? Scope.PUBLIC : scope;
 
         EndpointLimit endpointLimit = endpointLimitFor(method, path, config);
         if (isSensitiveAuthEndpoint(method, path)) {
-            limits.add(new LimitKey(scope, client, "*", "auth:sensitive", config.authSensitivePerMinute, 60));
+            limits.add(new LimitKey(effectiveScope, ipClientKey(request), "*", "auth:sensitive", config.authSensitivePerMinute, 60));
         }
         if (endpointLimit != null) {
-            limits.add(new LimitKey(scope, client, endpointLimit.method, endpointLimit.path, endpointLimit.limit, endpointLimit.windowSeconds));
-        } else if (scope == Scope.PUBLIC && "POST".equals(method) && path.equals("/errors")) {
-            limits.add(new LimitKey(scope, client, "POST", "errors:report", config.clientErrorReportPerMinute, 60));
+            limits.add(new LimitKey(effectiveScope, client, endpointLimit.method, endpointLimit.path, endpointLimit.limit, endpointLimit.windowSeconds));
+        } else if ("POST".equals(method) && path.equals("/errors")) {
+            limits.add(new LimitKey(Scope.PUBLIC, ipClientKey(request), "POST", "errors:report", config.clientErrorReportPerMinute, 60));
         }
 
-        int globalLimit = config.limitFor(scope);
+        int globalLimit = config.limitFor(effectiveScope);
         if (globalLimit > 0) {
-            limits.add(new LimitKey(scope, client, method, path, globalLimit, config.windowSeconds));
+            limits.add(new LimitKey(effectiveScope, client, method, path, globalLimit, config.windowSeconds));
         }
         return limits;
+    }
+
+    private boolean isIpKeyedPublicOrAuthEndpoint(String method, String path) {
+        if (path == null) {
+            return false;
+        }
+        return isSensitiveAuthEndpoint(method, path)
+                || path.equals("/errors")
+                || path.equals("/orders/checkout/guest")
+                || isGuestOrderLookupPath(path)
+                || isGuestOrderMutationPath(path)
+                || isGuestSupportPath(path)
+                || isLogisticsTrackPath(path)
+                || isPaymentCallbackPath(path)
+                || ("POST".equals(method) && path.equals("/pet-gallery/{id}/like"));
     }
 
     private ConsumedLimit consume(LimitKey limitKey, long now, Config config) {
@@ -362,6 +390,12 @@ public class RateLimitService {
         if ("POST".equals(method) && isGuestOrderMutationPath(path)) {
             return new EndpointLimit("POST", "orders:guest-mutation", config.guestOrderMutationPerMinute, 60);
         }
+        if (("POST".equals(method) || "PUT".equals(method)) && isGuestSupportPath(path)) {
+            return new EndpointLimit("*", "support:guest", config.guestSupportPerMinute, 60);
+        }
+        if (("GET".equals(method) || "POST".equals(method)) && isLogisticsTrackPath(path)) {
+            return new EndpointLimit("*", "logistics:track", config.logisticsTrackPerMinute, 60);
+        }
         if (isCartWritePath(method, path)) {
             return new EndpointLimit("*", "cart:write", config.cartWritePerMinute, 60);
         }
@@ -380,11 +414,23 @@ public class RateLimitService {
         if (path.equals("/auth/refresh")) {
             return new EndpointLimit("POST", "auth:refresh", config.refreshPerMinute, 60);
         }
+        if (path.equals("/auth/logout")) {
+            return new EndpointLimit("POST", "auth:logout", config.logoutPerMinute, 60);
+        }
         if (path.equals("/users/create-admin")) {
             return new EndpointLimit("POST", "auth:admin-bootstrap", config.adminBootstrapPerHour, 3600);
         }
+        if (path.equals("/users/profile/email-code")) {
+            return new EndpointLimit("POST", "users:profile-email-code", config.profileEmailCodePerMinute, 60);
+        }
+        if (path.equals("/support/websocket-ticket")) {
+            return new EndpointLimit("POST", "support:ws-ticket", config.wsTicketPerMinute, 60);
+        }
         if (path.equals("/admin/bugs")) {
             return new EndpointLimit("POST", "admin:bugs:create", config.adminBugCreatePerMinute, 60);
+        }
+        if (path.equals("/admin/products/import-url")) {
+            return new EndpointLimit("POST", "admin:products:import-url", config.adminProductImportPerMinute, 60);
         }
         if (path.equals("/orders/checkout/guest")) {
             return new EndpointLimit("POST", "checkout:guest", config.guestCheckoutPerHour, 3600);
@@ -397,6 +443,9 @@ public class RateLimitService {
         }
         if (path.equals("/coupons/me/redeem-code")) {
             return new EndpointLimit("POST", "coupons:redeem-code", config.couponRedeemPerMinute, 60);
+        }
+        if (path.equals("/coupons/me/{id}/claim")) {
+            return new EndpointLimit("POST", "coupons:claim", config.couponClaimPerMinute, 60);
         }
         if (path.equals("/reviews/images")) {
             return new EndpointLimit("POST", "reviews:images", config.reviewImageUploadPerMinute, 60);
@@ -433,7 +482,17 @@ public class RateLimitService {
 
     private boolean isGuestOrderLookupPath(String path) {
         return path.equals("/orders/track")
+                || path.startsWith("/payment/guest/order/")
+                || path.startsWith("/payments/guest/order/")
                 || (path.startsWith("/orders/guest/") && !isGuestOrderMutationPath(path));
+    }
+
+    private boolean isGuestSupportPath(String path) {
+        return path != null && path.startsWith("/support/guest/");
+    }
+
+    private boolean isLogisticsTrackPath(String path) {
+        return path != null && (path.equals("/logistics/track") || path.startsWith("/logistics/track/"));
     }
 
     private boolean isGuestOrderMutationPath(String path) {
@@ -674,6 +733,7 @@ public class RateLimitService {
         private final int passwordResetPerHour;
         private final int emailLoginPerMinute;
         private final int refreshPerMinute;
+        private final int logoutPerMinute;
         private final int adminBootstrapPerHour;
         private final int guestCheckoutPerHour;
         private final int searchPerMinute;
@@ -682,16 +742,22 @@ public class RateLimitService {
         private final int paymentCallbackPerMinute;
         private final int guestOrderLookupPerMinute;
         private final int guestOrderMutationPerMinute;
+        private final int guestSupportPerMinute;
         private final int adminOrderListPerMinute;
         private final int adminBugCreatePerMinute;
+        private final int adminProductImportPerMinute;
         private final int cartWritePerMinute;
         private final int petGalleryLikePerMinute;
         private final int seckillPurchasePerMinute;
         private final int couponRedeemPerMinute;
+        private final int couponClaimPerMinute;
         private final int memberCheckoutPerMinute;
         private final int reviewImageUploadPerMinute;
         private final int petGalleryUploadPerMinute;
         private final int clientErrorReportPerMinute;
+        private final int wsTicketPerMinute;
+        private final int profileEmailCodePerMinute;
+        private final int logisticsTrackPerMinute;
         private final boolean redisEnabled;
         private final String redisKeyPrefix;
         private final int redisClearScanCount;
@@ -708,6 +774,7 @@ public class RateLimitService {
                        int passwordResetPerHour,
                        int emailLoginPerMinute,
                        int refreshPerMinute,
+                       int logoutPerMinute,
                        int adminBootstrapPerHour,
                        int guestCheckoutPerHour,
                        int searchPerMinute,
@@ -716,16 +783,22 @@ public class RateLimitService {
                        int paymentCallbackPerMinute,
                        int guestOrderLookupPerMinute,
                        int guestOrderMutationPerMinute,
+                       int guestSupportPerMinute,
                        int adminOrderListPerMinute,
                        int adminBugCreatePerMinute,
+                       int adminProductImportPerMinute,
                        int cartWritePerMinute,
                        int petGalleryLikePerMinute,
                        int seckillPurchasePerMinute,
                        int couponRedeemPerMinute,
+                       int couponClaimPerMinute,
                        int memberCheckoutPerMinute,
                        int reviewImageUploadPerMinute,
                        int petGalleryUploadPerMinute,
                        int clientErrorReportPerMinute,
+                       int wsTicketPerMinute,
+                       int profileEmailCodePerMinute,
+                       int logisticsTrackPerMinute,
                        boolean redisEnabled,
                        String redisKeyPrefix,
                        int redisClearScanCount,
@@ -741,6 +814,7 @@ public class RateLimitService {
             this.passwordResetPerHour = passwordResetPerHour;
             this.emailLoginPerMinute = emailLoginPerMinute;
             this.refreshPerMinute = refreshPerMinute;
+            this.logoutPerMinute = logoutPerMinute;
             this.adminBootstrapPerHour = adminBootstrapPerHour;
             this.guestCheckoutPerHour = guestCheckoutPerHour;
             this.searchPerMinute = searchPerMinute;
@@ -749,16 +823,22 @@ public class RateLimitService {
             this.paymentCallbackPerMinute = paymentCallbackPerMinute;
             this.guestOrderLookupPerMinute = guestOrderLookupPerMinute;
             this.guestOrderMutationPerMinute = guestOrderMutationPerMinute;
+            this.guestSupportPerMinute = guestSupportPerMinute;
             this.adminOrderListPerMinute = adminOrderListPerMinute;
             this.adminBugCreatePerMinute = adminBugCreatePerMinute;
+            this.adminProductImportPerMinute = adminProductImportPerMinute;
             this.cartWritePerMinute = cartWritePerMinute;
             this.petGalleryLikePerMinute = petGalleryLikePerMinute;
             this.seckillPurchasePerMinute = seckillPurchasePerMinute;
             this.couponRedeemPerMinute = couponRedeemPerMinute;
+            this.couponClaimPerMinute = couponClaimPerMinute;
             this.memberCheckoutPerMinute = memberCheckoutPerMinute;
             this.reviewImageUploadPerMinute = reviewImageUploadPerMinute;
             this.petGalleryUploadPerMinute = petGalleryUploadPerMinute;
             this.clientErrorReportPerMinute = clientErrorReportPerMinute;
+            this.wsTicketPerMinute = wsTicketPerMinute;
+            this.profileEmailCodePerMinute = profileEmailCodePerMinute;
+            this.logisticsTrackPerMinute = logisticsTrackPerMinute;
             this.redisEnabled = redisEnabled;
             this.redisKeyPrefix = redisKeyPrefix;
             this.redisClearScanCount = redisClearScanCount;

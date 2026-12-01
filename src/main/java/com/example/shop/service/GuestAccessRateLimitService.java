@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class GuestAccessRateLimitService {
     private static final int DEFAULT_MAX_FAILURES = 8;
+    private static final int DEFAULT_ORDER_MAX_FAILURES = 10;
     private static final int DEFAULT_CLIENT_MAX_FAILURES = 30;
     private static final int DEFAULT_WINDOW_MINUTES = 15;
     private static final int DEFAULT_MAX_BUCKETS = 100_000;
@@ -50,35 +51,48 @@ public class GuestAccessRateLimitService {
         this.redisTemplateProvider = redisTemplateProvider;
     }
 
-    /** Rejects a credential or client that has accumulated too many failures. */
+    /** Rejects a credential, order, or client that has accumulated too many failures. */
     public void assertAllowed(String scope, String orderNo, String email, HttpServletRequest request) {
         Config config = config();
-        if (!config.enabled || !hasCredential(orderNo, email)) {
+        if (!config.enabled) {
             return;
         }
         long now = Instant.now(clock).getEpochSecond();
-        String credentialKey = key("credential", orderNo, email);
+        String credentialKey = hasCredential(orderNo, email) ? key("credential", orderNo, email) : null;
+        String orderKey = hasText(orderNo) ? key("order", orderNo, null) : null;
         String clientKey = clientKey(request);
-        if (currentCount(credentialKey, now, config) >= config.maxFailures
+        if ((credentialKey != null && currentCount(credentialKey, now, config) >= config.maxFailures)
+                || (orderKey != null && currentCount(orderKey, now, config) >= config.orderMaxFailures)
                 || (clientKey != null && currentCount(clientKey, now, config) >= config.clientMaxFailures)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Guest access is temporarily rate limited");
         }
     }
 
-    /** Records a failed attempt using only hashed credential and client identifiers. */
+    /** Records a failed attempt using only hashed credential, order, and client identifiers. */
     public void recordFailure(String scope, String orderNo, String email, HttpServletRequest request) {
         Config config = config();
-        if (!config.enabled || !hasCredential(orderNo, email)) {
+        if (!config.enabled) {
             return;
         }
         long now = Instant.now(clock).getEpochSecond();
-        increment(key("credential", orderNo, email), now, config);
+        boolean recorded = false;
+        if (hasCredential(orderNo, email)) {
+            increment(key("credential", orderNo, email), now, config);
+            recorded = true;
+        }
+        if (hasText(orderNo)) {
+            increment(key("order", orderNo, null), now, config);
+            recorded = true;
+        }
         String clientKey = clientKey(request);
         if (clientKey != null) {
             increment(clientKey, now, config);
+            recorded = true;
         }
-        cleanup(now, config);
+        if (recorded) {
+            cleanup(now, config);
+        }
     }
 
     public int activeBucketCount() {
@@ -86,15 +100,18 @@ public class GuestAccessRateLimitService {
     }
 
     private boolean hasCredential(String orderNo, String email) {
-        String normalizedOrderNo = orderNo == null ? "" : orderNo.trim();
-        String normalizedEmail = email == null ? "" : email.trim();
-        return !normalizedOrderNo.isEmpty() && !normalizedEmail.isEmpty();
+        return hasText(orderNo) && hasText(email);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     private Config config() {
         return new Config(
                 runtimeConfig.getBoolean("security.guest-access-rate-limit.enabled", true),
                 Math.max(1, runtimeConfig.getInt("security.guest-access-rate-limit.max-failures", DEFAULT_MAX_FAILURES)),
+                Math.max(1, runtimeConfig.getInt("security.guest-access-rate-limit.order-max-failures", DEFAULT_ORDER_MAX_FAILURES)),
                 Math.max(1, runtimeConfig.getInt("security.guest-access-rate-limit.client-max-failures", DEFAULT_CLIENT_MAX_FAILURES)),
                 Math.max(1, Math.min(1440, runtimeConfig.getInt("security.guest-access-rate-limit.window-minutes", DEFAULT_WINDOW_MINUTES))),
                 Math.max(1000, Math.min(500_000, runtimeConfig.getInt("security.guest-access-rate-limit.max-buckets", DEFAULT_MAX_BUCKETS))),
@@ -224,16 +241,18 @@ public class GuestAccessRateLimitService {
     private static final class Config {
         private final boolean enabled;
         private final int maxFailures;
+        private final int orderMaxFailures;
         private final int clientMaxFailures;
         private final int windowMinutes;
         private final int maxBuckets;
         private final boolean redisEnabled;
         private final String redisPrefix;
 
-        private Config(boolean enabled, int maxFailures, int clientMaxFailures, int windowMinutes,
+        private Config(boolean enabled, int maxFailures, int orderMaxFailures, int clientMaxFailures, int windowMinutes,
                        int maxBuckets, boolean redisEnabled, String redisPrefix) {
             this.enabled = enabled;
             this.maxFailures = maxFailures;
+            this.orderMaxFailures = orderMaxFailures;
             this.clientMaxFailures = clientMaxFailures;
             this.windowMinutes = windowMinutes;
             this.maxBuckets = maxBuckets;

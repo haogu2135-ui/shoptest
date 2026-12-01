@@ -17,9 +17,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class Backend(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = ('%s|%s|%s' % (self.path, self.headers.get('X-Forwarded-Proto', ''),
-                              self.headers.get('Upgrade', ''))).encode()
+        body = ('%s|%s|%s|%s' % (
+            self.path,
+            self.headers.get('X-Forwarded-Proto', ''),
+            self.headers.get('Upgrade', ''),
+            self.headers.get('X-Forwarded-For', ''),
+        )).encode()
         self.send_response(200)
+        # Emit upstream security headers to verify nginx hides them instead of duplicating.
+        self.send_header('X-Frame-Options', 'SAMEORIGIN')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "default-src 'unsafe-inline'")
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -100,10 +108,132 @@ class ContainerNginxTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def request_all_headers(self, path, headers=None):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=3)
+        try:
+            conn.request('GET', path, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, response.getheaders(), response.read().decode()
+        finally:
+            conn.close()
+
     def test_api_websocket_and_upload_routing(self):
-        self.assertEqual(self.request('/api/products?a=1', {'X-Forwarded-Proto': 'https'})[2], '/products?a=1|https|')
-        self.assertEqual(self.request('/uploads/pet-gallery/pic.png')[2], '/uploads/pet-gallery/pic.png|http|')
-        self.assertEqual(self.request('/ws/support', {'Upgrade': 'websocket'})[2], '/ws/support|http|websocket')
+        self.assertEqual(
+            self.request('/api/products?a=1', {'X-Forwarded-Proto': 'https'})[2],
+            '/products?a=1|https||127.0.0.1',
+        )
+        # Untrusted client X-Forwarded-For must NOT be prepended; invalid XFP must fall back to $scheme.
+        self.assertEqual(
+            self.request('/api/products?b=2', {
+                'X-Forwarded-For': '203.0.113.99, 10.0.0.5',
+                'X-Forwarded-Proto': 'javascript',
+            })[2],
+            '/products?b=2|http||127.0.0.1',
+        )
+        self.assertEqual(
+            self.request('/uploads/pet-gallery/pic.png')[2],
+            '/uploads/pet-gallery/pic.png|http||127.0.0.1',
+        )
+        self.assertEqual(
+            self.request('/ws/support', {'Upgrade': 'websocket'})[2],
+            '/ws/support|http|websocket|127.0.0.1',
+        )
+
+    def test_security_header_hardening_and_deduplication(self):
+        for path in ('/api/products', '/ws/support', '/uploads/pet-gallery/pic.png'):
+            status, raw_headers, _ = self.request_all_headers(path)
+            self.assertEqual(status, 200)
+            by_name = {}
+            for name, value in raw_headers:
+                by_name.setdefault(name.lower(), []).append(value)
+            self.assertEqual(by_name.get('x-frame-options'), ['DENY'], f'duplicate/wrong XFO on {path}')
+            self.assertEqual(by_name.get('x-content-type-options'), ['nosniff'], f'duplicate XCTO on {path}')
+            self.assertEqual(len(by_name.get('content-security-policy', [])), 1, f'duplicate CSP on {path}')
+            self.assertNotIn('nginx/', ' '.join(by_name.get('server', [])))
+
+        _, upload_headers, _ = self.request('/uploads/pet-gallery/pic.png')
+        self.assertEqual(
+            upload_headers['Content-Security-Policy'],
+            "default-src 'none'; img-src 'self'; sandbox; frame-ancestors 'none'",
+        )
+
+    def test_edge_and_static_nginx_config_contracts(self):
+        edge_template = (ROOT / 'deploy/nginx/shoptest-edge.conf.template').read_text()
+        static_conf = (ROOT / 'deploy/nginx/shoptest-static.conf').read_text()
+        container_conf = (ROOT / 'frontend/nginx.container.conf').read_text()
+
+        for name, content in (
+            ('shoptest-edge.conf.template', edge_template),
+            ('shoptest-static.conf', static_conf),
+            ('nginx.container.conf', container_conf),
+        ):
+            self.assertIn('server_tokens off;', content, name)
+            self.assertNotIn('$proxy_add_x_forwarded_for', content, name)
+            self.assertNotIn('wss://$host', content, name)
+            self.assertIn("object-src 'none'", content, name)
+            self.assertIn("default-src 'none'; img-src 'self'; sandbox; frame-ancestors 'none'", content, name)
+            self.assertIn('proxy_hide_header Content-Security-Policy;', content, name)
+            self.assertIn('proxy_hide_header X-Frame-Options;', content, name)
+
+        self.assertIn('geo $realip_remote_addr $shop_trusted_proxy', edge_template)
+        self.assertIn('proxy_set_header X-Forwarded-Proto $shop_forwarded_proto;', edge_template)
+        self.assertNotIn('if ($http_x_forwarded_proto != "https")', edge_template)
+        self.assertIn('wss://${CANONICAL_SERVER_NAME}', edge_template)
+        self.assertNotIn('ws:', container_conf)
+
+    def test_edge_template_nginx_syntax_and_untrusted_xfp_rejection(self):
+        edge_template = (ROOT / 'deploy/nginx/shoptest-edge.conf.template').read_text()
+        with tempfile.TemporaryDirectory(prefix='shop-edge-nginx-') as tmpdir:
+            tmp_path = Path(tmpdir)
+            cert_path = tmp_path / 'dummy.crt'
+            key_path = tmp_path / 'dummy.key'
+            htpasswd = tmp_path / 'htpasswd'
+            htpasswd.write_text('admin:$apr1$dummy$dummy\n')
+            subprocess.run(
+                [
+                    'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-keyout', str(key_path), '-out', str(cert_path),
+                    '-days', '1', '-subj', '/CN=localhost',
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            replacements = {
+                '${CANONICAL_SERVER_NAME}': 'petsanything.com',
+                '${CANONICAL_REDIRECT_NAMES}': 'www.petsanything.com',
+                '${CSP_EXTRA_CONNECT_SRC}': '',
+                '${F2B_IP_REDIRECT_NAME}': '192.0.2.10',
+                '${F2B_SERVER_NAME}': 'fail2ban.example.test',
+                '${F2B_AUTH_FILE}': str(htpasswd),
+                '${F2B_DASHBOARD_PORT}': '8790',
+                '${F2B_SSL_CERTIFICATE}': str(cert_path),
+                '${F2B_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${SUB2API_SERVER_NAME}': 'api.example.test',
+                '${PDF_SERVER_NAME}': 'pdf.example.test',
+                '${PDF_SSL_CERTIFICATE}': str(cert_path),
+                '${PDF_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${SWITCHER_SERVER_NAME}': 'switch.example.test',
+                '${SWITCHER_SSL_CERTIFICATE}': str(cert_path),
+                '${SWITCHER_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${HTTPS_LISTEN_PORT}': '8443',
+                '${SSL_CERTIFICATE}': str(cert_path),
+                '${SSL_CERTIFICATE_KEY}': str(key_path),
+                '${CLIENT_MAX_BODY_SIZE}': '6m',
+                '${BACKEND_ORIGIN}': f'http://127.0.0.1:{self.backend.server_port}',
+            }
+            rendered = edge_template
+            for token, value in replacements.items():
+                rendered = rendered.replace(token, value)
+            rendered = rendered.replace('listen 80 default_server;', 'listen 127.0.0.1:18080 default_server;')
+            rendered = rendered.replace('listen 80;', 'listen 127.0.0.1:18080;')
+            rendered = rendered.replace('listen 8443 ssl default_server;', 'listen 127.0.0.1:18443 ssl default_server;')
+            rendered = rendered.replace('listen 8443 ssl;', 'listen 127.0.0.1:18443 ssl;')
+            conf_file = tmp_path / 'nginx.conf'
+            conf_file.write_text(f'pid {tmp_path}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\n{rendered}\n}}\n')
+            result = subprocess.run(
+                ['nginx', '-t', '-p', str(tmp_path), '-c', str(conf_file)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_spa_cache_and_health(self):
         self.assertEqual(self.request('/healthz')[0], 204)
@@ -113,6 +243,7 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
         self.assertIn("camera=()", headers['Permissions-Policy'])
         self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
+        self.assertNotIn("ws:", headers['Content-Security-Policy'])
         status, headers, body = self.request('/.well-known/security.txt')
         self.assertEqual((status, body), (200, 'Contact: https://petsanything.com/\n'))
         self.assertIn('max-age=86400', headers['Cache-Control'])

@@ -46,8 +46,11 @@ public class RequestCorrelationWebFilter implements WebFilter {
 
     private void applyDefaultSecurityHeaders(HttpHeaders headers) {
         headers.putIfAbsent("X-Content-Type-Options", List.of("nosniff"));
-        headers.putIfAbsent("X-Frame-Options", List.of("SAMEORIGIN"));
+        headers.putIfAbsent("X-Frame-Options", List.of("DENY"));
         headers.putIfAbsent("Referrer-Policy", List.of("strict-origin-when-cross-origin"));
+        headers.putIfAbsent("Permissions-Policy", List.of("camera=(), microphone=(), geolocation=(), payment=()"));
+        headers.putIfAbsent("Content-Security-Policy", List.of("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"));
+        headers.putIfAbsent(HttpHeaders.CACHE_CONTROL, List.of("no-store"));
     }
 
     private String resolveRequestId(String requestId, String correlationId) {

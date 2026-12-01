@@ -22,9 +22,10 @@ class RefreshTokenAtomicConsumeContractTest {
     @Test
     void consumeRefreshTokenUsesAtomicRedisScriptInsteadOfSeparateGetAndDelete() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("refresh-token");
         when(redis.execute(
                 ArgumentMatchers.<RedisScript<String>>any(),
-                eq(List.of("refresh:refresh-token"))))
+                eq(List.of(hashedKey))))
                 .thenReturn("mia");
         TokenBlacklistService service = newService(redisProvider(redis));
 
@@ -33,17 +34,18 @@ class RefreshTokenAtomicConsumeContractTest {
         assertEquals("mia", username);
         verify(redis).execute(
                 ArgumentMatchers.<RedisScript<String>>any(),
-                eq(List.of("refresh:refresh-token")));
+                eq(List.of(hashedKey)));
         verify(redis, never()).opsForValue();
-        verify(redis, never()).delete("refresh:refresh-token");
+        verify(redis, never()).delete(hashedKey);
     }
 
     @Test
     void consumeRefreshTokenReturnsNullWhenAtomicScriptFindsNoToken() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("missing-token");
         when(redis.execute(
                 ArgumentMatchers.<RedisScript<String>>any(),
-                eq(List.of("refresh:missing-token"))))
+                eq(List.of(hashedKey))))
                 .thenReturn(null);
         TokenBlacklistService service = newService(redisProvider(redis));
 
@@ -51,22 +53,23 @@ class RefreshTokenAtomicConsumeContractTest {
 
         verify(redis).execute(
                 ArgumentMatchers.<RedisScript<String>>any(),
-                eq(List.of("refresh:missing-token")));
-        verify(redis, never()).delete("refresh:missing-token");
+                eq(List.of(hashedKey)));
+        verify(redis, never()).delete(hashedKey);
     }
 
     @Test
     void consumeRefreshTokenFailsClosedWhenAtomicScriptFails() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        String hashedKey = TokenBlacklistService.refreshTokenRedisKey("refresh-token");
         when(redis.execute(
                 ArgumentMatchers.<RedisScript<String>>any(),
-                eq(List.of("refresh:refresh-token"))))
+                eq(List.of(hashedKey))))
                 .thenThrow(new RuntimeException("redis unavailable"));
         TokenBlacklistService service = newService(redisProvider(redis));
 
         assertNull(service.consumeRefreshToken("refresh-token"));
 
-        verify(redis, never()).delete("refresh:refresh-token");
+        verify(redis, never()).delete(hashedKey);
     }
 
     @SuppressWarnings("unchecked")

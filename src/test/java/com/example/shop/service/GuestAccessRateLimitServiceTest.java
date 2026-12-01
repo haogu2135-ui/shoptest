@@ -47,6 +47,7 @@ class GuestAccessRateLimitServiceTest {
         when(runtimeConfig.getBoolean("security.guest-access-rate-limit.enabled", true)).thenReturn(true);
         when(runtimeConfig.getBoolean("security.guest-access-rate-limit.redis-enabled", true)).thenReturn(false);
         when(runtimeConfig.getInt("security.guest-access-rate-limit.max-failures", 8)).thenReturn(2);
+        when(runtimeConfig.getInt("security.guest-access-rate-limit.order-max-failures", 10)).thenReturn(3);
         when(runtimeConfig.getInt("security.guest-access-rate-limit.client-max-failures", 30)).thenReturn(20);
         when(runtimeConfig.getInt("security.guest-access-rate-limit.window-minutes", 15)).thenReturn(1);
         when(runtimeConfig.getInt("security.guest-access-rate-limit.max-buckets", 100_000)).thenReturn(1000);
@@ -67,7 +68,32 @@ class GuestAccessRateLimitServiceTest {
                 () -> service.assertAllowed("payment-read", "SO202608160001", "guest@example.com", request));
 
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatus());
-        assertEquals(2, service.activeBucketCount());
+        assertEquals(3, service.activeBucketCount());
+    }
+
+    @Test
+    void enforcesClientBucketEvenWhenEmailOrOrderNoIsBlank() {
+        when(runtimeConfig.getInt("security.guest-access-rate-limit.client-max-failures", 30)).thenReturn(2);
+        MockHttpServletRequest request = request();
+
+        service.recordFailure("order-read", "SO202608160001", "", request);
+        service.recordFailure("order-read", "", null, request);
+
+        ResponseStatusException blocked = assertThrows(ResponseStatusException.class,
+                () -> service.assertAllowed("order-read", "SO202608160002", "", request));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatus());
+    }
+
+    @Test
+    void enforcesPerOrderFailureBucketAcrossEmailSpraying() {
+        MockHttpServletRequest request = request();
+        service.recordFailure("order-track", "SO202608160009", "a@example.com", request);
+        service.recordFailure("order-track", "SO202608160009", "b@example.com", request);
+        service.recordFailure("order-track", "SO202608160009", "c@example.com", request);
+
+        ResponseStatusException blocked = assertThrows(ResponseStatusException.class,
+                () -> service.assertAllowed("order-track", "SO202608160009", "d@example.com", request));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatus());
     }
 
     @Test
@@ -78,7 +104,7 @@ class GuestAccessRateLimitServiceTest {
         Map<String, ?> buckets = (Map<String, ?>) ReflectionTestUtils.getField(service, "buckets");
         assertTrue(buckets != null && !buckets.isEmpty());
         for (String key : buckets.keySet()) {
-            assertTrue(key.matches("(?:credential|client):[0-9a-f]{64}"));
+            assertTrue(key.matches("(?:credential|order|client):[0-9a-f]{64}"));
             assertFalse(key.contains("so202608160001"));
             assertFalse(key.contains("guest@example.com"));
             assertFalse(key.contains("203.0.113.19"));
@@ -132,12 +158,12 @@ class GuestAccessRateLimitServiceTest {
         redisService.recordFailure("support", "SO202608160001", "guest@example.com", request());
 
         org.mockito.ArgumentCaptor<String> keys = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(values, times(2)).increment(keys.capture());
+        verify(values, times(3)).increment(keys.capture());
         List<String> captured = keys.getAllValues();
-        assertTrue(captured.stream().allMatch(key -> key.matches("shop:guest-access:(?:credential|client):[0-9a-f]{64}")));
+        assertTrue(captured.stream().allMatch(key -> key.matches("shop:guest-access:(?:credential|order|client):[0-9a-f]{64}")));
         assertTrue(captured.stream().noneMatch(key -> key.contains("guest@example.com")
                 || key.contains("so202608160001") || key.contains("203.0.113.19")));
-        verify(redis, times(2)).expire(anyString(), eq(60L), eq(TimeUnit.SECONDS));
+        verify(redis, times(3)).expire(anyString(), eq(60L), eq(TimeUnit.SECONDS));
     }
 
     private MockHttpServletRequest request() {
