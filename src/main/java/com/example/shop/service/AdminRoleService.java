@@ -161,6 +161,18 @@ public class AdminRoleService {
             QUESTIONS_DELETE_PERMISSION,
             SECKILL_WRITE_PERMISSION,
             SECKILL_STATUS_PERMISSION);
+    private static final Set<String> SUPER_ADMIN_ONLY_PERMISSIONS = Set.of(
+            "permissions",
+            "docker",
+            DOCKER_READ_PERMISSION,
+            DOCKER_ACTION_PERMISSION,
+            "config-center",
+            CONFIG_CENTER_APPLY_PERMISSION,
+            CONFIG_CENTER_PUBLISH_PERMISSION,
+            "logs",
+            LOGS_DEBUG_PERMISSION,
+            LOGS_DOWNLOAD_PERMISSION,
+            AUDIT_LOGS_PURGE_PERMISSION);
     private static final List<String> ALL_ADMIN_PERMISSIONS = allAdminPermissions();
     private static final List<String> DEFAULT_ADMIN_PERMISSIONS = defaultAdminPermissions();
     private static final List<String> CUSTOMER_SERVICE_PERMISSIONS = List.of(
@@ -597,19 +609,6 @@ public class AdminRoleService {
         permissions.addAll(ADMIN_ACTION_PERMISSIONS);
         return List.copyOf(new LinkedHashSet<>(permissions));
     }
-
-    private static final Set<String> SUPER_ADMIN_ONLY_PERMISSIONS = Set.of(
-            "permissions",
-            "docker",
-            DOCKER_READ_PERMISSION,
-            DOCKER_ACTION_PERMISSION,
-            "config-center",
-            CONFIG_CENTER_APPLY_PERMISSION,
-            CONFIG_CENTER_PUBLISH_PERMISSION,
-            "logs",
-            LOGS_DEBUG_PERMISSION,
-            LOGS_DOWNLOAD_PERMISSION,
-            AUDIT_LOGS_PURGE_PERMISSION);
 
     private static List<String> defaultAdminPermissions() {
         List<String> permissions = new ArrayList<>(ADMIN_PAGES.size() + ADMIN_ACTION_PERMISSIONS.size());
