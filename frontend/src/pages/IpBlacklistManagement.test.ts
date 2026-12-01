@@ -17,13 +17,18 @@ describe('IpBlacklistManagement type-safety contracts', () => {
     expect(pageSource).not.toContain('catch (error: any)');
   });
 
-  it('announces snapshot refresh loading as a conditional busy status region', () => {
-    expect(pageSource).toContain('const blacklistSnapshotLoading = loading && entries.length === 0;');
-    expect(pageSource).toContain('role="status"');
-    expect(pageSource).toContain('aria-live="polite"');
-    expect(pageSource).toContain('aria-busy={blacklistSnapshotLoading}');
-    expect(pageSource).toContain("aria-label={blacklistSnapshotLoading ? t('common.loading') : undefined}");
-    expect(pageSource).toContain('spinning={blacklistSnapshotLoading}');
+  it('scopes loading skeleton to initial load, labels selects/modal inputs, and wires filter onPressEnter', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+    expect(pageSource).toContain('ariaLabel={statusFilterLabel}');
+    expect(pageSource).toContain('ariaLabel={sourceFilterLabel}');
+    expect(pageSource).toContain('onPressEnter={() => { void refreshData(); }}');
+    expect(pageSource).toContain('maxLength={45}');
+    expect(pageSource).toContain('maxLength={500}');
+    expect((pageSource.match(/showCount/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect(pageSource).toContain("aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.ipAddress')}`}");
+    expect(pageSource).toContain("aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.reason')}`}");
   });
 
   it('cancels stale blacklist and status reads', () => {

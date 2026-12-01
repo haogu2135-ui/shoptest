@@ -513,3 +513,10 @@ body .ant-modal-root .announcement-management-page__editorModal .ant-modal-foote
     max-width: 100%;
   }
 }
+
+.announcement-management__filteredEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 16px 8px;
+}

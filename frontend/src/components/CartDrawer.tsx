@@ -20,10 +20,16 @@ import {
   updateGuestCartQuantity,
 } from '../utils/guestCart';
 import {
+  getActiveSavedForLaterItems,
   getSavedForLaterItems,
+  loadSavedForLaterItems,
+  removeSavedItemAccountAware,
   replaceSavedForLaterItems,
   SAVE_FOR_LATER_STORAGE_KEY,
   saveCartItemForLater,
+  saveItemForLaterAccountAware,
+  syncGuestSavedItemsToAccount,
+  type SaveForLaterUpdatedEventDetail,
 } from '../utils/saveForLater';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
 import { paymentMethodLabel } from '../utils/paymentMethods';
@@ -96,7 +102,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [checkoutPaymentSubmitting, setCheckoutPaymentSubmitting] = useState<string | null>(null);
   const [updatingQuantityIds, setUpdatingQuantityIds] = useState<Record<number, boolean>>({});
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
-  const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getSavedForLaterItems().length);
+  const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getActiveSavedForLaterItems().length);
   const mountedRef = useRef(true);
   const itemsRef = useRef<CartItem[]>([]);
   const addOnSectionRef = useRef<HTMLDivElement | null>(null);
@@ -231,7 +237,20 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
 
   const openCart = useCallback((detailItems?: CartItem[]) => {
     setOpen(true);
-    setSavedForLaterCount(getSavedForLaterItems().length);
+    setSavedForLaterCount(getActiveSavedForLaterItems().length);
+    if (hasAuthenticatedCartSession()) {
+      const hasGuestSaved = getSavedForLaterItems().length > 0;
+      const syncPromise = hasGuestSaved ? syncGuestSavedItemsToAccount() : loadSavedForLaterItems();
+      void syncPromise
+        .then((savedItems) => {
+          if (mountedRef.current) {
+            setSavedForLaterCount(Array.isArray(savedItems) ? savedItems.length : getActiveSavedForLaterItems().length);
+          }
+        })
+        .catch((error) => {
+          reportNonBlockingError('CartDrawer.loadSavedForLater', error);
+        });
+    }
     if (Array.isArray(detailItems)) {
       loadCartAbortRef.current?.abort();
       loadCartRequestRef.current += 1;
@@ -276,10 +295,14 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       }
       scheduleCartRefresh();
     };
-    const refreshSavedForLaterCount = () => {
-      if (mountedRef.current) {
-        setSavedForLaterCount(getSavedForLaterItems().length);
+    const refreshSavedForLaterCount = (event?: Event) => {
+      if (!mountedRef.current) return;
+      const detail = (event as CustomEvent<SaveForLaterUpdatedEventDetail | undefined>)?.detail;
+      if (typeof detail?.count === 'number' && Number.isFinite(detail.count)) {
+        setSavedForLaterCount(Math.max(0, Math.floor(detail.count)));
+        return;
       }
+      setSavedForLaterCount(getActiveSavedForLaterItems().length);
     };
     const refreshGuestCartFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-guest-cart' && !getLocalStorageItem('token')) {
@@ -474,16 +497,19 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     loadCartAbortRef.current?.abort();
     loadCartRequestRef.current += 1;
     cancelQuantitySync([item.id]);
-    const previousSavedItems = getSavedForLaterItems();
-    const savedItem = saveCartItemForLater(item);
-    if (!savedItem) {
-      savingForLaterIdsRef.current.delete(item.id);
-      announceAccessibleMessage(t('messages.operationFailed'), 'error');
-      return;
-    }
+    const authenticated = hasAuthenticatedCartSession();
+    const previousGuestSavedItems = authenticated ? [] : getSavedForLaterItems();
+    let savedItemId: number | null = null;
     setSavingForLaterIds((current) => ({ ...current, [item.id]: true }));
     try {
-      const authenticated = hasAuthenticatedCartSession();
+      const savedItem = authenticated
+        ? await saveItemForLaterAccountAware(item)
+        : saveCartItemForLater(item);
+      if (!savedItem) {
+        announceAccessibleMessage(t('messages.operationFailed'), 'error');
+        return;
+      }
+      savedItemId = savedItem.id;
       let nextItems: CartItem[] | null = null;
       if (authenticated) {
         await cartApi.removeItem(item.id);
@@ -496,11 +522,25 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         itemsRef.current = nextItems;
         setItems(nextItems);
       }
+      if (mountedRef.current) {
+        setSavedForLaterCount(getActiveSavedForLaterItems().length);
+      }
       announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
       if (authenticated) dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });
     } catch (err: unknown) {
-      replaceSavedForLaterItems(previousSavedItems);
+      if (authenticated) {
+        if (savedItemId !== null) {
+          try {
+            await removeSavedItemAccountAware(savedItemId);
+          } catch (rollbackError) {
+            reportNonBlockingError('CartDrawer.rollbackSavedForLater', rollbackError);
+          }
+        }
+      } else {
+        replaceSavedForLaterItems(previousGuestSavedItems);
+      }
       if (!mountedRef.current) return;
+      setSavedForLaterCount(getActiveSavedForLaterItems().length);
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
     } finally {
       savingForLaterIdsRef.current.delete(item.id);

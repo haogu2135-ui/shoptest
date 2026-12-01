@@ -460,6 +460,7 @@ const PetGalleryManagement: React.FC = () => {
         <ShopSpace className="pet-gallery-management-page__filters" wrap>
           <ShopInput
             allowClear
+            maxLength={120}
             prefix={<SearchOutlined />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
@@ -507,7 +508,24 @@ const PetGalleryManagement: React.FC = () => {
           onChange={handleTableChange}
           scroll={{ x: 1380 }}
           locale={{
-            emptyText: <ShopEmpty description={t('pages.petGalleryAdmin.empty')} />,
+            emptyText: (keyword.trim() || statusFilter !== 'ALL' || sourceFilter !== 'ALL') ? (
+              <div className="pet-gallery-management-page__filteredEmpty">
+                <Text strong>{t('common.filteredEmptyTitle')}</Text>
+                <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+                <ShopButton
+                  size="small"
+                  onClick={() => {
+                    setKeyword('');
+                    setStatusFilter('ALL');
+                    setSourceFilter('ALL');
+                  }}
+                >
+                  {t('common.resetFilters')}
+                </ShopButton>
+              </div>
+            ) : (
+              <ShopEmpty description={t('pages.petGalleryAdmin.empty')} />
+            ),
           }}
         />
       </ShopCard>

@@ -10,10 +10,21 @@ import type { ProductPublic as Product } from '../types';
 import { addGuestCartItem } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
 import { clearCompareProducts, readCompareProductIds, removeCompareProduct } from '../utils/productCompare';
+import {
+  getCachedActiveStockAlerts,
+  isStockAlertAuthenticated,
+  loadActiveStockAlertIds,
+  readStockAlerts,
+  STOCK_ALERTS_UPDATED_EVENT,
+  subscribeStockAlert,
+  unsubscribeStockAlert,
+  type StockAlertsUpdatedEventDetail,
+} from '../utils/stockAlerts';
 import { needsOptionSelection } from '../utils/productOptions';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
+import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   buildCompareDecision,
@@ -57,6 +68,21 @@ const ProductCompare: React.FC = () => {
   const [compareLoadError, setCompareLoadError] = useState(false);
   const [compareLoadAttemptCount, setCompareLoadAttemptCount] = useState(0);
   const [showOnlyDifferences, setShowOnlyDifferences] = useState(false);
+  const [addingProductIds, setAddingProductIds] = useState<Set<number>>(() => new Set());
+  const [addingDirectReady, setAddingDirectReady] = useState(false);
+  const [alertedProductIds, setAlertedProductIds] = useState<Set<number>>(() => {
+    const ids = new Set<number>();
+    if (isStockAlertAuthenticated()) {
+      const cached = getCachedActiveStockAlerts();
+      if (cached) {
+        cached.forEach((alert) => ids.add(alert.productId));
+        return ids;
+      }
+    }
+    readStockAlerts().forEach((alert) => ids.add(alert.productId));
+    return ids;
+  });
+  const [togglingAlertProductIds, setTogglingAlertProductIds] = useState<Set<number>>(() => new Set());
   const compareCopy = useMemo(() => ({
     detailDifferences: t('pages.compare.detailDifferences'),
     different: t('pages.compare.different'),
@@ -71,7 +97,9 @@ const ProductCompare: React.FC = () => {
   const mountedRef = useRef(true);
   const compareFetchSeqRef = useRef(0);
   const compareAbortRef = useRef<AbortController | null>(null);
+  const pruningStaleIdsRef = useRef(false);
   const inFlightCartProductIds = useRef(new Set<number>());
+  const inFlightAlertProductIds = useRef(new Set<number>());
   const compareCartAbortControllersRef = useRef(new Map<number, AbortController>());
   const compareBulkCartAbortRef = useRef<AbortController | null>(null);
   const addingDirectReadyRef = useRef(false);
@@ -101,9 +129,15 @@ const ProductCompare: React.FC = () => {
       if (!isCurrentRequest()) return;
       const nextProducts = response.data.map((product) => localizeProduct(product, language));
       const nextProductIds = new Set(nextProducts.map((product) => product.id));
-      ids.forEach((id) => {
-        if (!nextProductIds.has(id)) removeCompareProduct(id);
-      });
+      const staleIds = ids.filter((id) => !nextProductIds.has(id));
+      if (staleIds.length > 0) {
+        pruningStaleIdsRef.current = true;
+        try {
+          staleIds.forEach((id) => removeCompareProduct(id));
+        } finally {
+          pruningStaleIdsRef.current = false;
+        }
+      }
       setProducts(nextProducts);
       setCompareLoadError(false);
     } catch (error) {
@@ -132,6 +166,7 @@ const ProductCompare: React.FC = () => {
       compareAbortRef.current?.abort();
       compareAbortRef.current = null;
       inFlightCartProductIds.current.clear();
+      inFlightAlertProductIds.current.clear();
       compareCartAbortControllersRef.current.forEach((controller) => controller.abort());
       compareCartAbortControllersRef.current.clear();
       compareBulkCartAbortRef.current?.abort();
@@ -142,7 +177,10 @@ const ProductCompare: React.FC = () => {
 
   useEffect(() => {
     fetchComparedProducts();
-    const refreshComparedProducts = () => fetchComparedProducts();
+    const refreshComparedProducts = () => {
+      if (pruningStaleIdsRef.current) return;
+      fetchComparedProducts();
+    };
     const refreshComparedProductsFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-product-compare') {
         fetchComparedProducts();
@@ -155,6 +193,48 @@ const ProductCompare: React.FC = () => {
       window.removeEventListener('storage', refreshComparedProductsFromStorage);
     };
   }, [fetchComparedProducts]);
+
+  useEffect(() => {
+    let disposed = false;
+    const abortController = createApiAbortController();
+    const syncAlerts = (event?: Event) => {
+      if (disposed || !mountedRef.current) return;
+      const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
+      if (Array.isArray(detail?.productIds)) {
+        setAlertedProductIds(new Set(detail.productIds));
+        return;
+      }
+      if (isStockAlertAuthenticated()) {
+        const cached = getCachedActiveStockAlerts();
+        if (cached) {
+          setAlertedProductIds(new Set(cached.map((alert) => alert.productId)));
+        }
+        return;
+      }
+      setAlertedProductIds(new Set(readStockAlerts().map((alert) => alert.productId)));
+    };
+    if (isStockAlertAuthenticated()) {
+      void loadActiveStockAlertIds({ signal: abortController.signal })
+        .then((ids) => {
+          if (!disposed && mountedRef.current && !abortController.signal.aborted) {
+            setAlertedProductIds(new Set(ids));
+          }
+        })
+        .catch((error) => {
+          if (!disposed && !abortController.signal.aborted) {
+            reportNonBlockingError('ProductCompare.loadStockAlerts', error);
+          }
+        });
+    }
+    window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, syncAlerts);
+    window.addEventListener('storage', syncAlerts);
+    return () => {
+      disposed = true;
+      abortController.abort();
+      window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, syncAlerts);
+      window.removeEventListener('storage', syncAlerts);
+    };
+  }, []);
 
   const compareProductMetrics = useMemo(() => {
     const comparedIds: number[] = [];
@@ -208,6 +288,11 @@ const ProductCompare: React.FC = () => {
       return;
     }
     inFlightCartProductIds.current.add(product.id);
+    setAddingProductIds((current) => {
+      const next = new Set(current);
+      next.add(product.id);
+      return next;
+    });
     const token = getLocalStorageItem('token');
     const abortController = createApiAbortController();
     compareCartAbortControllersRef.current.set(product.id, abortController);
@@ -233,6 +318,68 @@ const ProductCompare: React.FC = () => {
       if (compareCartAbortControllersRef.current.get(product.id) === abortController) {
         compareCartAbortControllersRef.current.delete(product.id);
       }
+      if (mountedRef.current) {
+        setAddingProductIds((current) => {
+          const next = new Set(current);
+          next.delete(product.id);
+          return next;
+        });
+      }
+    }
+  };
+
+  const toggleStockAlert = async (product: Product) => {
+    if (!mountedRef.current || inFlightAlertProductIds.current.has(product.id)) return;
+    if (compareActionsDisabled) {
+      announceAccessibleMessage(t('pages.compare.staleDataWarning'), 'warning');
+      return;
+    }
+    inFlightAlertProductIds.current.add(product.id);
+    setTogglingAlertProductIds((current) => {
+      const next = new Set(current);
+      next.add(product.id);
+      return next;
+    });
+    const alreadyAlerted = alertedProductIds.has(product.id);
+    try {
+      if (alreadyAlerted) {
+        await unsubscribeStockAlert(product.id);
+        if (!mountedRef.current) return;
+        setAlertedProductIds((current) => {
+          const next = new Set(current);
+          next.delete(product.id);
+          return next;
+        });
+        announceAccessibleMessage(t('pages.compare.notifyRemoved'), 'success');
+      } else {
+        const result = await subscribeStockAlert(product);
+        if (!mountedRef.current) return;
+        if (result.status !== 'invalid') {
+          setAlertedProductIds((current) => {
+            const next = new Set(current);
+            next.add(product.id);
+            return next;
+          });
+          announceAccessibleMessage(
+            result.status === 'exists' ? t('pages.stockAlerts.exists') : t('pages.compare.notifyAdded'),
+            'success',
+          );
+        }
+      }
+    } catch (error) {
+      if (mountedRef.current) {
+        reportNonBlockingError('ProductCompare.toggleStockAlert', error);
+        announceAccessibleMessage(getApiErrorMessage(error, t('messages.operationFailed'), language), 'error');
+      }
+    } finally {
+      inFlightAlertProductIds.current.delete(product.id);
+      if (mountedRef.current) {
+        setTogglingAlertProductIds((current) => {
+          const next = new Set(current);
+          next.delete(product.id);
+          return next;
+        });
+      }
     }
   };
 
@@ -249,7 +396,13 @@ const ProductCompare: React.FC = () => {
     const productsToAdd = directReadyProducts.filter((product) => !inFlightCartProductIds.current.has(product.id));
     if (productsToAdd.length === 0) return;
     addingDirectReadyRef.current = true;
+    setAddingDirectReady(true);
     productsToAdd.forEach((product) => inFlightCartProductIds.current.add(product.id));
+    setAddingProductIds((current) => {
+      const next = new Set(current);
+      productsToAdd.forEach((product) => next.add(product.id));
+      return next;
+    });
     const token = getLocalStorageItem('token');
     const abortController = createApiAbortController();
     compareBulkCartAbortRef.current = abortController;
@@ -286,6 +439,14 @@ const ProductCompare: React.FC = () => {
       productsToAdd.forEach((product) => inFlightCartProductIds.current.delete(product.id));
       if (compareBulkCartAbortRef.current === abortController) compareBulkCartAbortRef.current = null;
       addingDirectReadyRef.current = false;
+      if (mountedRef.current) {
+        setAddingDirectReady(false);
+        setAddingProductIds((current) => {
+          const next = new Set(current);
+          productsToAdd.forEach((product) => next.delete(product.id));
+          return next;
+        });
+      }
     }
   };
 
@@ -319,6 +480,11 @@ const ProductCompare: React.FC = () => {
     clearAll,
     addToCart,
     addDirectReadyProductsToCart,
+    addingProductIds,
+    addingDirectReady,
+    alertedProductIds,
+    togglingAlertProductIds,
+    toggleStockAlert,
     compareAddAllActionLabel,
     selectedCompareCount,
     compareAddMoreActionLabel,

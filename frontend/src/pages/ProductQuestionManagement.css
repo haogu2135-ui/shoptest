@@ -513,3 +513,16 @@
 .product-question-management-page__cellText {
   margin: 0;
 }
+
+.product-question-management-page__answerContext {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dce8e1;
+  border-radius: 8px;
+  background: #f6faf8;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1c3a2f;
+}

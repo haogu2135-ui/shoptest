@@ -105,6 +105,7 @@ const InventoryManagement: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [zeroStockConfirmOpen, setZeroStockConfirmOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchPending, setBatchPending] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -366,8 +367,52 @@ const InventoryManagement: React.FC = () => {
 
   const closeBatchModal = () => {
     if (batchSaving || batchAdjustRef.current) return;
+    setZeroStockConfirmOpen(false);
     setBatchModalOpen(false);
     batchForm.resetFields();
+  };
+
+  const executeBatchAdjust = async (mode: StockAdjustMode, numericAmount: number) => {
+    if (!mountedRef.current || batchAdjustRef.current) return;
+    batchAdjustRef.current = true;
+    setBatchPending(true);
+    try {
+      setBatchSaving(true);
+      const res = await adminApi.batchAdjustStock({
+        productIds: selectedProductIds,
+        mode: toBatchStockApiMode(mode),
+        amount: numericAmount,
+      });
+      if (!mountedRef.current) return;
+      const successCount = Number(res.data?.success ?? 0);
+      const failedCount = Number(res.data?.failed ?? 0);
+      const requestedCount = Number(res.data?.requested ?? selectedProductIds.length);
+      if (failedCount > 0) {
+        message.warning(t('pages.inventoryAdmin.batchPartialFailure', {
+          success: successCount,
+          failed: failedCount,
+        }));
+      } else {
+        message.success(t('pages.inventoryAdmin.batchSuccess', {
+          success: successCount,
+          requested: requestedCount,
+        }));
+      }
+      setZeroStockConfirmOpen(false);
+      setBatchModalOpen(false);
+      batchForm.resetFields();
+      setSelectedRowKeys([]);
+      if (mountedRef.current) await fetchInventory();
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.batchFailed'), language));
+    } finally {
+      batchAdjustRef.current = false;
+      if (mountedRef.current) {
+        setBatchSaving(false);
+        setBatchPending(false);
+      }
+    }
   };
 
   const handleBatchAdjust = async () => {
@@ -388,8 +433,6 @@ const InventoryManagement: React.FC = () => {
       message.warning(t('pages.inventoryAdmin.batchMaxLimitExceeded', { max: MAX_BATCH_STOCK_ITEMS }));
       return;
     }
-    batchAdjustRef.current = true;
-    setBatchPending(true);
     try {
       const values = await batchForm.validateFields();
       if (!mountedRef.current) return;
@@ -398,41 +441,15 @@ const InventoryManagement: React.FC = () => {
         message.error(t('pages.inventoryAdmin.batchAmountInvalid'));
         return;
       }
-      setBatchSaving(true);
-      const res = await adminApi.batchAdjustStock({
-        productIds: selectedProductIds,
-        mode: toBatchStockApiMode(values.mode),
-        amount: numericAmount,
-      });
-      if (!mountedRef.current) return;
-      const successCount = Number(res.data?.success ?? 0);
-      const failedCount = Number(res.data?.failed ?? 0);
-      const requestedCount = Number(res.data?.requested ?? selectedProductIds.length);
-      if (failedCount > 0) {
-        message.warning(t('pages.inventoryAdmin.batchPartialFailure', {
-          success: successCount,
-          failed: failedCount,
-        }));
-      } else {
-        message.success(t('pages.inventoryAdmin.batchSuccess', {
-          success: successCount,
-          requested: requestedCount,
-        }));
+      if (values.mode === 'set' && numericAmount === 0) {
+        setZeroStockConfirmOpen(true);
+        return;
       }
-      setBatchModalOpen(false);
-      batchForm.resetFields();
-      setSelectedRowKeys([]);
-      if (mountedRef.current) await fetchInventory();
+      await executeBatchAdjust(values.mode, numericAmount);
     } catch (error: unknown) {
       if (isFormValidationError(error)) return;
       if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.batchFailed'), language));
-    } finally {
-      batchAdjustRef.current = false;
-      if (mountedRef.current) {
-        setBatchSaving(false);
-        setBatchPending(false);
-      }
     }
   };
 
@@ -558,11 +575,16 @@ const InventoryManagement: React.FC = () => {
             <ShopSpace wrap className="inventory-page__filters">
               <ShopInput
                 allowClear
+                maxLength={120}
                 prefix={<SearchOutlined />}
                 value={keyword}
                 onChange={(event) => {
                   setKeyword(event.target.value);
                   setPage(1);
+                }}
+                onPressEnter={() => {
+                  setPage(1);
+                  void fetchInventory();
                 }}
                 disabled={actionsDisabled}
                 placeholder={t('common.search')}
@@ -681,6 +703,19 @@ const InventoryManagement: React.FC = () => {
               </ShopButton>
             </div>
           </div>
+
+          {levelFilter !== 'all' ? (
+            <ShopAlert
+              type="info"
+              showIcon
+              className="inventory-page__pageFilterNotice"
+              data-testid="inventory-page-filter-notice"
+              message={t('pages.inventoryAdmin.pageFilterNotice', {
+                shown: visibleProducts.length,
+                total: products.length,
+              })}
+            />
+          ) : null}
 
           {rawSelectedCount > 0 ? (
             <div
@@ -945,6 +980,24 @@ const InventoryManagement: React.FC = () => {
           </Text>
         </Form>
       </ShopModal>
+
+      <ShopConfirm
+        open={zeroStockConfirmOpen}
+        title={t('pages.inventoryAdmin.zeroStockConfirmTitle')}
+        description={t('pages.inventoryAdmin.zeroStockConfirmDescription', { count: selectedProductIds.length })}
+        okText={t('pages.inventoryAdmin.zeroStockConfirmOk')}
+        cancelText={t('common.cancel')}
+        confirmLoading={batchSaving}
+        okButtonProps={{ danger: true }}
+        className="profile-mobile-safe-modal inventory-page__zeroStockConfirmModal"
+        closeLabel={t('common.close')}
+        onOk={() => { void executeBatchAdjust('set', 0); }}
+        onCancel={() => {
+          if (!batchSaving) {
+            setZeroStockConfirmOpen(false);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -279,6 +279,8 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain('name="applicableScope"');
     expect(pageSource).toContain('name="applicableCategoryIds"');
     expect(pageSource).toContain('name="applicableProductIds"');
+    expect(pageSource).toContain("rules={[{ required: true, type: 'array', min: 1, message: t('pages.adminCoupons.applicableCategories') }]}");
+    expect(pageSource).toContain("rules={[{ required: true, type: 'array', min: 1, message: t('pages.adminCoupons.applicableProducts') }]}");
     expect(pageSource).toContain('name="maxClaimsPerUser"');
     expect(pageSource).toContain('applicableScope: normalizedApplicableScope');
     expect(pageSource).toContain('maxClaimsPerUser: normalizedMaxClaims');

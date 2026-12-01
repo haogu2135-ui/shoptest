@@ -454,102 +454,97 @@ const ProductQuestionManagement: React.FC = () => {
             ]}
           />
         </div>
-      ) : null}
-      <div className="product-question-mobile-list" aria-label={t('pages.adminQuestions.title')}>
-        {loading ? (
-          <div className="product-question-mobile-list__state">{t('common.loading')}</div>
-        ) : visibleQuestions.length ? visibleQuestions.map((question) => {
-          const hasAnswer = Boolean(String(question.answer || '').trim());
-          return (
-            <article className="product-question-card" key={question.id}>
-              <div className="product-question-card__header">
-                <div>
-                  <strong>{adminQuestionProductName(question)}</strong>
-                  <span>#{question.productId || question.product?.id || '-'}</span>
-                </div>
-                <ShopTag color={hasAnswer ? 'green' : 'orange'}>
-                  {hasAnswer ? t('pages.adminQuestions.statusAnswered') : t('pages.adminQuestions.statusUnanswered')}
-                </ShopTag>
+      ) : (
+        <>
+          <div className="product-question-mobile-list" aria-label={t('pages.adminQuestions.title')}>
+            {loading ? (
+              <div className="product-question-mobile-list__state">{t('common.loading')}</div>
+            ) : visibleQuestions.length ? visibleQuestions.map((question) => {
+              const hasAnswer = Boolean(String(question.answer || '').trim());
+              return (
+                <article className="product-question-card" key={question.id}>
+                  <div className="product-question-card__header">
+                    <div>
+                      <strong>{adminQuestionProductName(question)}</strong>
+                      <span>#{question.productId || question.product?.id || '-'}</span>
+                    </div>
+                    <ShopTag color={hasAnswer ? 'green' : 'orange'}>
+                      {hasAnswer ? t('pages.adminQuestions.statusAnswered') : t('pages.adminQuestions.statusUnanswered')}
+                    </ShopTag>
+                  </div>
+                  <dl className="product-question-card__details">
+                    <div>
+                      <dt>{t('pages.adminQuestions.user')}</dt>
+                      <dd>{question.username || question.userId || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('pages.adminQuestions.question')}</dt>
+                      <dd>{question.question || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('pages.adminQuestions.answer')}</dt>
+                      <dd className={!hasAnswer ? 'product-question-card__pending' : undefined}>
+                        {hasAnswer ? question.answer : t('pages.adminQuestions.noAnswer')}
+                      </dd>
+                    </div>
+                    <div className="product-question-card__timeGrid">
+                      <div>
+                        <dt>{t('pages.adminQuestions.createdAt')}</dt>
+                        <dd>{formatTime(question.createdAt)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('pages.adminQuestions.answeredAt')}</dt>
+                        <dd>{formatTime(question.answeredAt)}</dd>
+                      </div>
+                    </div>
+                  </dl>
+                  {renderQuestionActions(question, 'card')}
+                </article>
+              );
+            }) : (
+              <div className="product-question-mobile-list__state">
+                <span>{t('pages.adminQuestions.empty', { defaultValue: 'No questions' })}</span>
+                {statusFilter === 'UNANSWERED' ? (
+                  <ShopButton
+                    size="small"
+                    type="primary"
+                    className="product-question-management-page__showAllBtn"
+                    onClick={() => setStatusFilter('ALL')}
+                  >
+                    {t('pages.adminQuestions.showAllQuestions')}
+                  </ShopButton>
+                ) : null}
               </div>
-              <dl className="product-question-card__details">
-                <div>
-                  <dt>{t('pages.adminQuestions.user')}</dt>
-                  <dd>{question.username || question.userId || '-'}</dd>
-                </div>
-                <div>
-                  <dt>{t('pages.adminQuestions.question')}</dt>
-                  <dd>{question.question || '-'}</dd>
-                </div>
-                <div>
-                  <dt>{t('pages.adminQuestions.answer')}</dt>
-                  <dd className={!hasAnswer ? 'product-question-card__pending' : undefined}>
-                    {hasAnswer ? question.answer : t('pages.adminQuestions.noAnswer')}
-                  </dd>
-                </div>
-                <div className="product-question-card__timeGrid">
-                  <div>
-                    <dt>{t('pages.adminQuestions.createdAt')}</dt>
-                    <dd>{formatTime(question.createdAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('pages.adminQuestions.answeredAt')}</dt>
-                    <dd>{formatTime(question.answeredAt)}</dd>
-                  </div>
-                </div>
-              </dl>
-              {renderQuestionActions(question, 'card')}
-            </article>
-          );
-        }) : loadError ? (
-          <div className="product-question-mobile-list__state">
-            <strong>{t('pages.adminQuestions.loadErrorTitle')}</strong>
-            <span>{loadError}</span>
-            <ShopButton size="small" onClick={loadQuestions} loading={loading}>
-              {t('common.retry')}
-            </ShopButton>
+            )}
           </div>
-        ) : (
-          <div className="product-question-mobile-list__state">
-            <span>{t('pages.adminQuestions.empty', { defaultValue: 'No questions' })}</span>
-            {statusFilter === 'UNANSWERED' ? (
-              <ShopButton
-                size="small"
-                type="primary"
-                className="product-question-management-page__showAllBtn"
-                onClick={() => setStatusFilter('ALL')}
-              >
-                {t('pages.adminQuestions.showAllQuestions')}
-              </ShopButton>
-            ) : null}
-          </div>
-        )}
-      </div>
-      <Table
-        className="product-question-management-page__table"
-        columns={columns}
-        dataSource={visibleQuestions}
-        rowKey="id"
-        loading={loading}
-        pagination={{ pageSize: 10, showTotal: (total) => t('pages.adminQuestions.total', { count: total }) }}
-        locale={{
-          emptyText: !loading && !loadError && statusFilter === 'UNANSWERED' ? (
-            <div className="product-question-management-page__emptyState">
-              <ShopEmpty description={t('pages.adminQuestions.empty', { defaultValue: 'No questions' })} />
-              <ShopButton
-                size="small"
-                type="primary"
-                className="product-question-management-page__showAllBtn"
-                onClick={() => setStatusFilter('ALL')}
-              >
-                {t('pages.adminQuestions.showAllQuestions')}
-              </ShopButton>
-            </div>
-          ) : undefined,
-        }}
-        bordered
-        size="middle"
-        scroll={{ x: 1460 }}
-      />
+          <Table
+            className="product-question-management-page__table"
+            columns={columns}
+            dataSource={visibleQuestions}
+            rowKey="id"
+            loading={loading}
+            pagination={{ pageSize: 10, showTotal: (total) => t('pages.adminQuestions.total', { count: total }) }}
+            locale={{
+              emptyText: !loading && !loadError && statusFilter === 'UNANSWERED' ? (
+                <div className="product-question-management-page__emptyState">
+                  <ShopEmpty description={t('pages.adminQuestions.empty', { defaultValue: 'No questions' })} />
+                  <ShopButton
+                    size="small"
+                    type="primary"
+                    className="product-question-management-page__showAllBtn"
+                    onClick={() => setStatusFilter('ALL')}
+                  >
+                    {t('pages.adminQuestions.showAllQuestions')}
+                  </ShopButton>
+                </div>
+              ) : undefined,
+            }}
+            bordered
+            size="middle"
+            scroll={{ x: 1460 }}
+          />
+        </>
+      )}
       <ShopModal
         className="profile-mobile-safe-modal product-question-management-page__answerModal"
         open={!!answerTarget}
@@ -557,11 +552,27 @@ const ProductQuestionManagement: React.FC = () => {
         onOk={handleAnswer}
         okText={t('pages.adminQuestions.answerAction')}
         cancelText={t('common.cancel')}
-        okButtonProps={{ disabled: !canAnswerQuestions || actionsDisabledByStaleData, 'aria-label': answerSubmitActionLabel, title: answerSubmitActionLabel }}
+        okButtonProps={{
+          disabled: !canAnswerQuestions || actionsDisabledByStaleData || !answerText.trim(),
+          'aria-label': answerSubmitActionLabel,
+          title: answerSubmitActionLabel,
+        }}
         cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${answerSubmitActionLabel}`, title: `${t('common.cancel')}: ${answerSubmitActionLabel}` }}
         confirmLoading={answering}
         title={t('pages.adminQuestions.answerAction')}
       >
+        {answerTarget ? (
+          <div className="product-question-management-page__answerContext" data-testid="admin-question-answer-context">
+            <div className="product-question-management-page__answerContextProduct">
+              <strong>{t('pages.adminQuestions.product')}:</strong>{' '}
+              <span>{adminQuestionProductName(answerTarget)}</span>
+            </div>
+            <div className="product-question-management-page__answerContextQuestion">
+              <strong>{t('pages.adminQuestions.question')}:</strong>{' '}
+              <span>{answerTarget.question || '-'}</span>
+            </div>
+          </div>
+        ) : null}
         <ShopTextArea
           rows={6}
           value={answerText}

@@ -70,5 +70,7 @@ describe('CategoryManagement readiness panel guards', () => {
 
   it('provides explicit horizontal table scroll width to prevent column clipping', () => {
     expect(pageSource).toContain('scroll={{ x: 1240 }}');
+    expect(pageSource).toContain("t('common.resetFilters')");
+    expect(pageSource.match(/maxLength=\{(?:100|500)\} showCount/g)?.length).toBeGreaterThanOrEqual(9);
   });
 });

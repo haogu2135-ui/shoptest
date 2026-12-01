@@ -653,3 +653,10 @@
   object-fit: cover;
   border-radius: 8px;
 }
+
+.category-management-page__filteredEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 16px 8px;
+}

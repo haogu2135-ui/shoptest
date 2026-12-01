@@ -19,6 +19,7 @@ export type CartSavedPanelProps = {
   getCartItemName: (item: Pick<SavedForLaterItem, 'productId' | 'productName'>) => string;
   getSavedAgeDays: (savedAt?: number) => number;
   hasStaleCartData: boolean;
+  isAuthenticated?: boolean;
   language: string;
   moveAllSavedActionLabel: string;
   moveSavedItemToCart: (item: SavedForLaterItem) => void;
@@ -40,6 +41,7 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
   getCartItemName,
   getSavedAgeDays,
   hasStaleCartData,
+  isAuthenticated = false,
   language,
   moveAllSavedActionLabel,
   moveSavedItemToCart,
@@ -61,6 +63,11 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
   >
     <div className="cart-page__panelHead">
       <h2 className="cart-page__panelTitle">{`${t('pages.cart.saveForLaterTitle')} (${savedItems.length})`}</h2>
+      {isAuthenticated && savedItems.length > 0 ? (
+        <ShopTag color="green" className="cart-page__savedSyncedTag" data-cart-saved-synced="true">
+          {t('pages.cart.savedSynced')}
+        </ShopTag>
+      ) : null}
       {savedItems.length > 0 ? (
         <ShopButton
           size="small"

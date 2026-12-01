@@ -168,3 +168,10 @@
     white-space: normal;
   }
 }
+
+.pet-gallery-management-page__filteredEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 16px 8px;
+}

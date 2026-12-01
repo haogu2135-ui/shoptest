@@ -719,6 +719,16 @@ ${paymentModal}`;
     expect(returnModals).toContain('data-profile-return-items="true"');
     expect(returnModals).toContain("t('pages.orderTracking.cancelManualRefundHint')");
     expect(returnModals).toContain("t('pages.orderTracking.editShippingAddressTitle')");
+    expect(infoPanel).toContain('clearStoredAuthSession()');
+    expect(infoPanel).not.toContain('clearStoredAuthCredentials()');
+    expect(orderDetail).toContain('<ReturnEvidenceImage');
+    expect(returnModals).toContain('<ReturnEvidenceImage');
+    expect(returnModals).toContain('accept="image/jpeg,image/png,image/gif"');
+    expect(returnModals).not.toContain('image/webp');
+    expect(returnModals).toContain("t('pages.profile.returnQtyAria'");
+    expect(source).toContain("t('pages.profile.reorderSummaryTitle')");
+    expect(source).toContain("t('pages.profile.reorderGoToCart')");
+    expect(readProfileOrderActionsSource()).toContain('orderApi.reorder(');
   });
 
 });

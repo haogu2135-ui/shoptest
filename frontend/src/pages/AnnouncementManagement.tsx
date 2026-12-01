@@ -522,6 +522,7 @@ const AnnouncementManagement: React.FC = () => {
         <ShopSpace className="announcement-management__toolbar" wrap role="search" aria-label={announcementSearchRegionLabel} title={announcementSearchRegionLabel}>
           <ShopInput
             allowClear
+            maxLength={120}
             prefix={<SearchOutlined />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
@@ -550,6 +551,23 @@ const AnnouncementManagement: React.FC = () => {
           rowKey={(record) => String(record.id)}
           dataSource={announcements}
           loading={loading}
+          locale={{
+            emptyText: (keyword.trim() || statusFilter) ? (
+              <div className="announcement-management__filteredEmpty">
+                <Text strong>{t('common.filteredEmptyTitle')}</Text>
+                <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+                <ShopButton
+                  size="small"
+                  onClick={() => {
+                    setKeyword('');
+                    setStatusFilter(undefined);
+                  }}
+                >
+                  {t('common.resetFilters')}
+                </ShopButton>
+              </div>
+            ) : undefined,
+          }}
           pagination={{
             current: pageState.page,
             pageSize: pageState.size,

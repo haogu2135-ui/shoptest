@@ -27,6 +27,8 @@ jest.mock('../api', () => ({
     cancelOrder: jest.fn(),
     cancelGuestOrder: jest.fn(),
     confirm: jest.fn(),
+    fetchGuestReturnImageBlob: jest.fn(),
+    fetchReturnImageBlob: jest.fn(),
     requestReturn: jest.fn(),
     returnOrder: jest.fn(),
     submitReturnShipment: jest.fn(),
@@ -902,5 +904,82 @@ describe('OrderTracking after-sales return and refund polish', () => {
     expect(paymentApi.syncGuestOrderPayment).toBeDefined();
     expect(source).toContain('paymentApi.syncGuestOrderPayment');
     unmount();
+  });
+
+  it('renders persisted guest returnImageUrls via ReturnEvidenceImage and uses local ObjectURL preview without webp in return modal', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    let blobSeq = 0;
+    URL.createObjectURL = jest.fn(() => `blob:guest-preview-${++blobSeq}`);
+    URL.revokeObjectURL = jest.fn();
+
+    try {
+      (orderApi.fetchGuestReturnImageBlob as jest.Mock).mockResolvedValueOnce({
+        data: new Blob(['img'], { type: 'image/png' }),
+      });
+      (orderApi.uploadGuestReturnImage as jest.Mock).mockResolvedValueOnce({
+        data: { imageUrl: '/api/orders/guest/return-images/pre-1.png' },
+      });
+      (orderApi.track as jest.Mock).mockResolvedValueOnce({
+        data: {
+          detailsRestricted: false,
+          items: [{ id: 10, productId: 501, quantity: 3, price: 40, productName: 'Orthopedic Bed' }],
+          order: makeTrackedOrder({
+            status: 'COMPLETED',
+            returnable: true,
+            returnImageUrls: ['/api/orders/42/return-images/persisted-1.png'],
+          }),
+        },
+      });
+
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/track-order']}>
+          <OrderTracking />
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+      fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+      fireEvent.submit(document.querySelector('form')!);
+
+      await waitFor(() => expect(orderApi.fetchGuestReturnImageBlob).toHaveBeenCalledWith(
+        '/api/orders/42/return-images/persisted-1.png',
+        expect.objectContaining({ email: 'guest@example.com', orderNo: 'SO202606080001' }),
+        expect.any(Object),
+      ));
+      const persistedImg = await screen.findByAltText('pages.orderTracking.returnEvidencePhotos 1');
+      expect(persistedImg).toHaveAttribute('src', 'blob:guest-preview-1');
+
+      // Open return request modal and verify accept, qty aria-label, and local preview on upload
+      fireEvent.click(screen.getByRole('button', { name: /Return order: SO202606080001/i }));
+      const dialog = screen.getByRole('dialog');
+      const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+      expect(fileInput.getAttribute('accept')).toBe('image/jpeg,image/png,image/gif');
+
+      // Select item checkbox and check qty input aria-label
+      const checkbox = dialog.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      fireEvent.click(checkbox);
+      const qtyInput = dialog.querySelector('input[type="number"]') as HTMLInputElement;
+      expect(qtyInput.getAttribute('aria-label')).toContain('pages.orderTracking.returnQtyAria');
+
+      // Upload photo and confirm local preview ObjectURL is used
+      const file = new File(['png-bytes'], 'photo.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      await waitFor(() => {
+        const imgs = Array.from(dialog.querySelectorAll('img'));
+        expect(imgs.some((img) => img.getAttribute('src') === 'blob:guest-preview-2')).toBe(true);
+      });
+
+      // Close modal -> revokes pre-submit local preview ObjectURL
+      fireEvent.click(screen.getByRole('button', { name: /Cancel: Return order: SO202606080001/i }));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:guest-preview-2');
+
+      unmount();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:guest-preview-1');
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

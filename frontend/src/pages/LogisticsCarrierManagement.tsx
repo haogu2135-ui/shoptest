@@ -421,19 +421,52 @@ const LogisticsCarrierManagement: React.FC = () => {
         </div>
       </section>
       <Table
+        className="logistics-carrier-page__mobileCardTable"
         rowKey="id"
         loading={loading}
         dataSource={filteredCarriers}
         bordered
         scroll={{ x: 920 }}
+        pagination={{
+          showTotal: (count) => t('common.tableTotal', { count }),
+        }}
+        locale={{
+          emptyText: (keyword.trim() || statusFilter) ? (
+            <div className="logistics-carrier-page__filteredEmpty">
+              <Text strong>{t('common.filteredEmptyTitle')}</Text>
+              <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+              <ShopButton
+                size="small"
+                onClick={() => {
+                  setKeyword('');
+                  setStatusFilter(undefined);
+                }}
+              >
+                {t('common.resetFilters')}
+              </ShopButton>
+            </div>
+          ) : undefined,
+        }}
         columns={[
-          { title: t('pages.logisticsCarriers.name'), dataIndex: 'name', key: 'name' },
-          { title: t('pages.logisticsCarriers.trackingCode'), dataIndex: 'trackingCode', key: 'trackingCode', width: 180 },
+          {
+            title: t('pages.logisticsCarriers.name'),
+            dataIndex: 'name',
+            key: 'name',
+            onCell: () => ({ 'data-label': t('pages.logisticsCarriers.name') }),
+          },
+          {
+            title: t('pages.logisticsCarriers.trackingCode'),
+            dataIndex: 'trackingCode',
+            key: 'trackingCode',
+            width: 180,
+            onCell: () => ({ 'data-label': t('pages.logisticsCarriers.trackingCode') }),
+          },
           {
             title: t('common.status'),
             dataIndex: 'status',
             key: 'status',
             width: 120,
+            onCell: () => ({ 'data-label': t('common.status') }),
             render: (status: string) => (
               <ShopTag color={String(status || '').trim().toUpperCase() === 'ACTIVE' ? 'green' : 'default'}>
                 {formatCarrierStatus(status)}
@@ -444,6 +477,7 @@ const LogisticsCarrierManagement: React.FC = () => {
             title: t('pages.logisticsCarriers.readiness'),
             key: 'readiness',
             width: 150,
+            onCell: () => ({ 'data-label': t('pages.logisticsCarriers.readiness') }),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const readySignals = getCarrierReadiness(carrier);
               return (
@@ -453,11 +487,18 @@ const LogisticsCarrierManagement: React.FC = () => {
               );
             },
           },
-          { title: t('pages.logisticsCarriers.sortOrder'), dataIndex: 'sortOrder', key: 'sortOrder', width: 100 },
+          {
+            title: t('pages.logisticsCarriers.sortOrder'),
+            dataIndex: 'sortOrder',
+            key: 'sortOrder',
+            width: 100,
+            onCell: () => ({ 'data-label': t('pages.logisticsCarriers.sortOrder') }),
+          },
           {
             title: t('common.actions'),
             key: 'actions',
             width: 180,
+            onCell: () => ({ 'data-label': t('common.actions') }),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const carrierName = carrier.name || `#${carrier.id}`;
               const editActionLabel = `${t('common.edit')}: ${carrierName}`;
@@ -502,10 +543,10 @@ const LogisticsCarrierManagement: React.FC = () => {
       >
         <Form form={form} layout="vertical">
 	          <Form.Item name="name" label={t('pages.logisticsCarriers.name')} rules={[{ required: true, message: t('pages.logisticsCarriers.nameRequired') }]}>
-	            <ShopInput placeholder="DHL Express" aria-label={carrierNameInputLabel} title={carrierNameInputLabel} />
+	            <ShopInput maxLength={100} showCount placeholder="DHL Express" aria-label={carrierNameInputLabel} title={carrierNameInputLabel} />
 	          </Form.Item>
 	          <Form.Item name="trackingCode" label={t('pages.logisticsCarriers.trackingCode')} rules={[{ required: true, message: t('pages.logisticsCarriers.codeRequired') }]}>
-	            <ShopInput placeholder="100001" aria-label={carrierCodeInputLabel} title={carrierCodeInputLabel} />
+	            <ShopInput maxLength={64} showCount placeholder="100001" aria-label={carrierCodeInputLabel} title={carrierCodeInputLabel} />
 	          </Form.Item>
 	          <Form.Item name="status" label={t('common.status')} rules={[{ required: true }]}>
 	            <ShopSelect popupClassName="shop-mobile-popup-layer"

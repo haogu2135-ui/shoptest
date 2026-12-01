@@ -61,5 +61,11 @@ describe('BrandManagement health panel guards', () => {
 
   it('provides adequate horizontal table scroll width (>= 1040) to prevent cell clipping', () => {
     expect(pageSource).toContain('scroll={{ x: 1080 }}');
+    expect(pageSource).toContain("showTotal: (count) => t('common.tableTotal', { count })");
+    expect(pageSource).toContain("t('common.resetFilters')");
+    expect(pageSource).toContain('maxLength={100} showCount');
+    expect(pageSource).toContain('maxLength={500} showCount');
+    expect(pageSource).toContain('maxLength={1000} showCount');
+    expect(pageSource).toContain("t('pages.productAdmin.urlImportInvalid')");
   });
 });

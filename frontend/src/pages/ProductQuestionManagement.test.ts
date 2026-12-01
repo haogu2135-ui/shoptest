@@ -59,5 +59,7 @@ describe('ProductQuestionManagement source guards', () => {
     expect(pageSource).toContain('scroll={{ x: 1460 }}');
     expect(pageSource).toContain("setStatusFilter('ALL')");
     expect(pageSource).toContain('product-question-management-page__showAllBtn');
+    expect(pageSource).toContain('data-testid="admin-question-answer-context"');
+    expect(pageSource).toContain('!answerText.trim()');
   });
 });

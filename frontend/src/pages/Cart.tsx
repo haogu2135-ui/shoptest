@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { cartApi, createApiAbortController } from '../api';
 import type { CartItem, ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -11,9 +12,25 @@ import { useCartItemMutations } from '../hooks/useCartItemMutations';
 import { useCartQuantityActions } from '../hooks/useCartQuantityActions';
 import { useCartRecoveryAdds } from '../hooks/useCartRecoveryAdds';
 import { useCartSessionData } from '../hooks/useCartSessionData';
-import { type SavedForLaterItem } from '../utils/saveForLater';
+import {
+  getActiveSavedForLaterItems,
+  loadSavedForLaterItems,
+  moveSavedItemToCartAccountAware,
+  removeSavedItemAccountAware,
+  SAVE_FOR_LATER_UPDATED_EVENT,
+  saveItemForLaterAccountAware,
+  syncGuestSavedItemsToAccount,
+  type SavedForLaterItem,
+} from '../utils/saveForLater';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import { getApiErrorMessage } from '../utils/apiError';
+import { allSettledWithConcurrency } from '../utils/asyncBatch';
+import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
+import { hasAuthenticatedCartSession } from '../utils/cartSession';
 import { conversionConfig } from '../utils/conversionConfig';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
+import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   canCartItemCheckout as canCheckout,
   deriveCartShippingSummary,
@@ -46,9 +63,27 @@ import './Cart.css';
 export { deriveCartCheckoutMetrics } from './cartHelpers';
 
 const Cart: React.FC = () => {
+  const hasAccountSaveForLaterStore = (
+    typeof loadSavedForLaterItems === 'function'
+    && typeof syncGuestSavedItemsToAccount === 'function'
+    && typeof saveItemForLaterAccountAware === 'function'
+    && typeof removeSavedItemAccountAware === 'function'
+    && typeof moveSavedItemToCartAccountAware === 'function'
+  );
+  const readActiveSavedItemsSnapshot = useCallback((): SavedForLaterItem[] => {
+    if (typeof getActiveSavedForLaterItems === 'function') {
+      const items = getActiveSavedForLaterItems();
+      return Array.isArray(items) ? items : [];
+    }
+    return getSavedForLaterItemsSnapshot();
+  }, []);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [savedItems, setSavedItems] = useState<SavedForLaterItem[]>(() => getSavedForLaterItemsSnapshot());
+  const [savedItems, setSavedItems] = useState<SavedForLaterItem[]>(() => (
+    typeof getActiveSavedForLaterItems === 'function'
+      ? (Array.isArray(getActiveSavedForLaterItems()) ? getActiveSavedForLaterItems() : [])
+      : getSavedForLaterItemsSnapshot()
+  ));
   const [recentProducts, setRecentProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -162,12 +197,12 @@ const Cart: React.FC = () => {
 
   const {
     moveItemToWishlist,
-    moveSavedItemToCart,
-    moveSavedItemsToCart,
+    moveSavedItemToCart: moveSavedItemToCartLocal,
+    moveSavedItemsToCart: moveSavedItemsToCartLocal,
     removeItem,
     removeItems,
-    removeSavedItem,
-    saveForLater,
+    removeSavedItem: removeSavedItemLocal,
+    saveForLater: saveForLaterLocal,
   } = useCartItemMutations({
     canCheckout,
     cartItems,
@@ -192,6 +227,246 @@ const Cart: React.FC = () => {
     setSelectedIds,
     t,
   });
+
+  useEffect(() => {
+    if (!hasAccountSaveForLaterStore) return;
+    let disposed = false;
+    let activeAbort: AbortController | null = null;
+    const hydrateAccountSavedItems = async () => {
+      activeAbort?.abort();
+      if (!hasAuthenticatedCartSession()) {
+        if (!disposed) {
+          setSavedItems(readActiveSavedItemsSnapshot());
+        }
+        return;
+      }
+      const abortController = createApiAbortController();
+      activeAbort = abortController;
+      const hadGuestSaved = getSavedForLaterItemsSnapshot().length > 0;
+      try {
+        const syncedItems = hadGuestSaved
+          ? await syncGuestSavedItemsToAccount({ signal: abortController.signal })
+          : await loadSavedForLaterItems({ signal: abortController.signal });
+        if (disposed || abortController.signal.aborted || !mountedRef.current) return;
+        setSavedItems(Array.isArray(syncedItems) ? syncedItems : []);
+        if (hadGuestSaved) {
+          announceAccessibleMessage(t('pages.cart.savedSynced'), 'success');
+        }
+      } catch (error: unknown) {
+        if (disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('Cart.hydrateSavedForLater', error);
+      } finally {
+        if (activeAbort === abortController) activeAbort = null;
+      }
+    };
+    const handleSavedItemsUpdated = () => {
+      if (!disposed && mountedRef.current && hasAuthenticatedCartSession()) {
+        setSavedItems(readActiveSavedItemsSnapshot());
+      }
+    };
+    const handleAuthChanged = () => {
+      void hydrateAccountSavedItems();
+    };
+    void hydrateAccountSavedItems();
+    window.addEventListener(SAVE_FOR_LATER_UPDATED_EVENT, handleSavedItemsUpdated);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthChanged);
+    return () => {
+      disposed = true;
+      activeAbort?.abort();
+      activeAbort = null;
+      window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, handleSavedItemsUpdated);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthChanged);
+    };
+  }, [hasAccountSaveForLaterStore, mountedRef, readActiveSavedItemsSnapshot, t]);
+
+  const saveForLater = useCallback(async (item: CartItem) => {
+    if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore) {
+      await saveForLaterLocal(item);
+      return;
+    }
+    if (hasStaleCartData || removingItemIds.includes(item.id)) return;
+    const mutationRequestId = invalidateCartSnapshotRequests();
+    cancelPendingQuantitySync([item.id]);
+    setRemovingItemIds((ids) => Array.from(new Set([...ids, item.id])));
+    let savedItem: SavedForLaterItem | null = null;
+    try {
+      savedItem = await saveItemForLaterAccountAware(item);
+      if (!mountedRef.current) return;
+      if (!savedItem) {
+        announceAccessibleMessage(t('messages.operationFailed'), 'error');
+        return;
+      }
+      await cartApi.removeItem(item.id);
+      if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
+      const nextItems = cartItemsRef.current.filter((cartItem) => cartItem.id !== item.id);
+      cartItemsRef.current = nextItems;
+      setCartItems(nextItems);
+      setSelectedIds((ids) => ids.filter((id) => id !== item.id));
+      setSavedItems(readActiveSavedItemsSnapshot());
+      resetCheckoutStateAfterCartMutation();
+      announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
+      dispatchDomEvent('shop:cart-updated', { items: nextItems });
+    } catch (error: unknown) {
+      if (savedItem) {
+        try {
+          await removeSavedItemAccountAware(savedItem.id);
+        } catch (rollbackError) {
+          reportNonBlockingError('Cart.rollbackSavedForLater', rollbackError);
+        }
+      }
+      if (!mountedRef.current) return;
+      setSavedItems(readActiveSavedItemsSnapshot());
+      announceAccessibleMessage(getApiErrorMessage(error, t('messages.operationFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) {
+        setRemovingItemIds((ids) => ids.filter((id) => id !== item.id));
+      }
+    }
+  }, [
+    cancelPendingQuantitySync,
+    hasAccountSaveForLaterStore,
+    hasStaleCartData,
+    invalidateCartSnapshotRequests,
+    isCurrentCartSnapshotRequest,
+    language,
+    mountedRef,
+    readActiveSavedItemsSnapshot,
+    removingItemIds,
+    resetCheckoutStateAfterCartMutation,
+    saveForLaterLocal,
+    t,
+  ]);
+
+  const removeSavedItem = useCallback(async (itemId: number) => {
+    if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore) {
+      removeSavedItemLocal(itemId);
+      return;
+    }
+    try {
+      const remaining = await removeSavedItemAccountAware(itemId);
+      if (!mountedRef.current) return;
+      setSavedItems(Array.isArray(remaining) ? remaining : readActiveSavedItemsSnapshot());
+      announceAccessibleMessage(t('messages.deleteSuccess'), 'success');
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(error, t('messages.deleteFailed'), language), 'error');
+    }
+  }, [hasAccountSaveForLaterStore, language, mountedRef, readActiveSavedItemsSnapshot, removeSavedItemLocal, t]);
+
+  const moveSavedItemToCart = useCallback(async (item: SavedForLaterItem) => {
+    if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore) {
+      await moveSavedItemToCartLocal(item);
+      return;
+    }
+    if (hasStaleCartData || restoringSaved || restoringSavedItemIds.includes(item.id)) return;
+    const cartSnapshotRequestId = invalidateCartSnapshotRequests();
+    setRestoringSavedItemIds((ids) => Array.from(new Set([...ids, item.id])));
+    try {
+      const result = await moveSavedItemToCartAccountAware(item.id);
+      if (!mountedRef.current) return;
+      setSavedItems(Array.isArray(result.items) ? result.items : readActiveSavedItemsSnapshot());
+      let nextItems = Array.isArray(result.cartItems) ? result.cartItems : null;
+      if (!nextItems) {
+        const response = await cartApi.getItems(0);
+        if (!mountedRef.current) return;
+        nextItems = Array.isArray(response.data) ? response.data : [];
+      }
+      if (!isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+      cartItemsRef.current = nextItems;
+      setCartItems(nextItems);
+      clearRecentProductsCache();
+      setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
+      announceAccessibleMessage(t('pages.cart.savedMovedToCart'), 'success');
+      dispatchDomEvent('shop:cart-updated', { items: nextItems });
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) {
+        setRestoringSavedItemIds((ids) => ids.filter((id) => id !== item.id));
+      }
+    }
+  }, [
+    hasAccountSaveForLaterStore,
+    hasStaleCartData,
+    invalidateCartSnapshotRequests,
+    isCurrentCartSnapshotRequest,
+    language,
+    mountedRef,
+    moveSavedItemToCartLocal,
+    readActiveSavedItemsSnapshot,
+    restoringSaved,
+    restoringSavedItemIds,
+    t,
+  ]);
+
+  const moveSavedItemsToCart = useCallback(async (items: SavedForLaterItem[]) => {
+    if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore) {
+      await moveSavedItemsToCartLocal(items);
+      return;
+    }
+    if (hasStaleCartData || items.length === 0) return;
+    const targetItems = items.slice(0, conversionConfig.saveForLater.maxBulkRestoreItems);
+    const cartSnapshotRequestId = invalidateCartSnapshotRequests();
+    setRestoringSaved(true);
+    try {
+      const results = await allSettledWithConcurrency(
+        targetItems,
+        (item) => moveSavedItemToCartAccountAware(item.id),
+      );
+      if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+      const fulfilledResults = results.filter(
+        (result): result is PromiseFulfilledResult<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> => (
+          result.status === 'fulfilled' && Boolean(result.value?.moved)
+        ),
+      );
+      const failedResult = results.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
+      if (fulfilledResults.length === 0) {
+        announceAccessibleMessage(getApiErrorMessage(failedResult?.reason, t('messages.operationFailed'), language), 'error');
+        return;
+      }
+      const lastWithCartItems = [...fulfilledResults].reverse().find((entry) => Array.isArray(entry.value.cartItems));
+      let nextItems = lastWithCartItems?.value.cartItems ?? null;
+      if (!nextItems) {
+        const response = await cartApi.getItems(0);
+        if (!mountedRef.current) return;
+        nextItems = Array.isArray(response.data) ? response.data : [];
+      }
+      if (!isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+      cartItemsRef.current = nextItems;
+      setCartItems(nextItems);
+      clearRecentProductsCache();
+      setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
+      setSavedItems(readActiveSavedItemsSnapshot());
+      if (fulfilledResults.length === targetItems.length) {
+        announceAccessibleMessage(t('pages.cart.movedSavedBatch', { count: fulfilledResults.length }), 'success');
+      } else {
+        announceAccessibleMessage(
+          t('pages.cart.movedSavedBatchPartial', {
+            count: fulfilledResults.length,
+            failed: targetItems.length - fulfilledResults.length,
+          }),
+          'warning',
+        );
+      }
+      dispatchDomEvent('shop:cart-updated', { items: nextItems });
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) setRestoringSaved(false);
+    }
+  }, [
+    hasAccountSaveForLaterStore,
+    hasStaleCartData,
+    invalidateCartSnapshotRequests,
+    isCurrentCartSnapshotRequest,
+    language,
+    mountedRef,
+    moveSavedItemsToCartLocal,
+    readActiveSavedItemsSnapshot,
+    t,
+  ]);
 
   const cartCheckoutMetrics = useMemo(() => deriveCartCheckoutMetrics(cartItems, selectedIds), [cartItems, selectedIds]);
   const {
@@ -527,8 +802,15 @@ const Cart: React.FC = () => {
         emptyCouponsActionLabel={emptyCouponsActionLabel}
         emptyHistoryActionLabel={emptyHistoryActionLabel}
         emptyPetFinderActionLabel={emptyPetFinderActionLabel}
+        fxRateNotice={isNonBaseCurrency(currency) && cartItems.length > 0 ? t('pages.cart.fxRateNotice') : null}
         hasStaleCartData={hasStaleCartData}
         loadErrorMessage={loadErrorMessage}
+        mxnBillingDisclosure={isNonBaseCurrency(currency) && cartItems.length > 0
+          ? t('pages.cart.mxnBillingDisclosure', {
+            currency,
+            amount: formatMarketMoney(selectedTotal, 'MXN'),
+          })
+          : null}
         navigate={navigate}
         refreshCartItems={refreshCartItems}
         retryCartLoadActionLabel={retryCartLoadActionLabel}
@@ -646,6 +928,7 @@ const Cart: React.FC = () => {
         getCartItemName={getCartItemName}
         getSavedAgeDays={getSavedAgeDays}
         hasStaleCartData={hasStaleCartData}
+        isAuthenticated={hasAuthenticatedCartSession()}
         language={language}
         moveAllSavedActionLabel={moveAllSavedActionLabel}
         moveSavedItemToCart={moveSavedItemToCart}

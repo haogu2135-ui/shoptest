@@ -66,4 +66,14 @@ describe('ConfigCenter action lifecycle guards', () => {
     expect(pageSource).toContain('filteredEffectiveRows');
     expect(pageSource).toContain('className="config-center__summaryDetails"');
   });
+
+  it('uses ShopSkeleton for initial loading, sets field maxLength limits, and deduplicates property search boxes', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+    expect((pageSource.match(/maxLength=\{128\}/g) || []).length).toBe(3);
+    expect(pageSource).toContain('maxLength={65536}');
+    expect((pageSource.match(/value=\{propertyKeyword\}/g) || []).length).toBe(1);
+    expect((pageSource.match(/aria-label=\{propertySearchInputLabel\}/g) || []).length).toBe(1);
+  });
 });

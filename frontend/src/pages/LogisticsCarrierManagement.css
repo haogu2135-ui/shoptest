@@ -571,4 +571,39 @@
     max-width: 100%;
     scroll-snap-align: none;
   }
+
+  .logistics-carrier-page__mobileCardTable .ant-table-thead {
+    display: none;
+  }
+
+  .logistics-carrier-page__mobileCardTable .ant-table-tbody > tr:not(.ant-table-placeholder) {
+    display: block;
+    margin-bottom: 10px;
+    border: 1px solid #dfe9e4;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+
+  .logistics-carrier-page__mobileCardTable .ant-table-tbody > tr:not(.ant-table-placeholder) > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(104px, 36%) minmax(0, 1fr);
+    gap: 8px;
+    width: 100% !important;
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #edf2ef !important;
+  }
+
+  .logistics-carrier-page__mobileCardTable .ant-table-tbody > tr:not(.ant-table-placeholder) > td[data-label]::before {
+    content: attr(data-label);
+    color: #60756b;
+    font-size: 12px;
+    font-weight: 700;
+  }
+}
+
+.logistics-carrier-page__filteredEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 16px 8px;
 }

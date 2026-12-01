@@ -14,6 +14,7 @@ import PageEmpty from '../components/PageEmpty';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import SkeletonLoader from '../components/SkeletonLoader';
 import {
   compareImageFallback,
   buildCompareDifferenceSignals,
@@ -57,6 +58,11 @@ export type ProductComparePanelsProps = {
   clearAll: () => void;
   addToCart: (product: Product) => void;
   addDirectReadyProductsToCart: () => void;
+  addingProductIds: Set<number>;
+  addingDirectReady: boolean;
+  alertedProductIds: Set<number>;
+  togglingAlertProductIds: Set<number>;
+  toggleStockAlert: (product: Product) => void;
   compareAddAllActionLabel: string;
   selectedCompareCount: number;
   compareAddMoreActionLabel: string;
@@ -86,6 +92,11 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   clearAll,
   addToCart,
   addDirectReadyProductsToCart,
+  addingProductIds,
+  addingDirectReady,
+  alertedProductIds,
+  togglingAlertProductIds,
+  toggleStockAlert,
   compareAddAllActionLabel,
   selectedCompareCount,
   compareAddMoreActionLabel,
@@ -243,12 +254,34 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
         const needsSelection = needsOptionSelection(product);
         const productName = compareProductName(product);
         const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
-        const addActionText = isSoldOut ? t('pages.productList.soldOut') : t('pages.productList.addToCart');
+        const isAddingProduct = addingProductIds.has(product.id);
+        const isAlerted = alertedProductIds.has(product.id);
+        const isTogglingAlert = togglingAlertProductIds.has(product.id);
+        const addActionText = isAddingProduct
+          ? t('pages.compare.addingToCart')
+          : isSoldOut
+            ? t('pages.productList.soldOut')
+            : t('pages.productList.addToCart');
         const addActionLabel = `${addActionText}: ${productName}`;
+        const notifyActionText = isAlerted ? t('pages.compare.notifySubscribed') : t('pages.compare.notifyMe');
+        const notifyActionLabel = `${notifyActionText}: ${productName}`;
         const removeActionLabel = `${t('pages.compare.remove')}: ${productName}`;
         return (
           <div className="product-compare__stack">
-            {needsSelection && !isSoldOut ? (
+            {isSoldOut ? (
+              <ShopButton
+                type={isAlerted ? 'default' : 'primary'}
+                icon={<ShopIcon path={SI.alert} />}
+                className="product-compare__notifyButton"
+                loading={isTogglingAlert}
+                aria-label={notifyActionLabel}
+                title={notifyActionLabel}
+                onClick={() => toggleStockAlert(product)}
+                disabled={compareActionsDisabled || isTogglingAlert}
+              >
+                {notifyActionText}
+              </ShopButton>
+            ) : needsSelection ? (
               <ShopButton
                 type="primary"
                 icon={<ShopIcon path={SI.settings} />}
@@ -263,11 +296,11 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
               <ShopButton
                 type="primary"
                 icon={<ShopIcon path={SI.cart} />}
-                className={isSoldOut ? 'product-compare__soldoutButton' : undefined}
+                loading={isAddingProduct}
                 aria-label={addActionLabel}
                 title={addActionLabel}
                 onClick={() => addToCart(product)}
-                disabled={isSoldOut || compareActionsDisabled}
+                disabled={isSoldOut || compareActionsDisabled || isAddingProduct}
               >
                 {addActionText}
               </ShopButton>
@@ -305,12 +338,13 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
             <ShopButton
               type="primary"
               icon={<ShopIcon path={SI.cart} />}
-              disabled={directReadyProducts.length === 0 || compareActionsDisabled}
+              loading={addingDirectReady}
+              disabled={directReadyProducts.length === 0 || compareActionsDisabled || addingDirectReady}
               aria-label={compareAddAllActionLabel}
               title={compareAddAllActionLabel}
               onClick={addDirectReadyProductsToCart}
             >
-              {t('pages.wishlist.addAllToCart')}
+              {addingDirectReady ? t('pages.compare.addingAll') : t('pages.wishlist.addAllToCart')}
             </ShopButton>
             <ShopButton aria-label={compareAddMoreActionLabel} title={compareAddMoreActionLabel} onClick={() => navigate('/products')}>{t('pages.compare.addMore')}</ShopButton>
             <ShopPopconfirm
@@ -328,14 +362,13 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
         </div>
         {loading ? (
           <div
-            className="product-compare__loading product-compare__spinnerWrap"
+            className="product-compare__loading"
             role="status"
             aria-live="polite"
             aria-busy="true"
             aria-label={t('common.loading')}
           >
-            <span className="product-compare__spinner" aria-hidden="true" />
-            <span className="product-compare__spinnerTip">{t('common.loading')}</span>
+            <SkeletonLoader type="card" rows={4} height={96} />
           </div>
         ) : compareLoadError && products.length === 0 ? (
           <PageError
@@ -498,13 +531,14 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                         const productName = compareProductName(recommended);
                         const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
                         const addActionLabel = `${t('pages.compare.addRecommended')}: ${productName}`;
+                        const addingRecommended = addingProductIds.has(recommended.id);
                         return needsOptionSelection(recommended) ? (
                           <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} aria-label={selectActionLabel} title={selectActionLabel} disabled={compareActionsDisabled} onClick={() => navigate(`/products/${recommended.id}`)}>
                             {t('pages.wishlist.selectOptions')}
                           </ShopButton>
                         ) : (
-                          <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} aria-label={addActionLabel} title={addActionLabel} disabled={compareActionsDisabled} onClick={() => addToCart(recommended)}>
-                            {t('pages.compare.addRecommended')}
+                          <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} loading={addingRecommended} aria-label={addActionLabel} title={addActionLabel} disabled={compareActionsDisabled || addingRecommended} onClick={() => addToCart(recommended)}>
+                            {addingRecommended ? t('pages.compare.addingToCart') : t('pages.compare.addRecommended')}
                           </ShopButton>
                         );
                       })()
@@ -512,12 +546,13 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                     {directReadyProducts.length > 1 ? (
                       <ShopButton
                         icon={<ShopIcon path={SI.cart} />}
+                        loading={addingDirectReady}
                         aria-label={compareAddAllActionLabel}
                         title={compareAddAllActionLabel}
-                        disabled={compareActionsDisabled}
+                        disabled={compareActionsDisabled || addingDirectReady}
                         onClick={addDirectReadyProductsToCart}
                       >
-                        {t('pages.wishlist.addAllToCart')}
+                        {addingDirectReady ? t('pages.compare.addingAll') : t('pages.wishlist.addAllToCart')}
                       </ShopButton>
                     ) : null}
                   </div>

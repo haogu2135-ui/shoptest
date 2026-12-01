@@ -44,5 +44,10 @@ describe('LogisticsCarrierManagement readiness panel guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) await fetchCarriers();');
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
     expect(pageSource).toContain('scroll={{ x: 920 }}');
+    expect(pageSource).toContain("showTotal: (count) => t('common.tableTotal', { count })");
+    expect(pageSource).toContain("t('common.resetFilters')");
+    expect(pageSource).toContain("'data-label':");
+    expect(pageSource).toContain('maxLength={100} showCount');
+    expect(pageSource).toContain('maxLength={64} showCount');
   });
 });

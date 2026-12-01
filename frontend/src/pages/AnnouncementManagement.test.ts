@@ -56,4 +56,10 @@ describe('AnnouncementManagement scheduling popup guards', () => {
     expect(actionDisabledBlock).not.toContain('summaryLoadError');
     expect(actionDisabledBlock).not.toContain('summarySnapshotLoaded');
   });
+
+  it('bounds search input length and offers filtered empty-state reset', () => {
+    expect(pageSource).toContain('maxLength={120}');
+    expect(pageSource).toContain("t('common.filteredEmptyTitle')");
+    expect(pageSource).toContain("t('common.resetFilters')");
+  });
 });

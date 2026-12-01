@@ -339,5 +339,47 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     const healthSection = screen.getByRole('region', { name: 'Inventory health' });
     expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-critical').length).toBe(1);
     expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-warn').length).toBe(1);
+    expect(screen.getByTestId('inventory-page-filter-notice')).toBeInTheDocument();
+  });
+
+  it('requires danger confirmation before batch-setting stock to 0 and supports Enter-to-search', async () => {
+    (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
+      data: { success: 1, failed: 0, requested: 1, max: 100, updatedIds: [101], failedIds: [] },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+    const initialGetCalls = (adminApi.getProducts as jest.Mock).mock.calls.length;
+
+    const searchInput = screen.getByLabelText('Search: Inventory management');
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect((adminApi.getProducts as jest.Mock).mock.calls.length).toBeGreaterThan(initialGetCalls);
+    });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' }));
+    const bar = await screen.findByRole('region', { name: '1 selected' });
+    fireEvent.click(within(bar).getByRole('button', { name: /Batch adjust stock/i }));
+
+    const batchDialog = await screen.findByRole('dialog');
+    // Default is mode=set, amount=0 -> clicking Apply must open zero-stock danger confirmation
+    fireEvent.click(within(batchDialog).getByRole('button', { name: 'Apply to 1 products' }));
+    expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
+
+    const confirmBtn = await screen.findByRole('button', { name: /zeroStockConfirmOk/i });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(adminApi.batchAdjustStock).toHaveBeenCalledWith({
+        productIds: [101],
+        mode: 'SET',
+        amount: 0,
+      });
+    });
   });
 });

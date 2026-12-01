@@ -32,7 +32,15 @@ import {
 } from '../../utils/checkoutHelpers';
 import { getCartLineAmount } from '../../utils/cartUi';
 import { formatSelectedSpecs } from '../../utils/selectedSpecs';
+import { formatMarketMoney, getCurrency, isNonBaseCurrency, type CurrencyCode } from '../../utils/market';
 import type { PaymentMethodDetail } from '../../utils/paymentMethods';
+
+export type CheckoutBillingContextValue = {
+  currency?: CurrencyCode;
+  payableAmountMxn?: number;
+};
+
+export const CheckoutBillingContext = React.createContext<CheckoutBillingContextValue>({});
 import type { Language } from '../../i18n';
 
 type Translate = CheckoutTranslationFn;
@@ -888,7 +896,15 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   couponQuoteLoading = false,
   onRetryCouponQuote,
   payableAmountText,
-}) => (
+}) => {
+  const billingContext = React.useContext(CheckoutBillingContext);
+  const effectiveCurrency = billingContext.currency ?? getCurrency();
+  const showMxnDisclosure = isNonBaseCurrency(effectiveCurrency);
+  const mxnPayableAmount = typeof billingContext.payableAmountMxn === 'number'
+    ? billingContext.payableAmountMxn
+    : Math.max(0, Number(cartTotal || 0) - Number(discountAmount || 0));
+
+  return (
   <div className="checkout-page__couponSummary">
     <div>
       <span className="checkout-page__text">
@@ -945,8 +961,22 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
         <span className={shippingQuoteReady ? 'commerce-money' : 'checkout-page__pendingAmount'}>{payableAmountText}</span>
       </span>
     </div>
+    {showMxnDisclosure ? (
+      <ShopAlert
+        type="info"
+        showIcon
+        className="checkout-page__mxnDisclosure"
+        data-checkout-mxn-disclosure="true"
+        message={t('pages.checkout.mxnBillingDisclosure', {
+          currency: effectiveCurrency,
+          amount: formatMarketMoney(mxnPayableAmount, 'MXN'),
+        })}
+        description={t('pages.cart.fxRateNotice')}
+      />
+    ) : null}
   </div>
-);
+  );
+};
 
 export const CHECKOUT_CUSTOMER_NOTE_MAX_LENGTH = 500;
 
@@ -999,6 +1029,7 @@ export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps>
   taxInvoice,
   onChangeTaxInvoice,
 }) => {
+  const [legalNameTouched, setLegalNameTouched] = React.useState(false);
   const invoiceRequested = Boolean(taxInvoice.invoiceRequested);
   const rfcValue = String(taxInvoice.taxRfc || '');
   const legalNameValue = String(taxInvoice.taxLegalName || '');
@@ -1007,8 +1038,21 @@ export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps>
   const regimeValue = String(taxInvoice.taxRegime || '');
 
   const rfcInvalid = Boolean(rfcValue.trim()) && !MEXICO_RFC_REGEX.test(rfcValue.trim().toUpperCase());
+  const legalNameInvalid = Boolean(
+    invoiceRequested
+    && (legalNameTouched || Boolean(rfcValue.trim()) || Boolean(postalCodeValue.trim()))
+    && !legalNameValue.trim(),
+  );
   const postalInvalid = Boolean(postalCodeValue.trim()) && !MEXICO_POSTAL_CODE_REGEX.test(postalCodeValue.trim());
   const regimeInvalid = Boolean(regimeValue.trim()) && !MEXICO_TAX_REGIME_REGEX.test(regimeValue.trim());
+
+  const cfdiOptions = React.useMemo(
+    () => SAT_CFDI_USE_CODES.map((code) => ({
+      value: code,
+      label: t(`pages.orderInvoice.cfdiUses.${code}`, { defaultValue: code }),
+    })),
+    [t],
+  );
 
   const updateField = <K extends keyof OrderInvoicePayload>(field: K, value: OrderInvoicePayload[K]) => {
     onChangeTaxInvoice({
@@ -1028,11 +1072,16 @@ export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps>
         <ShopCheckbox
           checked={invoiceRequested}
           ariaLabel={t('pages.checkout.taxInvoiceToggle')}
-          onChange={(event) => onChangeTaxInvoice({
-            ...taxInvoice,
-            invoiceRequested: event.target.checked,
-            taxCfdiUse: taxInvoice.taxCfdiUse || 'G03',
-          })}
+          onChange={(event) => {
+            if (!event.target.checked) {
+              setLegalNameTouched(false);
+            }
+            onChangeTaxInvoice({
+              ...taxInvoice,
+              invoiceRequested: event.target.checked,
+              taxCfdiUse: taxInvoice.taxCfdiUse || 'G03',
+            });
+          }}
         >
           <span className="checkout-page__taxInvoiceToggleLabel">{t('pages.checkout.taxInvoiceToggle')}</span>
         </ShopCheckbox>
@@ -1060,22 +1109,34 @@ export const CheckoutTaxInvoiceSection: React.FC<CheckoutTaxInvoiceSectionProps>
               <ShopInput
                 value={legalNameValue}
                 maxLength={200}
+                required
+                status={legalNameInvalid ? 'error' : ''}
                 placeholder={t('pages.orderInvoice.taxLegalNamePlaceholder')}
                 aria-label={t('pages.orderInvoice.taxLegalName')}
-                onChange={(event) => updateField('taxLegalName', event.target.value.slice(0, 200))}
+                aria-invalid={legalNameInvalid || undefined}
+                onBlur={() => setLegalNameTouched(true)}
+                onChange={(event) => {
+                  setLegalNameTouched(true);
+                  updateField('taxLegalName', event.target.value.slice(0, 200));
+                }}
               />
+              {legalNameInvalid ? (
+                <span className="checkout-page__taxFieldError" role="alert">{t('pages.orderInvoice.taxLegalNameRequired')}</span>
+              ) : null}
             </label>
-            <label className="checkout-page__taxField">
-              <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxCfdiUse')} *</span>
+            <div className="checkout-page__taxField">
+              <span className="checkout-page__taxFieldLabel" id="checkout-tax-cfdi-use-label">
+                {t('pages.orderInvoice.taxCfdiUse')} *
+              </span>
               <ShopSelect
                 value={cfdiUseValue}
                 ariaLabel={t('pages.orderInvoice.taxCfdiUse')}
                 popupClassName="shop-mobile-popup-layer"
                 popupZIndex={2700}
-                options={SAT_CFDI_USE_CODES.map((code) => ({ value: code, label: code }))}
+                options={cfdiOptions}
                 onChange={(value) => updateField('taxCfdiUse', value || 'G03')}
               />
-            </label>
+            </div>
             <label className="checkout-page__taxField">
               <span className="checkout-page__taxFieldLabel">{t('pages.orderInvoice.taxPostalCode')} *</span>
               <ShopInput

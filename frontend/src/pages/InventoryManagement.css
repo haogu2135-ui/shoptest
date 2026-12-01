@@ -329,3 +329,7 @@
     font-size: 18px;
   }
 }
+
+.inventory-page__pageFilterNotice {
+  margin-bottom: 12px;
+}

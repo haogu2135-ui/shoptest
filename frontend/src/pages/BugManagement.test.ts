@@ -137,10 +137,10 @@ describe('BugManagement mobile modal guards', () => {
     expect(pageSource).toContain('ariaLabel={bugStatusFilterLabel}');
     expect(pageSource).toContain('ariaLabel={bugSeverityFilterLabel}');
     expect(pageSource).toContain('ariaLabel={bugModuleFilterLabel}');
-    expect(pageSource).toContain("okButtonProps={{ disabled: bugMutationDisabled, 'aria-label': saveBugActionLabel, title: saveBugActionLabel }}");
-    expect(pageSource).toContain("cancelButtonProps={{ 'aria-label': cancelBugActionLabel, title: cancelBugActionLabel }}");
+    expect(pageSource).toContain("okButtonProps={{ disabled: bugMutationDisabled || uploadingAttachment, 'aria-label': saveBugActionLabel, title: saveBugActionLabel }}");
+    expect(pageSource).toContain("cancelButtonProps={{ disabled: saving || uploadingAttachment, 'aria-label': cancelBugActionLabel, title: cancelBugActionLabel }}");
     expect(pageSource).toContain("okButtonProps={{ disabled: bugMutationDisabled, 'aria-label': saveBugStatusActionLabel, title: saveBugStatusActionLabel }}");
-    expect(pageSource).toContain("cancelButtonProps={{ 'aria-label': cancelBugStatusActionLabel, title: cancelBugStatusActionLabel }}");
+    expect(pageSource).toContain("cancelButtonProps={{ disabled: acting, 'aria-label': cancelBugStatusActionLabel, title: cancelBugStatusActionLabel }}");
   });
 
   it('keeps BUG table columns memoized across unrelated admin page rerenders', () => {
@@ -252,9 +252,8 @@ describe('BugManagement mobile modal guards', () => {
     expect(pageSource).toContain('const detail = bugDetails[bug.id] || bug;');
     expect(pageSource).toContain('const detailLoading = loadingDetailIds.has(bug.id);');
     expect(pageSource).toContain("const detailLoadingLabel = `${tx('bug', 'Bug')}: ${bugDisplayLabel(bug)} ${t('common.loading')}`;");
-    expect(pageSource).toContain('spinning={detailLoading}');
-    expect(pageSource).toContain('aria-busy={detailLoading}');
-    expect(pageSource).toContain('aria-label={detailLoading ? detailLoadingLabel : undefined}');
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 4 }} aria-label={detailLoadingLabel} />');
+    expect(pageSource).not.toContain('ShopSpin');
     expect(pageSource).toContain('onExpand: (expanded, bug) => {');
     expect(pageSource).toContain('void loadBugDetail(bug.id);');
     expect(pageSource).toContain('<Paragraph>{detail.description || \'-\'}</Paragraph>');
@@ -349,5 +348,21 @@ describe('BugManagement mobile modal guards', () => {
     expect(pageSource).toContain('current: toBugTablePage(pageState.page),');
     expect(pageSource).toContain('onChange: (page, size) => loadBugs(toBugApiPage(page), size || pageState.size),');
     expect(apiSource).toContain('page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000)');
+  });
+
+  it('guards modal closes while saving/uploading/acting, adds showCount and aria-labels, wires search onPressEnter, and aligns upload accept with backend', () => {
+    expect(pageSource).toContain('keywordOverride: keyword');
+    expect(pageSource).toContain('onPressEnter={() => {');
+    expect(pageSource).toContain('if (!saving && !uploadingAttachment) {\n            setEditorOpen(false);\n          }');
+    expect(pageSource).toContain('maskClosable={!saving && !uploadingAttachment}');
+    expect(pageSource).toContain('if (!acting) {\n            setStatusOpen(false);\n          }');
+    expect(pageSource).toContain('maskClosable={!acting}');
+    expect(pageSource).toContain("ariaLabel={tx('module', 'Module')}");
+    expect(pageSource).toContain("ariaLabel={tx('severity', 'Severity')}");
+    expect(pageSource).toContain("ariaLabel={tx('priority', 'Priority')}");
+    expect(pageSource).toContain("ariaLabel={tx('status', 'Status')}");
+    expect((pageSource.match(/showCount aria-label=/g) || []).length).toBe(13);
+    expect(pageSource).toContain('accept="image/jpeg,image/png,image/gif"');
+    expect(pageSource).not.toContain('accept="image/jpeg,image/png,image/gif,image/webp"');
   });
 });

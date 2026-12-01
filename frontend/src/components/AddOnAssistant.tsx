@@ -1,4 +1,5 @@
 import React, { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import type { ErrorInfo, ReactNode } from 'react';
@@ -262,24 +263,36 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
           const productName = (product.name || '').trim() || t('pages.profile.productFallback', { id: product.id });
           return (
             <article key={product.id} className="add-on-assistant__item">
-              <img
-                src={getOptimizedImageUrl(resolveProductImage(product.imageUrl), 112)}
-                srcSet={buildResponsiveImageSrcSet(resolveProductImage(product.imageUrl), [80, 112, 160])}
-                sizes="56px"
-                alt={productName}
-                width={56}
-                height={56}
-                loading="lazy"
-                decoding="async"
-                onError={(event) => {
-                  if (event.currentTarget.src !== productImageFallback) {
-                    event.currentTarget.removeAttribute('srcset');
-                    event.currentTarget.src = productImageFallback;
-                  }
-                }}
-              />
+              <Link
+                to={`/products/${product.id}`}
+                className="add-on-assistant__thumbLink"
+                aria-label={productName}
+                title={productName}
+              >
+                <img
+                  src={getOptimizedImageUrl(resolveProductImage(product.imageUrl), 112)}
+                  srcSet={buildResponsiveImageSrcSet(resolveProductImage(product.imageUrl), [80, 112, 160])}
+                  sizes="56px"
+                  alt={productName}
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(event) => {
+                    if (event.currentTarget.src !== productImageFallback) {
+                      event.currentTarget.removeAttribute('srcset');
+                      event.currentTarget.src = productImageFallback;
+                    }
+                  }}
+                />
+              </Link>
               <div className="add-on-assistant__body">
-                <span className="add-on-assistant__text add-on-assistant__name">{productName}</span>
+                <Link
+                  to={`/products/${product.id}`}
+                  className="add-on-assistant__text add-on-assistant__name add-on-assistant__nameLink"
+                >
+                  {productName}
+                </Link>
                 <div className="add-on-assistant__meta">
                   <span className="add-on-assistant__text add-on-assistant__text--strong add-on-assistant__price commerce-money">{formatMoney(getAddOnPrice(product))}</span>
                   {getAddOnPrice(product) >= remainingAmount ? (

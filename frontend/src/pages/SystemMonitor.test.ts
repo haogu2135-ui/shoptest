@@ -121,4 +121,20 @@ describe('SystemMonitor mobile diagnostics guards', () => {
     expect(pageSource).toContain("t('pages.systemMonitor.refundModeApi')");
   });
 
+  it('uses ShopSkeleton for initial loading and localizes runtime/infrastructure labels', () => {
+    expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
+    expect(pageSource).not.toContain('ShopSpin');
+    expect(pageSource).not.toContain('role="status"');
+    expect(pageSource).toContain("label={t('pages.systemMonitor.javaLabel')}");
+    expect(pageSource).toContain("label={t('pages.systemMonitor.urlLabel')}");
+    expect(pageSource).toContain("label={t('pages.systemMonitor.dbLabel')}");
+    expect(pageSource).toContain("label={t('pages.systemMonitor.pingLabel')}");
+    expect(pageSource).toContain("label={t('pages.systemMonitor.dataIdLabel')}");
+    expect(pageSource).not.toContain('label="Java"');
+    expect(pageSource).not.toContain('label="URL"');
+    expect(pageSource).not.toContain('label="DB"');
+    expect(pageSource).not.toContain('label="PING"');
+    expect(pageSource).not.toContain('label="Data ID"');
+  });
+
 });

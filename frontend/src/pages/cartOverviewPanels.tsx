@@ -41,8 +41,10 @@ export type CartHeroOverviewProps = {
   emptyCouponsActionLabel: string;
   emptyHistoryActionLabel: string;
   emptyPetFinderActionLabel: string;
+  fxRateNotice?: string | null;
   hasStaleCartData: boolean;
   loadErrorMessage: string | null;
+  mxnBillingDisclosure?: string | null;
   navigate: NavigateFunction;
   refreshCartItems: () => void;
   retryCartLoadActionLabel: string;
@@ -62,8 +64,10 @@ export const CartHeroOverview: React.FC<CartHeroOverviewProps> = ({
   emptyCouponsActionLabel,
   emptyHistoryActionLabel,
   emptyPetFinderActionLabel,
+  fxRateNotice,
   hasStaleCartData,
   loadErrorMessage,
+  mxnBillingDisclosure,
   navigate,
   refreshCartItems,
   retryCartLoadActionLabel,
@@ -140,6 +144,16 @@ export const CartHeroOverview: React.FC<CartHeroOverviewProps> = ({
         ))}
       </div>
     </section>
+    {mxnBillingDisclosure ? (
+      <ShopAlert
+        className="cart-page__mxnDisclosure"
+        data-cart-mxn-disclosure="true"
+        type="info"
+        showIcon
+        message={mxnBillingDisclosure}
+        description={fxRateNotice || undefined}
+      />
+    ) : null}
     {hasStaleCartData ? (
       <ShopAlert
         className="cart-page__loadErrorAlert"
