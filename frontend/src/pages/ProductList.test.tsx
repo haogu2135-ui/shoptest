@@ -678,7 +678,7 @@ describe('ProductList active result context', () => {
     await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(2));
     // Server returned cheapServerMatchedProduct for color=Green even without a local spec string;
     // client must not drop it when usingServerPagination is true.
-    expect(screen.getAllByText('Mini treat pouch').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Mini treat pouch')).length).toBeGreaterThan(0);
     // Slider max ceiling should stay at least the unfiltered high-water ceiling (180).
     const maxSliders = screen.getAllByRole('slider');
     expect(Number(maxSliders[maxSliders.length - 1].getAttribute('aria-valuemax'))).toBeGreaterThanOrEqual(180);

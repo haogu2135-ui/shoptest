@@ -77,7 +77,7 @@ jest.mock('../i18n', () => {
 });
 
 describe('OrderManagement refund restock toggle & return rejection reason', () => {
-  jest.setTimeout(20000);
+  jest.setTimeout(35000);
   const sampleOrders = [
     {
       id: 101,

@@ -57,7 +57,8 @@ class OrderControllerHttpMethodContractTest {
     void frontendOrderActionsCallPostEndpoints() throws IOException {
         String api = read("frontend/src/api/storefront.ts");
 
-        assertTrue(api.contains("api.post(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`"));
+        assertTrue(api.contains("api.post<OrderCancelResponse>(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`")
+                || api.contains("api.post(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`"));
         assertTrue(api.contains("api.post(`${guestOrderPath(id, guestEmail, orderNo)}/confirm`"));
         assertTrue(api.contains("api.post(`${guestOrderPath(id, guestEmail, orderNo)}/return`"));
         assertTrue(api.contains("api.post(`${guestOrderPath(id, guestEmail, orderNo)}/return-shipment`"));

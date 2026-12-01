@@ -31,8 +31,8 @@ class ProductCacheAsideContractTest {
 
         String csvImport = methodBlock(source, "private ProductImportResult processCsvImport(MultipartFile file, boolean preview)");
         assertTrue(csvImport.contains("!preview && result.isReadyToImport()"));
-        assertTrue(csvImport.contains(".map(this::saveImportRow)"));
-        assertTrue(csvImport.contains(".forEach(this::invalidateProductSearchCacheForProduct);"));
+        assertTrue(csvImport.contains("Product saved = saveImportRow(row);"));
+        assertTrue(csvImport.contains("invalidateProductSearchCacheForProduct(saved);"));
         assertTrue(csvImport.contains("evictCategoryReferenceCache();"));
     }
 

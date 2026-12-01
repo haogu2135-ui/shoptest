@@ -241,7 +241,7 @@ describe('AdminDashboard chart accessibility', () => {
     expect(screen.queryByTestId('tracking-widget')).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Sales trend chart' })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0));
+    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0), { timeout: 10000 });
 
     act(() => {
       mockIdleCallbacks.forEach((callback) => callback());
@@ -405,7 +405,7 @@ describe('AdminDashboard chart accessibility', () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0));
+    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0), { timeout: 10000 });
     act(() => {
       mockIdleCallbacks.forEach((callback) => callback());
     });

@@ -39,7 +39,10 @@ class CouponReleaseOrderGuardIntegrationTest {
                     + "coupon_type VARCHAR(30), scope VARCHAR(20), status VARCHAR(20),"
                     + "threshold_amount DECIMAL(10,2), reduction_amount DECIMAL(10,2),"
                     + "discount_percent INT, max_discount_amount DECIMAL(10,2),"
-                    + "start_at TIMESTAMP, end_at TIMESTAMP, description VARCHAR(500))");
+                    + "start_at TIMESTAMP, end_at TIMESTAMP, description VARCHAR(500),"
+                    + "applicable_scope VARCHAR(20) NOT NULL DEFAULT 'ALL',"
+                    + "applicable_category_ids TEXT, applicable_product_ids TEXT,"
+                    + "max_claims_per_user INT NOT NULL DEFAULT 1)");
             statement.execute("CREATE TABLE user_coupons ("
                     + "id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, coupon_id BIGINT NOT NULL,"
                     + "status VARCHAR(20) NOT NULL, order_id BIGINT, claimed_at TIMESTAMP, used_at TIMESTAMP)");

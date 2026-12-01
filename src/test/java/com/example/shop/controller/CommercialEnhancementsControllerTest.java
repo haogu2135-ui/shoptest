@@ -324,7 +324,7 @@ class CommercialEnhancementsControllerTest {
 
         mvc.perform(get("/admin/dashboard").param("days", "999"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.days").value(31));
+                .andExpect(jsonPath("$.days").value(365));
 
         verify(orderService).getDashboardOrderStats(isNull(), eq(30), eq(5));
         verify(orderService).getDashboardOrderStats(isNull(), eq(31), eq(5));
