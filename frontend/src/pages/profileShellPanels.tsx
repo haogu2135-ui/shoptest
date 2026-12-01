@@ -85,8 +85,10 @@ export type ProfileLoadingShellProps = {
 
 export const ProfileLoadingShell: React.FC<ProfileLoadingShellProps> = ({ t }) => (
 
-  <div className="profile-loading profile-page__spinner--skeleton" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
-    <SkeletonLoader rows={4} type="card" avatar />
+  <div className="profile-loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
+    <div className="profile-page__spinner--skeleton">
+      <SkeletonLoader rows={4} type="card" avatar />
+    </div>
   </div>
 
 );

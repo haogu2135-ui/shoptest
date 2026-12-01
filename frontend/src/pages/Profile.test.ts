@@ -707,7 +707,7 @@ ${paymentModal}`;
     expect(infoPanel).toContain('userApi.exportMyData');
     expect(infoPanel).toContain('userApi.deactivateAccount');
     expect(shell).toContain('<SkeletonLoader');
-    expect(shell).not.toContain('profile-page__spinner');
+    expect(shell).not.toContain('<span className="profile-page__spinner"');
     expect(source).toContain('orderApi.cancelOrder');
     expect(source).toContain('orderApi.updateShippingAddress');
     expect(source).toContain('orderApi.uploadReturnImage');

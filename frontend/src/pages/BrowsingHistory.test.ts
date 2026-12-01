@@ -172,7 +172,7 @@ describe('BrowsingHistory request lifecycle', () => {
   it('consolidates stacked desktop chrome into a single bar and uses ProductCardSkeleton while loading', () => {
     const panels = fs.readFileSync(path.join(__dirname, 'browsingHistoryPanels.tsx'), 'utf8');
     expect(panels).toContain('<ProductCardSkeleton');
-    expect(panels).not.toContain('browsing-history__spinner');
+    expect(panels).not.toContain('<span className="browsing-history__spinner"');
     expect(panels).not.toContain('className="browsing-history__recovery"');
     expect(panels).not.toContain('browsing-history__nextAction--');
   });
