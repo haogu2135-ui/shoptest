@@ -551,7 +551,7 @@ const setPaymentChannels = (code: string, displayName: string) => {
 };
 
 const getPrimarySubmitButton = () => (
-  document.querySelector('.checkout-page__confirmationButton') as HTMLButtonElement
+  document.querySelector('.checkout-page__submitButton') as HTMLButtonElement
 );
 
 const getCartSummaryCheckoutButton = () => (
@@ -1028,10 +1028,10 @@ describe('cart to checkout flows', () => {
     expect(source).toContain('let cartCheckoutFlowFakeTimersActive = false;');
     expect(source).toContain('if (!okButton && cartCheckoutFlowFakeTimersActive) {');
     expect(source).toContain('for (const delayMs of [0, 50, 100, 100])');
-    expect(source).toContain("document.querySelector('.checkout-page__confirmationButton')");
+    expect(source).toContain("document.querySelector('.checkout-page__submitButton')");
     expect(source).toContain('const getPrimarySubmitButton = () => (');
-    expect(source).toContain("document.querySelector('.checkout-page__confirmationButton') as HTMLButtonElement");
-    expect(source).not.toContain("const getPrimarySubmitButton = () => (\n  document.querySelector('.checkout-page__submitButton')");
+    expect(source).toContain("document.querySelector('.checkout-page__submitButton') as HTMLButtonElement");
+    expect(source).not.toContain("const getPrimarySubmitButton = () => (\n  document.querySelector('.checkout-page__confirmationButton')");
     expect(setupTestsSource).toContain("if (typeof MessageChannel === 'undefined') {");
     expect(setupTestsSource).toContain("Object.defineProperty(globalThis, 'MessageChannel'");
   });
