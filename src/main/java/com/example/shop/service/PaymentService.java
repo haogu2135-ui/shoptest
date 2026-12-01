@@ -611,20 +611,20 @@ public class PaymentService implements PaymentModule {
             log.debug("Stripe webhook skipped already processed replay: eventId={}, type={}", eventId, event.getType());
             return null;
         }
-        Payment result = processStripeWebhookEvent(event);
-        if (dedupKey != null) {
-            markWebhookEventProcessedAfterCommit(dedupKey);
-        }
-        return result;
-    }
-
-    private Payment processStripeWebhookEvent(Event event) {
         String eventType = event.getType();
         if ("charge.refunded".equals(eventType)) {
-            return handleStripeChargeRefundedEvent(event);
+            Payment refunded = handleStripeChargeRefundedEvent(event);
+            if (dedupKey != null) {
+                markWebhookEventProcessedAfterCommit(dedupKey);
+            }
+            return refunded;
         }
         if ("charge.dispute.created".equals(eventType)) {
-            return handleStripeDisputeCreatedEvent(event);
+            Payment disputed = handleStripeDisputeCreatedEvent(event);
+            if (dedupKey != null) {
+                markWebhookEventProcessedAfterCommit(dedupKey);
+            }
+            return disputed;
         }
         if (!"checkout.session.completed".equals(eventType)
                 && !"checkout.session.expired".equals(eventType)
@@ -654,57 +654,72 @@ public class PaymentService implements PaymentModule {
         if (payment == null) {
             throw new IllegalArgumentException("Payment not found");
         }
+        Payment result;
         if ("checkout.session.completed".equals(eventType)
                 || "checkout.session.async_payment_succeeded".equals(eventType)) {
             if (isProviderPaidAlreadyAcknowledged(payment) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
-                return payment;
-            }
-            PaymentChannelConfig.Channel channel = requireStripePaymentChannel(payment);
-            validateStripePaidSession(payment, channel, session);
-            if (requiresProviderPaidReconciliation(payment)) {
-                return markProviderPaidReconciliationRequired(
-                        payment,
-                        firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
-                        session.getId(),
-                        LocalDateTime.now(ZoneOffset.UTC));
-            }
-            if (!PENDING.equals(payment.getStatus())) {
-                throw new IllegalStateException("Payment is not pending");
-            }
-            Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(
-                    payment,
-                    firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
-                    session.getId(),
-                    LocalDateTime.now(ZoneOffset.UTC));
-            if (reconcilePayment != null) {
-                return reconcilePayment;
-            }
-            int updated = paymentRepository.markPaidDetailed(
-                    payment.getId(),
-                    firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
-                    session.getId(),
-                    LocalDateTime.now(ZoneOffset.UTC));
-            if (updated == 0) {
-                Payment latest = paymentRepository.findById(payment.getId());
-                if (latest != null && PAID.equals(latest.getStatus())) {
-                    logPaymentLifecycle("Stripe webhook observed already paid payment", latest);
-                    return latest;
+                result = payment;
+            } else {
+                PaymentChannelConfig.Channel channel = requireStripePaymentChannel(payment);
+                validateStripePaidSession(payment, channel, session);
+                if (requiresProviderPaidReconciliation(payment)) {
+                    result = markProviderPaidReconciliationRequired(
+                            payment,
+                            firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
+                            session.getId(),
+                            LocalDateTime.now(ZoneOffset.UTC));
+                } else {
+                    if (!PENDING.equals(payment.getStatus())) {
+                        throw new IllegalStateException("Payment is not pending");
+                    }
+                    Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(
+                            payment,
+                            firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
+                            session.getId(),
+                            LocalDateTime.now(ZoneOffset.UTC));
+                    if (reconcilePayment != null) {
+                        result = reconcilePayment;
+                    } else {
+                        int updated = paymentRepository.markPaidDetailed(
+                                payment.getId(),
+                                firstNonBlank(session.getPaymentIntent(), payment.getTransactionId(), session.getId()),
+                                session.getId(),
+                                LocalDateTime.now(ZoneOffset.UTC));
+                        if (updated == 0) {
+                            Payment latest = paymentRepository.findById(payment.getId());
+                            if (latest != null && PAID.equals(latest.getStatus())) {
+                                logPaymentLifecycle("Stripe webhook observed already paid payment", latest);
+                                result = latest;
+                            } else {
+                                throw new IllegalStateException("Stripe payment state update failed");
+                            }
+                        } else {
+                            cancelSiblingPendingPayments(payment);
+                            logPaymentLifecycle("Stripe webhook marked payment paid", payment, PAID);
+                            result = paymentRepository.findById(payment.getId());
+                        }
+                    }
                 }
-                throw new IllegalStateException("Stripe payment state update failed");
             }
-            cancelSiblingPendingPayments(payment);
-            logPaymentLifecycle("Stripe webhook marked payment paid", payment, PAID);
         } else if ("checkout.session.async_payment_failed".equals(eventType)) {
             if (PENDING.equals(payment.getStatus())) {
                 paymentRepository.markFailed(payment.getId());
                 Payment latest = paymentRepository.findById(payment.getId());
                 logPaymentLifecycle("Stripe webhook marked async payment failed", latest == null ? payment : latest, FAILED);
-                return latest == null ? payment : latest;
+                result = latest == null ? payment : latest;
+            } else {
+                result = paymentRepository.findById(payment.getId());
             }
-        } else if (PENDING.equals(payment.getStatus())) {
-            expirePayment(payment, true);
+        } else {
+            if (PENDING.equals(payment.getStatus())) {
+                expirePayment(payment, true);
+            }
+            result = paymentRepository.findById(payment.getId());
         }
-        return paymentRepository.findById(payment.getId());
+        if (dedupKey != null) {
+            markWebhookEventProcessedAfterCommit(dedupKey);
+        }
+        return result;
     }
 
     private Payment handleStripeChargeRefundedEvent(Event event) {

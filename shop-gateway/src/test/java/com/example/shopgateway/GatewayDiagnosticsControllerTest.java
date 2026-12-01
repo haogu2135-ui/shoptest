@@ -111,7 +111,10 @@ class GatewayDiagnosticsControllerTest {
             .exchange()
             .expectStatus().isOk()
             .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
-            .expectHeader().valueEquals("X-Frame-Options", "SAMEORIGIN")
-            .expectHeader().valueEquals("Referrer-Policy", "strict-origin-when-cross-origin");
+            .expectHeader().valueEquals("X-Frame-Options", "DENY")
+            .expectHeader().valueEquals("Referrer-Policy", "strict-origin-when-cross-origin")
+            .expectHeader().valueEquals("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+            .expectHeader().valueEquals("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+            .expectHeader().valueEquals("Cache-Control", "no-store");
     }
 }

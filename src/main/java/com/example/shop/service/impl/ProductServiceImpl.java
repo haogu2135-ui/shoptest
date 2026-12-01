@@ -75,6 +75,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -232,6 +234,8 @@ public class ProductServiceImpl implements ProductService {
     private final ConcurrentMap<String, ProductSearchCacheEntry> productSearchCache = new ConcurrentHashMap<>();
     private final Object productSearchCacheLock = new Object();
     private final AtomicLong productSearchCacheEpoch = new AtomicLong(0L);
+    private final ConcurrentMap<String, CompletableFuture<List<Product>>> inFlightProductLoads = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<Page<Product>>> inFlightProductPageLoads = new ConcurrentHashMap<>();
 
     @Override
     public List<Product> findAll() {
@@ -4146,26 +4150,55 @@ public class ProductServiceImpl implements ProductService {
             return loader.load();
         }
         long now = System.currentTimeMillis();
-        long epochBeforeLoad;
         synchronized (productSearchCacheLock) {
             ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
             if (cached != null && now - cached.createdAt <= normalizedTtlMs) {
                 return new ArrayList<>(cached.products);
             }
-            epochBeforeLoad = productSearchCacheEpoch.get();
         }
-        // Execute DB queries outside productSearchCacheLock so concurrent cache misses do not serialize.
-        List<Product> products = loader.load();
-        long completedAt = System.currentTimeMillis();
-        synchronized (productSearchCacheLock) {
-            if (productSearchCacheEpoch.get() == epochBeforeLoad) {
-                if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
-                    evictOldestProductSearchCacheEntry();
+        // Per-key singleflight coalescing: distinct keys execute DB queries concurrently without
+        // blocking on productSearchCacheLock, while concurrent misses for the same key share 1 DB load.
+        CompletableFuture<List<Product>> newFuture = new CompletableFuture<>();
+        CompletableFuture<List<Product>> existingFuture = inFlightProductLoads.putIfAbsent(cacheKey, newFuture);
+        if (existingFuture != null) {
+            return new ArrayList<>(awaitInFlightLoad(existingFuture));
+        }
+        try {
+            long epochBeforeLoad;
+            synchronized (productSearchCacheLock) {
+                ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+                if (cached != null && System.currentTimeMillis() - cached.createdAt <= normalizedTtlMs) {
+                    List<Product> hit = new ArrayList<>(cached.products);
+                    newFuture.complete(hit);
+                    return hit;
                 }
-                productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, new ArrayList<>(products)));
+                epochBeforeLoad = productSearchCacheEpoch.get();
             }
+            List<Product> products = loader.load();
+            List<Product> safeProducts = products == null ? List.of() : new ArrayList<>(products);
+            long completedAt = System.currentTimeMillis();
+            synchronized (productSearchCacheLock) {
+                if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                    if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                        evictOldestProductSearchCacheEntry();
+                    }
+                    productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, new ArrayList<>(safeProducts)));
+                }
+            }
+            newFuture.complete(safeProducts);
+            return new ArrayList<>(safeProducts);
+        } catch (Throwable ex) {
+            newFuture.completeExceptionally(ex);
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            if (ex instanceof Error) {
+                throw (Error) ex;
+            }
+            throw new IllegalStateException("Product cache load failed", ex);
+        } finally {
+            inFlightProductLoads.remove(cacheKey, newFuture);
         }
-        return products;
     }
 
     private Page<Product> getCachedProductPage(String cacheKey, ProductPageLoader loader) {
@@ -4175,29 +4208,72 @@ public class ProductServiceImpl implements ProductService {
             return loader.load();
         }
         long now = System.currentTimeMillis();
-        long epochBeforeLoad;
         synchronized (productSearchCacheLock) {
             ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
             if (cached != null && cached.isPageEntry() && now - cached.createdAt <= normalizedTtlMs) {
                 return new PageImpl<>(new ArrayList<>(cached.products), cached.pageable, cached.totalElements);
             }
-            epochBeforeLoad = productSearchCacheEpoch.get();
         }
-        // Execute DB queries outside productSearchCacheLock so concurrent cache misses do not serialize.
-        Page<Product> page = loader.load();
-        long completedAt = System.currentTimeMillis();
-        List<Product> content = page == null ? List.of() : new ArrayList<>(page.getContent());
-        Pageable pageable = page == null ? PageRequest.of(0, 1) : page.getPageable();
-        long totalElements = page == null ? 0L : page.getTotalElements();
-        synchronized (productSearchCacheLock) {
-            if (productSearchCacheEpoch.get() == epochBeforeLoad) {
-                if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
-                    evictOldestProductSearchCacheEntry();
+        // Per-key singleflight coalescing for paged queries.
+        CompletableFuture<Page<Product>> newFuture = new CompletableFuture<>();
+        CompletableFuture<Page<Product>> existingFuture = inFlightProductPageLoads.putIfAbsent(cacheKey, newFuture);
+        if (existingFuture != null) {
+            Page<Product> shared = awaitInFlightLoad(existingFuture);
+            return shared == null ? null : new PageImpl<>(new ArrayList<>(shared.getContent()), shared.getPageable(), shared.getTotalElements());
+        }
+        try {
+            long epochBeforeLoad;
+            synchronized (productSearchCacheLock) {
+                ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+                if (cached != null && cached.isPageEntry() && System.currentTimeMillis() - cached.createdAt <= normalizedTtlMs) {
+                    Page<Product> hit = new PageImpl<>(new ArrayList<>(cached.products), cached.pageable, cached.totalElements);
+                    newFuture.complete(hit);
+                    return hit;
                 }
-                productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, content, totalElements, pageable));
+                epochBeforeLoad = productSearchCacheEpoch.get();
             }
+            Page<Product> page = loader.load();
+            long completedAt = System.currentTimeMillis();
+            List<Product> content = page == null ? List.of() : new ArrayList<>(page.getContent());
+            Pageable pageable = page == null ? PageRequest.of(0, 1) : page.getPageable();
+            long totalElements = page == null ? 0L : page.getTotalElements();
+            synchronized (productSearchCacheLock) {
+                if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                    if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                        evictOldestProductSearchCacheEntry();
+                    }
+                    productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, content, totalElements, pageable));
+                }
+            }
+            newFuture.complete(page);
+            return page;
+        } catch (Throwable ex) {
+            newFuture.completeExceptionally(ex);
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            if (ex instanceof Error) {
+                throw (Error) ex;
+            }
+            throw new IllegalStateException("Product page cache load failed", ex);
+        } finally {
+            inFlightProductPageLoads.remove(cacheKey, newFuture);
         }
-        return page;
+    }
+
+    private <T> T awaitInFlightLoad(CompletableFuture<T> future) {
+        try {
+            return future.join();
+        } catch (CompletionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new IllegalStateException("Concurrent product cache load failed", cause);
+        }
     }
 
     @Override

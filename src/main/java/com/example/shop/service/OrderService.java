@@ -694,23 +694,24 @@ public class OrderService implements OrderModule {
         int unitsPerQuantity = productVariantService == null
                 ? 1
                 : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
-        int scalarUnits = quantity * unitsPerQuantity;
+        int variantQuantity = quantity;
+        quantity = quantity * unitsPerQuantity;
         if (product.getStock() != null) {
             int currentStock = product.getStock();
-            if (currentStock < scalarUnits) {
+            if (currentStock < quantity) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
             }
-            int updated = productRepository.decreaseStock(product.getId(), scalarUnits);
+            int updated = productRepository.decreaseStock(product.getId(), quantity);
             if (updated <= 0) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
             }
-            product.setStock(currentStock - scalarUnits);
+            product.setStock(currentStock - quantity);
             if (product.getStock() != null && product.getStock() <= 0) {
                 product.setIsFeatured(false);
             }
             reservedScalarStock = true;
         }
-        boolean reservedVariantStock = productVariantService.decreaseVariantStock(product, selectedSpecs, quantity);
+        boolean reservedVariantStock = productVariantService.decreaseVariantStock(product, selectedSpecs, variantQuantity);
         if (product.getStock() == null && !reservedVariantStock) {
             throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
         }

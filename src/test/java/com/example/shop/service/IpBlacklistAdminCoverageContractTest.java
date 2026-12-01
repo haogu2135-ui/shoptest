@@ -55,7 +55,8 @@ class IpBlacklistAdminCoverageContractTest {
                 StandardCharsets.UTF_8);
 
         assertTrue(applicationProperties.contains("/users/create-admin,/admin,/payment"));
-        assertTrue(configCenter.contains("/users/create-admin,/admin,/payment"));
+        assertTrue(configCenter.contains("security\\\\.ip-blacklist\\\\.path-prefixes"));
+        assertFalse(configCenter.contains("security.ip-blacklist.path-prefixes="));
     }
 
     private IpBlacklistService serviceUsingDefaultProtectedPrefixes() {
