@@ -772,6 +772,21 @@
   }
 }
 
+.payment-instructions-page__retryHint {
+  font-size: 13px;
+}
+
+.payment-instructions-page__retryModalBody {
+  display: grid;
+  gap: 12px;
+}
+
+.payment-instructions-page__retryModalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Keep the guest verification controls inside the payment card after the
    shared flex rules above have loaded. ShopInput has an intrinsic content
    width, so the form must opt out of flex min-content sizing on narrow phones. */

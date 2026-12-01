@@ -3,7 +3,8 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { OrderCustomer, OrderItemCustomer, PaymentCustomer, ProductPublic } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, PaymentCustomer, ProductPublic } from '../types';
+import ShopUpload from '../components/ShopUpload';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -67,6 +68,20 @@ const OrderTracking: React.FC = () => {
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [returnTrackingNumber, setReturnTrackingNumber] = useState('');
+  const [returnImageUrls, setReturnImageUrls] = useState<string[]>([]);
+  const [uploadingReturnImage, setUploadingReturnImage] = useState(false);
+  const [selectedReturnQuantities, setSelectedReturnQuantities] = useState<Record<number, number>>({});
+  const [cancelPreShipmentOpen, setCancelPreShipmentOpen] = useState(false);
+  const [cancelPreShipmentReason, setCancelPreShipmentReason] = useState('');
+  const [cancelPreShipmentManualHint, setCancelPreShipmentManualHint] = useState(false);
+  const [cancelingPreShipment, setCancelingPreShipment] = useState(false);
+  const [editShippingOpen, setEditShippingOpen] = useState(false);
+  const [editShippingAddress, setEditShippingAddress] = useState('');
+  const [editRecipientName, setEditRecipientName] = useState('');
+  const [editRecipientPhone, setEditRecipientPhone] = useState('');
+  const [editCustomerNote, setEditCustomerNote] = useState('');
+  const [savingShippingAddress, setSavingShippingAddress] = useState(false);
+  const [syncingPayment, setSyncingPayment] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [trackedEmail, setTrackedEmail] = useState('');
   const [order, setOrder] = useState<OrderCustomer | null>(null);
@@ -200,8 +215,12 @@ const OrderTracking: React.FC = () => {
     setReturnRequestOpen(false);
     setReturnShipmentOpen(false);
     setInvoiceModalOpen(false);
+    setCancelPreShipmentOpen(false);
+    setEditShippingOpen(false);
     setReturnReason('');
     setReturnTrackingNumber('');
+    setReturnImageUrls([]);
+    setSelectedReturnQuantities({});
     const normalizedEmail = values.email.trim().toLowerCase();
     try {
       const res = await orderApi.track(values.orderNo.trim(), normalizedEmail, { signal: abortController.signal });
@@ -614,18 +633,180 @@ const OrderTracking: React.FC = () => {
       announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
       return;
     }
+    const chosenItems = Object.entries(selectedReturnQuantities)
+      .map(([idKey, qty]) => ({ orderItemId: Number(idKey), quantity: Math.floor(Number(qty) || 0) }))
+      .filter((entry) => entry.orderItemId > 0 && entry.quantity > 0);
     setReturning(true);
     try {
-      await orderApi.returnOrder(order.id, cleanedReason, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      if ((returnImageUrls.length > 0 || chosenItems.length > 0) && typeof orderApi.requestReturn === 'function') {
+        await orderApi.requestReturn(
+          order.id,
+          {
+            reason: cleanedReason,
+            ...(returnImageUrls.length > 0 ? { imageUrls: returnImageUrls } : {}),
+            ...(chosenItems.length > 0 ? { items: chosenItems } : {}),
+          },
+          canUseGuestActions ? { email: trackedEmail, orderNo: order.orderNo } : undefined,
+        );
+      } else {
+        await orderApi.returnOrder(order.id, cleanedReason, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      }
       await refreshTrackedOrder();
       setReturnRequestOpen(false);
       setReturnReason('');
+      setReturnImageUrls([]);
+      setSelectedReturnQuantities({});
       announceAccessibleMessage(t('pages.profile.returnRequested'), 'success');
     } catch (error: unknown) {
       announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.returnFailed'), language), 'error');
     } finally {
       setReturning(false);
     }
+  };
+
+  const handleUploadReturnImage = async (file: File) => {
+    if (!order || uploadingReturnImage || returning) return ShopUpload.LIST_IGNORE;
+    if (returnImageUrls.length >= 4) {
+      announceAccessibleMessage(t('pages.review.imageLimit', { count: 4 }), 'warning');
+      return ShopUpload.LIST_IGNORE;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      announceAccessibleMessage(t('pages.review.imageTooLarge'), 'warning');
+      return ShopUpload.LIST_IGNORE;
+    }
+    setUploadingReturnImage(true);
+    try {
+      const response = canUseGuestActions
+        ? await orderApi.uploadGuestReturnImage(file, { email: trackedEmail, orderNo: order.orderNo })
+        : await orderApi.uploadReturnImage(file);
+      if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
+      const uploadedUrl = String(response.data?.imageUrl || '').trim();
+      if (uploadedUrl) {
+        setReturnImageUrls((prev) => [...prev, uploadedUrl].slice(0, 4));
+      }
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.imageUploadFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setUploadingReturnImage(false);
+    }
+    return ShopUpload.LIST_IGNORE;
+  };
+
+  const handleRemoveReturnImage = (url: string) => {
+    setReturnImageUrls((prev) => prev.filter((item) => item !== url));
+  };
+
+  const openPreShipmentCancelModal = () => {
+    if (!order || order.status !== 'PENDING_SHIPMENT' || !canOperateTrackedOrder) return;
+    setCancelPreShipmentReason('');
+    setCancelPreShipmentManualHint(false);
+    setCancelPreShipmentOpen(true);
+  };
+
+  const handleConfirmPreShipmentCancel = async () => {
+    if (!order || order.status !== 'PENDING_SHIPMENT' || !canOperateTrackedOrder || cancelingPreShipment) return;
+    setCancelingPreShipment(true);
+    setCancelPreShipmentManualHint(false);
+    try {
+      const reason = cancelPreShipmentReason.trim() || undefined;
+      const response = canUseGuestActions
+        ? await orderApi.cancelGuestOrder(order.id, { email: trackedEmail, orderNo: order.orderNo, reason })
+        : await orderApi.cancelOrder(order.id, { reason });
+      if (!mountedRef.current) return;
+      const wasRefunded = Boolean(response.data?.refunded || response.data?.status === 'REFUNDED');
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:coupons-updated');
+      }
+      announceAccessibleMessage(
+        wasRefunded ? t('pages.orderTracking.cancelOrderRefunded') : t('pages.orderTracking.cancelOrderSuccess'),
+        'success',
+      );
+      setCancelPreShipmentOpen(false);
+      setCancelPreShipmentReason('');
+      await refreshTrackedOrder();
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      const status = Number((error as { response?: { status?: number } })?.response?.status);
+      if (status === 409) {
+        setCancelPreShipmentManualHint(true);
+        announceAccessibleMessage(t('pages.orderTracking.cancelManualRefundHint'), 'warning');
+      } else {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.cancelFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setCancelingPreShipment(false);
+    }
+  };
+
+  const openEditShippingModal = () => {
+    if (!order || (order.status !== 'PENDING_PAYMENT' && order.status !== 'PENDING_SHIPMENT') || !canOperateTrackedOrder) return;
+    setEditShippingAddress(String(order.shippingAddress || ''));
+    setEditRecipientName(String(order.recipientName || ''));
+    setEditRecipientPhone(String(order.recipientPhone || ''));
+    setEditCustomerNote(String(order.customerNote || ''));
+    setEditShippingOpen(true);
+  };
+
+  const handleSaveShippingAddress = async () => {
+    if (!order || !canOperateTrackedOrder || savingShippingAddress || !editShippingAddress.trim()) return;
+    setSavingShippingAddress(true);
+    try {
+      const payload = {
+        shippingAddress: editShippingAddress.trim(),
+        recipientName: editRecipientName.trim() || undefined,
+        recipientPhone: editRecipientPhone.trim() || undefined,
+        customerNote: editCustomerNote.trim() || null,
+      };
+      const response = canUseGuestActions
+        ? await orderApi.updateGuestShippingAddress(order.id, { ...payload, email: trackedEmail, orderNo: order.orderNo })
+        : await orderApi.updateShippingAddress(order.id, payload);
+      if (!mountedRef.current) return;
+      if (response.data) {
+        setOrder(response.data);
+      }
+      setEditShippingOpen(false);
+      announceAccessibleMessage(t('pages.orderTracking.shippingAddressUpdated'), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.addressSaveFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setSavingShippingAddress(false);
+    }
+  };
+
+  const handleSyncOrderPayment = async () => {
+    if (!order || !canOperateTrackedOrder || syncingPayment) return;
+    setSyncingPayment(true);
+    try {
+      if (canUseGuestActions) {
+        await paymentApi.syncGuestOrderPayment(order.id, { email: trackedEmail, orderNo: order.orderNo });
+      } else {
+        await paymentApi.syncByOrder(order.id);
+      }
+      if (!mountedRef.current) return;
+      await refreshTrackedOrder();
+      announceAccessibleMessage(t('pages.orderTracking.syncPaymentStatus'), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.paymentInstructions.verifyFailed'), language), 'warning');
+      }
+    } finally {
+      if (mountedRef.current) setSyncingPayment(false);
+    }
+  };
+
+  const handleSaveTaxInvoice = async (payload: OrderInvoicePayload) => {
+    if (!order) return;
+    const response = canUseGuestActions
+      ? await orderApi.updateGuestInvoice(order.id, { ...payload, email: trackedEmail, orderNo: order.orderNo })
+      : await orderApi.updateInvoice(order.id, payload);
+    if (mountedRef.current && response.data) {
+      setOrder(response.data);
+    }
+    return response.data;
   };
 
   const submitReturnTracking = async () => {
@@ -714,6 +895,36 @@ const OrderTracking: React.FC = () => {
           confirmReceiptWithReview,
           submitReturnRequest,
           submitReturnTracking,
+          returnImageUrls,
+          uploadingReturnImage,
+          handleUploadReturnImage,
+          handleRemoveReturnImage,
+          selectedReturnQuantities,
+          setSelectedReturnQuantities,
+          cancelPreShipmentOpen,
+          setCancelPreShipmentOpen,
+          cancelPreShipmentReason,
+          setCancelPreShipmentReason,
+          cancelPreShipmentManualHint,
+          cancelingPreShipment,
+          openPreShipmentCancelModal,
+          handleConfirmPreShipmentCancel,
+          editShippingOpen,
+          setEditShippingOpen,
+          editShippingAddress,
+          setEditShippingAddress,
+          editRecipientName,
+          setEditRecipientName,
+          editRecipientPhone,
+          setEditRecipientPhone,
+          editCustomerNote,
+          setEditCustomerNote,
+          savingShippingAddress,
+          openEditShippingModal,
+          handleSaveShippingAddress,
+          syncingPayment,
+          handleSyncOrderPayment,
+          handleSaveTaxInvoice,
           restoreTrackedItemsToCart,
           onReorderTrackedItems: handleReorderTrackedItems,
           signInForOrder,

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInputNumber from '../components/ShopInputNumber';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopCheckbox from '../components/ShopCheckbox';
@@ -28,6 +29,7 @@ import {
 } from '../utils/orderOperationsConfig';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
+import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -144,6 +146,35 @@ const REFUND_REASON_PRESET_KEYS = [
   'other',
 ] as const;
 
+const parseReturnImageUrls = (value?: string[] | string | null): string[] => {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 4);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    return trimmed
+      .replace(/^\[/, '')
+      .replace(/\]$/, '')
+      .split(',')
+      .map((item) => item.trim().replace(/^["']|["']$/g, '').trim())
+      .filter((item) => item.startsWith('/') || /^https?:\/\//i.test(item))
+      .slice(0, 4);
+  }
+  return [];
+};
+
+const hasTaxInvoiceDetails = (order?: Order | null): boolean => Boolean(
+  order && (
+    order.invoiceRequested
+    || order.taxRfc
+    || order.taxLegalName
+    || order.taxCfdiUse
+    || order.taxPostalCode
+    || order.taxRegime
+  ),
+);
+
 const OrderManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -165,7 +196,7 @@ const OrderManagement: React.FC = () => {
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<React.Key[]>([]);
-  const [searchText, setSearchText] = useState('');
+  const [searchText, setSearchText] = useState(() => (searchParams.get('keyword') || searchParams.get('search') || '').trim());
   const debouncedSearchText = useDebounce(searchText.trim(), 300);
   const [batchShipOpen, setBatchShipOpen] = useState(false);
   const [batchTrackingPrefix, setBatchTrackingPrefix] = useState('BATCH');
@@ -178,11 +209,13 @@ const OrderManagement: React.FC = () => {
   const [selectedTrackingOrderId, setSelectedTrackingOrderId] = useState<number | undefined>();
   const [refundOrder, setRefundOrder] = useState<Order | null>(null);
   const [refundReason, setRefundReason] = useState('');
+  const [refundAmount, setRefundAmount] = useState<number | null>(null);
   const [manualRefundReference, setManualRefundReference] = useState('');
   const [refundRestock, setRefundRestock] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [refundPayments, setRefundPayments] = useState<AdminPayment[]>([]);
   const [refundPaymentsLoading, setRefundPaymentsLoading] = useState(false);
+  const [previewReturnPhoto, setPreviewReturnPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [statusConfirm, setStatusConfirm] = useState<{
     orderId: number;
     nextStatus: string;
@@ -704,6 +737,7 @@ const OrderManagement: React.FC = () => {
     refundPaymentAbortRef.current?.abort();
     setRefundOrder(order);
     setRefundReason(order.returnReason || '');
+    setRefundAmount(null);
     setManualRefundReference('');
     setRefundRestock(shouldDefaultRefundRestock(order.status));
     setRefundConfirmed(false);
@@ -740,6 +774,7 @@ const OrderManagement: React.FC = () => {
     refundPaymentAbortRef.current = null;
     setRefundOrder(null);
     setRefundReason('');
+    setRefundAmount(null);
     setManualRefundReference('');
     setRefundRestock(false);
     setRefundConfirmed(false);
@@ -770,14 +805,19 @@ const OrderManagement: React.FC = () => {
       const effectiveRestock = isRefundRestockBlocked(refundOrder.status)
         ? false
         : (isRefundRestockRequired(refundOrder.status) ? true : refundRestock);
-      const res = await adminApi.refundOrder(refundOrder.id, {
+      const refundPayload: { reason: string; restock: boolean; manualRefundReference: string; amount?: number } = {
         reason: refundReason.trim(),
         restock: effectiveRestock,
         manualRefundReference: manualRefundReference.trim(),
-      });
+      };
+      if (refundAmount !== null && Number.isFinite(refundAmount) && refundAmount > 0) {
+        refundPayload.amount = Math.round(refundAmount * 100) / 100;
+      }
+      const res = await adminApi.refundOrder(refundOrder.id, refundPayload);
       message.success(t('pages.adminOrders.refundCompletedWithReference', { reference: res.data.payment.refundReference || res.data.payment.id }));
       setRefundOrder(null);
       setRefundReason('');
+      setRefundAmount(null);
       setManualRefundReference('');
       setRefundRestock(false);
       setRefundConfirmed(false);
@@ -795,6 +835,17 @@ const OrderManagement: React.FC = () => {
   const hasReconcileRequiredRefundPayment = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'RECONCILE_REQUIRED');
   const refundAlreadyProcessing = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'REFUNDING');
   const hasRefundablePayment = hasPaidRefundPayment || hasReconcileRequiredRefundPayment || refundAlreadyProcessing;
+  const refundOrderCumulativeRefunded = (() => {
+    if (!refundOrder) return 0;
+    const fromOrder = Number(refundOrder.refundedAmount ?? 0);
+    const fromPayments = refundPayments.reduce((sum, payment) => sum + Number(payment.refundedAmount ?? 0), 0);
+    return Math.max(Number.isFinite(fromOrder) ? fromOrder : 0, Number.isFinite(fromPayments) ? fromPayments : 0);
+  })();
+  const refundOrderRemainingAmount = refundOrder
+    ? Math.max(0, Math.round((Number(refundOrder.totalAmount || 0) - refundOrderCumulativeRefunded) * 100) / 100)
+    : 0;
+  const refundOrderReturnImages = parseReturnImageUrls(refundOrder?.returnImageUrls);
+  const detailOrderReturnImages = parseReturnImageUrls(detailOrder?.returnImageUrls);
 
   const mergePayment = (payments: AdminPayment[], syncedPayment: AdminPayment) =>
     payments.map((payment) => payment.id === syncedPayment.id ? syncedPayment : payment);
@@ -1854,9 +1905,68 @@ const OrderManagement: React.FC = () => {
           <ShopTypography.Text type="secondary">
             {t('pages.adminOrders.refundConfirmHint', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(refundOrder.totalAmount) : '',
+              amount: refundOrder ? formatMoney(refundAmount ?? (refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount)) : '',
             })}
           </ShopTypography.Text>
+          {refundOrder ? (
+            <div className="order-management-page__refundAmountBar" data-testid="admin-order-refund-amount-section">
+              <div className="order-management-page__refundCumulative">
+                <span>{t('pages.adminOrders.refundedAmount')}:</span>
+                <strong className="commerce-money">{formatMoney(refundOrderCumulativeRefunded)}</strong>
+              </div>
+              <div className="order-management-page__partialRefundField">
+                <label className="order-management-page__partialRefundLabel" htmlFor="admin-order-partial-refund-amount">
+                  {t('pages.adminOrders.partialRefundAmount')}
+                </label>
+                <ShopInputNumber
+                  id="admin-order-partial-refund-amount"
+                  value={refundAmount}
+                  onChange={(value) => setRefundAmount(typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null)}
+                  disabled={orderActionDisabled}
+                  min={0.01}
+                  max={refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount}
+                  precision={2}
+                  prefix={t('common.currencySymbol')}
+                  placeholder={formatMoney(refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount)}
+                  aria-label={t('pages.adminOrders.partialRefundAmount')}
+                />
+              </div>
+            </div>
+          ) : null}
+          {refundOrderReturnImages.length > 0 ? (
+            <div className="order-management-page__returnEvidenceCard">
+              <ShopTypography.Text strong className="order-management-page__returnEvidenceLabel">
+                {t('pages.adminOrders.returnEvidencePhotos')}
+              </ShopTypography.Text>
+              <div className="order-management-page__returnEvidenceGrid">
+                {refundOrderReturnImages.map((imageUrl, index) => {
+                  const resolvedUrl = resolveProductImage(imageUrl);
+                  const photoAlt = `${t('pages.adminOrders.returnEvidencePhotos')} #${index + 1}`;
+                  return (
+                    <button
+                      key={`refund-return-photo-${index}`}
+                      type="button"
+                      className="order-management-page__returnPhotoBtn"
+                      onClick={() => setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt })}
+                      aria-label={photoAlt}
+                      title={photoAlt}
+                    >
+                      <img
+                        src={resolvedUrl}
+                        alt={photoAlt}
+                        loading="lazy"
+                        onError={(event) => {
+                          if (event.currentTarget.src !== productImageFallback) {
+                            event.currentTarget.src = productImageFallback;
+                          }
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           <ShopTextArea
             value={refundReason}
             onChange={(event) => setRefundReason(event.target.value)}
@@ -2134,6 +2244,75 @@ const OrderManagement: React.FC = () => {
               </ShopTypography.Text>
             </div>
           ) : null}
+          {detailOrder && Number(detailOrder.refundedAmount || 0) > 0 ? (
+            <div className="order-management-page__refundedSummary" data-testid="admin-order-detail-refunded">
+              <span>{t('pages.adminOrders.refundedAmount')}:</span>
+              <strong className="commerce-money">{formatMoney(Number(detailOrder.refundedAmount || 0))}</strong>
+            </div>
+          ) : null}
+          {detailOrderReturnImages.length > 0 ? (
+            <div className="order-management-page__returnEvidenceCard" data-testid="admin-order-return-photos">
+              <ShopTypography.Text strong className="order-management-page__returnEvidenceLabel">
+                {t('pages.adminOrders.returnEvidencePhotos')}
+              </ShopTypography.Text>
+              <div className="order-management-page__returnEvidenceGrid">
+                {detailOrderReturnImages.map((imageUrl, index) => {
+                  const resolvedUrl = resolveProductImage(imageUrl);
+                  const photoAlt = `${t('pages.adminOrders.returnEvidencePhotos')} #${index + 1}`;
+                  return (
+                    <button
+                      key={`detail-return-photo-${index}`}
+                      type="button"
+                      className="order-management-page__returnPhotoBtn"
+                      onClick={() => setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt })}
+                      aria-label={photoAlt}
+                      title={photoAlt}
+                    >
+                      <img
+                        src={resolvedUrl}
+                        alt={photoAlt}
+                        loading="lazy"
+                        onError={(event) => {
+                          if (event.currentTarget.src !== productImageFallback) {
+                            event.currentTarget.src = productImageFallback;
+                          }
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {hasTaxInvoiceDetails(detailOrder) && detailOrder ? (
+            <div className="order-management-page__taxInvoiceCard" data-testid="admin-order-tax-invoice">
+              <ShopTypography.Text strong className="order-management-page__taxInvoiceTitle">
+                {t('pages.adminOrders.taxInvoiceDetails')}
+              </ShopTypography.Text>
+              <dl className="order-management-page__taxInvoiceGrid">
+                <div>
+                  <dt>{t('pages.orderInvoice.taxRfc')}</dt>
+                  <dd>{detailOrder.taxRfc || '-'}</dd>
+                </div>
+                <div>
+                  <dt>{t('pages.orderInvoice.taxLegalName')}</dt>
+                  <dd>{detailOrder.taxLegalName || '-'}</dd>
+                </div>
+                <div>
+                  <dt>{t('pages.orderInvoice.taxCfdiUse')}</dt>
+                  <dd>{detailOrder.taxCfdiUse || '-'}</dd>
+                </div>
+                <div>
+                  <dt>{t('pages.orderInvoice.taxPostalCode')}</dt>
+                  <dd>{detailOrder.taxPostalCode || '-'}</dd>
+                </div>
+                <div>
+                  <dt>{t('pages.orderInvoice.taxRegime')}</dt>
+                  <dd>{detailOrder.taxRegime || '-'}</dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
           <div className="order-management-page__modalEvidenceSection">
             <Table
               className="order-management-page__modalEvidenceTable"
@@ -2281,6 +2460,29 @@ const OrderManagement: React.FC = () => {
           />
         </Suspense>
       ) : null}
+      <ShopModal
+        open={Boolean(previewReturnPhoto)}
+        onClose={() => setPreviewReturnPhoto(null)}
+        footer={null}
+        title={t('pages.adminOrders.returnEvidencePhotos')}
+        width={680}
+        className="profile-mobile-safe-modal order-management-page__returnPhotoModal"
+      >
+        {previewReturnPhoto ? (
+          <div className="order-management-page__returnPhotoPreviewBody">
+            <img
+              src={previewReturnPhoto.src}
+              alt={previewReturnPhoto.alt}
+              className="order-management-page__returnPhotoPreviewImg"
+              onError={(event) => {
+                if (event.currentTarget.src !== productImageFallback) {
+                  event.currentTarget.src = productImageFallback;
+                }
+              }}
+            />
+          </div>
+        ) : null}
+      </ShopModal>
       <ShopConfirm
         open={Boolean(statusConfirm)}
         title={statusConfirm?.title || ''}

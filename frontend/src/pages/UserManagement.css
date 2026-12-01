@@ -785,3 +785,6 @@
 
 
 /* Commercial residual: UserManagement ops labels stay >=12px */
+.user-management-page__identityReadOnlyNote {
+  margin-bottom: 14px;
+}

@@ -2237,13 +2237,15 @@ public class ProductServiceImpl implements ProductService {
                             : (row.existingProduct.getStock() == null ? 0 : row.existingProduct.getStock());
                     Product saved = saveImportRow(row);
                     invalidateProductSearchCacheForProduct(saved);
+                    Product persisted = saved != null ? saved : row.existingProduct;
                     if (previousStock != null
                             && previousStock <= 0
-                            && saved.getId() != null
-                            && saved.getStock() != null
-                            && saved.getStock() > 0
-                            && ProductStatusUtils.isPublicProduct(saved)) {
-                        restockedIds.add(saved.getId());
+                            && persisted != null
+                            && persisted.getId() != null
+                            && persisted.getStock() != null
+                            && persisted.getStock() > 0
+                            && ProductStatusUtils.isPublicProduct(persisted)) {
+                        restockedIds.add(persisted.getId());
                     }
                 }
                 result.setApplied(true);

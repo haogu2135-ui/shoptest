@@ -2786,3 +2786,26 @@ body .cart-drawer-popconfirm.shop-popconfirm {
   white-space: normal;
   line-height: 1.15;
 }
+
+/* Round 2: saved-for-later link inside drawer & 2-col non-duplicate hero stats */
+.cart-drawer__savedLinkBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.cart-drawer__savedLinkButton.shop-button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 40px;
+  padding-inline: 4px;
+  font-weight: 600;
+}
+
+.cart-drawer__addOnAnchor {
+  scroll-margin-top: 12px;
+}

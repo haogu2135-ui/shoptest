@@ -4,11 +4,14 @@ import type { FormInstance } from 'antd';
 import { Form } from 'antd';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopCheckbox from '../components/ShopCheckbox';
+import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
+import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import {
@@ -107,6 +110,36 @@ t: OrderTrackingTranslate;
   confirmReceiptWithReview: () => void;
   submitReturnRequest: () => void;
   submitReturnTracking: () => void;
+  returnImageUrls?: string[];
+  uploadingReturnImage?: boolean;
+  handleUploadReturnImage?: (file: File) => Promise<typeof ShopUpload.LIST_IGNORE | false>;
+  handleRemoveReturnImage?: (url: string) => void;
+  selectedReturnQuantities?: Record<number, number>;
+  setSelectedReturnQuantities?: React.Dispatch<React.SetStateAction<Record<number, number>>>;
+  cancelPreShipmentOpen?: boolean;
+  setCancelPreShipmentOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  cancelPreShipmentReason?: string;
+  setCancelPreShipmentReason?: React.Dispatch<React.SetStateAction<string>>;
+  cancelPreShipmentManualHint?: boolean;
+  cancelingPreShipment?: boolean;
+  openPreShipmentCancelModal?: () => void;
+  handleConfirmPreShipmentCancel?: () => void;
+  editShippingOpen?: boolean;
+  setEditShippingOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  editShippingAddress?: string;
+  setEditShippingAddress?: React.Dispatch<React.SetStateAction<string>>;
+  editRecipientName?: string;
+  setEditRecipientName?: React.Dispatch<React.SetStateAction<string>>;
+  editRecipientPhone?: string;
+  setEditRecipientPhone?: React.Dispatch<React.SetStateAction<string>>;
+  editCustomerNote?: string;
+  setEditCustomerNote?: React.Dispatch<React.SetStateAction<string>>;
+  savingShippingAddress?: boolean;
+  openEditShippingModal?: () => void;
+  handleSaveShippingAddress?: () => void;
+  syncingPayment?: boolean;
+  handleSyncOrderPayment?: () => void;
+  handleSaveTaxInvoice?: (payload: OrderInvoicePayload) => Promise<OrderCustomer | void> | void;
   restoreTrackedItemsToCart: () => void;
   onReorderTrackedItems?: () => void;
   signInForOrder: () => void;
@@ -176,6 +209,10 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   confirmReceiptWithReview,
   submitReturnRequest,
   submitReturnTracking,
+  openPreShipmentCancelModal,
+  openEditShippingModal,
+  syncingPayment = false,
+  handleSyncOrderPayment,
   restoreTrackedItemsToCart,
   onReorderTrackedItems,
   signInForOrder,
@@ -522,6 +559,28 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                   >
                     {t('pages.paymentInstructions.title')}
                   </ShopButton>
+                  {handleSyncOrderPayment ? (
+                    <ShopButton
+                      icon={<ShopIcon path={SI.reload} />}
+                      loading={syncingPayment}
+                      data-order-tracking-sync-payment="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.syncPaymentStatus'))}
+                      title={trackActionLabel(t('pages.orderTracking.syncPaymentStatus'))}
+                      onClick={handleSyncOrderPayment}
+                    >
+                      {t('pages.orderTracking.syncPaymentStatus')}
+                    </ShopButton>
+                  ) : null}
+                  {openEditShippingModal ? (
+                    <ShopButton
+                      data-order-tracking-edit-address="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.editShippingAddress'))}
+                      title={trackActionLabel(t('pages.orderTracking.editShippingAddress'))}
+                      onClick={openEditShippingModal}
+                    >
+                      {t('pages.orderTracking.editShippingAddress')}
+                    </ShopButton>
+                  ) : null}
                   <ShopButton danger icon={<ShopIcon path={SI.rollback} />} loading={canceling} aria-label={trackActionLabel(t('pages.profile.cancelOrder'))} title={trackActionLabel(t('pages.profile.cancelOrder'))} onClick={cancelPendingPayment}>
                     {t('pages.profile.cancelOrder')}
                   </ShopButton>
@@ -531,6 +590,28 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                 </div>
               ) : (
                 <div className="order-tracking-page__nextActionButtons">
+                  {order.status === 'PENDING_SHIPMENT' && openEditShippingModal ? (
+                    <ShopButton
+                      data-order-tracking-edit-address="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.editShippingAddress'))}
+                      title={trackActionLabel(t('pages.orderTracking.editShippingAddress'))}
+                      onClick={openEditShippingModal}
+                    >
+                      {t('pages.orderTracking.editShippingAddress')}
+                    </ShopButton>
+                  ) : null}
+                  {order.status === 'PENDING_SHIPMENT' && openPreShipmentCancelModal ? (
+                    <ShopButton
+                      danger
+                      icon={<ShopIcon path={SI.rollback} />}
+                      data-order-tracking-cancel-preshipment="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.cancelPreShipment'))}
+                      title={trackActionLabel(t('pages.orderTracking.cancelPreShipment'))}
+                      onClick={openPreShipmentCancelModal}
+                    >
+                      {t('pages.orderTracking.cancelPreShipment')}
+                    </ShopButton>
+                  ) : null}
                   {order.status === 'SHIPPED' ? (
                     <ShopButton type="primary" icon={<ShopIcon path={SI.checkCircle} />} loading={confirmingReceipt} aria-label={trackActionLabel(t('pages.profile.confirmReceipt'))} title={trackActionLabel(t('pages.profile.confirmReceipt'))} onClick={confirmReceiptWithReview}>
                       {t('pages.profile.confirmReceipt')}
@@ -686,6 +767,22 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                 <div className="order-tracking-page__descRow">
                   <dt className="order-tracking-page__descLabel">{t('pages.profile.returnRejectedAt')}</dt>
                   <dd className="order-tracking-page__descValue">{new Date(order.returnRejectedAt).toLocaleString(dateLocale)}</dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && order.returnRejectionReason ? (
+                <div className="order-tracking-page__descRow" data-order-tracking-rejection-reason="true">
+                  <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.returnRejectionReason')}</dt>
+                  <dd className="order-tracking-page__descValue">
+                    <span className="order-tracking-page__text order-tracking-page__text--danger">{order.returnRejectionReason}</span>
+                  </dd>
+                </div>
+              ) : null}
+              {canShowFullTrackingDetails && Number(order.refundedAmount || 0) > 0 ? (
+                <div className="order-tracking-page__descRow" data-order-tracking-refunded-amount="true">
+                  <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.refundedAmountLabel')}</dt>
+                  <dd className="order-tracking-page__descValue">
+                    <strong className="commerce-money">{formatMoney(order.refundedAmount)}</strong>
+                  </dd>
                 </div>
               ) : null}
               {canShowFullTrackingDetails && order.returnShippedAt ? (
@@ -854,28 +951,6 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
             </div>
           ) : null}
           </div>
-          {!detailsRestricted ? (
-            <section className="order-tracking-page__confidence">
-              <div className="order-tracking-page__confidenceCard">
-                <ShopIcon path={SI.truck} />
-                <span>
-                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceDeliveryTitle')}</span>
-                  <span className="order-tracking-page__text order-tracking-page__text--secondary">
-                    {order.trackingNumber
-                      ? t('pages.orderTracking.confidenceDeliveryTracked')
-                      : t('pages.orderTracking.confidenceDeliveryPreparing')}
-                  </span>
-                </span>
-              </div>
-              <div className="order-tracking-page__confidenceCard">
-                <ShopIcon path={SI.support} />
-                <span>
-                  <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.confidenceSupportTitle')}</span>
-                  <span className="order-tracking-page__text order-tracking-page__text--secondary">{t('pages.orderTracking.confidenceSupportText')}</span>
-                </span>
-              </div>
-            </section>
-          ) : null}
           {assurancePlan ? (
             <section className="order-tracking-page__assurance" aria-label={t('pages.orderTracking.assuranceTitle')}>
               <div>
@@ -982,6 +1057,10 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   confirmReceiptWithReview,
   submitReturnRequest,
   submitReturnTracking,
+  openPreShipmentCancelModal,
+  openEditShippingModal,
+  syncingPayment = false,
+  handleSyncOrderPayment,
   restoreTrackedItemsToCart,
   onReorderTrackedItems,
   signInForOrder,
@@ -1080,6 +1159,187 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
               })}
             </div>
           ) : null}
+          {items.length > 0 && setSelectedReturnQuantities ? (
+            <div className="order-tracking-page__returnItems" data-order-tracking-return-items="true">
+              <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.returnItemsTitle')}</span>
+              {items.map((item) => {
+                const selectedQty = selectedReturnQuantities[item.id] || 0;
+                const checked = selectedQty > 0;
+                return (
+                  <div key={item.id} className="order-tracking-page__returnItemRow">
+                    <ShopCheckbox
+                      checked={checked}
+                      onChange={(event) => {
+                        const nextChecked = Boolean(event?.target?.checked);
+                        setSelectedReturnQuantities((prev) => {
+                          const updated = { ...prev };
+                          if (nextChecked) {
+                            updated[item.id] = item.quantity;
+                          } else {
+                            delete updated[item.id];
+                          }
+                          return updated;
+                        });
+                      }}
+                    >
+                      {orderTrackingItemName(item)} (x{item.quantity})
+                    </ShopCheckbox>
+                    {checked ? (
+                      <div className="order-tracking-page__returnItemQty">
+                        <span>{t('pages.orderTracking.returnQuantityLabel')}</span>
+                        <ShopInputNumber
+                          min={1}
+                          max={item.quantity}
+                          value={selectedQty}
+                          onChange={(val) => {
+                            const nextQty = Math.min(item.quantity, Math.max(1, Math.floor(Number(val) || 1)));
+                            setSelectedReturnQuantities((prev) => ({ ...prev, [item.id]: nextQty }));
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {handleUploadReturnImage ? (
+            <div className="order-tracking-page__returnEvidence" data-order-tracking-return-photos="true">
+              <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.returnEvidencePhotos')}</span>
+              {returnImageUrls.length > 0 ? (
+                <div className="order-tracking-page__returnEvidenceList">
+                  {returnImageUrls.map((url, idx) => (
+                    <div key={`${url}-${idx}`} className="order-tracking-page__returnEvidenceItem">
+                      <img
+                        src={resolveOrderTrackingImage(url)}
+                        alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
+                        className="order-tracking-page__returnEvidenceThumb"
+                        width={60}
+                        height={60}
+                        loading="lazy"
+                        decoding="async"
+                        onError={(event) => {
+                          if (event.currentTarget.src !== orderTrackingImageFallback) {
+                            event.currentTarget.src = orderTrackingImageFallback;
+                          }
+                        }}
+                      />
+                      {handleRemoveReturnImage ? (
+                        <ShopButton
+                          type="text"
+                          danger
+                          size="small"
+                          icon={<ShopIcon path={SI.delete} />}
+                          aria-label={t('common.delete')}
+                          onClick={() => handleRemoveReturnImage(url)}
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {returnImageUrls.length < 4 ? (
+                <ShopUpload
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  showUploadList={false}
+                  beforeUpload={handleUploadReturnImage}
+                  disabled={uploadingReturnImage || returning}
+                >
+                  <ShopButton icon={<ShopIcon path={SI.plus} />} loading={uploadingReturnImage}>
+                    {t('pages.orderTracking.uploadReturnPhoto')}
+                  </ShopButton>
+                </ShopUpload>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </ShopModal>
+
+      <ShopModal
+        title={t('pages.orderTracking.cancelPreShipment')}
+        open={cancelPreShipmentOpen}
+        onOk={handleConfirmPreShipmentCancel}
+        onClose={() => { if (!cancelingPreShipment) setCancelPreShipmentOpen?.(false); }}
+        confirmLoading={cancelingPreShipment}
+        okText={t('pages.orderTracking.cancelPreShipment')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ danger: true, disabled: cancelingPreShipment }}
+        className="profile-mobile-safe-modal order-tracking-page__returnModal profile-return-modal"
+        closeLabel={t('common.close', { defaultValue: 'Close' })}
+      >
+        <div className="order-tracking-page__stack">
+          {cancelPreShipmentManualHint ? (
+            <ShopAlert
+              type="warning"
+              showIcon
+              role="alert"
+              message={t('pages.orderTracking.cancelManualRefundHint')}
+              action={(
+                <ShopButton size="small" type="primary" onClick={supportOpen}>
+                  {t('pages.profile.contactSupport')}
+                </ShopButton>
+              )}
+            />
+          ) : null}
+          <ShopTextArea
+            rows={3}
+            maxLength={500}
+            showCount
+            value={cancelPreShipmentReason}
+            onChange={(event) => setCancelPreShipmentReason?.(event.target.value)}
+            placeholder={t('pages.orderTracking.cancelReasonPlaceholder')}
+            aria-label={t('pages.orderTracking.cancelReasonLabel')}
+            title={t('pages.orderTracking.cancelReasonLabel')}
+          />
+        </div>
+      </ShopModal>
+
+      <ShopModal
+        title={t('pages.orderTracking.editShippingAddressTitle')}
+        open={editShippingOpen}
+        onOk={handleSaveShippingAddress}
+        onClose={() => { if (!savingShippingAddress) setEditShippingOpen?.(false); }}
+        confirmLoading={savingShippingAddress}
+        okText={t('pages.orderTracking.saveShippingAddress')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ disabled: savingShippingAddress || !editShippingAddress.trim() }}
+        className="profile-mobile-safe-modal order-tracking-page__returnModal profile-return-modal"
+        closeLabel={t('common.close', { defaultValue: 'Close' })}
+      >
+        <div className="order-tracking-page__stack">
+          <ShopInput
+            value={editRecipientName}
+            maxLength={120}
+            onChange={(event) => setEditRecipientName?.(event.target.value)}
+            placeholder={t('pages.profile.recipient')}
+            aria-label={t('pages.profile.recipient')}
+          />
+          <ShopInput
+            value={editRecipientPhone}
+            maxLength={60}
+            inputMode="tel"
+            onChange={(event) => setEditRecipientPhone?.(event.target.value)}
+            placeholder={t('pages.profile.phone')}
+            aria-label={t('pages.profile.phone')}
+          />
+          <ShopTextArea
+            rows={3}
+            maxLength={500}
+            showCount
+            value={editShippingAddress}
+            onChange={(event) => setEditShippingAddress?.(event.target.value)}
+            placeholder={t('pages.checkout.address')}
+            aria-label={t('pages.checkout.address')}
+          />
+          <ShopTextArea
+            rows={2}
+            maxLength={500}
+            showCount
+            value={editCustomerNote}
+            onChange={(event) => setEditCustomerNote?.(event.target.value)}
+            placeholder={t('pages.profile.customerNote')}
+            aria-label={t('pages.profile.customerNote')}
+          />
         </div>
       </ShopModal>
       <ShopModal
@@ -1192,6 +1452,8 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
             onClose={() => setInvoiceModalOpen(false)}
             order={order}
             items={items}
+            canEditTaxInvoice={Boolean(canOperateTrackedOrder && order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && handleSaveTaxInvoice)}
+            onSaveTaxInvoice={handleSaveTaxInvoice}
             contactEmail={order.contactEmail || trackedEmail || undefined}
             dateLocale={dateLocale}
             language={language}

@@ -58,4 +58,21 @@ class UserCouponMapperIntegrationTest {
             assertEquals(Set.of(7L, 8L), existingUserIds);
         }
     }
+
+    @Test
+    void countByCouponIdAndUserIdCountsMultipleClaimsPerUser() throws Exception {
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            UserCouponMapper mapper = session.getMapper(UserCouponMapper.class);
+            assertEquals(1, mapper.countByCouponIdAndUserId(5L, 7L));
+
+            com.example.shop.entity.UserCoupon extra = new com.example.shop.entity.UserCoupon();
+            extra.setUserId(7L);
+            extra.setCouponId(5L);
+            extra.setStatus("UNUSED");
+            mapper.insert(extra);
+
+            assertEquals(2, mapper.countByCouponIdAndUserId(5L, 7L));
+            assertEquals(0, mapper.countByCouponIdAndUserId(5L, 99L));
+        }
+    }
 }

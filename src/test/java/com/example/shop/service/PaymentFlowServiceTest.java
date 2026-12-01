@@ -927,7 +927,7 @@ class PaymentFlowServiceTest {
         assertEquals(new BigDecimal("20.00"), insertedOrder.getValue().getDiscountAmount());
         assertEquals(new BigDecimal("30.00"), insertedOrder.getValue().getShippingFee());
         assertEquals(new BigDecimal("110.00"), insertedOrder.getValue().getTotalAmount());
-        verify(couponService).useCoupon(7L, 6L, new BigDecimal("100.00"), 42L);
+        verify(couponService).useCoupon(eq(7L), eq(6L), any(), any(), eq(new BigDecimal("100.00")), eq(42L));
         verify(orderRepository).update(any(Order.class));
         verify(productRepository, never()).findAllById(List.of(3L));
     }

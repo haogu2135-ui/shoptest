@@ -12,6 +12,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
   STRONG_PASSWORD_MIN_LENGTH,
+  normalizeEmail,
   normalizeEmailCode,
   normalizePasswordLogin,
   scrollFirstForgotPasswordErrorIntoView,
@@ -190,7 +191,16 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               { type: 'email', message: t('pages.auth.emailInvalid') },
             ]}
           >
-            <ShopInput prefix={<ShopIcon path={SI.mail} />} placeholder={t('pages.auth.email')} size="large" autoComplete="email" disabled={loading || !emailCodeEnabled} aria-label={resetEmailInputLabel} title={resetEmailInputLabel} />
+            <ShopInput
+              prefix={<ShopIcon path={SI.mail} />}
+              placeholder={t('pages.auth.email')}
+              size="large"
+              autoComplete="email"
+              disabled={loading || !emailCodeEnabled}
+              aria-label={resetEmailInputLabel}
+              title={resetEmailInputLabel}
+              onBlur={(event) => form.setFieldValue('email', normalizeEmail(event.target.value))}
+            />
           </Form.Item>
           {sentEmailHint && (
             <div className="shopee-login-emailSent" role="status">
@@ -300,6 +310,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               placeholder={t('pages.auth.confirmPassword')}
               size="large"
               autoComplete="new-password"
+              maxLength={STRONG_PASSWORD_MAX_LENGTH}
               aria-label={resetConfirmPasswordInputLabel}
               title={resetConfirmPasswordInputLabel}
               iconRender={(visible) => (

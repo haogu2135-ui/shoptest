@@ -13,6 +13,10 @@ import { loadGuestSupportContext, normalizeGuestSupportContext, saveGuestSupport
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import ShopModal from '../components/ShopModal';
+import ShopSelect from '../components/ShopSelect';
+import ShopButton from '../components/ShopButton';
+import { getApiErrorMessage } from '../utils/apiError';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import { getPaymentRecoveryState, navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 import { PaymentInstructionsPanels } from './paymentInstructionsPanels';
@@ -142,6 +146,11 @@ const PaymentInstructions: React.FC = () => {
   const [reloadToken, setReloadToken] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [orderNoCopied, setOrderNoCopied] = useState(false);
+  const [retryModalOpen, setRetryModalOpen] = useState(false);
+  const [retryChannel, setRetryChannel] = useState('');
+  const [retryingPayment, setRetryingPayment] = useState(false);
+  const [loadingRetryChannels, setLoadingRetryChannels] = useState(false);
+  const [retryChannels, setRetryChannels] = useState<PaymentChannel[]>([]);
   const copyResetTimerRef = useRef<number | null>(null);
   const verifyRequestSeqRef = useRef(0);
   const refreshRequestSeqRef = useRef(0);
@@ -657,6 +666,56 @@ const PaymentInstructions: React.FC = () => {
     navigate('/products');
   };
 
+  const availableRetryChannels = retryChannels.length > 0 ? retryChannels : paymentChannels;
+
+  const openRetryOrSwitchPayment = async () => {
+    if (!order?.id || isCancelled || orderStatusCode !== 'PENDING_PAYMENT') {
+      openOrders();
+      return;
+    }
+    const defaultCode = normalizedChannel || availableRetryChannels[0]?.code || 'STRIPE';
+    setRetryChannel(defaultCode);
+    setRetryModalOpen(true);
+    if (availableRetryChannels.length === 0) {
+      setLoadingRetryChannels(true);
+      try {
+        const res = await paymentApi.getChannels();
+        if (!mountedRef.current) return;
+        const nextChannels = Array.isArray(res.data) ? res.data : [];
+        setRetryChannels(nextChannels);
+        if (nextChannels.length > 0 && !nextChannels.some((ch) => ch.code === defaultCode)) {
+          setRetryChannel(nextChannels[0].code);
+        }
+      } catch (error) {
+        reportNonBlockingError('PaymentInstructions.loadRetryChannels', error);
+      } finally {
+        if (mountedRef.current) setLoadingRetryChannels(false);
+      }
+    }
+  };
+
+  const confirmRetryPayment = async () => {
+    if (!order?.id || retryingPayment) return;
+    const selectedCode = String(retryChannel || normalizedChannel || availableRetryChannels[0]?.code || '').trim().toUpperCase();
+    if (!selectedCode) return;
+    setRetryingPayment(true);
+    try {
+      const guestEmailParam = guestEmail || undefined;
+      const requestOrderNo = order.orderNo || normalizedOrderNo;
+      const res = await paymentApi.create(order.id, selectedCode, guestEmailParam, requestOrderNo);
+      if (!mountedRef.current) return;
+      setPayment(res.data);
+      setVerifyError('');
+      setRetryModalOpen(false);
+      announceAccessibleMessage(t('pages.paymentInstructions.pendingTitle'), 'success');
+    } catch (error) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(error, t('pages.paymentInstructions.verifyFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) setRetryingPayment(false);
+    }
+  };
+
   const openPaymentUrl = () => {
     if (isReconcileRequired) {
       announceAccessibleMessage(t('pages.profile.paymentReturnReconcileRequired'), 'warning');
@@ -712,6 +771,7 @@ const PaymentInstructions: React.FC = () => {
         openOrders={openOrders}
         openPaymentActionLabel={openPaymentActionLabel}
         openPaymentUrl={openPaymentUrl}
+        openRetryOrSwitchPayment={() => { void openRetryOrSwitchPayment(); }}
         openSupport={openSupport}
         openTrackOrder={openTrackOrder}
         orderNoCopied={orderNoCopied}
@@ -753,6 +813,7 @@ const PaymentInstructions: React.FC = () => {
         openContinueShopping={openContinueShopping}
         openPaymentActionLabel={openPaymentActionLabel}
         openPaymentUrl={openPaymentUrl}
+        openRetryOrSwitchPayment={() => { void openRetryOrSwitchPayment(); }}
         openSupport={openSupport}
         openTrackOrder={openTrackOrder}
         payment={payment}
@@ -767,6 +828,46 @@ const PaymentInstructions: React.FC = () => {
         trackOrderActionLabel={trackOrderActionLabel}
         verifying={verifying}
       />
+      <ShopModal
+        open={retryModalOpen}
+        title={t('pages.paymentInstructions.retryOrSwitchPayment')}
+        onClose={() => { if (!retryingPayment) setRetryModalOpen(false); }}
+        footer={(
+          <div className="payment-instructions-page__retryModalFooter">
+            <ShopButton onClick={() => setRetryModalOpen(false)} disabled={retryingPayment}>
+              {t('common.cancel')}
+            </ShopButton>
+            <ShopButton
+              type="primary"
+              loading={retryingPayment}
+              disabled={retryingPayment || loadingRetryChannels || !retryChannel}
+              onClick={() => { void confirmRetryPayment(); }}
+            >
+              {t('pages.paymentInstructions.retryOrSwitchPayment')}
+            </ShopButton>
+          </div>
+        )}
+      >
+        <div className="payment-instructions-page__retryModalBody">
+          <p className="payment-instructions-page__text payment-instructions-page__text--secondary">
+            {t('pages.paymentInstructions.switchPaymentMethodHint')}
+          </p>
+          <ShopSelect
+            value={retryChannel || undefined}
+            onChange={(value) => setRetryChannel(String(value || ''))}
+            disabled={loadingRetryChannels || retryingPayment}
+            ariaLabel={t('pages.paymentInstructions.channel')}
+            title={t('pages.paymentInstructions.channel')}
+            options={(availableRetryChannels.length > 0
+              ? availableRetryChannels.map((ch) => ({
+                  value: ch.code,
+                  label: paymentMethodLabel(ch.code, t),
+                }))
+              : (normalizedChannel ? [{ value: normalizedChannel, label: paymentMethodLabel(normalizedChannel, t) }] : [])
+            )}
+          />
+        </div>
+      </ShopModal>
     </div>
 
   );

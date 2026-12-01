@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import type { ProductPublic as Product } from '../types';
-import type { StockAlertItem } from '../utils/stockAlerts';
 import { needsOptionSelection } from '../utils/productOptions';
 import { dispatchDomEvent } from '../utils/domEvents';
 import PageError from '../components/PageError';
@@ -12,11 +11,13 @@ import PageEmpty from '../components/PageEmpty';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import SkeletonLoader from '../components/SkeletonLoader';
 import {
   buildStockAlertItemActionLabels,
   isBackInStock,
   resolveStockAlertImage,
   stockAlertImageFallback,
+  type StockAlertEntry,
   type StockAlertInsights,
   type StockAlertListItem,
   type StockAlertsTranslate,
@@ -36,7 +37,9 @@ export type StockAlertsPanelsProps = {
   navigate: NavigateFunction;
   formatMoney: (value?: number | null) => string;
   dateLocale: string;
-  alerts: StockAlertItem[];
+  isAuthenticated?: boolean;
+  backendSynced?: boolean;
+  alerts: StockAlertEntry[];
   loading: boolean;
   loadError: string;
   hasStaleProductData: boolean;
@@ -52,8 +55,8 @@ export type StockAlertsPanelsProps = {
   isAddingProduct: (productId: number) => boolean;
   stockAlertProductName: (item: StockAlertListItem) => string;
   setReloadKey: React.Dispatch<React.SetStateAction<number>>;
-  clearAll: () => void;
-  removeAlert: (productId: number) => void;
+  clearAll: () => void | Promise<void>;
+  removeAlert: (productId: number) => void | Promise<void>;
   addToCart: (product: Product, quiet?: boolean) => Promise<boolean> | boolean | void;
   addReadyItemsToCart: () => void;
 };
@@ -64,6 +67,8 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
   navigate,
   formatMoney,
   dateLocale,
+  isAuthenticated = false,
+  backendSynced = false,
   alerts,
   loading,
   loadError,
@@ -99,6 +104,11 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
             <span className="stock-alerts-page__text stock-alerts-page__text--secondary">
               {t('pages.stockAlerts.subtitle', { count: loading || hasStaleProductData ? 0 : visibleStockAlertInsights.backInStockItems.length, saved: alerts.length })}
             </span>
+            <div className="stock-alerts__syncStatus" data-stock-alerts-sync={isAuthenticated && backendSynced ? 'account' : 'guest'}>
+              <ShopTag color={isAuthenticated && backendSynced ? 'green' : 'default'}>
+                {isAuthenticated ? t('pages.stockAlerts.syncedToAccount') : t('pages.stockAlerts.guestLocalFallback')}
+              </ShopTag>
+            </div>
           </div>
           <div className="stock-alerts__actionRow">
             <ShopButton aria-label={browseStockAlertsActionLabel} title={browseStockAlertsActionLabel} onClick={() => navigate('/products')}>{t('pages.stockAlerts.browse')}</ShopButton>
@@ -117,10 +127,10 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
         </div>
 
         {alerts.length > 0 ? (
-          <section className="stock-alerts__assistant" aria-label={t('pages.stockAlerts.assistantTitle')}>
+          <section className="stock-alerts__assistant" aria-label={t('pages.stockAlerts.nextActionEyebrow')}>
             <div className="stock-alerts__assistantCopy">
               <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.assistantEyebrow')}</span>
-              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{t('pages.stockAlerts.assistantTitle')}</h2>
+              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{restockNextAction.title}</h2>
               <span className="stock-alerts-page__text stock-alerts-page__text--secondary">{assistantSubtitle}</span>
             </div>
             <div className="stock-alerts__signalGrid">
@@ -140,75 +150,33 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
                 <span>{t('pages.stockAlerts.stillWatching')}</span>
               </div>
             </div>
-          </section>
-        ) : null}
-
-        {visibleStockAlertInsights.backInStockItems.length > 0 ? (
-          <section className="stock-alerts__recovery" aria-label={t('pages.stockAlerts.recoveryTitle')}>
-            <div>
-              <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.recoveryEyebrow')}</span>
-              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{t('pages.stockAlerts.recoveryTitle')}</h2>
-              <span className="stock-alerts-page__text stock-alerts-page__text--secondary">
-                {visibleStockAlertInsights.bestReadyItem?.product
-                  ? t('pages.stockAlerts.recoverySubtitleBest', {
-                    name: stockAlertProductName(visibleStockAlertInsights.bestReadyItem),
-                    price: formatMoney(visibleStockAlertInsights.bestReadyItem.product.effectivePrice ?? visibleStockAlertInsights.bestReadyItem.product.price),
-                  })
-                  : t('pages.stockAlerts.recoverySubtitle', { count: visibleStockAlertInsights.backInStockItems.length })}
-              </span>
-            </div>
             <div className="stock-alerts__recoveryActions">
-              {visibleStockAlertInsights.bestReadyItem?.product ? (
+              {visibleStockAlertInsights.directAddItems.length > 0 ? (
                 <ShopButton
-                  onClick={() => navigate(`/products/${visibleStockAlertInsights.bestReadyItem!.productId}`)}
-                  aria-label={`${t('pages.stockAlerts.viewBestReady')}: ${stockAlertProductName(visibleStockAlertInsights.bestReadyItem)}`}
-                  title={`${t('pages.stockAlerts.viewBestReady')}: ${stockAlertProductName(visibleStockAlertInsights.bestReadyItem)}`}
+                  type="primary"
+                  icon={<ShopIcon path={SI.cart} />}
+                  aria-label={addReadyActionLabel}
+                  title={addReadyActionLabel}
+                  onClick={addReadyItemsToCart}
+                  loading={addingReady}
+                  disabled={addingReady || hasStaleProductData}
                 >
-                  {t('pages.stockAlerts.viewBestReady')}
+                  {t('pages.stockAlerts.addReadyToCart')}
                 </ShopButton>
-              ) : null}
-              <ShopButton
-                type="primary"
-                icon={<ShopIcon path={SI.cart} />}
-                aria-label={addReadyActionLabel}
-                title={addReadyActionLabel}
-                onClick={addReadyItemsToCart}
-                loading={addingReady}
-                disabled={addingReady || hasStaleProductData}
-              >
-                {t('pages.stockAlerts.addReadyToCart')}
-              </ShopButton>
+              ) : (
+                <ShopButton
+                  type={restockNextAction.tone === 'ready' ? 'primary' : 'default'}
+                  icon={restockNextActionIcon}
+                  aria-label={restockNextActionLabel}
+                  title={restockNextActionLabel}
+                  onClick={restockNextAction.action}
+                  loading={isAddingReady}
+                  disabled={isAddingReady}
+                >
+                  {restockNextAction.label}
+                </ShopButton>
+              )}
             </div>
-          </section>
-        ) : null}
-
-        {alerts.length > 0 ? (
-          <section className={`stock-alerts__nextAction stock-alerts__nextAction--${restockNextAction.tone}`} aria-label={t('pages.stockAlerts.nextActionEyebrow')}>
-            <div>
-              <span className="stock-alerts-page__text stock-alerts__eyebrow">{t('pages.stockAlerts.nextActionEyebrow')}</span>
-              <h2 className="stock-alerts-page__title stock-alerts-page__title--section">{restockNextAction.title}</h2>
-              <span className="stock-alerts-page__text stock-alerts-page__text--secondary">{restockNextAction.text}</span>
-            </div>
-            <div className="stock-alerts__nextActionMeta">
-              <ShopTag color="green">{t('pages.stockAlerts.directReady', { count: visibleStockAlertInsights.directAddItems.length })}</ShopTag>
-              <ShopTag color={visibleStockAlertInsights.optionItems.length > 0 ? 'gold' : 'default'}>
-                {t('pages.stockAlerts.optionReady', { count: visibleStockAlertInsights.optionItems.length })}
-              </ShopTag>
-              <ShopTag color={visibleStockAlertInsights.waitingItems > 0 ? 'blue' : 'default'}>
-                {t('pages.stockAlerts.stillWatchingCount', { count: visibleStockAlertInsights.waitingItems })}
-              </ShopTag>
-            </div>
-            <ShopButton
-              type={restockNextAction.tone === 'ready' ? 'primary' : 'default'}
-              icon={restockNextActionIcon}
-              aria-label={restockNextActionLabel}
-              title={restockNextActionLabel}
-              onClick={restockNextAction.action}
-              loading={isAddingReady}
-              disabled={isAddingReady}
-            >
-              {restockNextAction.label}
-            </ShopButton>
           </section>
         ) : null}
 
@@ -325,10 +293,10 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
         ) : (
           <div className={`stock-alerts__listWrap${loading ? ' stock-alerts__listWrap--loading' : ''}`}>
             {loading ? (
-              <div className="stock-alerts__spinnerOverlay" role="status" aria-live="polite" aria-label={t('common.loading')}>
-                <span className="stock-alerts__spinner" aria-hidden="true" />
+              <div className="stock-alerts__skeletonWrap" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
+                <SkeletonLoader rows={3} height={72} type="list" />
               </div>
-            ) : null}
+            ) : (
             <ul className="stock-alerts__itemList" role="list">
               {visibleStockAlertInsights.items.map((item) => {
                 const product = item.product;
@@ -387,6 +355,11 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
                               <ShopTag color={ready ? 'green' : 'default'}>
                                 {ready ? t('pages.productDetail.enough') : t('pages.productList.soldOut')}
                               </ShopTag>
+                              {item.status === 'NOTIFIED' ? (
+                                <ShopTag color="green">{t('pages.stockAlerts.notifiedStatus')}</ShopTag>
+                              ) : item.status === 'ACTIVE' ? (
+                                <ShopTag color="blue">{t('pages.stockAlerts.activeStatus')}</ShopTag>
+                              ) : null}
                               {lowStock ? <ShopTag color="volcano">{t('pages.stockAlerts.lowStockReady')}</ShopTag> : null}
                               {ready && needsSelection ? <ShopTag color="gold">{t('pages.stockAlerts.selectOptions')}</ShopTag> : null}
                             </div>
@@ -423,6 +396,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
                 );
               })}
             </ul>
+            )}
           </div>
         )}
       </section>

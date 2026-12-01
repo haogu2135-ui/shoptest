@@ -75,6 +75,10 @@ jest.mock('../i18n', () => {
     'pages.seckill.countdownDayOne': '1d',
     'pages.seckill.countdownDays': '{count}d',
     'pages.seckill.discountBadge': '-{percent}% OFF',
+    'pages.seckill.discountOffBadge': '-{percent}% OFF',
+    'pages.seckill.tabAll': 'All Campaigns',
+    'pages.seckill.tabLive': 'Live Now',
+    'pages.seckill.tabUpcoming': 'Upcoming',
     'pages.seckill.emptyText': 'Come back soon for new campaigns.',
     'pages.seckill.emptyTitle': 'No flash sales yet',
     'pages.seckill.ended': 'Ended',
@@ -287,12 +291,12 @@ describe('Seckill page', () => {
     expect(within(dialog).getByLabelText('Contact email')).toHaveValue('ana@example.com');
     expect(within(dialog).getByText('Standard shipping is $8.00; free shipping starts at $100.00.')).toBeInTheDocument();
 
-    // Switch saved address inside modal
-    fireEvent.change(within(dialog).getByLabelText('Addresses (2)'), {
-      target: { value: '102' },
-    });
+    // Switch saved address inside modal via ShopSelect
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Addresses (2)' }));
+    fireEvent.click(screen.getByRole('option', { name: /Carlos Ruiz/ }));
     expect(within(dialog).getByLabelText('Recipient name')).toHaveValue('Carlos Ruiz');
     expect(within(dialog).getByLabelText('Shipping address')).toHaveValue('Calle Norte 45, Monterrey');
+    expect(within(dialog).getByLabelText('Shipping address')).toHaveAttribute('maxlength', '500');
 
     // First submit fails -> inline error inside dialog + campaign stock refreshed to 2 left
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
@@ -376,14 +380,44 @@ describe('Seckill page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
 
     const dialog = await screen.findByRole('dialog');
-    const paymentSelect = within(dialog).getByLabelText('Payment method') as HTMLSelectElement;
-    const optionValues = Array.from(paymentSelect.options).map((option) => option.value);
-    expect(optionValues).toContain('MERCADO_PAGO');
-    expect(optionValues).not.toContain('ALIPAY');
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Payment method' }));
+    expect(screen.getByRole('option', { name: 'Mercado Pago' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Alipay' })).not.toBeInTheDocument();
 
     expect(within(dialog).getByText('Estimated shipping')).toBeInTheDocument();
     expect(within(dialog).getByText('$8.00')).toBeInTheDocument();
     expect(within(dialog).getByText('Total payable')).toBeInTheDocument();
     expect(within(dialog).getByText('$77.00')).toBeInTheDocument();
+  });
+
+  it('exposes progressbar ARIA attributes and filters campaigns with All / Live / Upcoming tabs', async () => {
+    const upcomingCampaign = {
+      ...sampleCampaign,
+      id: 2,
+      title: 'Tomorrow Preview Deal',
+      state: 'UPCOMING',
+      startAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endAt: new Date(Date.now() + 7_200_000).toISOString(),
+      items: [{ ...sampleCampaign.items[0], id: 20, productName: 'Upcoming Cat Fountain', sold: 0, quota: 10, remaining: 10 }],
+    };
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({ data: [sampleCampaign, upcomingCampaign] });
+
+    renderSeckill();
+
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    expect(screen.getByText('Tomorrow Preview Deal')).toBeInTheDocument();
+
+    const progressBars = screen.getAllByRole('progressbar');
+    expect(progressBars[0]).toHaveAttribute('aria-valuenow', '75');
+    expect(progressBars[0]).toHaveAttribute('aria-valuemin', '0');
+    expect(progressBars[0]).toHaveAttribute('aria-valuemax', '100');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Upcoming/i }));
+    expect(screen.queryByText('Weekend Flash Deal')).not.toBeInTheDocument();
+    expect(screen.getByText('Tomorrow Preview Deal')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Live Now/i }));
+    expect(screen.getByText('Weekend Flash Deal')).toBeInTheDocument();
+    expect(screen.queryByText('Tomorrow Preview Deal')).not.toBeInTheDocument();
   });
 });

@@ -1505,15 +1505,16 @@ const SupportManagement: React.FC = () => {
                 </div>
               ) : null}
               <div className="support-management__composer">
-                <div className="support-management__replyReadiness">
-                  <div>
-                    <span>{t('pages.adminSupport.replyReadiness')}</span>
+                <div className="support-management__replyReadiness support-management__replyReadiness--compact">
+                  <div className="support-management__replyReadinessSummary">
                     <strong>{replyReadinessText}</strong>
                   </div>
                   <div className="support-management__replyReadinessChips">
-                    <span className={`support-management__replyReadinessChip ${canReplySupport ? 'is-ready' : 'is-pending'}`}>
-                      {canReplySupport ? t('adminLayout.supportReplyActions') : t('adminLayout.noPermission')}
-                    </span>
+                    {!canReplySupport ? (
+                      <span className="support-management__replyReadinessChip is-pending">
+                        {t('adminLayout.noPermission')}
+                      </span>
+                    ) : null}
                     <span className={`support-management__replyReadinessChip ${selectedSession.status === 'OPEN' ? 'is-ready' : 'is-pending'}`}>
                       {formatStatusLabel(selectedSession.status)}
                     </span>
@@ -1596,12 +1597,24 @@ const SupportManagement: React.FC = () => {
         ) : detailOrder ? (
           <ShopSpace direction="vertical" className="support-management__orderDetailStack" size="middle">
 
-            <ShopSpace wrap>
+            <ShopSpace wrap className="support-management__orderDetailHeader">
 
               <ShopTag color="blue">{formatOrderStatus(detailOrder.status)}</ShopTag>
               {detailOrder.paymentMethod ? <ShopTag>{paymentMethodLabel(detailOrder.paymentMethod, t)}</ShopTag> : null}
 
               <Text strong className="commerce-money commerce-money--accent">{formatMoney(detailOrder.totalAmount)}</Text>
+              <ShopButton
+                size="small"
+                type="link"
+                className="support-management__openOrderLink"
+                onClick={() => {
+                  const targetKeyword = detailOrder.orderNo || String(detailOrder.id);
+                  closeOrderDetail();
+                  navigate(`/admin/orders?keyword=${encodeURIComponent(targetKeyword)}`);
+                }}
+              >
+                {t('pages.adminSupport.openInOrderManagement')}
+              </ShopButton>
             </ShopSpace>
 
             {detailOrder.shippingAddress ? <Text type="secondary">{detailOrder.shippingAddress}</Text> : null}

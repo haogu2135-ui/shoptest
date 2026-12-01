@@ -272,4 +272,15 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain('values.code.trim().toUpperCase()');
     expect(pageSource).toContain('coupon-management-page__codeTag');
   });
+
+  it('wires live discount preview, applicableScope selectors, and maxClaimsPerUser into the coupon editor', () => {
+    expect(pageSource).toContain('coupon-management-page__discountPreview');
+    expect(pageSource).toContain("t('pages.adminCoupons.discountPreview'");
+    expect(pageSource).toContain('name="applicableScope"');
+    expect(pageSource).toContain('name="applicableCategoryIds"');
+    expect(pageSource).toContain('name="applicableProductIds"');
+    expect(pageSource).toContain('name="maxClaimsPerUser"');
+    expect(pageSource).toContain('applicableScope: normalizedApplicableScope');
+    expect(pageSource).toContain('maxClaimsPerUser: normalizedMaxClaims');
+  });
 });

@@ -233,7 +233,7 @@ class ReviewServiceTest {
         review.setStatus("APPROVED");
         Review keptApproved = service.updateOwnReview(44L, 3L, 5, "Second edit", List.of());
         assertEquals("APPROVED", keptApproved.getStatus());
-        assertEquals("[]", keptApproved.getImageUrls());
+        assertTrue(ReviewImageUrlCodec.parse(keptApproved.getImageUrls()).isEmpty());
     }
 
     @Test

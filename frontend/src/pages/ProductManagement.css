@@ -2334,3 +2334,34 @@ body .product-management-page__editorPopup.shop-mobile-popup-layer .ant-picker-f
 .product-management__generateVariants {
   margin-bottom: 12px;
 }
+
+.shopify-bundle-fields--collapsed {
+  display: none;
+}
+
+.shopify-variant-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.shopify-variant-toolbar .product-management__generateVariants {
+  margin-bottom: 0;
+}
+
+.shopify-variant-quickfill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px dashed rgba(18, 71, 52, 0.22);
+  border-radius: 8px;
+  background: rgba(18, 71, 52, 0.03);
+}
+
+.shopify-variant-quickfill .ant-input-number {
+  width: 112px;
+}

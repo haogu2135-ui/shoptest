@@ -6186,3 +6186,25 @@ body .product-list__quickAddPopup.shop-select__popup {
     white-space: nowrap;
   }
 }
+
+/* Round 2: compact inline quick-sort bar inside toolbar without duplicating hero stats/pick */
+.product-list__smartBar--compact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-list__smartBar--compact .product-list__smartActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: auto;
+}

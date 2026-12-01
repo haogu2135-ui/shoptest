@@ -7,7 +7,9 @@ import ShopAlert from '../components/ShopAlert';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import ShopButton from '../components/ShopButton';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import ShopInput from '../components/ShopInput';
+import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopModal from '../components/ShopModal';
+import ShopSelect from '../components/ShopSelect';
 import { ProductCardSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -82,6 +84,7 @@ const Seckill: React.FC = () => {
   const [error, setError] = useState('');
   const [purchaseError, setPurchaseError] = useState('');
   const [now, setNow] = useState(() => Date.now());
+  const [campaignTab, setCampaignTab] = useState<'ALL' | 'LIVE' | 'UPCOMING'>('ALL');
   const [selected, setSelected] = useState<{ campaign: SeckillCampaign; item: SeckillItem } | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [form, setForm] = useState<PurchaseForm>(initialForm);
@@ -95,8 +98,6 @@ const Seckill: React.FC = () => {
   const paymentChannelsAbortRef = useRef<AbortController | null>(null);
   const accountPrefillAbortRef = useRef<AbortController | null>(null);
   const purchaseAbortRef = useRef<AbortController | null>(null);
-  const purchaseCloseRef = useRef<HTMLButtonElement>(null);
-  const purchaseDialogRef = useRef<HTMLElement>(null);
 
   submitLoadingRef.current = submitLoading;
 
@@ -391,64 +392,11 @@ const Seckill: React.FC = () => {
 
   useEffect(() => {
     if (!selectedModalActive) return;
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousBodyPaddingRight = document.body.style.paddingRight;
-    const previouslyFocused = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-    const shouldCompensateScrollbar = scrollbarWidth > 0 && !previousBodyPaddingRight;
     document.body.classList.add(SECKILL_PURCHASE_BODY_CLASS);
-    document.body.style.overflow = 'hidden';
-    if (shouldCompensateScrollbar) {
-      document.body.style.paddingRight = `${scrollbarWidth}px`;
-    }
-
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closePurchase();
-    };
-    const trapFocus = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      const dialog = purchaseDialogRef.current;
-      if (!dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>([
-        'a[href]',
-        'button:not([disabled])',
-        'input:not([disabled])',
-        'select:not([disabled])',
-        'textarea:not([disabled])',
-        '[tabindex]:not([tabindex="-1"])',
-      ].join(','))).filter((element) => element.getClientRects().length > 0);
-      if (!focusable.length) {
-        event.preventDefault();
-        dialog.focus({ preventScroll: true });
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus({ preventScroll: true });
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus({ preventScroll: true });
-      }
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    document.addEventListener('keydown', trapFocus);
-    const focusFrame = window.requestAnimationFrame(() => purchaseCloseRef.current?.focus());
     return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-      document.removeEventListener('keydown', trapFocus);
-      window.cancelAnimationFrame(focusFrame);
       document.body.classList.remove(SECKILL_PURCHASE_BODY_CLASS);
-      document.body.style.overflow = previousBodyOverflow;
-      if (shouldCompensateScrollbar) {
-        document.body.style.paddingRight = previousBodyPaddingRight;
-      }
-      previouslyFocused?.focus({ preventScroll: true });
     };
-  }, [closePurchase, selectedModalActive]);
+  }, [selectedModalActive]);
 
   const resolveCampaignState = useCallback((campaign: SeckillCampaign) => {
     if (campaign.state === 'UPCOMING' && remainingMs(campaign.startAt, now) === 0) return 'ONGOING';
@@ -460,6 +408,21 @@ const Seckill: React.FC = () => {
     () => campaigns.reduce((count, campaign) => count + (resolveCampaignState(campaign) === 'ONGOING' ? 1 : 0), 0),
     [campaigns, resolveCampaignState],
   );
+
+  const upcomingCampaignCount = useMemo(
+    () => campaigns.reduce((count, campaign) => count + (resolveCampaignState(campaign) === 'UPCOMING' ? 1 : 0), 0),
+    [campaigns, resolveCampaignState],
+  );
+
+  const visibleCampaigns = useMemo(() => {
+    if (campaignTab === 'LIVE') {
+      return campaigns.filter((campaign) => resolveCampaignState(campaign) === 'ONGOING');
+    }
+    if (campaignTab === 'UPCOMING') {
+      return campaigns.filter((campaign) => resolveCampaignState(campaign) === 'UPCOMING');
+    }
+    return campaigns;
+  }, [campaignTab, campaigns, resolveCampaignState]);
 
   const stateLabel = useCallback((state: string) => {
     switch (state) {
@@ -672,6 +635,12 @@ const Seckill: React.FC = () => {
       announceAccessibleMessage(message, 'error');
       return;
     }
+    if (!form.shippingAddress.trim()) {
+      const message = t('pages.seckill.shippingAddress');
+      setPurchaseError(message);
+      announceAccessibleMessage(message, 'error');
+      return;
+    }
     if (!paymentMethodsAvailable) {
       const message = paymentChannelsError || t('pages.seckill.paymentUnavailable');
       setPurchaseError(message);
@@ -845,8 +814,51 @@ const Seckill: React.FC = () => {
           ]}
         />
       ) : (
+        <>
+          <div className="seckill-page__tabs" role="tablist" aria-label={t('pages.seckill.title')}>
+            {([
+              { key: 'ALL', label: t('pages.seckill.tabAll'), count: campaigns.length },
+              { key: 'LIVE', label: t('pages.seckill.tabLive'), count: activeCampaignCount },
+              { key: 'UPCOMING', label: t('pages.seckill.tabUpcoming'), count: upcomingCampaignCount },
+            ] as const).map((tab) => {
+              const active = campaignTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`seckill-page__tab${active ? ' seckill-page__tab--active' : ''}`}
+                  onClick={() => setCampaignTab(tab.key)}
+                >
+                  <span>{tab.label}</span>
+                  <span className="seckill-page__tabCount">{tab.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {visibleCampaigns.length === 0 ? (
+            <PageEmpty
+              className="seckill-page__emptyState seckill-page__emptyTabState"
+              image={<ShopIcon path={SI.clock} className="seckill-page__emptyIcon" />}
+              description={(
+                <div className="seckill-page__emptyCopy">
+                  <h2>{t('pages.seckill.emptyTitle')}</h2>
+                  <p>{t('pages.seckill.emptyText')}</p>
+                </div>
+              )}
+              actions={[
+                {
+                  key: 'show-all',
+                  label: t('pages.seckill.tabAll'),
+                  onClick: () => setCampaignTab('ALL'),
+                  type: 'primary',
+                },
+              ]}
+            />
+          ) : (
         <div className="seckill-page__campaigns">
-          {campaigns.map((campaign) => {
+          {visibleCampaigns.map((campaign) => {
             const state = resolveCampaignState(campaign);
             const campaignBanner = resolveApiAssetUrl(campaign.bannerUrl);
             return (
@@ -888,7 +900,7 @@ const Seckill: React.FC = () => {
                   const discountBadgeText = rawDiscountBadge && rawDiscountBadge !== 'pages.seckill.discountBadge'
                     ? rawDiscountBadge
                     : discountPercent > 0
-                      ? `-${discountPercent}% OFF`
+                      ? t('pages.seckill.discountOffBadge', { percent: discountPercent })
                       : '';
                   return (
                     <article className={`seckill-item${soldOut ? ' seckill-item--soldOut' : ''}`} key={item.id}>
@@ -914,7 +926,14 @@ const Seckill: React.FC = () => {
                             </span>
                           ) : null}
                         </div>
-                        <div className="seckill-item__progress" aria-label={t('pages.seckill.soldProgress', { sold: item.sold, quota: item.quota })}>
+                        <div
+                          className="seckill-item__progress"
+                          role="progressbar"
+                          aria-valuenow={progress}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={t('pages.seckill.soldProgress', { sold: item.sold, quota: item.quota })}
+                        >
                           <span style={{ width: `${progress}%` }} />
                         </div>
                         <div className="seckill-item__meta">
@@ -941,20 +960,28 @@ const Seckill: React.FC = () => {
             );
           })}
         </div>
+          )}
+        </>
       )}
 
-      {selected ? (
-        <div className="seckill-purchaseBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closePurchase(); }}>
-          <section ref={purchaseDialogRef} className="seckill-purchase" role="dialog" aria-modal="true" aria-labelledby="seckill-purchase-title" tabIndex={-1}>
-            <div className="seckill-purchase__header">
-              <div>
-                <span>{t('pages.seckill.purchaseEyebrow')}</span>
-                <h2 id="seckill-purchase-title">{selected.item.productName || t('pages.seckill.product')}</h2>
-              </div>
-              <button ref={purchaseCloseRef} type="button" className="seckill-purchase__close" onClick={closePurchase} aria-label={t('common.close')} title={t('common.close')}>
-                <ShopIcon path={SI.close} />
-              </button>
-            </div>
+      <ShopModal
+        open={Boolean(selected)}
+        onClose={closePurchase}
+        footer={null}
+        width={520}
+        rootClassName="seckill-purchaseBackdrop seckill-purchaseModalRoot"
+        className="seckill-purchase seckill-purchaseModal"
+        closeLabel={t('common.close')}
+        titleAriaLabel={selected ? (selected.item.productName || t('pages.seckill.product')) : t('pages.seckill.purchaseEyebrow')}
+        title={selected ? (
+          <div className="seckill-purchase__headerCopy">
+            <span className="seckill-purchase__eyebrow">{t('pages.seckill.purchaseEyebrow')}</span>
+            <h2 id="seckill-purchase-title" className="seckill-purchase__title">{selected.item.productName || t('pages.seckill.product')}</h2>
+          </div>
+        ) : undefined}
+      >
+        {selected ? (
+          <>
             <div className="seckill-purchase__summary">
               <strong>{formatMoney(selected.item.seckillPrice)}</strong>
               <span>{t('pages.seckill.remaining', { count: selected.item.remaining })} · {t('pages.seckill.limit', { count: selected.item.limitPerUser })}</span>
@@ -976,35 +1003,37 @@ const Seckill: React.FC = () => {
                 const values = group.values || group.options || [];
                 return (
                   <label key={group.name}>{group.name}
-                    <select
+                    <ShopSelect
                       value={selectedOptions[group.name] || ''}
-                      onChange={(event) => {
+                      onChange={(value) => {
                         setPurchaseError('');
-                        setSelectedOptions((current) => ({ ...current, [group.name]: event.target.value }));
+                        setSelectedOptions((current) => ({ ...current, [group.name]: value || '' }));
                       }}
-                      aria-label={group.name}
-                      required
-                    >
-                      <option value="">{t('pages.seckill.chooseOption')}</option>
-                      {values.map((value) => <option value={value} key={value}>{value}</option>)}
-                    </select>
+                      ariaLabel={group.name}
+                      placeholder={t('pages.seckill.chooseOption')}
+                      popupClassName="shop-mobile-popup-layer seckill-purchase__selectPopup"
+                      popupZIndex={10020}
+                      options={values.map((value) => ({ value, label: value }))}
+                    />
                   </label>
                 );
               })}
               {savedAddresses.length > 0 ? (
                 <label>{t('pages.profile.addresses', { count: savedAddresses.length })}
-                  <select
+                  <ShopSelect
                     value={selectedAddressId}
-                    onChange={(event) => handleSavedAddressChange(event.target.value)}
-                    aria-label={t('pages.profile.addresses', { count: savedAddresses.length })}
-                  >
-                    {savedAddresses.map((address) => (
-                      <option value={String(address.id)} key={address.id}>
-                        {`${address.recipientName} · ${address.phone} — ${address.address}${address.isDefault ? ` (${t('pages.checkout.defaultAddress')})` : ''}`}
-                      </option>
-                    ))}
-                    <option value="custom">{t('pages.checkout.useNewAddress')}</option>
-                  </select>
+                    onChange={(value) => handleSavedAddressChange(value || 'custom')}
+                    ariaLabel={t('pages.profile.addresses', { count: savedAddresses.length })}
+                    popupClassName="shop-mobile-popup-layer seckill-purchase__selectPopup"
+                    popupZIndex={10020}
+                    options={[
+                      ...savedAddresses.map((address) => ({
+                        value: String(address.id),
+                        label: `${address.recipientName} · ${address.phone} — ${address.address}${address.isDefault ? ` (${t('pages.checkout.defaultAddress')})` : ''}`,
+                      })),
+                      { value: 'custom', label: t('pages.checkout.useNewAddress') },
+                    ]}
+                  />
                 </label>
               ) : null}
               <label>{t('pages.seckill.recipientName')}
@@ -1014,7 +1043,16 @@ const Seckill: React.FC = () => {
                 <ShopInput value={form.recipientPhone} onChange={(event) => updateForm('recipientPhone', event.target.value)} autoComplete="tel" inputMode="tel" aria-label={t('pages.seckill.recipientPhone')} aria-required="true" required maxLength={40} pattern="^(?=(?:.*\d){6,20})\+?[\d\s().-]{6,40}$" />
               </label>
               <label>{t('pages.seckill.shippingAddress')}
-                <textarea value={form.shippingAddress} onChange={(event) => updateForm('shippingAddress', event.target.value)} rows={3} autoComplete="street-address" aria-label={t('pages.seckill.shippingAddress')} aria-required="true" required maxLength={2000} />
+                <ShopTextArea
+                  value={form.shippingAddress}
+                  onChange={(event) => updateForm('shippingAddress', event.target.value)}
+                  rows={3}
+                  autoComplete="street-address"
+                  aria-label={t('pages.seckill.shippingAddress')}
+                  aria-required="true"
+                  maxLength={500}
+                  showCount
+                />
               </label>
               <label>{t('pages.seckill.contactEmail')}
                 <ShopInput type="email" value={form.contactEmail} onChange={(event) => updateForm('contactEmail', event.target.value)} autoComplete="email" aria-label={t('pages.seckill.contactEmail')} maxLength={160} />
@@ -1071,14 +1109,18 @@ const Seckill: React.FC = () => {
                 />
               ) : (
                 <label>{t('pages.seckill.paymentMethod')}
-                  <select value={form.paymentMethod} onChange={(event) => updateForm('paymentMethod', event.target.value)} aria-label={t('pages.seckill.paymentMethod')} required>
-                    <option value="">{t('pages.seckill.choosePayment')}</option>
-                    {marketPaymentChannels.map((channel) => (
-                      <option value={channel.code} key={channel.code}>
-                        {resolveSeckillPaymentLabel(channel)}
-                      </option>
-                    ))}
-                  </select>
+                  <ShopSelect
+                    value={form.paymentMethod}
+                    onChange={(value) => updateForm('paymentMethod', value || '')}
+                    ariaLabel={t('pages.seckill.paymentMethod')}
+                    placeholder={t('pages.seckill.choosePayment')}
+                    popupClassName="shop-mobile-popup-layer seckill-purchase__selectPopup"
+                    popupZIndex={10020}
+                    options={marketPaymentChannels.map((channel) => ({
+                      value: channel.code,
+                      label: resolveSeckillPaymentLabel(channel),
+                    }))}
+                  />
                 </label>
               )}
               <div className="seckill-purchase__costBreakdown" data-seckill-cost-breakdown="true">
@@ -1112,9 +1154,9 @@ const Seckill: React.FC = () => {
                 </ShopButton>
               )}
             </form>
-          </section>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </ShopModal>
     </div>
   );
 };

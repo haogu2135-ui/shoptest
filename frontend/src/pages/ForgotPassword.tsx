@@ -8,6 +8,7 @@ import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useCountdownTicker } from '../hooks/useCountdownTicker';
+import { getApiErrorMessage } from '../utils/apiError';
 import {
   authApiErrorCode,
   buildForgotPasswordActionLabels,
@@ -38,7 +39,7 @@ const ForgotPassword: React.FC = () => {
   const resetSubmittingRef = useRef(false);
   const mountedRef = useRef(true);
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   usePageTitle(t('pages.auth.resetPasswordTitle'));
   useDocumentMeta({
     title: t('pages.auth.resetPasswordTitle'),
@@ -170,7 +171,7 @@ const ForgotPassword: React.FC = () => {
         setAuthBannerError(msg);
         announceAccessibleMessage(msg, 'error');
       } else {
-        const msg = t('pages.auth.resetFailed');
+        const msg = getApiErrorMessage(error, t('pages.auth.resetFailed'), language);
         setAuthBannerError(msg);
         announceAccessibleMessage(msg, 'error');
       }

@@ -57,7 +57,6 @@ export const CartHeroOverview: React.FC<CartHeroOverviewProps> = ({
   cartItemsCount,
   cartNextAction,
   cartNextActionLabel,
-  cartSummaryCards,
   cartTopNextActionLabel,
   emptyBrowseActionLabel,
   emptyCouponsActionLabel,
@@ -132,7 +131,7 @@ export const CartHeroOverview: React.FC<CartHeroOverviewProps> = ({
           ) : null}
         </div>
       </div>
-      <div className="cart-page__heroStats">
+      <div className="cart-page__heroStats cart-page__summaryStrip">
         {cartHeroHighlights.map((item) => (
           <article key={item.key} className="cart-page__heroStat">
             <strong>{item.title}</strong>
@@ -140,14 +139,6 @@ export const CartHeroOverview: React.FC<CartHeroOverviewProps> = ({
           </article>
         ))}
       </div>
-    </section>
-    <section className="cart-page__summaryStrip">
-      {cartSummaryCards.map((item) => (
-        <article key={item.key} className="cart-page__summaryStripCard">
-          <strong>{item.title}</strong>
-          <span>{item.text}</span>
-        </article>
-      ))}
     </section>
     {hasStaleCartData ? (
       <ShopAlert
@@ -308,57 +299,17 @@ export const CartBulkReadinessPanel: React.FC<CartBulkReadinessPanelProps> = ({
   toggleAll,
   unavailableItems,
 }) => (
-  <>
-    <section className="cart-page__bulkActions" aria-label={t('pages.cart.chooseItems')}>
-      <div className="cart-page__bulkActionsRow">
-        <ShopPopconfirm
-          rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
-          title={t('pages.cart.deleteSelectedConfirm', { count: selectedIds.length })}
-          disabled={hasStaleCartData || selectedIds.length === 0}
-          onConfirm={removeSelectedItems}
-          okText={t('common.confirm')}
-          cancelText={t('common.cancel')}
-          okButtonProps={{ danger: true, 'aria-label': deleteSelectedActionLabel, title: deleteSelectedActionLabel }}
-          cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteSelectedActionLabel}`, title: `${t('common.cancel')}: ${deleteSelectedActionLabel}` }}
-        >
-          <ShopButton
-            danger
-            icon={<ShopIcon path={SI.delete} />}
-            disabled={hasStaleCartData || selectedIds.length === 0}
-            loading={selectedIds.some((id) => removingItemIds.includes(id))}
-            aria-label={deleteSelectedActionLabel}
-            title={deleteSelectedActionLabel}
-          >
-            {t('pages.cart.deleteSelected')}
-          </ShopButton>
-        </ShopPopconfirm>
-        <ShopPopconfirm
-          rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
-          title={t('pages.cart.clearUnavailableConfirm', { count: unavailableItems.length })}
-          disabled={hasStaleCartData || unavailableItems.length === 0}
-          onConfirm={clearUnavailableItems}
-          okText={t('common.confirm')}
-          cancelText={t('common.cancel')}
-          okButtonProps={{ danger: true, 'aria-label': clearUnavailableActionLabel, title: clearUnavailableActionLabel }}
-          cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearUnavailableActionLabel}`, title: `${t('common.cancel')}: ${clearUnavailableActionLabel}` }}
-        >
-          <ShopButton
-            disabled={hasStaleCartData || unavailableItems.length === 0}
-            loading={unavailableItems.some((item) => removingItemIds.includes(item.id))}
-            aria-label={clearUnavailableActionLabel}
-            title={clearUnavailableActionLabel}
-          >
-            {t('pages.cart.clearUnavailable')}
-          </ShopButton>
-        </ShopPopconfirm>
-        <span className="cart-page__text cart-page__text--secondary">{t('pages.cart.unavailableSummary', { count: unavailableItems.length })}</span>
-      </div>
-    </section>
-    <div className={checkoutBlocked ? 'cart-page__readiness cart-page__readiness--warning' : 'cart-page__readiness'}>
+  <section
+    className={`cart-page__bulkActions cart-page__bulkReadinessBar${checkoutBlocked ? ' cart-page__bulkReadinessBar--warning' : ''}`}
+    aria-label={t('pages.cart.chooseItems')}
+  >
+    <div className="cart-page__bulkReadinessStatus">
       <div className="cart-page__readinessIntro">
         {checkoutBlocked ? <ShopIcon path={SI.exclamation} /> : <ShopIcon path={SI.check} />}
         <div>
-          <span className="cart-page__text cart-page__text--strong">{checkoutBlocked ? t('pages.cart.readinessNeedsAction') : t('pages.cart.readinessReady')}</span>
+          <span className="cart-page__text cart-page__text--strong">
+            {checkoutBlocked ? t('pages.cart.readinessNeedsAction') : t('pages.cart.readinessReady')}
+          </span>
           <span className="cart-page__text cart-page__text--secondary">
             {t('pages.cart.readinessSubtitle', {
               selected: selectedUnitCount,
@@ -369,7 +320,9 @@ export const CartBulkReadinessPanel: React.FC<CartBulkReadinessPanelProps> = ({
       </div>
       <div className="cart-page__readinessStats">
         <ShopTag color="green">{t('pages.cart.readyItems', { count: selectedPurchasableCount })}</ShopTag>
-        <ShopTag color={unavailableItems.length > 0 ? 'red' : 'default'}>{t('pages.cart.blockedItems', { count: unavailableItems.length })}</ShopTag>
+        {unavailableItems.length > 0 ? (
+          <ShopTag color="red">{t('pages.cart.blockedItems', { count: unavailableItems.length })}</ShopTag>
+        ) : null}
         <ShopTag color={freeShippingUnlocked ? 'green' : freeShippingRemaining > 0 ? 'orange' : 'default'}>
           {freeShippingGapTitle}
         </ShopTag>
@@ -377,74 +330,74 @@ export const CartBulkReadinessPanel: React.FC<CartBulkReadinessPanelProps> = ({
           <ShopTag color="green">{t('pages.cart.drawerGiftUnlocked')}</ShopTag>
         ) : null}
       </div>
-      <div className="cart-page__readinessActions">
+    </div>
+    <div className="cart-page__bulkActionsRow">
+      <ShopButton
+        size="small"
+        aria-label={selectReadyActionLabel}
+        title={selectReadyActionLabel}
+        onClick={() => toggleAll(true)}
+        disabled={hasStaleCartData || purchasableItemsCount === 0 || allSelected}
+      >
+        {t('pages.cart.selectCheckoutReady')}
+      </ShopButton>
+      <ShopPopconfirm
+        rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
+        title={t('pages.cart.deleteSelectedConfirm', { count: selectedIds.length })}
+        disabled={hasStaleCartData || selectedIds.length === 0}
+        onConfirm={removeSelectedItems}
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ danger: true, 'aria-label': deleteSelectedActionLabel, title: deleteSelectedActionLabel }}
+        cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteSelectedActionLabel}`, title: `${t('common.cancel')}: ${deleteSelectedActionLabel}` }}
+      >
         <ShopButton
           size="small"
-          aria-label={selectReadyActionLabel}
-          title={selectReadyActionLabel}
-          onClick={() => toggleAll(true)}
-          disabled={hasStaleCartData || purchasableItemsCount === 0 || allSelected}
+          danger
+          icon={<ShopIcon path={SI.delete} />}
+          disabled={hasStaleCartData || selectedIds.length === 0}
+          loading={selectedIds.some((id) => removingItemIds.includes(id))}
+          aria-label={deleteSelectedActionLabel}
+          title={deleteSelectedActionLabel}
         >
-          {t('pages.cart.selectCheckoutReady')}
+          {t('pages.cart.deleteSelected')}
         </ShopButton>
-        {unavailableItems.length > 0 ? (
-          <ShopPopconfirm
-            rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
-            title={t('pages.cart.clearUnavailableConfirm', { count: unavailableItems.length })}
-            disabled={hasStaleCartData}
-            onConfirm={clearUnavailableItems}
-            okText={t('common.confirm')}
-            cancelText={t('common.cancel')}
-            okButtonProps={{ danger: true, 'aria-label': clearUnavailableActionLabel, title: clearUnavailableActionLabel }}
-            cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearUnavailableActionLabel}`, title: `${t('common.cancel')}: ${clearUnavailableActionLabel}` }}
-          >
-            <ShopButton
-              size="small"
-              disabled={hasStaleCartData}
-              loading={unavailableItems.some((item) => removingItemIds.includes(item.id))}
-              aria-label={clearUnavailableActionLabel}
-              title={clearUnavailableActionLabel}
-            >
-              {t('pages.cart.clearUnavailable')}
-            </ShopButton>
-          </ShopPopconfirm>
-        ) : null}
-      </div>
-    </div>
-    {cartNextAction.tone !== 'ready' ? (
-      <div className={`cart-page__nextAction cart-page__nextAction--${cartNextAction.tone}`}>
-        <span>
-          <span className="cart-page__text cart-page__text--secondary">{t('pages.cart.nextActionEyebrow')}</span>
-          <span className="cart-page__text cart-page__text--strong">{cartNextAction.title}</span>
-          <span className="cart-page__text cart-page__text--secondary">{cartNextAction.text}</span>
-        </span>
-        {cartNextAction.key === 'clear' ? (
-          <ShopPopconfirm
-            rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
-            title={t('pages.cart.clearUnavailableConfirm', { count: unavailableItems.length })}
-            onConfirm={cartNextAction.action}
-            okText={cartNextAction.label}
-            cancelText={t('common.cancel')}
-            okButtonProps={{ danger: true, 'aria-label': cartNextActionLabel, title: cartNextActionLabel }}
-            cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${cartNextActionLabel}`, title: `${t('common.cancel')}: ${cartNextActionLabel}` }}
-          >
-            <ShopButton type="default" aria-label={cartNextActionLabel} title={cartNextActionLabel}>
-              {cartNextAction.label}
-            </ShopButton>
-          </ShopPopconfirm>
-        ) : (
+      </ShopPopconfirm>
+      {unavailableItems.length > 0 ? (
+        <ShopPopconfirm
+          rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
+          title={t('pages.cart.clearUnavailableConfirm', { count: unavailableItems.length })}
+          disabled={hasStaleCartData}
+          onConfirm={clearUnavailableItems}
+          okText={t('common.confirm')}
+          cancelText={t('common.cancel')}
+          okButtonProps={{ danger: true, 'aria-label': clearUnavailableActionLabel, title: clearUnavailableActionLabel }}
+          cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearUnavailableActionLabel}`, title: `${t('common.cancel')}: ${clearUnavailableActionLabel}` }}
+        >
           <ShopButton
-            type="default"
-            icon={cartNextAction.key === 'refresh' ? <ShopIcon path={SI.reload} /> : undefined}
-            aria-label={cartNextActionLabel}
-            title={cartNextActionLabel}
-            onClick={cartNextAction.action}
-            loading={cartNextAction.key === 'saved' && restoringSaved}
+            size="small"
+            disabled={hasStaleCartData}
+            loading={unavailableItems.some((item) => removingItemIds.includes(item.id))}
+            aria-label={clearUnavailableActionLabel}
+            title={clearUnavailableActionLabel}
           >
-            {cartNextAction.label}
+            {t('pages.cart.clearUnavailable')}
           </ShopButton>
-        )}
-      </div>
-    ) : null}
-  </>
+        </ShopPopconfirm>
+      ) : null}
+      {cartNextAction.tone !== 'ready' && cartNextAction.key !== 'clear' ? (
+        <ShopButton
+          size="small"
+          type="default"
+          icon={cartNextAction.key === 'refresh' ? <ShopIcon path={SI.reload} /> : undefined}
+          aria-label={cartNextActionLabel}
+          title={cartNextActionLabel}
+          onClick={cartNextAction.action}
+          loading={cartNextAction.key === 'saved' && restoringSaved}
+        >
+          {cartNextAction.label}
+        </ShopButton>
+      ) : null}
+    </div>
+  </section>
 );

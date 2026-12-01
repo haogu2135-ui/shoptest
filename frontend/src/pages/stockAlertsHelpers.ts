@@ -10,7 +10,12 @@ export const resolveStockAlertImage = resolveProductImage;
 
 export const isBackInStock = (product?: Product) => Boolean(product && (product.stock === undefined || product.stock > 0));
 
-export type StockAlertListItem = StockAlertItem & { product?: Product };
+export type StockAlertEntry = StockAlertItem & {
+  status?: 'ACTIVE' | 'NOTIFIED' | string;
+  notifiedAt?: string | null;
+};
+
+export type StockAlertListItem = StockAlertEntry & { product?: Product };
 
 export type StockAlertInsights = {
   items: StockAlertListItem[];
@@ -31,7 +36,7 @@ export const stockAlertProductName = (
 );
 
 export const deriveStockAlertInsights = (
-  alerts: StockAlertItem[],
+  alerts: StockAlertEntry[],
   products: Record<number, Product>,
 ): StockAlertInsights => {
   const insights = alerts.reduce((acc, alert) => {

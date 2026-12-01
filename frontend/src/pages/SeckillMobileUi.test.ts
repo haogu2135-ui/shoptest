@@ -5,20 +5,23 @@ const pageSource = () => fs.readFileSync(path.resolve(__dirname, 'Seckill.tsx'),
 const styleSource = () => fs.readFileSync(path.resolve(__dirname, 'Seckill.css'), 'utf8');
 
 describe('Seckill mobile purchase surface', () => {
-  it('keeps focus and background scroll inside the purchase dialog', () => {
+  it('uses ShopModal with ShopSelect/ShopTextArea and preserves body modal-open class', () => {
     const source = pageSource();
 
-    expect(source).toContain('document.body.style.overflow = \'hidden\';');
-    expect(source).toContain('document.body.style.overflow = previousBodyOverflow;');
-    expect(source).toContain('document.addEventListener(\'keydown\', trapFocus);');
-    expect(source).toContain('last.focus({ preventScroll: true });');
-    expect(source).toContain('first.focus({ preventScroll: true });');
-    expect(source).toContain('previouslyFocused?.focus({ preventScroll: true });');
+    expect(source).toContain('<ShopModal');
+    expect(source).toContain('<ShopSelect');
+    expect(source).toContain('<ShopTextArea');
+    expect(source).not.toContain('<select');
+    expect(source).not.toContain('<textarea');
     expect(source).toContain('submitLoadingRef.current');
-    expect(source).toContain('role="dialog" aria-modal="true"');
     expect(source).toContain('shop-seckill-purchase-open');
     expect(source).toContain('document.body.classList.add(SECKILL_PURCHASE_BODY_CLASS);');
     expect(source).toContain('document.body.classList.remove(SECKILL_PURCHASE_BODY_CLASS);');
+    expect(source).toContain('role="progressbar"');
+    expect(source).toContain("t('pages.seckill.discountOffBadge'");
+    expect(source).toContain("t('pages.seckill.tabAll')");
+    expect(source).toContain("t('pages.seckill.tabLive')");
+    expect(source).toContain("t('pages.seckill.tabUpcoming')");
   });
 
   it('keeps the mobile modal scrollable and safe-area aware', () => {
@@ -47,7 +50,8 @@ describe('Seckill mobile purchase surface', () => {
 
     expect(source).toContain('aria-required="true" required maxLength={120}');
     expect(source).toContain('aria-required="true" required maxLength={40}');
-    expect(source).toContain('aria-required="true" required maxLength={2000}');
+    expect(source).toContain('maxLength={500}');
+    expect(source).not.toContain('maxLength={2000}');
     expect(source).toContain('maxLength={160}');
     expect(source).toContain('pattern="^(?=(?:.*\\d){6,20})');
   });

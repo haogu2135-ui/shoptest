@@ -11,6 +11,7 @@ import PageError from '../components/PageError';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import { ProductCardSkeleton } from '../components/SkeletonLoader';
 import {
   buildBrowsingHistoryItemActionLabels,
   fallbackImage,
@@ -71,7 +72,7 @@ export const BrowsingHistoryLoadingShell: React.FC<{
     aria-busy="true"
     aria-label={t('common.loading')}
   >
-    <span className="browsing-history__spinner" aria-hidden="true" />
+    <ProductCardSkeleton count={6} />
   </div>
 );
 
@@ -171,16 +172,16 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
       </section>
 
       {hasHistory ? (
-        <section className="browsing-history__assistant">
+        <section className="browsing-history__assistant" aria-label={t('pages.browsingHistory.assistantTitle')}>
           <div className="browsing-history__assistant-copy">
             <span>{t('pages.browsingHistory.assistantEyebrow')}</span>
-            <h2 className="browsing-history__title browsing-history__sectionTitle">{t('pages.browsingHistory.assistantTitle')}</h2>
+            <h2 className="browsing-history__title browsing-history__sectionTitle">{historyNextAction.title}</h2>
             <p className="browsing-history__text browsing-history__paragraph browsing-history__sectionText">
               {hasStaleHistoryData
                 ? t('pages.browsingHistory.assistantSubtitleStale')
                 : historyInsights.topBrand
                 ? t('pages.browsingHistory.assistantSubtitleBrand', { brand: historyInsights.topBrand })
-                : t('pages.browsingHistory.assistantSubtitle')}
+                : historyNextAction.text}
             </p>
           </div>
           <div className="browsing-history__assistant-actions">
@@ -235,54 +236,6 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
               <strong>{hasStaleHistoryData ? 0 : historyInsights.lowStock}</strong>
               <span>{t('pages.browsingHistory.lowStockWatch')}</span>
             </button>
-          </div>
-        </section>
-      ) : null}
-
-      {hasHistory && historyInsights.bestRecovery && !hasStaleHistoryData ? (
-        (() => {
-          const productName = historyProductName(historyInsights.bestRecovery!);
-          const resumeActionLabel = `${t('pages.browsingHistory.resumeProduct')}: ${productName}`;
-          return (
-        <section className="browsing-history__recovery" aria-label={t('pages.browsingHistory.recoveryTitle')}>
-          <div>
-            <span className="browsing-history__recovery-eyebrow">{t('pages.browsingHistory.recoveryEyebrow')}</span>
-            <h2 className="browsing-history__title browsing-history__sectionTitle">{t('pages.browsingHistory.recoveryTitle')}</h2>
-            <p className="browsing-history__text browsing-history__paragraph browsing-history__sectionText">
-              {t('pages.browsingHistory.recoverySubtitle', {
-                name: productName,
-                price: formatMoney(historyInsights.bestRecovery.effectivePrice ?? historyInsights.bestRecovery.price),
-              })}
-            </p>
-          </div>
-          <div className="browsing-history__recovery-tags">
-            {isDealProduct(historyInsights.bestRecovery) ? <ShopTag color="volcano">{t('pages.browsingHistory.recoveryDeal')}</ShopTag> : null}
-            {getLowStockCount(historyInsights.bestRecovery.stock, 1) !== null ? <ShopTag color="orange">{t('pages.browsingHistory.recoveryLowStock')}</ShopTag> : null}
-            <ShopTag color="blue">{formatViewedAt(viewedAtById.get(historyInsights.bestRecovery.id))}</ShopTag>
-          </div>
-          <ShopButton type="primary" icon={<ShopIcon path={SI.shopping} />} aria-label={resumeActionLabel} title={resumeActionLabel} onClick={() => navigate(`/products/${historyInsights.bestRecovery!.id}`)}>
-            {t('pages.browsingHistory.resumeProduct')}
-          </ShopButton>
-        </section>
-          );
-        })()
-      ) : null}
-
-      {hasHistory ? (
-        <section className={`browsing-history__nextAction browsing-history__nextAction--${historyNextAction.tone}`} aria-label={t('pages.browsingHistory.nextActionEyebrow')}>
-          <div>
-            <span>{t('pages.browsingHistory.nextActionEyebrow')}</span>
-            <h2 className="browsing-history__title browsing-history__sectionTitle">{historyNextAction.title}</h2>
-            <p className="browsing-history__text browsing-history__paragraph browsing-history__sectionText">{historyNextAction.text}</p>
-          </div>
-          <div className="browsing-history__nextActionStats">
-            <ShopTag color={hasStaleHistoryData ? 'warning' : 'green'}>
-              {hasStaleHistoryData
-                ? t('pages.browsingHistory.staleDataTag', { count: historyDisplayCount })
-                : t('pages.browsingHistory.readyToCart', { count: historyInsights.readyToCart })}
-            </ShopTag>
-            <ShopTag color={!hasStaleHistoryData && historyInsights.deals > 0 ? 'volcano' : 'default'}>{t('pages.browsingHistory.dealWatchCount', { count: hasStaleHistoryData ? 0 : historyInsights.deals })}</ShopTag>
-            <ShopTag color={!hasStaleHistoryData && historyInsights.lowStock > 0 ? 'orange' : 'default'}>{t('pages.browsingHistory.lowStockWatchCount', { count: hasStaleHistoryData ? 0 : historyInsights.lowStock })}</ShopTag>
           </div>
           <ShopButton
             type={historyNextAction.tone === 'ready' ? 'primary' : 'default'}

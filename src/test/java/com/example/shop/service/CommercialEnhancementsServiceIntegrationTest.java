@@ -386,6 +386,8 @@ class CommercialEnhancementsServiceIntegrationTest {
         r.setImageUrls(imageUrls);
         r.setStatus(status);
         r.setHelpfulCount(helpfulCount);
-        return reviewRepository.save(r);
+        Review saved = reviewRepository.saveAndFlush(r);
+        reviewService.syncProductRatingStats(product.getId());
+        return saved;
     }
 }

@@ -20,7 +20,9 @@ import { getCouponUiText } from '../utils/couponUiText';
 import {
   couponStatusColor,
   getCouponDisplayName,
+  getUserCouponClaimQuota,
   isFallbackCoupon,
+  resolveCouponScopeBadge,
   type WalletFilter,
 } from './couponCenterPageHelpers';
 import type { CouponCenterTranslate } from './couponCenterShellStates';
@@ -225,20 +227,6 @@ export const CouponCenterConversionPanels: React.FC<CouponCenterPanelsProps> = (
             >
               {t('pages.coupons.goShopping')}
             </ShopButton>
-          </div>
-          <div className="coupon-center-page__heroBadges" aria-label={t('pages.coupons.opportunitySummaryTitle')}>
-            <span className={bestCouponValue > 0 ? 'coupon-center-page__heroBadge coupon-center-page__heroBadge--primary' : 'coupon-center-page__heroBadge coupon-center-page__heroBadge--primary coupon-center-page__heroBadge--muted'}>
-              <ShopIcon path={SI.gift} />
-              {bestCouponValue > 0 ? <span className="commerce-money">{formatMoney(bestCouponValue)}</span> : t('pages.coupons.noBestClaim')}
-            </span>
-            <span className={couponInsights.expiringSoon > 0 ? 'coupon-center-page__heroBadge' : 'coupon-center-page__heroBadge coupon-center-page__heroBadge--muted'}>
-              <ShopIcon path={SI.clock} />
-              {t('pages.coupons.expiringSoon')}: {couponInsights.expiringSoon}
-            </span>
-            <span className={couponInsights.unusedMine > 0 ? 'coupon-center-page__heroBadge' : 'coupon-center-page__heroBadge coupon-center-page__heroBadge--muted'}>
-              <ShopIcon path={SI.thunder} />
-              {t('pages.coupons.readyToUse')}: {couponInsights.unusedMine}
-            </span>
           </div>
         </div>
         <div className="coupon-center-page__heroStats" aria-label={t('pages.coupons.title')}>
@@ -835,20 +823,6 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                 </button>
               </div>
             ) : null}
-            <div className="coupon-claim-section__resultSummary">
-              <span className={publicClaimStats.matched === 0 ? 'coupon-claim-section__resultMetric coupon-claim-section__resultMetric--empty' : 'coupon-claim-section__resultMetric'}>
-                <strong>{publicClaimStats.matched}</strong>
-                <small>{couponUiText.listMatched}</small>
-              </span>
-              <span className={publicClaimStats.saved === 0 ? 'coupon-claim-section__resultMetric coupon-claim-section__resultMetric--empty' : 'coupon-claim-section__resultMetric coupon-claim-section__resultMetric--saved'}>
-                <strong>{publicClaimStats.saved}</strong>
-                <small>{couponUiText.alreadySaved}</small>
-              </span>
-              <span className={publicClaimStats.total === 0 ? 'coupon-claim-section__resultMetric coupon-claim-section__resultMetric--empty' : 'coupon-claim-section__resultMetric'}>
-                <strong>{publicClaimStats.total}</strong>
-                <small>{t('common.all')}</small>
-              </span>
-            </div>
             <div className="coupon-center-page__claimGrid">
               {filteredClaimablePublicCoupons.length === 0 ? (
                 <div className="coupon-center-page__claimEmpty">
@@ -877,7 +851,10 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                   </div>
                 </div>
               ) : filteredClaimablePublicCoupons.map((coupon) => {
-              const claimed = ownedCouponIds.has(coupon.id);
+              const ownedCountForCoupon = myCoupons.filter((item) => item.couponId === coupon.id).length;
+              const claimQuota = getUserCouponClaimQuota(coupon, ownedCountForCoupon);
+              const claimed = claimQuota.remainingClaims === 0;
+              const scopeBadge = resolveCouponScopeBadge(coupon.applicableScope);
               const remaining = getCouponRemaining(coupon);
               const endingSoon = isCouponEndingSoon(coupon.endAt) && !claimed && remaining !== 0;
               const limitedStock = remaining != null && remaining > 0 && remaining <= 10 && !claimed;
@@ -924,6 +901,16 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                       </span>
                     )}</div><div className="shop-panel__extra">{(
                       <div className="coupon-center-page__couponTags">
+                        <ShopTag color={scopeBadge.color} data-coupon-scope={scopeBadge.scope}>
+                          {t(scopeBadge.labelKey)}
+                        </ShopTag>
+                        {claimQuota.maxClaimsPerUser > 1 ? (
+                          <ShopTag color="blue" data-coupon-user-claims={claimQuota.remainingClaims}>
+                            {isAuthenticated
+                              ? t('pages.coupons.remainingClaims', { remaining: claimQuota.remainingClaims })
+                              : t('pages.coupons.maxClaimsPerUser', { count: claimQuota.maxClaimsPerUser })}
+                          </ShopTag>
+                        ) : null}
                         {endingSoon ? <ShopTag color="volcano">{t('pages.coupons.expiringSoon')}</ShopTag> : null}
                         {limitedStock ? <ShopTag color="gold">{t('pages.coupons.limitedStock')}</ShopTag> : null}
                         <ShopTag color={coupon.couponType === 'FULL_REDUCTION' ? 'volcano' : 'blue'}>
@@ -1225,6 +1212,7 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
             <ul className="coupon-wallet__list coupon-wallet__itemList" role="list">
               {filteredWalletCoupons.map((coupon) => {
               const effectiveStatus = resolveEffectiveWalletCouponStatus(coupon);
+              const walletScopeBadge = resolveCouponScopeBadge(coupon.applicableScope);
               const expiryText = formatCouponDate(coupon.endAt);
               const statusLabel = formatWalletStatusLabel(effectiveStatus);
               const daysLeft = getDaysUntilEnd(coupon.endAt);
@@ -1246,6 +1234,9 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
                   <div className="coupon-wallet__main">
                     <div className="coupon-wallet__titleRow">
                       <span className="coupon-center-page__text coupon-center-page__text--strong coupon-wallet__name">{coupon.couponName}</span>
+                      <ShopTag color={walletScopeBadge.color} data-coupon-scope={walletScopeBadge.scope}>
+                        {t(walletScopeBadge.labelKey)}
+                      </ShopTag>
                       {isNextWalletCoupon ? <ShopTag className="coupon-wallet__nextTag" color="volcano">{couponUiText.walletNext}</ShopTag> : null}
                       <ShopTag className="coupon-wallet__status" color={couponStatusColor[effectiveStatus] || 'default'}>
                         {statusLabel}

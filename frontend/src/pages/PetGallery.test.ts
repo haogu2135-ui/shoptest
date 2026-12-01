@@ -30,15 +30,16 @@ describe('PetGallery mobile layout source contracts', () => {
     expect(consentRule).toMatch(/body\.shop-cookie-consent-visible:has\(\.pet-gallery-page\) \.pet-gallery-toolbar \.pet-gallery-page__actionRow\s*\{[\s\S]*?display:\s*none\s*!important;/);
   });
 
-  it('keeps social-proof copy readable in short landscape viewports', () => {
+  it('keeps social-proof copy readable in short landscape viewports and consolidates post-grid CTA into a single strip', () => {
     const source = readPetGallerySource();
     const css = readPetGalleryCss();
     const f2757Start = css.indexOf('/* F2757');
     const f2757Css = css.slice(f2757Start);
 
-    expect(source).toContain('<section className="pet-gallery-insights"');
-    expect(source).toContain('<section className="pet-gallery-actions"');
-    expect(source).toContain('<section className="pet-gallery-conversion"');
+    expect(source).not.toContain('<section className="pet-gallery-insights"');
+    expect(source).not.toContain('<section className="pet-gallery-actions"');
+    expect(source).toContain('data-pet-gallery-cta-strip="true"');
+    expect(source).toContain('pet-gallery-conversion');
     expect(f2757Start).toBeGreaterThanOrEqual(0);
     expect(f2757Css).toMatch(/@media \(max-width:\s*900px\) and \(max-height:\s*480px\)\s*\{/);
     expect(f2757Css).toMatch(/\.pet-gallery-insights,[\s\S]*?\.pet-gallery-actions,[\s\S]*?\.pet-gallery-conversion\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*!important;[\s\S]*?align-items:\s*stretch;/);
@@ -99,7 +100,8 @@ describe('PetGallery mobile layout source contracts', () => {
     expect(source).toContain('PageError');
     expect(source).toContain("description={t('pages.petGallery.sampleFallbackDescription')}");
     expect(source).toContain("onClick={() => refreshGallery(true)}");
-    expect(source).toContain("navigate('/products?keyword=pet')");
+    expect(source).toContain("navigate('/products')");
+    expect(source).not.toContain('/products?keyword=pet');
     expect(source).not.toContain('<h4 className="pet-gallery-page__title">');
   });
 });
@@ -135,13 +137,13 @@ describe('PetGallery action lifecycle guards', () => {
     expect(page).toContain('}, [loadError, localLikes, photos]);');
   });
 
-  it('places the photo grid above secondary community proof sections and aligns desktop hero stats horizontally', () => {
+  it('places the photo grid above the consolidated post-grid CTA strip and aligns desktop hero stats horizontally', () => {
     const page = readPetGallerySource();
     const css = readPetGalleryCss();
     const gridPos = page.indexOf('<div className="pet-gallery-grid">');
-    const insightsPos = page.indexOf('<section className="pet-gallery-insights"');
+    const ctaPos = page.indexOf('data-pet-gallery-cta-strip="true"');
     expect(gridPos).toBeGreaterThan(-1);
-    expect(insightsPos).toBeGreaterThan(gridPos);
+    expect(ctaPos).toBeGreaterThan(gridPos);
     expect(css).toMatch(/@media \(min-width:\s*901px\)[\s\S]*?\.pet-gallery-hero__stats\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
   });
 });

@@ -55,6 +55,7 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
   t,
 }) => (
   <section
+    id="saved-for-later"
     className="cart-page__savedCard"
     aria-label={`${t('pages.cart.saveForLaterTitle')} (${savedItems.length})`}
   >

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
 import ShopTag from '../components/ShopTag';
@@ -21,14 +21,17 @@ type ProfileOrderDetailModalProps = {
   formatOrderStatusLabel: (status?: string) => string;
   getOrderStatusColor: (status?: string) => string;
   handleReorder: () => void | Promise<void>;
+  handleSaveTaxInvoice?: (orderId: number, payload: OrderInvoicePayload) => Promise<OrderCustomer | void> | void;
   handleTrackShipment: (trackingNumber?: string, carrierCode?: string, orderId?: number) => void;
   language: string;
+  openEditShippingModal?: (order: OrderCustomer) => void;
   openProductDetail: (productId: number) => void;
   orderDetailVisible: boolean;
   orderItems: OrderItemCustomer[];
   profileOrderItemName: (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => string;
   reorderSelectedOrderActionLabel: string;
   reordering: boolean;
+  returnWindowDays?: number;
   selectedOrder: OrderCustomer | null;
   selectedOrderTrackActionLabel: string;
   setOrderDetailVisible: (visible: boolean) => void;
@@ -45,14 +48,17 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
   formatOrderStatusLabel,
   getOrderStatusColor,
   handleReorder,
+  handleSaveTaxInvoice,
   handleTrackShipment,
   language,
+  openEditShippingModal,
   openProductDetail,
   orderDetailVisible,
   orderItems,
   profileOrderItemName,
   reorderSelectedOrderActionLabel,
   reordering,
+  returnWindowDays,
   selectedOrder,
   selectedOrderTrackActionLabel,
   setOrderDetailVisible,
@@ -64,6 +70,26 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
     setInvoiceModalOpen(false);
     setOrderDetailVisible(false);
   };
+
+  const returnEvidenceImages = (() => {
+    const raw = selectedOrder?.returnImageUrls;
+    if (Array.isArray(raw)) return raw.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+      } catch {
+        return raw.split(',').map((item) => item.trim()).filter(Boolean);
+      }
+    }
+    return [] as string[];
+  })();
+  const canEditSelectedShipping = Boolean(
+    selectedOrder && (selectedOrder.status === 'PENDING_PAYMENT' || selectedOrder.status === 'PENDING_SHIPMENT') && openEditShippingModal,
+  );
+  const canEditSelectedInvoice = Boolean(
+    selectedOrder && selectedOrder.status !== 'CANCELLED' && selectedOrder.status !== 'REFUNDED' && handleSaveTaxInvoice,
+  );
 
   return (
     <>
@@ -105,7 +131,16 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
               ) : null}
               <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.checkout.address')}</dt>
-                <dd className="profile-page__descValue">{selectedOrder.shippingAddress || '-'}</dd>
+                <dd className="profile-page__descValue">
+                  <div className="profile-page__inlineRow">
+                    <span>{selectedOrder.shippingAddress || '-'}</span>
+                    {canEditSelectedShipping && openEditShippingModal ? (
+                      <ShopButton size="small" onClick={() => openEditShippingModal(selectedOrder)}>
+                        {t('pages.orderTracking.editShippingAddress')}
+                      </ShopButton>
+                    ) : null}
+                  </div>
+                </dd>
               </div>
               {selectedOrder.customerNote && selectedOrder.customerNote.trim() ? (
                 <div className="profile-page__descRow">
@@ -162,6 +197,44 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                 <dt className="profile-page__descLabel">{t('pages.profile.returnRejectedAt')}</dt>
                 <dd className="profile-page__descValue">{new Date(selectedOrder.returnRejectedAt).toLocaleString(dateLocale)}</dd>
               </div>
+              ) : null}
+              {selectedOrder.returnRejectionReason ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.orderTracking.returnRejectionReason')}</dt>
+                  <dd className="profile-page__descValue">
+                    <span className="profile-page__text profile-page__text--danger">{selectedOrder.returnRejectionReason}</span>
+                  </dd>
+                </div>
+              ) : null}
+              {returnEvidenceImages.length > 0 ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.orderTracking.returnEvidencePhotos')}</dt>
+                  <dd className="profile-page__descValue">
+                    <div className="profile-return-evidence__list">
+                      {returnEvidenceImages.map((url, idx) => (
+                        <img
+                          key={`${url}-${idx}`}
+                          src={resolveOrderImage(url)}
+                          alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
+                          className="profile-return-evidence__thumb"
+                          width={56}
+                          height={56}
+                          loading="lazy"
+                          decoding="async"
+                          onError={useImageFallback}
+                        />
+                      ))}
+                    </div>
+                  </dd>
+                </div>
+              ) : null}
+              {Number(selectedOrder.refundedAmount || 0) > 0 ? (
+                <div className="profile-page__descRow">
+                  <dt className="profile-page__descLabel">{t('pages.orderTracking.refundedAmountLabel')}</dt>
+                  <dd className="profile-page__descValue">
+                    <strong className="commerce-money">{formatMoney(selectedOrder.refundedAmount)}</strong>
+                  </dd>
+                </div>
               ) : null}
               {selectedOrder.returnShippedAt ? (
                 <div className="profile-page__descRow">
@@ -272,6 +345,11 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
             onClose={() => setInvoiceModalOpen(false)}
             order={selectedOrder}
             items={orderItems}
+            returnWindowDays={returnWindowDays}
+            canEditTaxInvoice={canEditSelectedInvoice}
+            onSaveTaxInvoice={handleSaveTaxInvoice
+              ? (payload) => handleSaveTaxInvoice(selectedOrder.id, payload)
+              : undefined}
             dateLocale={dateLocale}
             language={language}
             formatMoney={formatMoney}

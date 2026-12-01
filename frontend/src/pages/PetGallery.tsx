@@ -326,24 +326,6 @@ const PetGallery: React.FC = () => {
     };
   }, [handleUploadClick, hasLiveGalleryData, isAuthenticated, navigate, quota, refreshGallery, remainingUploads, t]);
   const uploadReadinessActionLabel = `${uploadReadiness.action}: ${uploadReadiness.title}`;
-  const galleryInsightSubtitle = useMemo(() => {
-    if (isSampleOnlyGallery) {
-      return t('pages.petGallery.sampleInsightSubtitle');
-    }
-    if (galleryInsights.topMoment) {
-      return t('pages.petGallery.insightBest', { name: galleryInsights.topMoment.label });
-    }
-    return t('pages.petGallery.insightSubtitle');
-  }, [galleryInsights.topMoment, isSampleOnlyGallery, t]);
-  const shopMomentTitle = useMemo(() => {
-    if (isSampleOnlyGallery) {
-      return t('pages.petGallery.sampleShopMomentTitle');
-    }
-    if (galleryInsights.topMoment) {
-      return t('pages.petGallery.shopMomentTitleWithName', { name: galleryInsights.topMoment.label });
-    }
-    return t('pages.petGallery.shopMomentTitle');
-  }, [galleryInsights.topMoment, isSampleOnlyGallery, t]);
   const conversionSubtitle = useMemo(() => {
     if (isSampleOnlyGallery) {
       return t('pages.petGallery.sampleConversionSubtitle');
@@ -479,7 +461,7 @@ const PetGallery: React.FC = () => {
                   : t('common.retry')
                 : t('pages.petGallery.loginToUpload')}
             </ShopButton>
-            <ShopButton size="large" icon={<ShopIcon path={SI.shop} />} aria-label={galleryShopFeedActionLabel} title={galleryShopFeedActionLabel} onClick={() => navigate('/products?keyword=pet')}>
+            <ShopButton size="large" icon={<ShopIcon path={SI.shop} />} aria-label={galleryShopFeedActionLabel} title={galleryShopFeedActionLabel} onClick={() => navigate('/products')}>
               {t('home.petUgcShopFeed')}
             </ShopButton>
           </div>
@@ -554,7 +536,7 @@ const PetGallery: React.FC = () => {
               {
                 key: 'browse',
                 label: t('pages.petGallery.browsePetProducts'),
-                onClick: () => navigate('/products?keyword=pet'),
+                onClick: () => navigate('/products'),
                 type: 'default',
               },
               {
@@ -587,7 +569,7 @@ const PetGallery: React.FC = () => {
           message={t('pages.petGallery.sampleFallback')}
           description={t('pages.petGallery.sampleFallbackDescription')}
           action={(
-            <ShopButton size="small" icon={<ShopIcon path={SI.shop} />} onClick={() => navigate('/products?keyword=pet')}>
+            <ShopButton size="small" icon={<ShopIcon path={SI.shop} />} onClick={() => navigate('/products')}>
               {t('pages.petGallery.browsePetProducts')}
             </ShopButton>
           )}
@@ -615,7 +597,7 @@ const PetGallery: React.FC = () => {
               {
                 key: 'browse',
                 label: t('pages.petGallery.browsePetProducts'),
-                onClick: () => navigate('/products?keyword=pet'),
+                onClick: () => navigate('/products'),
               },
               {
                 key: 'coupons',
@@ -698,79 +680,28 @@ const PetGallery: React.FC = () => {
         </div>
       )}
 
-      {!loading && items.length > 0 ? (
-        <section className="pet-gallery-insights" aria-label={t('pages.petGallery.insightTitle')}>
-          <div className="pet-gallery-insights__copy">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.insightEyebrow')}</span>
-            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{t('pages.petGallery.insightTitle')}</h2>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{galleryInsightSubtitle}</span>
-          </div>
-          <div className="pet-gallery-insights__grid">
-            <div className="pet-gallery-insights__item is-ok">
-              <ShopIcon path={SI.heartFill} />
-              <strong>{galleryInsights.totalLikes}</strong>
-              <span>{t('pages.petGallery.totalLikes')}</span>
-            </div>
-            <div className="pet-gallery-insights__item is-warm">
-              <ShopIcon path={SI.rise} />
-              <strong>{galleryInsights.featuredMoments}</strong>
-              <span>{t('pages.petGallery.savedMoments')}</span>
-            </div>
-            <div className="pet-gallery-insights__item is-ok">
-              <ShopIcon path={SI.camera} />
-              <strong>{displayedRemainingUploads}</strong>
-              <span>{t('pages.petGallery.uploadSlots')}</span>
-            </div>
-          </div>
-        </section>
-      ) : null}
-
       {!loading ? (
-        <section className="pet-gallery-actions" aria-label={t('pages.petGallery.actionTitle')}>
-          <div className="pet-gallery-action-card">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.uploadPlanEyebrow')}</span>
-            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{uploadReadiness.title}</h2>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{uploadReadiness.text}</span>
-            <ShopButton type="primary" icon={uploadReadiness.icon} loading={uploading || (loadError && loading)} aria-label={uploadReadinessActionLabel} title={uploadReadinessActionLabel} onClick={uploadReadiness.onClick}>
-              {uploadReadiness.action}
-            </ShopButton>
-          </div>
-          <div className="pet-gallery-action-card pet-gallery-action-card--shop">
-            <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.shopMomentEyebrow')}</span>
-            <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{shopMomentTitle}</h2>
-            <span className="pet-gallery-page__text pet-gallery-page__text--secondary">
-              {isSampleOnlyGallery
-                ? t('pages.petGallery.sampleShopMomentText')
-                : t('pages.petGallery.shopMomentText', { count: galleryInsights.communityMoments })}
-            </span>
-            <div className="pet-gallery-page__actionRow">
-              <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={galleryShopFeedActionLabel} title={galleryShopFeedActionLabel} onClick={() => navigate('/products?keyword=pet')}>
-                {t('home.petUgcShopFeed')}
-              </ShopButton>
-              {galleryInsights.topMoment ? (
-                <ShopButton aria-label={galleryItemPreviewLabel(galleryInsights.topMoment)} title={galleryItemPreviewLabel(galleryInsights.topMoment)} onClick={() => setPreviewItem(galleryInsights.topMoment || null)}>
-                  {t('pages.petGallery.previewTop')}
-                </ShopButton>
-              ) : null}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {!loading && items.length > 0 ? (
-        <section className="pet-gallery-conversion" aria-label={t('pages.petGallery.conversionTitle')}>
+        <section
+          className="pet-gallery-conversion pet-gallery-ctaStrip"
+          data-pet-gallery-cta-strip="true"
+          aria-label={t('pages.petGallery.conversionTitle')}
+        >
           <div>
             <span className="pet-gallery-page__text pet-gallery-insights__eyebrow">{t('pages.petGallery.conversionEyebrow')}</span>
             <h2 className="pet-gallery-page__title pet-gallery-page__title--section">{t('pages.petGallery.conversionTitle')}</h2>
             <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{conversionSubtitle}</span>
           </div>
-          <div className="pet-gallery-conversion__signals">
-            <span><ShopIcon path={SI.heartFill} /> {t('pages.petGallery.conversionLikes', { count: galleryInsights.totalLikes })}</span>
-            <span><ShopIcon path={SI.camera} /> {t('pages.petGallery.conversionMoments', { count: galleryInsights.communityMoments })}</span>
-            <span><ShopIcon path={SI.rise} /> {t('pages.petGallery.conversionCommunity', { count: galleryInsights.communityMoments })}</span>
-          </div>
+          {items.length > 0 ? (
+            <div className="pet-gallery-conversion__signals">
+              <span><ShopIcon path={SI.heartFill} /> {t('pages.petGallery.conversionLikes', { count: galleryInsights.totalLikes })}</span>
+              <span><ShopIcon path={SI.camera} /> {t('pages.petGallery.conversionMoments', { count: galleryInsights.communityMoments })}</span>
+            </div>
+          ) : null}
           <div className="pet-gallery-conversion__actions">
-            <ShopButton type="primary" icon={<ShopIcon path={SI.shop} />} aria-label={shopInspiredActionLabel} title={shopInspiredActionLabel} onClick={() => navigate('/products?keyword=pet')}>
+            <ShopButton type="primary" icon={uploadReadiness.icon} loading={uploading || (loadError && loading)} aria-label={uploadReadinessActionLabel} title={uploadReadinessActionLabel} onClick={uploadReadiness.onClick}>
+              {uploadReadiness.action}
+            </ShopButton>
+            <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={shopInspiredActionLabel} title={shopInspiredActionLabel} onClick={() => navigate('/products')}>
               {t('pages.petGallery.shopInspired')}
             </ShopButton>
             {galleryInsights.topMoment ? (
@@ -808,7 +739,7 @@ const PetGallery: React.FC = () => {
             <figcaption>
               <span>{activePreviewItem.label}</span>
               <div className="pet-gallery-page__actionRow">
-                <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={galleryItemShopLabel(activePreviewItem)} title={galleryItemShopLabel(activePreviewItem)} onClick={() => navigate('/products?keyword=pet')}>
+                <ShopButton icon={<ShopIcon path={SI.shop} />} aria-label={galleryItemShopLabel(activePreviewItem)} title={galleryItemShopLabel(activePreviewItem)} onClick={() => navigate('/products')}>
                   {t('home.petUgcShopFeed')}
                 </ShopButton>
                 {!activePreviewItem.isSample && canUseLiveInteractions ? (

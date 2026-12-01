@@ -306,69 +306,52 @@ export const ProductListLoadRecoveryPanel: React.FC<{
   navigate: NavigateFunction;
 }> = ({
   allCategoriesRecoveryActionLabel,
-  couponsRecoveryActionLabel,
   discoveryActions,
   onRetry,
-  openSupport,
   refreshCatalogActionLabel,
-  supportRecoveryActionLabel,
   t,
   navigate,
-}) => (
-  <div className="product-list__loadFailed" data-product-list-load-recovery="true">
-    <PageError
-      className="product-list__loadError"
-      title={t('pages.productList.fetchFailed')}
-      description={(
-        <div className="product-list__recovery">
-          <span className="product-list__text">{t('pages.productList.loadRecoveryText')}</span>
-          <div className="product-list__recoveryTips">
-            <span>{t('pages.productList.loadRecoveryTipRefresh')}</span>
-            <span>{t('pages.productList.loadRecoveryTipFilters')}</span>
-            <span>{t('pages.productList.loadRecoveryTipSupport')}</span>
+}) => {
+  const secondaryDiscoveryActions = discoveryActions.filter((action) => action.key !== 'catalog');
+
+  return (
+    <div className="product-list__loadFailed" data-product-list-load-recovery="true">
+      <PageError
+        className="product-list__loadError"
+        title={t('pages.productList.fetchFailed')}
+        description={(
+          <div className="product-list__recovery">
+            <span className="product-list__text">{t('pages.productList.loadRecoveryText')}</span>
+            <div className="product-list__recoveryTips">
+              <span>{t('pages.productList.loadRecoveryTipRefresh')}</span>
+              <span>{t('pages.productList.loadRecoveryTipFilters')}</span>
+              <span>{t('pages.productList.loadRecoveryTipSupport')}</span>
+            </div>
           </div>
+        )}
+        actions={[
+          {
+            key: 'retry',
+            label: refreshCatalogActionLabel,
+            onClick: onRetry,
+            type: 'primary',
+          },
+          {
+            key: 'all',
+            label: allCategoriesRecoveryActionLabel,
+            onClick: () => navigate('/products'),
+            type: 'default',
+          },
+        ]}
+      />
+      {secondaryDiscoveryActions.length > 0 ? (
+        <div className="product-list__recovery product-list__recovery--secondary">
+          <ProductListDiscoveryActions actions={secondaryDiscoveryActions} t={t} />
         </div>
-      )}
-      actions={[
-        {
-          key: 'retry',
-          label: refreshCatalogActionLabel,
-          onClick: onRetry,
-          type: 'primary',
-        },
-        {
-          key: 'all',
-          label: allCategoriesRecoveryActionLabel,
-          onClick: () => navigate('/products'),
-          type: 'default',
-        },
-        {
-          key: 'coupons',
-          label: couponsRecoveryActionLabel,
-          onClick: () => navigate('/coupons'),
-          type: 'default',
-        },
-        {
-          key: 'support',
-          label: supportRecoveryActionLabel,
-          onClick: openSupport,
-          type: 'default',
-        },
-      ]}
-    />
-    <div className="product-list__recovery product-list__recovery--secondary">
-      <div className="product-list__recoveryGrid">
-        <ShopButton icon={<ShopIcon path={SI.gift} />} aria-label={couponsRecoveryActionLabel} title={couponsRecoveryActionLabel} onClick={() => navigate('/coupons')}>
-          {t('pages.productList.loadRecoveryCoupons')}
-        </ShopButton>
-        <ShopButton icon={<ShopIcon path={SI.support} />} aria-label={supportRecoveryActionLabel} title={supportRecoveryActionLabel} onClick={openSupport}>
-          {t('pages.productList.loadRecoverySupport')}
-        </ShopButton>
-      </div>
-      <ProductListDiscoveryActions actions={discoveryActions} t={t} />
+      ) : null}
     </div>
-  </div>
-);
+  );
+};
 
 export const ProductListEmptyPanel: React.FC<{
   activeFilterCount: number;
@@ -391,58 +374,49 @@ export const ProductListEmptyPanel: React.FC<{
   collection,
   discoveryActions,
   emptyAllCategoriesActionLabel,
-  emptyCouponsActionLabel,
   emptyPetFinderActionLabel,
   emptyResetFiltersActionLabel,
   keyword,
-  openSupport,
   resetFilters,
-  supportRecoveryActionLabel,
   t,
   navigate,
-}) => (
-  <PageEmpty
-    className="product-list__empty"
-    data-product-list-empty-actions="true"
-    description={(
-      <div className="product-list__emptyContent">
-        <div>{t('pages.productList.empty')}</div>
-        <ProductListDiscoveryActions actions={discoveryActions} t={t} />
-      </div>
-    )}
-    actions={[
-      (keyword || categoryId || collection || activeFilterCount > 0)
-        ? {
-            key: 'reset',
-            label: emptyResetFiltersActionLabel,
-            onClick: resetFilters,
-          }
-        : {
-            key: 'all',
-            label: emptyAllCategoriesActionLabel,
-            onClick: () => navigate('/products'),
-          },
-      {
-        key: 'coupons',
-        label: emptyCouponsActionLabel,
-        onClick: () => navigate('/coupons'),
-        type: 'default',
-      },
-      {
-        key: 'pet-finder',
-        label: emptyPetFinderActionLabel,
-        onClick: () => navigate('/pet-finder'),
-        type: 'default',
-      },
-      {
-        key: 'support',
-        label: supportRecoveryActionLabel,
-        onClick: openSupport,
-        type: 'default',
-      },
-    ]}
-  />
-);
+}) => {
+  const secondaryDiscoveryActions = discoveryActions.filter((action) => action.key !== 'catalog');
+
+  return (
+    <PageEmpty
+      className="product-list__empty"
+      data-product-list-empty-actions="true"
+      description={(
+        <div className="product-list__emptyContent">
+          <div>{t('pages.productList.empty')}</div>
+          {secondaryDiscoveryActions.length > 0 ? (
+            <ProductListDiscoveryActions actions={secondaryDiscoveryActions} t={t} />
+          ) : null}
+        </div>
+      )}
+      actions={[
+        (keyword || categoryId || collection || activeFilterCount > 0)
+          ? {
+              key: 'reset',
+              label: emptyResetFiltersActionLabel,
+              onClick: resetFilters,
+            }
+          : {
+              key: 'all',
+              label: emptyAllCategoriesActionLabel,
+              onClick: () => navigate('/products'),
+            },
+        {
+          key: 'pet-finder',
+          label: emptyPetFinderActionLabel,
+          onClick: () => navigate('/pet-finder'),
+          type: 'default',
+        },
+      ]}
+    />
+  );
+};
 
 export const ProductListResultsGrid: React.FC<{
   alertedStockProductIds: Set<number>;

@@ -129,7 +129,22 @@ type ProductBundleItemFormRow = {
 // type ProductFormValues = Omit<Partial<Product>
 type ProductFormValues = Partial<Omit<
   Product,
-  'images' | 'specifications' | 'detailContent' | 'localizedContent' | 'optionGroups' | 'variants' | 'bundle' | 'limitedTimeStartAt' | 'limitedTimeEndAt' | 'tag'
+  | 'images'
+  | 'specifications'
+  | 'detailContent'
+  | 'localizedContent'
+  | 'optionGroups'
+  | 'variants'
+  | 'bundle'
+  | 'limitedTimeStartAt'
+  | 'limitedTimeEndAt'
+  | 'tag'
+  | 'brand'
+  | 'originalPrice'
+  | 'discount'
+  | 'limitedTimePrice'
+  | 'freeShippingThreshold'
+  | 'bestSellerRank'
 >> & {
   images?: unknown[];
   specifications?: ProductSpecificationFormRow[];
@@ -142,7 +157,13 @@ type ProductFormValues = Partial<Omit<
   bundlePrice?: unknown;
   bundleItems?: ProductBundleItemFormRow[];
   limitedTimeRange?: [Dayjs | null | undefined, Dayjs | null | undefined];
-  tag?: string | string[];
+  tag?: string | string[] | null;
+  brand?: string | null;
+  originalPrice?: number | null;
+  discount?: number | null;
+  limitedTimePrice?: number | null;
+  freeShippingThreshold?: number | null;
+  bestSellerRank?: number | null;
 };
 
 // Page-local mutation payload alias kept for source type-safety contracts; API uses the shared shape.
@@ -337,6 +358,18 @@ const toSafeNumber = (value: unknown, fallback = 0) => {
 const optionalString = (value: unknown) => {
   const text = String(value || '').trim();
   return text || undefined;
+};
+
+const toNullableNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const toNullableText = (value: unknown): string | null => {
+  const text = String(value ?? '').trim();
+  return text || null;
 };
 
 const parseVariantOptions = (variant: ProductVariantSource | ProductVariantFormRow | unknown): Record<string, string> => {
@@ -804,6 +837,11 @@ const ProductManagement: React.FC = () => {
   const previewFeatured = Form.useWatch('isFeatured', form);
   const previewFreeShipping = Form.useWatch('freeShipping', form);
   const previewVariants = Form.useWatch('variants', form);
+  const bundleEnabledWatch = Boolean(Form.useWatch('bundleEnabled', form));
+  const previewLimitedTimePrice = Form.useWatch('limitedTimePrice', form);
+  const previewLimitedTimeRange = Form.useWatch('limitedTimeRange', form);
+  const [variantQuickFillPrice, setVariantQuickFillPrice] = useState<number | null>(null);
+  const [variantQuickFillStock, setVariantQuickFillStock] = useState<number | null>(null);
   const { formatMoney } = useMarket();
   const canWriteProducts = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_WRITE_PERMISSION);
   const canDeleteProducts = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_DELETE_PERMISSION);
@@ -1491,6 +1529,31 @@ const ProductManagement: React.FC = () => {
     message.success(t('pages.productAdmin.stockSyncedFromVariants', { count: rows.length, stock: totalStock }));
   };
 
+  const applyVariantQuickFill = () => {
+    const rows = ((form.getFieldValue('variants') as ProductVariantFormRow[] | undefined) || []);
+    if (rows.length === 0) return;
+    if (variantQuickFillPrice === null && variantQuickFillStock === null) return;
+    form.setFieldValue('variants', rows.map((row) => ({
+      ...row,
+      ...(variantQuickFillPrice !== null ? { price: variantQuickFillPrice } : {}),
+      ...(variantQuickFillStock !== null ? { stock: variantQuickFillStock } : {}),
+    })));
+  };
+
+  const handleClearDiscount = () => {
+    form.setFieldsValue({
+      originalPrice: null,
+      discount: null,
+    });
+  };
+
+  const handleClearLimitedTimePromo = () => {
+    form.setFieldsValue({
+      limitedTimePrice: null,
+      limitedTimeRange: undefined,
+    });
+  };
+
   const handleSubmit = async () => {
     if (!canWriteProducts) {
       message.error(t('adminLayout.noPermission'));
@@ -1554,12 +1617,15 @@ const ProductManagement: React.FC = () => {
           const quantity = Number(item?.quantity || 1);
           if (name && quantity > 0) bundleItems.push({ name, quantity });
         }
-        if (bundleItems.length > 0 && Number(values.bundlePrice || 0) > 0) {
-          specs['bundle.enabled'] = 'true';
-          specs['bundle.title'] = String(values.bundleTitle || values.name || '').trim();
-          specs['bundle.price'] = String(Number(values.bundlePrice).toFixed(2));
-          specs['bundle.items'] = JSON.stringify(bundleItems);
+        const bundlePriceNum = Number(values.bundlePrice || 0);
+        if (bundleItems.length === 0 || !Number.isFinite(bundlePriceNum) || bundlePriceNum <= 0) {
+          message.error(t('pages.productAdmin.bundleValidationRequired'));
+          return;
         }
+        specs['bundle.enabled'] = 'true';
+        specs['bundle.title'] = String(values.bundleTitle || values.name || '').trim();
+        specs['bundle.price'] = String(bundlePriceNum.toFixed(2));
+        specs['bundle.items'] = JSON.stringify(bundleItems);
       }
       const variants: Array<{
         sku?: string;
@@ -1600,12 +1666,18 @@ const ProductManagement: React.FC = () => {
         ...rest
       } = values;
       const rawTag = (rest as { tag?: string | string[] | null }).tag;
-      const normalizedTag = Array.isArray(rawTag)
-        ? rawTag.map((item) => String(item).trim()).filter(Boolean).join(',') || undefined
-        : (rawTag || undefined);
+      const normalizedTag: string | null = Array.isArray(rawTag)
+        ? (rawTag.map((item) => String(item).trim()).filter(Boolean).join(',') || null)
+        : toNullableText(rawTag);
       const payload: ProductMutationPayload = {
         ...rest,
+        originalPrice: toNullableNumber(rest.originalPrice),
+        discount: toNullableNumber(rest.discount),
+        limitedTimePrice: toNullableNumber(rest.limitedTimePrice),
+        freeShippingThreshold: toNullableNumber(rest.freeShippingThreshold),
+        bestSellerRank: toNullableNumber(rest.bestSellerRank),
         tag: normalizedTag,
+        brand: toNullableText(rest.brand),
         imageUrl: mainImage,
         stock: variants.length > 0 ? variantStockTotal : rest.stock,
         specifications: Object.keys(specs).length > 0 ? specs : null,
@@ -2991,12 +3063,37 @@ const ProductManagement: React.FC = () => {
               <section className="shopify-card shopify-card--split">
                 <div className="shopify-card__header">
                   <h3>{t('pages.productAdmin.price')}</h3>
+                  <ShopButton
+                    size="small"
+                    type="text"
+                    onClick={handleClearDiscount}
+                    disabled={previewOriginalPrice == null && previewDiscount == null}
+                    aria-label={`${productEditorLabel}: ${t('pages.productAdmin.clearDiscount')}`}
+                  >
+                    {t('pages.productAdmin.clearDiscount')}
+                  </ShopButton>
                 </div>
                 <Form.Item name="price" label={t('pages.productAdmin.salePrice')} rules={[{ required: true, message: t('pages.productAdmin.priceRequired') }]}>
                   <ShopInputNumber className="shopify-money-input" min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="0.00" />
                 </Form.Item>
 	                <div className="shopify-pill-row">
-	                  <Form.Item name="originalPrice" label={null}>
+	                  <Form.Item
+	                    name="originalPrice"
+	                    label={null}
+	                    dependencies={['price']}
+	                    rules={[
+	                      {
+	                        validator: async (_, value) => {
+	                          if (value === null || value === undefined || value === '') return;
+	                          const basePrice = Number(form.getFieldValue('price'));
+	                          const comparePrice = Number(value);
+	                          if (Number.isFinite(basePrice) && basePrice > 0 && Number.isFinite(comparePrice) && comparePrice <= basePrice) {
+	                            throw new Error(t('pages.productAdmin.originalPriceValidation'));
+	                          }
+	                        },
+	                      },
+	                    ]}
+	                  >
 	                    <ShopInputNumber min={0} precision={2} prefix={t('pages.productAdmin.compareAt')} placeholder={t('pages.productAdmin.compareAtPrice')} aria-label={compareAtPriceInputLabel} title={compareAtPriceInputLabel} />
 	                  </Form.Item>
 	                  <Form.Item name="discount" label={null}>
@@ -3012,12 +3109,30 @@ const ProductManagement: React.FC = () => {
 	                    <ShopSwitch checkedChildren={t('pages.productAdmin.on')} unCheckedChildren={t('pages.productAdmin.off')} aria-label={bundleEnabledSwitchLabel} title={bundleEnabledSwitchLabel} />
 	                  </Form.Item>
 	                </div>
+	                <div className={bundleEnabledWatch ? 'shopify-bundle-fields' : 'shopify-bundle-fields shopify-bundle-fields--collapsed'}>
 	                <div className="shopify-two-col">
 	                  <Form.Item name="bundleTitle" label={t('bundle.bundleTitle')}>
-	                    <ShopInput placeholder={t('pages.productAdmin.bundleTitlePlaceholder')} aria-label={bundleTitleInputLabel} title={bundleTitleInputLabel} />
+	                    <ShopInput disabled={!bundleEnabledWatch} placeholder={t('pages.productAdmin.bundleTitlePlaceholder')} aria-label={bundleTitleInputLabel} title={bundleTitleInputLabel} />
 	                  </Form.Item>
-	                  <Form.Item name="bundlePrice" label={t('bundle.bundlePrice')}>
-	                    <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="0.00" aria-label={bundlePriceInputLabel} title={bundlePriceInputLabel} />
+	                  <Form.Item
+	                    name="bundlePrice"
+	                    label={t('bundle.bundlePrice')}
+	                    dependencies={['bundleEnabled', 'bundleItems']}
+	                    rules={[
+	                      {
+	                        validator: async (_, value) => {
+	                          if (!form.getFieldValue('bundleEnabled')) return;
+	                          const priceNum = Number(value || 0);
+	                          const items = ((form.getFieldValue('bundleItems') as ProductBundleItemFormRow[] | undefined) || [])
+	                            .filter((item) => String(item?.name || '').trim() && Number(item?.quantity || 1) > 0);
+	                          if (!Number.isFinite(priceNum) || priceNum <= 0 || items.length === 0) {
+	                            throw new Error(t('pages.productAdmin.bundleValidationRequired'));
+	                          }
+	                        },
+	                      },
+	                    ]}
+	                  >
+	                    <ShopInputNumber disabled={!bundleEnabledWatch} min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="0.00" aria-label={bundlePriceInputLabel} title={bundlePriceInputLabel} />
 	                  </Form.Item>
                 </div>
                 <Form.List name="bundleItems">
@@ -3026,14 +3141,15 @@ const ProductManagement: React.FC = () => {
 		                      {fields.map(({ key, name, ...restField }, index) => (
 		                        <div key={key} className="shopify-option-row">
 		                          <Form.Item {...restField} name={[name, 'name']} className="product-management__formItem--compact">
-		                            <ShopInput placeholder={t('bundle.bundleItemName')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} />
+		                            <ShopInput disabled={!bundleEnabledWatch} placeholder={t('bundle.bundleItemName')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} />
 		                          </Form.Item>
 		                          <Form.Item {...restField} name={[name, 'quantity']} className="product-management__formItem--compact">
-		                            <ShopInputNumber min={1} placeholder={t('common.quantity')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} />
+		                            <ShopInputNumber disabled={!bundleEnabledWatch} min={1} placeholder={t('common.quantity')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} />
 		                          </Form.Item>
                           <ShopButton
                             type="text"
                             danger
+                            disabled={!bundleEnabledWatch}
                             icon={<MinusCircleOutlined />}
                             aria-label={productEditorRemoveRowLabel(t('bundle.removeBundleItem'), t('bundle.bundleDeal'), index)}
                             title={productEditorRemoveRowLabel(t('bundle.removeBundleItem'), t('bundle.bundleDeal'), index)}
@@ -3041,12 +3157,13 @@ const ProductManagement: React.FC = () => {
                           />
                         </div>
                       ))}
-                      <button type="button" className="shopify-link-button" aria-label={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} title={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} onClick={() => add({ quantity: 1 })}>
+                      <button type="button" className="shopify-link-button" disabled={!bundleEnabledWatch} aria-label={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} title={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} onClick={() => add({ quantity: 1 })}>
                         <PlusOutlined /> {t('bundle.addBundleItem')}
                       </button>
                     </div>
                   )}
                 </Form.List>
+                </div>
               </section>
 
 	              <section className="shopify-card">
@@ -3059,11 +3176,6 @@ const ProductManagement: React.FC = () => {
 	                  <Form.Item name="stock" rules={[{ required: true, message: t('pages.productAdmin.stockRequired') }]} className="product-management__formItem--compact">
 	                    <ShopInputNumber min={0} placeholder="0" aria-label={stockInputLabel} title={stockInputLabel} />
 	                  </Form.Item>
-                </div>
-                <div className="shopify-pill-row shopify-inventory-meta">
-                  <span>{t('pages.productAdmin.sku')}</span>
-                  <span>{t('pages.productAdmin.barcode')}</span>
-                  <span>{t('pages.productAdmin.sellWhenOut')} <b>{t('pages.productAdmin.off')}</b></span>
                 </div>
               </section>
 
@@ -3081,10 +3193,6 @@ const ProductManagement: React.FC = () => {
                   <Form.Item name="freeShippingThreshold" label={t('pages.productAdmin.freeShippingThreshold')}>
                     <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="50.00" />
                   </Form.Item>
-                </div>
-                <div className="shopify-pill-row">
-                  <span>{t('pages.productAdmin.countryOfOrigin')}</span>
-                  <span>{t('pages.productAdmin.hsCode')}</span>
                 </div>
               </section>
 
@@ -3132,9 +3240,38 @@ const ProductManagement: React.FC = () => {
                   )}
                 </Form.List>
                 <ShopDivider>{t('pages.productAdmin.variantCombinations')}</ShopDivider>
-                <ShopButton type="dashed" onClick={generateVariantRows} className="product-management__generateVariants">
-                  {t('pages.productAdmin.generateVariants')}
-                </ShopButton>
+                <div className="shopify-variant-toolbar">
+                  <ShopButton type="dashed" onClick={generateVariantRows} className="product-management__generateVariants">
+                    {t('pages.productAdmin.generateVariants')}
+                  </ShopButton>
+                  <div className="shopify-variant-quickfill" aria-label={t('pages.productAdmin.variantQuickFill')}>
+                    <Text type="secondary">{t('pages.productAdmin.variantQuickFill')}</Text>
+                    <ShopInputNumber
+                      min={0}
+                      precision={2}
+                      prefix={t('common.currencySymbol')}
+                      placeholder={t('pages.productAdmin.salePrice')}
+                      value={variantQuickFillPrice}
+                      onChange={(value) => setVariantQuickFillPrice(typeof value === 'number' && Number.isFinite(value) ? value : null)}
+                      aria-label={`${t('pages.productAdmin.variantQuickFill')}: ${t('pages.productAdmin.salePrice')}`}
+                    />
+                    <ShopInputNumber
+                      min={0}
+                      precision={0}
+                      placeholder={t('pages.productAdmin.stock')}
+                      value={variantQuickFillStock}
+                      onChange={(value) => setVariantQuickFillStock(typeof value === 'number' && Number.isFinite(value) ? value : null)}
+                      aria-label={`${t('pages.productAdmin.variantQuickFill')}: ${t('pages.productAdmin.stock')}`}
+                    />
+                    <ShopButton
+                      size="small"
+                      onClick={applyVariantQuickFill}
+                      disabled={variantSummary.count === 0 || (variantQuickFillPrice === null && variantQuickFillStock === null)}
+                    >
+                      {t('pages.productAdmin.variantQuickFillApply')}
+                    </ShopButton>
+                  </div>
+                </div>
                 <Form.List name="variants">
                   {(fields, { add, remove }) => (
                     <div className="shopify-variant-list">
@@ -3265,15 +3402,6 @@ const ProductManagement: React.FC = () => {
               </section>
 
               <section className="shopify-card">
-                <h3>{t('pages.productAdmin.publishing')}</h3>
-                <div className="shopify-channel-list">
-                  <span>{t('pages.productAdmin.onlineStore')}</span>
-                  <span>{t('pages.productAdmin.shopChannel')}</span>
-                  <span>{t('pages.productAdmin.pointOfSale')}</span>
-                </div>
-              </section>
-
-              <section className="shopify-card">
                 <h3>{t('pages.productAdmin.productOrganization')}</h3>
                 <Form.Item name="brand" label={t('pages.productAdmin.vendor')}>
                   <ShopSelect
@@ -3305,21 +3433,36 @@ const ProductManagement: React.FC = () => {
 	                </Form.Item>
               </section>
 
-              <section className="shopify-card">
-                <h3>{t('pages.productAdmin.themeTemplate')}</h3>
-                <ShopSelect
-                  className="shopify-input"
-                  value="default-product"
-                  disabled
-                  ariaLabel={`${productEditorLabel}: ${t('pages.productAdmin.themeTemplate')}`}
-                  title={`${productEditorLabel}: ${t('pages.productAdmin.themeTemplate')}`} popupClassName="shop-mobile-popup-layer"
-                  options={[{ value: 'default-product', label: t('pages.productAdmin.defaultProduct') }]}
-                />
-              </section>
-
               <section className="shopify-card shopify-card--muted">
-                <h3>{t('pages.productAdmin.limitedTimeDiscount')}</h3>
-                <Form.Item name="limitedTimePrice" label={t('pages.productAdmin.limitedTimePrice')}>
+                <div className="shopify-card__header">
+                  <h3>{t('pages.productAdmin.limitedTimeDiscount')}</h3>
+                  <ShopButton
+                    size="small"
+                    type="text"
+                    onClick={handleClearLimitedTimePromo}
+                    disabled={previewLimitedTimePrice == null && (!previewLimitedTimeRange || (!previewLimitedTimeRange[0] && !previewLimitedTimeRange[1]))}
+                    aria-label={`${productEditorLabel}: ${t('pages.productAdmin.clearLimitedTimePromo')}`}
+                  >
+                    {t('pages.productAdmin.clearLimitedTimePromo')}
+                  </ShopButton>
+                </div>
+                <Form.Item
+                  name="limitedTimePrice"
+                  label={t('pages.productAdmin.limitedTimePrice')}
+                  dependencies={['price']}
+                  rules={[
+                    {
+                      validator: async (_, value) => {
+                        if (value === null || value === undefined || value === '') return;
+                        const basePrice = Number(form.getFieldValue('price'));
+                        const promoPrice = Number(value);
+                        if (Number.isFinite(basePrice) && basePrice > 0 && Number.isFinite(promoPrice) && promoPrice >= basePrice) {
+                          throw new Error(t('pages.productAdmin.limitedTimePriceValidation'));
+                        }
+                      },
+                    },
+                  ]}
+                >
                   <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder={t('pages.productAdmin.limitedTimePricePlaceholder')} />
                 </Form.Item>
                 <Form.Item name="limitedTimeRange" label={t('pages.productAdmin.limitedTimeRange')}>

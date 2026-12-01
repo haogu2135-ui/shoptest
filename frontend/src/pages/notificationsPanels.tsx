@@ -11,6 +11,7 @@ import PageEmpty from '../components/PageEmpty';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import SkeletonLoader from '../components/SkeletonLoader';
 import {
   buildNotificationItemActionLabels,
   extractOrderNoFromNotification,
@@ -131,7 +132,7 @@ export const NotificationsLoadingShell: React.FC<{
     aria-label={t('common.loading')}
   >
     <h1 className="notifications-page__title">{t('pages.notifications.title')}</h1>
-    <span className="notifications-page__spinner" aria-hidden="true" />
+    <SkeletonLoader rows={4} type="list" />
   </div>
 );
 
@@ -165,7 +166,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
   return (
   <div className="notifications-page">
     <div className="notifications-page__header">
-      <div className="notifications-page__title">
+      <div className="notifications-page__headerTitle">
         <ShopIcon path={SI.bell} />
         <h1 className="notifications-page__title">{t('pages.notifications.title')}</h1>
       </div>
@@ -182,12 +183,13 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
       )}
     </div>
     {notifications.length > 0 ? (
-      <section className="notifications-page__assistant" aria-label={t('pages.notifications.assistantTitle')}>
+      <section className="notifications-page__actionPlan" aria-label={t('pages.notifications.actionPlanTitle')}>
         <div className="notifications-page__assistantCopy">
-          <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.assistantEyebrow')}</span>
-          <h2 className="notifications-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0, color: '#173f2b' }}>{t('pages.notifications.assistantTitle')}</h2>
-          <span className="notifications-page__text notifications-page__text--secondary">{t('pages.notifications.assistantSubtitle')}</span>
+          <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.actionPlanEyebrow')}</span>
+          <h2 className="notifications-page__sectionTitle">{actionPlan.title}</h2>
+          <span className="notifications-page__text notifications-page__text--secondary">{actionPlan.text}</span>
         </div>
+        <div className="notifications-page__actionSignals">
         <div className="notifications-page__signalGrid">
           <button
             type="button"
@@ -195,7 +197,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
             aria-pressed={quickFilter === 'UNREAD'}
             aria-label={`${t('pages.notifications.unreadCount')}: ${notificationInsights.unread}`}
             title={`${t('pages.notifications.unreadCount')}: ${notificationInsights.unread}`}
-            onClick={() => setQuickFilter('UNREAD')}
+            onClick={() => setQuickFilter((current) => (current === 'UNREAD' ? 'ALL' : 'UNREAD'))}
           >
             <ShopIcon path={SI.bell} />
             <strong>{notificationInsights.unread}</strong>
@@ -207,7 +209,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
             aria-pressed={quickFilter === 'PROMOTION'}
             aria-label={`${t('pages.notifications.promotionCount')}: ${notificationInsights.promotions}`}
             title={`${t('pages.notifications.promotionCount')}: ${notificationInsights.promotions}`}
-            onClick={() => setQuickFilter('PROMOTION')}
+            onClick={() => setQuickFilter((current) => (current === 'PROMOTION' ? 'ALL' : 'PROMOTION'))}
           >
             <ShopIcon path={SI.gift} />
             <strong>{notificationInsights.promotions}</strong>
@@ -219,7 +221,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
             aria-pressed={quickFilter === 'ORDER'}
             aria-label={`${t('pages.notifications.orderCount')}: ${notificationInsights.orders}`}
             title={`${t('pages.notifications.orderCount')}: ${notificationInsights.orders}`}
-            onClick={() => setQuickFilter('ORDER')}
+            onClick={() => setQuickFilter((current) => (current === 'ORDER' ? 'ALL' : 'ORDER'))}
           >
             <ShopIcon path={SI.shopping} />
             <strong>{notificationInsights.orders}</strong>
@@ -231,31 +233,24 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
             aria-pressed={quickFilter === 'DELIVERY'}
             aria-label={`${t('pages.notifications.deliveryCount')}: ${notificationInsights.deliveries}`}
             title={`${t('pages.notifications.deliveryCount')}: ${notificationInsights.deliveries}`}
-            onClick={() => setQuickFilter('DELIVERY')}
+            onClick={() => setQuickFilter((current) => (current === 'DELIVERY' ? 'ALL' : 'DELIVERY'))}
           >
             <ShopIcon path={SI.truck} />
             <strong>{notificationInsights.deliveries}</strong>
             <span>{t('pages.notifications.deliveryCount')}</span>
           </button>
         </div>
-        {quickFilter !== 'ALL' ? (
-          <ShopButton size="small" aria-label={clearFilterActionLabel} title={clearFilterActionLabel} onClick={() => setQuickFilter('ALL')}>{t('pages.notifications.clearFilter')}</ShopButton>
-        ) : null}
-      </section>
-    ) : null}
-    {notifications.length > 0 ? (
-      <section className="notifications-page__actionPlan" aria-label={t('pages.notifications.actionPlanTitle')}>
-        <div>
-          <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.actionPlanEyebrow')}</span>
-          <h2 className="notifications-page__title" style={{ fontSize: '1rem', lineHeight: 1.25, margin: 0, color: '#173f2b' }}>{actionPlan.title}</h2>
-          <span className="notifications-page__text notifications-page__text--secondary">{actionPlan.text}</span>
         </div>
-        <div className="notifications-page__actionSignals">
-          <span><ShopIcon path={SI.bell} /> {t('pages.notifications.actionSignalUnread', { count: notificationInsights.unread })}</span>
-          <span><ShopIcon path={SI.gift} /> {t('pages.notifications.actionSignalOffers', { count: notificationInsights.promotions })}</span>
-          <span><ShopIcon path={SI.truck} /> {t('pages.notifications.actionSignalDelivery', { count: notificationInsights.deliveries })}</span>
+        <div className="notifications-page__planCtas">
+          {quickFilter !== 'ALL' ? (
+            <ShopButton size="small" aria-label={clearFilterActionLabel} title={clearFilterActionLabel} onClick={() => setQuickFilter('ALL')}>
+              {t('pages.notifications.clearFilter')}
+            </ShopButton>
+          ) : null}
+          <ShopButton type="primary" aria-label={notificationActionPlanLabel} title={notificationActionPlanLabel} onClick={actionPlan.onClick}>
+            {actionPlan.label}
+          </ShopButton>
         </div>
-        <ShopButton type="primary" aria-label={notificationActionPlanLabel} title={notificationActionPlanLabel} onClick={actionPlan.onClick}>{actionPlan.label}</ShopButton>
       </section>
     ) : null}
     {fetchError && notifications.length === 0 ? (

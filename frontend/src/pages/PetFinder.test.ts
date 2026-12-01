@@ -95,4 +95,14 @@ describe('PetFinder responsive controls', () => {
     expect(source).toContain('data-pet-finder-summary-strip="true"');
     expect(css).toContain('pet-finder-page__summaryStrip');
   });
+
+  it('supports quick-add on matched cards, empty-state filter reset, normalized percentage match, and price forwarding', () => {
+    expect(source).toContain('handleQuickAdd');
+    expect(source).toContain("t('pages.petFinder.quickAdd')");
+    expect(source).toContain("t('pages.petFinder.resetFilters')");
+    expect(source).toContain('normalizeMatchPercent');
+    expect(source).toContain("t('pages.petFinder.matchScorePercent', { percent: matchPercent })");
+    expect(source).toContain("params.set('minPrice', String(budget[0]))");
+    expect(source).toContain("params.set('maxPrice', String(budget[1]))");
+  });
 });

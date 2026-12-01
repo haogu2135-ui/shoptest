@@ -750,3 +750,82 @@ body.shop-mobile-app.shop-mobile-app .shop-app-shell .seckill-page__heroStat :wh
   color: #fff !important;
   -webkit-text-fill-color: #fff !important;
 }
+
+/* Round 2: campaign state tabs & ShopModal purchase surface */
+.seckill-page__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.seckill-page__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #d5e2d8;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #173f2b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.seckill-page__tab--active {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.seckill-page__tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(18, 71, 52, 0.1);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.seckill-page__tab--active .seckill-page__tabCount {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.seckill-purchase__headerCopy {
+  display: grid;
+  gap: 2px;
+}
+
+.seckill-purchase__eyebrow {
+  color: #d44c32;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.seckill-purchase__title {
+  margin: 0;
+  color: #173f2b;
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.seckill-purchaseModalRoot .shop-modal__mask {
+  z-index: 10008;
+}
+
+.seckill-purchaseModalRoot .shop-modal__wrap {
+  z-index: 10010;
+}
+
+body .seckill-purchase__selectPopup.shop-select__popup {
+  z-index: 10020 !important;
+}

@@ -371,4 +371,15 @@ describe('SupportManagement', () => {
     expect(css).toContain('.support-management .support-management__conversationHeader');
     expect(css).toContain('.support-management .support-management__conversationActions .ant-btn');
   });
+
+  it('compacts the reply readiness strip and provides a direct link to Order Management from the Order Detail modal', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.tsx'), 'utf8');
+    const css = fs.readFileSync(path.resolve(__dirname, 'SupportManagement.css'), 'utf8');
+
+    expect(source).toContain('support-management__replyReadiness--compact');
+    expect(source).toContain('support-management__openOrderLink');
+    expect(source).toContain("t('pages.adminSupport.openInOrderManagement')");
+    expect(source).toContain('navigate(`/admin/orders?keyword=${encodeURIComponent(targetKeyword)}`)');
+    expect(css).toContain('.support-management__replyReadiness--compact');
+  });
 });

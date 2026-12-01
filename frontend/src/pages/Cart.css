@@ -4251,3 +4251,27 @@ a.cart-page__mobileItemTitle:focus-visible,
     gap: 10px;
   }
 }
+
+/* Round 2: compact inline cart hero stats & merged readiness/bulk bar */
+.cart-page__hero .cart-page__heroStats.cart-page__summaryStrip {
+  margin-bottom: 0;
+}
+
+.cart-page__bulkReadinessBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cart-page__bulkReadinessBar--warning {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.cart-page__bulkReadinessStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}

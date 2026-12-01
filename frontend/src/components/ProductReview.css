@@ -989,3 +989,16 @@
     position: static;
   }
 }
+
+.product-review__footerActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product-review__editModalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

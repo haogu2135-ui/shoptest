@@ -21,6 +21,7 @@ export type PaymentInstructionsStickyBarsProps = {
   openContinueShopping: () => void;
   openPaymentActionLabel: string;
   openPaymentUrl: () => void;
+  openRetryOrSwitchPayment?: () => void;
   openSupport: () => void;
   openTrackOrder: () => void;
   payment: PaymentCustomer | null;
@@ -53,6 +54,7 @@ export const PaymentInstructionsStickyBars: React.FC<PaymentInstructionsStickyBa
     openContinueShopping,
     openPaymentActionLabel,
     openPaymentUrl,
+    openRetryOrSwitchPayment,
     openSupport,
     openTrackOrder,
     payment,
@@ -115,6 +117,18 @@ export const PaymentInstructionsStickyBars: React.FC<PaymentInstructionsStickyBa
             <span className="payment-instructions-page__text payment-instructions-page__text--secondary">{paymentContextLabel}</span>
           </div>
           <div className="payment-instructions-page__stickyActions" data-payment-recovery-actions="true">
+            {openRetryOrSwitchPayment ? (
+              <ShopButton
+                type="primary"
+                size="large"
+                icon={<ShopIcon path={SI.creditCard} />}
+                aria-label={`${t('pages.paymentInstructions.retryOrSwitchPayment')}: ${paymentContextLabel}`}
+                title={t('pages.paymentInstructions.retryOrSwitchPayment')}
+                onClick={openRetryOrSwitchPayment}
+              >
+                {t('pages.paymentInstructions.retryOrSwitchPayment')}
+              </ShopButton>
+            ) : null}
             <ShopButton
               icon={<ShopIcon path={SI.shopping} />}
               aria-label={t('pages.paymentInstructions.stickyContinueShopping')}

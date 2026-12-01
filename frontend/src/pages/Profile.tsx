@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { OrderCustomer, OrderItemCustomer, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
+import { orderApi } from '../api';
+import ShopUpload from '../components/ShopUpload';
+import { getApiErrorMessage } from '../utils/apiError';
+import { isReturnReasonReady, normalizeReturnReason } from '../utils/returnFlow';
 import type { RegionOption } from '../regionData';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -127,6 +131,19 @@ const Profile: React.FC = () => {
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [requestingReturn, setRequestingReturn] = useState(false);
+  const [returnImageUrls, setReturnImageUrls] = useState<string[]>([]);
+  const [uploadingReturnImage, setUploadingReturnImage] = useState(false);
+  const [selectedReturnQuantities, setSelectedReturnQuantities] = useState<Record<number, number>>({});
+  const [cancelPreShipmentOrder, setCancelPreShipmentOrder] = useState<OrderCustomer | null>(null);
+  const [cancelPreShipmentReason, setCancelPreShipmentReason] = useState('');
+  const [cancelPreShipmentManualHint, setCancelPreShipmentManualHint] = useState(false);
+  const [cancellingPreShipment, setCancellingPreShipment] = useState(false);
+  const [editShippingOrder, setEditShippingOrder] = useState<OrderCustomer | null>(null);
+  const [editShippingAddress, setEditShippingAddress] = useState('');
+  const [editRecipientName, setEditRecipientName] = useState('');
+  const [editRecipientPhone, setEditRecipientPhone] = useState('');
+  const [editCustomerNote, setEditCustomerNote] = useState('');
+  const [savingShippingAddress, setSavingShippingAddress] = useState(false);
   const [profileSubmitting, setProfileSubmitting] = useState(false);
   const [profileEmailCodeSending, setProfileEmailCodeSending] = useState(false);
   const [profileEmailCodeCountdown, setProfileEmailCodeCountdown] = useState(0);
@@ -444,6 +461,185 @@ const Profile: React.FC = () => {
     dispatchDomEvent('shop:open-support');
   }, [navigate, t]);
 
+  const openEnhancedReturnModal = useCallback((order: OrderCustomer) => {
+    setReturnImageUrls([]);
+    setSelectedReturnQuantities({});
+    openReturnModal(order);
+  }, [openReturnModal]);
+
+  const handleUploadReturnImage = useCallback(async (file: File) => {
+    if (uploadingReturnImage || requestingReturn) return ShopUpload.LIST_IGNORE;
+    if (returnImageUrls.length >= 4) {
+      announceAccessibleMessage(t('pages.review.imageLimit', { count: 4 }), 'warning');
+      return ShopUpload.LIST_IGNORE;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      announceAccessibleMessage(t('pages.review.imageTooLarge'), 'warning');
+      return ShopUpload.LIST_IGNORE;
+    }
+    setUploadingReturnImage(true);
+    try {
+      const response = await orderApi.uploadReturnImage(file);
+      if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
+      const uploadedUrl = String(response.data?.imageUrl || '').trim();
+      if (uploadedUrl) {
+        setReturnImageUrls((prev) => [...prev, uploadedUrl].slice(0, 4));
+      }
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(err, t('pages.review.imageUploadFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setUploadingReturnImage(false);
+    }
+    return ShopUpload.LIST_IGNORE;
+  }, [language, mountedRef, requestingReturn, returnImageUrls.length, t, uploadingReturnImage]);
+
+  const handleRemoveReturnImage = useCallback((url: string) => {
+    setReturnImageUrls((prev) => prev.filter((item) => item !== url));
+  }, []);
+
+  const submitReturnRequestWithDetails = useCallback(async () => {
+    if (!returnRequestOrder || requestingReturn) return;
+    const normalized = normalizeReturnReason(returnReason);
+    if (!isReturnReasonReady(normalized)) {
+      announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
+      return;
+    }
+    const chosenItems = Object.entries(selectedReturnQuantities)
+      .map(([idKey, qty]) => ({ orderItemId: Number(idKey), quantity: Math.floor(Number(qty) || 0) }))
+      .filter((entry) => entry.orderItemId > 0 && entry.quantity > 0);
+    if (returnImageUrls.length === 0 && chosenItems.length === 0) {
+      await handleReturnOrder();
+      return;
+    }
+    setRequestingReturn(true);
+    try {
+      await orderApi.requestReturn(returnRequestOrder.id, {
+        reason: normalized,
+        ...(returnImageUrls.length > 0 ? { imageUrls: returnImageUrls } : {}),
+        ...(chosenItems.length > 0 ? { items: chosenItems } : {}),
+      });
+      if (!mountedRef.current) return;
+      setReturnRequestOrder(null);
+      setReturnReason('');
+      setReturnImageUrls([]);
+      setSelectedReturnQuantities({});
+      announceAccessibleMessage(t('pages.profile.returnRequested'), 'success');
+      void fetchOrders();
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.returnFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setRequestingReturn(false);
+    }
+  }, [
+    fetchOrders,
+    handleReturnOrder,
+    language,
+    mountedRef,
+    requestingReturn,
+    returnImageUrls,
+    returnReason,
+    returnRequestOrder,
+    selectedReturnQuantities,
+    t,
+  ]);
+
+  const openPreShipmentCancelModal = useCallback((order: OrderCustomer) => {
+    setCancelPreShipmentOrder(order);
+    setCancelPreShipmentReason('');
+    setCancelPreShipmentManualHint(false);
+  }, []);
+
+  const closePreShipmentCancelModal = useCallback(() => {
+    setCancelPreShipmentOrder(null);
+    setCancelPreShipmentReason('');
+    setCancelPreShipmentManualHint(false);
+  }, []);
+
+  const handleConfirmPreShipmentCancel = useCallback(async () => {
+    if (!cancelPreShipmentOrder || cancellingPreShipment) return;
+    setCancellingPreShipment(true);
+    setCancelPreShipmentManualHint(false);
+    try {
+      const response = await orderApi.cancelOrder(cancelPreShipmentOrder.id, {
+        reason: cancelPreShipmentReason.trim() || undefined,
+      });
+      if (!mountedRef.current) return;
+      const wasRefunded = Boolean(response.data?.refunded || response.data?.status === 'REFUNDED');
+      announceAccessibleMessage(
+        wasRefunded ? t('pages.orderTracking.cancelOrderRefunded') : t('pages.orderTracking.cancelOrderSuccess'),
+        'success',
+      );
+      dispatchDomEvent('shop:coupons-updated');
+      closePreShipmentCancelModal();
+      void fetchOrders();
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      const status = Number((err as { response?: { status?: number } })?.response?.status);
+      if (status === 409) {
+        setCancelPreShipmentManualHint(true);
+        announceAccessibleMessage(t('pages.orderTracking.cancelManualRefundHint'), 'warning');
+      } else {
+        announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.cancelFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setCancellingPreShipment(false);
+    }
+  }, [cancelPreShipmentOrder, cancelPreShipmentReason, cancellingPreShipment, closePreShipmentCancelModal, fetchOrders, language, mountedRef, t]);
+
+  const openEditShippingModal = useCallback((order: OrderCustomer) => {
+    setEditShippingOrder(order);
+    setEditShippingAddress(String(order.shippingAddress || ''));
+    setEditRecipientName(String(order.recipientName || ''));
+    setEditRecipientPhone(String(order.recipientPhone || ''));
+    setEditCustomerNote(String(order.customerNote || ''));
+  }, []);
+
+  const closeEditShippingModal = useCallback(() => {
+    setEditShippingOrder(null);
+  }, []);
+
+  const handleSaveShippingAddress = useCallback(async () => {
+    if (!editShippingOrder || savingShippingAddress || !editShippingAddress.trim()) return;
+    setSavingShippingAddress(true);
+    try {
+      const response = await orderApi.updateShippingAddress(editShippingOrder.id, {
+        shippingAddress: editShippingAddress.trim(),
+        recipientName: editRecipientName.trim() || undefined,
+        recipientPhone: editRecipientPhone.trim() || undefined,
+        customerNote: editCustomerNote.trim() || null,
+      });
+      if (!mountedRef.current) return;
+      const updated = response.data;
+      if (updated) {
+        setOrders((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+        setSelectedOrder((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+      }
+      announceAccessibleMessage(t('pages.orderTracking.shippingAddressUpdated'), 'success');
+      closeEditShippingModal();
+      void fetchOrders();
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.addressSaveFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setSavingShippingAddress(false);
+    }
+  }, [closeEditShippingModal, editCustomerNote, editRecipientName, editRecipientPhone, editShippingAddress, editShippingOrder, fetchOrders, language, mountedRef, savingShippingAddress, t]);
+
+  const handleSaveTaxInvoice = useCallback(async (orderId: number, payload: OrderInvoicePayload) => {
+    const response = await orderApi.updateInvoice(orderId, payload);
+    const updated = response.data;
+    if (mountedRef.current && updated) {
+      setOrders((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+      setSelectedOrder((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+    }
+    return updated;
+  }, [mountedRef]);
+
   const afterSaleStatuses = [...PROFILE_AFTER_SALE_STATUSES];
   const orderStatusTabs = buildProfileOrderStatusTabs(t);
   const filteredOrders = filterProfileOrders({
@@ -669,7 +865,9 @@ const Profile: React.FC = () => {
     isPaymentReturnSuccess,
     isReturnableOrder,
     openProductDetail,
-    openReturnModal,
+    openPreShipmentCancelModal,
+    openEditShippingModal,
+    openReturnModal: openEnhancedReturnModal,
     openSupport,
     orderItemPreviewFailedByOrderId,
     orderItemsByOrderId,
@@ -748,7 +946,35 @@ const Profile: React.FC = () => {
     formatPaymentStatusLabel,
     getPaymentStatusColor,
     handleReorder,
-    handleReturnOrder,
+    handleSaveTaxInvoice,
+    handleReturnOrder: submitReturnRequestWithDetails,
+    handleConfirmPreShipmentCancel,
+    handleSaveShippingAddress,
+    handleUploadReturnImage,
+    handleRemoveReturnImage,
+    closePreShipmentCancelModal,
+    closeEditShippingModal,
+    cancelPreShipmentOrder,
+    cancelPreShipmentReason,
+    cancelPreShipmentManualHint,
+    cancellingPreShipment,
+    setCancelPreShipmentReason,
+    editShippingOrder,
+    editShippingAddress,
+    editRecipientName,
+    editRecipientPhone,
+    editCustomerNote,
+    savingShippingAddress,
+    setEditShippingAddress,
+    setEditRecipientName,
+    setEditRecipientPhone,
+    setEditCustomerNote,
+    returnImageUrls,
+    uploadingReturnImage,
+    returnOrderItems: returnRequestOrder ? (orderItemsByOrderId[returnRequestOrder.id] || []) : [],
+    selectedReturnQuantities,
+    setSelectedReturnQuantities,
+    returnWindowDays: appConfig.returnWindowDays,
     orderDetailVisible,
     orderItems,
     orderPayments,

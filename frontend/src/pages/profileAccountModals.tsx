@@ -13,6 +13,7 @@ import ShopInput, { ShopPasswordInput, ShopTextArea } from '../components/ShopIn
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopSelect from '../components/ShopSelect';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
   STRONG_PASSWORD_MIN_LENGTH,
@@ -134,6 +135,8 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
     t,
     user,
   } = props;
+
+  const watchedNewPassword = Form.useWatch('newPassword', passwordForm) ?? '';
 
   const validateStrongPassword = (_rule: unknown, value?: string) => {
     if (!value) return Promise.resolve();
@@ -293,6 +296,7 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
             <ShopPasswordInput
               autoComplete="new-password"
               maxLength={STRONG_PASSWORD_MAX_LENGTH}
+              aria-describedby="profile-change-password-strength"
               iconRender={(visible) => {
                 const toggleLabel = `${t('pages.profile.newPassword')}: ${visible ? t('pages.auth.hidePassword') : t('pages.auth.showPassword')}`;
                 return (
@@ -308,6 +312,7 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
               }}
             />
           </Form.Item>
+          <PasswordStrengthMeter id="profile-change-password-strength" password={watchedNewPassword} />
           <Form.Item
             name="confirmPassword"
             label={t('pages.profile.confirmNewPassword')}

@@ -466,7 +466,7 @@ class CommerceCommercialFixesTest {
             invocation.getArgument(0, Order.class).setId(901L);
             return 1;
         }).when(orderRepository).insert(any(Order.class));
-        when(couponService.useCoupon(77L, 88L, new BigDecimal("100.00"), 901L))
+        when(couponService.useCoupon(eq(77L), eq(88L), any(), any(), eq(new BigDecimal("100.00")), eq(901L)))
                 .thenReturn(new CouponService.AppliedCoupon(88L, 8L, "Welcome 20", new BigDecimal("20.00")));
 
         OrderService orderService = new OrderService();

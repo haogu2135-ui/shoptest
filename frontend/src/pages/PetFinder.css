@@ -1853,3 +1853,17 @@ body .pet-finder-page .shop-select {
     height: 152px;
   }
 }
+
+/* Round 2: PetFinder quick-add + view action row */
+.pet-finder-page__productActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-finder-page__quickAddButton {
+  flex: 1 1 auto;
+  min-height: 40px;
+}

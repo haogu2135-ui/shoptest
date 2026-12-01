@@ -35,6 +35,7 @@ import './ReviewManagement.css';
 const Title = ShopTypography.Title;
 const Paragraph = ShopTypography.Paragraph;
 const DEFAULT_PAGE_SIZE = 20;
+const REVIEW_REPLY_MAX_LENGTH = 1000;
 const REVIEW_STATUS_KEYS = new Set(['PENDING', 'APPROVED', 'HIDDEN']);
 type ReviewQuickFilter = 'LOW_RATING' | 'NEEDS_REPLY';
 
@@ -47,6 +48,9 @@ const ReviewManagement: React.FC = () => {
   const [replyTarget, setReplyTarget] = useState<Review | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState<{ src: string; alt: string } | null>(null);
+  const [selectedReviewIds, setSelectedReviewIds] = useState<React.Key[]>([]);
+  const [batchModerating, setBatchModerating] = useState<'APPROVED' | 'HIDDEN' | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [quickFilter, setQuickFilter] = useState<ReviewQuickFilter | undefined>();
   const [keyword, setKeyword] = useState('');
@@ -100,6 +104,12 @@ const ReviewManagement: React.FC = () => {
     }
     return reviews.filter((review) => !String(review.adminReply || '').trim());
   }, [quickFilter, reviews]);
+  const selectedVisibleReviewIds = useMemo(() => {
+    const visibleIdSet = new Set(visibleReviews.map((review) => review.id));
+    return selectedReviewIds
+      .map((key) => Number(key))
+      .filter((id) => Number.isInteger(id) && visibleIdSet.has(id));
+  }, [selectedReviewIds, visibleReviews]);
   const toggleQuickFilter = useCallback((nextQuickFilter: ReviewQuickFilter) => {
     setQuickFilter((prev) => (prev === nextQuickFilter ? undefined : nextQuickFilter));
   }, []);
@@ -325,6 +335,46 @@ const ReviewManagement: React.FC = () => {
     }
   };
 
+  const handleBatchStatus = async (status: 'APPROVED' | 'HIDDEN') => {
+    if (!mountedRef.current || mutationRef.current) return;
+    if (actionsDisabledByStaleData) {
+      message.warning(t('pages.adminReviews.staleActionBlocked'));
+      return;
+    }
+    if (!canModerateReviews) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (selectedVisibleReviewIds.length === 0) return;
+    mutationRef.current = true;
+    setMutationPending(true);
+    setBatchModerating(status);
+    try {
+      const results = await Promise.allSettled(
+        selectedVisibleReviewIds.map((reviewId) => adminApi.updateReviewStatus(reviewId, status)),
+      );
+      if (!mountedRef.current) return;
+      const succeeded = results.filter((item) => item.status === 'fulfilled').length;
+      const failed = results.length - succeeded;
+      if (succeeded > 0 && failed === 0) {
+        message.success(t('messages.updateSuccess'));
+      } else if (succeeded > 0 && failed > 0) {
+        message.warning(t('messages.updateFailed'));
+      } else {
+        const firstRejected = results.find((item): item is PromiseRejectedResult => item.status === 'rejected');
+        message.error(getApiErrorMessage(firstRejected?.reason, t('messages.updateFailed'), language));
+      }
+      setSelectedReviewIds([]);
+      if (mountedRef.current) await fetchReviews(pageState.page, pageState.size);
+    } finally {
+      mutationRef.current = false;
+      if (mountedRef.current) {
+        setBatchModerating(null);
+        setMutationPending(false);
+      }
+    }
+  };
+
   const columns = [
     { title: reviewColumnLabels.id, dataIndex: 'id', key: 'id', width: 60, onCell: () => reviewCellLabel(reviewColumnLabels.id) },
     {
@@ -405,19 +455,31 @@ const ReviewManagement: React.FC = () => {
           <Paragraph ellipsis={{ rows: 2 }} className="review-management-page__cellText">{text}</Paragraph>
           {Array.isArray(record.imageUrls) && record.imageUrls.length > 0 ? (
             <div className="review-management-page__reviewImages">
-              {record.imageUrls.slice(0, 4).map((imageUrl, index) => (
-                <img
-                  key={`${record.id}-${imageUrl}`}
-                  src={resolveProductImage(imageUrl)}
-                  alt={t('pages.review.imageAlt', { index: index + 1 })}
-                  loading="lazy"
-                  onError={(event) => {
-                    if (event.currentTarget.src !== productImageFallback) {
-                      event.currentTarget.src = productImageFallback;
-                    }
-                  }}
-                />
-              ))}
+              {record.imageUrls.slice(0, 4).map((imageUrl, index) => {
+                const resolvedImageUrl = resolveProductImage(imageUrl);
+                const imageAlt = t('pages.review.imageAlt', { index: index + 1 });
+                return (
+                  <button
+                    key={`${record.id}-${imageUrl}`}
+                    type="button"
+                    className="review-management-page__reviewImageBtn"
+                    onClick={() => setPreviewPhoto({ src: resolvedImageUrl, alt: imageAlt })}
+                    aria-label={`${t('pages.adminReviews.photoPreviewTitle')}: ${imageAlt}`}
+                    title={t('pages.adminReviews.photoPreviewTitle')}
+                  >
+                    <img
+                      src={resolvedImageUrl}
+                      alt={imageAlt}
+                      loading="lazy"
+                      onError={(event) => {
+                        if (event.currentTarget.src !== productImageFallback) {
+                          event.currentTarget.src = productImageFallback;
+                        }
+                      }}
+                    />
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </div>
@@ -578,6 +640,7 @@ const ReviewManagement: React.FC = () => {
           prefix={<SearchOutlined />}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
+          onPressEnter={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}
           placeholder={t('common.search')}
           className="review-management-page__keywordInput"
           aria-label={reviewKeywordInputLabel}
@@ -597,9 +660,47 @@ const ReviewManagement: React.FC = () => {
             { value: 'HIDDEN', label: t('pages.adminReviews.status.HIDDEN') },
           ]}
         />
-        <ShopButton icon={<SearchOutlined />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current)}>
+        <ShopButton icon={<SearchOutlined />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}>
           {t('common.search')}
         </ShopButton>
+        {canModerateReviews ? (
+          <>
+            <ShopPopconfirm
+              rootClassName="shop-mobile-popup-layer"
+              title={`${t('pages.adminReviews.batchApprove')} (${selectedVisibleReviewIds.length})`}
+              onConfirm={() => handleBatchStatus('APPROVED')}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
+            >
+              <ShopButton
+                icon={<CheckOutlined />}
+                disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
+                loading={batchModerating === 'APPROVED'}
+              >
+                {t('pages.adminReviews.batchApprove')}
+              </ShopButton>
+            </ShopPopconfirm>
+            <ShopPopconfirm
+              rootClassName="shop-mobile-popup-layer"
+              title={`${t('pages.adminReviews.batchHide')} (${selectedVisibleReviewIds.length})`}
+              onConfirm={() => handleBatchStatus('HIDDEN')}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
+              okButtonProps={{ danger: true }}
+            >
+              <ShopButton
+                icon={<EyeInvisibleOutlined />}
+                danger
+                disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
+                loading={batchModerating === 'HIDDEN'}
+              >
+                {t('pages.adminReviews.batchHide')}
+              </ShopButton>
+            </ShopPopconfirm>
+          </>
+        ) : null}
         {quickFilter ? (
           <ShopTag color="blue" closable onClose={() => setQuickFilter(undefined)}>
             {quickFilter === 'LOW_RATING' ? t('pages.adminReviews.lowRating') : t('pages.adminReviews.needsReply')}
@@ -645,6 +746,14 @@ const ReviewManagement: React.FC = () => {
         columns={columns}
         dataSource={visibleReviews}
         rowKey="id"
+        rowSelection={canModerateReviews ? {
+          selectedRowKeys: selectedVisibleReviewIds,
+          onChange: (keys) => setSelectedReviewIds(keys),
+          getCheckboxProps: (record) => ({
+            disabled: actionsDisabledByStaleData,
+            'aria-label': `${t('pages.adminReviews.title')} #${record.id}`,
+          }),
+        } : undefined}
         loading={loading}
         pagination={{
           current: pageState.page,
@@ -673,12 +782,37 @@ const ReviewManagement: React.FC = () => {
       >
         <ShopTextArea
           rows={5}
+          maxLength={REVIEW_REPLY_MAX_LENGTH}
+          showCount
           value={replyText}
           onChange={(e) => setReplyText(e.target.value)}
           placeholder={t('pages.adminReviews.replyPlaceholder')}
           aria-label={replyInputLabel}
           title={replyInputLabel}
         />
+      </ShopModal>
+      <ShopModal
+        className="profile-mobile-safe-modal review-management-page__photoPreviewModal"
+        open={Boolean(previewPhoto)}
+        onClose={() => setPreviewPhoto(null)}
+        footer={null}
+        title={t('pages.adminReviews.photoPreviewTitle')}
+        width={680}
+      >
+        {previewPhoto ? (
+          <div className="review-management-page__photoPreviewBody">
+            <img
+              src={previewPhoto.src}
+              alt={previewPhoto.alt}
+              className="review-management-page__photoPreviewImg"
+              onError={(event) => {
+                if (event.currentTarget.src !== productImageFallback) {
+                  event.currentTarget.src = productImageFallback;
+                }
+              }}
+            />
+          </div>
+        ) : null}
       </ShopModal>
     </div>
   );

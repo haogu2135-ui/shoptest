@@ -765,15 +765,17 @@ describe('ProductList active result context', () => {
     expect(screen.getByText('In Stock')).toBeInTheDocument();
   });
 
-  it('keeps smart pick button label separated with spacing and keeps results grid ahead of checkout path', async () => {
+  it('declutters first-fold chrome without duplicating hero pick or stats in smart bar and keeps results grid ahead of checkout path', async () => {
     renderProductList('/products');
     await screen.findAllByText('Smart feeder bowl');
 
-    const smartPick = document.querySelector('.product-list__smartPick');
-    expect(smartPick).not.toBeNull();
-    expect(smartPick?.textContent).toContain('View pick:');
-    expect(smartPick?.textContent).toContain('Smart feeder bowl');
-    expect(smartPick?.textContent).not.toContain('View pickSmart feeder bowl');
+    const heroCard = document.querySelector('.product-list__heroCard');
+    expect(heroCard).not.toBeNull();
+    expect(heroCard?.textContent).toContain('Smart feeder bowl');
+    expect(document.querySelector('.product-list__smartPick')).toBeNull();
+    expect(document.querySelector('.product-list__smartStats')).toBeNull();
+    expect(document.querySelector('.product-list__mobileNextStep')).toBeNull();
+    expect(document.querySelector('.product-list__smartBar--compact')).not.toBeNull();
 
     const shellSource = fs.readFileSync(path.resolve(__dirname, 'productListShellPanels.tsx'), 'utf8');
     expect(shellSource.indexOf('<ProductListResultsGrid')).toBeLessThan(
@@ -781,5 +783,24 @@ describe('ProductList active result context', () => {
     );
     const css = readProductListCss();
     expect(css).toMatch(/@media \(min-width: 960px\)[\s\S]*?\.product-list__toolbarSearch\s*\{\s*display:\s*none;/);
+  });
+
+  it('deduplicates repeated recovery CTAs in empty and load-failure states', async () => {
+    (productApi.getPage as jest.Mock).mockResolvedValueOnce({
+      data: {
+        items: [],
+        page: 0,
+        size: 12,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+
+    renderProductList('/products?keyword=no-match');
+    await waitFor(() => expect(document.querySelector('[data-product-list-empty-actions="true"]')).not.toBeNull());
+
+    const emptyRoot = document.querySelector('[data-product-list-empty-actions="true"]') as HTMLElement;
+    expect(within(emptyRoot).getAllByRole('button', { name: /Coupons/i })).toHaveLength(1);
+    expect(within(emptyRoot).getAllByRole('button', { name: /Support/i })).toHaveLength(1);
   });
 });

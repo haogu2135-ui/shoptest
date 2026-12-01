@@ -46,6 +46,8 @@ type ProfileOrdersPanelProps = {
   language: string;
   navigate: (path: string) => void;
   openProductDetail: (productId: number) => void;
+  openPreShipmentCancelModal?: (order: OrderCustomer) => void;
+  openEditShippingModal?: (order: OrderCustomer) => void;
   openReturnModal: (order: OrderCustomer) => void;
   openSupport: () => void;
   orderItemPreviewFailedByOrderId: Record<number, boolean>;
@@ -103,6 +105,8 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   language,
   navigate,
   openProductDetail,
+  openPreShipmentCancelModal,
+  openEditShippingModal,
   openReturnModal,
   openSupport,
   orderItemPreviewFailedByOrderId,
@@ -387,7 +391,10 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                       {
                         key: 'clear-filter',
                         label: t('pages.profile.clearOrderFilter'),
-                        onClick: () => setOrderStatusFilter('all'),
+                        onClick: () => {
+                          setOrderStatusFilter('all');
+                          setOrderSearchText('');
+                        },
                         type: 'primary',
                       },
                       {
@@ -483,6 +490,16 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                                 {primaryItem.selectedSpecs ? <span className="profile-page__text profile-page__text--secondary">{formatSelectedSpecs(primaryItem.selectedSpecs, t, language)}</span> : null}
                                 {items.length > 1 ? <span className="profile-page__text profile-page__text--secondary">{t('pages.profile.moreItems', { count: items.length - 1 })}</span> : null}
                                 {order.shippingAddress ? <span className="profile-page__text profile-page__text--secondary">{order.shippingAddress}</span> : null}
+                                {order.returnRejectionReason ? (
+                                  <span className="profile-page__text profile-page__text--danger">
+                                    {t('pages.orderTracking.returnRejectionReason')}: {order.returnRejectionReason}
+                                  </span>
+                                ) : null}
+                                {Number(order.refundedAmount || 0) > 0 ? (
+                                  <span className="profile-page__text profile-page__text--secondary">
+                                    {t('pages.orderTracking.refundedAmountLabel')}: <strong className="commerce-money">{formatMoney(order.refundedAmount)}</strong>
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           ) : itemPreviewFailed ? (
@@ -574,6 +591,29 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                           )}
                           <ShopButton type="link" aria-label={detailActionLabel} title={detailActionLabel} onClick={() => handleViewOrder(order)}>{t('pages.profile.detail')}</ShopButton>
                           {order.trackingNumber ? <ShopButton type="link" aria-label={trackShipmentActionLabel} title={trackShipmentActionLabel} onClick={() => handleTrackShipment(order.trackingNumber, order.trackingCarrierCode, order.id)}>{t('pages.orderTracking.trackShipment')}</ShopButton> : null}
+                          {(order.status === 'PENDING_PAYMENT' || order.status === 'PENDING_SHIPMENT') && openEditShippingModal ? (
+                            <ShopButton
+                              type="link"
+                              disabled={ordersStale}
+                              aria-label={`${t('pages.orderTracking.editShippingAddress')}: ${orderLabel}`}
+                              title={t('pages.orderTracking.editShippingAddress')}
+                              onClick={() => openEditShippingModal(order)}
+                            >
+                              {t('pages.orderTracking.editShippingAddress')}
+                            </ShopButton>
+                          ) : null}
+                          {order.status === 'PENDING_SHIPMENT' && openPreShipmentCancelModal ? (
+                            <ShopButton
+                              type="link"
+                              danger
+                              disabled={ordersStale}
+                              aria-label={`${t('pages.orderTracking.cancelPreShipment')}: ${orderLabel}`}
+                              title={t('pages.orderTracking.cancelPreShipment')}
+                              onClick={() => openPreShipmentCancelModal(order)}
+                            >
+                              {t('pages.orderTracking.cancelPreShipment')}
+                            </ShopButton>
+                          ) : null}
                           {order.status === 'PENDING_PAYMENT' && (
                             <ShopPopconfirm
                               rootClassName='shop-mobile-popup-layer profile-popconfirm'

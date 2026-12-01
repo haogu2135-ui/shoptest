@@ -10,6 +10,7 @@ import PageEmpty from '../components/PageEmpty';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import { ProductCardSkeleton } from '../components/SkeletonLoader';
 import {
   WISHLIST_LOGIN_REQUIRED_MESSAGE_KEY,
   getLowStockCount,
@@ -182,7 +183,7 @@ export const WishlistLoadingShell: React.FC<{ t: WishlistTranslate }> = ({ t }) 
     aria-label={t('common.loading')}
   >
     <h1 className="wishlist-page__title">{t('pages.wishlist.pageTitle')}</h1>
-    <span className="wishlist-page__spinner" aria-hidden="true" />
+    <ProductCardSkeleton count={6} />
   </div>
 );
 

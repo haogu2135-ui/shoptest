@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, createApiAbortController, productApi } from '../api';
+import { cartApi, createApiAbortController, productApi, stockAlertApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useMarket } from '../hooks/useMarket';
-import type { ProductPublic as Product } from '../types';
+import type { ProductPublic as Product, StockAlert } from '../types';
 import { addGuestCartItem } from '../utils/guestCart';
-import { clearStockAlerts, readStockAlerts, removeStockAlert, type StockAlertItem } from '../utils/stockAlerts';
+import { clearStockAlerts, readStockAlerts, removeStockAlert } from '../utils/stockAlerts';
 import { localizeProduct } from '../utils/localizedProduct';
 import { needsOptionSelection } from '../utils/productOptions';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -25,6 +25,7 @@ import {
   resolveStockAlertImage,
   resolveStockAlertNextActionDescriptor,
   stockAlertProductName as resolveStockAlertProductName,
+  type StockAlertEntry,
 } from './stockAlertsHelpers';
 import {
   StockAlertsMainPanels,
@@ -47,7 +48,9 @@ const StockAlerts: React.FC = () => {
   });
   const { formatMoney } = useMarket();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
-  const [alerts, setAlerts] = useState<StockAlertItem[]>(() => readStockAlerts());
+  const isAuthenticated = Boolean(getLocalStorageItem('token'));
+  const [alerts, setAlerts] = useState<StockAlertEntry[]>(() => readStockAlerts());
+  const [backendSynced, setBackendSynced] = useState(false);
   const [products, setProducts] = useState<Record<number, Product>>({});
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -59,14 +62,32 @@ const StockAlerts: React.FC = () => {
   const addingReadyRef = useRef(false);
   const productFetchSeqRef = useRef(0);
   const productFetchAbortRef = useRef<AbortController | null>(null);
+  const backendSyncAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const stockAlertProductName = (
     item: { productId: number; productName?: string; product?: Pick<Product, 'id' | 'name'> },
   ) => resolveStockAlertProductName(item, t);
 
+  const mapBackendAlertToEntry = (item: StockAlert): StockAlertEntry => {
+    const parsedTime = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN;
+    return {
+      productId: item.productId,
+      productName: item.productName,
+      imageUrl: item.imageUrl,
+      createdAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+      status: item.status,
+      notifiedAt: item.notifiedAt ?? null,
+    };
+  };
+
   useEffect(() => {
     const refresh = () => {
-      if (mountedRef.current) setAlerts(readStockAlerts());
+      if (!mountedRef.current) return;
+      if (!getLocalStorageItem('token')) {
+        setAlerts(readStockAlerts());
+      } else {
+        setReloadKey((value) => value + 1);
+      }
     };
     const refreshFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-stock-alerts') {
@@ -86,9 +107,55 @@ const StockAlerts: React.FC = () => {
     productFetchSeqRef.current += 1;
     productFetchAbortRef.current?.abort();
     productFetchAbortRef.current = null;
+    backendSyncAbortRef.current?.abort();
+    backendSyncAbortRef.current = null;
     stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());
     stockAlertCartAbortControllersRef.current.clear();
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setBackendSynced(false);
+      return;
+    }
+    const abortController = createApiAbortController();
+    backendSyncAbortRef.current?.abort();
+    backendSyncAbortRef.current = abortController;
+    const syncAccountAlerts = async () => {
+      setLoading(true);
+      try {
+        const localGuestAlerts = readStockAlerts();
+        const localIds = localGuestAlerts.map((item) => item.productId).filter((id) => id > 0);
+        const response = localIds.length > 0
+          ? await stockAlertApi.sync(localIds, { signal: abortController.signal })
+          : await stockAlertApi.list({ signal: abortController.signal });
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        if (localIds.length > 0) {
+          clearStockAlerts();
+        }
+        const serverAlerts = Array.isArray(response.data) ? response.data : [];
+        setAlerts(serverAlerts.map(mapBackendAlertToEntry));
+        setBackendSynced(true);
+        setLoadError('');
+      } catch (error: unknown) {
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        const localizedError = getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language);
+        setLoadError(localizedError);
+      } finally {
+        if (backendSyncAbortRef.current === abortController) {
+          backendSyncAbortRef.current = null;
+        }
+        if (mountedRef.current && !abortController.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+    void syncAccountAlerts();
+    return () => {
+      abortController.abort();
+      if (backendSyncAbortRef.current === abortController) backendSyncAbortRef.current = null;
+    };
+  }, [isAuthenticated, language, reloadKey, t]);
 
   useEffect(() => {
     const loadProducts = async () => {
@@ -142,14 +209,32 @@ const StockAlerts: React.FC = () => {
     loadProducts();
   }, [alerts, language, reloadKey, t]);
 
-  const removeAlert = (productId: number) => {
+  const removeAlert = async (productId: number) => {
     if (!mountedRef.current) return;
+    if (isAuthenticated) {
+      try {
+        await stockAlertApi.remove(productId);
+        if (!mountedRef.current) return;
+        removeStockAlert(productId);
+        setAlerts((current) => current.filter((item) => item.productId !== productId));
+        announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
+      } catch (error: unknown) {
+        if (mountedRef.current) {
+          announceAccessibleMessage(getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language), 'error');
+        }
+      }
+      return;
+    }
     removeStockAlert(productId);
     setAlerts(readStockAlerts());
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
     if (!mountedRef.current) return;
+    if (isAuthenticated && alerts.length > 0) {
+      await Promise.allSettled(alerts.map((item) => stockAlertApi.remove(item.productId)));
+      if (!mountedRef.current) return;
+    }
     clearStockAlerts();
     setAlerts([]);
     setProducts({});
@@ -307,6 +392,8 @@ const StockAlerts: React.FC = () => {
     navigate,
     formatMoney,
     dateLocale,
+    isAuthenticated,
+    backendSynced,
     alerts,
     loading,
     loadError,

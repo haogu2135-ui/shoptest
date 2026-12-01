@@ -114,17 +114,22 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(source).toContain("dispatchDomEvent('shop:cart-updated', { items: nextItems });");
   });
 
-  it('layers desktop/tablet CartDrawer above floating controls, closes on add-on navigation, and reconciles guest cart', () => {
+  it('layers desktop/tablet CartDrawer above floating controls, scrolls to inline add-ons, hides empty hero, surfaces saved-for-later count, and reconciles guest cart', () => {
     const source = readCartDrawerSource();
     const css = readCartDrawerCss();
     const gate100Css = css.slice(css.indexOf('Gate100:'));
 
     expect(gate100Css).toMatch(/\.cart-drawer__root\.shop-drawer\s*\{[^}]*z-index:\s*var\(--shop-z-modal,\s*9400\);/);
     expect(gate100Css).toMatch(/body \.cart-drawer-popconfirm\.shop-popconfirm\s*\{[^}]*z-index:\s*10050\s*!important;/);
-    expect(source).toContain("label: t('pages.cart.nextActionFindAddOn'),");
-    expect(source).toContain("onClick: () => closeAndGo('/products'),");
+    expect(source).toContain("label: t('pages.cart.viewAddOnsBelow'),");
+    expect(source).toContain('onClick: scrollToAddOns,');
+    expect(source).toContain("addOnSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });");
     expect(source).not.toContain("onClick: () => navigate('/products'),");
     expect(source).toContain('reconcileGuestCartWithProducts({ signal: abortController.signal })');
+    expect(source).toContain('{items.length > 0 ? (\n          <section className="cart-drawer__hero">');
+    expect(source).not.toContain("key: 'subtotal'");
+    expect(source).toContain("t('pages.cart.savedForLaterLink', { count: savedForLaterCount })");
+    expect(source).toContain("window.addEventListener('shop:save-for-later-updated', refreshSavedForLaterCount);");
   });
 
   it('prevents flex-shrink overlap on cart items and wraps boostPanel/nextAction amount phrases cleanly', () => {

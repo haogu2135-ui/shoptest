@@ -292,7 +292,7 @@ class OrderInputNormalizationServiceTest {
     void checkoutRequestAllowsValidRecipientAndOptionalContactEmail() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         CheckoutRequest request = checkoutRequest();
-        request.setShippingAddress("A".repeat(2000));
+        request.setShippingAddress("A".repeat(500));
         request.setRecipientName("N".repeat(120));
         request.setRecipientPhone("+1 (555) 010-0000");
         request.setContactEmail(null);

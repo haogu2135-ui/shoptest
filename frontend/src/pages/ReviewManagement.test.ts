@@ -82,4 +82,18 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain('aria-pressed={quickFilter === \'NEEDS_REPLY\'}');
     expect(pageSource).toContain('aria-pressed={statusFilter === \'APPROVED\' && !quickFilter}');
   });
+
+  it('enforces reply maxLength=1000 with showCount, Enter-to-search, photo lightbox preview, and batch approve/hide selection', () => {
+    expect(pageSource).toContain('const REVIEW_REPLY_MAX_LENGTH = 1000;');
+    expect(pageSource).toContain('maxLength={REVIEW_REPLY_MAX_LENGTH}');
+    expect(pageSource).toContain('showCount');
+    expect(pageSource).toContain('onPressEnter={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}');
+    expect(pageSource).toContain('review-management-page__reviewImageBtn');
+    expect(pageSource).toContain('review-management-page__photoPreviewModal');
+    expect(pageSource).toContain("t('pages.adminReviews.photoPreviewTitle')");
+    expect(pageSource).toContain("t('pages.adminReviews.batchApprove')");
+    expect(pageSource).toContain("t('pages.adminReviews.batchHide')");
+    expect(pageSource).toContain('handleBatchStatus');
+    expect(pageSource).toContain('rowSelection={canModerateReviews ?');
+  });
 });

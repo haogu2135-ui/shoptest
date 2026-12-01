@@ -6,7 +6,6 @@ import type { FormInstance } from 'antd';
 import ShopInput, { ShopPasswordInput } from '../components/ShopInput';
 import { Link } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
-import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -100,11 +99,6 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
           <p className="register-page__eyebrow">{t('pages.auth.registerEyebrow')}</p>
           <h1 className="register-page__heroTitle">{t('pages.auth.registerHeroTitle')}</h1>
           <p className="register-page__heroSubtitle">{t('pages.auth.registerHeroSubtitle')}</p>
-          <div className="register-page__trustGrid">
-            <ShopTag icon={<ShopIcon path={SI.safety} />} color="green">{t('pages.auth.registerTrustSecure')}</ShopTag>
-            <ShopTag icon={<ShopIcon path={SI.gift} />} color="orange">{t('pages.auth.registerTrustPerks')}</ShopTag>
-            <ShopTag icon={<ShopIcon path={SI.truck} />} color="blue">{t('pages.auth.registerTrustTracking')}</ShopTag>
-          </div>
           <div className="register-page__featureCards">
             <div className="register-page__featureCard">
               <ShopIcon path={SI.safety} />

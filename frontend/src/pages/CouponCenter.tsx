@@ -41,6 +41,7 @@ import {
   COUPON_WALLET_STATUS_KEYS,
   claimCouponsInBatches,
   getCouponDisplayName,
+  getUserCouponClaimQuota,
   isFallbackCoupon,
   type WalletFilter,
 } from './couponCenterPageHelpers';
@@ -265,21 +266,25 @@ const CouponCenter: React.FC = () => {
     };
   }, []);
 
-  const ownedCouponIds = useMemo(() => {
-    const ids = new Set<number>();
-    for (const item of myCoupons) ids.add(item.couponId);
-    return ids;
+  const ownedCouponCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of myCoupons) {
+      counts.set(item.couponId, (counts.get(item.couponId) || 0) + 1);
+    }
+    return counts;
   }, [myCoupons]);
+  const ownedCouponIds = useMemo(() => new Set<number>(ownedCouponCounts.keys()), [ownedCouponCounts]);
   const claimableCoupons = useMemo(
     () => {
       const result: CouponPublic[] = [];
       for (const coupon of publicCoupons) {
         const remaining = getCouponRemaining(coupon);
-        if (!ownedCouponIds.has(coupon.id) && remaining !== 0 && isCouponInValidWindow(coupon)) result.push(coupon);
+        const quota = getUserCouponClaimQuota(coupon, ownedCouponCounts.get(coupon.id) || 0);
+        if (quota.remainingClaims > 0 && remaining !== 0 && isCouponInValidWindow(coupon)) result.push(coupon);
       }
       return result;
     },
-    [ownedCouponIds, publicCoupons],
+    [ownedCouponCounts, publicCoupons],
   );
   const claimableCouponIds = useMemo(() => new Set(claimableCoupons.map((coupon) => coupon.id)), [claimableCoupons]);
   const couponUiText = useMemo(() => getCouponUiText(t), [t]);

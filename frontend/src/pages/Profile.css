@@ -4422,3 +4422,84 @@ body .profile-popconfirm.shop-popconfirm {
     white-space: nowrap;
   }
 }
+
+.profile-privacy-section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #e4ebe4;
+  display: grid;
+  gap: 12px;
+}
+
+.profile-privacy-section__header {
+  display: grid;
+  gap: 4px;
+}
+
+.profile-privacy-section__title {
+  font-size: 16px;
+  margin: 0;
+}
+
+.profile-privacy-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.profile-privacy-modal__body {
+  display: grid;
+  gap: 12px;
+}
+
+.profile-privacy-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.profile-return-modal__items,
+.profile-return-modal__evidence {
+  display: grid;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.profile-return-modal__itemsList {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-return-modal__itemRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-return-modal__itemQty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-return-evidence__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-return-evidence__item {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.profile-return-evidence__thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dce8e0;
+}

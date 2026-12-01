@@ -295,4 +295,30 @@ describe('UserManagement admin search', () => {
     expect(mockAdminApi.getRoles).not.toHaveBeenCalled();
     expect(screen.getByText('pages.adminUsers.roleValues.CUSTOMER_SERVICE')).toBeInTheDocument();
   });
+
+  it('triggers immediate search on Enter in the keyword input and shows the read-only identity note in Edit Profile', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['users', 'users:write'] },
+    });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(11, 'carlos')]));
+
+    renderPage();
+    await screen.findByText('carlos');
+
+    const searchInput = await screen.findByLabelText(/searchPlaceholder/i);
+    fireEvent.change(searchInput, { target: { value: 'carlos' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect(mockAdminApi.getUsersPage).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: 'carlos' }),
+        expect.objectContaining({ signal: expect.anything() }),
+      );
+    });
+
+    const editBtn = await screen.findByRole('button', { name: /pages\.adminUsers\.editProfile: carlos/i });
+    fireEvent.click(editBtn);
+
+    expect(await screen.findByText('pages.adminUsers.identityReadOnlyNote')).toBeInTheDocument();
+  });
 });

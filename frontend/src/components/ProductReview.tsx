@@ -16,6 +16,7 @@ import { getLocalStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import ShopButton from './ShopButton';
+import ShopPopconfirm from './ShopPopconfirm';
 import ShopUpload from './ShopUpload';
 import ShopAvatar from './ShopAvatar';
 import './ProductReview.css';
@@ -45,6 +46,8 @@ interface ProductReviewProps {
     onFilterChange?: (filters: ProductReviewFilterState) => void | Promise<void>;
     onPageChange?: (page: number) => void | Promise<void>;
     onHelpfulUpdated?: (reviewId: number, helpfulCount: number, voted: boolean) => void;
+    onReviewUpdated?: (review: PublicReview) => void;
+    onReviewDeleted?: (reviewId: number) => void;
     reviewableOrders: ReviewableOrder[];
     onAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[], options?: ApiRequestOptions) => Promise<void>;
 }
@@ -84,6 +87,8 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     onFilterChange,
     onPageChange,
     onHelpfulUpdated,
+    onReviewUpdated,
+    onReviewDeleted,
     reviewableOrders,
     onAddReview,
 }) => {
@@ -106,6 +111,15 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
     const [composerUserToggled, setComposerUserToggled] = useState(false);
     const [composerManualOpen, setComposerManualOpen] = useState(false);
+    const [editedReviews, setEditedReviews] = useState<Record<number, PublicReview>>({});
+    const [deletedReviewIds, setDeletedReviewIds] = useState<number[]>([]);
+    const [editingReview, setEditingReview] = useState<PublicReview | null>(null);
+    const [editRating, setEditRating] = useState(5);
+    const [editComment, setEditComment] = useState('');
+    const [editImageUrls, setEditImageUrls] = useState<string[]>([]);
+    const [editUploadingImage, setEditUploadingImage] = useState(false);
+    const [editSubmitting, setEditSubmitting] = useState(false);
+    const [deletingReviewId, setDeletingReviewId] = useState<number | null>(null);
     const mountedRef = useRef(true);
     const uploadingRef = useRef(false);
     const submittingRef = useRef(false);
@@ -156,6 +170,12 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         setLightboxState(null);
         setComposerUserToggled(false);
         setComposerManualOpen(false);
+        setEditedReviews({});
+        setDeletedReviewIds([]);
+        setEditingReview(null);
+        setEditSubmitting(false);
+        setEditUploadingImage(false);
+        setDeletingReviewId(null);
     }, [productId]);
 
     useEffect(() => {
@@ -386,9 +406,126 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         }
     };
 
+    const effectiveReviews = useMemo(() => {
+        if (deletedReviewIds.length === 0 && Object.keys(editedReviews).length === 0) {
+            return reviews;
+        }
+        return reviews
+            .filter((item) => !deletedReviewIds.includes(item.id))
+            .map((item) => editedReviews[item.id] || item);
+    }, [deletedReviewIds, editedReviews, reviews]);
+
+    const openEditReviewModal = (review: PublicReview) => {
+        setEditingReview(review);
+        setEditRating(Math.min(5, Math.max(1, Math.round(Number(review.rating) || 5))));
+        setEditComment(String(review.comment || ''));
+        setEditImageUrls(Array.isArray(review.imageUrls) ? review.imageUrls.slice(0, MAX_REVIEW_IMAGES) : []);
+    };
+
+    const closeEditReviewModal = () => {
+        if (editSubmitting || editUploadingImage) return;
+        setEditingReview(null);
+    };
+
+    const handleEditImageUpload = async (file: File) => {
+        if (!mountedRef.current || editUploadingImage || editSubmitting) return ShopUpload.LIST_IGNORE;
+        if (!file.type || !ALLOWED_REVIEW_IMAGE_TYPES.has(file.type.toLowerCase())) {
+            announceAccessibleMessage(t('pages.review.imageInvalidType'), 'warning');
+            return ShopUpload.LIST_IGNORE;
+        }
+        if (file.size > MAX_REVIEW_IMAGE_SIZE_BYTES) {
+            announceAccessibleMessage(t('pages.review.imageTooLarge'), 'warning');
+            return ShopUpload.LIST_IGNORE;
+        }
+        if (editImageUrls.length >= MAX_REVIEW_IMAGES) {
+            announceAccessibleMessage(t('pages.review.imageLimit', { count: MAX_REVIEW_IMAGES }), 'warning');
+            return ShopUpload.LIST_IGNORE;
+        }
+        setEditUploadingImage(true);
+        try {
+            const res = await reviewApi.uploadImage(file);
+            if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
+            const uploadedUrl = String(res.data?.imageUrl || '').trim();
+            if (!uploadedUrl) throw new Error('Empty review image URL');
+            setEditImageUrls((current) => [...current, uploadedUrl].slice(0, MAX_REVIEW_IMAGES));
+            announceAccessibleMessage(t('pages.review.imageUploadSuccess'), 'success');
+        } catch (error: unknown) {
+            if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
+            announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.imageUploadFailed'), language), 'error');
+        } finally {
+            if (mountedRef.current) setEditUploadingImage(false);
+        }
+        return ShopUpload.LIST_IGNORE;
+    };
+
+    const handleSaveEditReview = async () => {
+        if (!editingReview || editSubmitting || editUploadingImage) return;
+        const trimmedComment = editComment.trim();
+        if (!trimmedComment) {
+            announceAccessibleMessage(t('pages.review.emptyComment'), 'warning');
+            return;
+        }
+        if (trimmedComment.length > MAX_REVIEW_COMMENT_LENGTH) {
+            announceAccessibleMessage(t('pages.review.commentTooLong', { count: MAX_REVIEW_COMMENT_LENGTH }), 'warning');
+            return;
+        }
+        if (!Number.isInteger(editRating) || editRating < 1 || editRating > 5) {
+            announceAccessibleMessage(t('pages.review.invalidRating'), 'warning');
+            return;
+        }
+        setEditSubmitting(true);
+        try {
+            const res = await reviewApi.updateReview(editingReview.id, {
+                rating: editRating,
+                comment: trimmedComment,
+                imageUrls: editImageUrls,
+            });
+            if (!mountedRef.current) return;
+            const responseData = res?.data as (PublicReview & { status?: string }) | undefined;
+            const updatedReview: PublicReview = {
+                ...editingReview,
+                ...(responseData || {}),
+                rating: responseData?.rating ?? editRating,
+                comment: responseData?.comment ?? trimmedComment,
+                imageUrls: responseData?.imageUrls ?? editImageUrls,
+                editableByCurrentUser: responseData?.editableByCurrentUser ?? editingReview.editableByCurrentUser,
+            };
+            setEditedReviews((prev) => ({ ...prev, [editingReview.id]: updatedReview }));
+            setEditingReview(null);
+            onReviewUpdated?.(updatedReview);
+            const isPendingModeration = String(responseData?.status || '').toUpperCase() === 'PENDING';
+            announceAccessibleMessage(
+                isPendingModeration ? t('pages.review.reviewUpdatedPending') : t('pages.review.reviewUpdated'),
+                'success',
+            );
+        } catch (error: unknown) {
+            if (!mountedRef.current) return;
+            announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.failed'), language), 'error');
+        } finally {
+            if (mountedRef.current) setEditSubmitting(false);
+        }
+    };
+
+    const handleDeleteReview = async (reviewId: number) => {
+        if (deletingReviewId !== null) return;
+        setDeletingReviewId(reviewId);
+        try {
+            await reviewApi.deleteReview(reviewId);
+            if (!mountedRef.current) return;
+            setDeletedReviewIds((prev) => (prev.includes(reviewId) ? prev : [...prev, reviewId]));
+            onReviewDeleted?.(reviewId);
+            announceAccessibleMessage(t('pages.review.reviewDeleted'), 'success');
+        } catch (error: unknown) {
+            if (!mountedRef.current) return;
+            announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.failed'), language), 'error');
+        } finally {
+            if (mountedRef.current) setDeletingReviewId(null);
+        }
+    };
+
     const filteredAndSortedReviews = useMemo(() => {
-        if (isServerFiltered) return reviews;
-        let next = reviews.slice();
+        if (isServerFiltered) return effectiveReviews;
+        let next = effectiveReviews.slice();
         if (currentFilters.rating !== null) {
             next = next.filter((item) => Math.round(Number(item.rating || 0)) === currentFilters.rating);
         }
@@ -407,7 +544,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
             });
         }
         return next;
-    }, [currentFilters.rating, currentFilters.sort, currentFilters.withPhotos, helpfulOverrides, isServerFiltered, reviews]);
+    }, [currentFilters.rating, currentFilters.sort, currentFilters.withPhotos, effectiveReviews, helpfulOverrides, isServerFiltered]);
 
     const safePageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 8;
     const isServerPaginated = typeof onPageChange === 'function';
@@ -813,16 +950,54 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                         ) : null}
                                         <div className="product-review__footerRow">
                                             <small>{formatSafeDateTime(review.createdAt, dateLocale, '-')}</small>
-                                            <button
-                                                type="button"
-                                                className={`product-review__helpfulBtn${userHasVoted ? ' product-review__helpfulBtn--voted' : ''}`}
-                                                aria-pressed={userHasVoted}
-                                                disabled={helpfulPending}
-                                                onClick={() => void handleHelpfulToggle(review)}
-                                            >
-                                                <ShopIcon path={userHasVoted ? SI.checkCircle : SI.arrowUp} />
-                                                <span>{helpfulLabel}</span>
-                                            </button>
+                                            <div className="product-review__footerActions">
+                                                {review.editableByCurrentUser ? (
+                                                    <>
+                                                        <ShopButton
+                                                            type="text"
+                                                            size="small"
+                                                            className="product-review__ownerBtn"
+                                                            icon={<ShopIcon path={SI.edit} />}
+                                                            onClick={() => openEditReviewModal(review)}
+                                                            aria-label={t('pages.review.editReview')}
+                                                            title={t('pages.review.editReview')}
+                                                        >
+                                                            {t('pages.review.editReview')}
+                                                        </ShopButton>
+                                                        <ShopPopconfirm
+                                                            title={t('pages.review.deleteReviewConfirmTitle')}
+                                                            description={t('pages.review.deleteReviewConfirmDesc')}
+                                                            okText={t('pages.review.deleteReview')}
+                                                            okDanger
+                                                            onConfirm={() => handleDeleteReview(review.id)}
+                                                        >
+                                                            <ShopButton
+                                                                type="text"
+                                                                size="small"
+                                                                danger
+                                                                className="product-review__ownerBtn"
+                                                                icon={<ShopIcon path={SI.delete} />}
+                                                                loading={deletingReviewId === review.id}
+                                                                disabled={deletingReviewId !== null}
+                                                                aria-label={t('pages.review.deleteReview')}
+                                                                title={t('pages.review.deleteReview')}
+                                                            >
+                                                                {t('pages.review.deleteReview')}
+                                                            </ShopButton>
+                                                        </ShopPopconfirm>
+                                                    </>
+                                                ) : null}
+                                                <button
+                                                    type="button"
+                                                    className={`product-review__helpfulBtn${userHasVoted ? ' product-review__helpfulBtn--voted' : ''}`}
+                                                    aria-pressed={userHasVoted}
+                                                    disabled={helpfulPending}
+                                                    onClick={() => void handleHelpfulToggle(review)}
+                                                >
+                                                    <ShopIcon path={userHasVoted ? SI.checkCircle : SI.arrowUp} />
+                                                    <span>{helpfulLabel}</span>
+                                                </button>
+                                            </div>
                                         </div>
                                 </div>
                             </div>
@@ -855,6 +1030,96 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                 ) : null}
                 </>
             )}
+
+            <ShopModal
+                open={Boolean(editingReview)}
+                title={t('pages.review.editReview')}
+                onClose={closeEditReviewModal}
+                className="profile-mobile-safe-modal product-review__editModal"
+                footer={(
+                    <div className="product-review__editModalFooter">
+                        <ShopButton onClick={closeEditReviewModal} disabled={editSubmitting || editUploadingImage}>
+                            {t('common.cancel')}
+                        </ShopButton>
+                        <ShopButton
+                            type="primary"
+                            loading={editSubmitting}
+                            disabled={editSubmitting || editUploadingImage}
+                            onClick={() => { void handleSaveEditReview(); }}
+                        >
+                            {t('pages.review.saveReviewChanges')}
+                        </ShopButton>
+                    </div>
+                )}
+            >
+                <div className="product-review__stack">
+                    <div role="group" aria-label={t('pages.productDetail.rating')}>
+                        <ShopRate
+                            className="product-review__rate"
+                            value={editRating}
+                            onChange={setEditRating}
+                            ariaLabel={`${t('pages.productDetail.rating')}: ${editRating}`}
+                        />
+                    </div>
+                    <ShopTextArea
+                        rows={4}
+                        value={editComment}
+                        onChange={(event) => setEditComment(event.target.value)}
+                        placeholder={t('pages.review.placeholder')}
+                        maxLength={MAX_REVIEW_COMMENT_LENGTH}
+                        showCount
+                        aria-label={t('pages.review.editReview')}
+                        title={t('pages.review.editReview')}
+                    />
+                    <div className="product-review__imageComposer">
+                        <div className="product-review__imageHeader">
+                            <span className="product-review__text product-review__text--strong">{t('pages.review.imageUpload')}</span>
+                            <span className="product-review__text product-review__text--secondary">{t('pages.review.imageHint', { count: MAX_REVIEW_IMAGES })}</span>
+                        </div>
+                        {editImageUrls.length > 0 ? (
+                            <div className="product-review__imagePreviewList">
+                                {editImageUrls.map((imageUrl, index) => (
+                                    <div className="product-review__imagePreview" key={`edit-${imageUrl}`}>
+                                        <img
+                                            src={resolveProductImage(imageUrl)}
+                                            alt={t('pages.review.imageAlt', { index: index + 1 })}
+                                            width={72}
+                                            height={72}
+                                            loading="lazy"
+                                            decoding="async"
+                                            onError={(event) => {
+                                                if (event.currentTarget.src !== productImageFallback) {
+                                                    event.currentTarget.src = productImageFallback;
+                                                }
+                                            }}
+                                        />
+                                        <ShopButton
+                                            type="text"
+                                            danger
+                                            icon={<ShopIcon path={SI.delete} />}
+                                            aria-label={t('pages.review.imageRemove', { index: index + 1 })}
+                                            title={t('pages.review.imageRemove', { index: index + 1 })}
+                                            onClick={() => setEditImageUrls((prev) => prev.filter((item) => item !== imageUrl))}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : null}
+                        {editImageUrls.length < MAX_REVIEW_IMAGES ? (
+                            <ShopUpload
+                                accept="image/jpeg,image/png,image/gif,image/webp"
+                                showUploadList={false}
+                                beforeUpload={handleEditImageUpload}
+                                disabled={editUploadingImage || editSubmitting}
+                            >
+                                <ShopButton icon={<ShopIcon path={SI.plus} />} loading={editUploadingImage}>
+                                    {t('pages.review.imageAdd')}
+                                </ShopButton>
+                            </ShopUpload>
+                        ) : null}
+                    </div>
+                </div>
+            </ShopModal>
 
             <ShopModal
                 open={Boolean(lightboxState)}

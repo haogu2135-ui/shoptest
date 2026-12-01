@@ -60,4 +60,29 @@ describe('ProductManagement source contracts', () => {
     expect(source).toContain('product-listing-quality__scopeTag');
     expect(source).toContain('scroll={{ x: 1760 }}');
   });
+
+  it('sends explicit null for cleared promo/badge fields, validates bundles & prices, supports variant quick-fill, and removes dead Shopify chrome', () => {
+    const source = readProductManagementSource();
+
+    expect(source).toContain('originalPrice: toNullableNumber(rest.originalPrice),');
+    expect(source).toContain('discount: toNullableNumber(rest.discount),');
+    expect(source).toContain('limitedTimePrice: toNullableNumber(rest.limitedTimePrice),');
+    expect(source).toContain('freeShippingThreshold: toNullableNumber(rest.freeShippingThreshold),');
+    expect(source).toContain('bestSellerRank: toNullableNumber(rest.bestSellerRank),');
+    expect(source).toContain('brand: toNullableText(rest.brand),');
+    expect(source).toContain("t('pages.productAdmin.clearDiscount')");
+    expect(source).toContain("t('pages.productAdmin.clearLimitedTimePromo')");
+    expect(source).toContain("t('pages.productAdmin.originalPriceValidation')");
+    expect(source).toContain("t('pages.productAdmin.limitedTimePriceValidation')");
+    expect(source).toContain("t('pages.productAdmin.bundleValidationRequired')");
+    expect(source).toContain('shopify-bundle-fields--collapsed');
+    expect(source).toContain("t('pages.productAdmin.variantQuickFill')");
+    expect(source).toContain("t('pages.productAdmin.variantQuickFillApply')");
+
+    expect(source).not.toContain('shopify-inventory-meta');
+    expect(source).not.toContain("t('pages.productAdmin.countryOfOrigin')");
+    expect(source).not.toContain("t('pages.productAdmin.hsCode')");
+    expect(source).not.toContain("t('pages.productAdmin.publishing')");
+    expect(source).not.toContain("t('pages.productAdmin.themeTemplate')");
+  });
 });

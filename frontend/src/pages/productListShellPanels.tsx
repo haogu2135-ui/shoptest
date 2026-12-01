@@ -216,9 +216,6 @@ language,
   searchHistory,
   clearSearchHistory,
   mobileDiscoveryActions,
-  mobileNextStepTitle,
-  mobileNextStepText,
-  mobileNextStepActions,
   mobileHeroSignal,
   mobilePrimaryActionLabel,
   mobileSecondaryActionLabel,
@@ -510,6 +507,32 @@ language,
                 </ShopButton>
               </div>
             )}
+            {!loading && !loadFailed && filteredProducts.length > 0 ? (
+              <div className="product-list__smartBar product-list__smartBar--compact" role="group" aria-label={t('pages.productList.insightTitle')}>
+                <div className="product-list__smartActions">
+                  <ShopButton
+                    size="small"
+                    className="product-list__smartAction"
+                    type={sortBy === 'discount-desc' ? 'primary' : 'default'}
+                    aria-label={shopBestDealsActionLabel}
+                    title={shopBestDealsActionLabel}
+                    onClick={() => applySort('discount-desc')}
+                  >
+                    {t('pages.productList.shopBestDeals')}
+                  </ShopButton>
+                  <ShopButton
+                    size="small"
+                    className="product-list__smartPersonal"
+                    type={sortBy === 'quick-add-desc' ? 'primary' : 'default'}
+                    aria-label={shopQuickAddActionLabel}
+                    title={shopQuickAddActionLabel}
+                    onClick={() => applySort('quick-add-desc')}
+                  >
+                    {t('pages.productList.shopQuickAdd')}
+                  </ShopButton>
+                </div>
+              </div>
+            ) : null}
           </div>
           </section>
           <section className="product-list__mobileDiscovery" aria-label={t('home.categories')}>
@@ -528,33 +551,6 @@ language,
               </button>
             ))}
           </section>
-          {!loading && !loadFailed ? (
-            <section
-              className={`product-list__mobileNextStep${filteredProducts.length === 0 ? ' product-list__mobileNextStep--empty' : ''}`}
-              aria-label={t('pages.productList.guideTitle')}
-            >
-              <div className="product-list__mobileNextStepCopy">
-                <span>{t('pages.productList.guideTitle')}</span>
-                <strong>{mobileNextStepTitle}</strong>
-                <span className="product-list__text">{mobileNextStepText}</span>
-              </div>
-              <div className="product-list__mobileNextStepActions">
-                {mobileNextStepActions.map((action) => (
-                  <ShopButton
-                    key={action.key}
-                    size="small"
-                    type={action.primary ? 'primary' : 'default'}
-                    icon={action.icon}
-                    aria-label={`${action.label}: ${mobileNextStepTitle}`}
-                    title={`${action.label}: ${mobileNextStepTitle}`}
-                    onClick={action.onClick}
-                  >
-                    {action.label}
-                  </ShopButton>
-                ))}
-              </div>
-            </section>
-          ) : null}
           {!loading && !loadFailed ? (
             <section
               className={`product-list__mobileConversionBar${filteredProducts.length === 0 ? ' product-list__mobileConversionBar--empty' : ''}`}
@@ -612,62 +608,22 @@ language,
               </div>
             </section>
           ) : null}
-          {!loading && !loadFailed && filteredProducts.length > 0 ? (
-            <>
-              {usingCatalogSnapshot ? (
-                <section className="product-list__snapshotNotice" role="status" aria-live="polite">
-                  <div>
-                    <span className="product-list__text product-list__text--strong">{t('pages.productList.snapshotTitle')}</span>
-                    <span className="product-list__text product-list__text--secondary">{t('pages.productList.snapshotText')}</span>
-                  </div>
-                  <ShopButton
-                    size="small"
-                    icon={<ShopIcon path={SI.reload} />}
-                    aria-label={refreshCatalogActionLabel}
-                    title={refreshCatalogActionLabel}
-                    onClick={() => fetchProducts(keyword, categoryId, discount, buildActiveFetchFilters(Math.max(0, currentPage - 1)))}
-                  >
-                    {t('common.refresh')}
-                  </ShopButton>
-                </section>
-              ) : null}
-              <section className="product-list__smartBar" aria-label={t('pages.productList.insightTitle')}>
-                <div className="product-list__smartBarLeft">
-                  <ShopIcon path={SI.check} />
-                  <span className="product-list__text product-list__text--strong">{t('pages.productList.insightTitle')}</span>
-                  <div className="product-list__smartStats">
-                    <ShopTag className="product-list__smartStat product-list__smartStat--ready">
-                      {t('pages.productList.quickAddReady', { count: productListInsights.quickAddReadyCount })}
-                    </ShopTag>
-                    <ShopTag className="product-list__smartStat product-list__smartStat--value">
-                      {t('pages.productList.bestValueCount', { count: productListInsights.bestValueCount })}
-                    </ShopTag>
-                  </div>
-                </div>
-                <div className="product-list__smartActions">
-                  {heroProduct ? (
-                    <ShopButton
-                      className="product-list__smartPick"
-                      onMouseEnter={() => prefetchProduct(heroProduct.id)}
-                      onFocus={() => prefetchProduct(heroProduct.id)}
-                      aria-label={`${t('pages.productList.viewPick')}: ${heroProductName}`}
-                      title={`${t('pages.productList.viewPick')}: ${heroProductName}`}
-                      onClick={() => openProductDetail(heroProduct.id)}
-                    >
-                      <span className="product-list__smartPickPrefix">{t('pages.productList.viewPick')}:</span>
-                      {' '}
-                      <strong className="product-list__smartPickName">{heroProductName}</strong>
-                    </ShopButton>
-                  ) : null}
-                  <ShopButton className="product-list__smartAction" aria-label={shopBestDealsActionLabel} title={shopBestDealsActionLabel} onClick={() => applySort('discount-desc')}>
-                    {t('pages.productList.shopBestDeals')}
-                  </ShopButton>
-                  <ShopButton className="product-list__smartPersonal" aria-label={shopQuickAddActionLabel} title={shopQuickAddActionLabel} onClick={() => applySort('quick-add-desc')}>
-                    {t('pages.productList.shopQuickAdd')}
-                  </ShopButton>
-                </div>
-              </section>
-            </>
+          {!loading && !loadFailed && filteredProducts.length > 0 && usingCatalogSnapshot ? (
+            <section className="product-list__snapshotNotice" role="status" aria-live="polite">
+              <div>
+                <span className="product-list__text product-list__text--strong">{t('pages.productList.snapshotTitle')}</span>
+                <span className="product-list__text product-list__text--secondary">{t('pages.productList.snapshotText')}</span>
+              </div>
+              <ShopButton
+                size="small"
+                icon={<ShopIcon path={SI.reload} />}
+                aria-label={refreshCatalogActionLabel}
+                title={refreshCatalogActionLabel}
+                onClick={() => fetchProducts(keyword, categoryId, discount, buildActiveFetchFilters(Math.max(0, currentPage - 1)))}
+              >
+                {t('common.refresh')}
+              </ShopButton>
+            </section>
           ) : null}
           {loading ? (
             <ProductListLoadingPanel t={t} />

@@ -188,4 +188,19 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('printWindow.print();');
   });
 
+  it('displays return evidence photos with preview, CFDI/RFC tax invoice details, and optional partial refund amount with cumulative refundedAmount', () => {
+    expect(pageSource).toContain('parseReturnImageUrls');
+    expect(pageSource).toContain('hasTaxInvoiceDetails');
+    expect(pageSource).toContain("t('pages.adminOrders.returnEvidencePhotos')");
+    expect(pageSource).toContain("t('pages.adminOrders.taxInvoiceDetails')");
+    expect(pageSource).toContain("t('pages.orderInvoice.taxRfc')");
+    expect(pageSource).toContain("t('pages.orderInvoice.taxLegalName')");
+    expect(pageSource).toContain("t('pages.orderInvoice.taxCfdiUse')");
+    expect(pageSource).toContain("t('pages.orderInvoice.taxPostalCode')");
+    expect(pageSource).toContain("t('pages.orderInvoice.taxRegime')");
+    expect(pageSource).toContain("t('pages.adminOrders.partialRefundAmount')");
+    expect(pageSource).toContain("t('pages.adminOrders.refundedAmount')");
+    expect(pageSource).toContain('order-management-page__returnPhotoModal');
+  });
+
 });

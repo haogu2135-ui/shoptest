@@ -4,6 +4,7 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopConfirm from '../components/ShopConfirm';
 import PageEmpty from '../components/PageEmpty';
+import SkeletonLoader from '../components/SkeletonLoader';
 import { buildLoginUrl } from '../utils/authRedirect';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import {
@@ -85,8 +86,7 @@ export type ProfileLoadingShellProps = {
 export const ProfileLoadingShell: React.FC<ProfileLoadingShellProps> = ({ t }) => (
 
   <div className="profile-loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
-    <span className="profile-page__spinner" aria-hidden="true" />
-    <span>{t('common.loading')}</span>
+    <SkeletonLoader rows={4} type="card" avatar />
   </div>
 
 );
@@ -183,6 +183,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     isPaymentReturnSuccess,
     isReturnableOrder,
     openProductDetail,
+    openPreShipmentCancelModal,
+    openEditShippingModal,
     openReturnModal,
     openSupport,
     orderItemPreviewFailedByOrderId,
@@ -262,7 +264,35 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     formatPaymentStatusLabel,
     getPaymentStatusColor,
     handleReorder,
+    handleSaveTaxInvoice,
     handleReturnOrder,
+    handleConfirmPreShipmentCancel,
+    handleSaveShippingAddress,
+    handleUploadReturnImage,
+    handleRemoveReturnImage,
+    closePreShipmentCancelModal,
+    closeEditShippingModal,
+    cancelPreShipmentOrder,
+    cancelPreShipmentReason,
+    cancelPreShipmentManualHint,
+    cancellingPreShipment,
+    setCancelPreShipmentReason,
+    editShippingOrder,
+    editShippingAddress,
+    editRecipientName,
+    editRecipientPhone,
+    editCustomerNote,
+    savingShippingAddress,
+    setEditShippingAddress,
+    setEditRecipientName,
+    setEditRecipientPhone,
+    setEditCustomerNote,
+    returnImageUrls,
+    uploadingReturnImage,
+    returnOrderItems,
+    selectedReturnQuantities,
+    setSelectedReturnQuantities,
+    returnWindowDays,
     orderDetailVisible,
     orderItems,
     orderPayments,
@@ -592,6 +622,9 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             accountHealthScore={accountHealthScore}
             addresses={addresses}
             defaultAddressReady={defaultAddressReady}
+            emailCodeEnabled={emailCodeEnabled}
+            language={language}
+            navigate={navigate}
             openEditModal={openEditModal}
             petProfiles={petProfiles}
             setPasswordModalVisible={setPasswordModalVisible}
@@ -653,6 +686,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             language={language}
             navigate={navigate}
             openProductDetail={openProductDetail}
+            openPreShipmentCancelModal={openPreShipmentCancelModal}
+            openEditShippingModal={openEditShippingModal}
             openReturnModal={openReturnModal}
             openSupport={openSupport}
             orderItemPreviewFailedByOrderId={orderItemPreviewFailedByOrderId}
@@ -768,14 +803,17 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         formatOrderStatusLabel={formatOrderStatusLabel}
         getOrderStatusColor={getOrderStatusColor}
         handleReorder={handleReorder}
+        handleSaveTaxInvoice={handleSaveTaxInvoice}
         handleTrackShipment={handleTrackShipment}
         language={language}
+        openEditShippingModal={openEditShippingModal}
         openProductDetail={openProductDetail}
         orderDetailVisible={orderDetailVisible}
         orderItems={orderItems}
         profileOrderItemName={profileOrderItemName}
         reorderSelectedOrderActionLabel={reorderSelectedOrderActionLabel}
         reordering={reordering}
+        returnWindowDays={returnWindowDays}
         selectedOrder={selectedOrder}
         selectedOrderTrackActionLabel={selectedOrderTrackActionLabel}
         setOrderDetailVisible={setOrderDetailVisible}
@@ -783,30 +821,57 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
       />
 
       <ProfileReturnModals
+        cancelPreShipmentManualHint={cancelPreShipmentManualHint}
+        cancelPreShipmentOrder={cancelPreShipmentOrder}
+        cancelPreShipmentReason={cancelPreShipmentReason}
+        cancellingPreShipment={cancellingPreShipment}
+        closeEditShippingModal={closeEditShippingModal}
+        closePreShipmentCancelModal={closePreShipmentCancelModal}
         dateLocale={dateLocale}
+        editCustomerNote={editCustomerNote}
+        editRecipientName={editRecipientName}
+        editRecipientPhone={editRecipientPhone}
+        editShippingAddress={editShippingAddress}
+        editShippingOrder={editShippingOrder}
         formatMoney={formatMoney}
+        handleConfirmPreShipmentCancel={handleConfirmPreShipmentCancel}
+        handleRemoveReturnImage={handleRemoveReturnImage}
         handleReturnOrder={handleReturnOrder}
+        handleSaveShippingAddress={handleSaveShippingAddress}
         handleSubmitReturnShipment={handleSubmitReturnShipment}
+        handleUploadReturnImage={handleUploadReturnImage}
+        openSupport={openSupport}
         requestingReturn={requestingReturn}
+        returnImageUrls={returnImageUrls}
+        returnOrderItems={returnOrderItems}
         returnReason={returnReason}
         returnReasonInputLabel={returnReasonInputLabel}
         returnRequestOrder={returnRequestOrder}
         returnShipmentOrder={returnShipmentOrder}
         returnTrackingInputLabel={returnTrackingInputLabel}
         returnTrackingNumber={returnTrackingNumber}
+        savingShippingAddress={savingShippingAddress}
+        selectedReturnQuantities={selectedReturnQuantities}
         selectedTrackingCarrierCode={selectedTrackingCarrierCode}
         selectedTrackingNumber={selectedTrackingNumber}
         selectedTrackingOrderId={selectedTrackingOrderId}
+        setCancelPreShipmentReason={setCancelPreShipmentReason}
+        setEditCustomerNote={setEditCustomerNote}
+        setEditRecipientName={setEditRecipientName}
+        setEditRecipientPhone={setEditRecipientPhone}
+        setEditShippingAddress={setEditShippingAddress}
         setReturnReason={setReturnReason}
         setReturnRequestOrder={setReturnRequestOrder}
         setReturnShipmentOrder={setReturnShipmentOrder}
         setReturnTrackingNumber={setReturnTrackingNumber}
+        setSelectedReturnQuantities={setSelectedReturnQuantities}
         setTrackingVisible={setTrackingVisible}
         submitReturnRequestActionLabel={submitReturnRequestActionLabel}
         submitReturnShipmentActionLabel={submitReturnShipmentActionLabel}
         submittingReturnShipment={submittingReturnShipment}
         t={t}
         trackingVisible={trackingVisible}
+        uploadingReturnImage={uploadingReturnImage}
       />
 
       <ProfilePaymentModal

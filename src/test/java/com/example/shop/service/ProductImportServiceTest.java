@@ -1720,6 +1720,36 @@ class ProductImportServiceTest {
         assertFalse(Boolean.TRUE.equals(existing.getIsFeatured()));
     }
 
+    @Test
+    void csvImportUpdateTriggersRestockAlertNotificationWhenStockMovesFromZeroToPositive() {
+        StockAlertService stockAlertService = mock(StockAlertService.class);
+        ReflectionTestUtils.setField(service, "stockAlertService", stockAlertService);
+        when(runtimeConfig.getInt("product.import.max-rows", 1000)).thenReturn(10);
+
+        Product oos = new Product();
+        oos.setId(88L);
+        oos.setName("Restocked Bowl");
+        oos.setPrice(new BigDecimal("19.99"));
+        oos.setStock(0);
+        oos.setCategoryId(1L);
+        oos.setStatus("ACTIVE");
+        when(productRepository.findAllById(any())).thenReturn(List.of(oos));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MockMultipartFile restockCsv = new MockMultipartFile(
+                "file",
+                "restock.csv",
+                "text/csv",
+                ("id,stock\n88,12\n").getBytes(StandardCharsets.UTF_8)
+        );
+
+        ProductImportResult result = service.importCsv(restockCsv);
+
+        assertEquals(ProductImportResult.STATUS_APPLIED, result.getStatus());
+        assertEquals(12, oos.getStock());
+        verify(stockAlertService).notifyRestockedProducts(List.of(88L));
+    }
+
     private void assertImportTrace(ProductImportResult result) {
         assertNotNull(result.getImportId());
         assertTrue(result.getImportId().matches("[0-9a-fA-F-]{36}"));

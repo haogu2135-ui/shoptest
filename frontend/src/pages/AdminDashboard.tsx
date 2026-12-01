@@ -412,8 +412,9 @@ const DonutChartComponent: React.FC<DonutChartProps> = ({ data, labels }) => {
 const DonutChart = React.memo(DonutChartComponent);
 DonutChart.displayName = 'DonutChart';
 
-const DASHBOARD_TREND_RANGES = [7, 14, 30] as const;
+const DASHBOARD_TREND_RANGES = [7, 14, 30, 90] as const;
 type DashboardTrendRange = (typeof DASHBOARD_TREND_RANGES)[number];
+type DashboardOpsTab = 'actions' | 'returns' | 'sla';
 
 const escapeDashboardCsvCell = (value: string | number | null | undefined): string => {
   const raw = String(value ?? '');
@@ -428,6 +429,11 @@ const AdminDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [rangeLoading, setRangeLoading] = useState(false);
   const [trendDays, setTrendDays] = useState<DashboardTrendRange>(7);
+  const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [draftStartDate, setDraftStartDate] = useState('');
+  const [draftEndDate, setDraftEndDate] = useState('');
+  const [appliedCustomRange, setAppliedCustomRange] = useState<{ startDate: string; endDate: string } | null>(null);
+  const [activeOpsTab, setActiveOpsTab] = useState<DashboardOpsTab>('actions');
   const [loadError, setLoadError] = useState('');
   const [deferredPanelsReady, setDeferredPanelsReady] = useState(false);
   const { t, language } = useLanguage();
@@ -539,7 +545,18 @@ const AdminDashboard: React.FC = () => {
         setRangeLoading(true);
       }
       try {
-        const res = await adminApi.getDashboard({ days: trendDays, signal: abortController.signal });
+        const fetchDashboard = async () => {
+          if (appliedCustomRange) {
+            return adminApi.getDashboard({
+              startDate: appliedCustomRange.startDate,
+              endDate: appliedCustomRange.endDate,
+              signal: abortController.signal,
+            });
+          }
+          const res = await adminApi.getDashboard({ days: trendDays, signal: abortController.signal });
+          return res;
+        };
+        const res = await fetchDashboard();
         if (disposed || abortController.signal.aborted || dashboardAbortRef.current !== abortController) return;
         hasLoadedStatsRef.current = true;
         setStats(res.data);
@@ -565,7 +582,7 @@ const AdminDashboard: React.FC = () => {
       }
       abortController.abort();
     };
-  }, [authLoading, language, navigate, t, token, trendDays, user?.role]);
+  }, [appliedCustomRange, authLoading, language, navigate, t, token, trendDays, user?.role]);
 
   useEffect(() => {
     if (!stats) {
@@ -686,13 +703,6 @@ const AdminDashboard: React.FC = () => {
       ? paymentRefundCopy.healthRisk
       : paymentRefundCopy.healthWatch;
   const paymentReturnCards = [
-    {
-      key: 'pending-payment',
-      value: pendingPaymentOrders,
-      label: paymentRefundCopy.pendingPayment,
-      tone: pendingPaymentOrders > 0 ? 'warning' : 'ready',
-      target: '/admin/orders?status=PENDING_PAYMENT',
-    },
     {
       key: 'return-requested',
       value: returnRequestedOrders,
@@ -931,6 +941,46 @@ const AdminDashboard: React.FC = () => {
     message.success(t('pages.adminDashboard.exportSuccess'));
   };
 
+  const periodComparison = stats.periodComparison;
+  const periodDelta = periodComparison?.deltaPercent;
+  const categoryRevenueBreakdown = stats.categoryRevenueBreakdown || [];
+  const brandRevenueBreakdown = stats.brandRevenueBreakdown || [];
+  const repeatBuyerStats = stats.repeatBuyerStats;
+  const maxCategoryRevenue = categoryRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
+  const maxBrandRevenue = brandRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
+  const activeRangeTitle = appliedCustomRange
+    ? `${appliedCustomRange.startDate} ~ ${appliedCustomRange.endDate}`
+    : (stats.dateRange?.startDate && stats.dateRange?.endDate && stats.dateRange.days !== trendDays
+      ? `${stats.dateRange.startDate} ~ ${stats.dateRange.endDate}`
+      : t('pages.adminDashboard.rangeDaysLabel', { days: trendDays }));
+  const renderScopeBadge = (scope: 'period' | 'allTime') => (
+    <span className={`admin-dashboard__scopeBadge admin-dashboard__scopeBadge--${scope}`}>
+      {scope === 'period' ? t('pages.adminDashboard.periodScopedBadge') : t('pages.adminDashboard.allTimeBadge')}
+    </span>
+  );
+  const renderDeltaBadge = (delta?: number | null, invertGood = false) => {
+    if (typeof delta !== 'number' || !Number.isFinite(delta)) return null;
+    const isPositive = delta > 0;
+    const isZero = delta === 0;
+    const isGood = isZero ? true : (invertGood ? !isPositive : isPositive);
+    const toneClass = isZero ? 'neutral' : (isGood ? 'positive' : 'negative');
+    const formatted = `${isPositive ? '+' : ''}${delta.toFixed(1)}%`;
+    return (
+      <span className={`admin-dashboard__deltaBadge admin-dashboard__deltaBadge--${toneClass}`}>
+        <strong>{formatted}</strong> {t('pages.adminDashboard.vsPreviousPeriod')}
+      </span>
+    );
+  };
+  const handleApplyCustomRange = () => {
+    if (!draftStartDate || !draftEndDate) return;
+    if (draftStartDate > draftEndDate) {
+      setAppliedCustomRange({ startDate: draftEndDate, endDate: draftStartDate });
+      return;
+    }
+    setAppliedCustomRange({ startDate: draftStartDate, endDate: draftEndDate });
+  };
+  const opsAfterSalesTotal = returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments;
+
   return (
     <div className={`admin-dashboard admin-dashboard--${language}`}>
       <div className="admin-dashboard__hero">
@@ -945,18 +995,33 @@ const AdminDashboard: React.FC = () => {
               role="group"
               aria-label={t('pages.adminDashboard.rangeLabel')}
             >
-              {DASHBOARD_TREND_RANGES.map((daysOption) => (
-                <button
-                  key={daysOption}
-                  type="button"
-                  className={`admin-dashboard__rangeButton${trendDays === daysOption ? ' admin-dashboard__rangeButton--active' : ''}`}
-                  aria-pressed={trendDays === daysOption}
-                  disabled={rangeLoading && trendDays === daysOption}
-                  onClick={() => setTrendDays(daysOption)}
-                >
-                  {t(`pages.adminDashboard.range${daysOption}d`)}
-                </button>
-              ))}
+              {DASHBOARD_TREND_RANGES.map((daysOption) => {
+                const isActive = !appliedCustomRange && trendDays === daysOption;
+                return (
+                  <button
+                    key={daysOption}
+                    type="button"
+                    className={`admin-dashboard__rangeButton${isActive ? ' admin-dashboard__rangeButton--active' : ''}`}
+                    aria-pressed={isActive}
+                    disabled={rangeLoading && isActive}
+                    onClick={() => {
+                      setAppliedCustomRange(null);
+                      setCustomRangeOpen(false);
+                      setTrendDays(daysOption);
+                    }}
+                  >
+                    {t(`pages.adminDashboard.range${daysOption}d`, { defaultValue: `${daysOption}d` })}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`admin-dashboard__rangeButton${customRangeOpen || appliedCustomRange ? ' admin-dashboard__rangeButton--active' : ''}`}
+                aria-pressed={Boolean(customRangeOpen || appliedCustomRange)}
+                onClick={() => setCustomRangeOpen((prev) => !prev)}
+              >
+                {t('pages.adminDashboard.customRange')}
+              </button>
             </div>
             <ShopButton
               size="small"
@@ -967,6 +1032,33 @@ const AdminDashboard: React.FC = () => {
               {t('pages.adminDashboard.exportCsv')}
             </ShopButton>
           </div>
+          {customRangeOpen ? (
+            <div className="admin-dashboard__customRangeBar" data-testid="admin-dashboard-custom-range">
+              <input
+                type="date"
+                className="admin-dashboard__dateInput"
+                value={draftStartDate}
+                onChange={(event) => setDraftStartDate(event.target.value)}
+                aria-label={`${t('pages.adminDashboard.customRange')} - ${t('common.start', { defaultValue: 'Start' })}`}
+              />
+              <span className="admin-dashboard__dateSeparator">–</span>
+              <input
+                type="date"
+                className="admin-dashboard__dateInput"
+                value={draftEndDate}
+                onChange={(event) => setDraftEndDate(event.target.value)}
+                aria-label={`${t('pages.adminDashboard.customRange')} - ${t('common.end', { defaultValue: 'End' })}`}
+              />
+              <ShopButton
+                size="small"
+                type="primary"
+                disabled={!draftStartDate || !draftEndDate || rangeLoading}
+                onClick={handleApplyCustomRange}
+              >
+                {t('common.confirm', { defaultValue: 'Apply' })}
+              </ShopButton>
+            </div>
+          ) : null}
         </div>
         <div className="admin-dashboard__heroMeta">
           <span>
@@ -983,21 +1075,25 @@ const AdminDashboard: React.FC = () => {
       <Row gutter={[14, 14]} className="admin-dashboard__statRow admin-dashboard__statRow--primary">
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.revenue')} value={Number(stats.totalRevenue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--orders">
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.orders')} value={stats.totalOrders} prefix={<ShoppingOutlined />} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--catalog">
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.products')} value={stats.totalProducts} prefix={<ShopOutlined />} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--users">
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.users')} value={stats.totalUsers} prefix={<TeamOutlined />} />
           </ShopCard>
         </Col>
@@ -1007,7 +1103,8 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} lg={16}>
           <ShopCard
             className={`admin-dashboard__panel admin-dashboard__trendPanel${rangeLoading ? ' admin-dashboard__trendPanel--loading' : ''}`}
-            title={t('pages.adminDashboard.rangeDaysLabel', { days: trendDays })}
+            title={activeRangeTitle}
+            extra={renderScopeBadge('period')}
           >
             {deferredPanelsReady ? (
               <div className="admin-dashboard__trendPanelBody" aria-busy={rangeLoading}>
@@ -1023,7 +1120,7 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ShopCard className="admin-dashboard__panel" title={t('pages.adminDashboard.orderStatus')}>
+          <ShopCard className="admin-dashboard__panel" title={t('pages.adminDashboard.orderStatus')} extra={renderScopeBadge('allTime')}>
             <DonutChart
               data={statusChartData}
               labels={donutChartLabels}
@@ -1035,11 +1132,14 @@ const AdminDashboard: React.FC = () => {
       <Row gutter={[14, 14]} className="admin-dashboard__statRow">
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--success">
-            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={stats.paidOrders || 0} prefix={<CheckCircleOutlined />} />
+            {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
+            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={periodComparison ? periodComparison.current.paidOrders : (stats.paidOrders || 0)} prefix={<CheckCircleOutlined />} />
+            {renderDeltaBadge(periodDelta?.paidOrders)}
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className={pendingPaymentOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.pendingPayment')} value={stats.pendingPaymentOrders || 0} prefix={<ClockCircleOutlined />} />
           </ShopCard>
         </Col>
@@ -1052,13 +1152,132 @@ const AdminDashboard: React.FC = () => {
               title={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
               onClick={() => navigate('/admin/inventory')}
             >
+              {renderScopeBadge('allTime')}
               <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
             </button>
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--growth">
+            {renderScopeBadge('allTime')}
             <ShopStatistic title={t('pages.adminDashboard.conversionRate')} value={stats.conversionRate || 0} suffix="%" prefix={<RiseOutlined />} precision={2} />
+          </ShopCard>
+        </Col>
+      </Row>
+
+      <div className="admin-dashboard__statRow admin-dashboard__kpiGridFive">
+        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+          {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
+          <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={periodComparison ? periodComparison.current.averageOrderValue : (stats.averageOrderValue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
+          {renderDeltaBadge(periodDelta?.averageOrderValue)}
+        </ShopCard>
+        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
+          {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
+          <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={periodComparison ? periodComparison.current.netRevenue : netRevenue} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+          {renderDeltaBadge(periodDelta?.netRevenue)}
+        </ShopCard>
+        <ShopCard className={refundedAmount > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
+          <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={periodComparison ? periodComparison.current.refundedAmount : refundedAmount} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+          {renderDeltaBadge(periodDelta?.refundedAmount, true)}
+        </ShopCard>
+        <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          {renderScopeBadge('allTime')}
+          <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<WarningOutlined />} />
+        </ShopCard>
+        <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
+          {renderScopeBadge('allTime')}
+          <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<RiseOutlined />} precision={2} />
+        </ShopCard>
+      </div>
+
+      <Row gutter={[16, 16]} className="admin-dashboard__contentRow admin-dashboard__breakdownRow">
+        <Col xs={24} lg={8}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.categoryRevenueTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div className="admin-dashboard__breakdownList" data-testid="admin-dashboard-category-breakdown">
+              {categoryRevenueBreakdown.length > 0 ? categoryRevenueBreakdown.slice(0, 6).map((item) => (
+                <div key={`${item.categoryId ?? item.categoryName}`} className="admin-dashboard__breakdownItem">
+                  <div className="admin-dashboard__breakdownItemHeader">
+                    <span className="admin-dashboard__breakdownName">{item.categoryName}</span>
+                    <strong className="commerce-money">{formatMoney(item.revenue)}</strong>
+                  </div>
+                  <ShopProgress
+                    percent={Math.min(100, Math.round((Number(item.revenue || 0) / maxCategoryRevenue) * 100))}
+                    showInfo={false}
+                    strokeColor="#124734"
+                  />
+                  <span className="admin-dashboard__breakdownMeta">
+                    {item.orders} {t('pages.adminDashboard.orderUnit')} · {item.quantity} {t('common.quantity')}
+                  </span>
+                </div>
+              )) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.noOrderData')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={8}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.brandRevenueTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div className="admin-dashboard__breakdownList" data-testid="admin-dashboard-brand-breakdown">
+              {brandRevenueBreakdown.length > 0 ? brandRevenueBreakdown.slice(0, 6).map((item) => (
+                <div key={item.brand} className="admin-dashboard__breakdownItem">
+                  <div className="admin-dashboard__breakdownItemHeader">
+                    <span className="admin-dashboard__breakdownName">{item.brand}</span>
+                    <strong className="commerce-money">{formatMoney(item.revenue)}</strong>
+                  </div>
+                  <ShopProgress
+                    percent={Math.min(100, Math.round((Number(item.revenue || 0) / maxBrandRevenue) * 100))}
+                    showInfo={false}
+                    strokeColor="#2b7a5c"
+                  />
+                  <span className="admin-dashboard__breakdownMeta">
+                    {item.orders} {t('pages.adminDashboard.orderUnit')} · {item.quantity} {t('common.quantity')}
+                  </span>
+                </div>
+              )) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.noOrderData')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+        <Col xs={24} lg={8}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.repeatBuyersTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div className="admin-dashboard__repeatBuyers" data-testid="admin-dashboard-repeat-buyers">
+              <ShopStatistic
+                title={t('pages.adminDashboard.repeatBuyerRate')}
+                value={Number(repeatBuyerStats?.repeatBuyerRate || 0)}
+                suffix="%"
+                precision={1}
+                prefix={<TeamOutlined />}
+              />
+              <ShopProgress
+                percent={Math.min(100, Math.round(Number(repeatBuyerStats?.repeatBuyerRate || 0)))}
+                showInfo={false}
+                strokeColor="#124734"
+              />
+              <ShopSpace direction="vertical" className="admin-dashboard__metricList">
+                <div>
+                  <span>{t('pages.adminDashboard.uniqueBuyers')}</span>
+                  <strong>{Number(repeatBuyerStats?.uniqueBuyers || 0)}</strong>
+                </div>
+                <div>
+                  <span>{t('pages.adminDashboard.repeatBuyersTitle')}</span>
+                  <strong>{Number(repeatBuyerStats?.repeatBuyers || 0)}</strong>
+                </div>
+              </ShopSpace>
+            </div>
           </ShopCard>
         </Col>
       </Row>
@@ -1109,114 +1328,134 @@ const AdminDashboard: React.FC = () => {
         </div>
       </section>
 
-      <div className={`admin-dashboard__actionBar admin-dashboard__actionBar--${openActionCount > 0 ? 'active' : 'calm'}`} aria-label={actionCenterLabel}>
-        <div className="admin-dashboard__actionIntro">
-          <WarningOutlined />
-          <div>
-            <ShopTypography.Text strong>{t('pages.adminDashboard.actionCenterTitle')}</ShopTypography.Text>
-            <ShopTypography.Text type="secondary">{t('pages.adminDashboard.actionCenterSubtitle')}</ShopTypography.Text>
-          </div>
+      <section className="admin-dashboard__opsHub" data-testid="admin-dashboard-ops-hub">
+        <div className="admin-dashboard__opsTabs" role="tablist" aria-label={actionCenterLabel}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeOpsTab === 'actions'}
+            className={`admin-dashboard__opsTab${activeOpsTab === 'actions' ? ' admin-dashboard__opsTab--active' : ''}`}
+            onClick={() => setActiveOpsTab('actions')}
+          >
+            {t('pages.adminDashboard.actionCenterTitle')} ({openActionCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeOpsTab === 'returns'}
+            className={`admin-dashboard__opsTab${activeOpsTab === 'returns' ? ' admin-dashboard__opsTab--active' : ''}`}
+            onClick={() => setActiveOpsTab('returns')}
+          >
+            {paymentRefundCopy.title} ({opsAfterSalesTotal})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeOpsTab === 'sla'}
+            className={`admin-dashboard__opsTab${activeOpsTab === 'sla' ? ' admin-dashboard__opsTab--active' : ''}`}
+            onClick={() => setActiveOpsTab('sla')}
+          >
+            {slaCopy.title} ({operationsSlaRiskTotal})
+          </button>
         </div>
-        <div className="admin-dashboard__actionGrid">
-          {operationalActions.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`admin-dashboard__actionCard admin-dashboard__actionCard--${item.tone}`}
-              aria-label={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
-              title={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
-              onClick={() => navigate(item.target)}
-            >
-              <strong>{item.value}</strong>
-              <span>{item.title}</span>
-              <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
-            </button>
-          ))}
-        </div>
-      </div>
 
-      <div className="admin-dashboard__statRow admin-dashboard__kpiGridFive">
-        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
-          <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={stats.averageOrderValue || 0} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
-        </ShopCard>
-        <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
-          <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={netRevenue} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
-        </ShopCard>
-        <ShopCard className={refundedAmount > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-          <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={refundedAmount} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
-        </ShopCard>
-        <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-          <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<WarningOutlined />} />
-        </ShopCard>
-        <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
-          <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<RiseOutlined />} precision={2} />
-        </ShopCard>
-      </div>
-
-      <section className={`admin-dashboard__paymentOps admin-dashboard__paymentOps--${paymentReturnRiskScore === 0 ? 'ready' : paymentReturnRiskScore >= 6 ? 'risk' : 'watch'}`} aria-label={paymentRefundCopy.title}>
-        <div className="admin-dashboard__paymentOpsIntro">
-          <ShopTypography.Text strong>{paymentRefundCopy.title}</ShopTypography.Text>
-          <ShopTypography.Text type="secondary">{paymentRefundCopy.subtitle}</ShopTypography.Text>
-          <ShopTag color={paymentReturnRiskScore === 0 ? 'green' : paymentReturnRiskScore >= 6 ? 'red' : 'orange'}>
-            {paymentReturnHealth}
-          </ShopTag>
-        </div>
-        <div className="admin-dashboard__paymentOpsGrid">
-          {paymentReturnCards.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`admin-dashboard__paymentOpsCard admin-dashboard__paymentOpsCard--${item.tone}`}
-              aria-label={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
-              title={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
-              onClick={() => navigate(item.target)}
-            >
-              <strong>{item.value}</strong>
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-        <div className="admin-dashboard__paymentOpsActions">
-          <div>
-            <ShopTypography.Text strong>{paymentRefundCopy.guideTitle}</ShopTypography.Text>
-            <ShopTypography.Text type="secondary">{paymentRefundCopy.guideText}</ShopTypography.Text>
+        {activeOpsTab === 'actions' ? (
+          <div className={`admin-dashboard__actionBar admin-dashboard__actionBar--${openActionCount > 0 ? 'active' : 'calm'}`} aria-label={actionCenterLabel}>
+            <div className="admin-dashboard__actionIntro">
+              <WarningOutlined />
+              <div>
+                <ShopTypography.Text strong>{t('pages.adminDashboard.actionCenterTitle')}</ShopTypography.Text>
+                <ShopTypography.Text type="secondary">{t('pages.adminDashboard.actionCenterSubtitle')}</ShopTypography.Text>
+              </div>
+            </div>
+            <div className="admin-dashboard__actionGrid">
+              {operationalActions.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`admin-dashboard__actionCard admin-dashboard__actionCard--${item.tone}`}
+                  aria-label={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
+                  title={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
+                  onClick={() => navigate(item.target)}
+                >
+                  <strong>{item.value}</strong>
+                  <span>{item.title}</span>
+                  <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                </button>
+              ))}
+            </div>
           </div>
-          <ShopSpace wrap>
-            <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} onClick={() => navigate('/admin/orders?status=PENDING_PAYMENT')}>{paymentRefundCopy.paymentAction}</ShopButton>
-            <ShopButton size="small" type="primary" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} onClick={() => navigate('/admin/orders?quick=RETURN_SHIPPED')}>{paymentRefundCopy.returnAction}</ShopButton>
-            <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} onClick={() => navigate('/admin/audit-logs?view=payment-failures')}>{paymentRefundCopy.auditAction}</ShopButton>
-            <ShopButton size="small" data-admin-payment-provider-readiness="true" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} onClick={() => navigate('/admin/system')}>{paymentRefundCopy.providerReadinessAction}</ShopButton>
-          </ShopSpace>
-        </div>
-      </section>
+        ) : null}
 
-      <section className={`admin-dashboard__sla admin-dashboard__sla--${operationsSlaRiskTotal === 0 ? 'ready' : operationsSlaRiskTotal >= 4 ? 'risk' : 'watch'}`} aria-label={slaCopy.title}>
-        <div className="admin-dashboard__slaIntro">
-          <ClockCircleOutlined />
-          <div>
-            <ShopTypography.Text strong>{slaCopy.title}</ShopTypography.Text>
-            <ShopTypography.Text type="secondary">{slaCopy.subtitle}</ShopTypography.Text>
-          </div>
-          <ShopTag color={operationsSlaRiskTotal === 0 ? 'green' : operationsSlaRiskTotal >= 4 ? 'red' : 'orange'}>
-            {operationsSlaHealth}
-          </ShopTag>
-        </div>
-        <div className="admin-dashboard__slaGrid">
-          {operationsSlaCards.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`admin-dashboard__slaCard admin-dashboard__slaCard--${item.tone}`}
-              aria-label={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
-              title={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
-              onClick={() => navigate(item.target)}
-            >
-              <strong>{item.value}</strong>
-              <span>{item.title}</span>
-              <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
-            </button>
-          ))}
-        </div>
+        {activeOpsTab === 'returns' ? (
+          <section className={`admin-dashboard__paymentOps admin-dashboard__paymentOps--${paymentReturnRiskScore === 0 ? 'ready' : paymentReturnRiskScore >= 6 ? 'risk' : 'watch'}`} aria-label={paymentRefundCopy.title}>
+            <div className="admin-dashboard__paymentOpsIntro">
+              <ShopTypography.Text strong>{paymentRefundCopy.title}</ShopTypography.Text>
+              <ShopTypography.Text type="secondary">{paymentRefundCopy.subtitle}</ShopTypography.Text>
+              <ShopTag color={paymentReturnRiskScore === 0 ? 'green' : paymentReturnRiskScore >= 6 ? 'red' : 'orange'}>
+                {paymentReturnHealth}
+              </ShopTag>
+            </div>
+            <div className="admin-dashboard__paymentOpsGrid">
+              {paymentReturnCards.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`admin-dashboard__paymentOpsCard admin-dashboard__paymentOpsCard--${item.tone}`}
+                  aria-label={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
+                  title={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
+                  onClick={() => navigate(item.target)}
+                >
+                  <strong>{item.value}</strong>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="admin-dashboard__paymentOpsActions">
+              <div>
+                <ShopTypography.Text strong>{paymentRefundCopy.guideTitle}</ShopTypography.Text>
+                <ShopTypography.Text type="secondary">{paymentRefundCopy.guideText}</ShopTypography.Text>
+              </div>
+              <ShopSpace wrap>
+                <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} onClick={() => navigate('/admin/orders?status=PENDING_PAYMENT')}>{paymentRefundCopy.paymentAction}</ShopButton>
+                <ShopButton size="small" type="primary" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} onClick={() => navigate('/admin/orders?quick=RETURN_SHIPPED')}>{paymentRefundCopy.returnAction}</ShopButton>
+                <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} onClick={() => navigate('/admin/audit-logs?view=payment-failures')}>{paymentRefundCopy.auditAction}</ShopButton>
+                <ShopButton size="small" data-admin-payment-provider-readiness="true" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} onClick={() => navigate('/admin/system')}>{paymentRefundCopy.providerReadinessAction}</ShopButton>
+              </ShopSpace>
+            </div>
+          </section>
+        ) : null}
+
+        {activeOpsTab === 'sla' ? (
+          <section className={`admin-dashboard__sla admin-dashboard__sla--${operationsSlaRiskTotal === 0 ? 'ready' : operationsSlaRiskTotal >= 4 ? 'risk' : 'watch'}`} aria-label={slaCopy.title}>
+            <div className="admin-dashboard__slaIntro">
+              <ClockCircleOutlined />
+              <div>
+                <ShopTypography.Text strong>{slaCopy.title}</ShopTypography.Text>
+                <ShopTypography.Text type="secondary">{slaCopy.subtitle}</ShopTypography.Text>
+              </div>
+              <ShopTag color={operationsSlaRiskTotal === 0 ? 'green' : operationsSlaRiskTotal >= 4 ? 'red' : 'orange'}>
+                {operationsSlaHealth}
+              </ShopTag>
+            </div>
+            <div className="admin-dashboard__slaGrid">
+              {operationsSlaCards.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`admin-dashboard__slaCard admin-dashboard__slaCard--${item.tone}`}
+                  aria-label={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
+                  title={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
+                  onClick={() => navigate(item.target)}
+                >
+                  <strong>{item.value}</strong>
+                  <span>{item.title}</span>
+                  <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </section>
 
       <Row gutter={[16, 16]} className="admin-dashboard__contentRow">

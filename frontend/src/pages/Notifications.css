@@ -24,6 +24,7 @@
   margin-bottom: 24px;
 }
 
+.notifications-page__headerTitle,
 .notifications-page__title {
   min-width: 0;
   display: flex;
@@ -31,6 +32,22 @@
   gap: 8px;
 }
 
+.notifications-page__sectionTitle {
+  font-size: 1rem;
+  line-height: 1.25;
+  margin: 0;
+  color: #173f2b;
+  font-weight: 700;
+}
+
+.notifications-page__planCtas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notifications-page__headerTitle .anticon,
 .notifications-page__title .anticon {
   flex: 0 0 auto;
   color: #124734;

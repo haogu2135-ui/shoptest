@@ -318,16 +318,16 @@ public class OrderController {
                     allowGuestCredentials,
                     request);
             OrderModule.OrderCancelResult result;
-            if ("PENDING_PAYMENT".equals(order.getStatus())) {
-                if (!orderService.cancelOrder(id)) {
-                    throw new IllegalStateException("Order cancellation failed");
-                }
-                result = OrderModule.OrderCancelResult.cancelled();
-            } else {
+            if ("PENDING_SHIPMENT".equals(order.getStatus())) {
                 result = orderService.cancelOrderByCustomer(id, reason);
                 if (result == null) {
                     throw new IllegalStateException("Order cancellation failed");
                 }
+            } else {
+                if (!orderService.cancelOrder(id)) {
+                    throw new IllegalStateException("Order cancellation failed");
+                }
+                result = OrderModule.OrderCancelResult.cancelled();
             }
             auditLogService.record("ORDER_CANCEL", "SUCCESS", authentication, "ORDER", id, request,
                     result.getMessage(), reason == null ? "status=" + result.getStatus() : "status=" + result.getStatus() + ", reason=" + auditMetadataValue(reason));

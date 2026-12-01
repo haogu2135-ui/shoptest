@@ -14,7 +14,7 @@ import { ClockCircleOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOu
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
-import type { Coupon, CouponAdminSummary, PetBirthdayCouponConfig, User } from '../types';
+import type { Category, Coupon, CouponAdminSummary, PetBirthdayCouponConfig, Product, User } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
@@ -52,12 +52,29 @@ const isFormValidationError = (error: unknown): error is FormValidationError => 
   return Array.isArray((error as { errorFields?: unknown }).errorFields);
 };
 
+const toPositiveNumberList = (values: unknown): number[] => {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<number>();
+  const normalized: number[] = [];
+  values.forEach((item) => {
+    const parsed = Number(item);
+    if (Number.isInteger(parsed) && parsed > 0 && !seen.has(parsed)) {
+      seen.add(parsed);
+      normalized.push(parsed);
+    }
+  });
+  return normalized;
+};
+
 const CouponManagement: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [knownUsersById, setKnownUsersById] = useState<Record<string, User>>({});
+  const [scopeCategories, setScopeCategories] = useState<Category[]>([]);
+  const [scopeProducts, setScopeProducts] = useState<Product[]>([]);
+  const [scopeOptionsLoading, setScopeOptionsLoading] = useState(false);
   const [birthdayConfigExpanded, setBirthdayConfigExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [couponLoadError, setCouponLoadError] = useState<string | null>(null);
@@ -102,6 +119,11 @@ const CouponManagement: React.FC = () => {
   const mutationAbortRef = useRef<AbortController | null>(null);
   const grantPreparingRef = useRef(false);
   const couponType = Form.useWatch('couponType', form);
+  const watchedThresholdAmount = Form.useWatch('thresholdAmount', form);
+  const watchedReductionAmount = Form.useWatch('reductionAmount', form);
+  const watchedDiscountPercent = Form.useWatch('discountPercent', form);
+  const watchedMaxDiscountAmount = Form.useWatch('maxDiscountAmount', form);
+  const watchedApplicableScope = Form.useWatch('applicableScope', form) as 'ALL' | 'CATEGORY' | 'PRODUCT' | undefined;
   const selectedGrantUserIds = Form.useWatch('userIds', grantForm) as Array<string | number> | undefined;
   const couponPaginationItemRender = useMemo(() => buildPaginationItemRender(
     `${t('common.previousPage')}: ${t('adminLayout.coupons')}`,
@@ -423,6 +445,14 @@ const CouponManagement: React.FC = () => {
     if (editingCoupon) {
       form.setFieldsValue({
         ...editingCoupon,
+        applicableScope: editingCoupon.applicableScope || 'ALL',
+        applicableCategoryIds: Array.isArray(editingCoupon.applicableCategoryIds)
+          ? editingCoupon.applicableCategoryIds.map((id) => String(id))
+          : [],
+        applicableProductIds: Array.isArray(editingCoupon.applicableProductIds)
+          ? editingCoupon.applicableProductIds.map((id) => String(id))
+          : [],
+        maxClaimsPerUser: editingCoupon.maxClaimsPerUser ?? 1,
         validRange: editingCoupon.startAt || editingCoupon.endAt
           ? [editingCoupon.startAt ? dayjs(editingCoupon.startAt) : null, editingCoupon.endAt ? dayjs(editingCoupon.endAt) : null]
           : undefined,
@@ -434,9 +464,90 @@ const CouponManagement: React.FC = () => {
         status: 'ACTIVE',
         thresholdAmount: 0,
         reductionAmount: 0,
+        applicableScope: 'ALL',
+        applicableCategoryIds: [],
+        applicableProductIds: [],
+        maxClaimsPerUser: 1,
       });
     }
   }, [editingCoupon, form, modalVisible]);
+
+  useEffect(() => {
+    if (!modalVisible) return;
+    if (watchedApplicableScope === 'CATEGORY' && scopeCategories.length === 0 && typeof adminApi.getProductCategories === 'function') {
+      let disposed = false;
+      const abortController = new AbortController();
+      setScopeOptionsLoading(true);
+      adminApi.getProductCategories({ signal: abortController.signal })
+        .then((res) => {
+          if (disposed || abortController.signal.aborted) return;
+          setScopeCategories(Array.isArray(res.data) ? res.data : []);
+        })
+        .catch((error: unknown) => {
+          if (disposed || abortController.signal.aborted) return;
+          reportNonBlockingError('CouponManagement.loadScopeCategories', error);
+        })
+        .finally(() => {
+          if (!disposed) setScopeOptionsLoading(false);
+        });
+      return () => {
+        disposed = true;
+        abortController.abort();
+      };
+    }
+    if (watchedApplicableScope === 'PRODUCT' && scopeProducts.length === 0 && typeof adminApi.getProducts === 'function') {
+      let disposed = false;
+      const abortController = new AbortController();
+      setScopeOptionsLoading(true);
+      adminApi.getProducts({ page: 0, size: 200 }, { signal: abortController.signal })
+        .then((res) => {
+          if (disposed || abortController.signal.aborted) return;
+          const items = Array.isArray(res.data?.items) ? res.data.items : [];
+          setScopeProducts(items);
+        })
+        .catch((error: unknown) => {
+          if (disposed || abortController.signal.aborted) return;
+          reportNonBlockingError('CouponManagement.loadScopeProducts', error);
+        })
+        .finally(() => {
+          if (!disposed) setScopeOptionsLoading(false);
+        });
+      return () => {
+        disposed = true;
+        abortController.abort();
+      };
+    }
+    return undefined;
+  }, [modalVisible, scopeCategories.length, scopeProducts.length, watchedApplicableScope]);
+
+  const discountPreviewInfo = useMemo(() => {
+    const threshold = Math.max(0, Number(watchedThresholdAmount) || 0);
+    const sampleOrderAmount = Math.max(500, Math.ceil(threshold / 100) * 100 || 500);
+    if (couponType === 'DISCOUNT') {
+      const payablePercent = Number(watchedDiscountPercent);
+      if (!Number.isFinite(payablePercent) || payablePercent < 1 || payablePercent > 99) return null;
+      const rawSavings = (sampleOrderAmount * (100 - payablePercent)) / 100;
+      const maxDiscount = Number(watchedMaxDiscountAmount);
+      const savings = Number.isFinite(maxDiscount) && maxDiscount > 0
+        ? Math.min(rawSavings, maxDiscount)
+        : rawSavings;
+      return { orderAmount: sampleOrderAmount, savings: Math.round(savings * 100) / 100 };
+    }
+    const reduction = Number(watchedReductionAmount);
+    if (!Number.isFinite(reduction) || reduction <= 0) return null;
+    const savings = Math.min(sampleOrderAmount, reduction);
+    return { orderAmount: sampleOrderAmount, savings: Math.round(savings * 100) / 100 };
+  }, [couponType, watchedDiscountPercent, watchedMaxDiscountAmount, watchedReductionAmount, watchedThresholdAmount]);
+
+  const scopeCategoryOptions = useMemo(
+    () => scopeCategories.map((category) => ({ value: String(category.id), label: `${category.name} (#${category.id})` })),
+    [scopeCategories],
+  );
+
+  const scopeProductOptions = useMemo(
+    () => scopeProducts.map((product) => ({ value: String(product.id), label: `${product.name} (#${product.id})` })),
+    [scopeProducts],
+  );
 
   const openCreate = () => {
     if (!canWriteCoupons) {
@@ -481,9 +592,23 @@ const CouponManagement: React.FC = () => {
       if (!mountedRef.current || requestOptions.signal?.aborted) return;
       setCouponSubmitting(true);
       const normalizedPromoCode = typeof values.code === 'string' ? values.code.trim().toUpperCase() : '';
+      const normalizedApplicableScope = ['ALL', 'CATEGORY', 'PRODUCT'].includes(String(values.applicableScope || '').toUpperCase())
+        ? String(values.applicableScope).toUpperCase() as 'ALL' | 'CATEGORY' | 'PRODUCT'
+        : 'ALL';
+      const normalizedCategoryIds = normalizedApplicableScope === 'CATEGORY'
+        ? toPositiveNumberList(values.applicableCategoryIds)
+        : null;
+      const normalizedProductIds = normalizedApplicableScope === 'PRODUCT'
+        ? toPositiveNumberList(values.applicableProductIds)
+        : null;
+      const normalizedMaxClaims = Math.max(1, Math.min(100, Math.floor(Number(values.maxClaimsPerUser || 1))));
       const payload = {
         ...values,
         code: normalizedPromoCode || null,
+        applicableScope: normalizedApplicableScope,
+        applicableCategoryIds: normalizedCategoryIds,
+        applicableProductIds: normalizedProductIds,
+        maxClaimsPerUser: normalizedMaxClaims,
         startAt: values.validRange?.[0] ? values.validRange[0].format('YYYY-MM-DDTHH:mm:ss') : null,
         endAt: values.validRange?.[1] ? values.validRange[1].format('YYYY-MM-DDTHH:mm:ss') : null,
       };
@@ -1271,6 +1396,63 @@ const CouponManagement: React.FC = () => {
               </>
             )}
           </div>
+          {discountPreviewInfo ? (
+            <div className="coupon-management-page__discountPreview" role="status" aria-live="polite">
+              {t('pages.adminCoupons.discountPreview', {
+                orderAmount: formatMoney(discountPreviewInfo.orderAmount),
+                savings: formatMoney(discountPreviewInfo.savings),
+              })}
+            </div>
+          ) : null}
+          <div className="coupon-management-page__formRow">
+            <Form.Item name="applicableScope" label={t('pages.adminCoupons.applicableScope')}>
+              <ShopSelect
+                ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableScope')}`}
+                title={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableScope')}`}
+                popupClassName="shop-mobile-popup-layer"
+                options={[
+                  { value: 'ALL', label: t('pages.adminCoupons.applicableScopeAll') },
+                  { value: 'CATEGORY', label: t('pages.adminCoupons.applicableScopeCategory') },
+                  { value: 'PRODUCT', label: t('pages.adminCoupons.applicableScopeProduct') },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="maxClaimsPerUser" label={t('pages.adminCoupons.maxClaimsPerUser')}>
+              <ShopInputNumber
+                min={1}
+                max={100}
+                precision={0}
+                aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.maxClaimsPerUser')}`}
+                title={`${couponEditorLabel}: ${t('pages.adminCoupons.maxClaimsPerUser')}`}
+              />
+            </Form.Item>
+          </div>
+          {watchedApplicableScope === 'CATEGORY' ? (
+            <Form.Item name="applicableCategoryIds" label={t('pages.adminCoupons.applicableCategories')}>
+              <ShopMultiSelect
+                mode="multiple"
+                showSearch
+                loading={scopeOptionsLoading}
+                popupClassName="shop-mobile-popup-layer"
+                options={scopeCategoryOptions}
+                ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableCategories')}`}
+                title={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableCategories')}`}
+              />
+            </Form.Item>
+          ) : null}
+          {watchedApplicableScope === 'PRODUCT' ? (
+            <Form.Item name="applicableProductIds" label={t('pages.adminCoupons.applicableProducts')}>
+              <ShopMultiSelect
+                mode="multiple"
+                showSearch
+                loading={scopeOptionsLoading}
+                popupClassName="shop-mobile-popup-layer"
+                options={scopeProductOptions}
+                ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableProducts')}`}
+                title={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableProducts')}`}
+              />
+            </Form.Item>
+          ) : null}
           <Form.Item name="scope" label={t('pages.adminCoupons.scope')}>
             <ShopSelect ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`} popupClassName="shop-mobile-popup-layer" options={[{ value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') }, { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') }]} />
           </Form.Item>

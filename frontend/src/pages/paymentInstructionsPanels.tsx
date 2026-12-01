@@ -37,6 +37,7 @@ export type PaymentInstructionsPanelsProps = {
   openOrders: () => void;
   openPaymentActionLabel: string;
   openPaymentUrl: () => void;
+  openRetryOrSwitchPayment?: () => void;
   openSupport: () => void;
   openTrackOrder: () => void;
   orderNoCopied?: boolean;
@@ -93,6 +94,7 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
     openOrders,
     openPaymentActionLabel,
     openPaymentUrl,
+    openRetryOrSwitchPayment,
     openSupport,
     openTrackOrder,
     orderNoCopied = false,
@@ -367,6 +369,19 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                       {t('pages.paymentInstructions.openPayment')}
                     </ShopButton>
                   ) : null}
+                  {isExpiredOrFailed && !isPaid && !isRefunded && !isRefunding && !isReconcileRequired && openRetryOrSwitchPayment ? (
+                    <ShopButton
+                      type="primary"
+                      size="large"
+                      icon={<ShopIcon path={SI.creditCard} />}
+                      data-payment-retry-switch="true"
+                      aria-label={`${t('pages.paymentInstructions.retryOrSwitchPayment')}: ${paymentContextLabel}`}
+                      title={t('pages.paymentInstructions.switchPaymentMethodHint')}
+                      onClick={openRetryOrSwitchPayment}
+                    >
+                      {t('pages.paymentInstructions.retryOrSwitchPayment')}
+                    </ShopButton>
+                  ) : null}
                   {canVerify ? (
                     <ShopButton
                       icon={<ShopIcon path={SI.reload} />}
@@ -379,6 +394,11 @@ export const PaymentInstructionsPanels: React.FC<PaymentInstructionsPanelsProps>
                     </ShopButton>
                   ) : null}
                 </div>
+                {isExpiredOrFailed && !isPaid && !isRefunded && !isRefunding && !isReconcileRequired ? (
+                  <p className="payment-instructions-page__text payment-instructions-page__text--secondary payment-instructions-page__retryHint">
+                    {t('pages.paymentInstructions.switchPaymentMethodHint')}
+                  </p>
+                ) : null}
               </div>
           </div>
         </section>

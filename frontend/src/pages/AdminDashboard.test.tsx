@@ -442,6 +442,101 @@ describe('AdminDashboard chart accessibility', () => {
     expect(Number(tooltipBox.getAttribute('width'))).toBeGreaterThan(184);
     expect(within(chart).getByText('2026-06-15')).toBeInTheDocument();
   });
+
+  it('wires 90d/custom date range, period scope & delta badges, category/brand/repeat-buyer cards, and tabbed ops deduplication', async () => {
+    const richStats = {
+      totalProducts: 12,
+      totalOrders: 40,
+      totalUsers: 20,
+      totalRevenue: 4800,
+      paidOrders: 35,
+      pendingPaymentOrders: 2,
+      pendingShipmentOrders: 3,
+      shippedOrders: 10,
+      ordersWithTracking: 8,
+      ordersWithoutTracking: 2,
+      completedOrders: 20,
+      cancelledOrders: 5,
+      lowStockProducts: 2,
+      averageOrderValue: 137.14,
+      conversionRate: 87.5,
+      refundedOrders: 1,
+      refundedAmount: 120,
+      refundRate: 2.5,
+      refundingPayments: 0,
+      netRevenue: 4680,
+      operationsSlaRiskTotal: 1,
+      operationsSlaRisks: { delayedShipment: 1 },
+      periodComparison: {
+        current: { netRevenue: 2400, paidOrders: 18, averageOrderValue: 133.33, refundedAmount: 60 },
+        previous: { netRevenue: 2000, paidOrders: 15, averageOrderValue: 133.33, refundedAmount: 100 },
+        deltaPercent: { netRevenue: 20, paidOrders: 20, averageOrderValue: 0, refundedAmount: -40 },
+      },
+      categoryRevenueBreakdown: [
+        { categoryId: 1, categoryName: 'Dog Food', orders: 12, quantity: 24, revenue: 1800 },
+      ],
+      brandRevenueBreakdown: [
+        { brand: 'PawPilot', orders: 10, quantity: 18, revenue: 1500 },
+      ],
+      repeatBuyerStats: {
+        uniqueBuyers: 16,
+        repeatBuyers: 6,
+        repeatBuyerRate: 37.5,
+      },
+      recentOrders: [],
+      orderStatusBreakdown: { COMPLETED: 20, PENDING_PAYMENT: 2 },
+      paymentMethodBreakdown: { STRIPE: 20 },
+      salesTrend: [{ date: '2026-06-01', orders: 4, revenue: 500 }],
+      topProducts: [],
+      lowStockList: [],
+    };
+    (adminApi.getDashboard as jest.Mock)
+      .mockResolvedValueOnce({ data: richStats })
+      .mockResolvedValueOnce({ data: { ...richStats, days: 90 } })
+      .mockResolvedValueOnce({ data: { ...richStats, dateRange: { startDate: '2026-05-01', endDate: '2026-05-31', days: 31 } } });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('admin-dashboard-category-breakdown')).toHaveTextContent('Dog Food');
+    expect(screen.getByTestId('admin-dashboard-brand-breakdown')).toHaveTextContent('PawPilot');
+    expect(screen.getByTestId('admin-dashboard-repeat-buyers')).toHaveTextContent('37.5');
+    expect(screen.getAllByText('pages.adminDashboard.allTimeBadge').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText('pages.adminDashboard.periodScopedBadge').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText('+20.0%').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('-40.0%')).toBeInTheDocument();
+
+    // 90d preset
+    fireEvent.click(screen.getByRole('button', { name: '90d' }));
+    await waitFor(() => {
+      expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 90 }));
+    });
+
+    // Custom date range
+    fireEvent.click(screen.getByRole('button', { name: 'pages.adminDashboard.customRange' }));
+    const customBar = await screen.findByTestId('admin-dashboard-custom-range');
+    const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    fireEvent.change(dateInputs[0], { target: { value: '2026-05-01' } });
+    fireEvent.change(dateInputs[1], { target: { value: '2026-05-31' } });
+    fireEvent.click(within(customBar).getByRole('button', { name: 'common.confirm' }));
+
+    await waitFor(() => {
+      expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({
+        startDate: '2026-05-01',
+        endDate: '2026-05-31',
+      }));
+    });
+
+    // Operations hub tabs deduplicate stacked cards
+    const opsHub = screen.getByTestId('admin-dashboard-ops-hub');
+    expect(within(opsHub).getByRole('tab', { name: /Operations action center/i })).toHaveAttribute('aria-selected', 'true');
+    expect(within(opsHub).queryByText('Operations SLA risk queue')).not.toBeInTheDocument();
+    fireEvent.click(within(opsHub).getByRole('tab', { name: /Operations SLA risk queue/i }));
+    expect(within(opsHub).getByText('Delayed shipments')).toBeInTheDocument();
+  });
 });
 
 describe('AdminDashboard mobile layout regression guards', () => {

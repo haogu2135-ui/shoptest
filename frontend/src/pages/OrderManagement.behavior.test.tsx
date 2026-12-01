@@ -230,4 +230,70 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     expect(writtenChunks.join('')).not.toContain('<script');
     openSpy.mockRestore();
   });
+
+  it('submits partial refund amount when specified and renders return evidence photos & CFDI details in order detail', async () => {
+    (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            ...sampleOrders[0],
+            refundedAmount: 50,
+            returnImageUrls: ['/orders/101/return-images/evidence1.jpg'],
+            invoiceRequested: true,
+            taxRfc: 'XAXX010101000',
+            taxLegalName: 'Mascotas SA de CV',
+            taxCfdiUse: 'G03',
+            taxPostalCode: '06600',
+            taxRegime: '601',
+          },
+        ],
+        page: 1,
+        size: 20,
+        total: 1,
+        totalPages: 1,
+        summary: {},
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-101' }));
+    const detailDialog = await screen.findByRole('dialog');
+    expect(within(detailDialog).getByTestId('admin-order-return-photos')).toBeInTheDocument();
+    expect(within(detailDialog).getByTestId('admin-order-tax-invoice')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('XAXX010101000')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Mascotas SA de CV')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('G03')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('06600')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('601')).toBeInTheDocument();
+    fireEvent.click(within(detailDialog).getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refund now: ORD-101' }));
+    const refundDialog = await screen.findByRole('dialog');
+    expect(within(refundDialog).getByText('$50.00')).toBeInTheDocument();
+
+    const partialInput = within(refundDialog).getByLabelText('pages.adminOrders.partialRefundAmount');
+    fireEvent.change(partialInput, { target: { value: '75.25' } });
+
+    const confirmAck = within(refundDialog).getByRole('checkbox', { name: /Confirm refund ORD-101/i });
+    fireEvent.click(confirmAck);
+    const submitRefundBtn = within(refundDialog).getByRole('button', { name: 'Refund now: ORD-101' });
+    await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
+    fireEvent.click(submitRefundBtn);
+
+    await waitFor(() => {
+      expect(adminApi.refundOrder).toHaveBeenCalledWith(101, {
+        reason: 'Damaged bag',
+        restock: true,
+        manualRefundReference: '',
+        amount: 75.25,
+      });
+    });
+  });
 });

@@ -19,7 +19,12 @@ import {
   removeGuestCartItems,
   updateGuestCartQuantity,
 } from '../utils/guestCart';
-import { getSavedForLaterItems, replaceSavedForLaterItems, saveCartItemForLater } from '../utils/saveForLater';
+import {
+  getSavedForLaterItems,
+  replaceSavedForLaterItems,
+  SAVE_FOR_LATER_STORAGE_KEY,
+  saveCartItemForLater,
+} from '../utils/saveForLater';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import { hasAuthenticatedCartSession, syncCheckoutCartItemIds } from '../utils/cartSession';
@@ -91,8 +96,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [checkoutPaymentSubmitting, setCheckoutPaymentSubmitting] = useState<string | null>(null);
   const [updatingQuantityIds, setUpdatingQuantityIds] = useState<Record<number, boolean>>({});
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
+  const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getSavedForLaterItems().length);
   const mountedRef = useRef(true);
   const itemsRef = useRef<CartItem[]>([]);
+  const addOnSectionRef = useRef<HTMLDivElement | null>(null);
   const loadCartRequestRef = useRef(0);
   const loadCartAbortRef = useRef<AbortController | null>(null);
   const refreshCartTimerRef = useRef<number | null>(null);
@@ -224,6 +231,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
 
   const openCart = useCallback((detailItems?: CartItem[]) => {
     setOpen(true);
+    setSavedForLaterCount(getSavedForLaterItems().length);
     if (Array.isArray(detailItems)) {
       loadCartAbortRef.current?.abort();
       loadCartRequestRef.current += 1;
@@ -268,18 +276,28 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       }
       scheduleCartRefresh();
     };
+    const refreshSavedForLaterCount = () => {
+      if (mountedRef.current) {
+        setSavedForLaterCount(getSavedForLaterItems().length);
+      }
+    };
     const refreshGuestCartFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-guest-cart' && !getLocalStorageItem('token')) {
         scheduleCartRefresh();
       }
+      if (event.key === SAVE_FOR_LATER_STORAGE_KEY) {
+        refreshSavedForLaterCount();
+      }
     };
     window.addEventListener('shop:open-cart', handleOpenCart);
     window.addEventListener('shop:cart-updated', refreshCart);
+    window.addEventListener('shop:save-for-later-updated', refreshSavedForLaterCount);
     window.addEventListener('storage', refreshGuestCartFromStorage);
     onReady?.();
     return () => {
       window.removeEventListener('shop:open-cart', handleOpenCart);
       window.removeEventListener('shop:cart-updated', refreshCart);
+      window.removeEventListener('shop:save-for-later-updated', refreshSavedForLaterCount);
       window.removeEventListener('storage', refreshGuestCartFromStorage);
     };
   }, [onReady, openCart, scheduleCartRefresh]);
@@ -376,11 +394,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       : t('pages.cart.drawerExpressReadyHint');
   const expressPaymentCodes = expressPaymentCodesByCurrency[currency] || expressPaymentCodesByCurrency.USD;
   const drawerHighlights = [
-    {
-      key: 'subtotal',
-      title: t('common.subtotal'),
-      text: formatMoney(subtotal),
-    },
     {
       key: 'ready',
       title: t('pages.cart.readyItems', { count: checkoutItems.length }),
@@ -624,6 +637,14 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     }
   };
 
+  const scrollToAddOns = useCallback(() => {
+    if (addOnSectionRef.current) {
+      addOnSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    closeAndGo('/products');
+  }, [closeAndGo]);
+
   const drawerNextAction = (() => {
     if (items.length === 0) {
       return null;
@@ -661,8 +682,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         text: benefitTarget.reason === 'gift'
           ? renderDrawerAmountText(t('pages.cart.nextActionGiftText', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount))
           : renderDrawerAmountText(t('pages.cart.nextActionShippingText', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount)),
-        label: t('pages.cart.nextActionFindAddOn'),
-        onClick: () => closeAndGo('/products'),
+        label: t('pages.cart.viewAddOnsBelow'),
+        onClick: scrollToAddOns,
       };
     }
 
@@ -927,15 +948,32 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           </section>
         ) : null}
 
+        {savedForLaterCount > 0 ? (
+          <div className="cart-drawer__savedLinkBar" data-cart-drawer-saved-link="true">
+            <ShopButton
+              type="link"
+              className="cart-drawer__savedLinkButton"
+              icon={<ShopIcon path={SI.clock} />}
+              aria-label={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+              title={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+              onClick={() => closeAndGo('/cart#saved-for-later')}
+            >
+              {t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+            </ShopButton>
+          </div>
+        ) : null}
+
         {checkoutItems.length > 0 && benefitTarget && !hasStaleCartData ? (
-          <Suspense fallback={null}>
-            <AddOnAssistant
-              cartProductIds={checkoutItems.map((item) => item.productId)}
-              remainingAmount={benefitTarget.remainingAmount}
-              reason={benefitTarget.reason}
-              onAdd={addSuggestedProduct}
-            />
-          </Suspense>
+          <div ref={addOnSectionRef} className="cart-drawer__addOnAnchor">
+            <Suspense fallback={null}>
+              <AddOnAssistant
+                cartProductIds={checkoutItems.map((item) => item.productId)}
+                remainingAmount={benefitTarget.remainingAmount}
+                reason={benefitTarget.reason}
+                onAdd={addSuggestedProduct}
+              />
+            </Suspense>
+          </div>
         ) : null}
 
         {items.length > 0 ? (
@@ -983,14 +1021,16 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           </Suspense>
         ) : null}
 
-        <section className="cart-drawer__hero">
-          {drawerHighlights.map((item) => (
-            <article key={item.key} className="cart-drawer__heroStat">
-              <strong>{item.title}</strong>
-              <span className={item.key === 'subtotal' ? 'commerce-money' : 'commerce-atomic'}>{item.text}</span>
-            </article>
-          ))}
-        </section>
+        {items.length > 0 ? (
+          <section className="cart-drawer__hero">
+            {drawerHighlights.map((item) => (
+              <article key={item.key} className="cart-drawer__heroStat">
+                <strong>{item.title}</strong>
+                <span className="commerce-atomic">{item.text}</span>
+              </article>
+            ))}
+          </section>
+        ) : null}
       </div>
 
       <div className="cart-drawer__footer">

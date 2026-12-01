@@ -1,9 +1,15 @@
 import React from 'react';
-import type { OrderCustomer } from '../types';
+import type { OrderCustomer, OrderItemCustomer } from '../types';
+import { ShopIcon, SI } from '../components/ShopIcon';
+import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
+import ShopCheckbox from '../components/ShopCheckbox';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
+import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
+import ShopUpload from '../components/ShopUpload';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
+import { resolveOrderImage, useImageFallback } from '../utils/profileHelpers';
 import {
   isReturnReasonReady,
   isReturnTrackingReady,
@@ -17,61 +23,116 @@ import {
 } from '../utils/returnFlow';
 
 type ProfileReturnModalsProps = {
+  cancelPreShipmentManualHint?: boolean;
+  cancelPreShipmentOrder?: OrderCustomer | null;
+  cancelPreShipmentReason?: string;
+  cancellingPreShipment?: boolean;
+  closeEditShippingModal?: () => void;
+  closePreShipmentCancelModal?: () => void;
   dateLocale: string;
+  editCustomerNote?: string;
+  editRecipientName?: string;
+  editRecipientPhone?: string;
+  editShippingAddress?: string;
+  editShippingOrder?: OrderCustomer | null;
   formatMoney: (amount?: number | null) => string;
+  handleConfirmPreShipmentCancel?: () => void | Promise<void>;
+  handleRemoveReturnImage?: (url: string) => void;
   handleReturnOrder: () => void | Promise<void>;
+  handleSaveShippingAddress?: () => void | Promise<void>;
   handleSubmitReturnShipment: () => void | Promise<void>;
+  handleUploadReturnImage?: (file: File) => Promise<typeof ShopUpload.LIST_IGNORE | false>;
+  openSupport?: () => void;
   requestingReturn: boolean;
+  returnImageUrls?: string[];
+  returnOrderItems?: OrderItemCustomer[];
   returnReason: string;
   returnReasonInputLabel: string;
   returnRequestOrder: OrderCustomer | null;
   returnShipmentOrder: OrderCustomer | null;
   returnTrackingInputLabel: string;
   returnTrackingNumber: string;
+  savingShippingAddress?: boolean;
+  selectedReturnQuantities?: Record<number, number>;
   selectedTrackingCarrierCode?: string;
   selectedTrackingNumber?: string;
   selectedTrackingOrderId?: number;
+  setCancelPreShipmentReason?: (value: string) => void;
+  setEditCustomerNote?: (value: string) => void;
+  setEditRecipientName?: (value: string) => void;
+  setEditRecipientPhone?: (value: string) => void;
+  setEditShippingAddress?: (value: string) => void;
   setReturnReason: (value: string) => void;
   setReturnRequestOrder: (order: OrderCustomer | null) => void;
   setReturnShipmentOrder: (order: OrderCustomer | null) => void;
   setReturnTrackingNumber: (value: string | ((prev: string) => string)) => void;
+  setSelectedReturnQuantities?: React.Dispatch<React.SetStateAction<Record<number, number>>>;
   setTrackingVisible: (visible: boolean) => void;
   submitReturnRequestActionLabel: string;
   submitReturnShipmentActionLabel: string;
   submittingReturnShipment: boolean;
   t: (key: string, params?: Record<string, string | number>) => string;
   trackingVisible: boolean;
+  uploadingReturnImage?: boolean;
 };
 
 /**
- * Commercial profile return + tracking modals:
- * return shipment, return request, and logistics tracking widget.
+ * Commercial profile return + post-purchase + tracking modals:
+ * return shipment, return request (photos + item selection), pre-shipment cancel,
+ * pre-shipment shipping address editor, and logistics tracking widget.
  */
 export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
+  cancelPreShipmentManualHint = false,
+  cancelPreShipmentOrder = null,
+  cancelPreShipmentReason = '',
+  cancellingPreShipment = false,
+  closeEditShippingModal,
+  closePreShipmentCancelModal,
   dateLocale,
+  editCustomerNote = '',
+  editRecipientName = '',
+  editRecipientPhone = '',
+  editShippingAddress = '',
+  editShippingOrder = null,
   formatMoney,
+  handleConfirmPreShipmentCancel,
+  handleRemoveReturnImage,
   handleReturnOrder,
+  handleSaveShippingAddress,
   handleSubmitReturnShipment,
+  handleUploadReturnImage,
+  openSupport,
   requestingReturn,
+  returnImageUrls = [],
+  returnOrderItems = [],
   returnReason,
   returnReasonInputLabel,
   returnRequestOrder,
   returnShipmentOrder,
   returnTrackingInputLabel,
   returnTrackingNumber,
+  savingShippingAddress = false,
+  selectedReturnQuantities = {},
   selectedTrackingCarrierCode,
   selectedTrackingNumber,
   selectedTrackingOrderId,
+  setCancelPreShipmentReason,
+  setEditCustomerNote,
+  setEditRecipientName,
+  setEditRecipientPhone,
+  setEditShippingAddress,
   setReturnReason,
   setReturnRequestOrder,
   setReturnShipmentOrder,
   setReturnTrackingNumber,
+  setSelectedReturnQuantities,
   setTrackingVisible,
   submitReturnRequestActionLabel,
   submitReturnShipmentActionLabel,
   submittingReturnShipment,
   t,
   trackingVisible,
+  uploadingReturnImage = false,
 }) => {
   const returnTrackingInvalid = Boolean(returnTrackingNumber && !isReturnTrackingReady(returnTrackingNumber));
   const returnReasonInvalid = Boolean(returnReason && !isReturnReasonReady(returnReason));
@@ -231,6 +292,195 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
               })}
             </div>
           ) : null}
+          {returnOrderItems.length > 0 && setSelectedReturnQuantities ? (
+            <div className="profile-return-modal__items" data-profile-return-items="true">
+              <span className="profile-page__text profile-page__text--strong">{t('pages.orderTracking.returnItemsTitle')}</span>
+              <div className="profile-return-modal__itemsList">
+                {returnOrderItems.map((item) => {
+                  const selectedQty = selectedReturnQuantities[item.id] || 0;
+                  const checked = selectedQty > 0;
+                  return (
+                    <div key={item.id} className="profile-return-modal__itemRow">
+                      <ShopCheckbox
+                        checked={checked}
+                        onChange={(event) => {
+                          const nextChecked = Boolean(event?.target?.checked);
+                          setSelectedReturnQuantities((prev) => {
+                            const updated = { ...prev };
+                            if (nextChecked) {
+                              updated[item.id] = item.quantity;
+                            } else {
+                              delete updated[item.id];
+                            }
+                            return updated;
+                          });
+                        }}
+                      >
+                        {item.productName || `#${item.productId}`} (x{item.quantity})
+                      </ShopCheckbox>
+                      {checked ? (
+                        <div className="profile-return-modal__itemQty">
+                          <span>{t('pages.orderTracking.returnQuantityLabel')}</span>
+                          <ShopInputNumber
+                            min={1}
+                            max={item.quantity}
+                            value={selectedQty}
+                            onChange={(val) => {
+                              const nextQty = Math.min(item.quantity, Math.max(1, Math.floor(Number(val) || 1)));
+                              setSelectedReturnQuantities((prev) => ({ ...prev, [item.id]: nextQty }));
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {handleUploadReturnImage ? (
+            <div className="profile-return-modal__evidence" data-profile-return-photos="true">
+              <span className="profile-page__text profile-page__text--strong">{t('pages.orderTracking.returnEvidencePhotos')}</span>
+              {returnImageUrls.length > 0 ? (
+                <div className="profile-return-evidence__list">
+                  {returnImageUrls.map((url, idx) => (
+                    <div key={`${url}-${idx}`} className="profile-return-evidence__item">
+                      <img
+                        src={resolveOrderImage(url)}
+                        alt={`${t('pages.orderTracking.returnEvidencePhotos')} ${idx + 1}`}
+                        className="profile-return-evidence__thumb"
+                        width={64}
+                        height={64}
+                        loading="lazy"
+                        decoding="async"
+                        onError={useImageFallback}
+                      />
+                      {handleRemoveReturnImage ? (
+                        <ShopButton
+                          type="text"
+                          danger
+                          size="small"
+                          icon={<ShopIcon path={SI.delete} />}
+                          aria-label={t('common.delete')}
+                          onClick={() => handleRemoveReturnImage(url)}
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {returnImageUrls.length < 4 ? (
+                <ShopUpload
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  showUploadList={false}
+                  beforeUpload={handleUploadReturnImage}
+                  disabled={uploadingReturnImage || requestingReturn}
+                >
+                  <ShopButton icon={<ShopIcon path={SI.plus} />} loading={uploadingReturnImage}>
+                    {t('pages.orderTracking.uploadReturnPhoto')}
+                  </ShopButton>
+                </ShopUpload>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </ShopModal>
+
+      <ShopModal
+        title={t('pages.orderTracking.cancelPreShipment')}
+        open={Boolean(cancelPreShipmentOrder)}
+        confirmLoading={cancellingPreShipment}
+        okText={t('pages.orderTracking.cancelPreShipment')}
+        cancelText={t('common.cancel')}
+        closeLabel={t('common.close')}
+        okButtonProps={{ danger: true, disabled: cancellingPreShipment }}
+        onOk={handleConfirmPreShipmentCancel}
+        onClose={() => { if (!cancellingPreShipment) closePreShipmentCancelModal?.(); }}
+        className="profile-mobile-safe-modal profile-return-modal"
+      >
+        <div className="profile-return-modal__content">
+          {cancelPreShipmentOrder ? (
+            <div className="profile-return-modal__summary">
+              <span className="profile-page__text profile-page__text--strong">
+                {t('pages.profile.returnOrderSummary', {
+                  orderNo: cancelPreShipmentOrder.orderNo || cancelPreShipmentOrder.id,
+                  amount: formatMoney(cancelPreShipmentOrder.totalAmount),
+                })}
+              </span>
+            </div>
+          ) : null}
+          {cancelPreShipmentManualHint ? (
+            <ShopAlert
+              type="warning"
+              showIcon
+              role="alert"
+              message={t('pages.orderTracking.cancelManualRefundHint')}
+              action={openSupport ? (
+                <ShopButton size="small" type="primary" onClick={openSupport}>
+                  {t('pages.profile.contactSupport')}
+                </ShopButton>
+              ) : undefined}
+            />
+          ) : null}
+          <ShopTextArea
+            rows={3}
+            maxLength={500}
+            showCount
+            value={cancelPreShipmentReason}
+            onChange={(event) => setCancelPreShipmentReason?.(event.target.value)}
+            placeholder={t('pages.orderTracking.cancelReasonPlaceholder')}
+            aria-label={t('pages.orderTracking.cancelReasonLabel')}
+            title={t('pages.orderTracking.cancelReasonLabel')}
+          />
+        </div>
+      </ShopModal>
+
+      <ShopModal
+        title={t('pages.orderTracking.editShippingAddressTitle')}
+        open={Boolean(editShippingOrder)}
+        confirmLoading={savingShippingAddress}
+        okText={t('pages.orderTracking.saveShippingAddress')}
+        cancelText={t('common.cancel')}
+        closeLabel={t('common.close')}
+        okButtonProps={{ disabled: savingShippingAddress || !editShippingAddress.trim() }}
+        onOk={handleSaveShippingAddress}
+        onClose={() => { if (!savingShippingAddress) closeEditShippingModal?.(); }}
+        className="profile-mobile-safe-modal profile-return-modal"
+      >
+        <div className="profile-return-modal__content">
+          <ShopInput
+            value={editRecipientName}
+            maxLength={120}
+            onChange={(event) => setEditRecipientName?.(event.target.value)}
+            placeholder={t('pages.profile.recipient')}
+            aria-label={t('pages.profile.recipient')}
+          />
+          <ShopInput
+            value={editRecipientPhone}
+            maxLength={60}
+            inputMode="tel"
+            onChange={(event) => setEditRecipientPhone?.(event.target.value)}
+            placeholder={t('pages.profile.phone')}
+            aria-label={t('pages.profile.phone')}
+          />
+          <ShopTextArea
+            rows={3}
+            maxLength={500}
+            showCount
+            value={editShippingAddress}
+            onChange={(event) => setEditShippingAddress?.(event.target.value)}
+            placeholder={t('pages.checkout.address')}
+            aria-label={t('pages.checkout.address')}
+          />
+          <ShopTextArea
+            rows={2}
+            maxLength={500}
+            showCount
+            value={editCustomerNote}
+            onChange={(event) => setEditCustomerNote?.(event.target.value)}
+            placeholder={t('pages.profile.customerNote')}
+            aria-label={t('pages.profile.customerNote')}
+          />
         </div>
       </ShopModal>
 

@@ -8,7 +8,7 @@ import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useCountdownTicker } from '../hooks/useCountdownTicker';
-import { setSessionStorageItem } from '../utils/safeStorage';
+import { getLocalStorageItem, setSessionStorageItem } from '../utils/safeStorage';
 import { getApiErrorDiagnosticText, getApiErrorMessage } from '../utils/apiError';
 import { buildLoginUrl, getPostLoginRedirectTarget } from '../utils/authRedirect';
 import {
@@ -92,6 +92,15 @@ const Register: React.FC = () => {
       registerCodeSendingRef.current = false;
     };
   }, []);
+
+  const alreadyAuthenticated = Boolean(String(getLocalStorageItem?.('token') || '').trim())
+    && !registeringRef.current;
+
+  useEffect(() => {
+    if (!alreadyAuthenticated) return;
+    if (location.pathname !== '/register' && !location.pathname.startsWith('/register/')) return;
+    navigate(postRegisterRedirect || '/', { replace: true });
+  }, [alreadyAuthenticated, location.pathname, navigate, postRegisterRedirect]);
 
   useCountdownTicker(sendCodeCountdown, setSendCodeCountdown);
 

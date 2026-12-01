@@ -211,4 +211,19 @@ describe('CouponCenter mobile coupon rail contract', () => {
     expect((panels.match(/\{primaryClaimLabel\}/g) || []).length).toBe(0);
     expect((panels.match(/showClaimCta \? primaryClaimLabel/g) || []).length).toBe(2);
   });
+
+  it('consolidates pre-list chrome and renders coupon scope badges and per-user claim quotas', () => {
+    const panels = fs.readFileSync(path.resolve(__dirname, 'couponCenterPanels.tsx'), 'utf8');
+    const helpers = fs.readFileSync(path.resolve(__dirname, 'couponCenterPageHelpers.ts'), 'utf8');
+
+    expect(panels).not.toContain('coupon-center-page__heroBadges');
+    expect(panels).not.toContain('coupon-claim-section__resultSummary');
+    expect(helpers).toContain("labelKey: 'pages.coupons.scopeAll'");
+    expect(helpers).toContain("labelKey: 'pages.coupons.scopeCategory'");
+    expect(helpers).toContain("labelKey: 'pages.coupons.scopeProduct'");
+    expect(panels).toContain('resolveCouponScopeBadge(coupon.applicableScope)');
+    expect(panels).toContain('getUserCouponClaimQuota(coupon, ownedCountForCoupon)');
+    expect(panels).toContain("t('pages.coupons.remainingClaims'");
+    expect(panels).toContain("t('pages.coupons.maxClaimsPerUser'");
+  });
 });

@@ -5,13 +5,20 @@ import ShopRangeSlider from '../components/ShopRangeSlider';
 import ShopSkeleton from '../components/ShopSkeleton';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController, productApi } from '../api';
+import { cartApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { buildBreadcrumbStructuredData } from '../utils/structuredData';
 import { useMarket } from '../hooks/useMarket';
 import type { ProductPublic as Product } from '../types';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import { getApiErrorMessage } from '../utils/apiError';
+import { openCartDrawerWithSnapshot } from '../utils/cartDrawer';
+import { hasAuthenticatedCartSession } from '../utils/cartSession';
+import { addGuestCartItem, getGuestCartItems } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
+import { needsOptionSelection } from '../utils/productOptions';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { loadFallbackProductCatalog, loadProductCatalogSnapshot, saveProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
@@ -141,6 +148,13 @@ const productText = (product: Product) => [
 
 const productPrice = (product: Product) => product.effectivePrice ?? product.price;
 const isInStock = (product: Product) => product.stock === undefined || product.stock > 0;
+const normalizeMatchPercent = (score: number, maxScore: number): number => {
+  if (!Number.isFinite(score) || score <= 0 || !Number.isFinite(maxScore) || maxScore <= 0) {
+    return 50;
+  }
+  const ratio = Math.max(0, Math.min(1, score / maxScore));
+  return Math.max(50, Math.min(99, Math.round(50 + ratio * 49)));
+};
 
 const PetFinder: React.FC = () => {
   const navigate = useNavigate();
@@ -175,6 +189,7 @@ const PetFinder: React.FC = () => {
   const [budget, setBudget] = useState<[number, number]>(stored.budget);
   const [budgetCustomized, setBudgetCustomized] = useState<boolean>(stored.budgetCustomized);
   const [priority, setPriority] = useState<Priority>(stored.priority);
+  const [quickAddingId, setQuickAddingId] = useState<number | null>(null);
   const maxBudget = useMemo(() => {
     const highestPrice = products.reduce((max, product) => Math.max(max, productPrice(product)), DEFAULT_BUDGET[1]);
     return Math.max(DEFAULT_BUDGET[1], Math.ceil(highestPrice / 50) * 50);
@@ -308,12 +323,61 @@ const PetFinder: React.FC = () => {
     };
   }, [matches]);
 
+  const maxMatchScore = useMemo(
+    () => matches.reduce((best, entry) => Math.max(best, entry.score), 0),
+    [matches],
+  );
+
+  const resetFinderFilters = () => {
+    setPetType('all');
+    setNeed('all');
+    setPriority('best');
+    setBudgetCustomized(false);
+    setBudget([0, maxBudget]);
+  };
+
+  const handleQuickAdd = async (product: Product) => {
+    if (!isInStock(product) || quickAddingId === product.id) return;
+    if (needsOptionSelection(product)) {
+      navigate(`/products/${product.id}`);
+      return;
+    }
+    setQuickAddingId(product.id);
+    try {
+      if (hasAuthenticatedCartSession()) {
+        await cartApi.addItem(0, product.id, 1);
+        const res = await cartApi.getItems(0);
+        dispatchDomEvent('shop:cart-updated', { items: res.data });
+        openCartDrawerWithSnapshot(res.data);
+      } else {
+        const added = addGuestCartItem(product, 1);
+        if (!added) {
+          announceAccessibleMessage(t('messages.addFailed'), 'error');
+          return;
+        }
+        const nextItems = getGuestCartItems();
+        dispatchDomEvent('shop:cart-updated', { items: nextItems });
+        openCartDrawerWithSnapshot(nextItems);
+      }
+      announceAccessibleMessage(t('messages.addedToCart'), 'success');
+    } catch (error: unknown) {
+      announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
+    } finally {
+      setQuickAddingId((current) => (current === product.id ? null : current));
+    }
+  };
+
   const applyAsSearch = () => {
+    const params = new URLSearchParams();
     const terms = [
       petType !== 'all' ? t(`pages.petFinder.petTypes.${petType}`) : '',
       need !== 'all' ? t(`pages.petFinder.needs.${need}`) : '',
     ].filter(Boolean).join(' ');
-    navigate(`/products${terms ? `?keyword=${encodeURIComponent(terms)}` : ''}`);
+    if (terms) params.set('keyword', terms);
+    if (budget[0] > 0) params.set('minPrice', String(budget[0]));
+    if (budgetCustomized || budget[1] < maxBudget) params.set('maxPrice', String(budget[1]));
+    const query = params.toString();
+    navigate(`/products${query ? `?${query}` : ''}`);
   };
 
   return (
@@ -559,9 +623,17 @@ const PetFinder: React.FC = () => {
                 )}
                 actions={[
                   {
+                    key: 'reset',
+                    label: t('pages.petFinder.resetFilters'),
+                    onClick: resetFinderFilters,
+                    type: 'primary',
+                    icon: <ShopIcon path={SI.reload} />,
+                  },
+                  {
                     key: 'browse',
                     label: t('pages.petFinder.browseAll'),
                     onClick: () => navigate('/products'),
+                    type: 'default',
                     icon: <ShopIcon path={SI.search} />,
                   },
                   {
@@ -584,6 +656,12 @@ const PetFinder: React.FC = () => {
               {matches.map(({ product, score }) => {
                 const productName = finderProductName(product);
                 const viewLabel = `${t('pages.petFinder.view')}: ${productName}`;
+                const matchPercent = normalizeMatchPercent(score, maxMatchScore);
+                const inStock = isInStock(product);
+                const requiresOptions = needsOptionSelection(product);
+                const quickAddLabel = requiresOptions
+                  ? t('pages.productList.chooseOptionsAction')
+                  : t('pages.petFinder.quickAdd');
                 return (
                   <div key={product.id} className="pet-finder-page__recommendationItem">
                     <article className="pet-finder-page__productCard" aria-label={viewLabel}>
@@ -608,12 +686,25 @@ const PetFinder: React.FC = () => {
                         <span className="pet-finder-page__text pet-finder-page__text--strong pet-finder-page__productName" title={productName}>{productName}</span>
                         <span className="pet-finder-page__text pet-finder-page__text--strong commerce-money pet-finder-page__productPrice">{formatMoney(productPrice(product))}</span>
                         <div className="pet-finder-page__productTags">
-                          {isInStock(product) ? <ShopTag color="green">{t('pages.productDetail.enough')}</ShopTag> : <ShopTag color="red">{t('pages.productList.soldOut')}</ShopTag>}
+                          {inStock ? <ShopTag color="green">{t('pages.productDetail.enough')}</ShopTag> : <ShopTag color="red">{t('pages.productList.soldOut')}</ShopTag>}
                           {(product.effectiveDiscountPercent || product.discount || 0) > 0 ? <ShopTag color="volcano">{t('pages.productList.sale')}</ShopTag> : null}
-                          <ShopTag color="blue">{t('pages.petFinder.matchScore', { score: Math.max(0, Math.round(score)) })}</ShopTag>
+                          <ShopTag color="blue">{t('pages.petFinder.matchScorePercent', { percent: matchPercent })}</ShopTag>
                         </div>
                       </div>
                       <div className="pet-finder-page__productActions">
+                        <ShopButton
+                          type="primary"
+                          size="small"
+                          className="pet-finder-page__quickAddButton"
+                          icon={<ShopIcon path={SI.cart} />}
+                          disabled={!inStock}
+                          loading={quickAddingId === product.id}
+                          onClick={() => void handleQuickAdd(product)}
+                          aria-label={`${quickAddLabel}: ${productName}`}
+                          title={`${quickAddLabel}: ${productName}`}
+                        >
+                          {quickAddLabel}
+                        </ShopButton>
                         <ShopButton type="link" onClick={() => navigate(`/products/${product.id}`)} aria-label={viewLabel} title={viewLabel}>
                           {t('pages.petFinder.view')}
                         </ShopButton>

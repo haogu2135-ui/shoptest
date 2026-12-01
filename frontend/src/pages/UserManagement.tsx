@@ -200,7 +200,7 @@ const UserManagement: React.FC = () => {
     return readySignals;
   };
 
-  const fetchUsers = useCallback(async (page = 1, size = DEFAULT_USER_PAGE_SIZE) => {
+  const fetchUsers = useCallback(async (page = 1, size = DEFAULT_USER_PAGE_SIZE, keywordOverride?: string) => {
     // Filter edits and pagination can leave several fetches in flight at once. Each
     // run claims a sequence number so only the newest response is applied; a slower
     // earlier request must not overwrite the list the operator is now looking at.
@@ -211,7 +211,8 @@ const UserManagement: React.FC = () => {
     fetchUsersAbortRef.current = abortController;
     try {
       setLoading(true);
-      const params = { keyword: debouncedKeyword || undefined, role: roleFilter, status: statusFilter, page, size };
+      const resolvedKeyword = (keywordOverride !== undefined ? keywordOverride : debouncedKeyword).trim() || undefined;
+      const params = { keyword: resolvedKeyword, role: roleFilter, status: statusFilter, page, size };
       const [usersResult, summaryResult] = await Promise.allSettled([
         adminApi.getUsersPage(params, { signal: abortController.signal }),
         adminApi.getUserSummary({ keyword: params.keyword, role: params.role, status: params.status }, { signal: abortController.signal }),
@@ -778,6 +779,7 @@ const UserManagement: React.FC = () => {
             prefix={<SearchOutlined />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
+            onPressEnter={() => fetchUsers(1, pageSizeRef.current, keyword.trim())}
             disabled={userActionDisabled}
             placeholder={t('pages.adminUsers.searchPlaceholder')}
             aria-label={keywordSearchLabel}
@@ -810,7 +812,7 @@ const UserManagement: React.FC = () => {
               { value: 'GUEST', label: t('status.GUEST') },
             ]}
           />
-          <ShopButton onClick={() => fetchUsers(1, pageState.size)} type="primary" icon={<SearchOutlined />} disabled={userActionDisabled} aria-label={searchActionLabel} title={searchActionLabel}>{t('common.search')}</ShopButton>
+          <ShopButton onClick={() => fetchUsers(1, pageState.size, keyword.trim())} type="primary" icon={<SearchOutlined />} disabled={userActionDisabled} aria-label={searchActionLabel} title={searchActionLabel}>{t('common.search')}</ShopButton>
           {canExportUsers ? (
             <ShopButton onClick={handleExport} icon={<DownloadOutlined />} loading={exporting} disabled={userActionDisabled} aria-label={exportActionLabel} title={exportActionLabel}>{t('pages.adminUsers.export')}</ShopButton>
           ) : null}
@@ -890,6 +892,12 @@ const UserManagement: React.FC = () => {
         cancelButtonProps={{ 'aria-label': cancelProfileActionLabel, title: cancelProfileActionLabel }}
       >
         <Form form={profileForm} layout="vertical">
+          <ShopAlert
+            type="info"
+            showIcon
+            className="user-management-page__identityReadOnlyNote"
+            message={t('pages.adminUsers.identityReadOnlyNote')}
+          />
           <Form.Item label={t('pages.adminUsers.username')}>
             <ShopInput value={editingUser?.username || ''} disabled aria-label={`${editingUserLabel}: ${t('pages.adminUsers.username')}`} title={`${editingUserLabel}: ${t('pages.adminUsers.username')}`} />
           </Form.Item>
