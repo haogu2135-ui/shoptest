@@ -149,7 +149,25 @@
       "abandonedCartsUsers": "Compradores",
       "abandonedCartsQty": "Cant. carrito",
       "abandonedCartsPotential": "Ingreso potencial",
-      "exportFullBiCsv": "Exportar CSV BI completo"
+      "exportFullBiCsv": "Exportar CSV BI completo",
+      "rangeMaxDaysError": "El rango personalizado no puede superar {max} días.",
+      "staleDataWarning": "Se muestran los datos anteriores del panel porque falló la última actualización.",
+      "abandonedWindowLabel": "Ventana de inactividad",
+      "abandonedWindow6h": "6h+",
+      "abandonedWindow24h": "24h+",
+      "abandonedWindow72h": "72h+",
+      "abandonedWindow7d": "7d+",
+      "abandonedRemindAction": "Enviar recordatorios",
+      "abandonedRemindPreview": "Simular envío",
+      "abandonedRemindConfirm": "¿Enviar recordatorios por correo a clientes con carritos abandonados ({hours}h+ inactivos)?",
+      "abandonedRemindSuccess": "Se enviaron {sent} recordatorio(s) ({skipped} omitidos por espera, {failed} fallidos).",
+      "abandonedRemindDryRunResult": "Simulación: {eligible} elegibles de {candidates} candidatos ({skipped} en espera).",
+      "abandonedRemindFailed": "No se pudieron enviar los recordatorios de carritos abandonados",
+      "abandonedViewInventory": "Ver inventario",
+      "loyaltyTileTitle": "Programa de lealtad",
+      "loyaltyTileAccounts": "{count} miembros",
+      "loyaltyTileActivePoints": "{points} pts activos",
+      "loyaltyTileManage": "Gestionar lealtad"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -541,7 +559,19 @@
         "PET_BIRTHDAY_COUPON_RUN": "Ejecutar cupones de cumpleaños",
         "PET_BIRTHDAY_COUPON_CONFIG_UPDATE": "Actualizar configuración de cumpleaños",
         "PET_BIRTHDAY_COUPON_REISSUE": "Reemitir cupón de cumpleaños",
-        "PET_GALLERY_PHOTO_DELETE": "Eliminar foto de galería"
+        "PET_GALLERY_PHOTO_DELETE": "Eliminar foto de galería",
+        "SECKILL_CAMPAIGN_CREATE": "Crear campaña flash",
+        "SECKILL_CAMPAIGN_UPDATE": "Actualizar campaña flash",
+        "SECKILL_CAMPAIGN_STATUS": "Actualizar estado flash",
+        "SECKILL_CAMPAIGN_DELETE": "Eliminar campaña flash",
+        "PRODUCT_INVENTORY_EXPORT": "Exportar inventario",
+        "ORDER_BATCH_SHIP_CSV": "Envío masivo CSV",
+        "ORDER_BATCH_SHIP_TEMPLATE": "Descargar plantilla CSV",
+        "DOCKER_START": "Iniciar contenedor Docker",
+        "DOCKER_STOP": "Detener contenedor Docker",
+        "DOCKER_RESTART": "Reiniciar contenedor Docker",
+        "LOYALTY_POINTS_ADJUST": "Ajustar puntos de lealtad",
+        "ABANDONED_CART_REMIND": "Enviar recordatorios de carrito"
       },
       "resourceTypeLabels": {
         "USER": "Usuario",
@@ -566,7 +596,11 @@
         "PRODUCT_IMPORT": "Importación de producto",
         "COUPON": "Cupón",
         "COUPON_CONFIG": "Config cupón",
-        "PET_GALLERY": "Galería de mascotas"
+        "PET_GALLERY": "Galería de mascotas",
+        "LOYALTY_ACCOUNT": "Cuenta de lealtad",
+        "ANALYTICS": "Analítica",
+        "DOCKER": "Docker",
+        "SECKILL": "Oferta flash"
       },
       "messageLabels": {
         "User logout": "Cierre de sesión",
@@ -1006,7 +1040,16 @@
       "currentFile": "Archivo actual",
       "configuredLevel": "Nivel configurado",
       "availableLogFiles": "Archivos de log disponibles",
-      "noLogFiles": "Aún no hay archivos de log. Aparecerán cuando la app reinicie y escriba logs."
+      "noLogFiles": "Aún no hay archivos de log. Aparecerán cuando la app reinicie y escriba logs.",
+      "previewTitle": "Vista previa de logs",
+      "previewAction": "Previsualizar logs",
+      "previewLimitLabel": "Líneas máx.",
+      "previewSummary": "Mostrando {count} línea(s) coincidente(s)",
+      "previewTruncated": "Salida truncada a {limit} líneas — afina los filtros o descarga el log completo.",
+      "previewEmpty": "Ninguna línea de log coincidió con el rango y filtros seleccionados.",
+      "previewFailed": "No se pudo previsualizar el log de ejecución",
+      "copyPreview": "Copiar líneas",
+      "copiedPreview": "Líneas copiadas al portapapeles"
     },
     "logisticsCarriers": {
       "title": "Configuración de paqueterías",
@@ -1584,7 +1627,14 @@
       "originalPriceValidation": "El precio original debe ser mayor que el precio base.",
       "bundleValidationRequired": "Agrega al menos un artículo y un precio positivo al habilitar el paquete.",
       "variantQuickFill": "Rellenar variantes en lote",
-      "variantQuickFillApply": "Aplicar a todas las variantes"
+      "variantQuickFillApply": "Aplicar a todas las variantes",
+      "fbtPreviewTitle": "Vista previa de comprados juntos",
+      "fbtPreviewSubtitle": "Muestra combinaciones por compra conjunta y respaldos de categoría visibles en el producto.",
+      "fbtPreviewEmpty": "Aún no hay productos recomendados para combinar con este artículo.",
+      "fbtPreviewFailed": "No se pudo cargar la vista previa de comprados juntos",
+      "fbtSourceCoPurchase": "Compra conjunta ({count}x)",
+      "fbtSourceFallback": "Respaldo de categoría",
+      "fbtPreviewRefresh": "Actualizar combinaciones"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -1865,7 +1915,8 @@
       "applicableCategories": "Categorías elegibles",
       "applicableProducts": "Productos elegibles",
       "maxClaimsPerUser": "Máximo de canjes por usuario",
-      "discountPreview": "Vista previa: pedido de {orderAmount} ahorra {savings}"
+      "discountPreview": "Vista previa: pedido de {orderAmount} ahorra {savings}",
+      "privateScope": "Privado (Lealtad)"
     },
     "adminOrders": {
       "title": "Pedidos",
@@ -2047,7 +2098,20 @@
       "csvShipDownloadPending": "Descargar CSV de pedidos pendientes",
       "csvShipPartialWarning": "Se enviaron {shipped} pedidos, pero fallaron {failed} filas; revisa los errores abajo.",
       "csvShipAllFailed": "No se envió ningún pedido ({failed} filas fallaron). Corrige los errores abajo e inténtalo de nuevo.",
-      "csvShipAlreadyApplied": "Este lote CSV ya se aplicó. Sube un archivo nuevo para ejecutar otro lote."
+      "csvShipAlreadyApplied": "Este lote CSV ya se aplicó. Sube un archivo nuevo para ejecutar otro lote.",
+      "partiallyRefundedBadge": "Reembolso parcial",
+      "partiallyRefundedAmount": "Reembolsado {refunded} / {total}",
+      "invoiceFilterAll": "Todas las facturas",
+      "invoiceFilterRequested": "Con CFDI solicitado",
+      "invoiceFilterNotRequested": "Sin factura",
+      "detailActionsTitle": "Acciones rápidas",
+      "detailShipAction": "Enviar pedido",
+      "detailApproveReturn": "Aprobar devolución",
+      "detailRejectReturn": "Rechazar devolución",
+      "detailRefundAction": "Emitir reembolso",
+      "csvTemplateDownloadedPending": "Se descargó el CSV con {count} pedido(s) pendiente(s).",
+      "csvTemplateSampleFallback": "No hay pedidos pendientes — se descargó una plantilla CSV de ejemplo.",
+      "csvTemplateDownloadedBlank": "Se descargó la plantilla CSV en blanco para envío por lote."
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2118,6 +2182,40 @@
       "confirmStopDesc": "Detener este contenedor en producción puede interrumpir servicios dependientes.",
       "confirmRestartTitle": "¿Reiniciar el contenedor {name}?",
       "confirmRestartDesc": "Reiniciar este contenedor interrumpirá brevemente las conexiones activas."
+    },
+    "adminLoyalty": {
+      "title": "Lealtad y puntos",
+      "summaryTitle": "Resumen del programa de lealtad",
+      "totalAccounts": "Cuentas de lealtad",
+      "activePoints": "Puntos activos",
+      "lifetimeIssued": "Puntos emitidos",
+      "lifetimeRedeemed": "Puntos canjeados",
+      "lifetimeSpend": "Gasto acumulado",
+      "tierColumn": "Nivel",
+      "pointsColumn": "Puntos",
+      "lifetimePointsColumn": "Puntos totales",
+      "manageButton": "Lealtad",
+      "modalTitle": "Cuenta de lealtad — {user}",
+      "ledgerTitle": "Historial de puntos",
+      "ledgerEmpty": "Aún no hay movimientos de puntos.",
+      "adjustTitle": "Ajustar puntos",
+      "pointsDeltaLabel": "Variación de puntos (+/-)",
+      "pointsDeltaRequired": "Ingresa un entero distinto de cero",
+      "reasonLabel": "Motivo de auditoría",
+      "reasonPlaceholder": "Ej. Compensación de soporte por retraso de envío",
+      "reasonRequired": "Se requiere un motivo claro para el ajuste",
+      "adjustSubmit": "Aplicar ajuste",
+      "adjustSuccess": "Puntos ajustados en {delta}. Nuevo saldo: {balance} pts.",
+      "adjustReplayNotice": "El ajuste ya se había aplicado (repetición idempotente).",
+      "adjustFailed": "No se pudieron ajustar los puntos",
+      "loadFailed": "No se pudieron cargar los datos de lealtad",
+      "noAdjustPermission": "Falta el permiso loyalty:adjust",
+      "eventLabels": {
+        "ORDER_EARN": "Ganado por pedido",
+        "ORDER_CLAWBACK": "Descuento por reembolso",
+        "REDEEM_COUPON": "Canje de cupón",
+        "ADMIN_ADJUST": "Ajuste administrativo"
+      }
     }
   },
   "adminLayout": {
@@ -2232,6 +2330,10 @@
     "moduleSearchPlaceholder": "Buscar módulos de administración...",
     "moduleSearchLabel": "Ir rápido a un módulo de administración",
     "moduleSearchEmpty": "No se encontraron módulos",
-    "languageLabel": "Idioma del panel"
+    "languageLabel": "Idioma del panel",
+    "openAlertsBadge": "{count} alertas abiertas",
+    "openAlertsAria": "{count} alertas abiertas del sistema — abrir Centro de alertas",
+    "loyalty": "Lealtad y puntos",
+    "loyaltyAdjustActions": "Ajuste de puntos de lealtad"
   }
 }

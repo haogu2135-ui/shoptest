@@ -251,7 +251,10 @@
     "searchSuggestOutOfStock": "Agotado",
     "searchSuggestViewAll": "Ver todos los resultados para \"{query}\"",
     "searchSuggestCategoryCount": "{count} artículos",
-    "mobileBottomNav": "Navegación rápida"
+    "mobileBottomNav": "Navegación rápida",
+    "loyaltyRewards": "Puntos y Recompensas",
+    "loyaltyPointsBadge": "{points} pts",
+    "loyaltyPointsAria": "Saldo de recompensas: {points} puntos"
   },
   "home": {
     "quick": {
@@ -1245,7 +1248,15 @@
       "viewGrid": "Vista cuadrícula",
       "viewList": "Vista lista",
       "inStockBadge": "En stock",
-      "outOfStockBadge": "Agotado"
+      "outOfStockBadge": "Agotado",
+      "pricePresetsLabel": "Presupuesto rápido",
+      "pricePresetUnder": "Menos de {max}",
+      "pricePresetRange": "{min} – {max}",
+      "pricePresetOver": "{min}+",
+      "priceMinLabel": "Mín.",
+      "priceMaxLabel": "Máx.",
+      "priceApplyRange": "Aplicar",
+      "priceRangeInvalid": "El precio mínimo no puede superar al máximo."
     },
     "compare": {
       "title": "Comparación de productos",
@@ -1965,7 +1976,15 @@
       "zeroPayableSubmit": "Confirmar pedido ({amount})",
       "promoCodeGuestApplied": "El código promocional {code} se aplicará al confirmar el pedido.",
       "taxInvoiceToggle": "Necesito factura fiscal SAT / CFDI (México)",
-      "mxnBillingDisclosure": "Los precios mostrados en {currency} son estimados. Todos los pagos se liquidan en pesos mexicanos ({amount})."
+      "mxnBillingDisclosure": "Los precios mostrados en {currency} son estimados. Todos los pagos se liquidan en pesos mexicanos ({amount}).",
+      "promoCodeChecking": "Validando código promocional...",
+      "promoCodeGuestValid": "Código {code} válido — ¡ahorras {amount}!",
+      "promoCodeGuestInvalid": "El código promocional no es válido o no aplica a este pedido.",
+      "promoCodeRemove": "Quitar",
+      "promoCodeGuestDiscount": "Código promocional ({code})",
+      "loyaltyEarnTitle": "Puntos y Recompensas",
+      "loyaltyEarnEstimate": "Ganarás aprox. {points} pts al completar este pedido",
+      "loyaltyEarnGuestHint": "Crea una cuenta después del pago para ganar aprox. {points} pts en futuros pedidos"
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -2270,7 +2289,16 @@
       "fbtAddBundle": "Añadir {count} artículos al carrito",
       "fbtAddedBundle": "Se añadieron {count} artículos del paquete al carrito",
       "fbtSelectAll": "Seleccionar todo",
-      "fbtThisItem": "Este artículo"
+      "fbtThisItem": "Este artículo",
+      "fbtSelectOptions": "Elegir opciones",
+      "fbtVariantRequiredHint": "Elige una opción para incluir en el paquete",
+      "fbtVariantSelected": "Seleccionado: {variant}",
+      "fbtPartialWarning": "Se agregaron {added} de {total} artículos. Omitidos: {skipped}",
+      "fbtNoneAdded": "Los artículos seleccionados requieren opciones o no están disponibles.",
+      "fbtFreeShippingUnlocked": "¡Este paquete desbloquea envío gratis!",
+      "fbtFreeShippingRemaining": "Agrega {amount} más para envío gratis",
+      "loyaltyEarnEstimate": "Gana aprox. {points} puntos con este producto",
+      "loyaltyEarnSignInHint": "Inicia sesión para ganar aprox. {points} puntos"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",
@@ -2614,7 +2642,17 @@
         "OUT_OF_STOCK": "Actualmente agotado",
         "MAX_QUANTITY_REACHED": "Ya tienes la cantidad máxima disponible en tu carrito",
         "CART_UNAVAILABLE": "No se pudo añadir al carrito"
-      }
+      },
+      "rewardsRefresh": "Actualizar",
+      "pointsUnit": "pts",
+      "pointsWithUnit": "{points} pts",
+      "redeemedVoucherTitle": "¡Cupón listo para usar!",
+      "redeemedVoucherCodeLabel": "Código de cupón",
+      "redeemedVoucherCopy": "Copiar código",
+      "redeemedVoucherCopied": "Código copiado: {code}",
+      "redeemedVoucherUseCart": "Ir al carrito",
+      "redeemedVoucherUseCheckout": "Usar en el pago",
+      "redeemedVoucherDismiss": "Cerrar"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",

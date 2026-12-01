@@ -290,7 +290,11 @@
     "moduleSearchPlaceholder": "Search admin modules...",
     "moduleSearchLabel": "Quick jump to admin module",
     "moduleSearchEmpty": "No matching modules",
-    "languageLabel": "Admin language"
+    "languageLabel": "Admin language",
+    "openAlertsBadge": "{count} open alerts",
+    "openAlertsAria": "{count} open system alerts — open Alerts Center",
+    "loyalty": "Loyalty & Points",
+    "loyaltyAdjustActions": "Loyalty points adjustment"
   },
   "nav": {
     "sell": "Seller center",
@@ -365,7 +369,10 @@
     "searchSuggestOutOfStock": "Sold out",
     "searchSuggestViewAll": "Search all for \"{query}\"",
     "searchSuggestCategoryCount": "{count} items",
-    "mobileBottomNav": "Quick navigation"
+    "mobileBottomNav": "Quick navigation",
+    "loyaltyRewards": "Paw Rewards",
+    "loyaltyPointsBadge": "{points} pts",
+    "loyaltyPointsAria": "Paw Rewards balance: {points} points"
   },
   "home": {
     "quick": {
@@ -1035,7 +1042,8 @@
       "applicableCategories": "Eligible Categories",
       "applicableProducts": "Eligible Products",
       "maxClaimsPerUser": "Max Claims Per User",
-      "discountPreview": "Preview: {orderAmount} order saves {savings}"
+      "discountPreview": "Preview: {orderAmount} order saves {savings}",
+      "privateScope": "Private (Loyalty)"
     },
     "cart": {
       "title": "Cart",
@@ -1738,7 +1746,15 @@
       "zeroPayableSubmit": "Confirm order ({amount})",
       "promoCodeGuestApplied": "Promo code {code} will be applied at order confirmation.",
       "taxInvoiceToggle": "I need a Mexico SAT / CFDI tax invoice",
-      "mxnBillingDisclosure": "Prices shown in {currency} are estimates. All payments are settled in Mexican Pesos ({amount})."
+      "mxnBillingDisclosure": "Prices shown in {currency} are estimates. All payments are settled in Mexican Pesos ({amount}).",
+      "promoCodeChecking": "Validating promo code...",
+      "promoCodeGuestValid": "Promo code {code} valid — saves {amount}!",
+      "promoCodeGuestInvalid": "Promo code is invalid or not eligible for this order.",
+      "promoCodeRemove": "Remove",
+      "promoCodeGuestDiscount": "Promo code ({code})",
+      "loyaltyEarnTitle": "Paw Rewards",
+      "loyaltyEarnEstimate": "You will earn ~{points} pts upon order completion",
+      "loyaltyEarnGuestHint": "Create an account after checkout to earn ~{points} pts on future orders"
     },
     "orderTracking": {
       "title": "Track order",
@@ -1987,7 +2003,25 @@
       "abandonedCartsUsers": "Shoppers",
       "abandonedCartsQty": "Cart Qty",
       "abandonedCartsPotential": "Potential Revenue",
-      "exportFullBiCsv": "Export Full BI CSV"
+      "exportFullBiCsv": "Export Full BI CSV",
+      "rangeMaxDaysError": "Custom range cannot exceed {max} days.",
+      "staleDataWarning": "Showing previous dashboard data because the latest refresh failed.",
+      "abandonedWindowLabel": "Inactivity window",
+      "abandonedWindow6h": "6h+",
+      "abandonedWindow24h": "24h+",
+      "abandonedWindow72h": "72h+",
+      "abandonedWindow7d": "7d+",
+      "abandonedRemindAction": "Send Reminders",
+      "abandonedRemindPreview": "Dry Run",
+      "abandonedRemindConfirm": "Send abandoned-cart reminder emails to eligible shoppers ({hours}h+ inactive)?",
+      "abandonedRemindSuccess": "Sent {sent} reminder(s) ({skipped} skipped in cooldown, {failed} failed).",
+      "abandonedRemindDryRunResult": "Dry run: {eligible} eligible of {candidates} candidates ({skipped} in cooldown).",
+      "abandonedRemindFailed": "Failed to dispatch abandoned-cart reminders",
+      "abandonedViewInventory": "View SKU",
+      "loyaltyTileTitle": "Loyalty Program",
+      "loyaltyTileAccounts": "{count} members",
+      "loyaltyTileActivePoints": "{points} active pts",
+      "loyaltyTileManage": "Manage Loyalty"
     },
     "adminUsers": {
       "title": "Users",
@@ -2477,7 +2511,16 @@
       "currentFile": "Current file",
       "configuredLevel": "Configured level",
       "availableLogFiles": "Available log files",
-      "noLogFiles": "No log files yet. They appear after the app restarts and writes logs."
+      "noLogFiles": "No log files yet. They appear after the app restarts and writes logs.",
+      "previewTitle": "Inline Log Preview",
+      "previewAction": "Preview Logs",
+      "previewLimitLabel": "Max lines",
+      "previewSummary": "Showing {count} matching line(s)",
+      "previewTruncated": "Output truncated at {limit} lines — narrow your filters or download the full log.",
+      "previewEmpty": "No log lines matched the selected time range and filters.",
+      "previewFailed": "Failed to preview runtime logs",
+      "copyPreview": "Copy lines",
+      "copiedPreview": "Preview lines copied to clipboard"
     },
     "configCenter": {
       "title": "Config Center",
@@ -2988,7 +3031,17 @@
         "OUT_OF_STOCK": "Currently out of stock",
         "MAX_QUANTITY_REACHED": "Maximum available quantity is already in your cart",
         "CART_UNAVAILABLE": "Could not be added to cart"
-      }
+      },
+      "rewardsRefresh": "Refresh",
+      "pointsUnit": "pts",
+      "pointsWithUnit": "{points} pts",
+      "redeemedVoucherTitle": "Voucher ready to use!",
+      "redeemedVoucherCodeLabel": "Voucher code",
+      "redeemedVoucherCopy": "Copy code",
+      "redeemedVoucherCopied": "Voucher code copied: {code}",
+      "redeemedVoucherUseCart": "Go to Cart",
+      "redeemedVoucherUseCheckout": "Use at Checkout",
+      "redeemedVoucherDismiss": "Dismiss"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3245,7 +3298,20 @@
       "csvShipDownloadPending": "Download Pending Orders CSV",
       "csvShipPartialWarning": "Shipped {shipped} orders, but {failed} rows failed — review errors below.",
       "csvShipAllFailed": "No orders were shipped ({failed} rows failed). Fix the errors below and retry.",
-      "csvShipAlreadyApplied": "This CSV batch has already been applied. Upload a new file to run another batch."
+      "csvShipAlreadyApplied": "This CSV batch has already been applied. Upload a new file to run another batch.",
+      "partiallyRefundedBadge": "Partial refund",
+      "partiallyRefundedAmount": "Refunded {refunded} / {total}",
+      "invoiceFilterAll": "All invoices",
+      "invoiceFilterRequested": "CFDI requested",
+      "invoiceFilterNotRequested": "No invoice",
+      "detailActionsTitle": "Quick Actions",
+      "detailShipAction": "Ship Order",
+      "detailApproveReturn": "Approve Return",
+      "detailRejectReturn": "Reject Return",
+      "detailRefundAction": "Issue Refund",
+      "csvTemplateDownloadedPending": "Downloaded CSV with {count} pending order(s).",
+      "csvTemplateSampleFallback": "No pending orders found — downloaded sample CSV template instead.",
+      "csvTemplateDownloadedBlank": "Downloaded blank batch-ship CSV template."
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3443,7 +3509,19 @@
         "PET_BIRTHDAY_COUPON_RUN": "Run pet birthday coupons",
         "PET_BIRTHDAY_COUPON_CONFIG_UPDATE": "Update birthday coupon config",
         "PET_BIRTHDAY_COUPON_REISSUE": "Reissue birthday coupon",
-        "PET_GALLERY_PHOTO_DELETE": "Delete pet gallery photo"
+        "PET_GALLERY_PHOTO_DELETE": "Delete pet gallery photo",
+        "SECKILL_CAMPAIGN_CREATE": "Create seckill campaign",
+        "SECKILL_CAMPAIGN_UPDATE": "Update seckill campaign",
+        "SECKILL_CAMPAIGN_STATUS": "Update seckill status",
+        "SECKILL_CAMPAIGN_DELETE": "Delete seckill campaign",
+        "PRODUCT_INVENTORY_EXPORT": "Export inventory",
+        "ORDER_BATCH_SHIP_CSV": "Batch ship via CSV",
+        "ORDER_BATCH_SHIP_TEMPLATE": "Download batch-ship template",
+        "DOCKER_START": "Start Docker container",
+        "DOCKER_STOP": "Stop Docker container",
+        "DOCKER_RESTART": "Restart Docker container",
+        "LOYALTY_POINTS_ADJUST": "Adjust loyalty points",
+        "ABANDONED_CART_REMIND": "Send abandoned-cart reminders"
       },
       "resourceTypeLabels": {
         "USER": "User",
@@ -3468,7 +3546,11 @@
         "PRODUCT_IMPORT": "Product import",
         "COUPON": "Coupon",
         "COUPON_CONFIG": "Coupon config",
-        "PET_GALLERY": "Pet gallery"
+        "PET_GALLERY": "Pet gallery",
+        "LOYALTY_ACCOUNT": "Loyalty account",
+        "ANALYTICS": "Analytics",
+        "DOCKER": "Docker",
+        "SECKILL": "Seckill"
       },
       "messageLabels": {
         "User logout": "User logout",
@@ -4147,7 +4229,14 @@
       "originalPriceValidation": "Original price must be higher than base price.",
       "bundleValidationRequired": "Add at least one bundle item and a positive bundle price when bundle is enabled.",
       "variantQuickFill": "Bulk Fill Variants",
-      "variantQuickFillApply": "Apply to All Variants"
+      "variantQuickFillApply": "Apply to All Variants",
+      "fbtPreviewTitle": "Frequently Bought Together Preview",
+      "fbtPreviewSubtitle": "Shows live co-purchase pairings and category fallbacks surfaced on the product page.",
+      "fbtPreviewEmpty": "No companion recommendations found for this product yet.",
+      "fbtPreviewFailed": "Failed to load Frequently Bought Together preview",
+      "fbtSourceCoPurchase": "Co-purchase ({count}x)",
+      "fbtSourceFallback": "Category fallback",
+      "fbtPreviewRefresh": "Refresh pairings"
     },
     "productList": {
       "title": "Categories",
@@ -4287,7 +4376,15 @@
       "viewGrid": "Grid view",
       "viewList": "List view",
       "inStockBadge": "In Stock",
-      "outOfStockBadge": "Out of Stock"
+      "outOfStockBadge": "Out of Stock",
+      "pricePresetsLabel": "Quick budget",
+      "pricePresetUnder": "Under {max}",
+      "pricePresetRange": "{min} – {max}",
+      "pricePresetOver": "{min}+",
+      "priceMinLabel": "Min",
+      "priceMaxLabel": "Max",
+      "priceApplyRange": "Apply",
+      "priceRangeInvalid": "Min price cannot exceed max price."
     },
     "compare": {
       "title": "Product comparison",
@@ -4783,7 +4880,16 @@
       "fbtAddBundle": "Add {count} Items to Cart",
       "fbtAddedBundle": "Added {count} bundle items to your cart",
       "fbtSelectAll": "Select all",
-      "fbtThisItem": "This item"
+      "fbtThisItem": "This item",
+      "fbtSelectOptions": "Select options",
+      "fbtVariantRequiredHint": "Choose an option to include in bundle",
+      "fbtVariantSelected": "Selected: {variant}",
+      "fbtPartialWarning": "Added {added} of {total} items. Skipped: {skipped}",
+      "fbtNoneAdded": "Selected bundle items need options or are unavailable.",
+      "fbtFreeShippingUnlocked": "This bundle unlocks free shipping!",
+      "fbtFreeShippingRemaining": "Add {amount} more to unlock free shipping",
+      "loyaltyEarnEstimate": "Earn ~{points} Paw Points on this item",
+      "loyaltyEarnSignInHint": "Sign in to earn ~{points} Paw Points"
     },
     "permissions": {
       "title": "Permission management",
@@ -4934,6 +5040,40 @@
       "confirmStopDesc": "Stopping this live container may interrupt dependent services.",
       "confirmRestartTitle": "Restart container {name}?",
       "confirmRestartDesc": "Restarting this live container will briefly interrupt active connections."
+    },
+    "adminLoyalty": {
+      "title": "Loyalty & Points",
+      "summaryTitle": "Loyalty Program Overview",
+      "totalAccounts": "Loyalty Accounts",
+      "activePoints": "Active Points Liability",
+      "lifetimeIssued": "Lifetime Issued",
+      "lifetimeRedeemed": "Lifetime Redeemed",
+      "lifetimeSpend": "Qualifying Spend",
+      "tierColumn": "Tier",
+      "pointsColumn": "Points",
+      "lifetimePointsColumn": "Lifetime Pts",
+      "manageButton": "Loyalty",
+      "modalTitle": "Loyalty Account — {user}",
+      "ledgerTitle": "Points Ledger",
+      "ledgerEmpty": "No loyalty ledger activity yet.",
+      "adjustTitle": "Adjust Points",
+      "pointsDeltaLabel": "Points Delta (+/-)",
+      "pointsDeltaRequired": "Enter a non-zero integer delta",
+      "reasonLabel": "Audit Reason",
+      "reasonPlaceholder": "e.g. CS goodwill credit for delayed delivery",
+      "reasonRequired": "A clear adjustment reason is required",
+      "adjustSubmit": "Apply Adjustment",
+      "adjustSuccess": "Adjusted points by {delta}. New balance: {balance} pts.",
+      "adjustReplayNotice": "Adjustment already applied (idempotent replay).",
+      "adjustFailed": "Failed to adjust loyalty points",
+      "loadFailed": "Failed to load loyalty data",
+      "noAdjustPermission": "Missing loyalty:adjust permission",
+      "eventLabels": {
+        "ORDER_EARN": "Order Earned",
+        "ORDER_CLAWBACK": "Refund Clawback",
+        "REDEEM_COUPON": "Voucher Redeemed",
+        "ADMIN_ADJUST": "Admin Adjustment"
+      }
     }
   },
   "notFound": {

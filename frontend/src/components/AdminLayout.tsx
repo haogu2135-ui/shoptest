@@ -112,6 +112,8 @@ const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(() => getLocalStorageItem(ADMIN_SIDER_COLLAPSED_KEY) === 'true');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
+  const [openAlertCount, setOpenAlertCount] = useState(0);
+  const [criticalAlertCount, setCriticalAlertCount] = useState(0);
   const [currentRole, setCurrentRole] = useState<string>('');
   const [adminIdentity, setAdminIdentity] = useState<string>(() => getLocalStorageItem('username') || '');
   const [permissions, setPermissions] = useState<string[]>([]);
@@ -122,6 +124,8 @@ const AdminLayout: React.FC = () => {
   const layoutMountedRef = useRef(true);
   const supportUnreadRequestSeqRef = useRef(0);
   const supportUnreadAbortRef = useRef<AbortController | null>(null);
+  const alertSummaryRequestSeqRef = useRef(0);
+  const alertSummaryAbortRef = useRef<AbortController | null>(null);
   const { t, language, setLanguage } = useLanguage();
 
   const isSuperAdmin = isSuperAdminRole(currentRole);
@@ -145,7 +149,7 @@ const AdminLayout: React.FC = () => {
       canSee('orders') ? { key: '/admin/orders', icon: <ShoppingOutlined />, label: t('adminLayout.orders') } : null,
       canSee('logistics-carriers') ? { key: '/admin/logistics-carriers', icon: <TruckOutlined />, label: t('adminLayout.logisticsCarriers') } : null,
       canSee('users') ? { key: '/admin/users', icon: <TeamOutlined />, label: t('adminLayout.users') } : null,
-      canSee('permissions') ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
+      isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
       canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
       canSee('questions') ? { key: '/admin/questions', icon: <QuestionCircleOutlined />, label: t('adminLayout.questions') } : null,
       canSee('coupons') ? { key: '/admin/coupons', icon: <GiftOutlined />, label: t('adminLayout.coupons') } : null,
@@ -153,16 +157,25 @@ const AdminLayout: React.FC = () => {
       canSee('announcements') ? { key: '/admin/announcements', icon: <SoundOutlined />, label: t('adminLayout.announcements') } : null,
       canSee('seckill') ? { key: '/admin/seckill', icon: <ThunderboltOutlined />, label: t('adminLayout.seckill') } : null,
       canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <AuditOutlined />, label: t('adminLayout.auditLogs') } : null,
-      canSee('alerts') ? { key: '/admin/alerts', icon: <AlertOutlined />, label: t('adminLayout.alerts') } : null,
+      canSee('alerts') ? {
+        key: '/admin/alerts',
+        icon: <AlertOutlined />,
+        label: (
+          <span className="admin-layout__alertsMenuLabel">
+            {t('adminLayout.alerts')}
+            {openAlertCount > 0 ? <ShopBadge count={openAlertCount} size="small" className="admin-layout__alertsBadge" /> : null}
+          </span>
+        ),
+      } : null,
       canSeeBugs ? { key: '/admin/bugs', icon: <BugOutlined />, label: t('adminLayout.bugs') } : null,
       canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <StopOutlined />, label: t('adminLayout.ipBlacklist') } : null,
       canSee('logs') ? { key: '/admin/logs', icon: <FileTextOutlined />, label: t('adminLayout.logs') } : null,
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <CameraOutlined />, label: t('adminLayout.petGallery') } : null,
       canSee('registry') ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
       canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />, label: t('adminLayout.configCenter') } : null,
-      canSee('docker') ? { key: '/admin/docker', icon: <ContainerOutlined />, label: t('adminLayout.docker') } : null,
+      canSee('docker') && canSee(DOCKER_READ_PERMISSION) ? { key: '/admin/docker', icon: <ContainerOutlined />, label: t('adminLayout.docker') } : null,
       canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />, label: t('adminLayout.trafficControl') } : null,
-      canSee('system') ? { key: '/admin/system', icon: <SettingOutlined />, label: t('adminLayout.system') } : null,
+      isSuperAdmin ? { key: '/admin/system', icon: <SettingOutlined />, label: t('adminLayout.system') } : null,
       canSee('support') ? {
         key: '/admin/support',
         icon: <CustomerServiceOutlined />,
@@ -175,7 +188,7 @@ const AdminLayout: React.FC = () => {
       } : null,
     ];
     return items.filter(isAdminMenuItem);
-  }, [canSee, canSeeBugs, supportUnread, t]);
+  }, [canSee, canSeeBugs, isSuperAdmin, openAlertCount, supportUnread, t]);
   const groupedMenuItems = useMemo<NonNullable<MenuProps['items']>>(() => {
     const byGroup: Record<AdminMenuGroupKey, AdminMenuItem[]> = {
       'group:dashboard': [],
@@ -248,6 +261,9 @@ const AdminLayout: React.FC = () => {
     if (selectedAdminPath === '/admin/support') {
       return t('adminLayout.support');
     }
+    if (selectedAdminPath === '/admin/alerts') {
+      return t('adminLayout.alerts');
+    }
     const activeItem = menuItems.find((item) => item.key === selectedAdminPath);
     if (activeItem && typeof activeItem.label === 'string') {
       return activeItem.label;
@@ -269,9 +285,11 @@ const AdminLayout: React.FC = () => {
   const moduleSearchOptions = useMemo(() => menuItems.map((item) => {
     const textLabel = item.key === '/admin/support'
       ? t('adminLayout.support')
-      : typeof item.label === 'string'
-        ? item.label
-        : item.key;
+      : item.key === '/admin/alerts'
+        ? t('adminLayout.alerts')
+        : typeof item.label === 'string'
+          ? item.label
+          : item.key;
     const groupKey = ADMIN_ROUTE_GROUP_MAP[item.key] || 'group:system';
     const groupLabel = groupLabelByKey[groupKey];
     return {
@@ -296,6 +314,7 @@ const AdminLayout: React.FC = () => {
   }, [setLanguage]);
   const currentAdminRouteAllowed = location.pathname === '/admin' || Boolean(selectedAdminPath);
   const canSeeSupport = canSee('support');
+  const canSeeAlerts = canSee('alerts');
   const supportRouteActive = isAdminMenuRouteMatch(location.pathname, '/admin/support');
   const handleSiderCollapse = useCallback((nextCollapsed: boolean, collapseType?: 'clickTrigger' | 'responsive') => {
     setCollapsed(nextCollapsed);
@@ -383,6 +402,9 @@ const AdminLayout: React.FC = () => {
       supportUnreadRequestSeqRef.current += 1;
       supportUnreadAbortRef.current?.abort();
       supportUnreadAbortRef.current = null;
+      alertSummaryRequestSeqRef.current += 1;
+      alertSummaryAbortRef.current?.abort();
+      alertSummaryAbortRef.current = null;
     };
   }, []);
 
@@ -476,6 +498,71 @@ const AdminLayout: React.FC = () => {
       && supportRouteActive,
     intervalMs: 15000,
     run: loadSupportUnread,
+  });
+
+  const loadAlertSummary = useCallback(async () => {
+    if (
+      !layoutMountedRef.current
+      || checking
+      || verifyUnavailable
+      || !canSeeAlerts
+      || !adminDocumentIsVisible()
+      || typeof adminApi?.getAlertSummary !== 'function'
+    ) {
+      return;
+    }
+    const requestSeq = alertSummaryRequestSeqRef.current + 1;
+    alertSummaryRequestSeqRef.current = requestSeq;
+    alertSummaryAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    alertSummaryAbortRef.current = abortController;
+    const isCurrentRequest = () => layoutMountedRef.current
+      && alertSummaryRequestSeqRef.current === requestSeq
+      && alertSummaryAbortRef.current === abortController
+      && !abortController.signal.aborted;
+    try {
+      const res = await adminApi.getAlertSummary({ signal: abortController.signal });
+      if (!isCurrentRequest()) return;
+      const openCount = Number(res?.data?.openCount);
+      const openBySeverity = res?.data?.openBySeverity || {};
+      const critical = Number(openBySeverity.CRITICAL || 0) + Number(openBySeverity.ERROR || 0);
+      setOpenAlertCount(Number.isFinite(openCount) && openCount > 0 ? Math.floor(openCount) : 0);
+      setCriticalAlertCount(Number.isFinite(critical) && critical > 0 ? Math.floor(critical) : 0);
+    } catch (error) {
+      if (isCurrentRequest()) {
+        setOpenAlertCount(0);
+        setCriticalAlertCount(0);
+        reportNonBlockingError('AdminLayout.loadAlertSummary', error);
+      }
+    } finally {
+      if (alertSummaryAbortRef.current === abortController) alertSummaryAbortRef.current = null;
+    }
+  }, [canSeeAlerts, checking, verifyUnavailable]);
+
+  useEffect(() => {
+    if (checking || verifyUnavailable || !canSeeAlerts) {
+      alertSummaryRequestSeqRef.current += 1;
+      alertSummaryAbortRef.current?.abort();
+      alertSummaryAbortRef.current = null;
+      setOpenAlertCount(0);
+      setCriticalAlertCount(0);
+      return;
+    }
+    void loadAlertSummary();
+    const refreshAlertsWhenVisible = () => {
+      if (adminDocumentIsVisible()) void loadAlertSummary();
+    };
+    document.addEventListener('visibilitychange', refreshAlertsWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshAlertsWhenVisible);
+  }, [canSeeAlerts, checking, loadAlertSummary, verifyUnavailable]);
+
+  useVisiblePolling({
+    enabled: process.env.NODE_ENV !== 'test'
+      && !checking
+      && !verifyUnavailable
+      && canSeeAlerts,
+    intervalMs: 30000,
+    run: loadAlertSummary,
   });
 
   const handleLogout = () => {
@@ -690,6 +777,18 @@ const AdminLayout: React.FC = () => {
                     </ShopTag>
                   ) : null}
                 </div>
+              ) : null}
+              {canSeeAlerts && openAlertCount > 0 ? (
+                <Link
+                  to="/admin/alerts"
+                  className={criticalAlertCount > 0 ? 'admin-layout__alertsPill admin-layout__alertsPill--critical' : 'admin-layout__alertsPill'}
+                  data-testid="admin-header-alerts-badge"
+                  aria-label={t('adminLayout.openAlertsAria', { count: openAlertCount })}
+                  title={t('adminLayout.openAlertsAria', { count: openAlertCount })}
+                >
+                  <AlertOutlined aria-hidden="true" />
+                  <span>{t('adminLayout.openAlertsBadge', { count: openAlertCount })}</span>
+                </Link>
               ) : null}
               {canSeeBugs ? (
                 <ShopTooltip title={canSubmitBugs ? undefined : t('adminLayout.noPermission')}>

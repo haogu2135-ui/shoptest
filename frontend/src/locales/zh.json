@@ -290,7 +290,11 @@
     "moduleSearchPlaceholder": "搜索后台模块...",
     "moduleSearchLabel": "快速跳转后台模块",
     "moduleSearchEmpty": "未找到匹配模块",
-    "languageLabel": "后台语言"
+    "languageLabel": "后台语言",
+    "openAlertsBadge": "{count} 条未处理告警",
+    "openAlertsAria": "当前有 {count} 条未处理系统告警，点击查看告警中心",
+    "loyalty": "会员积分管理",
+    "loyaltyAdjustActions": "积分人工调整"
   },
   "nav": {
     "sell": "卖家中心",
@@ -365,7 +369,10 @@
     "searchSuggestOutOfStock": "已售罄",
     "searchSuggestViewAll": "查看“{query}”的全部结果",
     "searchSuggestCategoryCount": "{count} 件商品",
-    "mobileBottomNav": "快捷导航"
+    "mobileBottomNav": "快捷导航",
+    "loyaltyRewards": "会员积分",
+    "loyaltyPointsBadge": "{points} 积分",
+    "loyaltyPointsAria": "当前可用会员积分：{points} 分"
   },
   "home": {
     "quick": {
@@ -948,7 +955,8 @@
       "applicableCategories": "适用分类",
       "applicableProducts": "适用商品",
       "maxClaimsPerUser": "每人限领次数",
-      "discountPreview": "预览：满 {orderAmount} 可省 {savings}"
+      "discountPreview": "预览：满 {orderAmount} 可省 {savings}",
+      "privateScope": "专属（积分兑换）"
     },
     "cart": {
       "title": "购物车",
@@ -1493,7 +1501,15 @@
       "viewGrid": "网格视图",
       "viewList": "列表视图",
       "inStockBadge": "现货",
-      "outOfStockBadge": "缺货"
+      "outOfStockBadge": "缺货",
+      "pricePresetsLabel": "快捷预算",
+      "pricePresetUnder": "{max} 以下",
+      "pricePresetRange": "{min} – {max}",
+      "pricePresetOver": "{min} 以上",
+      "priceMinLabel": "最低价",
+      "priceMaxLabel": "最高价",
+      "priceApplyRange": "应用",
+      "priceRangeInvalid": "最低价不能高于最高价。"
     },
     "compare": {
       "title": "商品对比",
@@ -1983,7 +1999,15 @@
       "zeroPayableSubmit": "确认下单（{amount}）",
       "promoCodeGuestApplied": "优惠码 {code} 将在提交订单时生效。",
       "taxInvoiceToggle": "需要墨西哥 SAT / CFDI 税务发票",
-      "mxnBillingDisclosure": "以 {currency} 显示的价格仅供参考，所有支付均以墨西哥比索（{amount}）结算。"
+      "mxnBillingDisclosure": "以 {currency} 显示的价格仅供参考，所有支付均以墨西哥比索（{amount}）结算。",
+      "promoCodeChecking": "正在校验优惠码...",
+      "promoCodeGuestValid": "优惠码 {code} 有效，立减 {amount}！",
+      "promoCodeGuestInvalid": "优惠码无效或不满足本订单使用条件。",
+      "promoCodeRemove": "移除",
+      "promoCodeGuestDiscount": "优惠码 ({code})",
+      "loyaltyEarnTitle": "会员积分回馈",
+      "loyaltyEarnEstimate": "订单完成后预计可获得约 {points} 积分",
+      "loyaltyEarnGuestHint": "下单后注册会员，未来订单预计可赚取约 {points} 积分"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -2232,7 +2256,25 @@
       "abandonedCartsUsers": "涉及买家",
       "abandonedCartsQty": "加购件数",
       "abandonedCartsPotential": "潜在营收",
-      "exportFullBiCsv": "导出完整商业分析 CSV"
+      "exportFullBiCsv": "导出完整商业分析 CSV",
+      "rangeMaxDaysError": "自定义日期区间不能超过 {max} 天。",
+      "staleDataWarning": "最新刷新失败，当前展示上一次成功加载的看板数据。",
+      "abandonedWindowLabel": "闲置时长",
+      "abandonedWindow6h": "6小时+",
+      "abandonedWindow24h": "24小时+",
+      "abandonedWindow72h": "72小时+",
+      "abandonedWindow7d": "7天+",
+      "abandonedRemindAction": "发送召回提醒",
+      "abandonedRemindPreview": "试运行预览",
+      "abandonedRemindConfirm": "确认向满足条件的闲置购物车用户（超过 {hours} 小时）发送邮件提醒？",
+      "abandonedRemindSuccess": "已发送 {sent} 封提醒邮件（{skipped} 人冷却跳过，{failed} 失败）。",
+      "abandonedRemindDryRunResult": "试运行结果：候选 {candidates} 人，可发送 {eligible} 人（{skipped} 人在冷却期内）。",
+      "abandonedRemindFailed": "发送弃单提醒失败",
+      "abandonedViewInventory": "查看库存",
+      "loyaltyTileTitle": "会员积分概况",
+      "loyaltyTileAccounts": "{count} 位会员",
+      "loyaltyTileActivePoints": "{points} 可用积分",
+      "loyaltyTileManage": "管理积分"
     },
     "adminUsers": {
       "title": "用户",
@@ -2722,7 +2764,16 @@
       "currentFile": "当前文件",
       "configuredLevel": "配置级别",
       "availableLogFiles": "可下载日志文件",
-      "noLogFiles": "暂无日志文件，应用重启并产生日志后会显示"
+      "noLogFiles": "暂无日志文件，应用重启并产生日志后会显示",
+      "previewTitle": "在线日志预览",
+      "previewAction": "在线预览",
+      "previewLimitLabel": "最多行数",
+      "previewSummary": "共匹配显示 {count} 行日志",
+      "previewTruncated": "结果已截断至 {limit} 行，请缩小筛选范围或下载完整日志。",
+      "previewEmpty": "所选时间范围和筛选条件下没有匹配的日志行。",
+      "previewFailed": "在线预览运行日志失败",
+      "copyPreview": "复制日志",
+      "copiedPreview": "已复制预览日志到剪贴板"
     },
     "configCenter": {
       "title": "配置中心",
@@ -2951,7 +3002,20 @@
       "csvShipDownloadPending": "下载待发货订单 CSV",
       "csvShipPartialWarning": "已成功发货 {shipped} 笔，但有 {failed} 行失败，请查看下方错误详情。",
       "csvShipAllFailed": "没有订单成功发货（{failed} 行失败），请修正下方错误后重试。",
-      "csvShipAlreadyApplied": "该 CSV 批次已执行完成，请重新选择文件后再执行新批次。"
+      "csvShipAlreadyApplied": "该 CSV 批次已执行完成，请重新选择文件后再执行新批次。",
+      "partiallyRefundedBadge": "部分退款",
+      "partiallyRefundedAmount": "已退 {refunded} / {total}",
+      "invoiceFilterAll": "全部发票状态",
+      "invoiceFilterRequested": "需开票 (CFDI)",
+      "invoiceFilterNotRequested": "无需开票",
+      "detailActionsTitle": "快捷操作",
+      "detailShipAction": "立即发货",
+      "detailApproveReturn": "同意退货",
+      "detailRejectReturn": "驳回退货",
+      "detailRefundAction": "发起退款",
+      "csvTemplateDownloadedPending": "已下载包含 {count} 笔待发货订单的 CSV 模板。",
+      "csvTemplateSampleFallback": "当前无待发货订单，已为您下载示例 CSV 模板。",
+      "csvTemplateDownloadedBlank": "已下载空白批量发货 CSV 模板。"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3576,7 +3640,14 @@
       "originalPriceValidation": "划线原价必须高于商品售价。",
       "bundleValidationRequired": "启用组合套装时，请至少添加一个商品且套装价格大于 0。",
       "variantQuickFill": "批量填充规格",
-      "variantQuickFillApply": "应用到全部规格"
+      "variantQuickFillApply": "应用到全部规格",
+      "fbtPreviewTitle": "常买搭配预览 (FBT)",
+      "fbtPreviewSubtitle": "展示商品详情页实时推荐的共同购买搭配与类目兜底商品。",
+      "fbtPreviewEmpty": "该商品暂无可推荐的搭配商品。",
+      "fbtPreviewFailed": "加载常买搭配预览失败",
+      "fbtSourceCoPurchase": "共同购买 ({count}次)",
+      "fbtSourceFallback": "类目兜底",
+      "fbtPreviewRefresh": "刷新搭配"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -3783,7 +3854,16 @@
       "fbtAddBundle": "一键加购所选 {count} 件",
       "fbtAddedBundle": "已将 {count} 件组合商品加入购物车",
       "fbtSelectAll": "全选搭配",
-      "fbtThisItem": "当前商品"
+      "fbtThisItem": "当前商品",
+      "fbtSelectOptions": "选择规格",
+      "fbtVariantRequiredHint": "请先选择规格以加入组合",
+      "fbtVariantSelected": "已选：{variant}",
+      "fbtPartialWarning": "已加入 {added}/{total} 件商品，跳过：{skipped}",
+      "fbtNoneAdded": "所选组合商品需要先选规格或暂时缺货。",
+      "fbtFreeShippingUnlocked": "此组合已满足包邮条件！",
+      "fbtFreeShippingRemaining": "再加 {amount} 即可享包邮",
+      "loyaltyEarnEstimate": "购买本商品预计可得约 {points} 积分",
+      "loyaltyEarnSignInHint": "登录购买预计可得约 {points} 积分"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4127,7 +4207,17 @@
         "OUT_OF_STOCK": "当前已售罄",
         "MAX_QUANTITY_REACHED": "购物车中已达到可购数量上限",
         "CART_UNAVAILABLE": "暂时无法加入购物车"
-      }
+      },
+      "rewardsRefresh": "刷新",
+      "pointsUnit": "积分",
+      "pointsWithUnit": "{points} 积分",
+      "redeemedVoucherTitle": "优惠券已兑换成功！",
+      "redeemedVoucherCodeLabel": "优惠码",
+      "redeemedVoucherCopy": "复制优惠码",
+      "redeemedVoucherCopied": "已复制优惠码：{code}",
+      "redeemedVoucherUseCart": "前往购物车使用",
+      "redeemedVoucherUseCheckout": "立即去结算",
+      "redeemedVoucherDismiss": "关闭"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4543,7 +4633,19 @@
         "PET_BIRTHDAY_COUPON_RUN": "执行宠物生日券",
         "PET_BIRTHDAY_COUPON_CONFIG_UPDATE": "更新生日券配置",
         "PET_BIRTHDAY_COUPON_REISSUE": "补发生日券",
-        "PET_GALLERY_PHOTO_DELETE": "删除宠物图库照片"
+        "PET_GALLERY_PHOTO_DELETE": "删除宠物图库照片",
+        "SECKILL_CAMPAIGN_CREATE": "创建秒杀活动",
+        "SECKILL_CAMPAIGN_UPDATE": "更新秒杀活动",
+        "SECKILL_CAMPAIGN_STATUS": "更新秒杀状态",
+        "SECKILL_CAMPAIGN_DELETE": "删除秒杀活动",
+        "PRODUCT_INVENTORY_EXPORT": "导出库存报表",
+        "ORDER_BATCH_SHIP_CSV": "CSV 批量发货",
+        "ORDER_BATCH_SHIP_TEMPLATE": "下载批量发货模板",
+        "DOCKER_START": "启动容器",
+        "DOCKER_STOP": "停止容器",
+        "DOCKER_RESTART": "重启容器",
+        "LOYALTY_POINTS_ADJUST": "人工调整会员积分",
+        "ABANDONED_CART_REMIND": "发送弃单召回提醒"
       },
       "resourceTypeLabels": {
         "USER": "用户",
@@ -4568,7 +4670,11 @@
         "PRODUCT_IMPORT": "商品导入",
         "COUPON": "优惠券",
         "COUPON_CONFIG": "优惠券配置",
-        "PET_GALLERY": "宠物图库"
+        "PET_GALLERY": "宠物图库",
+        "LOYALTY_ACCOUNT": "积分账户",
+        "ANALYTICS": "数据分析",
+        "DOCKER": "Docker 容器",
+        "SECKILL": "秒杀活动"
       },
       "messageLabels": {
         "User logout": "用户退出登录",
@@ -4934,6 +5040,40 @@
       "confirmStopDesc": "停止运行中的容器可能会中断相关服务。",
       "confirmRestartTitle": "确认重启容器 {name}？",
       "confirmRestartDesc": "重启运行中的容器会短暂中断当前连接。"
+    },
+    "adminLoyalty": {
+      "title": "会员积分管理",
+      "summaryTitle": "会员积分总览",
+      "totalAccounts": "积分账户数",
+      "activePoints": "当前可用总积分",
+      "lifetimeIssued": "累计发放积分",
+      "lifetimeRedeemed": "累计兑换积分",
+      "lifetimeSpend": "累计达标消费",
+      "tierColumn": "等级",
+      "pointsColumn": "可用积分",
+      "lifetimePointsColumn": "累计积分",
+      "manageButton": "积分",
+      "modalTitle": "会员积分详情 — {user}",
+      "ledgerTitle": "积分流水",
+      "ledgerEmpty": "暂无积分变动记录。",
+      "adjustTitle": "人工调整积分",
+      "pointsDeltaLabel": "调整分值（正数增加 / 负数扣减）",
+      "pointsDeltaRequired": "请输入非零整数分值",
+      "reasonLabel": "调整原因（将写入审计日志）",
+      "reasonPlaceholder": "例如：物流延误客服关怀补偿",
+      "reasonRequired": "请填写明确的调整原因",
+      "adjustSubmit": "确认调整",
+      "adjustSuccess": "积分已调整 {delta}，最新余额：{balance} 积分。",
+      "adjustReplayNotice": "该调整已生效（幂等重放）。",
+      "adjustFailed": "积分调整失败",
+      "loadFailed": "加载积分数据失败",
+      "noAdjustPermission": "缺少积分调整权限 (loyalty:adjust)",
+      "eventLabels": {
+        "ORDER_EARN": "订单获得",
+        "ORDER_CLAWBACK": "退款扣回",
+        "REDEEM_COUPON": "兑换优惠券",
+        "ADMIN_ADJUST": "管理员调整"
+      }
     }
   },
   "notFound": {

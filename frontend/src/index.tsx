@@ -4,6 +4,7 @@ import type { Locale } from 'antd/es/locale';
 import App from './App';
 import { LanguageProvider, useLanguage } from './i18n';
 import { installGlobalErrorReporting, reportNonBlockingError } from './utils/nonBlockingError';
+import { registerServiceWorker } from './utils/serviceWorker';
 import './index.css';
 
 installGlobalErrorReporting();
@@ -147,4 +148,7 @@ if (rootElement) {
       </LanguageProvider>
     </React.StrictMode>
   );
+  if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
+    void registerServiceWorker();
+  }
 }

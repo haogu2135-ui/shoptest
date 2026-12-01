@@ -234,13 +234,14 @@ describe('AdminLayout visibility-aware polling', () => {
     expect(source).toContain('className="admin-layout__langSelect"');
     expect(source).toContain('className="admin-layout__moduleJump"');
 
-    // Distinct icons across previously duplicated sidebar entries
-    expect(source).toContain("canSee('permissions') ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />");
+    // Distinct icons across previously duplicated sidebar entries & Round 5 RBAC gating
+    expect(source).toContain("isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />");
     expect(source).toContain("canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <AuditOutlined />");
     expect(source).toContain("canSee('seckill') ? { key: '/admin/seckill', icon: <ThunderboltOutlined />");
     expect(source).toContain("canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />");
     expect(source).toContain("canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />");
-    expect(source).toContain("canSee('docker') ? { key: '/admin/docker', icon: <ContainerOutlined />");
+    expect(source).toContain("canSee('docker') && canSee(DOCKER_READ_PERMISSION) ? { key: '/admin/docker', icon: <ContainerOutlined />");
+    expect(source).toContain("isSuperAdmin ? { key: '/admin/system', icon: <SettingOutlined />");
   });
 
   it('organizes admin navigation into five collapsible groups with active-group auto-expand and no inline badge styles', () => {

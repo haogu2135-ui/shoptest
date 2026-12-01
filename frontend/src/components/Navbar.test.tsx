@@ -233,8 +233,8 @@ const flushScheduledIdleTasks = async () => {
     (scheduleIdleTask as jest.Mock).mock.calls.forEach(([callback]) => {
       callback();
     });
-    // Drain badge refresh promise chains (cart -> notification -> wishlist -> coupons -> alerts).
-    for (let i = 0; i < 8; i += 1) {
+    // Drain badge refresh promise chains (cart -> notification -> wishlist -> coupons -> alerts -> loyalty).
+    for (let i = 0; i < 12; i += 1) {
       await Promise.resolve();
     }
   });
@@ -983,6 +983,7 @@ describe('Navbar Android app download entry', () => {
     });
 
     renderNavbar();
+    await flushScheduledIdleTasks();
 
     const pill = await screen.findByTestId('nav-loyalty-pill');
     expect(pill).toHaveAttribute('href', '/profile?tab=rewards');
