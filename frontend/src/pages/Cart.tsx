@@ -415,18 +415,19 @@ const Cart: React.FC = () => {
         (item) => moveSavedItemToCartAccountAware(item.id),
       );
       if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
-      const fulfilledResults = results.filter(
-        (result): result is PromiseFulfilledResult<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> => (
-          result.status === 'fulfilled' && Boolean(result.value?.moved)
-        ),
-      );
+      const fulfilledResults: Array<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> = [];
+      for (const result of results) {
+        if (result.status === 'fulfilled' && Boolean(result.value?.moved)) {
+          fulfilledResults.push(result.value);
+        }
+      }
       const failedResult = results.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
       if (fulfilledResults.length === 0) {
         announceAccessibleMessage(getApiErrorMessage(failedResult?.reason, t('messages.operationFailed'), language), 'error');
         return;
       }
-      const lastWithCartItems = [...fulfilledResults].reverse().find((entry) => Array.isArray(entry.value.cartItems));
-      let nextItems = lastWithCartItems?.value.cartItems ?? null;
+      const lastWithCartItems = [...fulfilledResults].reverse().find((entry) => Array.isArray(entry.cartItems));
+      let nextItems = lastWithCartItems?.cartItems ?? null;
       if (!nextItems) {
         const response = await cartApi.getItems(0);
         if (!mountedRef.current) return;

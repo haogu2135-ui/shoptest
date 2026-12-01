@@ -685,7 +685,7 @@ const ProductDetail: React.FC = () => {
     const productId = Number(id);
     const syncStockAlert = (event?: Event) => {
       const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
-      if (Array.isArray(detail?.productIds)) {
+      if (detail && Array.isArray(detail.productIds)) {
         setIsAlerted(detail.productIds.includes(productId));
         return;
       }

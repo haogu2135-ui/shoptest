@@ -226,7 +226,7 @@ export const useProductListSessionData = ({
         const customDetail = event && event.type === STOCK_ALERTS_UPDATED_EVENT
           ? (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>).detail
           : undefined;
-        if (Array.isArray(customDetail?.productIds)) {
+        if (customDetail && Array.isArray(customDetail.productIds)) {
           setAlertedStockProductIds(new Set(customDetail.productIds));
         } else if (isStockAlertAuthenticated()) {
           const cached = getCachedActiveStockAlerts();

@@ -200,7 +200,7 @@ const ProductCompare: React.FC = () => {
     const syncAlerts = (event?: Event) => {
       if (disposed || !mountedRef.current) return;
       const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
-      if (Array.isArray(detail?.productIds)) {
+      if (detail && Array.isArray(detail.productIds)) {
         setAlertedProductIds(new Set(detail.productIds));
         return;
       }
