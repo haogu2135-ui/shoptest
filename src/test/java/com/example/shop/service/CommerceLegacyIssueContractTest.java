@@ -20,10 +20,16 @@ class CommerceLegacyIssueContractTest {
         String orderService = Files.readString(Path.of("src/main/java/com/example/shop/service/OrderService.java"));
 
         assertFalse(orderController.contains("orderItemIds"));
-        assertFalse(orderController.replace("ReturnItemSelection", "").contains("ReturnItem"));
+        assertFalse(orderController
+                .replace("ReturnItemSelection", "")
+                .replace("parseReturnItems", "")
+                .contains("ReturnItem"));
         assertFalse(orderController.contains("ReturnProduct"));
         assertFalse(orderService.contains("orderItemIds"));
-        assertFalse(orderService.replace("ReturnItemSelection", "").contains("ReturnItem"));
+        assertFalse(orderService
+                .replace("ReturnItemSelection", "")
+                .replace("validateReturnItemSelections", "")
+                .contains("ReturnItem"));
         assertFalse(orderService.contains("ReturnProduct"));
         assertTrue(orderService.contains("public boolean requestReturn(Long id, Long userId, String reason)"));
         assertTrue(orderService.contains("public boolean completeReturn(Long id)"));

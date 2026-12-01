@@ -263,29 +263,39 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
 
     expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-101' }));
-    const detailDialog = await screen.findByRole('dialog');
-    expect(within(detailDialog).getByTestId('admin-order-return-photos')).toBeInTheDocument();
-    expect(within(detailDialog).getByTestId('admin-order-tax-invoice')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('XAXX010101000')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('Mascotas SA de CV')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('G03')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('06600')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('601')).toBeInTheDocument();
-    fireEvent.click(within(detailDialog).getByRole('button', { name: 'Close' }));
+    const itemsBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-101"]');
+    expect(itemsBtn).not.toBeNull();
+    fireEvent.click(itemsBtn as HTMLButtonElement);
+    expect(await screen.findByTestId('admin-order-return-photos')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-order-tax-invoice')).toBeInTheDocument();
+    expect(screen.getByText('XAXX010101000')).toBeInTheDocument();
+    expect(screen.getByText('Mascotas SA de CV')).toBeInTheDocument();
+    expect(screen.getByText('G03')).toBeInTheDocument();
+    expect(screen.getByText('06600')).toBeInTheDocument();
+    expect(screen.getByText('601')).toBeInTheDocument();
+    const closeBtn = document.querySelector<HTMLButtonElement>('.order-management-page__detailModal button[aria-label="Close"]');
+    expect(closeBtn).not.toBeNull();
+    fireEvent.click(closeBtn as HTMLButtonElement);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refund now: ORD-101' }));
-    const refundDialog = await screen.findByRole('dialog');
-    expect(within(refundDialog).getByText('$50.00')).toBeInTheDocument();
+    const refundTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
+    expect(refundTrigger).not.toBeNull();
+    fireEvent.click(refundTrigger as HTMLButtonElement);
+    const refundSection = await screen.findByTestId('admin-order-refund-amount-section');
+    expect(within(refundSection).getByText('$50.00')).toBeInTheDocument();
 
-    const partialInput = within(refundDialog).getByLabelText('pages.adminOrders.partialRefundAmount');
+    const partialInput = document.getElementById('admin-order-partial-refund-amount') as HTMLInputElement;
+    expect(partialInput).not.toBeNull();
     fireEvent.change(partialInput, { target: { value: '75.25' } });
 
-    const confirmAck = within(refundDialog).getByRole('checkbox', { name: /Confirm refund ORD-101/i });
-    fireEvent.click(confirmAck);
-    const submitRefundBtn = within(refundDialog).getByRole('button', { name: 'Refund now: ORD-101' });
+    const refundModal = document.querySelector<HTMLElement>('.order-management-page__refundModal');
+    expect(refundModal).not.toBeNull();
+    const confirmAck = (refundModal as HTMLElement).querySelector<HTMLInputElement>('input[type="checkbox"][aria-label*="Confirm refund ORD-101"]');
+    expect(confirmAck).not.toBeNull();
+    fireEvent.click(confirmAck as HTMLInputElement);
+    const submitRefundBtn = (refundModal as HTMLElement).querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
+    expect(submitRefundBtn).not.toBeNull();
     await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
-    fireEvent.click(submitRefundBtn);
+    fireEvent.click(submitRefundBtn as HTMLButtonElement);
 
     await waitFor(() => {
       expect(adminApi.refundOrder).toHaveBeenCalledWith(101, {

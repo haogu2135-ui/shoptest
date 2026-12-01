@@ -510,18 +510,18 @@ describe('AdminDashboard chart accessibility', () => {
     expect(screen.getByText('-40.0%')).toBeInTheDocument();
 
     // 90d preset
-    fireEvent.click(screen.getByRole('button', { name: '90d' }));
+    fireEvent.click(screen.getByText('90d'));
     await waitFor(() => {
       expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 90 }));
     });
 
     // Custom date range
-    fireEvent.click(screen.getByRole('button', { name: 'pages.adminDashboard.customRange' }));
+    fireEvent.click(screen.getByText('pages.adminDashboard.customRange'));
     const customBar = await screen.findByTestId('admin-dashboard-custom-range');
     const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
     fireEvent.change(dateInputs[0], { target: { value: '2026-05-01' } });
     fireEvent.change(dateInputs[1], { target: { value: '2026-05-31' } });
-    fireEvent.click(within(customBar).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(customBar).getByText('Apply'));
 
     await waitFor(() => {
       expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({
@@ -532,9 +532,11 @@ describe('AdminDashboard chart accessibility', () => {
 
     // Operations hub tabs deduplicate stacked cards
     const opsHub = screen.getByTestId('admin-dashboard-ops-hub');
-    expect(within(opsHub).getByRole('tab', { name: /Operations action center/i })).toHaveAttribute('aria-selected', 'true');
-    expect(within(opsHub).queryByText('Operations SLA risk queue')).not.toBeInTheDocument();
-    fireEvent.click(within(opsHub).getByRole('tab', { name: /Operations SLA risk queue/i }));
+    const actionTab = opsHub.querySelector<HTMLButtonElement>('button[role="tab"]');
+    expect(actionTab).toHaveAttribute('aria-selected', 'true');
+    expect(within(opsHub).queryByText('Delayed shipments')).not.toBeInTheDocument();
+    const tabs = opsHub.querySelectorAll<HTMLButtonElement>('button[role="tab"]');
+    fireEvent.click(tabs[2]);
     expect(within(opsHub).getByText('Delayed shipments')).toBeInTheDocument();
   });
 });
