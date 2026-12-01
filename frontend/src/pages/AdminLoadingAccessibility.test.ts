@@ -2,15 +2,21 @@ import fs from 'fs';
 import path from 'path';
 
 const readPageSource = (filename: string) => fs.readFileSync(path.join(__dirname, filename), 'utf8');
+const readComponentSource = (filename: string) => fs.readFileSync(path.join(__dirname, '..', 'components', filename), 'utf8');
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const loadingCards = [
+const loadingCards: Array<{
+  file: string;
+  className: string;
+  cardLoading: boolean;
+  skeletonInsideCard?: boolean;
+}> = [
   { file: 'AnnouncementManagement.tsx', className: 'announcement-management__loadingState', cardLoading: true },
   { file: 'ProductManagement.tsx', className: 'product-management-page__loadingState', cardLoading: true },
   { file: 'SecurityAuditLogManagement.tsx', className: 'audit-log-page__loadingState', cardLoading: false },
   { file: 'CategoryManagement.tsx', className: 'category-management-page__loadingState', cardLoading: true },
   { file: 'UserManagement.tsx', className: 'user-management-page__loadingState', cardLoading: true },
-  { file: 'IpBlacklistManagement.tsx', className: 'ip-blacklist__loadingState', cardLoading: true },
+  { file: 'IpBlacklistManagement.tsx', className: 'ip-blacklist__loadingState', cardLoading: false, skeletonInsideCard: true },
   { file: 'BrandManagement.tsx', className: 'brand-management-page__loadingState', cardLoading: true },
   { file: 'PetGalleryManagement.tsx', className: 'pet-gallery-management-page__loadingState', cardLoading: true },
   { file: 'CouponManagement.tsx', className: 'coupon-management-page__loadingState', cardLoading: true },
@@ -33,8 +39,24 @@ const loadingRegions = [
 
 describe('admin loading accessibility guards', () => {
   it('keeps admin management loading cards announced as busy status regions', () => {
-    loadingCards.forEach(({ file, className, cardLoading }) => {
+    const skeletonSource = readComponentSource('ShopSkeleton.tsx');
+    expect(skeletonSource).toContain('role="status"');
+    expect(skeletonSource).toContain('aria-live="polite"');
+    expect(skeletonSource).toContain('aria-busy="true"');
+
+    loadingCards.forEach(({ file, className, cardLoading, skeletonInsideCard }) => {
       const source = readPageSource(file);
+      if (skeletonInsideCard) {
+        const blockMatch = source.match(
+          new RegExp(`<ShopCard\\s+[\\s\\S]*?className="${escapeRegExp(className)}"[\\s\\S]*?</ShopCard>`),
+        );
+        expect(blockMatch?.[0]).toBeTruthy();
+        const loadingCardBlock = blockMatch?.[0] || '';
+        expect(loadingCardBlock).toContain('<ShopSkeleton');
+        expect(loadingCardBlock).toContain("aria-label={t('common.loading')}");
+        return;
+      }
+
       const match = source.match(new RegExp(`<ShopCard\\s+[\\s\\S]*?className="${escapeRegExp(className)}"[\\s\\S]*?>`));
 
       expect(match?.[0]).toBeTruthy();

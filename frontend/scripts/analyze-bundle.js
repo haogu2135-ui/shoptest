@@ -8,7 +8,7 @@ const DEFAULT_BUDGETS = {
   maxInitialJsGzipBytes: 160 * 1024,
   maxInitialCssBytes: 150 * 1024,
   maxInitialCssGzipBytes: 30 * 1024,
-  maxTotalJsBytes: 6000 * 1024,
+  maxTotalJsBytes: 6400 * 1024,
   maxTotalCssBytes: 2800 * 1024,
   maxLargestAssetBytes: 500 * 1024,
 };

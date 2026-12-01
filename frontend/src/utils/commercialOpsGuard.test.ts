@@ -412,7 +412,7 @@ ${orderActions}`;
     expect(purchase).toContain('const handleBuyNow = async () => {');
     expect(engagement).toContain('export const useProductDetailEngagementActions');
     expect(engagement).toContain('const handleFavorite = async () => {');
-    expect(engagement).toContain('const handleStockAlert = () => {');
+    expect(engagement).toContain('const handleStockAlert = async () => {');
     expect(engagement).toContain('const handleCompare = () => {');
     expect(community).toContain('export const useProductDetailCommunityActions');
     expect(community).toContain('const handleAddReview = async (orderId: number, rating: number, comment: string, imageUrls: string[] = [], options?: ApiRequestOptions) => {');
