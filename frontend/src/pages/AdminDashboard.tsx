@@ -920,7 +920,7 @@ const AdminDashboard: React.FC = () => {
   const abandonedCartCount = Number(abandonedCartInsights?.abandonedCartCount || 0);
   const abandonedItemCount = Number(abandonedCartInsights?.abandonedItemCount || 0);
   const abandonedValue = Number(abandonedCartInsights?.abandonedValue || 0);
-  const abandonedTopProducts: AbandonedCartProductItem[] = Array.isArray(abandonedCartInsights?.topProducts)
+  const abandonedTopProducts: AbandonedCartProductItem[] = abandonedCartInsights && Array.isArray(abandonedCartInsights.topProducts)
     ? abandonedCartInsights.topProducts
     : [];
   const maxCategoryRevenue = categoryRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
