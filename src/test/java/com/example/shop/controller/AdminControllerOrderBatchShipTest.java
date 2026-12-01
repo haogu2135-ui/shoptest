@@ -121,6 +121,44 @@ class AdminControllerOrderBatchShipTest {
         assertTrue(metadata.getValue().contains("failedIds=12,bad,13"));
     }
 
+    @Test
+    void batchShipCsvEnforcesFulfillmentPermissionAndDelegatesToOrderService() {
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
+        when(runtimeConfig.getLong("admin.orders.batch-ship-csv-max-bytes", 2L * 1024L * 1024L)).thenReturn(2L * 1024L * 1024L);
+        Map<String, Object> expected = Map.of(
+                "totalRows", 2,
+                "preview", true,
+                "shipped", 2,
+                "failed", 0,
+                "rowErrors", List.of()
+        );
+        when(orderService.batchShipFromCsv(org.mockito.ArgumentMatchers.any(java.io.InputStream.class), eq(true), eq("admin")))
+                .thenReturn(expected);
+        Authentication authentication = adminAuthentication();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/orders/batch-ship/csv");
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "shipments.csv", "text/csv",
+                "orderNo,trackingNumber,carrierCode\nSO-1,TRK-1,DHL\nSO-2,TRK-2,UPS\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        ResponseEntity<?> response = controller.batchShipOrdersFromCsv(file, true, authentication, request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(auditLogService).record(
+                eq("ORDER_BATCH_SHIP_CSV"),
+                eq("SUCCESS"),
+                same(authentication),
+                eq("ORDER"),
+                eq(null),
+                same(request),
+                eq("Batch ship CSV preview completed"),
+                eq("preview=true,totalRows=2,shipped=2,failed=0")
+        );
+
+        ResponseEntity<?> emptyResponse = controller.batchShipOrdersFromCsv(null, false, authentication, request);
+        assertEquals(HttpStatus.BAD_REQUEST, emptyResponse.getStatusCode());
+    }
+
     private Authentication adminAuthentication() {
         UserDetailsImpl principal = new UserDetailsImpl(
                 1L,

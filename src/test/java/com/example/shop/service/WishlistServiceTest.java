@@ -176,6 +176,32 @@ class WishlistServiceTest {
         verify(wishlistMapper).deleteByUserAndProduct(7L, 10L);
     }
 
+    @Test
+    void getWishlistReturnsEffectivePriceDuringActiveLimitedTimeDiscount() {
+        Wishlist promoItem = wishlist(10L);
+        Wishlist regularItem = wishlist(20L);
+        when(wishlistMapper.findByUserId(7L, 500)).thenReturn(List.of(promoItem, regularItem));
+
+        Product promoProduct = product(10L);
+        promoProduct.setPrice(new java.math.BigDecimal("200.00"));
+        promoProduct.setLimitedTimePrice(new java.math.BigDecimal("149.00"));
+        promoProduct.setLimitedTimeStartAt(java.time.LocalDateTime.now().minusHours(2));
+        promoProduct.setLimitedTimeEndAt(java.time.LocalDateTime.now().plusHours(2));
+
+        Product regularProduct = product(20L);
+        regularProduct.setPrice(new java.math.BigDecimal("180.00"));
+        regularProduct.setLimitedTimePrice(new java.math.BigDecimal("120.00"));
+        regularProduct.setLimitedTimeStartAt(java.time.LocalDateTime.now().minusDays(3));
+        regularProduct.setLimitedTimeEndAt(java.time.LocalDateTime.now().minusDays(1));
+
+        when(productRepository.findAllById(any())).thenReturn(List.of(promoProduct, regularProduct));
+
+        List<Wishlist> result = service.getWishlist(7L);
+
+        assertEquals(new java.math.BigDecimal("149.00"), result.get(0).getProductPrice());
+        assertEquals(new java.math.BigDecimal("180.00"), result.get(1).getProductPrice());
+    }
+
     private Wishlist wishlist(Long productId) {
         Wishlist item = new Wishlist();
         item.setProductId(productId);

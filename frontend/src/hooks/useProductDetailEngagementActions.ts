@@ -9,7 +9,7 @@ import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { addCompareProduct, MAX_COMPARE_ITEMS } from '../utils/productCompare';
 import { getLocalStorageItem } from '../utils/safeStorage';
-import { addStockAlert, removeStockAlert } from '../utils/stockAlerts';
+import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 
 type UseProductDetailEngagementActionsParams = {
   id: string | undefined;
@@ -73,6 +73,7 @@ export const useProductDetailEngagementActions = ({
 }: UseProductDetailEngagementActionsParams) => {
   const mountedRef = useRef(true);
   const scopeSeqRef = useRef(0);
+  const stockAlertSubmittingRef = useRef(false);
   const [claimingCouponId, setClaimingCouponId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -80,11 +81,13 @@ export const useProductDetailEngagementActions = ({
     return () => {
       mountedRef.current = false;
       scopeSeqRef.current += 1;
+      stockAlertSubmittingRef.current = false;
     };
   }, []);
 
   useEffect(() => () => {
     scopeSeqRef.current += 1;
+    stockAlertSubmittingRef.current = false;
   }, [id]);
 
   const handleFavorite = async () => {
@@ -107,20 +110,37 @@ export const useProductDetailEngagementActions = ({
     }
   };
 
-  const handleStockAlert = () => {
+  const handleStockAlert = async () => {
     const currentProduct = product;
-    if (!currentProduct) {
+    if (!currentProduct || stockAlertSubmittingRef.current) {
       return;
     }
-    if (isAlerted) {
-      removeStockAlert(Number(id));
-      setIsAlerted(false);
-      announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
-      return;
+    const productId = Number(id) || currentProduct.id;
+    const scopeSeq = scopeSeqRef.current;
+    stockAlertSubmittingRef.current = true;
+    try {
+      if (isAlerted) {
+        await unsubscribeStockAlert(productId);
+        if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+        setIsAlerted(false);
+        announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
+        return;
+      }
+      const result = await subscribeStockAlert(currentProduct);
+      if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+      if (result.status !== 'invalid') {
+        setIsAlerted(true);
+        announceAccessibleMessage(
+          result.status === 'exists' ? t('pages.stockAlerts.exists') : t('pages.stockAlerts.added'),
+          'success',
+        );
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current || scopeSeqRef.current !== scopeSeq) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+    } finally {
+      stockAlertSubmittingRef.current = false;
     }
-    const result = addStockAlert(currentProduct);
-    setIsAlerted(true);
-    announceAccessibleMessage(result.status === 'exists' ? t('pages.stockAlerts.exists') : t('pages.stockAlerts.added'), 'success');
   };
 
   const handleCompare = () => {

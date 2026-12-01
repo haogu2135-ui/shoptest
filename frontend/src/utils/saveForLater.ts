@@ -1,12 +1,22 @@
-import type { CartItem } from '../types';
+import type { CartItem, SavedCartItem, SavedCartItemPayload } from '../types';
 import { createLocalId } from './localIds';
 import { dispatchDomEvent } from './domEvents';
 import { reportNonBlockingError } from './nonBlockingError';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
 
+const loadCartApi = async () => (await import('../api')).cartApi;
+
 export const SAVE_FOR_LATER_STORAGE_KEY = 'shop-save-for-later';
+export const SAVE_FOR_LATER_UPDATED_EVENT = 'shop:save-for-later-updated';
 const MAX_SAVED_ITEM_QUANTITY = 99;
 const MAX_SAVED_ITEMS = 40;
+
+export type SaveForLaterUpdateSource = 'local' | 'remote' | 'sync' | 'clear';
+
+export type SaveForLaterUpdatedEventDetail = {
+  source: SaveForLaterUpdateSource;
+  count: number;
+};
 
 export type SavedForLaterItem = CartItem & {
   savedAt: number;
@@ -31,6 +41,10 @@ const normalizePositiveInteger = (value: unknown) => {
 };
 
 const normalizeSavedAt = (value: unknown) => {
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = new Date(value).getTime();
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? numeric : Date.now();
 };
@@ -62,6 +76,83 @@ const normalizeSavedItems = (items: unknown): SavedForLaterItem[] => {
   return normalized;
 };
 
+export const mapSavedCartItemDto = (
+  dto: SavedCartItem,
+  fallback?: Partial<CartItem>,
+): SavedForLaterItem | null => {
+  const id = normalizePositiveInteger(dto?.id);
+  const productId = normalizePositiveInteger(dto?.productId ?? fallback?.productId);
+  if (id === null || productId === null) return null;
+  const rawPrice = dto?.effectivePrice ?? dto?.price ?? fallback?.price ?? 0;
+  const price = Number.isFinite(Number(rawPrice)) ? Math.max(0, Number(rawPrice)) : 0;
+  const stock = dto?.stock !== undefined && dto?.stock !== null && Number.isFinite(Number(dto.stock))
+    ? Math.max(0, Math.floor(Number(dto.stock)))
+    : fallback?.stock;
+  return {
+    id,
+    productId,
+    quantity: normalizeSavedItemQuantity(dto?.quantity ?? fallback?.quantity ?? 1),
+    productName: String(dto?.productName || fallback?.productName || '').trim(),
+    imageUrl: String(dto?.imageUrl || fallback?.imageUrl || '').trim(),
+    price,
+    stock,
+    productStatus: dto?.productStatus ?? fallback?.productStatus,
+    freeShipping: dto?.freeShipping ?? fallback?.freeShipping,
+    freeShippingThreshold: dto?.freeShippingThreshold ?? fallback?.freeShippingThreshold,
+    selectedSpecs: dto?.selectedSpecs
+      ? String(dto.selectedSpecs).trim().slice(0, 600)
+      : (fallback?.selectedSpecs ? String(fallback.selectedSpecs).trim().slice(0, 600) : undefined),
+    savedAt: normalizeSavedAt(dto?.updatedAt ?? dto?.createdAt),
+    sourceCartItemId: fallback?.id,
+  };
+};
+
+const mapSavedCartItemList = (items: SavedCartItem[] | unknown): SavedForLaterItem[] => {
+  if (!Array.isArray(items)) return [];
+  const mapped: SavedForLaterItem[] = [];
+  for (const dto of items) {
+    const item = mapSavedCartItemDto(dto as SavedCartItem);
+    if (item) mapped.push(item);
+  }
+  return mapped;
+};
+
+let cachedAuthToken: string | null = null;
+let cachedAuthSavedItems: SavedForLaterItem[] | null = null;
+let inFlightAuthLoad: Promise<SavedForLaterItem[]> | null = null;
+let inFlightAuthToken: string | null = null;
+
+const getAuthToken = () => String(getLocalStorageItem('token') || '').trim();
+
+export const isSaveForLaterAuthenticated = () => Boolean(getAuthToken());
+
+const ensureAuthCacheForCurrentToken = () => {
+  const token = getAuthToken();
+  if (!token || cachedAuthToken !== token) {
+    cachedAuthToken = null;
+    cachedAuthSavedItems = null;
+    if (inFlightAuthToken !== token) {
+      inFlightAuthLoad = null;
+      inFlightAuthToken = null;
+    }
+  }
+  return token;
+};
+
+export const resetSavedForLaterCache = () => {
+  cachedAuthToken = null;
+  cachedAuthSavedItems = null;
+  inFlightAuthLoad = null;
+  inFlightAuthToken = null;
+};
+
+const emitSavedItemsUpdated = (source: SaveForLaterUpdateSource, count: number) => {
+  dispatchDomEvent(SAVE_FOR_LATER_UPDATED_EVENT, {
+    source,
+    count,
+  } satisfies SaveForLaterUpdatedEventDetail);
+};
+
 const readSavedItems = (): SavedForLaterItem[] => {
   try {
     const parsed = JSON.parse(getLocalStorageItem(SAVE_FOR_LATER_STORAGE_KEY) || '[]');
@@ -72,15 +163,30 @@ const readSavedItems = (): SavedForLaterItem[] => {
   }
 };
 
-const writeSavedItems = (items: SavedForLaterItem[]) => {
+const writeSavedItems = (
+  items: SavedForLaterItem[],
+  options?: { silent?: boolean; source?: SaveForLaterUpdateSource },
+) => {
   const stored = setLocalStorageItem(SAVE_FOR_LATER_STORAGE_KEY, JSON.stringify(normalizeSavedItems(items)));
-  if (stored) {
-    dispatchDomEvent('shop:save-for-later-updated');
+  if (stored && !options?.silent) {
+    if (!options?.source || options.source === 'local') {
+      dispatchDomEvent('shop:save-for-later-updated');
+    } else {
+      emitSavedItemsUpdated(options.source, normalizeSavedItems(items).length);
+    }
   }
   return stored;
 };
 
 export const getSavedForLaterItems = (): SavedForLaterItem[] => readSavedItems();
+
+export const getActiveSavedForLaterItems = (): SavedForLaterItem[] => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (token && cachedAuthSavedItems !== null) {
+    return [...cachedAuthSavedItems];
+  }
+  return readSavedItems();
+};
 
 export const replaceSavedForLaterItems = (items: SavedForLaterItem[]) => writeSavedItems(items);
 
@@ -100,7 +206,7 @@ export const saveCartItemForLater = (item: CartItem) => {
     }
   }
   const existingIds = new Set<number>();
-  for (const item of items) existingIds.add(item.id);
+  for (const existing of items) existingIds.add(existing.id);
   const savedItem: SavedForLaterItem = {
     ...normalizedItem,
     id: createLocalId(existingIds),
@@ -117,24 +223,24 @@ export const saveCartItemForLater = (item: CartItem) => {
     };
     const nextItems = [...items];
     nextItems[existingIndex] = mergedItem;
-    return writeSavedItems(nextItems) ? mergedItem : null;
+    return writeSavedItems(nextItems, { source: 'local' }) ? mergedItem : null;
   }
 
-  return writeSavedItems([savedItem, ...items].slice(0, MAX_SAVED_ITEMS)) ? savedItem : null;
+  return writeSavedItems([savedItem, ...items].slice(0, MAX_SAVED_ITEMS), { source: 'local' }) ? savedItem : null;
 };
 
 export const removeSavedForLaterItem = (itemId: number) => {
   const normalizedItemId = normalizeSafeInteger(itemId);
   const storedItems = readSavedItems();
   if (normalizedItemId === null) {
-    writeSavedItems(storedItems);
+    writeSavedItems(storedItems, { source: 'local' });
     return storedItems;
   }
   const items: SavedForLaterItem[] = [];
   for (const item of storedItems) {
     if (item.id !== normalizedItemId) items.push(item);
   }
-  writeSavedItems(items);
+  writeSavedItems(items, { source: 'local' });
   return items;
 };
 
@@ -147,8 +253,174 @@ export const removeSavedForLaterProduct = (productId: number, selectedSpecs?: st
   for (const item of storedItems) {
     if (item.productId !== normalizedProductId || (item.selectedSpecs || '') !== normalizedSpecs) items.push(item);
   }
-  writeSavedItems(items);
+  writeSavedItems(items, { source: 'local' });
   return items;
 };
 
-export const clearSavedForLaterItems = () => writeSavedItems([]);
+export const clearSavedForLaterItems = () => {
+  resetSavedForLaterCache();
+  return writeSavedItems([], { source: 'clear' });
+};
+
+export const loadSavedForLaterItems = async (
+  options?: { force?: boolean; signal?: AbortSignal },
+): Promise<SavedForLaterItem[]> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    return readSavedItems();
+  }
+  if (!options?.force && cachedAuthSavedItems !== null && cachedAuthToken === token) {
+    return [...cachedAuthSavedItems];
+  }
+  if (!options?.force && !options?.signal && inFlightAuthLoad && inFlightAuthToken === token) {
+    const items = await inFlightAuthLoad;
+    return [...items];
+  }
+  const request = loadCartApi()
+    .then((cartApi) => cartApi.listSaved(options?.signal ? { signal: options.signal } : undefined))
+    .then((response) => {
+      const mapped = mapSavedCartItemList(response?.data);
+      if (getAuthToken() === token) {
+        cachedAuthToken = token;
+        cachedAuthSavedItems = mapped;
+        emitSavedItemsUpdated('remote', mapped.length);
+      }
+      return mapped;
+    })
+    .finally(() => {
+      if (inFlightAuthLoad === request) {
+        inFlightAuthLoad = null;
+        inFlightAuthToken = null;
+      }
+    });
+  if (!options?.signal) {
+    inFlightAuthLoad = request;
+    inFlightAuthToken = token;
+  }
+  const resolved = await request;
+  return [...resolved];
+};
+
+export const syncGuestSavedItemsToAccount = async (
+  options?: { signal?: AbortSignal },
+): Promise<SavedForLaterItem[]> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    return readSavedItems();
+  }
+  const localItems = readSavedItems();
+  const requestOptions = options?.signal ? { signal: options.signal } : undefined;
+  const payloads: SavedCartItemPayload[] = localItems.map((item) => ({
+    productId: item.productId,
+    quantity: item.quantity,
+    ...(item.selectedSpecs ? { selectedSpecs: item.selectedSpecs } : {}),
+  }));
+  const cartApi = await loadCartApi();
+  const response = payloads.length > 0
+    ? await cartApi.syncSaved(payloads, requestOptions)
+    : await cartApi.listSaved(requestOptions);
+  const mapped = mapSavedCartItemList(response?.data);
+  if (payloads.length > 0) {
+    writeSavedItems([], { silent: true });
+  }
+  if (getAuthToken() === token) {
+    cachedAuthToken = token;
+    cachedAuthSavedItems = mapped;
+    emitSavedItemsUpdated('sync', mapped.length);
+  }
+  return [...mapped];
+};
+
+export const saveItemForLaterAccountAware = async (
+  item: CartItem,
+  options?: { signal?: AbortSignal },
+): Promise<SavedForLaterItem | null> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    return saveCartItemForLater(item);
+  }
+  const productId = normalizePositiveInteger(item?.productId);
+  if (productId === null) {
+    return null;
+  }
+  const cartApi = await loadCartApi();
+  const response = await cartApi.saveForLater(
+    {
+      productId,
+      quantity: normalizeSavedItemQuantity(item.quantity),
+      selectedSpecs: item.selectedSpecs,
+    },
+    options?.signal ? { signal: options.signal } : undefined,
+  );
+  const saved = mapSavedCartItemDto(response?.data, item);
+  if (!saved) return null;
+  if (getAuthToken() === token) {
+    const existing = cachedAuthSavedItems ?? [];
+    const next = [saved, ...existing.filter((entry) => entry.id !== saved.id)];
+    cachedAuthToken = token;
+    cachedAuthSavedItems = next;
+    emitSavedItemsUpdated('remote', next.length);
+  }
+  return saved;
+};
+
+export const removeSavedItemAccountAware = async (
+  itemId: number,
+  options?: { signal?: AbortSignal },
+): Promise<SavedForLaterItem[]> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    return removeSavedForLaterItem(itemId);
+  }
+  const normalizedId = normalizePositiveInteger(itemId);
+  if (normalizedId === null) {
+    return getActiveSavedForLaterItems();
+  }
+  const cartApi = await loadCartApi();
+  await cartApi.removeSaved(
+    normalizedId,
+    options?.signal ? { signal: options.signal } : undefined,
+  );
+  if (getAuthToken() === token) {
+    const next = (cachedAuthSavedItems ?? []).filter((entry) => entry.id !== normalizedId);
+    cachedAuthToken = token;
+    cachedAuthSavedItems = next;
+    emitSavedItemsUpdated('remote', next.length);
+    return [...next];
+  }
+  return [];
+};
+
+export const moveSavedItemToCartAccountAware = async (
+  itemId: number,
+  options?: { signal?: AbortSignal },
+): Promise<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    const remaining = removeSavedForLaterItem(itemId);
+    return { moved: true, items: remaining };
+  }
+  const normalizedId = normalizePositiveInteger(itemId);
+  if (normalizedId === null) {
+    return { moved: false, items: getActiveSavedForLaterItems() };
+  }
+  const cartApi = await loadCartApi();
+  const response = await cartApi.moveSavedToCart(
+    normalizedId,
+    options?.signal ? { signal: options.signal } : undefined,
+  );
+  const data = response?.data;
+  const nextItems = Array.isArray(data?.savedItems)
+    ? mapSavedCartItemList(data.savedItems)
+    : (cachedAuthSavedItems ?? []).filter((entry) => entry.id !== normalizedId);
+  if (getAuthToken() === token) {
+    cachedAuthToken = token;
+    cachedAuthSavedItems = nextItems;
+    emitSavedItemsUpdated('remote', nextItems.length);
+  }
+  return {
+    moved: true,
+    items: [...nextItems],
+    cartItems: Array.isArray(data?.cartItems) ? data.cartItems : undefined,
+  };
+};

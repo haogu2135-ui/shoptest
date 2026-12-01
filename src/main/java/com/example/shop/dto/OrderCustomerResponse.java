@@ -28,6 +28,7 @@ public class OrderCustomerResponse {
     private String trackingCarrierName;
     private String returnTrackingNumber;
     private String returnReason;
+    private String returnRejectionReason;
     private List<String> returnImageUrls;
     private BigDecimal refundedAmount;
     private Boolean invoiceRequested;
@@ -78,6 +79,7 @@ public class OrderCustomerResponse {
         response.setTrackingCarrierName(order.getTrackingCarrierName());
         response.setReturnTrackingNumber(order.getReturnTrackingNumber());
         response.setReturnReason(order.getReturnReason());
+        response.setReturnRejectionReason(order.getReturnRejectionReason());
         response.setReturnImageUrls(ReviewImageUrlCodec.parse(order.getReturnImageUrls()));
         response.setRefundedAmount(order.getRefundedAmount() == null ? BigDecimal.ZERO.setScale(2) : order.getRefundedAmount());
         response.setInvoiceRequested(Boolean.TRUE.equals(order.getInvoiceRequested()));
@@ -303,6 +305,14 @@ public class OrderCustomerResponse {
 
     public void setReturnReason(String returnReason) {
         this.returnReason = returnReason;
+    }
+
+    public String getReturnRejectionReason() {
+        return returnRejectionReason;
+    }
+
+    public void setReturnRejectionReason(String returnRejectionReason) {
+        this.returnRejectionReason = returnRejectionReason;
     }
 
     public List<String> getReturnImageUrls() {

@@ -45,6 +45,7 @@ class ReviewControllerSelfServiceTest {
         updated.setUser(user);
         updated.setRating(4);
         updated.setComment("Updated review text");
+        updated.setStatus("PENDING");
         updated.setCreatedAt(now.minusDays(2));
         updated.setUpdatedAt(now);
 
@@ -62,6 +63,7 @@ class ReviewControllerSelfServiceTest {
         assertEquals(22L, response.getBody().getId());
         assertEquals(4, response.getBody().getRating());
         assertEquals("Updated review text", response.getBody().getComment());
+        assertEquals("PENDING", response.getBody().getStatus());
         assertEquals(now, response.getBody().getUpdatedAt());
         assertTrue(response.getBody().isEditableByCurrentUser());
         verify(reviewService).updateOwnReview(22L, 3L, 4, "Updated review text", List.of());

@@ -33,33 +33,53 @@ class AdminAnalyticsRepositoryIntegrationTest {
 
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS stock_alerts");
+            statement.execute("DROP TABLE IF EXISTS user_coupons");
             statement.execute("DROP TABLE IF EXISTS order_items");
             statement.execute("DROP TABLE IF EXISTS orders");
+            statement.execute("DROP TABLE IF EXISTS coupons");
             statement.execute("DROP TABLE IF EXISTS products");
             statement.execute("DROP TABLE IF EXISTS categories");
 
             statement.execute("CREATE TABLE categories (id BIGINT PRIMARY KEY, name VARCHAR(100))");
-            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT)");
+            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10)");
+            statement.execute("CREATE TABLE coupons (id BIGINT PRIMARY KEY, name VARCHAR(120), code VARCHAR(64))");
             statement.execute("CREATE TABLE orders ("
-                    + "id BIGINT PRIMARY KEY, user_id BIGINT, status VARCHAR(30), "
-                    + "total_amount DECIMAL(10,2), refunded_amount DECIMAL(10,2) DEFAULT 0.00, "
+                    + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT NULL, status VARCHAR(30), "
+                    + "total_amount DECIMAL(10,2), discount_amount DECIMAL(10,2) DEFAULT 0.00, "
+                    + "refunded_amount DECIMAL(10,2) DEFAULT 0.00, "
+                    + "shipped_at TIMESTAMP NULL, completed_at TIMESTAMP NULL, "
                     + "refunded_at TIMESTAMP NULL, created_at TIMESTAMP NOT NULL)");
             statement.execute("CREATE TABLE order_items ("
                     + "id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, price DECIMAL(10,2))");
+            statement.execute("CREATE TABLE user_coupons ("
+                    + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT, status VARCHAR(20), claimed_at TIMESTAMP NOT NULL)");
+            statement.execute("CREATE TABLE stock_alerts ("
+                    + "id BIGINT PRIMARY KEY, user_id BIGINT, product_id BIGINT, status VARCHAR(20))");
 
             statement.execute("INSERT INTO categories (id, name) VALUES (1, 'Dog Food'), (2, 'Cat Toys')");
-            statement.execute("INSERT INTO products (id, name, brand, category_id) VALUES "
-                    + "(10, 'Kibble', 'PawPure', 1), (11, 'Wand', 'MeowPlay', 2)");
-            statement.execute("INSERT INTO orders (id, user_id, status, total_amount, refunded_amount, refunded_at, created_at) VALUES "
-                    + "(100, 1, 'COMPLETED', 200.00, 20.00, NULL, '2026-06-14 10:00:00'), "
-                    + "(101, 1, 'SHIPPED', 100.00, 0.00, NULL, '2026-06-15 11:00:00'), "
-                    + "(102, 2, 'COMPLETED', 50.00, 0.00, NULL, '2026-06-15 12:00:00'), "
-                    + "(103, 3, 'REFUNDED', 80.00, 80.00, '2026-06-15 13:00:00', '2026-06-15 12:30:00')");
+            statement.execute("INSERT INTO products (id, name, brand, category_id, stock) VALUES "
+                    + "(10, 'Kibble', 'PawPure', 1, 0), (11, 'Wand', 'MeowPlay', 2, 5), (12, 'Catnip', 'MeowPlay', 2, 0)");
+            statement.execute("INSERT INTO coupons (id, name, code) VALUES (20, 'Summer 20', 'SUM20'), (21, 'Unused', 'NOPE')");
+            statement.execute("INSERT INTO orders (id, user_id, coupon_id, status, total_amount, discount_amount, refunded_amount, shipped_at, completed_at, refunded_at, created_at) VALUES "
+                    + "(100, 1, 20, 'COMPLETED', 200.00, 25.00, 20.00, '2026-06-14 16:00:00', '2026-06-15 10:00:00', NULL, '2026-06-14 10:00:00'), "
+                    + "(101, 1, 20, 'SHIPPED', 100.00, 10.00, 0.00, '2026-06-15 15:00:00', NULL, NULL, '2026-06-15 11:00:00'), "
+                    + "(102, 2, NULL, 'COMPLETED', 50.00, 0.00, 0.00, '2026-06-15 14:00:00', '2026-06-15 18:00:00', NULL, '2026-06-15 12:00:00'), "
+                    + "(103, 3, NULL, 'REFUNDED', 80.00, 0.00, 80.00, NULL, NULL, '2026-06-15 13:00:00', '2026-06-15 12:30:00'), "
+                    + "(104, 4, NULL, 'CANCELLED', 40.00, 0.00, 0.00, NULL, NULL, NULL, '2026-06-15 13:00:00')");
             statement.execute("INSERT INTO order_items (id, order_id, product_id, quantity, price) VALUES "
                     + "(1, 100, 10, 2, 100.00), "
                     + "(2, 101, 10, 1, 100.00), "
                     + "(3, 102, 11, 2, 25.00), "
                     + "(4, 103, 11, 1, 80.00)");
+            statement.execute("INSERT INTO user_coupons (id, user_id, coupon_id, status, claimed_at) VALUES "
+                    + "(1, 1, 20, 'USED', '2026-06-14 09:00:00'), "
+                    + "(2, 2, 20, 'USED', '2026-06-15 09:00:00'), "
+                    + "(3, 3, 20, 'UNUSED', '2026-06-15 10:00:00'), "
+                    + "(4, 4, 20, 'UNUSED', '2026-06-15 10:30:00')");
+            statement.execute("INSERT INTO stock_alerts (id, user_id, product_id, status) VALUES "
+                    + "(1, 1, 10, 'ACTIVE'), (2, 2, 10, 'ACTIVE'), (3, 3, 10, 'NOTIFIED'), "
+                    + "(4, 1, 11, 'ACTIVE'), (5, 1, 12, 'ACTIVE')");
         }
 
         Environment environment = new Environment("test", new JdbcTransactionFactory(), dataSource);
@@ -98,6 +118,33 @@ class AdminAnalyticsRepositoryIntegrationTest {
 
             List<Map<String, Object>> trend = repo.salesTrend(start, endExclusive);
             assertEquals(2, trend.size());
+
+            Map<String, Object> funnel = repo.orderFunnel(start, endExclusive);
+            assertEquals(5L, ((Number) funnel.get("createdcount")).longValue());
+            assertEquals(4L, ((Number) funnel.get("paidcount")).longValue());
+            assertEquals(3L, ((Number) funnel.get("shippedcount")).longValue());
+            assertEquals(2L, ((Number) funnel.get("completedcount")).longValue());
+            assertEquals(1L, ((Number) funnel.get("cancelledcount")).longValue());
+            assertEquals(2L, ((Number) funnel.get("refundedcount")).longValue());
+            assertEquals(0, new BigDecimal("4.00").compareTo(
+                    new BigDecimal(String.valueOf(funnel.get("avghourstoship"))).setScale(2, java.math.RoundingMode.HALF_UP)));
+
+            List<Map<String, Object>> couponRoi = repo.couponRoi(start, endExclusive, 10);
+            assertEquals(1, couponRoi.size());
+            assertEquals(20L, ((Number) couponRoi.get(0).get("couponid")).longValue());
+            assertEquals("SUM20", couponRoi.get(0).get("code"));
+            assertEquals(4L, ((Number) couponRoi.get(0).get("claimed")).longValue());
+            assertEquals(2L, ((Number) couponRoi.get(0).get("redeemed")).longValue());
+            assertEquals(0, new BigDecimal("35.00").compareTo(new BigDecimal(String.valueOf(couponRoi.get(0).get("discountcost")))));
+            assertEquals(0, new BigDecimal("280.00").compareTo(new BigDecimal(String.valueOf(couponRoi.get(0).get("netrevenue")))));
+            assertEquals(0, new BigDecimal("315.00").compareTo(new BigDecimal(String.valueOf(couponRoi.get(0).get("attributedrevenue")))));
+
+            List<Map<String, Object>> stockDemand = repo.topStockAlertDemand(10);
+            assertEquals(2, stockDemand.size());
+            assertEquals(10L, ((Number) stockDemand.get(0).get("productid")).longValue());
+            assertEquals(2L, ((Number) stockDemand.get(0).get("activealerts")).longValue());
+            assertEquals(12L, ((Number) stockDemand.get(1).get("productid")).longValue());
+            assertEquals(1L, ((Number) stockDemand.get(1).get("activealerts")).longValue());
         }
     }
 }

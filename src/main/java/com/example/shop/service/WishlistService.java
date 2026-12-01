@@ -170,7 +170,7 @@ public class WishlistService implements WishlistModule {
         }
         item.setProductName(product.getName());
         item.setImageUrl(resolveProductImageUrl(product));
-        item.setProductPrice(product.getPrice());
+        item.setProductPrice(product.getEffectivePrice() != null ? product.getEffectivePrice() : product.getPrice());
         item.setStock(product.getStock());
         item.setProductStatus(product.getStatus());
         Map<String, String> specs = product.getSpecificationsMap();

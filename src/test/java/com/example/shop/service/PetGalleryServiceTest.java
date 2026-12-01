@@ -123,7 +123,7 @@ class PetGalleryServiceTest {
     }
 
     @Test
-    void findPublicPhotosHidesMissingLocalUploadsAndMarksDeleted() {
+    void findPublicPhotosHidesMissingLocalUploadsWithoutMutatingDatabase() {
         when(runtimeConfig.getString(eq("pet-gallery.upload-dir"), anyString())).thenReturn(tempDir.toString());
         PetGalleryPhoto missingUpload = new PetGalleryPhoto();
         missingUpload.setId(12L);
@@ -141,12 +141,79 @@ class PetGalleryServiceTest {
         List<PetGalleryPhoto> photos = service.findPublicPhotos(null, "203.0.113.10");
 
         assertEquals(List.of(seedPhoto), photos);
-        assertEquals("DELETED", missingUpload.getStatus());
+        assertEquals("ACTIVE", missingUpload.getStatus());
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(photoRepository).findTopPublicPhotos(eq("ACTIVE"), pageable.capture());
         assertEquals(0, pageable.getValue().getPageNumber());
         assertEquals(24, pageable.getValue().getPageSize());
+        verify(photoRepository, never()).save(missingUpload);
+
+        int cleaned = service.cleanupMissingLocalUploads();
+        assertEquals(1, cleaned);
+        assertEquals("DELETED", missingUpload.getStatus());
         verify(photoRepository).save(missingUpload);
+    }
+
+    @Test
+    void deleteOwnUploadAndAdminDeleteDeferLocalFileDeletionUntilAfterCommit() throws Exception {
+        when(runtimeConfig.getString(eq("pet-gallery.upload-dir"), anyString())).thenReturn(tempDir.toString());
+        Path ownFile = Files.write(tempDir.resolve("own.png"), new byte[]{1, 2, 3});
+        Path adminFile = Files.write(tempDir.resolve("admin.png"), new byte[]{4, 5, 6});
+
+        PetGalleryPhoto ownPhoto = new PetGalleryPhoto();
+        ownPhoto.setId(50L);
+        ownPhoto.setUserId(7L);
+        ownPhoto.setStatus("ACTIVE");
+        ownPhoto.setSource("USER_UPLOAD");
+        ownPhoto.setImageUrl("/uploads/pet-gallery/own.png");
+        when(photoRepository.findById(50L)).thenReturn(Optional.of(ownPhoto));
+
+        PetGalleryPhoto adminPhoto = new PetGalleryPhoto();
+        adminPhoto.setId(51L);
+        adminPhoto.setUserId(8L);
+        adminPhoto.setStatus("ACTIVE");
+        adminPhoto.setSource("USER_UPLOAD");
+        adminPhoto.setImageUrl("/uploads/pet-gallery/admin.png");
+        when(photoRepository.findById(51L)).thenReturn(Optional.of(adminPhoto));
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            service.deleteOwnUpload(50L, 7L);
+            service.adminDeletePhoto(51L);
+
+            assertTrue(Files.exists(ownFile), "Own upload file must not be deleted before DB commit");
+            assertTrue(Files.exists(adminFile), "Admin deleted file must not be deleted before DB commit");
+
+            for (org.springframework.transaction.support.TransactionSynchronization sync :
+                    org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+
+            assertFalse(Files.exists(ownFile), "Own upload file must be deleted after commit");
+            assertFalse(Files.exists(adminFile), "Admin deleted file must be deleted after commit");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void uploadAcquiresIpAndUserLocksInCanonicalOrderAndReleasesBoth() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "tiny.png",
+                "image/png",
+                pngHeader(8001, 100)
+        );
+
+        assertThrows(ResponseStatusException.class, () -> service.upload(7L, "mia", "203.0.113.10", file));
+
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(photoRepository);
+        inOrder.verify(photoRepository).acquireUploadQuotaLock("shop_pet_gallery_upload:ip:203.0.113.10");
+        inOrder.verify(photoRepository).acquireUploadQuotaLock("shop_pet_gallery_upload:user:7");
+        inOrder.verify(photoRepository).releaseUploadQuotaLock("shop_pet_gallery_upload:user:7");
+        inOrder.verify(photoRepository).releaseUploadQuotaLock("shop_pet_gallery_upload:ip:203.0.113.10");
     }
 
     @Test

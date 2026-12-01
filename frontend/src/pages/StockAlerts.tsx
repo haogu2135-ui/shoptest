@@ -1,14 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, createApiAbortController, productApi, stockAlertApi } from '../api';
+import { cartApi, createApiAbortController, productApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useMarket } from '../hooks/useMarket';
 import type { ProductPublic as Product, StockAlert } from '../types';
 import { addGuestCartItem } from '../utils/guestCart';
-import { clearStockAlerts, readStockAlerts, removeStockAlert } from '../utils/stockAlerts';
+import {
+  clearStockAlerts,
+  getCachedActiveStockAlerts,
+  readStockAlerts,
+  setActiveStockAlertCache,
+  STOCK_ALERTS_UPDATED_EVENT,
+  syncGuestStockAlertsToAccount,
+  unsubscribeStockAlert,
+  type StockAlertsUpdatedEventDetail,
+} from '../utils/stockAlerts';
 import { localizeProduct } from '../utils/localizedProduct';
 import { needsOptionSelection } from '../utils/productOptions';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -63,6 +72,7 @@ const StockAlerts: React.FC = () => {
   const productFetchSeqRef = useRef(0);
   const productFetchAbortRef = useRef<AbortController | null>(null);
   const backendSyncAbortRef = useRef<AbortController | null>(null);
+  const internalAlertMutationRef = useRef(false);
   const mountedRef = useRef(true);
   const stockAlertProductName = (
     item: { productId: number; productName?: string; product?: Pick<Product, 'id' | 'name'> },
@@ -81,23 +91,38 @@ const StockAlerts: React.FC = () => {
   };
 
   useEffect(() => {
-    const refresh = () => {
+    const refresh = (event?: Event) => {
       if (!mountedRef.current) return;
+      const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
       if (!getLocalStorageItem('token')) {
         setAlerts(readStockAlerts());
-      } else {
-        setReloadKey((value) => value + 1);
+        return;
       }
+      // Skip redundant backend reloads when our own sync/remote/clear mutations emit the event.
+      if (detail?.source === 'sync' || detail?.source === 'remote' || detail?.source === 'clear') {
+        if (internalAlertMutationRef.current) return;
+        if (detail.source === 'clear') {
+          setAlerts([]);
+          setProducts({});
+          return;
+        }
+        const cached = getCachedActiveStockAlerts();
+        if (cached) {
+          setAlerts(cached.map(mapBackendAlertToEntry));
+        }
+        return;
+      }
+      setReloadKey((value) => value + 1);
     };
     const refreshFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-stock-alerts') {
         refresh();
       }
     };
-    window.addEventListener('shop:stock-alerts-updated', refresh);
+    window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, refresh);
     window.addEventListener('storage', refreshFromStorage);
     return () => {
-      window.removeEventListener('shop:stock-alerts-updated', refresh);
+      window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, refresh);
       window.removeEventListener('storage', refreshFromStorage);
     };
   }, []);
@@ -123,17 +148,10 @@ const StockAlerts: React.FC = () => {
     backendSyncAbortRef.current = abortController;
     const syncAccountAlerts = async () => {
       setLoading(true);
+      internalAlertMutationRef.current = true;
       try {
-        const localGuestAlerts = readStockAlerts();
-        const localIds = localGuestAlerts.map((item) => item.productId).filter((id) => id > 0);
-        const response = localIds.length > 0
-          ? await stockAlertApi.sync(localIds, { signal: abortController.signal })
-          : await stockAlertApi.list({ signal: abortController.signal });
+        const serverAlerts = await syncGuestStockAlertsToAccount({ signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
-        if (localIds.length > 0) {
-          clearStockAlerts();
-        }
-        const serverAlerts = Array.isArray(response.data) ? response.data : [];
         setAlerts(serverAlerts.map(mapBackendAlertToEntry));
         setBackendSynced(true);
         setLoadError('');
@@ -142,6 +160,7 @@ const StockAlerts: React.FC = () => {
         const localizedError = getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language);
         setLoadError(localizedError);
       } finally {
+        internalAlertMutationRef.current = false;
         if (backendSyncAbortRef.current === abortController) {
           backendSyncAbortRef.current = null;
         }
@@ -211,33 +230,80 @@ const StockAlerts: React.FC = () => {
 
   const removeAlert = async (productId: number) => {
     if (!mountedRef.current) return;
-    if (isAuthenticated) {
-      try {
-        await stockAlertApi.remove(productId);
-        if (!mountedRef.current) return;
-        removeStockAlert(productId);
+    internalAlertMutationRef.current = true;
+    try {
+      await unsubscribeStockAlert(productId);
+      if (!mountedRef.current) return;
+      if (isAuthenticated) {
         setAlerts((current) => current.filter((item) => item.productId !== productId));
-        announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
-      } catch (error: unknown) {
-        if (mountedRef.current) {
-          announceAccessibleMessage(getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language), 'error');
-        }
+      } else {
+        setAlerts(readStockAlerts());
       }
-      return;
+      announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language), 'error');
+      }
+    } finally {
+      internalAlertMutationRef.current = false;
     }
-    removeStockAlert(productId);
-    setAlerts(readStockAlerts());
   };
 
   const clearAll = async () => {
     if (!mountedRef.current) return;
     if (isAuthenticated && alerts.length > 0) {
-      await Promise.allSettled(alerts.map((item) => stockAlertApi.remove(item.productId)));
-      if (!mountedRef.current) return;
+      const snapshot = [...alerts];
+      internalAlertMutationRef.current = true;
+      try {
+        const results = await Promise.allSettled(
+          snapshot.map((item) => unsubscribeStockAlert(item.productId)),
+        );
+        if (!mountedRef.current) return;
+        const failedItems: StockAlertEntry[] = [];
+        let firstFailure: unknown = null;
+        results.forEach((result, index) => {
+          if (result.status === 'rejected') {
+            failedItems.push(snapshot[index]);
+            if (firstFailure === null) firstFailure = result.reason;
+          }
+        });
+        if (failedItems.length > 0) {
+          const failedIdSet = new Set(failedItems.map((item) => item.productId));
+          setAlerts(failedItems);
+          setProducts((current) => {
+            const next: Record<number, Product> = {};
+            for (const [key, value] of Object.entries(current)) {
+              const numericKey = Number(key);
+              if (failedIdSet.has(numericKey)) {
+                next[numericKey] = value;
+              }
+            }
+            return next;
+          });
+          setActiveStockAlertCache(Array.from(failedIdSet), { source: 'remote', silent: true });
+          announceAccessibleMessage(
+            getApiErrorMessage(firstFailure, t('pages.stockAlerts.loadFailed'), language),
+            'error',
+          );
+          return;
+        }
+        clearStockAlerts();
+        setAlerts([]);
+        setProducts({});
+        announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
+      } finally {
+        internalAlertMutationRef.current = false;
+      }
+      return;
     }
-    clearStockAlerts();
-    setAlerts([]);
-    setProducts({});
+    internalAlertMutationRef.current = true;
+    try {
+      clearStockAlerts();
+      setAlerts([]);
+      setProducts({});
+    } finally {
+      internalAlertMutationRef.current = false;
+    }
   };
 
   const addToCart = async (product: Product, quiet = false) => {

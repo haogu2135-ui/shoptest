@@ -20,6 +20,7 @@ import type {
   OrderCustomer,
   OrderInvoicePayload,
   OrderItemCustomer,
+  OrderReorderResponse,
   OrderReturnItemSelection,
   OrderReturnRequestPayload,
   OrderShippingAddressUpdatePayload,
@@ -39,6 +40,9 @@ import type {
   ReviewStatsSummary,
   ReviewUpdatePayload,
   ReviewableOrder,
+  SavedCartItem,
+  SavedCartItemPayload,
+  SavedCartMoveResponse,
   SearchSuggestResponse,
   SeckillCampaign,
   StockAlert,
@@ -130,6 +134,7 @@ import {
   normalizeProductPayload,
   normalizeProductPublicPageResponse,
   normalizeQuantityParam,
+  normalizeReturnImageApiPath,
   normalizeStringListParam,
   normalizeSupportMessageContent,
   normalizeSupportMessageParams,
@@ -508,6 +513,39 @@ const normalizeCartMergeItems = (items: CartMergeItemPayload[] = []): CartMergeI
     return normalized;
 };
 
+const MAX_SAVED_CART_SYNC_ITEMS = 50;
+
+const normalizeSavedCartItemPayload = (item: SavedCartItemPayload) => {
+    const productId = toPathId(item?.productId);
+    const selectedSpecs = item?.selectedSpecs
+        ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+        : '';
+    return {
+        productId,
+        quantity: normalizeQuantityParam(item?.quantity ?? 1),
+        ...(selectedSpecs ? { selectedSpecs } : {}),
+    };
+};
+
+const normalizeSavedCartSyncItems = (items: SavedCartItemPayload[] = []) => {
+    if (!Array.isArray(items)) return [];
+    const normalized: Array<{ productId: number; quantity: number; selectedSpecs?: string }> = [];
+    for (const item of items) {
+        const productId = normalizePositiveInt(item?.productId);
+        if (productId === null) continue;
+        const selectedSpecs = item?.selectedSpecs
+            ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+            : '';
+        normalized.push({
+            productId,
+            quantity: normalizeQuantityParam(item?.quantity ?? 1),
+            ...(selectedSpecs ? { selectedSpecs } : {}),
+        });
+        if (normalized.length >= MAX_SAVED_CART_SYNC_ITEMS) break;
+    }
+    return normalized;
+};
+
 // 购物车相关 API
 export const cartApi = {
     getItems: (_userId: number, options?: ApiRequestOptions) => api.get<CartItem[]>('/cart/me', withRequestOptions({}, options)).then(withArrayData),
@@ -551,6 +589,21 @@ export const cartApi = {
     clear: (_userId: number, options?: ApiRequestOptions) => options
         ? api.delete('/cart/me/clear', withRequestOptions({}, options))
         : api.delete('/cart/me/clear'),
+    listSaved: (options?: ApiRequestOptions) =>
+        api.get<SavedCartItem[]>('/cart/me/saved', withRequestOptions({}, options)).then(withArrayData),
+    saveForLater: (payload: SavedCartItemPayload, options?: ApiRequestOptions) =>
+        api.post<SavedCartItem>('/cart/me/saved', normalizeSavedCartItemPayload(payload), withRequestOptions({}, options)),
+    syncSaved: (items: SavedCartItemPayload[], options?: ApiRequestOptions) =>
+        api.post<SavedCartItem[]>(
+            '/cart/me/saved/sync',
+            { items: normalizeSavedCartSyncItems(items) },
+            withRequestOptions({}, options),
+        ).then(withArrayData),
+    moveSavedToCart: (id: number, options?: ApiRequestOptions) =>
+        api.post<SavedCartMoveResponse>(`/cart/me/saved/${toPathId(id)}/move-to-cart`, null, withRequestOptions({}, options)),
+    removeSaved: (id: number, options?: ApiRequestOptions) => options
+        ? api.delete(`/cart/me/saved/${toPathId(id)}`, withRequestOptions({}, options))
+        : api.delete(`/cart/me/saved/${toPathId(id)}`),
 };
 
 type OrderPaymentPayload = {
@@ -902,6 +955,26 @@ export const orderApi = {
         });
         return api.post<{ imageUrl: string }>('/orders/guest/return-images', formData, guestAuth.config);
     },
+    fetchReturnImageBlob: (urlOrPath: string, options?: ApiRequestOptions) =>
+        api.get<Blob>(normalizeReturnImageApiPath(urlOrPath, 'auth'), withRequestOptions({
+            responseType: 'blob',
+        }, options)),
+    fetchGuestReturnImageBlob: (urlOrPath: string, creds: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = resolveGuestOrderAuth(creds, options);
+        if (!guestAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        return api.post<Blob>(
+            normalizeReturnImageApiPath(urlOrPath, 'guest'),
+            guestAuth.body,
+            {
+                ...guestAuth.config,
+                responseType: 'blob',
+            },
+        );
+    },
+    reorder: (id: number, options?: ApiRequestOptions) =>
+        api.post<OrderReorderResponse>(`/orders/${toPathId(id)}/reorder`, null, withRequestOptions({}, options)),
     requestReturn: (
         id: number,
         payload: OrderReturnRequestPayload,

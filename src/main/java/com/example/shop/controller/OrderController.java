@@ -675,6 +675,23 @@ public class OrderController {
         }
     }
 
+    @PostMapping("/{id}/reorder")
+    public ResponseEntity<Map<String, Object>> reorderOrder(@PathVariable Long id,
+                                                            Authentication authentication,
+                                                            HttpServletRequest request) {
+        UserDetailsImpl currentUser = SecurityUtils.requireUser(authentication);
+        try {
+            Map<String, Object> result = orderService.reorderOrder(id, currentUser.getId());
+            auditLogService.record("ORDER_REORDER", "SUCCESS", authentication, "ORDER", id, request,
+                    "Order reordered", "addedCount=" + result.get("addedCount"));
+            return ResponseEntity.ok(result);
+        } catch (RuntimeException e) {
+            auditLogService.record("ORDER_REORDER", "FAILURE", authentication, "ORDER", id, request,
+                    e.getMessage(), null);
+            throw e;
+        }
+    }
+
     @PostMapping("/{id}/return")
     public ResponseEntity<?> returnOrder(@PathVariable Long id,
                                          @RequestBody(required = false) Map<String, ?> body,
@@ -732,7 +749,8 @@ public class OrderController {
             }
             auditLogService.record("RETURN_REQUEST", "SUCCESS", authentication, "ORDER", id, request,
                     "Return requested", reason == null ? null : "reason=" + reason);
-            return ResponseEntity.ok(Map.of("message", "Return requested"));
+            Order refreshed = orderService.getOrderById(id);
+            return ResponseEntity.ok(toCustomerOrder(refreshed != null ? refreshed : order));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("RETURN_REQUEST", "FAILURE", authentication, "ORDER", id, request,
                     e.getMessage(), reason == null ? null : "reason=" + reason);

@@ -30,8 +30,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CategoryControllerTest {
@@ -98,6 +101,61 @@ class CategoryControllerTest {
                 .andExpect(status().isBadRequest());
 
         verify(categoryService, never()).save(any());
+    }
+
+    @Test
+    void returnsStructuredJsonErrorsAnd404ForMissingResources() throws Exception {
+        CategoryService categoryService = mock(CategoryService.class);
+        SecurityAuditLogService auditLogService = mock(SecurityAuditLogService.class);
+        AdminRoleService adminRoleService = mock(AdminRoleService.class);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.CATEGORIES_WRITE_PERMISSION)).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.CATEGORIES_DELETE_PERMISSION)).thenReturn(true);
+        when(categoryService.findByIdWithProductCount(99L)).thenReturn(java.util.Optional.empty());
+        when(categoryService.findById(99L)).thenReturn(java.util.Optional.empty());
+        when(categoryService.save(any(Category.class))).thenThrow(new IllegalArgumentException("Parent category not found"));
+
+        MockMvc mockMvc = standaloneMockMvc(categoryService, auditLogService, adminRoleService);
+
+        mockMvc.perform(get("/categories/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Category not found"));
+
+        mockMvc.perform(post("/categories")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Category payload is required"));
+
+        mockMvc.perform(post("/categories")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Snacks\",\"parentId\":999,\"level\":2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parent category not found"));
+
+        mockMvc.perform(put("/categories/99")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Snacks\",\"level\":1}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Category not found"));
+
+        mockMvc.perform(delete("/categories/99")
+                        .principal(adminAuth()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Category not found"));
+
+        Category existing = new Category();
+        existing.setId(7L);
+        existing.setName("Dogs");
+        when(categoryService.findById(7L)).thenReturn(java.util.Optional.of(existing));
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("Please delete child categories first"))
+                .when(categoryService).deleteById(7L);
+
+        mockMvc.perform(delete("/categories/7")
+                        .principal(adminAuth()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Please delete child categories first"));
     }
 
     private MockMvc standaloneMockMvc(CategoryService categoryService,

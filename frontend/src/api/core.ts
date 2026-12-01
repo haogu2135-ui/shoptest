@@ -267,7 +267,7 @@ export const normalizeBrandPayload = (brand: Partial<Brand>) => ({
 
 export const normalizeAnnouncementPayload = (announcement: Partial<SiteAnnouncement>) => ({
     title: normalizeTextParam(announcement?.title, 120),
-    content: normalizeTextParam(announcement?.content, 2000),
+    content: normalizeTextParam(announcement?.content, 500),
     linkUrl: announcement?.linkUrl === undefined || announcement?.linkUrl === null ? null : normalizeTextParam(announcement.linkUrl, 500),
     status: normalizeTextParam(announcement?.status, 20).toUpperCase() || 'ACTIVE',
     sortOrder: normalizeSafeInt(announcement?.sortOrder) ?? 0,
@@ -321,6 +321,67 @@ export const normalizeBugAttachmentApiPath = (value: unknown) => {
         throw new TypeError('Invalid bug attachment URL');
     }
     return normalizedPath;
+};
+
+const extractSameOriginPath = (raw: string): string => {
+    if (!raw || raw.includes('\\') || raw.includes('..')) return '';
+    if (raw.startsWith('/') && !raw.startsWith('//')) {
+        return raw.split(/[?#]/)[0] || '';
+    }
+    try {
+        const parsed = new URL(raw);
+        const browserOrigin = typeof window === 'undefined' ? '' : window.location.origin;
+        return parsed.origin === browserOrigin ? parsed.pathname : '';
+    } catch (_error) {
+        return '';
+    }
+};
+
+export interface ParsedReturnImageLocation {
+    orderId: number;
+    filename: string;
+    authPath: string;
+    guestPath: string;
+}
+
+export const parseReturnImageApiLocation = (value: unknown): ParsedReturnImageLocation | null => {
+    const raw = normalizeTextParam(value, 1000);
+    const pathname = extractSameOriginPath(raw);
+    if (!pathname) return null;
+    const normalizedPath = pathname.startsWith('/api/')
+        ? pathname.slice('/api'.length)
+        : pathname;
+    const match = /^\/orders\/(?:guest\/)?(\d+)\/return-images\/([A-Za-z0-9._-]+)$/.exec(normalizedPath);
+    if (!match) return null;
+    const orderId = normalizePositiveInt(match[1]);
+    const filename = match[2];
+    if (!orderId || !filename || filename.includes('..') || !/\.[A-Za-z0-9]+$/.test(filename)) {
+        return null;
+    }
+    return {
+        orderId,
+        filename,
+        authPath: `/orders/${orderId}/return-images/${filename}`,
+        guestPath: `/orders/guest/${orderId}/return-images/${filename}`,
+    };
+};
+
+export const isUnattachedReturnImagePath = (value: unknown): boolean => {
+    const raw = normalizeTextParam(value, 1000);
+    const pathname = extractSameOriginPath(raw);
+    if (!pathname) return false;
+    const normalizedPath = pathname.startsWith('/api/')
+        ? pathname.slice('/api'.length)
+        : pathname;
+    return /^\/orders\/(?:guest\/)?return-images\/[A-Za-z0-9._-]+$/.test(normalizedPath);
+};
+
+export const normalizeReturnImageApiPath = (value: unknown, mode: 'auth' | 'guest' = 'auth') => {
+    const parsed = parseReturnImageApiLocation(value);
+    if (!parsed) {
+        throw new TypeError('Invalid return evidence image URL');
+    }
+    return mode === 'guest' ? parsed.guestPath : parsed.authPath;
 };
 
 export const normalizeAdminRolePayload = (role: Partial<AdminRole>) => ({
@@ -565,7 +626,7 @@ export const normalizeCouponPayload = (coupon: Partial<Coupon>) => {
     if (hasOwn(source, 'maxClaimsPerUser')) {
         payload.maxClaimsPerUser = source.maxClaimsPerUser === null || source.maxClaimsPerUser === undefined
             ? null
-            : normalizeBoundedPositiveInt(source.maxClaimsPerUser, 1, 1000);
+            : normalizeBoundedPositiveInt(source.maxClaimsPerUser, 1, 100);
     }
     return payload;
 };

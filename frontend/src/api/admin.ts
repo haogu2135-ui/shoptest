@@ -40,6 +40,7 @@ import type {
   PetBirthdayCouponConfig,
   AdminOrderPage,
   AdminReviewPage,
+  AdminOrderBatchShipCsvResponse,
   AdminOrderBatchShipResponse,
   AdminRegistryStatus,
   AdminSystemStatus,
@@ -694,6 +695,20 @@ export const adminApi = {
             trackingPrefix: normalizeTextParam(trackingPrefix, 80),
             trackingCarrierCode: normalizeTextParam(trackingCarrierCode, 40) || undefined,
         }, options).finally(clearAdminOrderCache),
+    batchShipOrdersCsv: (file: File, preview = false, options?: ApiRequestOptions) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        return api.post<AdminOrderBatchShipCsvResponse>(
+            '/admin/orders/batch-ship/csv',
+            formData,
+            withRequestOptions({ params: { preview: Boolean(preview) } }, options),
+        ).finally(() => {
+            if (!preview) {
+                clearAdminOrderCache();
+                clearAdminDashboardCache();
+            }
+        });
+    },
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
         putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>

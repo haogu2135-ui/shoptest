@@ -13,7 +13,14 @@ import { DownloadOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
 import { adminApi } from '../api/admin';
-import type { AdminPayment, LogisticsCarrier, Order, OrderItem } from '../types';
+import type {
+  AdminOrderBatchShipCsvResponse,
+  AdminOrderBatchShipCsvRowError,
+  AdminPayment,
+  LogisticsCarrier,
+  Order,
+  OrderItem,
+} from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
@@ -29,7 +36,8 @@ import {
 } from '../utils/orderOperationsConfig';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
-import { productImageFallback, resolveProductImage } from '../utils/productMedia';
+import { productImageFallback } from '../utils/productMedia';
+import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -202,6 +210,12 @@ const OrderManagement: React.FC = () => {
   const [batchTrackingPrefix, setBatchTrackingPrefix] = useState('BATCH');
   const [batchTrackingCarrierCode, setBatchTrackingCarrierCode] = useState<string | undefined>();
   const [batchShipping, setBatchShipping] = useState(false);
+  const [csvShipOpen, setCsvShipOpen] = useState(false);
+  const [csvShipFile, setCsvShipFile] = useState<File | null>(null);
+  const [csvShipLoading, setCsvShipLoading] = useState(false);
+  const [csvShipMode, setCsvShipMode] = useState<'preview' | 'apply' | null>(null);
+  const [csvShipResult, setCsvShipResult] = useState<AdminOrderBatchShipCsvResponse | null>(null);
+  const csvShipFileInputRef = useRef<HTMLInputElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [selectedTrackingNumber, setSelectedTrackingNumber] = useState('');
@@ -800,6 +814,10 @@ const OrderManagement: React.FC = () => {
       message.warning(t('pages.adminOrders.refundConfirmRequired'));
       return;
     }
+    if (refundAmount !== null && Number.isFinite(refundAmount) && refundAmount > refundOrderRemainingAmount) {
+      message.warning(t('pages.adminOrders.refundFailed'));
+      return;
+    }
     try {
       setRefunding(true);
       const effectiveRestock = isRefundRestockBlocked(refundOrder.status)
@@ -844,6 +862,17 @@ const OrderManagement: React.FC = () => {
   const refundOrderRemainingAmount = refundOrder
     ? Math.max(0, Math.round((Number(refundOrder.totalAmount || 0) - refundOrderCumulativeRefunded) * 100) / 100)
     : 0;
+  const effectiveRefundAmount = refundOrder
+    ? (refundAmount !== null && Number.isFinite(refundAmount) && refundAmount > 0
+        ? refundAmount
+        : (refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : Number(refundOrder.totalAmount || 0)))
+    : 0;
+  const refundAmountExceedsRemaining = Boolean(
+    refundOrder
+    && refundAmount !== null
+    && Number.isFinite(refundAmount)
+    && refundAmount > refundOrderRemainingAmount,
+  );
   const refundOrderReturnImages = parseReturnImageUrls(refundOrder?.returnImageUrls);
   const detailOrderReturnImages = parseReturnImageUrls(detailOrder?.returnImageUrls);
 
@@ -913,6 +942,71 @@ const OrderManagement: React.FC = () => {
     setBatchShipOpen(false);
     setBatchTrackingPrefix('BATCH');
     setBatchTrackingCarrierCode(undefined);
+  };
+
+  const openCsvShipModal = () => {
+    setCsvShipFile(null);
+    setCsvShipResult(null);
+    setCsvShipMode(null);
+    if (csvShipFileInputRef.current) {
+      csvShipFileInputRef.current.value = '';
+    }
+    setCsvShipOpen(true);
+  };
+
+  const closeCsvShipModal = () => {
+    if (csvShipLoading) return;
+    setCsvShipOpen(false);
+    setCsvShipFile(null);
+    setCsvShipResult(null);
+    setCsvShipMode(null);
+    if (csvShipFileInputRef.current) {
+      csvShipFileInputRef.current.value = '';
+    }
+  };
+
+  const handleCsvShipFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
+    setCsvShipFile(file);
+    setCsvShipResult(null);
+  };
+
+  const handleCsvShipRun = async (preview: boolean) => {
+    if (!canFulfillOrders) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (orderActionDisabled) {
+      message.warning(orderActionUnavailableMessage);
+      return;
+    }
+    if (!csvShipFile) {
+      message.warning(t('pages.adminOrders.csvShipFileRequired'));
+      return;
+    }
+    try {
+      setCsvShipLoading(true);
+      setCsvShipMode(preview ? 'preview' : 'apply');
+      const res = await adminApi.batchShipOrdersCsv(csvShipFile, preview);
+      setCsvShipResult(res.data);
+      if (preview) {
+        message.success(t('pages.adminOrders.csvShipPreviewSuccess', {
+          shipped: res.data.shipped,
+          failed: res.data.failed,
+        }));
+      } else {
+        message.success(t('pages.adminOrders.csvShipApplySuccess', {
+          shipped: res.data.shipped,
+          failed: res.data.failed,
+        }));
+        fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      }
+    } catch (err: unknown) {
+      message.error(getApiErrorMessage(err, t('pages.adminOrders.csvShipFailed'), language));
+    } finally {
+      setCsvShipLoading(false);
+      setCsvShipMode(null);
+    }
   };
 
   const closeTrackingModal = () => {
@@ -1779,15 +1873,26 @@ const OrderManagement: React.FC = () => {
                 </ShopButton>
               ) : null}
               {canFulfillOrders ? (
-                <ShopButton
-                  type="primary"
-                  disabled={orderActionDisabled || selectedVisibleShippableIds.length === 0}
-                  aria-label={batchShipActionLabel}
-                  title={batchShipActionLabel}
-                  onClick={() => setBatchShipOpen(true)}
-                >
-                  {t('pages.adminOrders.batchShip')}
-                </ShopButton>
+                <>
+                  <ShopButton
+                    type="primary"
+                    disabled={orderActionDisabled || selectedVisibleShippableIds.length === 0}
+                    aria-label={batchShipActionLabel}
+                    title={batchShipActionLabel}
+                    onClick={() => setBatchShipOpen(true)}
+                  >
+                    {t('pages.adminOrders.batchShip')}
+                  </ShopButton>
+                  <ShopButton
+                    icon={<ShopIcon path={SI.upload} />}
+                    disabled={orderActionDisabled}
+                    aria-label={t('pages.adminOrders.csvShipButton')}
+                    title={t('pages.adminOrders.csvShipButton')}
+                    onClick={openCsvShipModal}
+                  >
+                    {t('pages.adminOrders.csvShipButton')}
+                  </ShopButton>
+                </>
               ) : null}
               {activeQuickFilterLabel ? (
                 <ShopTag
@@ -1892,7 +1997,7 @@ const OrderManagement: React.FC = () => {
         okText={t('pages.adminOrders.refundNow')}
         okButtonProps={{
           danger: true,
-          disabled: !canRefundOrders || orderActionDisabled || refundPaymentsLoading || !refundReason.trim() || !refundConfirmed || (hasLoadedRefundPayments && !hasRefundablePayment),
+          disabled: !canRefundOrders || orderActionDisabled || refundPaymentsLoading || !refundReason.trim() || !refundConfirmed || refundAmountExceedsRemaining || (hasLoadedRefundPayments && !hasRefundablePayment),
           'aria-label': refundSubmitActionLabel,
           title: refundSubmitActionLabel,
         }}
@@ -1905,7 +2010,7 @@ const OrderManagement: React.FC = () => {
           <ShopTypography.Text type="secondary">
             {t('pages.adminOrders.refundConfirmHint', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(refundAmount ?? (refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount)) : '',
+              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
             })}
           </ShopTypography.Text>
           {refundOrder ? (
@@ -1940,28 +2045,20 @@ const OrderManagement: React.FC = () => {
               </ShopTypography.Text>
               <div className="order-management-page__returnEvidenceGrid">
                 {refundOrderReturnImages.map((imageUrl, index) => {
-                  const resolvedUrl = resolveProductImage(imageUrl);
                   const photoAlt = `${t('pages.adminOrders.returnEvidencePhotos')} #${index + 1}`;
                   return (
-                    <button
+                    <ReturnEvidenceImage
                       key={`refund-return-photo-${index}`}
-                      type="button"
+                      src={imageUrl}
+                      alt={photoAlt}
+                      size="sm"
                       className="order-management-page__returnPhotoBtn"
-                      onClick={() => setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt })}
-                      aria-label={photoAlt}
-                      title={photoAlt}
-                    >
-                      <img
-                        src={resolvedUrl}
-                        alt={photoAlt}
-                        loading="lazy"
-                        onError={(event) => {
-                          if (event.currentTarget.src !== productImageFallback) {
-                            event.currentTarget.src = productImageFallback;
-                          }
-                        }}
-                      />
-                    </button>
+                      onClick={(resolvedUrl) => {
+                        if (resolvedUrl) {
+                          setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt });
+                        }
+                      }}
+                    />
                   );
                 })}
               </div>
@@ -2008,13 +2105,13 @@ const OrderManagement: React.FC = () => {
             disabled={orderActionDisabled}
             aria-label={t('pages.adminOrders.refundConfirmAcknowledge', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(refundOrder.totalAmount) : '',
+              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
             })}
             onChange={(event) => setRefundConfirmed(event.target.checked)}
           >
             {t('pages.adminOrders.refundConfirmAcknowledge', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(refundOrder.totalAmount) : '',
+              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
             })}
           </ShopCheckbox>
           <ShopInput
@@ -2193,6 +2290,121 @@ const OrderManagement: React.FC = () => {
         />
       </ShopModal>
       <ShopModal
+        title={t('pages.adminOrders.csvShipTitle')}
+        open={csvShipOpen}
+        className="profile-mobile-safe-modal order-management-page__csvShipModal"
+        width={680}
+        closeLabel={t('common.close')}
+        onClose={closeCsvShipModal}
+        footer={(
+          <ShopSpace wrap className="order-management-page__csvShipFooter">
+            <ShopButton disabled={csvShipLoading} onClick={closeCsvShipModal}>
+              {t('common.cancel')}
+            </ShopButton>
+            <ShopButton
+              disabled={!canFulfillOrders || orderActionDisabled || !csvShipFile || csvShipLoading}
+              loading={csvShipLoading && csvShipMode === 'preview'}
+              onClick={() => handleCsvShipRun(true)}
+            >
+              {t('pages.adminOrders.csvShipPreview')}
+            </ShopButton>
+            <ShopButton
+              type="primary"
+              disabled={
+                !canFulfillOrders
+                || orderActionDisabled
+                || !csvShipFile
+                || csvShipLoading
+                || Boolean(csvShipResult?.preview && csvShipResult.shipped === 0)
+              }
+              loading={csvShipLoading && csvShipMode === 'apply'}
+              onClick={() => handleCsvShipRun(false)}
+            >
+              {t('pages.adminOrders.csvShipApply')}
+            </ShopButton>
+          </ShopSpace>
+        )}
+      >
+        <ShopSpace direction="vertical" className="order-management-page__modalStack" size="middle">
+          <ShopTypography.Text type="secondary">
+            {t('pages.adminOrders.csvShipSubtitle')}
+          </ShopTypography.Text>
+          <div className="order-management-page__csvShipPicker">
+            <input
+              ref={csvShipFileInputRef}
+              id="admin-order-csv-ship-file"
+              type="file"
+              accept=".csv,text/csv"
+              disabled={csvShipLoading || orderActionDisabled}
+              aria-label={t('pages.adminOrders.csvShipSelectFile')}
+              className="order-management-page__csvShipFileInput"
+              onChange={handleCsvShipFileChange}
+            />
+            <ShopButton
+              icon={<ShopIcon path={SI.upload} />}
+              disabled={csvShipLoading || orderActionDisabled}
+              onClick={() => csvShipFileInputRef.current?.click()}
+            >
+              {t('pages.adminOrders.csvShipSelectFile')}
+            </ShopButton>
+            {csvShipFile ? (
+              <ShopTag color="blue">{csvShipFile.name}</ShopTag>
+            ) : null}
+          </div>
+          {csvShipResult ? (
+            <div className="order-management-page__csvShipSummary" data-testid="admin-order-csv-ship-result">
+              <ShopSpace wrap>
+                <ShopTag color="default">
+                  {t('pages.adminOrders.csvShipTotalRows', { count: csvShipResult.totalRows })}
+                </ShopTag>
+                <ShopTag color="green">
+                  {csvShipResult.preview
+                    ? t('pages.adminOrders.csvShipReadyCount', { count: csvShipResult.shipped })
+                    : t('pages.adminOrders.csvShipShippedCount', { count: csvShipResult.shipped })}
+                </ShopTag>
+                <ShopTag color={csvShipResult.failed > 0 ? 'red' : 'default'}>
+                  {t('pages.adminOrders.csvShipFailedCount', { count: csvShipResult.failed })}
+                </ShopTag>
+              </ShopSpace>
+              {csvShipResult.rowErrors.length > 0 ? (
+                <div className="order-management-page__modalEvidenceSection">
+                  <Table
+                    className="order-management-page__modalEvidenceTable"
+                    rowKey={(row: AdminOrderBatchShipCsvRowError, index?: number) => `${row.rowNumber}-${row.orderNo || 'row'}-${index ?? 0}`}
+                    dataSource={csvShipResult.rowErrors}
+                    pagination={false}
+                    size="small"
+                    columns={[
+                      {
+                        title: t('pages.adminOrders.csvShipRowNumber'),
+                        dataIndex: 'rowNumber',
+                        key: 'rowNumber',
+                        width: 80,
+                        onCell: () => evidenceCell(t('pages.adminOrders.csvShipRowNumber')),
+                      },
+                      {
+                        title: t('pages.adminOrders.csvShipOrderNo'),
+                        dataIndex: 'orderNo',
+                        key: 'orderNo',
+                        width: 160,
+                        onCell: () => evidenceCell(t('pages.adminOrders.csvShipOrderNo')),
+                        render: (value: string) => value || '-',
+                      },
+                      {
+                        title: t('pages.adminOrders.csvShipReason'),
+                        dataIndex: 'reason',
+                        key: 'reason',
+                        onCell: () => evidenceCell(t('pages.adminOrders.csvShipReason')),
+                      },
+                    ]}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </ShopSpace>
+      </ShopModal>
+      <ShopModal
         title={t('pages.adminOrders.logisticsTracking')}
         open={trackingOpen}
         onClose={closeTrackingModal}
@@ -2250,6 +2462,16 @@ const OrderManagement: React.FC = () => {
               <strong className="commerce-money">{formatMoney(Number(detailOrder.refundedAmount || 0))}</strong>
             </div>
           ) : null}
+          {detailOrder?.returnRejectionReason?.trim() ? (
+            <div className="order-management-page__returnRejectionCard" data-testid="admin-order-return-rejection-reason">
+              <ShopTypography.Text strong className="order-management-page__returnRejectionLabel">
+                {t('pages.adminOrders.returnRejectionReason')}
+              </ShopTypography.Text>
+              <ShopTypography.Text className="order-management-page__returnRejectionBody">
+                {detailOrder.returnRejectionReason.trim()}
+              </ShopTypography.Text>
+            </div>
+          ) : null}
           {detailOrderReturnImages.length > 0 ? (
             <div className="order-management-page__returnEvidenceCard" data-testid="admin-order-return-photos">
               <ShopTypography.Text strong className="order-management-page__returnEvidenceLabel">
@@ -2257,28 +2479,20 @@ const OrderManagement: React.FC = () => {
               </ShopTypography.Text>
               <div className="order-management-page__returnEvidenceGrid">
                 {detailOrderReturnImages.map((imageUrl, index) => {
-                  const resolvedUrl = resolveProductImage(imageUrl);
                   const photoAlt = `${t('pages.adminOrders.returnEvidencePhotos')} #${index + 1}`;
                   return (
-                    <button
+                    <ReturnEvidenceImage
                       key={`detail-return-photo-${index}`}
-                      type="button"
+                      src={imageUrl}
+                      alt={photoAlt}
+                      size="sm"
                       className="order-management-page__returnPhotoBtn"
-                      onClick={() => setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt })}
-                      aria-label={photoAlt}
-                      title={photoAlt}
-                    >
-                      <img
-                        src={resolvedUrl}
-                        alt={photoAlt}
-                        loading="lazy"
-                        onError={(event) => {
-                          if (event.currentTarget.src !== productImageFallback) {
-                            event.currentTarget.src = productImageFallback;
-                          }
-                        }}
-                      />
-                    </button>
+                      onClick={(resolvedUrl) => {
+                        if (resolvedUrl) {
+                          setPreviewReturnPhoto({ src: resolvedUrl, alt: photoAlt });
+                        }
+                      }}
+                    />
                   );
                 })}
               </div>

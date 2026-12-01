@@ -14,6 +14,7 @@ export type ShopInputProps = {
   onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
   onFocus?: (event: React.FocusEvent<HTMLInputElement>) => void;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  onPressEnter?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   type?: React.HTMLInputTypeAttribute;
   placeholder?: string;
   disabled?: boolean;
@@ -54,6 +55,7 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
   onBlur,
   onFocus,
   onKeyDown,
+  onPressEnter,
   type = 'text',
   placeholder = '',
   disabled = false,
@@ -145,7 +147,12 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
           }}
           onBlur={onBlur}
           onFocus={onFocus}
-          onKeyDown={onKeyDown}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) {
+              onPressEnter?.(event);
+            }
+            onKeyDown?.(event);
+          }}
         />
         {showClear ? (
           <button

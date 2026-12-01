@@ -64,7 +64,11 @@
     "collapse": "收起",
     "expand": "展开",
     "more": "更多",
-    "backHome": "返回首页"
+    "backHome": "返回首页",
+    "imageUnavailable": "图片暂不可用",
+    "resetFilters": "重置筛选",
+    "filteredEmptyTitle": "没有符合条件的记录",
+    "filteredEmptyDescription": "请尝试调整或重置搜索与筛选条件。"
   },
   "app": {
     "loading": "App 加载中…",
@@ -626,7 +630,11 @@
       "limit": "用户限购",
       "limitRequired": "用户限购至少为 1",
       "stock": "库存",
-      "itemRequired": "至少添加一个秒杀商品"
+      "itemRequired": "至少添加一个秒杀商品",
+      "publishConfirm": "确认立即发布上线该秒杀活动吗？",
+      "endAfterStart": "结束时间必须晚于开始时间。",
+      "closeModal": "关闭活动弹窗",
+      "loadErrorTitle": "无法加载秒杀活动列表"
     },
     "support": {
       "title": "在线客服",
@@ -1080,7 +1088,11 @@
       "estimatedSavings": "预计立省",
       "promoEligibleHint": "结账时可使用优惠码或优惠券再享折扣。",
       "savedForLaterLink": "稍后购买（{count}）",
-      "viewAddOnsBelow": "查看下方凑单推荐"
+      "viewAddOnsBelow": "查看下方凑单推荐",
+      "mxnBillingDisclosure": "以 {currency} 显示的价格仅供参考，最终结账金额将以墨西哥比索（{amount}）结算。",
+      "fxRateNotice": "汇率会定期更新，最终扣款汇率以发卡行或银行结算为准。",
+      "savedSynced": "稍后购买的商品已同步至您的账号。",
+      "savedMovedToCart": "已移回购物车。"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -1534,7 +1546,13 @@
       "checkoutPathCta": "加入购物车",
       "emptyHint": "从商品列表或心愿单添加商品，对比价格、评分与规格后再下单。",
       "emptyWishlist": "打开心愿单",
-      "emptyCoupons": "查看优惠券"
+      "emptyCoupons": "查看优惠券",
+      "notifyMe": "到货通知",
+      "notifySubscribed": "已开启到货通知",
+      "notifyAdded": "商品补货后我们将第一时间通知您。",
+      "notifyRemoved": "已取消到货通知。",
+      "addingToCart": "正在加入...",
+      "addingAll": "正在加入现货商品..."
     },
     "review": {
       "title": "商品评价",
@@ -1963,7 +1981,8 @@
       "zeroPayableConfirmed": "订单已确认——优惠券已全额抵扣。",
       "zeroPayableSubmit": "确认下单（{amount}）",
       "promoCodeGuestApplied": "优惠码 {code} 将在提交订单时生效。",
-      "taxInvoiceToggle": "需要墨西哥 SAT / CFDI 税务发票"
+      "taxInvoiceToggle": "需要墨西哥 SAT / CFDI 税务发票",
+      "mxnBillingDisclosure": "以 {currency} 显示的价格仅供参考，所有支付均以墨西哥比索（{amount}）结算。"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -2060,7 +2079,8 @@
       "returnQuantityLabel": "退货数量",
       "returnRejectionReason": "退货驳回原因",
       "refundedAmountLabel": "已退款金额",
-      "syncPaymentStatus": "刷新支付状态"
+      "syncPaymentStatus": "刷新支付状态",
+      "returnQtyAria": "{name} 的退货数量"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -2178,7 +2198,30 @@
       "brandRevenueTitle": "品牌营收分布",
       "repeatBuyersTitle": "复购买家",
       "repeatBuyerRate": "复购率",
-      "uniqueBuyers": "下单买家数"
+      "uniqueBuyers": "下单买家数",
+      "funnelTitle": "订单履约转化漏斗",
+      "funnelSubtitle": "所选统计周期内的订单生命周期转化情况",
+      "funnelCreated": "已创建",
+      "funnelPaid": "已支付",
+      "funnelShipped": "已发货",
+      "funnelCompleted": "已完成",
+      "funnelCancelled": "已取消",
+      "funnelRefunded": "已退款",
+      "funnelAvgHoursToShip": "平均发货时长：{hours} 小时",
+      "couponRoiTitle": "优惠券 ROI 表现",
+      "couponRoiEmpty": "该周期内暂无优惠券核销数据。",
+      "couponRoiCoupon": "优惠券",
+      "couponRoiClaimed": "已领取",
+      "couponRoiRedeemed": "已核销",
+      "couponRoiRate": "核销率",
+      "couponRoiRevenue": "带动销售额",
+      "couponRoiDiscount": "优惠成本",
+      "couponRoiNet": "净营收",
+      "stockAlertDemandTitle": "缺货商品补货需求榜",
+      "stockAlertDemandEmpty": "当前暂无生效中的缺货补货提醒。",
+      "stockAlertDemandProduct": "商品",
+      "stockAlertDemandStock": "当前库存",
+      "stockAlertDemandActive": "订阅人数"
     },
     "adminUsers": {
       "title": "用户",
@@ -2630,7 +2673,12 @@
       "degraded": "降级",
       "down": "离线",
       "notReady": "未就绪",
-      "refresh": "刷新状态"
+      "refresh": "刷新状态",
+      "javaLabel": "Java 运行时",
+      "urlLabel": "连接地址",
+      "dbLabel": "数据库",
+      "pingLabel": "心跳检测",
+      "dataIdLabel": "配置 Data ID"
     },
     "logAdmin": {
       "title": "日志管理",
@@ -2868,7 +2916,26 @@
       "returnEvidencePhotos": "退货凭证照片",
       "partialRefundAmount": "退款金额（留空则退剩余全额）",
       "refundedAmount": "已退款金额",
-      "taxInvoiceDetails": "SAT / CFDI 发票信息"
+      "taxInvoiceDetails": "SAT / CFDI 发票信息",
+      "csvShipButton": "CSV 批量发货",
+      "csvShipTitle": "通过 CSV 批量发货",
+      "csvShipSubtitle": "请上传包含 orderNo,trackingNumber,carrierCode 列的 CSV 文件（最多 500 行）。",
+      "csvShipSelectFile": "选择 CSV 文件",
+      "csvShipPreview": "校验预览",
+      "csvShipApply": "确认并执行发货",
+      "csvShipTotalRows": "总行数：{count}",
+      "csvShipReadyCount": "可发货：{count}",
+      "csvShipShippedCount": "已发货：{count}",
+      "csvShipFailedCount": "异常行：{count}",
+      "csvShipRowNumber": "行号",
+      "csvShipOrderNo": "订单号",
+      "csvShipReason": "原因",
+      "csvShipPreviewSuccess": "预检完成：{shipped} 条可发货，{failed} 条异常。",
+      "csvShipApplySuccess": "CSV 批量发货完成：成功 {shipped} 笔，失败 {failed} 笔。",
+      "csvShipFailed": "处理发货 CSV 失败，请检查文件格式后重试。",
+      "csvShipFileRequired": "请先选择一个 CSV 文件。",
+      "returnRejectionReason": "退货拒绝原因",
+      "returnEvidenceTitle": "退货凭证图片"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3134,7 +3201,11 @@
       "exportCsv": "导出 CSV",
       "exportingCsv": "正在导出...",
       "exportSuccess": "库存 CSV 已开始下载。",
-      "exportFailed": "导出库存 CSV 失败。"
+      "exportFailed": "导出库存 CSV 失败。",
+      "zeroStockConfirmTitle": "确认将所选商品库存设为 0 吗？",
+      "zeroStockConfirmDescription": "将库存设为 0 会立即把 {count} 件商品在前台标记为售罄。",
+      "zeroStockConfirmOk": "确认设为 0",
+      "pageFilterNotice": "库存状态筛选仅作用于当前页（当前显示 {shown} / {total} 项）。"
     },
     "productAdmin": {
       "title": "商品",
@@ -3984,7 +4055,18 @@
       "deactivatePasswordPlaceholder": "请输入当前密码以确认操作",
       "deactivateEmailCodePlaceholder": "或输入邮箱验证码确认",
       "deactivateConfirmBtn": "确认注销",
-      "deactivateSuccess": "您的账户已注销。"
+      "deactivateSuccess": "您的账户已注销。",
+      "reorderSummaryTitle": "再次购买汇总",
+      "reorderAddedCount": "已将 {count} 件商品加入购物车。",
+      "reorderAdjustedTitle": "已按当前可用库存调整数量",
+      "reorderAdjustedLine": "{name}：已加入 {addedQty} / 原订单 {requestedQty} 件",
+      "reorderUnavailableTitle": "暂不可购买的商品",
+      "reorderUnavailableLine": "{name}：{reason}",
+      "reorderPriceChangesTitle": "较上次下单的价格变动",
+      "reorderPriceChangeLine": "{name}：{oldPrice} → {currentPrice}",
+      "reorderGoToCart": "前往购物车",
+      "reorderNothingAdded": "该订单中的商品当前均无法加入购物车。",
+      "returnQtyAria": "{name} 的退货数量"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4546,7 +4628,9 @@
         "purgeConfirm": "确认清理保留窗口之外的审计日志？",
         "purgeSuccess": "已清理 {count} 条审计日志",
         "purgeFailed": "清理审计日志失败"
-      }
+      },
+      "ipLabel": "IP 地址",
+      "invalidDate": "—"
     },
     "bugAdmin": {
       "title": "BUG 管理",
@@ -4667,7 +4751,10 @@
       "editRole": "编辑角色",
       "systemRole": "系统角色",
       "reservedRoleReadonly": "内置系统角色为只读。",
-      "permissionSummary": "{pages} 个页面 · {actions} 项操作"
+      "permissionSummary": "{pages} 个页面 · {actions} 项操作",
+      "deactivateRoleWarningTitle": "确认停用该管理员角色吗？",
+      "deactivateRoleWarning": "停用此角色可能会限制当前绑定该角色的管理员账号访问权限。",
+      "closeRoleModal": "关闭角色编辑弹窗"
     },
     "legal": {
       "eyebrow": "ShopMX 政策",
@@ -4728,7 +4815,32 @@
       "taxRfcInvalid": "请输入有效的 12 或 13 位墨西哥 RFC 税号。",
       "taxLegalNameRequired": "请输入用于开票的法定名称或公司抬头。",
       "taxPostalCodeInvalid": "请输入有效的 5 位墨西哥邮政编码。",
-      "taxRegimeInvalid": "税务制度代码必须为 3 位数字（如 601）。"
+      "taxRegimeInvalid": "税务制度代码必须为 3 位数字（如 601）。",
+      "cfdiUses": {
+        "G01": "G01 — 购置商品",
+        "G03": "G03 — 一般费用",
+        "I01": "I01 — 建筑工程",
+        "I02": "I02 — 办公家具与设备",
+        "I03": "I03 — 运输设备",
+        "I04": "I04 — 计算机设备及配件",
+        "I05": "I05 — 模具与工装",
+        "I06": "I06 — 电话通信设备",
+        "I07": "I07 — 卫星通信设备",
+        "I08": "I08 — 其他机械设备",
+        "D01": "D01 — 医疗、牙科与住院费用",
+        "D02": "D02 — 残障医疗费用",
+        "D03": "D03 — 丧葬费用",
+        "D04": "D04 — 捐赠",
+        "D05": "D05 — 实际住房抵押贷款利息",
+        "D06": "D06 — 自愿退休储蓄缴款",
+        "D07": "D07 — 医疗保险保费",
+        "D08": "D08 — 强制校车费用",
+        "D09": "D09 — 养老储蓄账户存款",
+        "D10": "D10 — 学费支出",
+        "S01": "S01 — 无税务效力",
+        "CP01": "CP01 — 付款凭证",
+        "CN01": "CN01 — 工资薪金"
+      }
     },
     "dockerAdmin": {
       "eyebrow": "容器运维",
@@ -4770,7 +4882,13 @@
     "searchProducts": "搜索商品",
     "hint": "可以去逛商品、领取优惠券，或查询最近订单，我们帮你回到正确路径。",
     "browseCoupons": "查看优惠券",
-    "trackOrder": "追踪订单"
+    "trackOrder": "追踪订单",
+    "backToAdmin": "返回管理后台",
+    "adminSubtitle": "该管理后台页面不存在或已被移动。",
+    "adminHint": "您可以返回管理后台首页，或使用左侧导航继续操作。",
+    "searchPlaceholder": "搜索商品、品牌或分类...",
+    "searchSubmit": "搜索",
+    "searchAriaLabel": "在 404 页面搜索商品目录"
   },
   "errorBoundary": {
     "title": "出了点问题",
@@ -4788,6 +4906,10 @@
     "title": "Cookie 与隐私",
     "body": "ShopMX 使用必要 Cookie 支持购物车、登录、安全与订单追踪。可选偏好设置用于改进商城体验。",
     "acceptEssential": "仅必要",
-    "acceptAll": "全部接受"
+    "acceptAll": "全部接受",
+    "managePreferences": "管理 Cookie 偏好",
+    "preferencesUpdated": "您的 Cookie 偏好已更新。",
+    "currentChoiceEssential": "当前设置：仅保留必要 Cookie",
+    "currentChoiceAll": "当前设置：已接受全部 Cookie"
   }
 }

@@ -6,6 +6,7 @@ import com.example.shop.module.catalog.CategoryModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.SecurityAuditLogService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,9 +19,11 @@ import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/categories")
+@Slf4j
 public class CategoryController {
 
     @Autowired
@@ -46,24 +49,25 @@ public class CategoryController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CategoryPublicResponse> getById(@PathVariable Long id) {
+    public ResponseEntity<?> getById(@PathVariable Long id) {
         return categoryService.findByIdWithProductCount(id)
                 .map(CategoryPublicResponse::from)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("error", "Category not found")));
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Category> create(@Valid @RequestBody(required = false) Category category,
-                                           Authentication authentication,
-                                           HttpServletRequest request) {
+    public ResponseEntity<?> create(@Valid @RequestBody(required = false) Category category,
+                                    Authentication authentication,
+                                    HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.CATEGORIES_WRITE_PERMISSION,
                 "CATEGORY_CREATE", "CATEGORY", null, request, categoryAuditMetadata(category));
         if (category == null) {
             auditLogService.record("CATEGORY_CREATE", "FAILURE", authentication, "CATEGORY", null, request,
                     "Category payload is required", null);
-            return ResponseEntity.badRequest().build();
+            return ResponseEntity.badRequest().body(Map.of("error", "Category payload is required"));
         }
         try {
             category.setId(null);
@@ -74,25 +78,25 @@ public class CategoryController {
         } catch (IllegalArgumentException e) {
             auditLogService.record("CATEGORY_CREATE", "FAILURE", authentication, "CATEGORY", null, request,
                     e.getMessage(), categoryAuditMetadata(category));
-            return ResponseEntity.badRequest().build();
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(e.getMessage(), "Invalid category")));
         }
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Category> update(@PathVariable Long id,
-                                           @Valid @RequestBody(required = false) Category category,
-                                           Authentication authentication,
-                                           HttpServletRequest request) {
+    public ResponseEntity<?> update(@PathVariable Long id,
+                                    @Valid @RequestBody(required = false) Category category,
+                                    Authentication authentication,
+                                    HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.CATEGORIES_WRITE_PERMISSION,
                 "CATEGORY_UPDATE", "CATEGORY", id, request, categoryAuditMetadata(category));
         if (category == null) {
             auditLogService.record("CATEGORY_UPDATE", "FAILURE", authentication, "CATEGORY", id, request,
                     "Category payload is required", null);
-            return ResponseEntity.badRequest().build();
+            return ResponseEntity.badRequest().body(Map.of("error", "Category payload is required"));
         }
         return categoryService.findById(id)
-                .map(existing -> {
+                .<ResponseEntity<?>>map(existing -> {
                     category.setId(id);
                     try {
                         Category savedCategory = categoryService.save(category);
@@ -102,34 +106,46 @@ public class CategoryController {
                     } catch (IllegalArgumentException e) {
                         auditLogService.record("CATEGORY_UPDATE", "FAILURE", authentication, "CATEGORY", id, request,
                                 e.getMessage(), categoryAuditMetadata(category));
-                        return ResponseEntity.badRequest().<Category>build();
+                        return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(e.getMessage(), "Invalid category")));
                     }
                 })
                 .orElseGet(() -> {
                     auditLogService.record("CATEGORY_UPDATE", "FAILURE", authentication, "CATEGORY", id, request,
                             "Category not found", categoryAuditMetadata(category));
-                    return ResponseEntity.notFound().build();
+                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Category not found"));
                 });
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable Long id,
-                                       Authentication authentication,
-                                       HttpServletRequest request) {
+    public ResponseEntity<?> delete(@PathVariable Long id,
+                                    Authentication authentication,
+                                    HttpServletRequest request) {
         requireAdminActionPermission(authentication, AdminRoleService.CATEGORIES_DELETE_PERMISSION,
                 "CATEGORY_DELETE", "CATEGORY", id, request, null);
         try {
             Category category = categoryService.findById(id).orElse(null);
+            if (category == null) {
+                auditLogService.record("CATEGORY_DELETE", "FAILURE", authentication, "CATEGORY", id, request,
+                        "Category not found", null);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Category not found"));
+            }
             categoryService.deleteById(id);
             auditLogService.record("CATEGORY_DELETE", "SUCCESS", authentication, "CATEGORY", id, request,
                     "Category deleted", categoryAuditMetadata(category));
-            return ResponseEntity.ok().build();
+            return ResponseEntity.ok(Map.of("message", "Category deleted"));
         } catch (IllegalArgumentException e) {
             auditLogService.record("CATEGORY_DELETE", "FAILURE", authentication, "CATEGORY", id, request,
                     e.getMessage(), null);
-            return ResponseEntity.badRequest().build();
+            if ("Category not found".equalsIgnoreCase(e.getMessage())) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Category not found"));
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(e.getMessage(), "Category cannot be deleted")));
         }
+    }
+
+    private String safeErrorMessage(String message, String fallback) {
+        return message == null || message.isBlank() ? fallback : message;
     }
 
     private void requireAdminActionPermission(Authentication authentication,

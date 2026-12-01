@@ -677,6 +677,7 @@ public class UserService implements UserModule {
             entry.put("trackingCarrierCode", customerOrder.getTrackingCarrierCode());
             entry.put("trackingCarrierName", customerOrder.getTrackingCarrierName());
             entry.put("returnReason", customerOrder.getReturnReason());
+            entry.put("returnRejectionReason", customerOrder.getReturnRejectionReason());
             entry.put("returnTrackingNumber", customerOrder.getReturnTrackingNumber());
             entry.put("invoiceRequested", customerOrder.getInvoiceRequested());
             entry.put("taxRfc", customerOrder.getTaxRfc());

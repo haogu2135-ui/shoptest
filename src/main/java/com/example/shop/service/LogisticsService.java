@@ -76,14 +76,15 @@ public class LogisticsService implements LogisticsModule {
     }
 
     public LogisticsTrackResponse track(String trackingNumber, String carrier, Long orderId) {
-        return trackInternal(trackingNumber, carrier, orderId, null);
+        return trackInternal(trackingNumber, carrier, orderId, null, true);
     }
 
     public LogisticsTrackResponse track(String trackingNumber, String carrier, Long orderId,
                                         String guestEmail, String orderNo, String guestAccessToken,
                                         Authentication authentication) {
         Order order = resolveVisibleOrder(orderId, guestEmail, orderNo, guestAccessToken, authentication);
-        return trackInternal(trackingNumber, carrier, orderId, order);
+        boolean allowArbitraryTracking = isAuthorizedOperationalAdmin(authentication);
+        return trackInternal(trackingNumber, carrier, orderId, order, allowArbitraryTracking);
     }
 
     public LogisticsTrackResponse track(String trackingNumber, String carrier, Long orderId,
@@ -91,8 +92,12 @@ public class LogisticsService implements LogisticsModule {
         return track(trackingNumber, carrier, orderId, guestEmail, orderNo, null, authentication);
     }
 
-    private LogisticsTrackResponse trackInternal(String trackingNumber, String carrier, Long orderId, Order visibleOrder) {
+    private LogisticsTrackResponse trackInternal(String trackingNumber, String carrier, Long orderId,
+                                                 Order visibleOrder, boolean allowArbitraryTracking) {
         Order order = visibleOrder != null ? visibleOrder : orderId == null ? null : orderRepository.findById(orderId);
+        if (order != null && !allowArbitraryTracking && !isBlank(trackingNumber)) {
+            assertTrackingNumberBelongsToOrder(trackingNumber, order);
+        }
         String resolvedTrackingNumber = isBlank(trackingNumber) && order != null ? order.getTrackingNumber() : trackingNumber;
         if (isBlank(resolvedTrackingNumber) && order != null) {
             throw new IllegalArgumentException("Order does not have a tracking number yet");
@@ -123,6 +128,37 @@ public class LogisticsService implements LogisticsModule {
             return mockTrack(normalizedTrackingNumber, normalizedCarrier);
         }
         return unavailableTrack(normalizedTrackingNumber, normalizedCarrier);
+    }
+
+    private boolean isAuthorizedOperationalAdmin(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserDetailsImpl)) {
+            return false;
+        }
+        UserDetailsImpl user = (UserDetailsImpl) authentication.getPrincipal();
+        return SecurityUtils.isAdmin(user)
+                && adminRoleService != null
+                && adminRoleService.canAccess(user.getId(), "/admin/orders")
+                && adminRoleService.hasPermission(user.getId(), AdminRoleService.ORDER_FULFILLMENT_PERMISSION);
+    }
+
+    private void assertTrackingNumberBelongsToOrder(String requestedTrackingNumber, Order order) {
+        String requested = normalizeTrackingComparisonValue(requestedTrackingNumber);
+        String outbound = normalizeTrackingComparisonValue(order.getTrackingNumber());
+        String returnTracking = normalizeTrackingComparisonValue(order.getReturnTrackingNumber());
+        boolean matchesOutbound = outbound != null && outbound.equalsIgnoreCase(requested);
+        boolean matchesReturn = returnTracking != null && returnTracking.equalsIgnoreCase(requested);
+        if (!matchesOutbound && !matchesReturn) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tracking number does not belong to this order");
+        }
+    }
+
+    private String normalizeTrackingComparisonValue(String value) {
+        String cleaned = normalizeText(value);
+        if (cleaned == null || cleaned.isEmpty()) {
+            return null;
+        }
+        String compact = cleaned.replaceAll("\\s+", "");
+        return compact.isEmpty() ? null : compact;
     }
 
     private Order resolveVisibleOrder(Long orderId, String guestEmail, String orderNo, String guestAccessToken,
@@ -236,7 +272,7 @@ public class LogisticsService implements LogisticsModule {
         if (!isBlank(lang)) {
             param.put("lang", lang);
         }
-        String phone = extractPhone(order.getShippingAddress());
+        String phone = resolveOrderPhone(order);
         if (!isBlank(phone)) {
             param.put("phone", phone);
         }
@@ -373,6 +409,38 @@ public class LogisticsService implements LogisticsModule {
                 Map.entry("菜鸟", "cainiao")
         );
         return aliases.getOrDefault(normalized, carrier.trim());
+    }
+
+    private String resolveOrderPhone(Order order) {
+        if (order == null) {
+            return null;
+        }
+        String recipientPhone = extractRecipientPhone(order.getRecipientPhone());
+        if (!isBlank(recipientPhone)) {
+            return recipientPhone;
+        }
+        return extractPhone(order.getShippingAddress());
+    }
+
+    private String extractRecipientPhone(String recipientPhone) {
+        if (isBlank(recipientPhone)) {
+            return null;
+        }
+        String digits = recipientPhone.replaceAll("\\D+", "");
+        if (digits.isEmpty()) {
+            return null;
+        }
+        if (digits.length() == 13 && digits.startsWith("86")) {
+            String chinaMobile = extractPhone(digits.substring(2));
+            if (!isBlank(chinaMobile)) {
+                return chinaMobile;
+            }
+        }
+        String chinaMobile = extractPhone(digits);
+        if (!isBlank(chinaMobile)) {
+            return chinaMobile;
+        }
+        return digits.length() > 20 ? digits.substring(0, 20) : digits;
     }
 
     private String extractPhone(String address) {

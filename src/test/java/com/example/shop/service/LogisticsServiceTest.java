@@ -242,6 +242,7 @@ class LogisticsServiceTest {
         Order chinaOrder = new Order();
         chinaOrder.setId(88L);
         chinaOrder.setUserId(10L);
+        chinaOrder.setTrackingNumber("TN123");
         chinaOrder.setShippingAddress("中国 北京市朝阳区 13800138000");
         when(orderRepository.findById(88L)).thenReturn(chinaOrder);
         when(runtimeConfig.getBoolean("kuaidi100.enabled", true)).thenReturn(true);
@@ -252,6 +253,78 @@ class LogisticsServiceTest {
 
         assertThrows(IllegalStateException.class, () -> service.track("TN123", "sf", 88L, null, null, userAuthentication(10L)));
         org.mockito.Mockito.verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void rejectsArbitraryTrackingNumberForNonAdminOrderContext() {
+        Order order = new Order();
+        order.setId(61L);
+        order.setUserId(10L);
+        order.setTrackingNumber("OUT-61");
+        order.setReturnTrackingNumber("RET-61");
+        when(orderRepository.findById(61L)).thenReturn(order);
+
+        ResponseStatusException customerIdor = assertThrows(ResponseStatusException.class,
+                () -> service.track("ARBITRARY-999", "DHL", 61L, null, null, userAuthentication(10L)));
+        assertEquals(403, customerIdor.getStatus().value());
+
+        Order guest = guestOrder();
+        String token = guestAccessTokenService.issue(guest.getOrderNo(), guest.getContactEmail());
+        when(orderRepository.findById(guest.getId())).thenReturn(guest);
+        when(orderService.isGuestOrder(guest)).thenReturn(true);
+        when(orderService.guestOrderEmailFingerprintValue(guest)).thenReturn(guest.getContactEmail());
+        ResponseStatusException guestIdor = assertThrows(ResponseStatusException.class,
+                () -> service.track("OTHER-TRACKING", "DHL", guest.getId(), null, guest.getOrderNo(), token, null));
+        assertEquals(403, guestIdor.getStatus().value());
+
+        LogisticsTrackResponse returnResponse = service.track("RET-61", "DHL", 61L, null, null, userAuthentication(10L));
+        assertEquals("RET-61", returnResponse.getTrackingNumber());
+
+        when(adminRoleService.canAccess(1L, "/admin/orders")).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
+        LogisticsTrackResponse adminResponse = service.track("ADMIN-OVERRIDE", "DHL", 61L, null, null, adminAuthentication());
+        assertEquals("ADMIN-OVERRIDE", adminResponse.getTrackingNumber());
+    }
+
+    @Test
+    void kuaidi100PrefersRecipientPhoneBeforeScrapingShippingAddress() {
+        org.springframework.web.client.RestTemplate restTemplate = mock(org.springframework.web.client.RestTemplate.class);
+        CircuitBreakerService circuitBreaker = new CircuitBreakerService(runtimeConfig);
+        ReflectionTestUtils.setField(service, "circuitBreakerService", circuitBreaker);
+        service.setRestTemplate(restTemplate);
+
+        Order chinaOrder = new Order();
+        chinaOrder.setId(89L);
+        chinaOrder.setUserId(10L);
+        chinaOrder.setTrackingNumber("SF123456");
+        chinaOrder.setRecipientPhone("+86 139-1234-5678");
+        chinaOrder.setShippingAddress("中国 北京市朝阳区 13800138000");
+        when(orderRepository.findById(89L)).thenReturn(chinaOrder);
+        when(runtimeConfig.getBoolean("kuaidi100.enabled", true)).thenReturn(true);
+        when(runtimeConfig.getBoolean("logistics.gateway-allow-local", false)).thenReturn(true);
+        when(runtimeConfig.getString("kuaidi100.customer", "")).thenReturn("cust-1");
+        when(runtimeConfig.getString("kuaidi100.key", "")).thenReturn("key-1");
+        when(runtimeConfig.getString("kuaidi100.lang", "zh_CN")).thenReturn("zh_CN");
+        when(runtimeConfig.getString("kuaidi100.query-url", "https://poll.kuaidi100.com/poll/query.do"))
+                .thenReturn("http://127.0.0.1:8080/kuaidi100");
+
+        org.mockito.ArgumentCaptor<org.springframework.http.HttpEntity<?>> entityCaptor =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.http.HttpEntity.class);
+        when(restTemplate.exchange(
+                org.mockito.ArgumentMatchers.eq("http://127.0.0.1:8080/kuaidi100"),
+                org.mockito.ArgumentMatchers.eq(org.springframework.http.HttpMethod.POST),
+                entityCaptor.capture(),
+                org.mockito.ArgumentMatchers.<org.springframework.core.ParameterizedTypeReference<java.util.Map<String, Object>>>any()))
+                .thenReturn(org.springframework.http.ResponseEntity.ok(java.util.Map.of("state", "0", "message", "ok")));
+
+        service.track("SF123456", "sf", 89L, null, null, userAuthentication(10L));
+
+        @SuppressWarnings("unchecked")
+        org.springframework.util.MultiValueMap<String, String> body =
+                (org.springframework.util.MultiValueMap<String, String>) entityCaptor.getValue().getBody();
+        String paramJson = body.getFirst("param");
+        org.junit.jupiter.api.Assertions.assertTrue(paramJson.contains("\"phone\":\"13912345678\""),
+                "Expected recipientPhone to take priority over shippingAddress phone, got: " + paramJson);
     }
 
     @Test
@@ -294,6 +367,7 @@ class LogisticsServiceTest {
         order.setUserId(7L);
         order.setOrderNo("SO202608170001");
         order.setContactEmail("guest@example.com");
+        order.setTrackingNumber("TN123");
         order.setGuestOrder(true);
         return order;
     }

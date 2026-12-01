@@ -322,6 +322,73 @@ class ReviewServiceTest {
     }
 
     @Test
+    void publicReviewsExposeStatusAndComputeEditableByWindowAndHiddenState() {
+        Product product = new Product();
+        product.setId(7L);
+        User owner = new User();
+        owner.setId(3L);
+        owner.setUsername("alex");
+        User other = new User();
+        other.setId(9L);
+        other.setUsername("maria");
+
+        Review editableOwned = new Review();
+        editableOwned.setId(101L);
+        editableOwned.setProduct(product);
+        editableOwned.setUser(owner);
+        editableOwned.setRating(5);
+        editableOwned.setComment("Fresh review");
+        editableOwned.setStatus("PENDING");
+        editableOwned.setCreatedAt(LocalDateTime.now().minusDays(2));
+
+        Review expiredOwned = new Review();
+        expiredOwned.setId(102L);
+        expiredOwned.setProduct(product);
+        expiredOwned.setUser(owner);
+        expiredOwned.setRating(4);
+        expiredOwned.setComment("Old review");
+        expiredOwned.setStatus("APPROVED");
+        expiredOwned.setCreatedAt(LocalDateTime.now().minusDays(45));
+
+        Review hiddenOwned = new Review();
+        hiddenOwned.setId(103L);
+        hiddenOwned.setProduct(product);
+        hiddenOwned.setUser(owner);
+        hiddenOwned.setRating(1);
+        hiddenOwned.setComment("Hidden review");
+        hiddenOwned.setStatus("HIDDEN");
+        hiddenOwned.setCreatedAt(LocalDateTime.now().minusDays(1));
+
+        Review otherUserReview = new Review();
+        otherUserReview.setId(104L);
+        otherUserReview.setProduct(product);
+        otherUserReview.setUser(other);
+        otherUserReview.setRating(5);
+        otherUserReview.setComment("Other review");
+        otherUserReview.setStatus("APPROVED");
+        otherUserReview.setCreatedAt(LocalDateTime.now().minusDays(1));
+
+        when(reviewRepository.findPublicByProductIdIncludingUserPending(eq(7L), eq(3L), any()))
+                .thenReturn(List.of(editableOwned, expiredOwned, hiddenOwned, otherUserReview));
+
+        List<com.example.shop.dto.PublicReviewResponse> responses = service.getPublicReviewsByProductId(7L, 3L, 0, 20);
+
+        assertEquals(4, responses.size());
+        assertEquals("PENDING", responses.get(0).getStatus());
+        assertTrue(responses.get(0).isEditableByCurrentUser());
+        assertEquals("APPROVED", responses.get(1).getStatus());
+        assertFalse(responses.get(1).isEditableByCurrentUser());
+        assertEquals("HIDDEN", responses.get(2).getStatus());
+        assertFalse(responses.get(2).isEditableByCurrentUser());
+        assertEquals("APPROVED", responses.get(3).getStatus());
+        assertFalse(responses.get(3).isEditableByCurrentUser());
+
+        when(runtimeConfig.getInt("review.edit-window-days", 30)).thenReturn(0);
+        List<com.example.shop.dto.PublicReviewResponse> disabledWindowResponses = service.getPublicReviewsByProductId(7L, 3L, 0, 20);
+        assertFalse(disabledWindowResponses.get(0).isEditableByCurrentUser());
+    }
+
+    @Test
     void adminReviewSummaryUsesOneAggregateQuery() {
         when(reviewRepository.summarizeAdminReviewMetrics(null, "needle", null))
                 .thenReturn(List.<Object[]>of(new Object[] {2L, 3L, 1L, 2L, 4L, 4.25D}));

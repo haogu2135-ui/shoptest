@@ -38,7 +38,7 @@ public class Coupon implements Serializable {
 
     @Column(nullable = false)
     @NotBlank
-    @Size(max = 100)
+    @Size(max = 120)
     private String name;
 
     @Column(name = "code", length = 64, unique = true)

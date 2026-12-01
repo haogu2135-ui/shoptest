@@ -647,7 +647,7 @@ class CommerceCommercialFixesTest {
         order.setStatus("RETURN_REQUESTED");
 
         when(orderRepository.findById(401L)).thenReturn(order);
-        when(orderRepository.rejectReturnIfCurrent(401L, "RETURN_REQUESTED")).thenReturn(1);
+        when(orderRepository.rejectReturnIfCurrent(401L, "RETURN_REQUESTED", "Opened perishable bag")).thenReturn(1);
 
         OrderService orderService = new OrderService();
         ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
@@ -655,6 +655,7 @@ class CommerceCommercialFixesTest {
         ReflectionTestUtils.setField(orderService, "runtimeConfig", runtimeConfig);
 
         assertTrue(orderService.rejectReturn(401L, "Opened perishable bag"));
+        verify(orderRepository).rejectReturnIfCurrent(401L, "RETURN_REQUESTED", "Opened perishable bag");
         verify(notificationService).tryCreateNotification(
                 eq(15L),
                 eq("ORDER"),

@@ -88,6 +88,35 @@ export interface DashboardRepeatBuyerStats {
     repeatBuyerRate: number;
 }
 
+export interface DashboardOrderFunnel {
+    created: number;
+    paid: number;
+    shipped: number;
+    completed: number;
+    cancelled: number;
+    refunded: number;
+    avgHoursToShip?: number | null;
+}
+
+export interface DashboardCouponRoiItem {
+    couponId: number;
+    name: string;
+    code?: string | null;
+    claimed: number;
+    redeemed: number;
+    redemptionRate: number;
+    attributedRevenue: number;
+    discountCost: number;
+    netRevenue: number;
+}
+
+export interface DashboardStockAlertDemandItem {
+    productId: number;
+    productName: string;
+    stock: number;
+    activeAlerts: number;
+}
+
 export interface DashboardStats {
     totalProducts: number;
     totalOrders: number;
@@ -134,6 +163,9 @@ export interface DashboardStats {
     categoryRevenueBreakdown?: DashboardCategoryRevenueItem[];
     brandRevenueBreakdown?: DashboardBrandRevenueItem[];
     repeatBuyerStats?: DashboardRepeatBuyerStats;
+    orderFunnel?: DashboardOrderFunnel;
+    couponRoi?: DashboardCouponRoiItem[];
+    topStockAlertDemand?: DashboardStockAlertDemandItem[];
     recentOrders: Order[];
     orderStatusBreakdown: Record<string, number>;
     paymentMethodBreakdown?: Record<string, number>;
@@ -956,6 +988,35 @@ export interface CartMergeResponse {
     items: CartItem[];
 }
 
+export interface SavedCartItem {
+    id: number;
+    productId: number;
+    quantity: number;
+    selectedSpecs?: string | null;
+    productName?: string;
+    imageUrl?: string;
+    price?: number;
+    effectivePrice?: number;
+    stock?: number;
+    productStatus?: string;
+    freeShipping?: boolean;
+    freeShippingThreshold?: number;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface SavedCartItemPayload {
+    productId: number;
+    quantity?: number;
+    selectedSpecs?: string | null;
+}
+
+export interface SavedCartMoveResponse {
+    message?: string;
+    cartItems: CartItem[];
+    savedItems: SavedCartItem[];
+}
+
 export interface Order {
     id: number;
     orderNo?: string;
@@ -1095,6 +1156,48 @@ export interface AdminOrderBatchShipResponse {
     trackingPrefix?: string;
     trackingCarrierCode?: string;
     failures: AdminOrderBatchShipFailure[];
+}
+
+export interface AdminOrderBatchShipCsvRowError {
+    rowNumber: number;
+    orderNo?: string | null;
+    reason: string;
+}
+
+export interface AdminOrderBatchShipCsvResponse {
+    totalRows: number;
+    preview: boolean;
+    shipped: number;
+    failed: number;
+    rowErrors: AdminOrderBatchShipCsvRowError[];
+}
+
+export interface OrderReorderAdjustedItem {
+    productId: number;
+    productName: string;
+    requestedQty: number;
+    addedQty: number;
+}
+
+export interface OrderReorderUnavailableItem {
+    productId: number;
+    productName: string;
+    reason: string;
+}
+
+export interface OrderReorderPriceChangeItem {
+    productId: number;
+    productName: string;
+    oldPrice: number;
+    currentPrice: number;
+}
+
+export interface OrderReorderResponse {
+    addedCount: number;
+    adjustedItems: OrderReorderAdjustedItem[];
+    unavailableItems: OrderReorderUnavailableItem[];
+    priceChanges: OrderReorderPriceChangeItem[];
+    cartItems: CartItem[];
 }
 
 export interface LogisticsTrackEvent {
@@ -1362,6 +1465,7 @@ export interface PublicReview {
     rating: number;
     comment: string;
     imageUrls?: string[];
+    status?: 'APPROVED' | 'PENDING' | 'HIDDEN' | string;
     username: string;
     createdAt: string;
     updatedAt?: string;
@@ -1507,6 +1611,9 @@ export interface AppConfig {
     defaultShippingFee?: number;
     freeShippingThreshold?: number;
     returnWindowDays?: number;
+    baseCurrency?: string;
+    fxRates?: Record<string, number>;
+    fxUpdatedAt?: string | null;
 }
 
 export type TaxCfdiUseCode =

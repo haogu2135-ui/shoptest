@@ -37,6 +37,7 @@ public class AdminOrderResponse {
     private String trackingCarrierName;
     private String returnTrackingNumber;
     private String returnReason;
+    private String returnRejectionReason;
     private List<String> returnImageUrls;
     private BigDecimal refundedAmount;
     private Boolean invoiceRequested;
@@ -91,6 +92,7 @@ public class AdminOrderResponse {
         response.setTrackingCarrierName(order.getTrackingCarrierName());
         response.setReturnTrackingNumber(order.getReturnTrackingNumber());
         response.setReturnReason(order.getReturnReason());
+        response.setReturnRejectionReason(order.getReturnRejectionReason());
         response.setReturnImageUrls(ReviewImageUrlCodec.parse(order.getReturnImageUrls()));
         response.setRefundedAmount(order.getRefundedAmount() == null ? BigDecimal.ZERO.setScale(2) : order.getRefundedAmount());
         response.setInvoiceRequested(Boolean.TRUE.equals(order.getInvoiceRequested()));

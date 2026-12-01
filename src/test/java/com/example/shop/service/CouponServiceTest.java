@@ -624,6 +624,14 @@ class CouponServiceTest {
         assertEquals("Coupon is not applicable to selected items", mismatch.getMessage());
     }
 
+    @Test
+    void couponNameConstraintAllowsUpTo120Characters() throws NoSuchFieldException {
+        javax.validation.constraints.Size sizeAnnotation = Coupon.class
+                .getDeclaredField("name")
+                .getAnnotation(javax.validation.constraints.Size.class);
+        assertEquals(120, sizeAnnotation.max());
+    }
+
     private Coupon activePublicCoupon() {
         Coupon coupon = new Coupon();
         coupon.setId(5L);

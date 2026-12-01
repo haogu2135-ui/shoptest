@@ -14,6 +14,7 @@ import { useLanguage } from '../i18n';
 import type { TranslateFn } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { AUDIT_LOGS_EXPORT_PERMISSION, AUDIT_LOGS_PURGE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
@@ -345,6 +346,7 @@ const SecurityAuditLogManagement: React.FC = () => {
   const [retentionDays, setRetentionDays] = useState(180);
   const mountedRef = useRef(true);
   const fetchLogsRequestSeqRef = useRef(0);
+  const fetchLogsTimerRef = useRef<number | null>(null);
   const fetchLogsAbortRef = useRef<AbortController | null>(null);
   const permissionsAbortRef = useRef<AbortController | null>(null);
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
@@ -585,6 +587,10 @@ const SecurityAuditLogManagement: React.FC = () => {
   };
 
   const fetchLogs = useCallback(async () => {
+    if (fetchLogsTimerRef.current !== null) {
+      window.clearTimeout(fetchLogsTimerRef.current);
+      fetchLogsTimerRef.current = null;
+    }
     // The 180ms debounce only merges filter edits that are still pending. A fetch
     // already awaiting the network can be overtaken by a newer one, and the slower
     // response would otherwise replace the rows the operator is now filtering for.
@@ -636,10 +642,16 @@ const SecurityAuditLogManagement: React.FC = () => {
   }, [language, queryParams, t]);
 
   useEffect(() => {
-    const handle = window.setTimeout(() => {
+    fetchLogsTimerRef.current = window.setTimeout(() => {
+      fetchLogsTimerRef.current = null;
       void fetchLogs();
     }, 180);
-    return () => window.clearTimeout(handle);
+    return () => {
+      if (fetchLogsTimerRef.current !== null) {
+        window.clearTimeout(fetchLogsTimerRef.current);
+        fetchLogsTimerRef.current = null;
+      }
+    };
   }, [fetchLogs]);
 
   useEffect(() => {
@@ -647,6 +659,10 @@ const SecurityAuditLogManagement: React.FC = () => {
     return () => {
       mountedRef.current = false;
       fetchLogsRequestSeqRef.current += 1;
+      if (fetchLogsTimerRef.current !== null) {
+        window.clearTimeout(fetchLogsTimerRef.current);
+        fetchLogsTimerRef.current = null;
+      }
       fetchLogsAbortRef.current?.abort();
       permissionsAbortRef.current?.abort();
       fetchLogsAbortRef.current = null;
@@ -1084,6 +1100,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             allowClear
             value={actorUsername}
             onChange={(event) => setActorUsername(event.target.value)}
+            onPressEnter={() => { void fetchLogs(); }}
             placeholder={t('pages.auditLogs.actor')}
             className="audit-log-page__actorInput"
             aria-label={auditActorFilterLabel}
@@ -1125,7 +1142,7 @@ const SecurityAuditLogManagement: React.FC = () => {
               title: t('common.time'),
               dataIndex: 'createdAt',
               width: 180,
-              render: (value: string) => value ? new Date(value).toLocaleString(dateLocale) : '-',
+              render: (value: string) => formatSafeDateTime(value, dateLocale, t('pages.auditLogs.invalidDate')),
             },
             {
               title: t('pages.auditLogs.action'),
@@ -1155,7 +1172,7 @@ const SecurityAuditLogManagement: React.FC = () => {
                 log.resourceType ? `${resourceLabel(log.resourceType)}${log.resourceId ? ` #${log.resourceId}` : ''}` : '-'
               ),
             },
-            { title: 'IP', dataIndex: 'ipAddress', width: 130 },
+            { title: t('pages.auditLogs.ipLabel'), dataIndex: 'ipAddress', width: 130 },
             {
               title: t('pages.auditLogs.message'),
               dataIndex: 'message',

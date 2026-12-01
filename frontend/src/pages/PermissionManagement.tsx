@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Form, Table } from 'antd';
 import ShopInput from '../components/ShopInput';
 import ShopModal from '../components/ShopModal';
+import ShopConfirm from '../components/ShopConfirm';
+import ShopEmpty from '../components/ShopEmpty';
 import ShopSelect from '../components/ShopSelect';
 import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
 import { DownloadOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
@@ -89,11 +91,13 @@ const PermissionManagement: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const [editingRole, setEditingRole] = useState<AdminRole | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [pendingDeactivatePayload, setPendingDeactivatePayload] = useState<Partial<AdminRole> | null>(null);
   const [expandedRoleCodes, setExpandedRoleCodes] = useState<Record<string, boolean>>({});
   const [currentRole, setCurrentRole] = useState('');
   const [permissionCheckStatus, setPermissionCheckStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [form] = Form.useForm();
   const selectedPermissions = (Form.useWatch('permissions', form) as string[] | undefined) || [];
+  const selectedStatus = Form.useWatch('status', form) as string | undefined;
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const roleActionDisabled = loading || Boolean(roleLoadError) || !roleSnapshotLoaded;
@@ -235,9 +239,36 @@ const PermissionManagement: React.FC = () => {
 
   const closeRoleModal = () => {
     if (saving || savingRef.current) return;
+    setPendingDeactivatePayload(null);
     setModalOpen(false);
     setEditingRole(null);
     form.resetFields();
+  };
+
+  const commitRoleSave = async (payload: Partial<AdminRole>) => {
+    if (!mountedRef.current || savingRef.current) return;
+    if (roleActionDisabled) {
+      message.warning(roleActionUnavailableMessage);
+      return;
+    }
+    savingRef.current = true;
+    try {
+      setSaving(true);
+      await adminApi.saveRole(payload);
+      if (!mountedRef.current) return;
+      message.success(t('messages.updateSuccess'));
+      setPendingDeactivatePayload(null);
+      setModalOpen(false);
+      setEditingRole(null);
+      form.resetFields();
+      await loadRoles();
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(err, t('messages.saveFailed'), language));
+    } finally {
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
+    }
   };
 
   const saveRole = async () => {
@@ -246,25 +277,21 @@ const PermissionManagement: React.FC = () => {
       message.warning(roleActionUnavailableMessage);
       return;
     }
-    savingRef.current = true;
     try {
       const values = await form.validateFields();
       if (!mountedRef.current) return;
-      setSaving(true);
-      await adminApi.saveRole({ ...editingRole, ...values });
-      if (!mountedRef.current) return;
-      message.success(t('messages.updateSuccess'));
-      setModalOpen(false);
-      setEditingRole(null);
-      form.resetFields();
-      await loadRoles();
+      const payload = { ...editingRole, ...values };
+      const wasActive = Boolean(editingRole) && String(editingRole?.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
+      const nextStatus = String(values.status || 'ACTIVE').trim().toUpperCase();
+      if (wasActive && nextStatus === 'INACTIVE') {
+        setPendingDeactivatePayload(payload);
+        return;
+      }
+      await commitRoleSave(payload);
     } catch (err: unknown) {
       if (isFormValidationError(err)) return;
       if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('messages.saveFailed'), language));
-    } finally {
-      savingRef.current = false;
-      if (mountedRef.current) setSaving(false);
     }
   };
 
@@ -303,6 +330,12 @@ const PermissionManagement: React.FC = () => {
   const showInitialRoleLoading = loading && !roleSnapshotLoaded;
   const roleSnapshotUnavailable = Boolean(roleLoadError) && !roleSnapshotLoaded;
   const canRenderRoleSnapshot = !showInitialRoleLoading && !roleSnapshotUnavailable;
+  const hasKeywordFilter = keyword.trim().length > 0;
+  const isDeactivatingActiveRole = Boolean(
+    editingRole
+    && String(editingRole.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE'
+    && String(selectedStatus || 'ACTIVE').trim().toUpperCase() === 'INACTIVE'
+  );
 
   return (
     <div className="permission-management-page">
@@ -395,6 +428,22 @@ const PermissionManagement: React.FC = () => {
         pagination={{ pageSize: 10, showTotal: (total) => t('common.tableTotal', { count: total }) }}
         bordered
         scroll={{ x: 1080 }}
+        locale={hasKeywordFilter ? {
+          emptyText: (
+            <ShopEmpty
+              description={(
+                <ShopSpace direction="vertical" size={2}>
+                  <Text strong>{t('common.filteredEmptyTitle')}</Text>
+                  <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
+                </ShopSpace>
+              )}
+            >
+              <ShopButton onClick={() => setKeyword('')}>
+                {t('common.resetFilters')}
+              </ShopButton>
+            </ShopEmpty>
+          ),
+        } : undefined}
         columns={[
           { title: t('pages.permissions.roleCode'), dataIndex: 'code', width: 160, render: (value) => <ShopTag color="purple">{value}</ShopTag> },
           { title: t('pages.permissions.roleName'), dataIndex: 'name', width: 170 },
@@ -482,6 +531,9 @@ const PermissionManagement: React.FC = () => {
         onOk={saveRole}
         onClose={closeRoleModal}
         confirmLoading={saving}
+        maskClosable={!saving}
+        closable={!saving}
+        closeLabel={t('pages.permissions.closeRoleModal')}
         width={720}
         className="profile-mobile-safe-modal permission-management-page__modal"
         okText={t('common.save')}
@@ -491,13 +543,13 @@ const PermissionManagement: React.FC = () => {
       >
         <Form form={form} layout="vertical">
           <Form.Item name="code" label={t('pages.permissions.roleCode')} rules={[{ required: true }]}>
-            <ShopInput disabled={Boolean(editingRole)} placeholder="CUSTOMER_SERVICE" aria-label={`${roleEditorLabel}: ${t('pages.permissions.roleCode')}`} title={`${roleEditorLabel}: ${t('pages.permissions.roleCode')}`} />
+            <ShopInput disabled={Boolean(editingRole)} maxLength={50} showCount placeholder="CUSTOMER_SERVICE" aria-label={`${roleEditorLabel}: ${t('pages.permissions.roleCode')}`} title={`${roleEditorLabel}: ${t('pages.permissions.roleCode')}`} />
           </Form.Item>
           <Form.Item name="name" label={t('pages.permissions.roleName')} rules={[{ required: true }]}>
-            <ShopInput aria-label={`${roleEditorLabel}: ${t('pages.permissions.roleName')}`} title={`${roleEditorLabel}: ${t('pages.permissions.roleName')}`} />
+            <ShopInput maxLength={100} showCount aria-label={`${roleEditorLabel}: ${t('pages.permissions.roleName')}`} title={`${roleEditorLabel}: ${t('pages.permissions.roleName')}`} />
           </Form.Item>
           <Form.Item name="description" label={t('pages.permissions.description')}>
-            <ShopInput aria-label={`${roleEditorLabel}: ${t('pages.permissions.description')}`} title={`${roleEditorLabel}: ${t('pages.permissions.description')}`} />
+            <ShopInput maxLength={500} showCount aria-label={`${roleEditorLabel}: ${t('pages.permissions.description')}`} title={`${roleEditorLabel}: ${t('pages.permissions.description')}`} />
           </Form.Item>
           <Form.Item name="status" label={t('common.status')} rules={[{ required: true }]}>
             <ShopSelect
@@ -510,6 +562,15 @@ const PermissionManagement: React.FC = () => {
               ]}
             />
           </Form.Item>
+          {isDeactivatingActiveRole ? (
+            <ShopAlert
+              className="permission-management-page__alert"
+              type="warning"
+              showIcon
+              message={t('pages.permissions.deactivateRoleWarningTitle')}
+              description={t('pages.permissions.deactivateRoleWarning')}
+            />
+          ) : null}
           <Form.Item name="permissions" label={t('pages.permissions.permissionPages')} rules={[{ required: true }]}>
             <ShopCheckboxGroup
               className="permission-management-page__checkboxGroup"
@@ -561,6 +622,26 @@ const PermissionManagement: React.FC = () => {
           </Form.Item>
         </Form>
       </ShopModal>
+
+      <ShopConfirm
+        open={Boolean(pendingDeactivatePayload)}
+        title={t('pages.permissions.deactivateRoleWarningTitle')}
+        description={t('pages.permissions.deactivateRoleWarning')}
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
+        closeLabel={t('pages.permissions.closeRoleModal')}
+        confirmLoading={saving}
+        okButtonProps={{ danger: true }}
+        onCancel={() => {
+          if (!saving) setPendingDeactivatePayload(null);
+        }}
+        onOk={() => {
+          if (pendingDeactivatePayload) {
+            return commitRoleSave(pendingDeactivatePayload);
+          }
+          return undefined;
+        }}
+      />
     </div>
   );
 };

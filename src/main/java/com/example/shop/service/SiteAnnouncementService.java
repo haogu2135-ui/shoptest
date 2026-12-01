@@ -9,11 +9,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -172,7 +175,7 @@ public class SiteAnnouncementService {
             throw new IllegalArgumentException("Announcement is required");
         }
         SiteAnnouncement existing = repository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Announcement not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Announcement not found"));
         existing.setTitle(announcement.getTitle());
         existing.setContent(announcement.getContent());
         existing.setLinkUrl(announcement.getLinkUrl());
@@ -187,7 +190,14 @@ public class SiteAnnouncementService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(Long id) {
-        repository.deleteById(id);
+        if (id == null || !repository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Announcement not found");
+        }
+        try {
+            repository.deleteById(id);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Announcement not found", ex);
+        }
     }
 
     private void validate(SiteAnnouncement announcement) {

@@ -25,4 +25,13 @@ public interface AdminAnalyticsRepository {
 
     Map<String, Object> repeatBuyerStats(@Param("start") LocalDateTime start,
                                          @Param("endExclusive") LocalDateTime endExclusive);
+
+    Map<String, Object> orderFunnel(@Param("start") LocalDateTime start,
+                                    @Param("endExclusive") LocalDateTime endExclusive);
+
+    List<Map<String, Object>> couponRoi(@Param("start") LocalDateTime start,
+                                        @Param("endExclusive") LocalDateTime endExclusive,
+                                        @Param("limit") int limit);
+
+    List<Map<String, Object>> topStockAlertDemand(@Param("limit") int limit);
 }

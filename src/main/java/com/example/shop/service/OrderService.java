@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.CartItemResponse;
 import com.example.shop.dto.CheckoutRequest;
 import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponQuoteResponse;
@@ -40,6 +41,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +56,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -138,6 +143,12 @@ public class OrderService implements OrderModule {
     private static final int ORDER_NO_INSERT_MAX_ATTEMPTS = 5;
     private static final int DEFAULT_EXPIRY_SCAN_BATCH_SIZE = 500;
     private static final int HARD_EXPIRY_SCAN_BATCH_SIZE_LIMIT = 5000;
+    public static final int MAX_BATCH_SHIP_CSV_ROWS = 500;
+    private static final int MAX_BATCH_SHIP_CSV_BYTES = 1024 * 1024;
+    private static final int DEFAULT_REORDER_MAX_QTY_PER_LINE = 99;
+    private static final int HARD_REORDER_MAX_QTY_PER_LINE = 999;
+    private static final int DEFAULT_REORDER_MAX_CART_LINES = 200;
+    private static final int HARD_REORDER_MAX_CART_LINES = 500;
     private static final long DEFAULT_DASHBOARD_ORDER_STATS_CACHE_MS = 5000L;
     private static final long HARD_DASHBOARD_ORDER_STATS_CACHE_MS = 60000L;
     private static final long DEFAULT_ADMIN_ORDER_SUMMARY_CACHE_MS = 5000L;
@@ -186,6 +197,8 @@ public class OrderService implements OrderModule {
     private ProductService productService;
     @Autowired(required = false)
     private ReturnImageService returnImageService;
+    @Autowired(required = false)
+    private CartService cartService;
 
     /**
      * 创建新订单
@@ -2590,7 +2603,7 @@ public class OrderService implements OrderModule {
                 rejectionReason,
                 "Rejection reason",
                 runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
-        boolean updated = orderRepository.rejectReturnIfCurrent(id, "RETURN_REQUESTED") > 0;
+        boolean updated = orderRepository.rejectReturnIfCurrent(id, "RETURN_REQUESTED", cleanedReason) > 0;
         if (updated) {
             if (orderItemRepository != null) {
                 orderItemRepository.resetReturnedQuantitiesByOrderId(id);
@@ -3221,10 +3234,14 @@ public class OrderService implements OrderModule {
         if (order == null) {
             return false;
         }
-        String cleanedTrackingNumber = normalizeRequiredText(trackingNumber, "Tracking number", runtimeConfig.getInt("order.tracking-number-max-chars", 120));
+        int trackingMaxChars = runtimeConfig == null ? 120 : runtimeConfig.getInt("order.tracking-number-max-chars", 120);
+        String cleanedTrackingNumber = normalizeRequiredText(trackingNumber, "Tracking number", trackingMaxChars);
         String carrierCode = trackingCarrierCode == null ? null : trackingCarrierCode.trim();
         String carrierName = null;
         if (carrierCode != null && !carrierCode.isEmpty()) {
+            if (logisticsCarrierService == null) {
+                throw new IllegalArgumentException("Carrier is not configured");
+            }
             LogisticsCarrier carrier = logisticsCarrierService.findByTrackingCode(carrierCode)
                     .orElseThrow(() -> new IllegalArgumentException("Carrier is not configured"));
             if (!"ACTIVE".equals(carrier.getStatus())) {
@@ -3236,6 +3253,8 @@ public class OrderService implements OrderModule {
         assertNextStatus(order.getStatus(), "SHIPPED");
         boolean updated = orderRepository.updateShipping(id, order.getStatus(), "SHIPPED", cleanedTrackingNumber, carrierCode, carrierName) > 0;
         if (updated) {
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
             notifyLifecycle(order, "DELIVERY", OrderLifecycleNotificationCopy.orderShipped(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order),
@@ -3244,6 +3263,534 @@ public class OrderService implements OrderModule {
             ));
         }
         return updated;
+    }
+
+    /**
+     * 1-Click server-side "Buy Again / Reorder":
+     * Batch-loads order items & live products, adds all purchasable lines to the owner's cart
+     * (clamping qty to live available stock & line cap), and returns a structured diff summary.
+     */
+    @Override
+    public Map<String, Object> reorderOrder(Long orderId, Long userId) {
+        if (orderId == null || orderId <= 0) {
+            throw new IllegalArgumentException("orderId is required");
+        }
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
+        }
+        Order order = orderRepository.findById(orderId);
+        if (order == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        if (order.getUserId() == null || !order.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Order does not belong to current user");
+        }
+
+        List<OrderItem> orderItems = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(orderId);
+        int maxLinesPerUser = reorderMaxCartLines();
+        int maxQtyPerLine = reorderMaxQtyPerLine();
+
+        List<Map<String, Object>> adjustedItems = new ArrayList<>();
+        List<Map<String, Object>> unavailableItems = new ArrayList<>();
+        List<Map<String, Object>> priceChanges = new ArrayList<>();
+        int addedCount = 0;
+
+        if (orderItems != null && !orderItems.isEmpty()) {
+            Set<Long> productIds = new LinkedHashSet<>();
+            for (OrderItem item : orderItems) {
+                if (item != null && item.getProductId() != null && item.getProductId() > 0) {
+                    productIds.add(item.getProductId());
+                }
+            }
+            Map<Long, Product> productsById = new LinkedHashMap<>();
+            if (!productIds.isEmpty() && productRepository != null) {
+                List<Product> loadedProducts = productRepository.findAllById(productIds);
+                if (loadedProducts != null) {
+                    for (Product product : loadedProducts) {
+                        if (product != null && product.getId() != null) {
+                            productsById.put(product.getId(), product);
+                        }
+                    }
+                }
+            }
+
+            Map<String, Integer> existingQtyByKey = new LinkedHashMap<>();
+            List<CartItem> existingCart = loadUserCartItems(userId, maxLinesPerUser);
+            for (CartItem cartItem : existingCart) {
+                if (cartItem == null || cartItem.getProductId() == null) {
+                    continue;
+                }
+                String key = reorderCartKey(cartItem.getProductId(), cartItem.getSelectedSpecs());
+                int qty = cartItem.getQuantity() == null ? 0 : Math.max(0, cartItem.getQuantity());
+                existingQtyByKey.put(key, existingQtyByKey.getOrDefault(key, 0) + qty);
+            }
+
+            for (OrderItem item : orderItems) {
+                if (item == null) {
+                    continue;
+                }
+                Long productId = item.getProductId();
+                Product product = productId == null ? null : productsById.get(productId);
+                String productName = resolveReorderProductName(item, product);
+                if (productId == null || productId <= 0 || product == null) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "PRODUCT_NOT_FOUND"));
+                    continue;
+                }
+                if (!"ACTIVE".equals(product.getStatus())) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "PRODUCT_UNAVAILABLE"));
+                    continue;
+                }
+
+                String normalizedSpecs = trimToNull(item.getSelectedSpecs());
+                if (productVariantService != null) {
+                    try {
+                        productVariantService.validateSelection(product, normalizedSpecs);
+                    } catch (IllegalArgumentException | IllegalStateException ex) {
+                        unavailableItems.add(reorderUnavailableEntry(productId, productName, "VARIANT_UNAVAILABLE"));
+                        continue;
+                    }
+                }
+
+                Integer availableStock = productVariantService != null
+                        ? productVariantService.resolveStock(product, normalizedSpecs)
+                        : product.getStock();
+                if (availableStock == null || availableStock <= 0) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "OUT_OF_STOCK"));
+                    continue;
+                }
+
+                BigDecimal currentPrice = productVariantService != null
+                        ? productVariantService.resolvePrice(product, normalizedSpecs)
+                        : product.getEffectivePrice();
+                if (currentPrice == null) {
+                    currentPrice = product.getPrice();
+                }
+                if (currentPrice == null || currentPrice.compareTo(BigDecimal.ZERO) < 0) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "PRODUCT_UNAVAILABLE"));
+                    continue;
+                }
+                currentPrice = normalizeMoney(currentPrice);
+
+                int requestedQty = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
+                String cartKey = reorderCartKey(productId, normalizedSpecs);
+                int existingCartQty = existingQtyByKey.getOrDefault(cartKey, 0);
+                int remainingStock = Math.max(0, availableStock - existingCartQty);
+                int remainingLineCap = Math.max(0, maxQtyPerLine - existingCartQty);
+                int maxAddable = Math.min(remainingStock, remainingLineCap);
+                if (maxAddable <= 0) {
+                    String reason = remainingStock <= 0 ? "OUT_OF_STOCK" : "MAX_QUANTITY_REACHED";
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, reason));
+                    continue;
+                }
+
+                int qtyToAdd = Math.min(requestedQty, maxAddable);
+                try {
+                    addReorderedItemToCart(userId, productId, qtyToAdd, normalizedSpecs, currentPrice);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    log.warn("Reorder skipped item due to cart constraint: orderId={}, productId={}, reason={}",
+                            orderId, productId, ex.getMessage());
+                    unavailableItems.add(reorderUnavailableEntry(
+                            productId,
+                            productName,
+                            trimToNull(ex.getMessage()) != null ? ex.getMessage() : "CART_UNAVAILABLE"));
+                    continue;
+                }
+
+                existingQtyByKey.put(cartKey, existingCartQty + qtyToAdd);
+                addedCount++;
+
+                if (qtyToAdd < requestedQty) {
+                    Map<String, Object> adjusted = new LinkedHashMap<>();
+                    adjusted.put("productId", productId);
+                    adjusted.put("productName", productName);
+                    adjusted.put("requestedQty", requestedQty);
+                    adjusted.put("addedQty", qtyToAdd);
+                    adjustedItems.add(adjusted);
+                }
+
+                if (item.getPrice() != null) {
+                    BigDecimal oldPrice = normalizeMoney(item.getPrice());
+                    if (oldPrice.compareTo(currentPrice) != 0) {
+                        Map<String, Object> priceChange = new LinkedHashMap<>();
+                        priceChange.put("productId", productId);
+                        priceChange.put("productName", productName);
+                        priceChange.put("oldPrice", oldPrice);
+                        priceChange.put("currentPrice", currentPrice);
+                        priceChanges.add(priceChange);
+                    }
+                }
+            }
+        }
+
+        List<CartItem> latestCart = loadUserCartItems(userId, maxLinesPerUser);
+        List<CartItemResponse> cartItemResponses = new ArrayList<>(latestCart.size());
+        for (CartItem cartItem : latestCart) {
+            if (cartItem != null) {
+                cartItemResponses.add(CartItemResponse.from(cartItem));
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("addedCount", addedCount);
+        result.put("adjustedItems", adjustedItems);
+        result.put("unavailableItems", unavailableItems);
+        result.put("priceChanges", priceChanges);
+        result.put("cartItems", cartItemResponses);
+        return result;
+    }
+
+    private int reorderMaxQtyPerLine() {
+        int configured = runtimeConfig == null
+                ? DEFAULT_REORDER_MAX_QTY_PER_LINE
+                : runtimeConfig.getInt("cart.max-quantity-per-line", DEFAULT_REORDER_MAX_QTY_PER_LINE);
+        return Math.max(1, Math.min(configured, HARD_REORDER_MAX_QTY_PER_LINE));
+    }
+
+    private int reorderMaxCartLines() {
+        int configured = runtimeConfig == null
+                ? DEFAULT_REORDER_MAX_CART_LINES
+                : runtimeConfig.getInt("cart.max-lines-per-user", DEFAULT_REORDER_MAX_CART_LINES);
+        return Math.max(1, Math.min(configured, HARD_REORDER_MAX_CART_LINES));
+    }
+
+    private List<CartItem> loadUserCartItems(Long userId, int maxLinesPerUser) {
+        if (cartService != null) {
+            List<CartItem> items = cartService.getCartItems(userId);
+            return items == null ? List.of() : items;
+        }
+        if (cartItemMapper != null) {
+            List<CartItem> items = cartItemMapper.findByUserIdLimited(userId, maxLinesPerUser);
+            return items == null ? List.of() : items;
+        }
+        return List.of();
+    }
+
+    private void addReorderedItemToCart(Long userId,
+                                        Long productId,
+                                        int quantity,
+                                        String selectedSpecs,
+                                        BigDecimal currentPrice) {
+        if (cartService != null) {
+            cartService.addToCart(userId, productId, quantity, selectedSpecs);
+            return;
+        }
+        if (cartItemMapper == null) {
+            throw new IllegalStateException("Cart service is unavailable");
+        }
+        CartItem existing = cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(userId, productId, selectedSpecs);
+        LocalDateTime now = LocalDateTime.now();
+        if (existing != null) {
+            int currentQty = existing.getQuantity() == null ? 0 : existing.getQuantity();
+            existing.setQuantity(currentQty + quantity);
+            existing.setPrice(currentPrice);
+            existing.setUpdatedAt(now);
+            cartItemMapper.update(existing);
+            return;
+        }
+        CartItem created = new CartItem();
+        created.setUserId(userId);
+        created.setProductId(productId);
+        created.setQuantity(quantity);
+        created.setPrice(currentPrice);
+        created.setSelectedSpecs(selectedSpecs);
+        created.setCreatedAt(now);
+        created.setUpdatedAt(now);
+        cartItemMapper.insert(created);
+    }
+
+    private String reorderCartKey(Long productId, String selectedSpecs) {
+        String specs = trimToNull(selectedSpecs);
+        return productId + "\0" + (specs == null ? "" : specs);
+    }
+
+    private String resolveReorderProductName(OrderItem item, Product product) {
+        if (product != null && trimToNull(product.getName()) != null) {
+            return product.getName().trim();
+        }
+        if (item != null && trimToNull(item.getProductNameSnapshot()) != null) {
+            return item.getProductNameSnapshot().trim();
+        }
+        if (item != null && trimToNull(item.getProductName()) != null) {
+            return item.getProductName().trim();
+        }
+        Long productId = item == null ? null : item.getProductId();
+        return productId == null ? "Unknown Product" : "Product #" + productId;
+    }
+
+    private Map<String, Object> reorderUnavailableEntry(Long productId, String productName, String reason) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("productId", productId);
+        entry.put("productName", productName);
+        entry.put("reason", reason);
+        return entry;
+    }
+
+    /**
+     * Parses a CSV stream with columns {@code orderNo,trackingNumber,carrierCode} (max 500 rows),
+     * validates each row against order status and configured carriers, and either previews or
+     * ships each valid row atomically per order.
+     */
+    public Map<String, Object> batchShipFromCsv(InputStream csvStream, boolean preview, String actorUsername) {
+        if (csvStream == null) {
+            throw new IllegalArgumentException("CSV file is required");
+        }
+        byte[] bytes;
+        try {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int totalBytes = 0;
+            int read;
+            while ((read = csvStream.read(chunk)) != -1) {
+                totalBytes += read;
+                if (totalBytes > MAX_BATCH_SHIP_CSV_BYTES) {
+                    throw new IllegalArgumentException("CSV file exceeds maximum size of 1 MB");
+                }
+                buffer.write(chunk, 0, read);
+            }
+            bytes = buffer.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Failed to read CSV file: " + ex.getMessage(), ex);
+        }
+        return batchShipFromCsv(new String(bytes, StandardCharsets.UTF_8), preview, actorUsername);
+    }
+
+    /**
+     * Parses CSV text with columns {@code orderNo,trackingNumber,carrierCode} (max 500 rows),
+     * validates each row against order status and configured carriers, and either previews or
+     * ships each valid row atomically per order.
+     */
+    public Map<String, Object> batchShipFromCsv(String csvContent, boolean preview, String actorUsername) {
+        if (csvContent == null || csvContent.isBlank()) {
+            throw new IllegalArgumentException("CSV content is required");
+        }
+        List<CsvShipmentRow> parsedRows = parseBatchShipCsvRows(csvContent);
+        if (!parsedRows.isEmpty() && isBatchShipCsvHeader(parsedRows.get(0))) {
+            parsedRows = parsedRows.subList(1, parsedRows.size());
+        }
+        if (parsedRows.isEmpty()) {
+            throw new IllegalArgumentException("CSV contains no shipment rows");
+        }
+        if (parsedRows.size() > MAX_BATCH_SHIP_CSV_ROWS) {
+            throw new IllegalArgumentException("CSV exceeds maximum of " + MAX_BATCH_SHIP_CSV_ROWS + " shipment rows");
+        }
+
+        int trackingMaxChars = runtimeConfig == null ? 120 : runtimeConfig.getInt("order.tracking-number-max-chars", 120);
+        Map<String, Optional<LogisticsCarrier>> carrierCache = new LinkedHashMap<>();
+        Set<String> seenOrderNos = new HashSet<>();
+        List<Map<String, Object>> rowErrors = new ArrayList<>();
+        int shipped = 0;
+        int failed = 0;
+
+        for (CsvShipmentRow row : parsedRows) {
+            String orderNo = trimToNull(row.orderNo);
+            String trackingNumber = trimToNull(row.trackingNumber);
+            String carrierCode = trimToNull(row.carrierCode);
+
+            if (orderNo == null) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, "", "orderNo is required"));
+                continue;
+            }
+            if (!seenOrderNos.add(orderNo.toUpperCase(Locale.ROOT))) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Duplicate orderNo in CSV"));
+                continue;
+            }
+            if (trackingNumber == null) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "trackingNumber is required"));
+                continue;
+            }
+            if (trackingNumber.length() > trackingMaxChars) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo,
+                        "trackingNumber exceeds maximum length of " + trackingMaxChars));
+                continue;
+            }
+
+            String resolvedCarrierCode = null;
+            if (carrierCode != null) {
+                if (logisticsCarrierService == null) {
+                    failed++;
+                    rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Carrier is not configured: " + carrierCode));
+                    continue;
+                }
+                Optional<LogisticsCarrier> carrierOpt = carrierCache.computeIfAbsent(
+                        carrierCode,
+                        code -> logisticsCarrierService.findByTrackingCode(code));
+                if (carrierOpt == null || carrierOpt.isEmpty()) {
+                    failed++;
+                    rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Carrier is not configured: " + carrierCode));
+                    continue;
+                }
+                LogisticsCarrier carrier = carrierOpt.get();
+                if (!"ACTIVE".equals(carrier.getStatus())) {
+                    failed++;
+                    rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Carrier is disabled: " + carrierCode));
+                    continue;
+                }
+                resolvedCarrierCode = carrier.getTrackingCode();
+            }
+
+            Order order = orderRepository.findByOrderNo(orderNo);
+            if (order == null) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Order not found"));
+                continue;
+            }
+            if (!"PENDING_SHIPMENT".equals(order.getStatus())) {
+                failed++;
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo,
+                        "Order status must be PENDING_SHIPMENT (current: " + order.getStatus() + ")"));
+                continue;
+            }
+
+            if (preview) {
+                shipped++;
+                continue;
+            }
+
+            final Long targetOrderId = order.getId();
+            final String targetTracking = trackingNumber;
+            final String targetCarrier = resolvedCarrierCode;
+            try {
+                Boolean ok = executeInNewTransaction(() -> shipOrder(targetOrderId, targetTracking, targetCarrier));
+                if (Boolean.TRUE.equals(ok)) {
+                    shipped++;
+                } else {
+                    failed++;
+                    rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo, "Order shipment failed"));
+                }
+            } catch (RuntimeException ex) {
+                log.warn("CSV bulk shipment row failed: actor={}, rowNumber={}, orderNo={}, reason={}",
+                        actorUsername, row.rowNumber, orderNo, ex.getMessage());
+                failed++;
+                String reason = trimToNull(ex.getMessage());
+                rowErrors.add(batchShipCsvRowError(row.rowNumber, orderNo,
+                        reason == null ? "Order shipment failed" : reason));
+            }
+        }
+
+        if (!preview && shipped > 0) {
+            dashboardOrderStatsCache.clear();
+            adminOrderSummaryCache = null;
+        }
+        log.info("CSV bulk shipment completed: actor={}, preview={}, totalRows={}, shipped={}, failed={}",
+                actorUsername, preview, parsedRows.size(), shipped, failed);
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalRows", parsedRows.size());
+        summary.put("preview", preview);
+        summary.put("shipped", shipped);
+        summary.put("failed", failed);
+        summary.put("rowErrors", rowErrors);
+        return summary;
+    }
+
+    private List<CsvShipmentRow> parseBatchShipCsvRows(String csvContent) {
+        String normalized = csvContent.startsWith("\uFEFF") ? csvContent.substring(1) : csvContent;
+        List<CsvShipmentRow> rows = new ArrayList<>();
+        List<String> currentFields = new ArrayList<>();
+        StringBuilder currentField = new StringBuilder();
+        boolean inQuotes = false;
+        int lineNumber = 1;
+        int rowStartLine = 1;
+
+        for (int i = 0; i < normalized.length(); i++) {
+            char ch = normalized.charAt(i);
+            if (inQuotes) {
+                if (ch == '"') {
+                    if (i + 1 < normalized.length() && normalized.charAt(i + 1) == '"') {
+                        currentField.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    if (ch == '\n') {
+                        lineNumber++;
+                    }
+                    currentField.append(ch);
+                }
+            } else {
+                if (ch == '"' && currentField.length() == 0) {
+                    inQuotes = true;
+                } else if (ch == ',') {
+                    currentFields.add(currentField.toString());
+                    currentField.setLength(0);
+                } else if (ch == '\r' || ch == '\n') {
+                    if (ch == '\r' && i + 1 < normalized.length() && normalized.charAt(i + 1) == '\n') {
+                        i++;
+                    }
+                    currentFields.add(currentField.toString());
+                    currentField.setLength(0);
+                    addParsedCsvRowIfNonBlank(rows, rowStartLine, currentFields);
+                    currentFields.clear();
+                    lineNumber++;
+                    rowStartLine = lineNumber;
+                } else {
+                    currentField.append(ch);
+                }
+            }
+        }
+        if (inQuotes) {
+            throw new IllegalArgumentException("Malformed CSV: unclosed quote on row " + rowStartLine);
+        }
+        if (currentField.length() > 0 || !currentFields.isEmpty()) {
+            currentFields.add(currentField.toString());
+            addParsedCsvRowIfNonBlank(rows, rowStartLine, currentFields);
+        }
+        return rows;
+    }
+
+    private void addParsedCsvRowIfNonBlank(List<CsvShipmentRow> rows, int rowNumber, List<String> fields) {
+        boolean anyNonBlank = false;
+        for (String field : fields) {
+            if (field != null && !field.trim().isEmpty()) {
+                anyNonBlank = true;
+                break;
+            }
+        }
+        if (!anyNonBlank) {
+            return;
+        }
+        String orderNo = fields.size() > 0 ? fields.get(0) : null;
+        String trackingNumber = fields.size() > 1 ? fields.get(1) : null;
+        String carrierCode = fields.size() > 2 ? fields.get(2) : null;
+        rows.add(new CsvShipmentRow(rowNumber, orderNo, trackingNumber, carrierCode));
+    }
+
+    private boolean isBatchShipCsvHeader(CsvShipmentRow row) {
+        if (row == null || row.orderNo == null) {
+            return false;
+        }
+        String first = row.orderNo.trim().toLowerCase(Locale.ROOT).replace("_", "").replace("-", "").replace(" ", "");
+        return "orderno".equals(first)
+                || "ordernumber".equals(first)
+                || "order".equals(first)
+                || "订单号".equals(row.orderNo.trim());
+    }
+
+    private Map<String, Object> batchShipCsvRowError(int rowNumber, String orderNo, String reason) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("rowNumber", rowNumber);
+        error.put("orderNo", orderNo == null ? "" : orderNo);
+        error.put("reason", reason);
+        return error;
+    }
+
+    private static final class CsvShipmentRow {
+        private final int rowNumber;
+        private final String orderNo;
+        private final String trackingNumber;
+        private final String carrierCode;
+
+        private CsvShipmentRow(int rowNumber, String orderNo, String trackingNumber, String carrierCode) {
+            this.rowNumber = rowNumber;
+            this.orderNo = orderNo;
+            this.trackingNumber = trackingNumber;
+            this.carrierCode = carrierCode;
+        }
     }
 
     private void notifyOrderStatusChanged(Order order, String nextStatus, Payment payment) {

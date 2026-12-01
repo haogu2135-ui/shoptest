@@ -17,6 +17,7 @@ public class PublicReviewResponse {
     private LocalDateTime repliedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String status;
     private boolean editableByCurrentUser;
     private int helpfulCount;
     private boolean userHasVoted;
@@ -26,6 +27,17 @@ public class PublicReviewResponse {
     }
 
     public static PublicReviewResponse from(Review review, Long currentUserId, boolean userHasVoted) {
+        boolean editable = review != null
+                && currentUserId != null
+                && currentUserId.equals(review.getUserId())
+                && !"HIDDEN".equalsIgnoreCase(review.getStatus());
+        return from(review, currentUserId, userHasVoted, editable);
+    }
+
+    public static PublicReviewResponse from(Review review,
+                                            Long currentUserId,
+                                            boolean userHasVoted,
+                                            boolean editableByCurrentUser) {
         PublicReviewResponse response = new PublicReviewResponse();
         if (review == null) {
             return response;
@@ -40,7 +52,8 @@ public class PublicReviewResponse {
         response.setRepliedAt(review.getRepliedAt());
         response.setCreatedAt(review.getCreatedAt());
         response.setUpdatedAt(review.getUpdatedAt());
-        response.setEditableByCurrentUser(currentUserId != null && currentUserId.equals(review.getUserId()));
+        response.setStatus(review.getStatus());
+        response.setEditableByCurrentUser(editableByCurrentUser);
         response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
         response.setUserHasVoted(userHasVoted);
         return response;
@@ -135,6 +148,14 @@ public class PublicReviewResponse {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 
     public boolean isEditableByCurrentUser() {

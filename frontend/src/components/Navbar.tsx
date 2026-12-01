@@ -25,7 +25,12 @@ import {
   getEffectiveRole,
   isAdminRole,
 } from '../utils/roles';
-import { readStockAlerts } from '../utils/stockAlerts';
+import {
+  getActiveStockAlertCount,
+  loadActiveStockAlertIds,
+  STOCK_ALERTS_UPDATED_EVENT,
+  type StockAlertsUpdatedEventDetail,
+} from '../utils/stockAlerts';
 import { loadGuestSupportContext } from '../utils/guestSupportContext';
 import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { cancelIdleTask, scheduleIdleTask, type ScheduledIdleTask } from '../utils/idleScheduler';
@@ -564,23 +569,31 @@ const Navbar: React.FC = () => {
         if (!disposed) void callback();
       }, NAV_BADGE_REFRESH_DEBOUNCE_MS);
     };
+    let loadingAlertIds = false;
     const refreshAlertCount = async () => {
       const { isCurrentRefresh, signal } = claimBadgeRefresh('alerts');
       if (!token) {
         setAlertCount(0);
         return;
       }
-      const alerts = readStockAlerts();
-      if (alerts.length === 0) {
+      let productIds: number[];
+      loadingAlertIds = true;
+      try {
+        const activeIds = await loadActiveStockAlertIds({ signal });
+        if (!isCurrentRefresh()) return;
+        productIds = Array.from(activeIds);
+      } catch (error) {
+        if (!signal.aborted && isCurrentRefresh()) {
+          setAlertCount(getActiveStockAlertCount());
+          showBadgeLoadWarning('stock alert', error);
+        }
+        return;
+      } finally {
+        loadingAlertIds = false;
+      }
+      if (productIds.length === 0) {
         setAlertCount(0);
         return;
-      }
-      const productIds: number[] = [];
-      const seenProductIds = new Set<number>();
-      for (const alert of alerts) {
-        if (seenProductIds.has(alert.productId)) continue;
-        seenProductIds.add(alert.productId);
-        productIds.push(alert.productId);
       }
       try {
         const response = await productApi.getByIds(productIds, { signal });
@@ -700,7 +713,18 @@ const Navbar: React.FC = () => {
       }
       queueMergedRefresh('cart', refreshCartCount);
     };
-    const refreshAlertCountFromEvent = () => queueMergedRefresh('alerts', refreshAlertCount);
+    const refreshAlertCountFromEvent = (event?: Event) => {
+      if (loadingAlertIds) return;
+      const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
+      if (detail && Array.isArray(detail.productIds) && detail.productIds.length === 0) {
+        cancelMergedRefresh('alerts');
+        badgeAbortControllers.alerts?.abort();
+        delete badgeAbortControllers.alerts;
+        setAlertCount(0);
+        return;
+      }
+      queueMergedRefresh('alerts', refreshAlertCount);
+    };
     const refreshUnreadCountFromEvent = () => queueMergedRefresh('unread', refreshUnreadCount);
     const refreshWishlistCountFromEvent = () => queueMergedRefresh('wishlist', refreshWishlistCount);
     const refreshCouponCountFromEvent = () => queueMergedRefresh('coupons', refreshCouponCount);
@@ -718,7 +742,7 @@ const Navbar: React.FC = () => {
 
     window.addEventListener('shop:cart-updated', refreshCartCountFromEvent);
     window.addEventListener('shop:compare-updated', refreshCompareCount);
-    window.addEventListener('shop:stock-alerts-updated', refreshAlertCountFromEvent);
+    window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, refreshAlertCountFromEvent);
     window.addEventListener('shop:notifications-updated', refreshUnreadCountFromEvent);
     window.addEventListener('shop:wishlist-updated', refreshWishlistCountFromEvent);
     window.addEventListener('shop:coupons-updated', refreshCouponCountFromEvent);
@@ -732,7 +756,7 @@ const Navbar: React.FC = () => {
       });
       window.removeEventListener('shop:cart-updated', refreshCartCountFromEvent);
       window.removeEventListener('shop:compare-updated', refreshCompareCount);
-      window.removeEventListener('shop:stock-alerts-updated', refreshAlertCountFromEvent);
+      window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, refreshAlertCountFromEvent);
       window.removeEventListener('shop:notifications-updated', refreshUnreadCountFromEvent);
       window.removeEventListener('shop:wishlist-updated', refreshWishlistCountFromEvent);
       window.removeEventListener('shop:coupons-updated', refreshCouponCountFromEvent);

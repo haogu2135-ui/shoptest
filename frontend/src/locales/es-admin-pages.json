@@ -116,7 +116,30 @@
       "brandRevenueTitle": "Ingresos por marca",
       "repeatBuyersTitle": "Compradores recurrentes",
       "repeatBuyerRate": "Tasa de recompra",
-      "uniqueBuyers": "Compradores únicos"
+      "uniqueBuyers": "Compradores únicos",
+      "funnelTitle": "Embudo de cumplimiento de pedidos",
+      "funnelSubtitle": "Conversión del ciclo de vida de pedidos en el período seleccionado",
+      "funnelCreated": "Creados",
+      "funnelPaid": "Pagados",
+      "funnelShipped": "Enviados",
+      "funnelCompleted": "Completados",
+      "funnelCancelled": "Cancelados",
+      "funnelRefunded": "Reembolsados",
+      "funnelAvgHoursToShip": "Tiempo promedio de envío: {hours} h",
+      "couponRoiTitle": "Rendimiento ROI de cupones",
+      "couponRoiEmpty": "No hay actividad de canje de cupones en este período.",
+      "couponRoiCoupon": "Cupón",
+      "couponRoiClaimed": "Reclamados",
+      "couponRoiRedeemed": "Canjeados",
+      "couponRoiRate": "Tasa de canje",
+      "couponRoiRevenue": "Ingresos atribuidos",
+      "couponRoiDiscount": "Costo de descuento",
+      "couponRoiNet": "Ingresos netos",
+      "stockAlertDemandTitle": "Demanda de alertas por falta de stock",
+      "stockAlertDemandEmpty": "No hay alertas activas de reposición en este momento.",
+      "stockAlertDemandProduct": "Producto",
+      "stockAlertDemandStock": "Stock",
+      "stockAlertDemandActive": "Alertas activas"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -654,7 +677,9 @@
         "purgeConfirm": "Eliminar logs fuera de la ventana de retencion?",
         "purgeSuccess": "Eliminados {count} logs",
         "purgeFailed": "No se pudieron limpiar los logs"
-      }
+      },
+      "ipLabel": "Dirección IP",
+      "invalidDate": "—"
     },
     "brandAdmin": {
       "title": "Gestión de marcas",
@@ -1072,7 +1097,10 @@
       "editRole": "Editar rol",
       "systemRole": "Rol del sistema",
       "reservedRoleReadonly": "Los roles integrados del sistema son de solo lectura.",
-      "permissionSummary": "{pages} páginas · {actions} acciones"
+      "permissionSummary": "{pages} páginas · {actions} acciones",
+      "deactivateRoleWarningTitle": "¿Desactivar este rol de administrador?",
+      "deactivateRoleWarning": "Desactivar este rol puede restringir el acceso a las cuentas de administrador asignadas actualmente.",
+      "closeRoleModal": "Cerrar editor de rol"
     },
     "petGalleryAdmin": {
       "title": "Moderación de galería",
@@ -1187,7 +1215,11 @@
       "exportCsv": "Exportar CSV",
       "exportingCsv": "Exportando...",
       "exportSuccess": "Se descargó el CSV de inventario.",
-      "exportFailed": "No se pudo exportar el CSV de inventario."
+      "exportFailed": "No se pudo exportar el CSV de inventario.",
+      "zeroStockConfirmTitle": "¿Establecer el stock en 0 para los productos seleccionados?",
+      "zeroStockConfirmDescription": "Establecer el stock en 0 marcará de inmediato {count} producto(s) como agotados en la tienda.",
+      "zeroStockConfirmOk": "Sí, establecer en 0",
+      "pageFilterNotice": "El filtro de nivel de stock se aplica solo a la página actual (mostrando {shown} de {total})."
     },
     "productAdmin": {
       "title": "Productos",
@@ -1683,7 +1715,12 @@
       "degraded": "Degradado",
       "down": "Caído",
       "notReady": "No listo",
-      "refresh": "Actualizar estado"
+      "refresh": "Actualizar estado",
+      "javaLabel": "Java",
+      "urlLabel": "URL",
+      "dbLabel": "Base de datos",
+      "pingLabel": "PING",
+      "dataIdLabel": "ID de datos"
     },
     "trafficControl": {
       "title": "Control de tráfico",
@@ -1976,7 +2013,26 @@
       "returnEvidencePhotos": "Fotos de evidencia de devolución",
       "partialRefundAmount": "Monto a reembolsar (vacío para el total restante)",
       "refundedAmount": "Monto reembolsado",
-      "taxInvoiceDetails": "Factura fiscal SAT / CFDI"
+      "taxInvoiceDetails": "Factura fiscal SAT / CFDI",
+      "csvShipButton": "Envío masivo CSV",
+      "csvShipTitle": "Envío masivo de pedidos mediante CSV",
+      "csvShipSubtitle": "Sube un archivo CSV con las columnas: orderNo,trackingNumber,carrierCode (máximo 500 filas).",
+      "csvShipSelectFile": "Seleccionar archivo CSV",
+      "csvShipPreview": "Previsualizar CSV",
+      "csvShipApply": "Confirmar y enviar filas válidas",
+      "csvShipTotalRows": "Filas totales: {count}",
+      "csvShipReadyCount": "Listas para envío: {count}",
+      "csvShipShippedCount": "Enviados: {count}",
+      "csvShipFailedCount": "Errores: {count}",
+      "csvShipRowNumber": "Fila",
+      "csvShipOrderNo": "N.º de pedido",
+      "csvShipReason": "Motivo",
+      "csvShipPreviewSuccess": "Previsualización completa: {shipped} listos, {failed} error(es).",
+      "csvShipApplySuccess": "Envío masivo CSV completado: {shipped} enviados, {failed} fallidos.",
+      "csvShipFailed": "No se pudo procesar el CSV de envíos. Verifica el formato e inténtalo de nuevo.",
+      "csvShipFileRequired": "Por favor selecciona primero un archivo CSV.",
+      "returnRejectionReason": "Motivo de rechazo de devolución",
+      "returnEvidenceTitle": "Fotos de evidencia de devolución"
     },
     "adminReviews": {
       "title": "Reseñas",

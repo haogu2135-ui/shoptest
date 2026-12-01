@@ -90,6 +90,15 @@ class NotificationServiceTest {
     }
 
     @Test
+    void createNotificationPreservesStockAlertType() {
+        service.createNotification(7L, "stock_alert", "Back in stock", "Your item is available again");
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationMapper).insert(captor.capture());
+        assertEquals("STOCK_ALERT", captor.getValue().getType());
+    }
+
+    @Test
     void broadcastUsesActiveCustomerIdsAndBatchesInserts() {
         List<Long> userIds = LongStream.rangeClosed(1, 501).boxed().collect(Collectors.toList());
         when(userMapper.findActiveCustomerIdsAfter(0L, 500)).thenReturn(userIds.subList(0, 500));

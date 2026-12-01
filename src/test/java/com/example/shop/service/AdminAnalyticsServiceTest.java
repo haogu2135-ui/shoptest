@@ -79,6 +79,30 @@ class AdminAnalyticsServiceTest {
                 "uniqueBuyers", 4L,
                 "repeatBuyers", 1L
         ));
+        when(analyticsRepository.orderFunnel(eq(currentStart), eq(currentEnd))).thenReturn(Map.of(
+                "createdCount", 6L,
+                "paidCount", 4L,
+                "shippedCount", 3L,
+                "completedCount", 2L,
+                "cancelledCount", 1L,
+                "refundedCount", 1L,
+                "avgHoursToShip", new BigDecimal("14.25")
+        ));
+        when(analyticsRepository.couponRoi(eq(currentStart), eq(currentEnd), eq(10))).thenReturn(List.of(
+                Map.of(
+                        "couponId", 5L,
+                        "name", "Summer 20%",
+                        "code", "SUMMER20",
+                        "claimed", 10L,
+                        "redeemed", 4L,
+                        "attributedRevenue", new BigDecimal("500.00"),
+                        "discountCost", new BigDecimal("100.00"),
+                        "netRevenue", new BigDecimal("400.00")
+                )
+        ));
+        when(analyticsRepository.topStockAlertDemand(eq(10))).thenReturn(List.of(
+                Map.of("productId", 88L, "productName", "Grain-Free Kibble", "stock", 0, "activeAlerts", 7L)
+        ));
         when(analyticsRepository.salesTrend(eq(currentStart), eq(currentEnd))).thenReturn(List.of(
                 Map.of("trendDate", "2026-06-14", "orderCount", 2L, "revenue", new BigDecimal("350.00"))
         ));
@@ -112,6 +136,29 @@ class AdminAnalyticsServiceTest {
         assertEquals(4L, repeatBuyers.get("uniqueBuyers"));
         assertEquals(1L, repeatBuyers.get("repeatBuyers"));
         assertEquals(new BigDecimal("25.00"), repeatBuyers.get("repeatBuyerRate"));
+
+        Map<String, Object> orderFunnel = (Map<String, Object>) analytics.get("orderFunnel");
+        assertEquals(6L, orderFunnel.get("created"));
+        assertEquals(4L, orderFunnel.get("paid"));
+        assertEquals(3L, orderFunnel.get("shipped"));
+        assertEquals(2L, orderFunnel.get("completed"));
+        assertEquals(1L, orderFunnel.get("cancelled"));
+        assertEquals(1L, orderFunnel.get("refunded"));
+        assertEquals(new BigDecimal("14.25"), orderFunnel.get("avgHoursToShip"));
+
+        List<Map<String, Object>> couponRoi = (List<Map<String, Object>>) analytics.get("couponRoi");
+        assertEquals(1, couponRoi.size());
+        assertEquals(5L, couponRoi.get(0).get("couponId"));
+        assertEquals("SUMMER20", couponRoi.get(0).get("code"));
+        assertEquals(new BigDecimal("40.00"), couponRoi.get(0).get("redemptionRate"));
+        assertEquals(new BigDecimal("400.00"), couponRoi.get(0).get("netRevenue"));
+
+        List<Map<String, Object>> stockAlertDemand = (List<Map<String, Object>>) analytics.get("topStockAlertDemand");
+        assertEquals(1, stockAlertDemand.size());
+        assertEquals(88L, stockAlertDemand.get(0).get("productId"));
+        assertEquals("Grain-Free Kibble", stockAlertDemand.get(0).get("productName"));
+        assertEquals(0L, stockAlertDemand.get(0).get("stock"));
+        assertEquals(7L, stockAlertDemand.get(0).get("activeAlerts"));
 
         List<Map<String, Object>> trend = (List<Map<String, Object>>) analytics.get("salesTrend");
         assertEquals(3, trend.size());

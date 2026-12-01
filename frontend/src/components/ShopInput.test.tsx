@@ -68,6 +68,30 @@ describe('ShopInput', () => {
     expect(input).not.toHaveAttribute('minlength');
     expect(container.querySelector('.shop-input__count')).toBeNull();
   });
+
+  it('calls onPressEnter when Enter is pressed and still invokes onKeyDown', () => {
+    const onPressEnter = jest.fn();
+    const onKeyDown = jest.fn();
+    render(<ShopInput aria-label="Actor search" onPressEnter={onPressEnter} onKeyDown={onKeyDown} />);
+    const input = screen.getByLabelText('Actor search');
+
+    fireEvent.keyDown(input, { key: 'a' });
+    expect(onPressEnter).not.toHaveBeenCalled();
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onPressEnter).toHaveBeenCalledTimes(1);
+    expect(onKeyDown).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores Enter while IME composition is active', () => {
+    const onPressEnter = jest.fn();
+    render(<ShopInput aria-label="IME search" onPressEnter={onPressEnter} />);
+    const input = screen.getByLabelText('IME search');
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onPressEnter).not.toHaveBeenCalled();
+  });
 });
 
 describe('ShopPasswordInput', () => {

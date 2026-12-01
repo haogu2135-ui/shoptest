@@ -194,6 +194,102 @@ class IpBlacklistServiceTest {
         assertTrue(service.findBlockingEntry("203.0.113.44").isEmpty());
 
         verify(tokenBlacklistService, never()).findLoginIpFailures();
+        verify(jdbcTemplate, never()).update(
+                startsWith("UPDATE ip_blacklist_entries SET status = ?, released_at"),
+                any(),
+                any());
+    }
+
+    @Test
+    void blockClampsOversizedMinutesToMaxAndScheduledReleaseRunsCleanup() {
+        when(clientIpResolver.normalizeIpAddress("203.0.113.55")).thenReturn("203.0.113.55");
+        when(runtimeConfig.getString("security.ip-blacklist.trusted-ips", "127.0.0.1,::1,0:0:0:0:0:0:0:1"))
+                .thenReturn("127.0.0.1");
+        when(clientIpResolver.matchesAny("203.0.113.55", "127.0.0.1")).thenReturn(false);
+
+        com.example.shop.entity.IpBlacklistEntry existing = new com.example.shop.entity.IpBlacklistEntry();
+        existing.setId(9L);
+        existing.setIpAddress("203.0.113.55");
+        existing.setStatus(IpBlacklistService.STATUS_BLOCKED);
+        existing.setSource(IpBlacklistService.SOURCE_MANUAL);
+
+        when(jdbcTemplate.query(
+                startsWith("SELECT * FROM ip_blacklist_entries WHERE ip_address = ? AND source = ?"),
+                any(org.springframework.jdbc.core.RowMapper.class),
+                eq("203.0.113.55"),
+                eq(IpBlacklistService.SOURCE_MANUAL),
+                eq(IpBlacklistService.STATUS_MONITORING),
+                eq(IpBlacklistService.STATUS_BLOCKED))).thenReturn(List.of(existing));
+        when(jdbcTemplate.query(
+                eq("SELECT * FROM ip_blacklist_entries WHERE id = ?"),
+                any(org.springframework.jdbc.core.RowMapper.class),
+                eq(9L))).thenReturn(List.of(existing));
+
+        service.block("203.0.113.55", IpBlacklistService.SOURCE_MANUAL, 99_999_999, "manual", "admin");
+
+        verify(jdbcTemplate).update(
+                startsWith("UPDATE ip_blacklist_entries SET status = ?, reason = ?, blocked_at = NOW()"),
+                eq(IpBlacklistService.STATUS_BLOCKED),
+                eq("manual"),
+                eq(IpBlacklistService.MAX_BLOCK_MINUTES),
+                eq("admin"),
+                eq(9L));
+
+        service.releaseExpiredEntries();
+        verify(jdbcTemplate).update(
+                startsWith("UPDATE ip_blacklist_entries SET status = ?, released_at"),
+                eq(IpBlacklistService.STATUS_RELEASED),
+                eq(IpBlacklistService.STATUS_BLOCKED));
+    }
+
+    @Test
+    void recordFailureIsTransactionalAndAvoidsDuplicateInsertRace() throws Exception {
+        java.lang.reflect.Method method = IpBlacklistService.class.getMethod(
+                "recordFailure", String.class, String.class, String.class);
+        assertTrue(method.isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+
+        when(clientIpResolver.normalizeIpAddress("203.0.113.66")).thenReturn("203.0.113.66");
+        when(runtimeConfig.getString("security.ip-blacklist.trusted-ips", "127.0.0.1,::1,0:0:0:0:0:0:0:1"))
+                .thenReturn("127.0.0.1");
+        when(clientIpResolver.matchesAny("203.0.113.66", "127.0.0.1")).thenReturn(false);
+        when(runtimeConfig.getInt("security.ip-blacklist.login-failure-threshold", 5)).thenReturn(5);
+        when(runtimeConfig.getInt("security.ip-blacklist.window-minutes", 15)).thenReturn(15);
+        when(runtimeConfig.getInt("security.ip-blacklist.block-minutes", 60)).thenReturn(60);
+
+        com.example.shop.entity.IpBlacklistEntry racedRow = new com.example.shop.entity.IpBlacklistEntry();
+        racedRow.setId(44L);
+        racedRow.setIpAddress("203.0.113.66");
+        racedRow.setStatus(IpBlacklistService.STATUS_MONITORING);
+        racedRow.setSource(IpBlacklistService.SOURCE_LOGIN);
+        racedRow.setFailureCount(1);
+        racedRow.setLastSeenAt(java.time.LocalDateTime.now());
+
+        when(jdbcTemplate.query(
+                startsWith("SELECT * FROM ip_blacklist_entries WHERE ip_address = ? AND source = ?"),
+                any(org.springframework.jdbc.core.RowMapper.class),
+                eq("203.0.113.66"),
+                eq(IpBlacklistService.SOURCE_LOGIN),
+                eq(IpBlacklistService.STATUS_MONITORING),
+                eq(IpBlacklistService.STATUS_BLOCKED)))
+                .thenReturn(List.of())
+                .thenReturn(List.of(racedRow));
+        when(jdbcTemplate.update(
+                startsWith("INSERT INTO ip_blacklist_entries"),
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(0);
+
+        service.recordFailure(IpBlacklistService.SOURCE_LOGIN, "203.0.113.66", "bad password");
+
+        verify(jdbcTemplate).update(
+                startsWith("UPDATE ip_blacklist_entries SET status = ?, reason = ?, failure_count = ?"),
+                eq(IpBlacklistService.STATUS_MONITORING),
+                eq("bad password"),
+                eq(2),
+                eq(false),
+                eq(false),
+                eq(false),
+                eq(60),
+                eq(44L));
     }
 
     @Test

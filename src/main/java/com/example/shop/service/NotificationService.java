@@ -170,7 +170,10 @@ public class NotificationService implements NotificationModule {
     private String normalizeType(String type) {
         String trimmed = type == null ? "" : type.trim();
         String normalized = trimmed.isEmpty() ? "SYSTEM" : trimmed.toUpperCase(Locale.ROOT);
-        return "PROMOTION".equals(normalized) || "ORDER".equals(normalized) || "DELIVERY".equals(normalized)
+        return "PROMOTION".equals(normalized)
+                || "ORDER".equals(normalized)
+                || "DELIVERY".equals(normalized)
+                || "STOCK_ALERT".equals(normalized)
                 ? normalized
                 : "SYSTEM";
     }

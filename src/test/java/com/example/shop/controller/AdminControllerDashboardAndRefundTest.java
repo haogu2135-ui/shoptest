@@ -117,6 +117,9 @@ class AdminControllerDashboardAndRefundTest {
         analytics.put("categoryRevenueBreakdown", List.of(Map.of("categoryName", "Treats")));
         analytics.put("brandRevenueBreakdown", List.of(Map.of("brand", "PawPure")));
         analytics.put("repeatBuyerStats", Map.of("uniqueBuyers", 8L, "repeatBuyers", 3L, "repeatBuyerRate", new BigDecimal("37.50")));
+        analytics.put("orderFunnel", Map.of("created", 15L, "paid", 10L, "shipped", 8L, "completed", 6L, "cancelled", 2L, "refunded", 1L, "avgHoursToShip", new BigDecimal("11.50")));
+        analytics.put("couponRoi", List.of(Map.of("couponId", 4L, "name", "Welcome 10%", "code", "WELCOME10", "claimed", 20L, "redeemed", 8L)));
+        analytics.put("topStockAlertDemand", List.of(Map.of("productId", 18L, "productName", "Salmon Treats", "stock", 0L, "activeAlerts", 14L)));
         analytics.put("salesTrend", List.of(Map.of("date", "2026-05-01", "orders", 2L)));
         when(adminAnalyticsService.buildDashboardAnalytics(range)).thenReturn(analytics);
 
@@ -130,6 +133,9 @@ class AdminControllerDashboardAndRefundTest {
         assertEquals(analytics.get("categoryRevenueBreakdown"), body.get("categoryRevenueBreakdown"));
         assertEquals(analytics.get("brandRevenueBreakdown"), body.get("brandRevenueBreakdown"));
         assertEquals(analytics.get("repeatBuyerStats"), body.get("repeatBuyerStats"));
+        assertEquals(analytics.get("orderFunnel"), body.get("orderFunnel"));
+        assertEquals(analytics.get("couponRoi"), body.get("couponRoi"));
+        assertEquals(analytics.get("topStockAlertDemand"), body.get("topStockAlertDemand"));
         assertEquals(analytics.get("salesTrend"), body.get("salesTrend"));
     }
 

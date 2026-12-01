@@ -11,17 +11,24 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +77,7 @@ public class PetGalleryService implements PetGalleryModule {
     private final RuntimeConfigService runtimeConfig;
     private final ImageStorageService imageStorageService;
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<PetGalleryPhoto> findPublicPhotos(Long viewerId, String ipAddress) {
         List<PetGalleryPhoto> visiblePhotos = photoRepository.findTopPublicPhotos(
                     ACTIVE_STATUS, PageRequest.of(0, 24)).stream()
@@ -79,6 +87,7 @@ public class PetGalleryService implements PetGalleryModule {
         return visiblePhotos;
     }
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public Page<PetGalleryPhoto> findPublicPhotos(Long viewerId, String ipAddress, int page, int size) {
         int safePage = Math.max(0, page);
         int maxSize = Math.max(1, Math.min(size <= 0 ? 24 : size, 50));
@@ -91,6 +100,29 @@ public class PetGalleryService implements PetGalleryModule {
         int hiddenCount = result.getContent().size() - visiblePhotos.size();
         long adjustedTotal = Math.max(0L, result.getTotalElements() - hiddenCount);
         return new PageImpl<>(visiblePhotos, result.getPageable(), adjustedTotal);
+    }
+
+    @Scheduled(fixedDelayString = "${pet-gallery.orphan-cleanup-interval-ms:1800000}",
+               initialDelayString = "${pet-gallery.orphan-cleanup-initial-delay-ms:300000}")
+    @Transactional(rollbackFor = Exception.class)
+    public int cleanupMissingLocalUploads() {
+        List<PetGalleryPhoto> activePhotos = photoRepository.findTopPublicPhotos(
+                ACTIVE_STATUS, PageRequest.of(0, 200));
+        if (activePhotos == null || activePhotos.isEmpty()) {
+            return 0;
+        }
+        int cleaned = 0;
+        for (PetGalleryPhoto photo : activePhotos) {
+            if (photo != null && isUserUpload(photo) && isLocalUploadPhoto(photo) && !localUploadFileExists(photo)) {
+                photo.setStatus(DELETED_STATUS);
+                photoRepository.save(photo);
+                cleaned++;
+            }
+        }
+        if (cleaned > 0) {
+            log.info("Marked {} pet gallery photo(s) with missing local upload files as DELETED", cleaned);
+        }
+        return cleaned;
     }
 
     public PetGalleryQuota getQuota(Long userId, String ipAddress) {
@@ -107,9 +139,13 @@ public class PetGalleryService implements PetGalleryModule {
 
     @Transactional(rollbackFor = Exception.class)
     public PetGalleryPhoto upload(Long userId, String username, String ipAddress, MultipartFile file) {
-        String lockName = uploadQuotaLockName(userId, ipAddress);
-        assertUploadQuotaLockAcquired(lockName);
+        List<String> lockNames = uploadQuotaLockNames(userId, ipAddress);
+        List<String> acquiredLocks = new ArrayList<>(lockNames.size());
         try {
+            for (String lockName : lockNames) {
+                assertUploadQuotaLockAcquired(lockName);
+                acquiredLocks.add(lockName);
+            }
             validateQuota(userId, ipAddress);
             ImageStorageService.StoredImage storedImage = imageStorageService.store(file, petGalleryImageOptions());
 
@@ -132,7 +168,9 @@ public class PetGalleryService implements PetGalleryModule {
                 throw e;
             }
         } finally {
-            photoRepository.releaseUploadQuotaLock(lockName);
+            for (int index = acquiredLocks.size() - 1; index >= 0; index--) {
+                photoRepository.releaseUploadQuotaLock(acquiredLocks.get(index));
+            }
         }
     }
 
@@ -169,7 +207,7 @@ public class PetGalleryService implements PetGalleryModule {
         }
         photo.setStatus(DELETED_STATUS);
         photoRepository.save(photo);
-        deleteUploadedFileIfLocal(photo);
+        deleteUploadedFileIfLocalAfterCommit(photo);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -181,7 +219,7 @@ public class PetGalleryService implements PetGalleryModule {
         }
         photo.setStatus(DELETED_STATUS);
         photoRepository.save(photo);
-        deleteUploadedFileIfLocal(photo);
+        deleteUploadedFileIfLocalAfterCommit(photo);
     }
 
     public Page<PetGalleryPhoto> findForAdmin(String status, String source, String keyword, int page, int size) {
@@ -336,12 +374,7 @@ public class PetGalleryService implements PetGalleryModule {
         if (!isUserUpload(photo) || !isLocalUploadPhoto(photo)) {
             return StringUtils.hasText(photo.getImageUrl());
         }
-        if (localUploadFileExists(photo)) {
-            return true;
-        }
-        photo.setStatus(DELETED_STATUS);
-        photoRepository.save(photo);
-        return false;
+        return localUploadFileExists(photo);
     }
 
     private boolean isLocalUploadPhoto(PetGalleryPhoto photo) {
@@ -362,10 +395,40 @@ public class PetGalleryService implements PetGalleryModule {
         }
     }
 
-    private String uploadQuotaLockName(Long userId, String ipAddress) {
-        String owner = userId != null ? "user:" + userId : "ip:" + normalizeIpAddress(ipAddress);
+    private List<String> uploadQuotaLockNames(Long userId, String ipAddress) {
+        List<String> lockNames = new ArrayList<>(2);
+        if (userId != null) {
+            lockNames.add(formatUploadQuotaLockName("user:" + userId));
+        }
+        String normalizedIp = normalizeIpAddress(ipAddress);
+        if (StringUtils.hasText(normalizedIp)) {
+            lockNames.add(formatUploadQuotaLockName("ip:" + normalizedIp));
+        }
+        lockNames.sort(String::compareTo);
+        return lockNames;
+    }
+
+    private String formatUploadQuotaLockName(String owner) {
         String normalized = owner.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9:._-]", "_");
-        return "shop_pet_gallery_upload:" + normalized;
+        String candidate = "shop_pet_gallery_upload:" + normalized;
+        if (candidate.length() <= 64) {
+            return candidate;
+        }
+        return "shop_pet_gallery_upload:" + normalized.substring(0, 24) + ":" + shortHash(normalized, 15);
+    }
+
+    private String shortHash(String value, int length) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.substring(0, Math.min(length, hex.length()));
+        } catch (NoSuchAlgorithmException ex) {
+            return Integer.toHexString(value.hashCode());
+        }
     }
 
     private String normalizeAdminStatus(String status) {
@@ -442,11 +505,26 @@ public class PetGalleryService implements PetGalleryModule {
         }
     }
 
-    private void deleteUploadedFileIfLocal(PetGalleryPhoto photo) {
+    private void deleteUploadedFileIfLocalAfterCommit(PetGalleryPhoto photo) {
         Path target = resolveLocalUploadPath(photo);
         if (target == null) {
             return;
         }
+        Runnable deleteAction = () -> deleteUploadedFileQuietly(target);
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleteAction.run();
+                }
+            });
+            return;
+        }
+        deleteAction.run();
+    }
+
+    private void deleteUploadedFileQuietly(Path target) {
         try {
             Files.deleteIfExists(target);
         } catch (IOException ex) {

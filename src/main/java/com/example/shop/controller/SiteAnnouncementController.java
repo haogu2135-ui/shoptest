@@ -10,6 +10,8 @@ import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.service.SiteAnnouncementService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,6 +34,7 @@ import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
+@Slf4j
 public class SiteAnnouncementController {
     private final SiteAnnouncementService announcementService;
     private final SecurityAuditLogService auditLogService;
@@ -101,10 +104,15 @@ public class SiteAnnouncementController {
             auditLogService.record("ANNOUNCEMENT_UPDATE", "SUCCESS", authentication, "SITE_ANNOUNCEMENT", id, request,
                     "Announcement updated", announcementAuditMetadata(savedAnnouncement));
             return ResponseEntity.ok(savedAnnouncement);
+        } catch (ResponseStatusException ex) {
+            auditLogService.record("ANNOUNCEMENT_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    ex.getReason(), announcementAuditMetadata(announcement));
+            return ResponseEntity.status(ex.getStatus())
+                    .body(Map.of("error", safeErrorMessage(ex.getReason(), "Announcement not found")));
         } catch (IllegalArgumentException ex) {
             auditLogService.record("ANNOUNCEMENT_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
                     ex.getMessage(), announcementAuditMetadata(announcement));
-            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(ex.getMessage(), "Invalid announcement")));
         }
     }
 
@@ -119,12 +127,29 @@ public class SiteAnnouncementController {
             announcementService.deleteById(id);
             auditLogService.record("ANNOUNCEMENT_DELETE", "SUCCESS", authentication, "SITE_ANNOUNCEMENT", id, request,
                     "Announcement deleted", null);
+            return ResponseEntity.ok(Map.of("message", "Deleted"));
+        } catch (ResponseStatusException ex) {
+            auditLogService.record("ANNOUNCEMENT_DELETE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    ex.getReason(), null);
+            return ResponseEntity.status(ex.getStatus())
+                    .body(Map.of("error", safeErrorMessage(ex.getReason(), "Announcement not found")));
+        } catch (EmptyResultDataAccessException ex) {
+            auditLogService.record("ANNOUNCEMENT_DELETE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    "Announcement not found", null);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Announcement not found"));
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ANNOUNCEMENT_DELETE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    ex.getMessage(), null);
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(ex.getMessage(), "Invalid announcement ID")));
         } catch (RuntimeException ex) {
             auditLogService.record("ANNOUNCEMENT_DELETE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
                     ex.getMessage(), null);
             throw ex;
         }
-        return ResponseEntity.ok(Map.of("message", "Deleted"));
+    }
+
+    private String safeErrorMessage(String message, String fallback) {
+        return message == null || message.isBlank() ? fallback : message;
     }
 
     private void requireAdminActionPermission(Authentication authentication,

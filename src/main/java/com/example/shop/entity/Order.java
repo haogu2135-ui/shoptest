@@ -61,6 +61,8 @@ public class Order implements Serializable {
     private String returnTrackingNumber;
     @Size(max = 1000)
     private String returnReason;
+    @Size(max = 500)
+    private String returnRejectionReason;
     @Size(max = 4096)
     private String returnImageUrls;
     @DecimalMin("0.00")

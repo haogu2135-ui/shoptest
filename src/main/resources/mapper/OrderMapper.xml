@@ -30,6 +30,7 @@
         <result property="trackingCarrierName" column="tracking_carrier_name"/>
         <result property="returnTrackingNumber" column="return_tracking_number"/>
         <result property="returnReason" column="return_reason"/>
+        <result property="returnRejectionReason" column="return_rejection_reason"/>
         <result property="returnImageUrls" column="return_image_urls"/>
         <result property="refundedAmount" column="refunded_amount"/>
         <result property="invoiceRequested" column="invoice_requested"/>
@@ -90,7 +91,7 @@
     </select>
 
     <select id="sumTotalAmount" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN total_amount ELSE 0 END), 0)
+        SELECT COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0)
         FROM orders
     </select>
 
@@ -105,9 +106,14 @@
         SELECT
             COUNT(*) AS totalOrders,
             COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN 1 END) AS paidOrders,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN total_amount ELSE 0 END), 0) AS netRevenue,
-            COUNT(CASE WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN 1 END) AS refundedOrders,
-            COALESCE(SUM(CASE WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN total_amount ELSE 0 END), 0) AS refundedAmount,
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
+            COUNT(CASE WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL OR COALESCE(refunded_amount, 0) &gt; 0 THEN 1 END) AS refundedOrders,
+            COALESCE(SUM(CASE
+                WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN
+                    CASE WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount ELSE COALESCE(total_amount, 0) END
+                WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount
+                ELSE 0
+            END), 0) AS refundedAmount,
             COALESCE(SUM(COALESCE(original_amount, total_amount, 0)), 0) AS grossOrderAmount,
             COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) AS cancelledOrders,
             COUNT(CASE WHEN status = 'PENDING_PAYMENT' THEN 1 END) AS pendingPaymentOrders,
@@ -130,7 +136,7 @@
         SELECT
             DATE(created_at) AS trendDate,
             COUNT(*) AS orderCount,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN total_amount ELSE 0 END), 0) AS revenue
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
         FROM orders
         WHERE created_at &gt;= #{start}
           AND created_at &lt; #{endExclusive}
@@ -459,8 +465,8 @@
     </select>
 
     <insert id="insert" parameterType="com.example.shop.entity.Order" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, customer_note, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_image_urls, refunded_amount, invoice_requested, tax_rfc, tax_legal_name, tax_cfdi_use, tax_postal_code, tax_regime, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
-        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, #{customerNote}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnImageUrls}, COALESCE(#{refundedAmount}, 0.00), COALESCE(#{invoiceRequested}, FALSE), #{taxRfc}, #{taxLegalName}, #{taxCfdiUse}, #{taxPostalCode}, #{taxRegime}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
+        INSERT INTO orders (order_no, user_id, original_amount, discount_amount, shipping_fee, total_amount, user_coupon_id, coupon_id, coupon_name, status, shipping_address, recipient_name, recipient_phone, contact_email, customer_note, guest_order, payment_method, tracking_number, tracking_carrier_code, tracking_carrier_name, return_tracking_number, return_reason, return_rejection_reason, return_image_urls, refunded_amount, invoice_requested, tax_rfc, tax_legal_name, tax_cfdi_use, tax_postal_code, tax_regime, return_requested_at, return_approved_at, return_rejected_at, return_shipped_at, returned_at, refunded_at, shipped_at, completed_at, created_at, updated_at)
+        VALUES (#{orderNo}, #{userId}, #{originalAmount}, #{discountAmount}, #{shippingFee}, #{totalAmount}, #{userCouponId}, #{couponId}, #{couponName}, #{status}, #{shippingAddress}, #{recipientName}, #{recipientPhone}, #{contactEmail}, #{customerNote}, COALESCE(#{guestOrder}, FALSE), #{paymentMethod}, #{trackingNumber}, #{trackingCarrierCode}, #{trackingCarrierName}, #{returnTrackingNumber}, #{returnReason}, #{returnRejectionReason}, #{returnImageUrls}, COALESCE(#{refundedAmount}, 0.00), COALESCE(#{invoiceRequested}, FALSE), #{taxRfc}, #{taxLegalName}, #{taxCfdiUse}, #{taxPostalCode}, #{taxRegime}, #{returnRequestedAt}, #{returnApprovedAt}, #{returnRejectedAt}, #{returnShippedAt}, #{returnedAt}, #{refundedAt}, #{shippedAt}, #{completedAt}, #{createdAt}, #{updatedAt})
     </insert>
 
     <update id="update" parameterType="com.example.shop.entity.Order">
@@ -487,6 +493,7 @@
             tracking_carrier_name = #{trackingCarrierName},
             return_tracking_number = #{returnTrackingNumber},
             return_reason = #{returnReason},
+            return_rejection_reason = #{returnRejectionReason},
             return_image_urls = #{returnImageUrls},
             refunded_amount = COALESCE(#{refundedAmount}, 0.00),
             invoice_requested = COALESCE(#{invoiceRequested}, FALSE),
@@ -565,6 +572,8 @@
         UPDATE orders
         SET status = 'RETURN_REQUESTED',
             return_reason = #{reason},
+            return_rejection_reason = NULL,
+            return_image_urls = NULL,
             return_requested_at = NOW(),
             return_rejected_at = NULL,
             updated_at = NOW()
@@ -584,6 +593,7 @@
     <update id="rejectReturnIfCurrent">
         UPDATE orders
         SET status = 'COMPLETED',
+            return_rejection_reason = #{rejectionReason},
             return_rejected_at = NOW(),
             completed_at = COALESCE(completed_at, NOW()),
             updated_at = NOW()

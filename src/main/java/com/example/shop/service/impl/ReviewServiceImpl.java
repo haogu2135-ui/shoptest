@@ -266,9 +266,29 @@ public class ReviewServiceImpl implements ReviewService {
         List<PublicReviewResponse> result = new ArrayList<>(reviews.size());
         for (Review review : reviews) {
             boolean hasVoted = review != null && review.getId() != null && votedIds.contains(review.getId());
-            result.add(PublicReviewResponse.from(review, currentUserId, hasVoted));
+            boolean editable = isEditableByCurrentUser(review, currentUserId);
+            result.add(PublicReviewResponse.from(review, currentUserId, hasVoted, editable));
         }
         return result;
+    }
+
+    private boolean isEditableByCurrentUser(Review review, Long currentUserId) {
+        if (review == null || currentUserId == null || !currentUserId.equals(review.getUserId())) {
+            return false;
+        }
+        if ("HIDDEN".equalsIgnoreCase(review.getStatus())) {
+            return false;
+        }
+        return isWithinEditWindow(review);
+    }
+
+    private boolean isWithinEditWindow(Review review) {
+        int editWindowDays = normalizedEditWindowDays();
+        if (editWindowDays <= 0 || review == null) {
+            return false;
+        }
+        LocalDateTime createdAt = review.getCreatedAt();
+        return createdAt != null && !createdAt.isBefore(LocalDateTime.now().minusDays(editWindowDays));
     }
 
     private void validateRatingFilter(Integer rating) {
@@ -382,8 +402,7 @@ public class ReviewServiceImpl implements ReviewService {
         if (editWindowDays <= 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Review editing is disabled");
         }
-        LocalDateTime createdAt = review.getCreatedAt();
-        if (createdAt == null || createdAt.isBefore(LocalDateTime.now().minusDays(editWindowDays))) {
+        if (!isWithinEditWindow(review)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Review edit window has expired");
         }
         if (rating < 1 || rating > 5) {

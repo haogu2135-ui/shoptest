@@ -9,7 +9,14 @@ import {
   loadFallbackProductCatalog,
   loadProductCatalogSnapshot,
 } from '../utils/productCatalogSnapshot';
-import { readStockAlerts } from '../utils/stockAlerts';
+import {
+  getCachedActiveStockAlerts,
+  isStockAlertAuthenticated,
+  loadActiveStockAlertIds,
+  readStockAlerts,
+  STOCK_ALERTS_UPDATED_EVENT,
+  type StockAlertsUpdatedEventDetail,
+} from '../utils/stockAlerts';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { AUTH_SESSION_CHANGED_EVENT } from '../utils/authEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -60,6 +67,7 @@ export const useProductListSessionData = ({
       clearProductListSessionCaches();
       setCategories([]);
       setWishlistedProductIds(new Set());
+      setAlertedStockProductIds(new Set());
       setPersonalizedProducts([]);
       setAuthSessionVersion((version) => version + 1);
     };
@@ -67,7 +75,7 @@ export const useProductListSessionData = ({
     return () => {
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthSessionChanged);
     };
-  }, [setAuthSessionVersion, setCategories, setPersonalizedProducts, setWishlistedProductIds]);
+  }, [setAlertedStockProductIds, setAuthSessionVersion, setCategories, setPersonalizedProducts, setWishlistedProductIds]);
 
   useEffect(() => {
     const cachedCategories = getCategoryCache();
@@ -181,27 +189,65 @@ export const useProductListSessionData = ({
   }, [authSessionVersion, isAuthenticated, setWishlistedProductIds]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      const productIds = new Set<number>();
+      for (const alert of readStockAlerts()) productIds.add(alert.productId);
+      setAlertedStockProductIds(productIds);
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    loadActiveStockAlertIds({ signal: abortController.signal })
+      .then((ids) => {
+        if (!disposed && !abortController.signal.aborted) {
+          setAlertedStockProductIds(new Set(ids));
+        }
+      })
+      .catch((error) => {
+        if (!disposed && !abortController.signal.aborted) {
+          reportNonBlockingError('ProductList.loadStockAlerts', error);
+        }
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [authSessionVersion, isAuthenticated, setAlertedStockProductIds]);
+
+  useEffect(() => {
     const refreshLocalSessionState = (event?: Event) => {
       const isStorageEvent = event instanceof StorageEvent;
       const storageKey = isStorageEvent ? event.key : null;
-      const refreshAlerts = !event || event.type === 'shop:stock-alerts-updated'
+      const refreshAlerts = !event || event.type === STOCK_ALERTS_UPDATED_EVENT
         || (isStorageEvent && (!storageKey || storageKey === 'shop-stock-alerts'));
       const refreshPreferences = !event || event.type === 'shop:product-view-preferences-updated'
         || (isStorageEvent && (!storageKey || storageKey === 'shop-product-view-preferences'));
       if (refreshAlerts) {
-        const productIds = new Set<number>();
-        for (const alert of readStockAlerts()) productIds.add(alert.productId);
-        setAlertedStockProductIds(productIds);
+        const customDetail = event && event.type === STOCK_ALERTS_UPDATED_EVENT
+          ? (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>).detail
+          : undefined;
+        if (Array.isArray(customDetail?.productIds)) {
+          setAlertedStockProductIds(new Set(customDetail.productIds));
+        } else if (isStockAlertAuthenticated()) {
+          const cached = getCachedActiveStockAlerts();
+          if (cached) {
+            setAlertedStockProductIds(new Set(cached.map((alert) => alert.productId)));
+          }
+        } else {
+          const productIds = new Set<number>();
+          for (const alert of readStockAlerts()) productIds.add(alert.productId);
+          setAlertedStockProductIds(productIds);
+        }
       }
       if (refreshPreferences) {
         setViewPreferences(loadProductViewPreferences());
       }
     };
-    window.addEventListener('shop:stock-alerts-updated', refreshLocalSessionState);
+    window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, refreshLocalSessionState);
     window.addEventListener('shop:product-view-preferences-updated', refreshLocalSessionState);
     window.addEventListener('storage', refreshLocalSessionState);
     return () => {
-      window.removeEventListener('shop:stock-alerts-updated', refreshLocalSessionState);
+      window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, refreshLocalSessionState);
       window.removeEventListener('shop:product-view-preferences-updated', refreshLocalSessionState);
       window.removeEventListener('storage', refreshLocalSessionState);
     };

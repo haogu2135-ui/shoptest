@@ -12,7 +12,7 @@ import { useMarket } from '../hooks/useMarket';
 import { convertMxnToMarketAmount } from '../utils/market';
 import { getBundleInfo } from '../utils/bundle';
 import { isProductCompared } from '../utils/productCompare';
-import { readStockAlerts } from '../utils/stockAlerts';
+import { getCachedActiveStockAlerts, isStockAlertAuthenticated, readStockAlerts } from '../utils/stockAlerts';
 import { getLowStockCount } from '../utils/conversionConfig';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { getProductOptionGroups, getProductVariants, optionValueIsCompatible } from '../utils/productOptions';
@@ -123,6 +123,13 @@ const ProductList: React.FC = () => {
   const [alertedStockProductIds, setAlertedStockProductIds] = useState<Set<number>>(
     () => {
       const productIds = new Set<number>();
+      if (isStockAlertAuthenticated()) {
+        const cached = getCachedActiveStockAlerts();
+        if (cached) {
+          for (const alert of cached) productIds.add(alert.productId);
+          return productIds;
+        }
+      }
       for (const alert of readStockAlerts()) productIds.add(alert.productId);
       return productIds;
     },

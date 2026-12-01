@@ -198,4 +198,24 @@ class SiteAnnouncementServiceTest {
 
         verify(repository, never()).save(any(SiteAnnouncement.class));
     }
+
+    @Test
+    void updateAndDeleteThrow404WhenAnnouncementNotFound() {
+        when(repository.findById(99L)).thenReturn(java.util.Optional.empty());
+        when(repository.existsById(99L)).thenReturn(false);
+
+        SiteAnnouncement updatePayload = new SiteAnnouncement();
+        updatePayload.setTitle("Holiday Deal");
+        updatePayload.setContent("Save on pet food");
+        org.springframework.web.server.ResponseStatusException updateEx = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.update(99L, updatePayload));
+        assertEquals(404, updateEx.getStatus().value());
+
+        org.springframework.web.server.ResponseStatusException deleteEx = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.deleteById(99L));
+        assertEquals(404, deleteEx.getStatus().value());
+        verify(repository, never()).deleteById(99L);
+    }
 }

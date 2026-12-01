@@ -1,8 +1,38 @@
-import { getSavedForLaterItems, removeSavedForLaterItem, removeSavedForLaterProduct, saveCartItemForLater } from './saveForLater';
+import { cartApi } from '../api';
+import {
+  SAVE_FOR_LATER_UPDATED_EVENT,
+  clearSavedForLaterItems,
+  getActiveSavedForLaterItems,
+  getSavedForLaterItems,
+  loadSavedForLaterItems,
+  moveSavedItemToCartAccountAware,
+  removeSavedForLaterItem,
+  removeSavedForLaterProduct,
+  removeSavedItemAccountAware,
+  resetSavedForLaterCache,
+  saveCartItemForLater,
+  saveItemForLaterAccountAware,
+  syncGuestSavedItemsToAccount,
+  type SaveForLaterUpdatedEventDetail,
+} from './saveForLater';
+
+jest.mock('../api', () => ({
+  cartApi: {
+    listSaved: jest.fn(),
+    saveForLater: jest.fn(),
+    syncSaved: jest.fn(),
+    moveSavedToCart: jest.fn(),
+    removeSaved: jest.fn(),
+  },
+}));
+
+const mockedCartApi = cartApi as jest.Mocked<typeof cartApi>;
 
 describe('saveForLater', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetSavedForLaterCache();
+    jest.clearAllMocks();
   });
 
   it('drops malformed saved items and normalizes quantity', () => {
@@ -102,5 +132,136 @@ describe('saveForLater', () => {
 
     removeSavedForLaterProduct('3' as unknown as number, 'size=S');
     expect(getSavedForLaterItems()).toEqual([]);
+  });
+
+  it('uses localStorage fallback for guest account-aware helpers', async () => {
+    const saved = await saveItemForLaterAccountAware({
+      id: 10,
+      productId: 7,
+      quantity: 2,
+      productName: 'Brush',
+      imageUrl: '/brush.jpg',
+      price: 120,
+    });
+    expect(saved?.productId).toBe(7);
+    expect(mockedCartApi.saveForLater).not.toHaveBeenCalled();
+
+    const loaded = await loadSavedForLaterItems();
+    expect(loaded).toHaveLength(1);
+
+    const moved = await moveSavedItemToCartAccountAware(saved!.id);
+    expect(moved.moved).toBe(true);
+    expect(moved.items).toEqual([]);
+  });
+
+  it('syncs, loads, saves, moves, and removes saved items via cartApi when authenticated', async () => {
+    saveCartItemForLater({
+      id: 1,
+      productId: 14,
+      quantity: 2,
+      productName: 'Collar',
+      imageUrl: '/collar.jpg',
+      price: 99,
+      selectedSpecs: 'color=Blue',
+    });
+    localStorage.setItem('token', 'jwt-shopper-1');
+
+    const events: SaveForLaterUpdatedEventDetail[] = [];
+    const listener = (event: Event) => {
+      events.push((event as CustomEvent<SaveForLaterUpdatedEventDetail>).detail);
+    };
+    window.addEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
+
+    mockedCartApi.syncSaved.mockResolvedValueOnce({
+      data: [
+        {
+          id: 501,
+          productId: 14,
+          quantity: 2,
+          selectedSpecs: 'color=Blue',
+          productName: 'Collar',
+          imageUrl: '/collar.jpg',
+          price: 99,
+          effectivePrice: 79,
+          stock: 10,
+          productStatus: 'ON_SALE',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    } as never);
+
+    const synced = await syncGuestSavedItemsToAccount();
+    expect(mockedCartApi.syncSaved).toHaveBeenCalledWith(
+      [{ productId: 14, quantity: 2, selectedSpecs: 'color=Blue' }],
+      undefined,
+    );
+    expect(synced).toHaveLength(1);
+    expect(synced[0].price).toBe(79);
+    expect(getSavedForLaterItems()).toEqual([]);
+    expect(getActiveSavedForLaterItems()).toHaveLength(1);
+
+    // Cached load skips redundant listSaved
+    const cached = await loadSavedForLaterItems();
+    expect(cached).toHaveLength(1);
+    expect(mockedCartApi.listSaved).not.toHaveBeenCalled();
+
+    // Save another item remotely
+    mockedCartApi.saveForLater.mockResolvedValueOnce({
+      data: {
+        id: 502,
+        productId: 22,
+        quantity: 1,
+        productName: 'Bowl',
+        imageUrl: '/bowl.jpg',
+        effectivePrice: 150,
+        stock: 5,
+      },
+    } as never);
+    const added = await saveItemForLaterAccountAware({
+      id: 99,
+      productId: 22,
+      quantity: 1,
+      productName: 'Bowl',
+      imageUrl: '/bowl.jpg',
+      price: 150,
+    });
+    expect(added?.id).toBe(502);
+    expect(getActiveSavedForLaterItems()).toHaveLength(2);
+
+    // Move item to cart atomically
+    mockedCartApi.moveSavedToCart.mockResolvedValueOnce({
+      data: {
+        message: 'Moved to cart',
+        cartItems: [{ id: 88, productId: 22, quantity: 1, productName: 'Bowl', imageUrl: '/bowl.jpg', price: 150 }],
+        savedItems: [
+          {
+            id: 501,
+            productId: 14,
+            quantity: 2,
+            selectedSpecs: 'color=Blue',
+            productName: 'Collar',
+            imageUrl: '/collar.jpg',
+            effectivePrice: 79,
+            stock: 10,
+          },
+        ],
+      },
+    } as never);
+    const moved = await moveSavedItemToCartAccountAware(502);
+    expect(moved.moved).toBe(true);
+    expect(moved.items).toHaveLength(1);
+    expect(moved.cartItems).toHaveLength(1);
+
+    // Remove remaining saved item remotely
+    mockedCartApi.removeSaved.mockResolvedValueOnce({ data: { message: 'Saved item removed' } } as never);
+    const afterRemove = await removeSavedItemAccountAware(501);
+    expect(afterRemove).toEqual([]);
+    expect(events.map((e) => e.source)).toEqual(['sync', 'remote', 'remote', 'remote']);
+
+    clearSavedForLaterItems();
+    localStorage.removeItem('token');
+    expect(getActiveSavedForLaterItems()).toEqual([]);
+
+    window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
   });
 });

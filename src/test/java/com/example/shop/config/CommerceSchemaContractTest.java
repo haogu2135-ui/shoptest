@@ -550,6 +550,20 @@ class CommerceSchemaContractTest {
         assertTrue(createUserCouponIdx > 0, "V14 should create idx_user_coupons_user_coupon");
         assertTrue(dropUserCouponUk > createUserCouponIdx,
                 "V14 must create idx_user_coupons_user_coupon BEFORE dropping uk_user_coupon to preserve FK index coverage");
+
+        String round3Migration = readResource("db/migration/V15__round3_commercial_parity.sql");
+        assertTrue(round3Migration.contains("information_schema.columns"), "V15 should guard column additions idempotently");
+        for (String snippet : java.util.List.of(
+                "ADD COLUMN return_rejection_reason VARCHAR(500) NULL",
+                "MODIFY COLUMN name VARCHAR(120) NOT NULL",
+                "CREATE TABLE IF NOT EXISTS saved_cart_items",
+                "selected_specs_hash VARCHAR(64) NOT NULL DEFAULT ''",
+                "uk_saved_cart_user_product_specs (user_id, product_id, selected_specs_hash)",
+                "idx_saved_cart_user_updated (user_id, updated_at)",
+                "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+                "FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE")) {
+            assertTrue(round3Migration.contains(snippet), "V15 should include: " + snippet);
+        }
     }
 
     @Test

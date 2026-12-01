@@ -7,7 +7,9 @@ import com.example.shop.util.SensitiveDataMasker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.servlet.http.HttpServletRequest;
 import java.sql.ResultSet;
@@ -22,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 @Service
@@ -34,6 +37,9 @@ public class IpBlacklistService {
     public static final String SOURCE_LOGIN = "LOGIN";
     public static final String SOURCE_PAYMENT = "PAYMENT";
     public static final String SOURCE_MANUAL = "MANUAL";
+    public static final int MIN_BLOCK_MINUTES = 1;
+    public static final int MAX_BLOCK_MINUTES = 525_600;
+    private static final int FAILURE_LOCK_STRIPE_COUNT = 64;
     private static final long LEGACY_LOGIN_ENTRY_ID_BASE = 8_000_000_000_000_000L;
     private static final long LEGACY_LOGIN_ENTRY_ID_RANGE = 900_000_000_000_000L;
     private static final long LEGACY_LOGIN_ENTRY_ID_MAX = LEGACY_LOGIN_ENTRY_ID_BASE + LEGACY_LOGIN_ENTRY_ID_RANGE - 1;
@@ -62,15 +68,32 @@ public class IpBlacklistService {
     private final SystemAlertService systemAlertService;
     private final ClientIpResolver clientIpResolver;
     private final TokenBlacklistService tokenBlacklistService;
+    private final ReentrantLock[] failureLockStripes = createLockStripes();
 
+    private static ReentrantLock[] createLockStripes() {
+        ReentrantLock[] stripes = new ReentrantLock[FAILURE_LOCK_STRIPE_COUNT];
+        for (int i = 0; i < stripes.length; i++) {
+            stripes[i] = new ReentrantLock();
+        }
+        return stripes;
+    }
+
+    private ReentrantLock failureLockFor(String ipAddress, String source) {
+        int index = Math.floorMod((ipAddress + "|" + source).hashCode(), failureLockStripes.length);
+        return failureLockStripes[index];
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void recordLoginFailure(HttpServletRequest request, String reason) {
         recordFailure(SOURCE_LOGIN, resolveClientIp(request), reason);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void recordPaymentFailure(HttpServletRequest request, String reason) {
         recordFailure(SOURCE_PAYMENT, resolveClientIp(request), reason);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void recordFailure(String source, String ipAddress, String reason) {
         String normalizedIp = clientIpResolver.normalizeIpAddress(ipAddress);
         if (!enabled() || isBlank(normalizedIp) || isTrusted(normalizedIp)) {
@@ -82,44 +105,62 @@ public class IpBlacklistService {
         int blockMinutes = blockMinutes();
         String sanitizedReason = sanitize(reason);
         LocalDateTime now = LocalDateTime.now();
-        Optional<IpBlacklistEntry> existing = findActiveByIpAndSource(normalizedIp, normalizedSource);
-        if (existing.isEmpty()) {
-            LocalDateTime blockedUntil = threshold <= 1 ? now.plusMinutes(blockMinutes) : null;
-            jdbcTemplate.update(
-                    "INSERT INTO ip_blacklist_entries (ip_address, status, source, reason, failure_count, first_seen_at, last_seen_at, blocked_at, blocked_until, created_at, updated_at) "
-                            + "VALUES (?, ?, ?, ?, 1, NOW(), NOW(), ?, ?, NOW(), NOW())",
-                    normalizedIp,
-                    threshold <= 1 ? STATUS_BLOCKED : STATUS_MONITORING,
-                    normalizedSource,
-                    sanitizedReason,
-                    threshold <= 1 ? now : null,
-                    blockedUntil);
-            if (threshold <= 1) {
-                recordBlockedAlert(normalizedIp, normalizedSource, 1, blockMinutes, reason);
-            }
-            return;
-        }
 
-        IpBlacklistEntry entry = existing.get();
-        boolean expiredWindow = entry.getLastSeenAt() != null && entry.getLastSeenAt().isBefore(now.minusMinutes(windowMinutes));
-        int nextCount = expiredWindow ? 1 : entry.getFailureCount() + 1;
-        boolean shouldBlock = nextCount >= threshold;
-        jdbcTemplate.update(
-                "UPDATE ip_blacklist_entries SET status = ?, reason = ?, failure_count = ?, "
-                        + "first_seen_at = CASE WHEN ? THEN NOW() ELSE first_seen_at END, "
-                        + "last_seen_at = NOW(), blocked_at = CASE WHEN ? THEN NOW() ELSE blocked_at END, "
-                        + "blocked_until = CASE WHEN ? THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE blocked_until END "
-                        + "WHERE id = ?",
-                shouldBlock ? STATUS_BLOCKED : STATUS_MONITORING,
-                sanitizedReason,
-                nextCount,
-                expiredWindow,
-                shouldBlock,
-                shouldBlock,
-                blockMinutes,
-                entry.getId());
-        if (shouldBlock && !STATUS_BLOCKED.equals(entry.getStatus())) {
-            recordBlockedAlert(normalizedIp, normalizedSource, nextCount, blockMinutes, reason);
+        ReentrantLock lock = failureLockFor(normalizedIp, normalizedSource);
+        lock.lock();
+        try {
+            Optional<IpBlacklistEntry> existing = findActiveByIpAndSource(normalizedIp, normalizedSource);
+            if (existing.isEmpty()) {
+                LocalDateTime blockedUntil = threshold <= 1 ? now.plusMinutes(blockMinutes) : null;
+                int inserted = jdbcTemplate.update(
+                        "INSERT INTO ip_blacklist_entries (ip_address, status, source, reason, failure_count, first_seen_at, last_seen_at, blocked_at, blocked_until, created_at, updated_at) "
+                                + "SELECT ?, ?, ?, ?, 1, NOW(), NOW(), ?, ?, NOW(), NOW() FROM DUAL "
+                                + "WHERE NOT EXISTS (SELECT 1 FROM ip_blacklist_entries WHERE ip_address = ? AND source = ? AND status IN (?, ?))",
+                        normalizedIp,
+                        threshold <= 1 ? STATUS_BLOCKED : STATUS_MONITORING,
+                        normalizedSource,
+                        sanitizedReason,
+                        threshold <= 1 ? now : null,
+                        blockedUntil,
+                        normalizedIp,
+                        normalizedSource,
+                        STATUS_MONITORING,
+                        STATUS_BLOCKED);
+                if (inserted > 0) {
+                    if (threshold <= 1) {
+                        recordBlockedAlert(normalizedIp, normalizedSource, 1, blockMinutes, reason);
+                    }
+                    return;
+                }
+                existing = findActiveByIpAndSource(normalizedIp, normalizedSource);
+                if (existing.isEmpty()) {
+                    return;
+                }
+            }
+
+            IpBlacklistEntry entry = existing.get();
+            boolean expiredWindow = entry.getLastSeenAt() != null && entry.getLastSeenAt().isBefore(now.minusMinutes(windowMinutes));
+            int nextCount = expiredWindow ? 1 : entry.getFailureCount() + 1;
+            boolean shouldBlock = nextCount >= threshold;
+            jdbcTemplate.update(
+                    "UPDATE ip_blacklist_entries SET status = ?, reason = ?, failure_count = ?, "
+                            + "first_seen_at = CASE WHEN ? THEN NOW() ELSE first_seen_at END, "
+                            + "last_seen_at = NOW(), blocked_at = CASE WHEN ? THEN NOW() ELSE blocked_at END, "
+                            + "blocked_until = CASE WHEN ? THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE blocked_until END "
+                            + "WHERE id = ?",
+                    shouldBlock ? STATUS_BLOCKED : STATUS_MONITORING,
+                    sanitizedReason,
+                    nextCount,
+                    expiredWindow,
+                    shouldBlock,
+                    shouldBlock,
+                    blockMinutes,
+                    entry.getId());
+            if (shouldBlock && !STATUS_BLOCKED.equals(entry.getStatus())) {
+                recordBlockedAlert(normalizedIp, normalizedSource, nextCount, blockMinutes, reason);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -128,7 +169,6 @@ public class IpBlacklistService {
         if (!enabled() || isBlank(normalizedIp) || isTrusted(normalizedIp)) {
             return Optional.empty();
         }
-        releaseExpired();
         List<IpBlacklistEntry> rows = jdbcTemplate.query(
                 "SELECT * FROM ip_blacklist_entries WHERE ip_address = ? AND status = ? "
                         + "AND (blocked_until IS NULL OR blocked_until > NOW()) ORDER BY blocked_at DESC, id DESC LIMIT 1",
@@ -136,6 +176,12 @@ public class IpBlacklistService {
                 normalizedIp,
                 STATUS_BLOCKED);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    @Scheduled(fixedDelayString = "${security.ip-blacklist.release-expired-interval-ms:300000}",
+               initialDelayString = "${security.ip-blacklist.release-expired-initial-delay-ms:60000}")
+    public void releaseExpiredEntries() {
+        releaseExpired();
     }
 
     public boolean shouldCheckPath(HttpServletRequest request) {
@@ -198,32 +244,39 @@ public class IpBlacklistService {
         return response;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public IpBlacklistEntry block(String ipAddress, String source, int minutes, String reason, String actor) {
         String normalizedIp = requireIp(ipAddress);
         if (isTrusted(normalizedIp)) {
             throw new IllegalArgumentException("Trusted IP address cannot be blocked");
         }
         String normalizedSource = normalizeSource(source);
-        int safeMinutes = minutes > 0 ? minutes : blockMinutes();
+        int safeMinutes = minutes > 0 ? clampBlockMinutes(minutes) : blockMinutes();
         String sanitizedReason = sanitize(reason);
         String sanitizedActor = sanitize(actor);
-        Optional<IpBlacklistEntry> existing = findActiveByIpAndSource(normalizedIp, normalizedSource);
-        if (existing.isPresent()) {
-            jdbcTemplate.update(
-                    "UPDATE ip_blacklist_entries SET status = ?, reason = ?, blocked_at = NOW(), blocked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), "
-                            + "created_by = COALESCE(created_by, ?), updated_at = NOW() WHERE id = ?",
-                    STATUS_BLOCKED, sanitizedReason, safeMinutes, sanitizedActor, existing.get().getId());
-            if (!STATUS_BLOCKED.equals(existing.get().getStatus())) {
-                recordBlockedAlert(normalizedIp, normalizedSource, existing.get().getFailureCount(), safeMinutes, reason);
+        ReentrantLock lock = failureLockFor(normalizedIp, normalizedSource);
+        lock.lock();
+        try {
+            Optional<IpBlacklistEntry> existing = findActiveByIpAndSource(normalizedIp, normalizedSource);
+            if (existing.isPresent()) {
+                jdbcTemplate.update(
+                        "UPDATE ip_blacklist_entries SET status = ?, reason = ?, blocked_at = NOW(), blocked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), "
+                                + "created_by = COALESCE(created_by, ?), updated_at = NOW() WHERE id = ?",
+                        STATUS_BLOCKED, sanitizedReason, safeMinutes, sanitizedActor, existing.get().getId());
+                if (!STATUS_BLOCKED.equals(existing.get().getStatus())) {
+                    recordBlockedAlert(normalizedIp, normalizedSource, existing.get().getFailureCount(), safeMinutes, reason);
+                }
+                return findById(existing.get().getId()).orElse(existing.get());
             }
-            return findById(existing.get().getId()).orElse(existing.get());
+            jdbcTemplate.update(
+                    "INSERT INTO ip_blacklist_entries (ip_address, status, source, reason, failure_count, first_seen_at, last_seen_at, blocked_at, blocked_until, created_by, created_at, updated_at) "
+                            + "VALUES (?, ?, ?, ?, 0, NOW(), NOW(), NOW(), DATE_ADD(NOW(), INTERVAL ? MINUTE), ?, NOW(), NOW())",
+                    normalizedIp, STATUS_BLOCKED, normalizedSource, sanitizedReason, safeMinutes, sanitizedActor);
+            recordBlockedAlert(normalizedIp, normalizedSource, 0, safeMinutes, reason);
+            return findActiveByIpAndSource(normalizedIp, normalizedSource).orElseThrow();
+        } finally {
+            lock.unlock();
         }
-        jdbcTemplate.update(
-                "INSERT INTO ip_blacklist_entries (ip_address, status, source, reason, failure_count, first_seen_at, last_seen_at, blocked_at, blocked_until, created_by, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, 0, NOW(), NOW(), NOW(), DATE_ADD(NOW(), INTERVAL ? MINUTE), ?, NOW(), NOW())",
-                normalizedIp, STATUS_BLOCKED, normalizedSource, sanitizedReason, safeMinutes, sanitizedActor);
-        recordBlockedAlert(normalizedIp, normalizedSource, 0, safeMinutes, reason);
-        return findActiveByIpAndSource(normalizedIp, normalizedSource).orElseThrow();
     }
 
     private void recordBlockedAlert(String ipAddress, String source, int failureCount, int blockMinutes, String reason) {
@@ -696,7 +749,11 @@ public class IpBlacklistService {
     }
 
     private int blockMinutes() {
-        return Math.max(1, runtimeConfig.getInt("security.ip-blacklist.block-minutes", 60));
+        return clampBlockMinutes(runtimeConfig.getInt("security.ip-blacklist.block-minutes", 60));
+    }
+
+    private int clampBlockMinutes(int minutes) {
+        return Math.max(MIN_BLOCK_MINUTES, Math.min(minutes, MAX_BLOCK_MINUTES));
     }
 
     private int batchReleaseMaxSize() {

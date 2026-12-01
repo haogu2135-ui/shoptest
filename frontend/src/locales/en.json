@@ -64,7 +64,11 @@
     "collapse": "Collapse",
     "expand": "Expand",
     "more": "more",
-    "backHome": "Back to home"
+    "backHome": "Back to home",
+    "imageUnavailable": "Image unavailable",
+    "resetFilters": "Reset filters",
+    "filteredEmptyTitle": "No matching results",
+    "filteredEmptyDescription": "Try adjusting or resetting your search and filter criteria."
   },
   "app": {
     "loading": "Loading app…",
@@ -626,7 +630,11 @@
       "limit": "Per-user limit",
       "limitRequired": "The per-user limit must be at least 1",
       "stock": "Stock",
-      "itemRequired": "Add at least one flash-sale product"
+      "itemRequired": "Add at least one flash-sale product",
+      "publishConfirm": "Publish this flash-sale campaign live now?",
+      "endAfterStart": "End time must be later than start time.",
+      "closeModal": "Close campaign modal",
+      "loadErrorTitle": "Unable to load flash-sale campaigns"
     },
     "auth": {
       "loginTitle": "Log in",
@@ -1167,7 +1175,11 @@
       "estimatedSavings": "Estimated Savings",
       "promoEligibleHint": "Apply a promo code or coupon at checkout for extra savings.",
       "savedForLaterLink": "Saved for later ({count})",
-      "viewAddOnsBelow": "View recommended add-ons below"
+      "viewAddOnsBelow": "View recommended add-ons below",
+      "mxnBillingDisclosure": "Prices shown in {currency} are estimates for reference. Final checkout settlement is billed in MXN ({amount}).",
+      "fxRateNotice": "Exchange rates are updated periodically; final conversion depends on your card issuer or bank.",
+      "savedSynced": "Saved items synced with your account.",
+      "savedMovedToCart": "Moved back to your cart."
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -1724,7 +1736,8 @@
       "zeroPayableConfirmed": "Order confirmed — fully covered by your coupon.",
       "zeroPayableSubmit": "Confirm order ({amount})",
       "promoCodeGuestApplied": "Promo code {code} will be applied at order confirmation.",
-      "taxInvoiceToggle": "I need a Mexico SAT / CFDI tax invoice"
+      "taxInvoiceToggle": "I need a Mexico SAT / CFDI tax invoice",
+      "mxnBillingDisclosure": "Prices shown in {currency} are estimates. All payments are settled in Mexican Pesos ({amount})."
     },
     "orderTracking": {
       "title": "Track order",
@@ -1821,7 +1834,8 @@
       "returnQuantityLabel": "Return qty",
       "returnRejectionReason": "Return rejection reason",
       "refundedAmountLabel": "Refunded amount",
-      "syncPaymentStatus": "Refresh Payment Status"
+      "syncPaymentStatus": "Refresh Payment Status",
+      "returnQtyAria": "Return quantity for {name}"
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -1939,7 +1953,30 @@
       "brandRevenueTitle": "Revenue by Brand",
       "repeatBuyersTitle": "Repeat Buyers",
       "repeatBuyerRate": "Repeat Buyer Rate",
-      "uniqueBuyers": "Unique Buyers"
+      "uniqueBuyers": "Unique Buyers",
+      "funnelTitle": "Order Fulfillment Funnel",
+      "funnelSubtitle": "Order lifecycle conversion for the selected period",
+      "funnelCreated": "Created",
+      "funnelPaid": "Paid",
+      "funnelShipped": "Shipped",
+      "funnelCompleted": "Completed",
+      "funnelCancelled": "Cancelled",
+      "funnelRefunded": "Refunded",
+      "funnelAvgHoursToShip": "Avg. time to ship: {hours}h",
+      "couponRoiTitle": "Coupon ROI Performance",
+      "couponRoiEmpty": "No coupon redemption activity in this period.",
+      "couponRoiCoupon": "Coupon",
+      "couponRoiClaimed": "Claimed",
+      "couponRoiRedeemed": "Redeemed",
+      "couponRoiRate": "Redemption Rate",
+      "couponRoiRevenue": "Attributed Revenue",
+      "couponRoiDiscount": "Discount Cost",
+      "couponRoiNet": "Net Revenue",
+      "stockAlertDemandTitle": "Out-of-Stock Alert Demand",
+      "stockAlertDemandEmpty": "No active out-of-stock restock alerts right now.",
+      "stockAlertDemandProduct": "Product",
+      "stockAlertDemandStock": "Stock",
+      "stockAlertDemandActive": "Active Alerts"
     },
     "adminUsers": {
       "title": "Users",
@@ -2391,7 +2428,12 @@
       "degraded": "Degraded",
       "down": "Down",
       "notReady": "Not ready",
-      "refresh": "Refresh status"
+      "refresh": "Refresh status",
+      "javaLabel": "Java",
+      "urlLabel": "URL",
+      "dbLabel": "Database",
+      "pingLabel": "PING",
+      "dataIdLabel": "Data ID"
     },
     "logAdmin": {
       "title": "Log Management",
@@ -2888,7 +2930,18 @@
       "deactivatePasswordPlaceholder": "Enter your current password to confirm",
       "deactivateEmailCodePlaceholder": "Or enter your email verification code",
       "deactivateConfirmBtn": "Deactivate Account",
-      "deactivateSuccess": "Your account has been deactivated."
+      "deactivateSuccess": "Your account has been deactivated.",
+      "reorderSummaryTitle": "Reorder Summary",
+      "reorderAddedCount": "{count} item(s) added to your cart.",
+      "reorderAdjustedTitle": "Quantity adjusted for available stock",
+      "reorderAdjustedLine": "{name}: added {addedQty} of {requestedQty}",
+      "reorderUnavailableTitle": "Currently unavailable",
+      "reorderUnavailableLine": "{name}: {reason}",
+      "reorderPriceChangesTitle": "Price updates since your last order",
+      "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
+      "reorderGoToCart": "Go to Cart",
+      "reorderNothingAdded": "No items from this order could be added to your cart right now.",
+      "returnQtyAria": "Return quantity for {name}"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3121,7 +3174,26 @@
       "returnEvidencePhotos": "Return Evidence Photos",
       "partialRefundAmount": "Refund Amount (leave blank for full remaining)",
       "refundedAmount": "Refunded Amount",
-      "taxInvoiceDetails": "SAT / CFDI Tax Invoice"
+      "taxInvoiceDetails": "SAT / CFDI Tax Invoice",
+      "csvShipButton": "CSV Bulk Ship",
+      "csvShipTitle": "Bulk Ship Orders via CSV",
+      "csvShipSubtitle": "Upload a CSV file with columns: orderNo,trackingNumber,carrierCode (max 500 rows).",
+      "csvShipSelectFile": "Choose CSV file",
+      "csvShipPreview": "Preview CSV",
+      "csvShipApply": "Confirm & Ship Valid Rows",
+      "csvShipTotalRows": "Total rows: {count}",
+      "csvShipReadyCount": "Ready to ship: {count}",
+      "csvShipShippedCount": "Shipped: {count}",
+      "csvShipFailedCount": "Errors: {count}",
+      "csvShipRowNumber": "Row",
+      "csvShipOrderNo": "Order No.",
+      "csvShipReason": "Reason",
+      "csvShipPreviewSuccess": "Preview complete: {shipped} ready, {failed} error(s).",
+      "csvShipApplySuccess": "Bulk CSV shipment finished: {shipped} shipped, {failed} failed.",
+      "csvShipFailed": "Failed to process shipment CSV. Please check the file format and try again.",
+      "csvShipFileRequired": "Please select a CSV file first.",
+      "returnRejectionReason": "Return Rejection Reason",
+      "returnEvidenceTitle": "Return Evidence Photos"
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3465,7 +3537,9 @@
         "purgeConfirm": "Purge audit logs outside the retention window?",
         "purgeSuccess": "Purged {count} audit logs",
         "purgeFailed": "Failed to purge audit logs"
-      }
+      },
+      "ipLabel": "IP Address",
+      "invalidDate": "—"
     },
     "bugAdmin": {
       "title": "Bug management",
@@ -3662,7 +3736,11 @@
       "exportCsv": "Export CSV",
       "exportingCsv": "Exporting...",
       "exportSuccess": "Inventory CSV downloaded.",
-      "exportFailed": "Failed to export inventory CSV."
+      "exportFailed": "Failed to export inventory CSV.",
+      "zeroStockConfirmTitle": "Set stock to 0 for selected products?",
+      "zeroStockConfirmDescription": "Setting stock to 0 will immediately mark {count} product(s) as out of stock on the storefront.",
+      "zeroStockConfirmOk": "Yes, set stock to 0",
+      "pageFilterNotice": "Stock level filter applies to the current page ({shown} of {total} items shown)."
     },
     "productAdmin": {
       "title": "Products",
@@ -4210,7 +4288,13 @@
       "checkoutPathCta": "Add pick to cart",
       "emptyHint": "Add products from the catalog or your wishlist, then compare price, ratings, and specs before you buy.",
       "emptyWishlist": "Open wishlist",
-      "emptyCoupons": "Browse coupons"
+      "emptyCoupons": "Browse coupons",
+      "notifyMe": "Notify me when back in stock",
+      "notifySubscribed": "Restock alert active",
+      "notifyAdded": "We will notify you when this item is back in stock.",
+      "notifyRemoved": "Restock alert removed.",
+      "addingToCart": "Adding...",
+      "addingAll": "Adding ready items..."
     },
     "stockAlerts": {
       "title": "Back-in-stock alerts",
@@ -4667,7 +4751,10 @@
       "editRole": "Edit role",
       "systemRole": "System role",
       "reservedRoleReadonly": "Built-in system roles are read-only.",
-      "permissionSummary": "{pages} pages · {actions} actions"
+      "permissionSummary": "{pages} pages · {actions} actions",
+      "deactivateRoleWarningTitle": "Deactivate this admin role?",
+      "deactivateRoleWarning": "Deactivating this role may restrict access for admin accounts currently assigned to it.",
+      "closeRoleModal": "Close role editor"
     },
     "legal": {
       "eyebrow": "ShopMX policies",
@@ -4728,7 +4815,32 @@
       "taxRfcInvalid": "Enter a valid 12- or 13-character Mexican RFC.",
       "taxLegalNameRequired": "Enter the legal or business name for invoicing.",
       "taxPostalCodeInvalid": "Enter a valid 5-digit Mexican postal code.",
-      "taxRegimeInvalid": "Tax regime must be a 3-digit SAT code (e.g. 601)."
+      "taxRegimeInvalid": "Tax regime must be a 3-digit SAT code (e.g. 601).",
+      "cfdiUses": {
+        "G01": "G01 — Acquisition of goods",
+        "G03": "G03 — General expenses",
+        "I01": "I01 — Constructions",
+        "I02": "I02 — Office furniture & equipment",
+        "I03": "I03 — Transportation equipment",
+        "I04": "I04 — Computer equipment & accessories",
+        "I05": "I05 — Dies, molds & tooling",
+        "I06": "I06 — Telephone communications",
+        "I07": "I07 — Satellite communications",
+        "I08": "I08 — Other machinery & equipment",
+        "D01": "D01 — Medical, dental & hospital fees",
+        "D02": "D02 — Medical expenses for disability",
+        "D03": "D03 — Funeral expenses",
+        "D04": "D04 — Donations",
+        "D05": "D05 — Real mortgage interest",
+        "D06": "D06 — Voluntary SAR contributions",
+        "D07": "D07 — Medical insurance premiums",
+        "D08": "D08 — Mandatory school transportation",
+        "D09": "D09 — Savings / pension plan deposits",
+        "D10": "D10 — Educational tuition payments",
+        "S01": "S01 — Without tax effects",
+        "CP01": "CP01 — Payments",
+        "CN01": "CN01 — Payroll"
+      }
     },
     "dockerAdmin": {
       "eyebrow": "Container operations",
@@ -4770,7 +4882,13 @@
     "searchProducts": "Search Products",
     "hint": "Try the catalog, claim a coupon, or track a recent order while we get you back on path.",
     "browseCoupons": "Browse coupons",
-    "trackOrder": "Track an order"
+    "trackOrder": "Track an order",
+    "backToAdmin": "Back to Admin Dashboard",
+    "adminSubtitle": "This admin route does not exist or has been moved.",
+    "adminHint": "Return to the admin dashboard or use the sidebar navigation to continue.",
+    "searchPlaceholder": "Search products, brands or categories...",
+    "searchSubmit": "Search",
+    "searchAriaLabel": "Search catalog from 404 page"
   },
   "errorBoundary": {
     "title": "Something Went Wrong",
@@ -4788,6 +4906,10 @@
     "title": "Cookies & privacy",
     "body": "ShopMX uses essential cookies for cart, login, security and order tracking. Optional preferences help us improve the storefront experience.",
     "acceptEssential": "Essential only",
-    "acceptAll": "Accept all"
+    "acceptAll": "Accept all",
+    "managePreferences": "Manage cookie preferences",
+    "preferencesUpdated": "Your cookie preferences have been updated.",
+    "currentChoiceEssential": "Current setting: Essential cookies only",
+    "currentChoiceAll": "Current setting: All cookies accepted"
   }
 }

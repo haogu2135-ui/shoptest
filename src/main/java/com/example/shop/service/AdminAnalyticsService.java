@@ -85,6 +85,12 @@ public class AdminAnalyticsService {
                 analyticsRepository.brandRevenueBreakdown(currentStart, currentEndExclusive, TOP_BREAKDOWN_LIMIT)));
         result.put("repeatBuyerStats", buildRepeatBuyerStats(
                 analyticsRepository.repeatBuyerStats(currentStart, currentEndExclusive)));
+        result.put("orderFunnel", buildOrderFunnel(
+                analyticsRepository.orderFunnel(currentStart, currentEndExclusive)));
+        result.put("couponRoi", normalizeCouponRoi(
+                analyticsRepository.couponRoi(currentStart, currentEndExclusive, TOP_BREAKDOWN_LIMIT)));
+        result.put("topStockAlertDemand", normalizeStockAlertDemand(
+                analyticsRepository.topStockAlertDemand(TOP_BREAKDOWN_LIMIT)));
         result.put("salesTrend", buildSalesTrend(range,
                 analyticsRepository.salesTrend(currentStart, currentEndExclusive)));
         log.debug("Computed admin dashboard analytics for {}..{} ({} days)",
@@ -179,6 +185,78 @@ public class AdminAnalyticsService {
         stats.put("repeatBuyers", repeatBuyers);
         stats.put("repeatBuyerRate", repeatBuyerRate);
         return stats;
+    }
+
+    private Map<String, Object> buildOrderFunnel(Map<String, Object> row) {
+        Map<String, Object> funnel = new LinkedHashMap<>();
+        funnel.put("created", mapLong(row, "createdCount"));
+        funnel.put("paid", mapLong(row, "paidCount"));
+        funnel.put("shipped", mapLong(row, "shippedCount"));
+        funnel.put("completed", mapLong(row, "completedCount"));
+        funnel.put("cancelled", mapLong(row, "cancelledCount"));
+        funnel.put("refunded", mapLong(row, "refundedCount"));
+        funnel.put("avgHoursToShip", mapNullableDecimal(row, "avgHoursToShip"));
+        return funnel;
+    }
+
+    private List<Map<String, Object>> normalizeCouponRoi(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        BigDecimal hundred = BigDecimal.valueOf(100L).setScale(2, RoundingMode.HALF_UP);
+        List<Map<String, Object>> list = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            long claimed = mapLong(row, "claimed");
+            long redeemed = mapLong(row, "redeemed");
+            BigDecimal redemptionRate;
+            if (claimed <= 0) {
+                redemptionRate = redeemed > 0
+                        ? hundred
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else {
+                BigDecimal computed = BigDecimal.valueOf(redeemed * 100L)
+                        .divide(BigDecimal.valueOf(claimed), 2, RoundingMode.HALF_UP);
+                redemptionRate = computed.compareTo(hundred) > 0 ? hundred : computed;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("couponId", mapNullableLong(row, "couponId"));
+            String name = mapString(row, "name");
+            item.put("name", name == null || name.isBlank() ? "#" + item.get("couponId") : name);
+            String code = mapString(row, "code");
+            item.put("code", code == null || code.isBlank() ? null : code);
+            item.put("claimed", claimed);
+            item.put("redeemed", redeemed);
+            item.put("redemptionRate", redemptionRate);
+            item.put("attributedRevenue", mapMoney(row, "attributedRevenue"));
+            item.put("discountCost", mapMoney(row, "discountCost"));
+            item.put("netRevenue", mapMoney(row, "netRevenue"));
+            list.add(item);
+        }
+        return list;
+    }
+
+    private List<Map<String, Object>> normalizeStockAlertDemand(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            Long productId = mapNullableLong(row, "productId");
+            String productName = mapString(row, "productName");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("productId", productId);
+            item.put("productName", productName == null || productName.isBlank() ? "#" + productId : productName);
+            item.put("stock", Math.max(0L, mapLong(row, "stock")));
+            item.put("activeAlerts", mapLong(row, "activeAlerts"));
+            list.add(item);
+        }
+        return list;
     }
 
     private List<Map<String, Object>> buildSalesTrend(DateRange range, List<Map<String, Object>> rows) {
@@ -299,6 +377,28 @@ public class AdminAnalyticsService {
             }
         }
         return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal mapNullableDecimal(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal) {
+            return ((BigDecimal) value).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof Number) {
+            return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        }
+        String raw = String.valueOf(value).trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw).setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private String mapString(Map<String, Object> row, String key) {

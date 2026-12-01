@@ -198,6 +198,41 @@ class SeckillServiceTest {
     }
 
     @Test
+    void campaignWriteValidatesBannerUrlLimitPerUserAndMaxItems() {
+        when(productService.findByIds(List.of(12L))).thenReturn(List.of(product()));
+
+        com.example.shop.dto.SeckillCampaignWriteRequest unsafeBanner = campaignWriteRequest();
+        unsafeBanner.setBannerUrl("javascript:alert(1)");
+        assertThrows(IllegalArgumentException.class, () -> service.createCampaign(unsafeBanner));
+
+        com.example.shop.dto.SeckillCampaignWriteRequest dataBanner = campaignWriteRequest();
+        dataBanner.setBannerUrl("data:image/png;base64,AAAA");
+        assertThrows(IllegalArgumentException.class, () -> service.createCampaign(dataBanner));
+
+        com.example.shop.dto.SeckillCampaignWriteRequest invalidLimit = campaignWriteRequest();
+        invalidLimit.getItems().get(0).setQuota(3);
+        invalidLimit.getItems().get(0).setLimitPerUser(4);
+        IllegalArgumentException limitError = assertThrows(IllegalArgumentException.class,
+                () -> service.createCampaign(invalidLimit));
+        assertEquals("Per-user limit cannot exceed seckill quota", limitError.getMessage());
+
+        com.example.shop.dto.SeckillCampaignWriteRequest tooManyItems = campaignWriteRequest();
+        java.util.List<com.example.shop.dto.SeckillItemWriteRequest> items = new java.util.ArrayList<>();
+        for (long i = 1; i <= 51; i++) {
+            com.example.shop.dto.SeckillItemWriteRequest item = new com.example.shop.dto.SeckillItemWriteRequest();
+            item.setProductId(i);
+            item.setSeckillPrice(new BigDecimal("5.00"));
+            item.setQuota(10);
+            item.setLimitPerUser(1);
+            items.add(item);
+        }
+        tooManyItems.setItems(items);
+        IllegalArgumentException capError = assertThrows(IllegalArgumentException.class,
+                () -> service.createCampaign(tooManyItems));
+        assertEquals("A seckill campaign can contain at most 50 items", capError.getMessage());
+    }
+
+    @Test
     void purchaseRejectsUnsafeIdempotencyKeyBeforeLoadingCampaign() {
         assertThrows(IllegalArgumentException.class, () -> service.purchase(7L, 4L, request(9L, 1), "bad key"));
 

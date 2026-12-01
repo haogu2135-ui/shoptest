@@ -3733,4 +3733,99 @@ const { adminApi } = require('./admin');
       }),
     );
   });
+
+  it('wires Round 3 return-image blob fetchers, reorder, saved-cart, CSV bulk ship, and aligned WC-6 caps', async () => {
+    const { cartApi, orderApi } = require('./storefront');
+    const { normalizeAnnouncementPayload, normalizeCouponPayload } = require('./core');
+    const { adminApi } = require('./admin');
+
+    // WC-6 aligned caps: announcement content <= 500, coupon maxClaimsPerUser <= 100
+    expect(normalizeAnnouncementPayload({ title: 'Promo', content: 'A'.repeat(900) }).content).toHaveLength(500);
+    expect(normalizeCouponPayload({
+      name: 'N'.repeat(130),
+      couponType: 'FULL_REDUCTION',
+      maxClaimsPerUser: 999,
+    })).toMatchObject({
+      name: 'N'.repeat(120),
+      maxClaimsPerUser: 100,
+    });
+
+    // WC-2 return evidence image blob fetchers (auth & guest)
+    const blob = new Blob(['img-bytes'], { type: 'image/jpeg' });
+    mockGet.mockResolvedValueOnce({ data: blob });
+    await orderApi.fetchReturnImageBlob('/api/orders/12/return-images/550e8400-e29b-41d4-a716-446655440000.jpg');
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/orders/12/return-images/550e8400-e29b-41d4-a716-446655440000.jpg',
+      expect.objectContaining({ responseType: 'blob' }),
+    );
+    expect(() => orderApi.fetchReturnImageBlob('/api/orders/return-images/no-order-id.jpg')).toThrow(TypeError);
+    expect(() => orderApi.fetchReturnImageBlob('/api/orders/12/return-images/../secret.jpg')).toThrow(TypeError);
+
+    mockPost.mockResolvedValueOnce({ data: blob });
+    await orderApi.fetchGuestReturnImageBlob(
+      '/api/orders/12/return-images/damage.jpg',
+      { orderNo: 'SO12', email: 'guest@example.com' },
+    );
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/return-images/damage.jpg',
+      { guestEmail: 'guest@example.com', orderNo: 'SO12' },
+      expect.objectContaining({ responseType: 'blob', skipAuthHeader: true }),
+    );
+
+    // Feature #3: 1-click reorder
+    mockPost.mockResolvedValueOnce({
+      data: {
+        addedCount: 2,
+        adjustedItems: [],
+        unavailableItems: [],
+        priceChanges: [],
+        cartItems: [],
+      },
+    });
+    await orderApi.reorder(12);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/12/reorder', null, {});
+
+    // Feature #2: Save-for-later backend APIs
+    mockGet.mockResolvedValueOnce({ data: [{ id: 1, productId: 5, quantity: 2 }] });
+    const savedList = await cartApi.listSaved();
+    expect(savedList.data).toHaveLength(1);
+    expect(mockGet).toHaveBeenLastCalledWith('/cart/me/saved', {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 2, productId: 8, quantity: 1 } });
+    await cartApi.saveForLater({ productId: 8, quantity: 1, selectedSpecs: ' size=M ' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/cart/me/saved',
+      { productId: 8, quantity: 1, selectedSpecs: 'size=M' },
+      {},
+    );
+
+    mockPost.mockResolvedValueOnce({ data: [{ id: 2, productId: 8, quantity: 1 }] });
+    const oversizedSaved = Array.from({ length: 60 }, (_, idx) => ({ productId: idx + 1, quantity: 1 }));
+    await cartApi.syncSaved(oversizedSaved);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/cart/me/saved/sync',
+      expect.objectContaining({ items: expect.any(Array) }),
+      {},
+    );
+    const syncPayload = mockPost.mock.calls[mockPost.mock.calls.length - 1][1] as { items: unknown[] };
+    expect(syncPayload.items).toHaveLength(50);
+
+    mockPost.mockResolvedValueOnce({ data: { message: 'Moved to cart', cartItems: [], savedItems: [] } });
+    await cartApi.moveSavedToCart(2);
+    expect(mockPost).toHaveBeenLastCalledWith('/cart/me/saved/2/move-to-cart', null, {});
+
+    mockDelete.mockResolvedValueOnce({ data: { message: 'Saved item removed' } });
+    await cartApi.removeSaved(2);
+    expect(mockDelete).toHaveBeenLastCalledWith('/cart/me/saved/2');
+
+    // Feature #4a: Admin CSV bulk shipment import
+    const csvFile = new File(['orderNo,trackingNumber,carrierCode\nSO1,TRK1,DHL'], 'ship.csv', { type: 'text/csv' });
+    mockPost.mockResolvedValueOnce({ data: { totalRows: 1, preview: true, shipped: 1, failed: 0, rowErrors: [] } });
+    await adminApi.batchShipOrdersCsv(csvFile, true);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/admin/orders/batch-ship/csv',
+      expect.any(FormData),
+      expect.objectContaining({ params: { preview: true } }),
+    );
+  });
 });

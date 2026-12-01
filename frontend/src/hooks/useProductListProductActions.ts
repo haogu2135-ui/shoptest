@@ -7,7 +7,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
 import { buildBundleSpecs, getBundleInfo } from '../utils/bundle';
 import { addCompareProduct, MAX_COMPARE_ITEMS } from '../utils/productCompare';
-import { addStockAlert, removeStockAlert } from '../utils/stockAlerts';
+import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import { selectCompatibleProductOption, type ProductOptionGroup } from '../utils/productOptions';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -60,12 +60,14 @@ export const useProductListProductActions = ({
   const quickAddSubmittingRef = useRef(false);
   const quickAddReadAbortRef = useRef<AbortController | null>(null);
   const wishlistingProductIdsRef = useRef(new Set<number>());
+  const stockAlertingProductIdsRef = useRef(new Set<number>());
 
   useEffect(() => () => {
     mountedRef.current = false;
     quickAddReadAbortRef.current?.abort();
     quickAddReadAbortRef.current = null;
     wishlistingProductIdsRef.current.clear();
+    stockAlertingProductIdsRef.current.clear();
   }, []);
 
   const buildQuickAddCartSnapshot = () => quickAddProduct ? ({
@@ -136,16 +138,33 @@ export const useProductListProductActions = ({
     );
   }, [quickAddOptionGroups, quickAddVariants, setQuickAddOptions]);
 
-  const handleStockAlert = useCallback((e: React.MouseEvent, product: Product, stockAlerted: boolean) => {
+  const handleStockAlert = useCallback(async (e: React.MouseEvent, product: Product, stockAlerted: boolean) => {
     e.stopPropagation();
-    if (stockAlerted) {
-      removeStockAlert(product.id);
-      announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
-      return;
+    if (!mountedRef.current || stockAlertingProductIdsRef.current.has(product.id)) return;
+    stockAlertingProductIdsRef.current.add(product.id);
+    try {
+      if (stockAlerted) {
+        await unsubscribeStockAlert(product.id);
+        if (!mountedRef.current) return;
+        announceAccessibleMessage(t('pages.stockAlerts.removed'), 'success');
+        return;
+      }
+      const result = await subscribeStockAlert(product);
+      if (!mountedRef.current) return;
+      if (result.status !== 'invalid') {
+        announceAccessibleMessage(
+          result.status === 'exists' ? t('pages.stockAlerts.exists') : t('pages.stockAlerts.added'),
+          'success',
+        );
+      }
+    } catch (error) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('messages.operationFailed'), language), 'error');
+      }
+    } finally {
+      stockAlertingProductIdsRef.current.delete(product.id);
     }
-    const result = addStockAlert(product);
-    announceAccessibleMessage(result.status === 'exists' ? t('pages.stockAlerts.exists') : t('pages.stockAlerts.added'), 'success');
-  }, [t]);
+  }, [language, t]);
 
   const prefetchProduct = useCallback((productId: number) => {
     void productApi.prefetchById(productId);

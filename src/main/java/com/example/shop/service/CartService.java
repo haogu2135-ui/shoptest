@@ -63,6 +63,11 @@ public class CartService implements CartModule {
     public void addToCart(Long userId, Long productId, Integer quantity, String selectedSpecs) {
         int normalizedQuantity = normalizeQuantity(quantity);
         Product product = requirePurchasableProduct(productId, normalizedQuantity);
+        addToCartWithResolvedProduct(userId, product, normalizedQuantity, selectedSpecs);
+    }
+
+    private void addToCartWithResolvedProduct(Long userId, Product product, int normalizedQuantity, String selectedSpecs) {
+        Long productId = product.getId();
         String normalizedSpecs = normalizeSelectedSpecs(selectedSpecs);
         productVariantService.validateSelection(product, normalizedSpecs);
         BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
@@ -127,6 +132,13 @@ public class CartService implements CartModule {
         if (items.isEmpty()) {
             return new CartMergeResult(0, 0, 0, List.of());
         }
+        Set<Long> productIds = new LinkedHashSet<>(items.size());
+        for (CartMergeItem item : items) {
+            if (item != null && item.getProductId() != null && item.getProductId() >= 1) {
+                productIds.add(item.getProductId());
+            }
+        }
+        Map<Long, Product> productsById = loadProductsById(productIds);
         int mergedCount = 0;
         List<CartMergeFailure> failures = new ArrayList<>();
         for (int index = 0; index < items.size(); index++) {
@@ -141,8 +153,11 @@ public class CartService implements CartModule {
             }
             String resolvedSpecs = item.getSelectedSpecs();
             try {
-                resolvedSpecs = resolveMergeSelectedSpecs(item);
-                addToCart(userId, item.getProductId(), item.getQuantity(), resolvedSpecs);
+                Product product = productsById.get(item.getProductId());
+                resolvedSpecs = resolveMergeSelectedSpecs(item, product);
+                int normalizedQuantity = normalizeQuantity(item.getQuantity());
+                Product purchasableProduct = validatePurchasableProduct(product);
+                addToCartWithResolvedProduct(userId, purchasableProduct, normalizedQuantity, resolvedSpecs);
                 mergedCount++;
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 failures.add(new CartMergeFailure(
@@ -155,7 +170,24 @@ public class CartService implements CartModule {
         return new CartMergeResult(items.size(), mergedCount, failures.size(), Collections.unmodifiableList(failures));
     }
 
-    private String resolveMergeSelectedSpecs(CartMergeItem item) {
+    private Map<Long, Product> loadProductsById(Set<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Iterable<Product> products = productRepository.findAllById(productIds);
+        if (products == null) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Product> productById = new HashMap<>(productIds.size());
+        for (Product product : products) {
+            if (product != null && product.getId() != null) {
+                productById.put(product.getId(), product);
+            }
+        }
+        return productById;
+    }
+
+    private String resolveMergeSelectedSpecs(CartMergeItem item, Product product) {
         if (item.getSelectedSpecs() != null && !item.getSelectedSpecs().isBlank()) {
             return item.getSelectedSpecs();
         }
@@ -168,7 +200,6 @@ public class CartService implements CartModule {
         if (lookupSku == null || lookupSku.isEmpty()) {
             return item.getSelectedSpecs();
         }
-        Product product = productRepository.findById(item.getProductId()).orElse(null);
         if (product == null) {
             throw new IllegalArgumentException("Product not found");
         }
@@ -408,6 +439,10 @@ public class CartService implements CartModule {
     private Product requirePurchasableProduct(Long productId, Integer quantity) {
         normalizeQuantity(quantity);
         Product product = productRepository.findById(productId).orElse(null);
+        return validatePurchasableProduct(product);
+    }
+
+    private Product validatePurchasableProduct(Product product) {
         if (product == null) {
             throw new IllegalArgumentException("Product not found");
         }

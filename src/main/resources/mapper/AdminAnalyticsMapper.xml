@@ -79,4 +79,73 @@
             GROUP BY o.user_id
         ) buyer_orders
     </select>
+
+    <select id="orderFunnel" resultType="java.util.HashMap">
+        SELECT
+            COUNT(*) AS createdCount,
+            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED', 'REFUNDED') THEN 1 END) AS paidCount,
+            COUNT(CASE WHEN shipped_at IS NOT NULL OR status IN ('SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED') THEN 1 END) AS shippedCount,
+            COUNT(CASE WHEN status = 'COMPLETED' OR completed_at IS NOT NULL THEN 1 END) AS completedCount,
+            COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END) AS cancelledCount,
+            COUNT(CASE WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL OR COALESCE(refunded_amount, 0) &gt; 0 THEN 1 END) AS refundedCount,
+            AVG(CASE WHEN shipped_at IS NOT NULL AND shipped_at &gt;= created_at THEN TIMESTAMPDIFF(MINUTE, created_at, shipped_at) / 60.0 END) AS avgHoursToShip
+        FROM orders
+        WHERE created_at &gt;= #{start}
+          AND created_at &lt; #{endExclusive}
+    </select>
+
+    <select id="couponRoi" resultType="java.util.HashMap">
+        SELECT
+            c.id AS couponId,
+            c.name AS name,
+            c.code AS code,
+            COALESCE(uc_stats.claimed, 0) AS claimed,
+            COALESCE(ord_stats.redeemed, 0) AS redeemed,
+            COALESCE(ord_stats.attributedRevenue, 0) AS attributedRevenue,
+            COALESCE(ord_stats.discountCost, 0) AS discountCost,
+            COALESCE(ord_stats.netRevenue, 0) AS netRevenue
+        FROM coupons c
+        LEFT JOIN (
+            SELECT
+                uc.coupon_id,
+                COUNT(*) AS claimed
+            FROM user_coupons uc
+            WHERE uc.claimed_at &gt;= #{start}
+              AND uc.claimed_at &lt; #{endExclusive}
+            GROUP BY uc.coupon_id
+        ) uc_stats ON uc_stats.coupon_id = c.id
+        LEFT JOIN (
+            SELECT
+                o.coupon_id,
+                COUNT(*) AS redeemed,
+                COALESCE(SUM(GREATEST(COALESCE(o.total_amount, 0) - COALESCE(o.refunded_amount, 0), 0) + COALESCE(o.discount_amount, 0)), 0) AS attributedRevenue,
+                COALESCE(SUM(COALESCE(o.discount_amount, 0)), 0) AS discountCost,
+                COALESCE(SUM(GREATEST(COALESCE(o.total_amount, 0) - COALESCE(o.refunded_amount, 0), 0)), 0) AS netRevenue
+            FROM orders o
+            WHERE o.coupon_id IS NOT NULL
+              AND o.created_at &gt;= #{start}
+              AND o.created_at &lt; #{endExclusive}
+              AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+            GROUP BY o.coupon_id
+        ) ord_stats ON ord_stats.coupon_id = c.id
+        WHERE COALESCE(uc_stats.claimed, 0) &gt; 0
+           OR COALESCE(ord_stats.redeemed, 0) &gt; 0
+        ORDER BY netRevenue DESC, redeemed DESC, claimed DESC, c.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="topStockAlertDemand" resultType="java.util.HashMap">
+        SELECT
+            sa.product_id AS productId,
+            COALESCE(NULLIF(TRIM(p.name), ''), CONCAT('#', sa.product_id)) AS productName,
+            COALESCE(p.stock, 0) AS stock,
+            COUNT(*) AS activeAlerts
+        FROM stock_alerts sa
+        INNER JOIN products p ON p.id = sa.product_id
+        WHERE sa.status = 'ACTIVE'
+          AND COALESCE(p.stock, 0) &lt;= 0
+        GROUP BY sa.product_id, p.name, p.stock
+        ORDER BY activeAlerts DESC, sa.product_id ASC
+        LIMIT #{limit}
+    </select>
 </mapper>

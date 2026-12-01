@@ -63,6 +63,7 @@ import com.example.shop.util.CsvUtils;
 import com.example.shop.util.ProductStatusUtils;
 import com.example.shop.util.ProductListQueryValidator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -88,6 +89,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
@@ -109,6 +112,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/admin")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
+@Slf4j
 public class AdminController {
     private static final int DEFAULT_ADMIN_PRODUCT_PAGE = 0;
     private static final int DEFAULT_ADMIN_PRODUCT_PAGE_SIZE = 50;
@@ -655,6 +659,9 @@ public class AdminController {
             stats.put("categoryRevenueBreakdown", analytics.get("categoryRevenueBreakdown"));
             stats.put("brandRevenueBreakdown", analytics.get("brandRevenueBreakdown"));
             stats.put("repeatBuyerStats", analytics.get("repeatBuyerStats"));
+            stats.put("orderFunnel", analytics.get("orderFunnel"));
+            stats.put("couponRoi", analytics.get("couponRoi"));
+            stats.put("topStockAlertDemand", analytics.get("topStockAlertDemand"));
             if (hasCustomRange || safeDays > 31) {
                 stats.put("salesTrend", analytics.get("salesTrend"));
             }
@@ -1514,6 +1521,59 @@ public class AdminController {
                 "Batch ship completed",
                 batchShipMetadata(response));
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping(value = "/orders/batch-ship/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> batchShipOrdersFromCsv(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "preview", defaultValue = "false") boolean preview,
+            Authentication authentication,
+            HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ORDER_FULFILLMENT_PERMISSION,
+                "ORDER_BATCH_SHIP_CSV", "ORDER", null, request, "preview=" + preview);
+        if (file == null || file.isEmpty()) {
+            auditLogService.record("ORDER_BATCH_SHIP_CSV", "FAILURE", authentication, "ORDER", null, request,
+                    "CSV file is required", "preview=" + preview);
+            return ResponseEntity.badRequest().body(Map.of("error", "CSV file is required"));
+        }
+        long maxBytes = Math.max(1024L, runtimeConfig == null
+                ? 2L * 1024L * 1024L
+                : runtimeConfig.getLong("admin.orders.batch-ship-csv-max-bytes", 2L * 1024L * 1024L));
+        if (file.getSize() > maxBytes) {
+            auditLogService.record("ORDER_BATCH_SHIP_CSV", "FAILURE", authentication, "ORDER", null, request,
+                    "CSV file exceeds maximum size", "preview=" + preview + ",size=" + file.getSize() + ",max=" + maxBytes);
+            return ResponseEntity.badRequest().body(Map.of("error", "CSV file exceeds maximum allowed size"));
+        }
+        String actorUsername = authentication == null ? null : authentication.getName();
+        try (InputStream inputStream = file.getInputStream()) {
+            Map<String, Object> result = orderService.batchShipFromCsv(inputStream, preview, actorUsername);
+            long totalRows = result != null && result.get("totalRows") instanceof Number
+                    ? ((Number) result.get("totalRows")).longValue() : 0L;
+            long shipped = result != null && result.get("shipped") instanceof Number
+                    ? ((Number) result.get("shipped")).longValue() : 0L;
+            long failed = result != null && result.get("failed") instanceof Number
+                    ? ((Number) result.get("failed")).longValue() : 0L;
+            auditLogService.record(
+                    "ORDER_BATCH_SHIP_CSV",
+                    failed == 0 ? "SUCCESS" : "FAILURE",
+                    authentication,
+                    "ORDER",
+                    null,
+                    request,
+                    preview ? "Batch ship CSV preview completed" : "Batch ship CSV completed",
+                    "preview=" + preview + ",totalRows=" + totalRows + ",shipped=" + shipped + ",failed=" + failed);
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            String message = e.getMessage() == null || e.getMessage().isBlank() ? "Invalid CSV payload" : e.getMessage();
+            auditLogService.record("ORDER_BATCH_SHIP_CSV", "FAILURE", authentication, "ORDER", null, request,
+                    message, "preview=" + preview);
+            return ResponseEntity.badRequest().body(Map.of("error", message));
+        } catch (IOException e) {
+            log.warn("Failed to read batch ship CSV upload", e);
+            auditLogService.record("ORDER_BATCH_SHIP_CSV", "FAILURE", authentication, "ORDER", null, request,
+                    "Failed to read CSV file", "preview=" + preview);
+            return ResponseEntity.badRequest().body(Map.of("error", "Failed to read CSV file"));
+        }
     }
 
     // ==================== Logistics Carrier Management ====================

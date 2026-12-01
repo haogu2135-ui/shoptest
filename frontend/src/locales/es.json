@@ -64,7 +64,11 @@
     "collapse": "Contraer",
     "expand": "Expandir",
     "more": "más",
-    "backHome": "Volver al inicio"
+    "backHome": "Volver al inicio",
+    "imageUnavailable": "Imagen no disponible",
+    "resetFilters": "Restablecer filtros",
+    "filteredEmptyTitle": "Sin resultados coincidentes",
+    "filteredEmptyDescription": "Intenta ajustar o restablecer los criterios de búsqueda y filtro."
   },
   "app": {
     "loading": "Cargando app…",
@@ -512,7 +516,11 @@
       "limit": "Límite por usuario",
       "limitRequired": "El límite debe ser de al menos 1",
       "stock": "Inventario",
-      "itemRequired": "Agrega al menos un producto relámpago"
+      "itemRequired": "Agrega al menos un producto relámpago",
+      "publishConfirm": "¿Publicar esta campaña relámpago en vivo ahora?",
+      "endAfterStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
+      "closeModal": "Cerrar modal de campaña",
+      "loadErrorTitle": "No se pudieron cargar las campañas relámpago"
     },
     "support": {
       "title": "Soporte en línea",
@@ -832,7 +840,11 @@
       "estimatedSavings": "Ahorro estimado",
       "promoEligibleHint": "Aplica un código promocional o cupón al finalizar para ahorrar más.",
       "savedForLaterLink": "Guardados para después ({count})",
-      "viewAddOnsBelow": "Ver complementos recomendados abajo"
+      "viewAddOnsBelow": "Ver complementos recomendados abajo",
+      "mxnBillingDisclosure": "Los precios mostrados en {currency} son referenciales. El cobro final en el pago se realiza en MXN ({amount}).",
+      "fxRateNotice": "Los tipos de cambio se actualizan periódicamente; la conversión final depende de tu banco o emisor.",
+      "savedSynced": "Los artículos guardados se sincronizaron con tu cuenta.",
+      "savedMovedToCart": "Movido de nuevo a tu carrito."
     },
     "addOnAssistant": {
       "title": "Sugerencias para completar",
@@ -1286,7 +1298,13 @@
       "checkoutPathCta": "Agregar opción al carrito",
       "emptyHint": "Agrega productos del catálogo o de tu lista de deseos y compara precio, valoraciones y especificaciones antes de comprar.",
       "emptyWishlist": "Abrir lista de deseos",
-      "emptyCoupons": "Ver cupones"
+      "emptyCoupons": "Ver cupones",
+      "notifyMe": "Avísame cuando vuelva a haber stock",
+      "notifySubscribed": "Alerta de reposición activa",
+      "notifyAdded": "Te avisaremos cuando este producto vuelva a estar disponible.",
+      "notifyRemoved": "Alerta de reposición eliminada.",
+      "addingToCart": "Agregando...",
+      "addingAll": "Agregando artículos disponibles..."
     },
     "stockAlerts": {
       "title": "Alertas de reposición",
@@ -1945,7 +1963,8 @@
       "zeroPayableConfirmed": "Pedido confirmado: cubierto totalmente por tu cupón.",
       "zeroPayableSubmit": "Confirmar pedido ({amount})",
       "promoCodeGuestApplied": "El código promocional {code} se aplicará al confirmar el pedido.",
-      "taxInvoiceToggle": "Necesito factura fiscal SAT / CFDI (México)"
+      "taxInvoiceToggle": "Necesito factura fiscal SAT / CFDI (México)",
+      "mxnBillingDisclosure": "Los precios mostrados en {currency} son estimados. Todos los pagos se liquidan en pesos mexicanos ({amount})."
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -2042,7 +2061,8 @@
       "returnQuantityLabel": "Cant. a devolver",
       "returnRejectionReason": "Motivo del rechazo de devolución",
       "refundedAmountLabel": "Monto reembolsado",
-      "syncPaymentStatus": "Actualizar estado de pago"
+      "syncPaymentStatus": "Actualizar estado de pago",
+      "returnQtyAria": "Cantidad a devolver para {name}"
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -2537,7 +2557,18 @@
       "deactivatePasswordPlaceholder": "Ingresa tu contraseña actual para confirmar",
       "deactivateEmailCodePlaceholder": "O ingresa tu código de verificación por correo",
       "deactivateConfirmBtn": "Desactivar cuenta",
-      "deactivateSuccess": "Tu cuenta ha sido desactivada."
+      "deactivateSuccess": "Tu cuenta ha sido desactivada.",
+      "reorderSummaryTitle": "Resumen de nuevo pedido",
+      "reorderAddedCount": "Se agregaron {count} artículo(s) a tu carrito.",
+      "reorderAdjustedTitle": "Cantidad ajustada según el stock disponible",
+      "reorderAdjustedLine": "{name}: se agregaron {addedQty} de {requestedQty}",
+      "reorderUnavailableTitle": "No disponibles actualmente",
+      "reorderUnavailableLine": "{name}: {reason}",
+      "reorderPriceChangesTitle": "Cambios de precio desde tu último pedido",
+      "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
+      "reorderGoToCart": "Ir al carrito",
+      "reorderNothingAdded": "Por ahora no se pudo agregar ningún artículo de este pedido al carrito.",
+      "returnQtyAria": "Cantidad a devolver para {name}"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",
@@ -2702,7 +2733,32 @@
       "taxRfcInvalid": "Ingresa un RFC mexicano válido de 12 o 13 caracteres.",
       "taxLegalNameRequired": "Ingresa el nombre o razón social para facturar.",
       "taxPostalCodeInvalid": "Ingresa un código postal mexicano válido de 5 dígitos.",
-      "taxRegimeInvalid": "El régimen fiscal debe ser una clave SAT de 3 dígitos (ej. 601)."
+      "taxRegimeInvalid": "El régimen fiscal debe ser una clave SAT de 3 dígitos (ej. 601).",
+      "cfdiUses": {
+        "G01": "G01 — Adquisición de mercancías",
+        "G03": "G03 — Gastos en general",
+        "I01": "I01 — Construcciones",
+        "I02": "I02 — Mobiliario y equipo de oficina por inversiones",
+        "I03": "I03 — Equipo de transporte",
+        "I04": "I04 — Equipo de cómputo y accesorios",
+        "I05": "I05 — Dados, troqueles, moldes, matrices y herramental",
+        "I06": "I06 — Comunicaciones telefónicas",
+        "I07": "I07 — Comunicaciones satelitales",
+        "I08": "I08 — Otra maquinaria y equipo",
+        "D01": "D01 — Honorarios médicos, dentales y gastos hospitalarios",
+        "D02": "D02 — Gastos médicos por incapacidad o discapacidad",
+        "D03": "D03 — Gastos funerales",
+        "D04": "D04 — Donativos",
+        "D05": "D05 — Intereses reales por créditos hipotecarios",
+        "D06": "D06 — Aportaciones voluntarias al SAR",
+        "D07": "D07 — Primas por seguros de gastos médicos",
+        "D08": "D08 — Gastos de transportación escolar obligatoria",
+        "D09": "D09 — Depósitos en cuentas para el ahorro y pensiones",
+        "D10": "D10 — Pagos por servicios educativos (colegiaturas)",
+        "S01": "S01 — Sin efectos fiscales",
+        "CP01": "CP01 — Pagos",
+        "CN01": "CN01 — Nómina"
+      }
     }
   },
   "notFound": {
@@ -2712,7 +2768,13 @@
     "searchProducts": "Buscar Productos",
     "hint": "Prueba el catálogo, reclama un cupón o rastrea un pedido reciente mientras te reubicamos.",
     "browseCoupons": "Ver cupones",
-    "trackOrder": "Rastrear pedido"
+    "trackOrder": "Rastrear pedido",
+    "backToAdmin": "Volver al panel de administración",
+    "adminSubtitle": "Esta ruta de administración no existe o fue movida.",
+    "adminHint": "Vuelve al panel de administración o usa la navegación lateral para continuar.",
+    "searchPlaceholder": "Buscar productos, marcas o categorías...",
+    "searchSubmit": "Buscar",
+    "searchAriaLabel": "Buscar en el catálogo desde la página 404"
   },
   "errorBoundary": {
     "title": "Algo Salió Mal",
@@ -2730,6 +2792,10 @@
     "title": "Cookies y privacidad",
     "body": "ShopMX usa cookies esenciales para carrito, inicio de sesión, seguridad y seguimiento de pedidos. Las preferencias opcionales ayudan a mejorar la tienda.",
     "acceptEssential": "Solo esenciales",
-    "acceptAll": "Aceptar todo"
+    "acceptAll": "Aceptar todo",
+    "managePreferences": "Gestionar preferencias de cookies",
+    "preferencesUpdated": "Tus preferencias de cookies se han actualizado.",
+    "currentChoiceEssential": "Configuración actual: solo cookies esenciales",
+    "currentChoiceAll": "Configuración actual: todas las cookies aceptadas"
   }
 }

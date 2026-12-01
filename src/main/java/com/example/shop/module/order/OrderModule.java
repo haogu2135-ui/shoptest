@@ -5,6 +5,7 @@ import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Storefront order boundary.
@@ -79,6 +80,11 @@ public interface OrderModule extends CheckoutModule {
     }
 
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);
+
+    /** Adds all purchasable items from a prior order owned by the user back into their cart. */
+    default Map<String, Object> reorderOrder(Long orderId, Long userId) {
+        throw new UnsupportedOperationException("Reorder is not supported");
+    }
 
     /** Updates the selected payment channel while an order is still awaiting payment. */
     default boolean updateOrderPaymentMethod(Long id, String paymentMethod) {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { logisticsCarrierApi } from '../api';
+import { logisticsCarrierApi, orderApi } from '../api';
 import { adminApi } from '../api/admin';
 import OrderManagement from './OrderManagement';
 
@@ -13,6 +13,7 @@ jest.mock('../api/admin', () => ({
     getOrderPayments: jest.fn(),
     refundOrder: jest.fn(),
     updateOrderStatus: jest.fn(),
+    batchShipOrdersCsv: jest.fn(),
   },
 }));
 
@@ -20,6 +21,9 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   logisticsCarrierApi: {
     getAll: jest.fn().mockResolvedValue({ data: [] }),
+  },
+  orderApi: {
+    fetchReturnImageBlob: jest.fn(),
   },
 }));
 
@@ -47,8 +51,25 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.refundNow': 'Refund now',
       'pages.adminOrders.restockRefundItems': 'Return items to inventory',
       'pages.adminOrders.refundReasonPlaceholder': 'Refund reason',
-      'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''}`,
+      'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''} for ${params?.amount || ''}`,
       'pages.adminOrders.refundCompletedWithReference': `Refund completed: ${params?.reference || ''}`,
+      'pages.adminOrders.returnRejectionReason': 'Return Rejection Reason',
+      'pages.adminOrders.returnEvidencePhotos': 'Return Evidence Photos',
+      'pages.adminOrders.csvShipButton': 'CSV Bulk Ship',
+      'pages.adminOrders.csvShipTitle': 'Bulk Ship Orders via CSV',
+      'pages.adminOrders.csvShipSubtitle': 'Upload CSV',
+      'pages.adminOrders.csvShipSelectFile': 'Choose CSV file',
+      'pages.adminOrders.csvShipPreview': 'Preview CSV',
+      'pages.adminOrders.csvShipApply': 'Confirm & Ship Valid Rows',
+      'pages.adminOrders.csvShipTotalRows': `Total rows: ${params?.count ?? 0}`,
+      'pages.adminOrders.csvShipReadyCount': `Ready to ship: ${params?.count ?? 0}`,
+      'pages.adminOrders.csvShipShippedCount': `Shipped: ${params?.count ?? 0}`,
+      'pages.adminOrders.csvShipFailedCount': `Errors: ${params?.count ?? 0}`,
+      'pages.adminOrders.csvShipRowNumber': 'Row',
+      'pages.adminOrders.csvShipOrderNo': 'Order No.',
+      'pages.adminOrders.csvShipReason': 'Reason',
+      'pages.adminOrders.csvShipPreviewSuccess': `Preview: ${params?.shipped ?? 0} ready, ${params?.failed ?? 0} failed`,
+      'pages.adminOrders.csvShipApplySuccess': `Applied: ${params?.shipped ?? 0} shipped, ${params?.failed ?? 0} failed`,
       'pages.adminOrders.changeStatus': 'Change status',
       'pages.adminOrders.rejectReturn': 'Reject return',
       'pages.adminOrders.confirmRejectReturnTitle': 'Reject this return request?',
@@ -129,6 +150,18 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       data: { message: 'ok', payment: { id: 501, refundReference: 're_test_123' } },
     });
     (adminApi.updateOrderStatus as jest.Mock).mockResolvedValue({ data: { message: 'ok' } });
+    (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValue({
+      data: {
+        totalRows: 2,
+        preview: true,
+        shipped: 1,
+        failed: 1,
+        rowErrors: [{ rowNumber: 3, orderNo: 'ORD-999', reason: 'Order not found' }],
+      },
+    });
+    (orderApi.fetchReturnImageBlob as jest.Mock).mockResolvedValue({
+      data: new Blob(['fake-image'], { type: 'image/jpeg' }),
+    });
   });
 
   it('allows unchecking restock on RETURN_SHIPPED refunds and sends restock: false', async () => {
@@ -304,6 +337,130 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         manualRefundReference: '',
         amount: 75.25,
       });
+    });
+  });
+
+  it('shows effective partial refund amount in confirmation checkbox, blocks over-limit refund, renders ReturnEvidenceImage and returnRejectionReason', async () => {
+    const createObjectURLSpy = jest.fn(() => 'blob:mock-return-photo');
+    const revokeObjectURLSpy = jest.fn();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', { writable: true, value: createObjectURLSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: revokeObjectURLSpy });
+
+    try {
+      (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+        data: {
+          items: [
+            {
+              ...sampleOrders[0],
+              totalAmount: 199.5,
+              refundedAmount: 50,
+              returnImageUrls: ['/orders/101/return-images/evidence1.jpg'],
+              returnRejectionReason: 'Item seal was broken',
+            },
+          ],
+          page: 1,
+          size: 20,
+          total: 1,
+          totalPages: 1,
+          summary: {},
+        },
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/admin/orders']}>
+          <OrderManagement />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+
+      // Order Detail: verify returnRejectionReason & ReturnEvidenceImage blob fetch
+      const itemsBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-101"]');
+      fireEvent.click(itemsBtn as HTMLButtonElement);
+      expect(await screen.findByTestId('admin-order-return-rejection-reason')).toHaveTextContent('Item seal was broken');
+      await waitFor(() => {
+        expect(orderApi.fetchReturnImageBlob).toHaveBeenCalledWith(
+          '/orders/101/return-images/evidence1.jpg',
+          expect.any(Object),
+        );
+      });
+      const photoBtn = await screen.findByRole('button', { name: 'Return Evidence Photos #1' });
+      fireEvent.click(photoBtn);
+      const previewImg = document.querySelector<HTMLImageElement>('.order-management-page__returnPhotoPreviewImg');
+      expect(previewImg).not.toBeNull();
+      expect(previewImg?.getAttribute('src')).toBe('blob:mock-return-photo');
+
+      const closeLightboxBtn = document.querySelector<HTMLButtonElement>('.order-management-page__returnPhotoModal button[aria-label="Close"]');
+      if (closeLightboxBtn) fireEvent.click(closeLightboxBtn);
+      const closeDetailBtn = document.querySelector<HTMLButtonElement>('.order-management-page__detailModal button[aria-label="Close"]');
+      if (closeDetailBtn) fireEvent.click(closeDetailBtn);
+
+      // Refund modal: remaining is 149.50 (199.50 - 50.00), NOT 199.50
+      const refundTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
+      fireEvent.click(refundTrigger as HTMLButtonElement);
+      const refundModal = (await screen.findByTestId('admin-order-refund-amount-section')).closest('.order-management-page__refundModal') as HTMLElement;
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for $149.50');
+
+      const partialInput = document.getElementById('admin-order-partial-refund-amount') as HTMLInputElement;
+      fireEvent.change(partialInput, { target: { value: '60' } });
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for $60.00');
+
+      const confirmAck = refundModal.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label*="Confirm refund ORD-101"]');
+      fireEvent.click(confirmAck as HTMLInputElement);
+      const submitRefundBtn = refundModal.querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
+      await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
+
+      // Enter over-limit amount (160 > 149.50 remaining) -> must disable submit
+      fireEvent.change(partialInput, { target: { value: '160' } });
+      await waitFor(() => expect(submitRefundBtn).toBeDisabled());
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
+      Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });
+    }
+  });
+
+  it('previews and applies bulk shipment CSV import and reloads orders', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+    const initialCalls = (adminApi.getOrdersPage as jest.Mock).mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'CSV Bulk Ship' }));
+    const csvModal = await screen.findByRole('dialog');
+    const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;
+    const csvFile = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-NEW,dhl\nORD-999,TRK-ERR,dhl'], 'shipments.csv', { type: 'text/csv' });
+    fireEvent.change(fileInput, { target: { files: [csvFile] } });
+
+    const previewBtn = within(csvModal).getByRole('button', { name: 'Preview CSV' });
+    fireEvent.click(previewBtn);
+
+    await waitFor(() => {
+      expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, true);
+    });
+    const resultBox = await within(csvModal).findByTestId('admin-order-csv-ship-result');
+    expect(resultBox).toHaveTextContent('Total rows: 2');
+    expect(resultBox).toHaveTextContent('Ready to ship: 1');
+    expect(resultBox).toHaveTextContent('Errors: 1');
+    expect(resultBox).toHaveTextContent('ORD-999');
+    expect(resultBox).toHaveTextContent('Order not found');
+
+    (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValueOnce({
+      data: { totalRows: 2, preview: false, shipped: 1, failed: 1, rowErrors: [] },
+    });
+    const applyBtn = within(csvModal).getByRole('button', { name: 'Confirm & Ship Valid Rows' });
+    fireEvent.click(applyBtn);
+
+    await waitFor(() => {
+      expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, false);
+    });
+    await waitFor(() => {
+      expect((adminApi.getOrdersPage as jest.Mock).mock.calls.length).toBeGreaterThan(initialCalls);
     });
   });
 });

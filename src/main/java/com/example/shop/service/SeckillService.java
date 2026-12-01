@@ -21,6 +21,7 @@ import com.example.shop.repository.SeckillClaimRepository;
 import com.example.shop.repository.SeckillItemRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.service.ProductService;
+import com.example.shop.util.ImageUrlValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -54,6 +55,7 @@ public class SeckillService implements SeckillModule {
     private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Set<String> CAMPAIGN_STATUSES = Set.of("DRAFT", "PUBLISHED", "PAUSED");
     private static final int PRODUCT_BATCH_SIZE = 40;
+    private static final int MAX_ITEMS_PER_CAMPAIGN = 50;
     private static final int DEFAULT_PUBLIC_CAMPAIGN_LIMIT = 20;
     private static final int HARD_PUBLIC_CAMPAIGN_LIMIT = 100;
     private static final int DEFAULT_ADMIN_CAMPAIGN_LIMIT = 100;
@@ -400,9 +402,7 @@ public class SeckillService implements SeckillModule {
         if (request.getSubtitle() != null && request.getSubtitle().length() > 500) {
             throw new IllegalArgumentException("Campaign subtitle is too long");
         }
-        if (request.getBannerUrl() != null && request.getBannerUrl().length() > 2000) {
-            throw new IllegalArgumentException("Campaign banner URL is too long");
-        }
+        ImageUrlValidator.normalizePersistentImageUrl(request.getBannerUrl(), "bannerUrl");
         if (!request.getEndAt().isAfter(request.getStartAt())) {
             throw new IllegalArgumentException("Campaign endAt must be after startAt");
         }
@@ -411,6 +411,9 @@ public class SeckillService implements SeckillModule {
         }
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new IllegalArgumentException("At least one seckill item is required");
+        }
+        if (request.getItems().size() > MAX_ITEMS_PER_CAMPAIGN) {
+            throw new IllegalArgumentException("A seckill campaign can contain at most " + MAX_ITEMS_PER_CAMPAIGN + " items");
         }
         Set<Long> productIds = new HashSet<>(request.getItems().size());
         for (SeckillItemWriteRequest item : request.getItems()) {
@@ -432,6 +435,9 @@ public class SeckillService implements SeckillModule {
             }
             if (item.getLimitPerUser() == null || item.getLimitPerUser() < 1) {
                 throw new IllegalArgumentException("Per-user limit must be greater than zero");
+            }
+            if (item.getLimitPerUser() > item.getQuota()) {
+                throw new IllegalArgumentException("Per-user limit cannot exceed seckill quota");
             }
             if (product.getPrice() != null && item.getSeckillPrice().compareTo(product.getPrice()) > 0) {
                 throw new IllegalArgumentException("Seckill price cannot exceed the product price");
@@ -473,7 +479,7 @@ public class SeckillService implements SeckillModule {
     private void applyCampaignFields(SeckillCampaign campaign, SeckillCampaignWriteRequest request) {
         campaign.setTitle(request.getTitle().trim());
         campaign.setSubtitle(trimToNull(request.getSubtitle()));
-        campaign.setBannerUrl(trimToNull(request.getBannerUrl()));
+        campaign.setBannerUrl(ImageUrlValidator.normalizePersistentImageUrl(request.getBannerUrl(), "bannerUrl"));
         campaign.setStatus(normalizeStatus(request.getStatus()));
         campaign.setStartAt(request.getStartAt());
         campaign.setEndAt(request.getEndAt());

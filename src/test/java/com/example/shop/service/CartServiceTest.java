@@ -231,9 +231,8 @@ class CartServiceTest {
         lowStockProduct.setPrice(new BigDecimal("15.00"));
         lowStockProduct.setStock(1);
 
-        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(activeProduct));
-        when(productRepository.findById(11L)).thenReturn(java.util.Optional.of(lowStockProduct));
-        when(productRepository.findById(999L)).thenReturn(java.util.Optional.empty());
+        when(productRepository.findAllById(org.mockito.ArgumentMatchers.anyIterable()))
+                .thenReturn(List.of(activeProduct, lowStockProduct));
         when(productVariantService.normalizeSpecs("{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}"))
                 .thenReturn("{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}");
         when(productVariantService.resolvePrice(activeProduct, "{\"Color\":\"Red\",\"_variantSku\":\"HAR-RED\"}"))
@@ -267,6 +266,8 @@ class CartServiceTest {
         assertTrue(result.getFailures().get(0).getError().contains("Insufficient stock"));
         assertEquals(2, result.getFailures().get(1).getIndex());
         assertEquals("Product not found", result.getFailures().get(1).getError());
+        verify(productRepository, org.mockito.Mockito.times(1)).findAllById(org.mockito.ArgumentMatchers.anyIterable());
+        verify(productRepository, never()).findById(any());
         verify(cartItemMapper).insert(any(CartItem.class));
     }
 
