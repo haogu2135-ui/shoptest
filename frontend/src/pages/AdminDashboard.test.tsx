@@ -117,10 +117,31 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.range30d': '30d',
         'pages.adminDashboard.rangeDaysLabel': `Last ${params?.days || 7} days`,
         'pages.adminDashboard.exportCsv': 'Export CSV',
+        'pages.adminDashboard.exportFullBiCsv': 'Export Full BI CSV',
         'pages.adminDashboard.exportSuccess': 'Dashboard report exported',
         'pages.adminDashboard.exportMetric': 'Metric',
         'pages.adminDashboard.exportValue': 'Value',
         'pages.adminDashboard.exportDate': 'Date',
+        'pages.adminDashboard.categoryRevenueTitle': 'Category revenue',
+        'pages.adminDashboard.brandRevenueTitle': 'Brand revenue',
+        'pages.adminDashboard.couponRoiTitle': 'Coupon ROI',
+        'pages.adminDashboard.couponRoiClaimed': 'Claimed',
+        'pages.adminDashboard.couponRoiRedeemed': 'Redeemed',
+        'pages.adminDashboard.couponRoiRate': 'Redemption Rate',
+        'pages.adminDashboard.couponRoiRevenue': 'Attributed Revenue',
+        'pages.adminDashboard.couponRoiDiscount': 'Discount Cost',
+        'pages.adminDashboard.couponRoiNet': 'Net Revenue',
+        'pages.adminDashboard.stockAlertDemandProduct': 'Product',
+        'pages.adminDashboard.stockAlertDemandStock': 'Stock',
+        'pages.adminDashboard.abandonedCartsTitle': `Abandoned Carts (${params?.hours ?? 24}h+)`,
+        'pages.adminDashboard.abandonedCartsSubtitle': 'Stale cart items waiting for checkout recovery',
+        'pages.adminDashboard.abandonedCartsCount': 'Abandoned Carts',
+        'pages.adminDashboard.abandonedCartsItems': 'Stale Cart Units',
+        'pages.adminDashboard.abandonedCartsValue': 'Potential Cart Value',
+        'pages.adminDashboard.abandonedCartsEmpty': `No abandoned carts older than ${params?.hours ?? 24}h right now.`,
+        'pages.adminDashboard.abandonedCartsUsers': 'Shoppers',
+        'pages.adminDashboard.abandonedCartsQty': 'Cart Qty',
+        'pages.adminDashboard.abandonedCartsPotential': 'Potential Revenue',
         'pages.adminDashboard.shippedOrders': 'Shipped orders',
         'pages.adminDashboard.statusBreakdown': 'Order status breakdown',
         'pages.adminDashboard.title': 'Dashboard',
@@ -307,6 +328,42 @@ describe('AdminDashboard chart accessibility', () => {
         { date: '2026-06-01', orders: 3, revenue: 123.45 },
         { date: '2026-06-02', orders: 5, revenue: 456.78 },
       ],
+      categoryRevenueBreakdown: [
+        { categoryId: 1, categoryName: 'Dog Food', orders: 6, quantity: 10, revenue: 800 },
+      ],
+      brandRevenueBreakdown: [
+        { brand: 'PawPilot', orders: 5, quantity: 9, revenue: 650 },
+      ],
+      couponRoi: [
+        {
+          couponId: 3,
+          name: 'Welcome10',
+          code: 'WEL10',
+          claimed: 20,
+          redeemed: 8,
+          redemptionRate: 40,
+          attributedRevenue: 900,
+          discountCost: 90,
+          netRevenue: 810,
+        },
+      ],
+      abandonedCartInsights: {
+        staleHours: 24,
+        abandonedCartCount: 4,
+        abandonedItemCount: 7,
+        abandonedValue: 1350.5,
+        topProducts: [
+          {
+            productId: 77,
+            productName: 'Orthopedic Pet Sofa',
+            stock: 6,
+            price: 450,
+            cartUsers: 3,
+            totalQuantity: 4,
+            potentialRevenue: 1120,
+          },
+        ],
+      },
       topProducts: [],
       lowStockList: [],
     };
@@ -314,47 +371,66 @@ describe('AdminDashboard chart accessibility', () => {
       .mockResolvedValueOnce({ data: { ...baseStats, days: 7 } })
       .mockResolvedValueOnce({ data: { ...baseStats, days: 14 } });
 
-    let capturedBlob: Blob | null = null;
+    let capturedCsvText = '';
+    const origBlob = global.Blob;
+    class CapturingBlob extends origBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        if (Array.isArray(parts)) {
+          capturedCsvText = parts.map((p) => String(p)).join('');
+        }
+      }
+    }
+    global.Blob = CapturingBlob as typeof Blob;
     const origCreateObjectURL = URL.createObjectURL;
     const origRevokeObjectURL = URL.revokeObjectURL;
-    URL.createObjectURL = jest.fn((blob: Blob) => {
-      capturedBlob = blob;
-      return 'blob:dashboard-csv';
-    });
+    URL.createObjectURL = jest.fn(() => 'blob:dashboard-csv');
     URL.revokeObjectURL = jest.fn();
 
-    render(
-      <MemoryRouter initialEntries={['/admin/dashboard']}>
-        <AdminDashboard />
-      </MemoryRouter>,
-    );
+    try {
+      render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <AdminDashboard />
+        </MemoryRouter>,
+      );
 
-    const btn7d = await screen.findByRole('button', { name: '7d' });
-    const btn14d = screen.getByRole('button', { name: '14d' });
-    expect(btn7d).toHaveAttribute('aria-pressed', 'true');
-    expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }));
+      const btn7d = await screen.findByRole('button', { name: '7d' });
+      const btn14d = screen.getByRole('button', { name: '14d' });
+      expect(btn7d).toHaveAttribute('aria-pressed', 'true');
+      expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }));
 
-    fireEvent.click(btn14d);
-    await waitFor(() => {
-      expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 14 }));
-    });
-    expect(btn14d).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(btn14d);
+      await waitFor(() => {
+        expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({ days: 14 }));
+      });
+      expect(btn14d).toHaveAttribute('aria-pressed', 'true');
 
-    // Interactive donut legend focus sync
-    const legendList = screen.getByRole('list');
-    const completedLegend = within(legendList).getByRole('button', { name: /Completed/i });
-    fireEvent.focus(completedLegend);
-    expect(completedLegend).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getAllByText('40%').length).toBeGreaterThanOrEqual(1);
+      // Interactive donut legend focus sync
+      const legendList = screen.getByRole('list');
+      const completedLegend = within(legendList).getByRole('button', { name: /Completed/i });
+      fireEvent.focus(completedLegend);
+      expect(completedLegend).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getAllByText('40%').length).toBeGreaterThanOrEqual(1);
 
-    // CSV export
-    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
-    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dashboard-csv');
-    expect(capturedBlob).not.toBeNull();
-
-    URL.createObjectURL = origCreateObjectURL;
-    URL.revokeObjectURL = origRevokeObjectURL;
+      // Full BI CSV export (KPI + Sales Trend + Category + Brand + Coupon ROI + Abandoned Carts)
+      fireEvent.click(screen.getByRole('button', { name: /Export Full BI CSV/i }));
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dashboard-csv');
+      expect(capturedCsvText.startsWith('\uFEFF')).toBe(true);
+      expect(capturedCsvText).toContain('Category revenue');
+      expect(capturedCsvText).toContain('Dog Food');
+      expect(capturedCsvText).toContain('Brand revenue');
+      expect(capturedCsvText).toContain('PawPilot');
+      expect(capturedCsvText).toContain('Coupon ROI');
+      expect(capturedCsvText).toContain('Welcome10 (WEL10)');
+      expect(capturedCsvText).toContain('Abandoned Carts (24h+)');
+      expect(capturedCsvText).toContain('Orthopedic Pet Sofa');
+      expect(capturedCsvText).toContain('1350.50');
+    } finally {
+      global.Blob = origBlob;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
   });
 
   it('renders right Y-axis for order counts, AA-contrast axis labels, dynamic tooltip width, and non-overlapping hit rects across 30 days', async () => {
@@ -628,6 +704,91 @@ describe('AdminDashboard chart accessibility', () => {
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
     expect(within(opsHub).getByRole('tabpanel')).toHaveAttribute('id', 'admin-dashboard-ops-panel-sla');
   });
+
+  it('renders empty state for all-zero order funnel and renders Abandoned Carts BI panel with populated and empty states', async () => {
+    (adminApi.getDashboard as jest.Mock).mockResolvedValueOnce({
+      data: {
+        totalProducts: 5,
+        totalOrders: 0,
+        totalUsers: 10,
+        totalRevenue: 0,
+        recentOrders: [],
+        orderStatusBreakdown: {},
+        orderFunnel: {
+          created: 0,
+          paid: 0,
+          shipped: 0,
+          completed: 0,
+          cancelled: 0,
+          refunded: 0,
+          avgHoursToShip: null,
+        },
+        abandonedCartInsights: {
+          staleHours: 24,
+          abandonedCartCount: 3,
+          abandonedItemCount: 5,
+          abandonedValue: 899.5,
+          topProducts: [
+            {
+              productId: 88,
+              productName: 'Deluxe Cat Tree',
+              stock: 4,
+              price: 299.5,
+              cartUsers: 2,
+              totalQuantity: 3,
+              potentialRevenue: 898.5,
+            },
+          ],
+        },
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    const funnel = await screen.findByTestId('admin-dashboard-order-funnel');
+    expect(funnel).toHaveTextContent('No order data');
+
+    const abandonedCard = screen.getByTestId('admin-dashboard-abandoned-carts');
+    expect(abandonedCard).toHaveTextContent('Abandoned Carts');
+    expect(abandonedCard).toHaveTextContent('3');
+    expect(abandonedCard).toHaveTextContent('5');
+    expect(abandonedCard).toHaveTextContent('$899.50');
+    expect(abandonedCard).toHaveTextContent('Deluxe Cat Tree');
+    expect(abandonedCard).toHaveTextContent('$898.50');
+
+    unmount();
+
+    (adminApi.getDashboard as jest.Mock).mockResolvedValueOnce({
+      data: {
+        totalProducts: 5,
+        totalOrders: 0,
+        totalUsers: 10,
+        totalRevenue: 0,
+        recentOrders: [],
+        orderStatusBreakdown: {},
+        abandonedCartInsights: {
+          staleHours: 48,
+          abandonedCartCount: 0,
+          abandonedItemCount: 0,
+          abandonedValue: 0,
+          topProducts: [],
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    const emptyAbandonedCard = await screen.findByTestId('admin-dashboard-abandoned-carts');
+    expect(emptyAbandonedCard).toHaveTextContent('No abandoned carts older than 48h right now.');
+  });
 });
 
 describe('AdminDashboard mobile layout regression guards', () => {
@@ -667,5 +828,8 @@ describe('AdminDashboard mobile layout regression guards', () => {
     expect(source.indexOf('admin-dashboard__analyticsRow')).toBeLessThan(source.indexOf('admin-dashboard__readiness'));
     expect(source).toContain('Math.max(82, Math.ceil(maxTickChars * 7.2) + 18)');
     expect(source).not.toContain('left: 54');
+    expect(source).toContain('scroll={{ x: 320 }}');
+    expect(source).toContain('ellipsis: true');
+    expect(source).toContain('funnelSteps.some((step) => step.count > 0)');
   });
 });

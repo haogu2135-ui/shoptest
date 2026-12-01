@@ -4541,3 +4541,322 @@ body .profile-popconfirm.shop-popconfirm {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Round 4 Flagship 1: Member Loyalty Rewards Tab */
+.profile-rewards {
+  display: grid;
+  gap: 18px;
+}
+
+.profile-rewards__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-rewards__title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  color: #173f2b;
+}
+
+.profile-rewards__subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #4f6458;
+}
+
+.profile-rewards__headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-rewards__tierCard {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid #d5e5db;
+  background: linear-gradient(135deg, #f8fcf9 0%, #edf6f0 100%);
+  box-shadow: 0 8px 22px rgba(18, 71, 52, 0.06);
+}
+
+.profile-rewards__tierCard--silver {
+  border-color: #cbd5e1;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%);
+}
+
+.profile-rewards__tierCard--gold {
+  border-color: #f3d48c;
+  background: linear-gradient(135deg, #fffdf5 0%, #fef4d6 100%);
+}
+
+.profile-rewards__tierCard--paw-vip {
+  border-color: #174c37;
+  background: linear-gradient(135deg, #103828 0%, #1c5a41 100%);
+  color: #ffffff;
+}
+
+.profile-rewards__tierTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.profile-rewards__tierIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-rewards__tierBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.profile-rewards__tierBadge--bronze {
+  background: #8c5230;
+  color: #ffffff;
+}
+
+.profile-rewards__tierBadge--silver {
+  background: #475569;
+  color: #ffffff;
+}
+
+.profile-rewards__tierBadge--gold {
+  background: #b7791f;
+  color: #ffffff;
+}
+
+.profile-rewards__tierBadge--paw-vip {
+  background: #f5b942;
+  color: #103828;
+}
+
+.profile-rewards__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.profile-rewards__metric {
+  display: grid;
+  gap: 2px;
+}
+
+.profile-rewards__metricLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: #506358;
+}
+
+.profile-rewards__metricValue {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #124734;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-rewards__tierCard--paw-vip .profile-rewards__metricLabel,
+.profile-rewards__tierCard--paw-vip .profile-rewards__progressText {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.profile-rewards__tierCard--paw-vip .profile-rewards__metricValue {
+  color: #ffffff;
+}
+
+.profile-rewards__progress {
+  display: grid;
+  gap: 6px;
+}
+
+.profile-rewards__progressText {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #355244;
+}
+
+.profile-rewards__section {
+  display: grid;
+  gap: 12px;
+}
+
+.profile-rewards__sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  color: #173f2b;
+}
+
+.profile-rewards__catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.profile-rewards__voucherCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid #d7e6dc;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(18, 71, 52, 0.05);
+}
+
+.profile-rewards__voucherCard--locked {
+  background: #f9fbfa;
+  border-color: #e3ebe6;
+}
+
+.profile-rewards__voucherHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-rewards__voucherAmount {
+  font-size: 22px;
+  font-weight: 800;
+  color: #124734;
+}
+
+.profile-rewards__voucherDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #4f6458;
+}
+
+.profile-rewards__voucherFooter {
+  display: grid;
+  gap: 6px;
+}
+
+.profile-rewards__insufficientHint {
+  font-size: 12px;
+  font-weight: 600;
+  color: #8c5230;
+}
+
+.profile-rewards__ledgerEmpty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed #cdded4;
+  background: #f8fbf9;
+  color: #4f6458;
+  font-size: 13px;
+}
+
+.profile-rewards__ledgerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e1ebe4;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.profile-rewards__ledgerItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #eef3ee;
+}
+
+.profile-rewards__ledgerItem:last-child {
+  border-bottom: 0;
+}
+
+.profile-rewards__ledgerInfo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-rewards__ledgerEvent {
+  font-size: 14px;
+  font-weight: 700;
+  color: #173f2b;
+}
+
+.profile-rewards__ledgerDesc {
+  font-size: 13px;
+  color: #4f6458;
+  overflow-wrap: anywhere;
+}
+
+.profile-rewards__ledgerDate {
+  font-size: 12px;
+  color: #6b7d72;
+}
+
+.profile-rewards__ledgerPoints {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-rewards__delta {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.profile-rewards__delta--positive {
+  color: #1c6b36;
+}
+
+.profile-rewards__delta--negative {
+  color: #b45309;
+}
+
+.profile-rewards__balanceAfter {
+  font-size: 12px;
+  color: #6b7d72;
+}
+
+@media (max-width: 900px) {
+  .profile-rewards__catalogGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .profile-rewards__catalogGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-rewards__tierCard {
+    padding: 16px;
+  }
+
+  .profile-rewards__metricValue {
+    font-size: 20px;
+  }
+}

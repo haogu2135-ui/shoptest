@@ -144,23 +144,40 @@ const ProductList: React.FC = () => {
     dismissMobileFilterHint();
     setFilterDrawerOpen(true);
   }, [dismissMobileFilterHint]);
-  usePageTitle(t('pages.productList.title'));
+  const baseCatalogTitle = t('pages.productList.title');
+  const trimmedSeoKeyword = keyword.trim();
+  const selectedSeoCategory = useMemo(
+    () => (categoryId !== undefined ? categories.find((category) => category.id === categoryId) : undefined),
+    [categories, categoryId],
+  );
+  const selectedSeoCategoryName = useMemo(
+    () => (selectedSeoCategory ? normalizeCatalogTitle(getLocalizedCategoryValue(selectedSeoCategory, language, 'name'), '') : ''),
+    [language, selectedSeoCategory],
+  );
+  const productListSeoTitle = useMemo(() => {
+    const contextParts = [trimmedSeoKeyword, selectedSeoCategoryName].filter(Boolean);
+    if (contextParts.length === 0) {
+      return baseCatalogTitle;
+    }
+    return `${contextParts.join(' · ')} — ${baseCatalogTitle}`;
+  }, [baseCatalogTitle, selectedSeoCategoryName, trimmedSeoKeyword]);
+  usePageTitle(productListSeoTitle);
   const productListDescription = useMemo(() => {
-    if (keyword.trim()) {
-      return t('pages.productList.searchSeoDescription', { keyword: keyword.trim() });
+    if (trimmedSeoKeyword) {
+      return t('pages.productList.searchSeoDescription', { keyword: trimmedSeoKeyword });
     }
     return t('pages.productList.seoDescription');
-  }, [keyword, t]);
+  }, [t, trimmedSeoKeyword]);
   const { currency, formatMoney } = useMarket();
   const productListJsonLd = useMemo(() => {
     const websiteData = buildWebsiteStructuredData({
-      name: t('pages.productList.title'),
+      name: baseCatalogTitle,
       description: productListDescription,
       path: '/products',
       searchPathTemplate: '/products?keyword={search_term_string}',
     });
     const itemListData = buildItemListStructuredData({
-      name: t('pages.productList.title'),
+      name: productListSeoTitle,
       description: productListDescription,
       path: '/products',
       items: products.slice(0, 24).map((product) => {
@@ -177,9 +194,9 @@ const ProductList: React.FC = () => {
       }),
     });
     return [websiteData, itemListData].filter(Boolean) as Array<Record<string, unknown>>;
-  }, [currency, productListDescription, products, t]);
+  }, [baseCatalogTitle, currency, productListDescription, productListSeoTitle, products]);
   useDocumentMeta({
-    title: t('pages.productList.title'),
+    title: productListSeoTitle,
     description: productListDescription,
     path: '/products',
     type: 'website',

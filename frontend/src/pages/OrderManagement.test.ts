@@ -203,4 +203,16 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('order-management-page__returnPhotoModal');
   });
 
+  it('uses ReturnEvidenceImage inside the return photo preview modal and wires bulk ship CSV templates, severity toasts, and re-apply guards', () => {
+    expect(pageSource).toContain('adminApi.downloadBatchShipTemplate(includePending)');
+    expect(pageSource).toContain("t('pages.adminOrders.csvShipDownloadBlank')");
+    expect(pageSource).toContain("t('pages.adminOrders.csvShipDownloadPending')");
+    expect(pageSource).toContain("t('pages.adminOrders.csvShipAllFailed'");
+    expect(pageSource).toContain("t('pages.adminOrders.csvShipPartialWarning'");
+    expect(pageSource).toContain("t('pages.adminOrders.csvShipAlreadyApplied')");
+    expect(pageSource).toContain('Array.isArray(csvShipResult.rowErrors)');
+    expect(pageSource).toContain('setPreviewReturnPhoto({ src: imageUrl, alt: photoAlt })');
+    expect(pageSource).toContain('imgClassName="order-management-page__returnPhotoPreviewImg"');
+  });
+
 });

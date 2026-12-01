@@ -48,6 +48,7 @@ import {
   roundCartMoney,
 } from '../utils/cartUi';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
@@ -104,6 +105,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
   const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getActiveSavedForLaterItems().length);
   const mountedRef = useRef(true);
+  const openRef = useRef(false);
+  const authTokenRef = useRef(String(getLocalStorageItem('token') || '').trim());
+  const savedForLaterAbortRef = useRef<AbortController | null>(null);
   const itemsRef = useRef<CartItem[]>([]);
   const addOnSectionRef = useRef<HTMLDivElement | null>(null);
   const loadCartRequestRef = useRef(0);
@@ -118,6 +122,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const { currency, market, formatMoney } = useMarket();
+  openRef.current = open;
   itemsRef.current = items;
   const getCartItemName = useCallback((item: Pick<CartItem, 'productId' | 'productName'>) => (
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
@@ -235,21 +240,44 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     clearQuantityPending: clearQuantityPendingState,
   });
 
+  const syncSavedForLaterForSession = useCallback((options?: { force?: boolean }) => {
+    savedForLaterAbortRef.current?.abort();
+    savedForLaterAbortRef.current = null;
+    if (!hasAuthenticatedCartSession()) {
+      if (mountedRef.current) {
+        setSavedForLaterCount(getActiveSavedForLaterItems().length);
+      }
+      return;
+    }
+    const abortController = createApiAbortController();
+    savedForLaterAbortRef.current = abortController;
+    const hasGuestSaved = getSavedForLaterItems().length > 0;
+    const syncPromise = hasGuestSaved
+      ? syncGuestSavedItemsToAccount({ signal: abortController.signal })
+      : loadSavedForLaterItems({ force: options?.force, signal: abortController.signal });
+    void syncPromise
+      .then((savedItems) => {
+        if (mountedRef.current && !abortController.signal.aborted) {
+          setSavedForLaterCount(Array.isArray(savedItems) ? savedItems.length : getActiveSavedForLaterItems().length);
+        }
+      })
+      .catch((error) => {
+        if (!abortController.signal.aborted) {
+          reportNonBlockingError('CartDrawer.loadSavedForLater', error);
+        }
+      })
+      .finally(() => {
+        if (savedForLaterAbortRef.current === abortController) {
+          savedForLaterAbortRef.current = null;
+        }
+      });
+  }, []);
+
   const openCart = useCallback((detailItems?: CartItem[]) => {
     setOpen(true);
     setSavedForLaterCount(getActiveSavedForLaterItems().length);
     if (hasAuthenticatedCartSession()) {
-      const hasGuestSaved = getSavedForLaterItems().length > 0;
-      const syncPromise = hasGuestSaved ? syncGuestSavedItemsToAccount() : loadSavedForLaterItems();
-      void syncPromise
-        .then((savedItems) => {
-          if (mountedRef.current) {
-            setSavedForLaterCount(Array.isArray(savedItems) ? savedItems.length : getActiveSavedForLaterItems().length);
-          }
-        })
-        .catch((error) => {
-          reportNonBlockingError('CartDrawer.loadSavedForLater', error);
-        });
+      syncSavedForLaterForSession();
     }
     if (Array.isArray(detailItems)) {
       loadCartAbortRef.current?.abort();
@@ -263,7 +291,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       return;
     }
     loadCart();
-  }, [loadCart]);
+  }, [loadCart, syncSavedForLaterForSession]);
 
   const scheduleCartRefresh = useCallback(() => {
     if (refreshCartTimerRef.current !== null) {
@@ -304,26 +332,45 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       }
       setSavedForLaterCount(getActiveSavedForLaterItems().length);
     };
+    const handleAuthSessionChanged = (force = false) => {
+      if (!mountedRef.current) return;
+      const nextToken = String(getLocalStorageItem('token') || '').trim();
+      if (!force && nextToken === authTokenRef.current) return;
+      authTokenRef.current = nextToken;
+      syncSavedForLaterForSession({ force: true });
+      if (openRef.current) {
+        loadCart();
+      }
+    };
+    const onAuthSessionChanged = () => {
+      handleAuthSessionChanged();
+    };
     const refreshGuestCartFromStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key)) {
+        handleAuthSessionChanged(event.key === null);
+        return;
+      }
       if (event.key === 'shop-guest-cart' && !getLocalStorageItem('token')) {
         scheduleCartRefresh();
       }
-      if (event.key === SAVE_FOR_LATER_STORAGE_KEY) {
+      if (event.key === SAVE_FOR_LATER_STORAGE_KEY && !hasAuthenticatedCartSession()) {
         refreshSavedForLaterCount();
       }
     };
     window.addEventListener('shop:open-cart', handleOpenCart);
     window.addEventListener('shop:cart-updated', refreshCart);
     window.addEventListener('shop:save-for-later-updated', refreshSavedForLaterCount);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
     window.addEventListener('storage', refreshGuestCartFromStorage);
     onReady?.();
     return () => {
       window.removeEventListener('shop:open-cart', handleOpenCart);
       window.removeEventListener('shop:cart-updated', refreshCart);
       window.removeEventListener('shop:save-for-later-updated', refreshSavedForLaterCount);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
       window.removeEventListener('storage', refreshGuestCartFromStorage);
     };
-  }, [onReady, openCart, scheduleCartRefresh]);
+  }, [loadCart, onReady, openCart, scheduleCartRefresh, syncSavedForLaterForSession]);
 
   useEffect(() => {
     if (!initialOpenRequest || handledOpenRequestRef.current === initialOpenRequest.id) return;
@@ -338,6 +385,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     loadCartRequestRef.current += 1;
     loadCartAbortRef.current?.abort();
     loadCartAbortRef.current = null;
+    savedForLaterAbortRef.current?.abort();
+    savedForLaterAbortRef.current = null;
     if (refreshCartTimerRef.current !== null) {
       window.clearTimeout(refreshCartTimerRef.current);
       refreshCartTimerRef.current = null;
@@ -499,7 +548,15 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     cancelQuantitySync([item.id]);
     const authenticated = hasAuthenticatedCartSession();
     const previousGuestSavedItems = authenticated ? [] : getSavedForLaterItems();
+    const existingSavedItems = authenticated ? getActiveSavedForLaterItems() : [];
+    const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
+    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+    const hadPreExistingSavedMatch = existingSavedItems.some(
+      (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedItemSpecs,
+    );
+    const requestedQuantity = Math.max(1, Math.min(Math.floor(Number(item.quantity) || 1), 99));
     let savedItemId: number | null = null;
+    let shouldRollbackSavedItem = false;
     setSavingForLaterIds((current) => ({ ...current, [item.id]: true }));
     try {
       const savedItem = authenticated
@@ -510,6 +567,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         return;
       }
       savedItemId = savedItem.id;
+      shouldRollbackSavedItem = authenticated
+        && !existingSavedIds.has(savedItem.id)
+        && !hadPreExistingSavedMatch
+        && savedItem.quantity <= requestedQuantity;
       let nextItems: CartItem[] | null = null;
       if (authenticated) {
         await cartApi.removeItem(item.id);
@@ -529,7 +590,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       if (authenticated) dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });
     } catch (err: unknown) {
       if (authenticated) {
-        if (savedItemId !== null) {
+        if (savedItemId !== null && shouldRollbackSavedItem) {
           try {
             await removeSavedItemAccountAware(savedItemId);
           } catch (rollbackError) {

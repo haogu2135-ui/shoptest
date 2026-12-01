@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
-import { orderApi } from '../api';
+import type { LoyaltySummary, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
+import { createApiAbortController, loyaltyApi, orderApi } from '../api';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import { ShopIcon, SI } from '../components/ShopIcon';
@@ -53,6 +53,7 @@ import {
   resolveProfilePetShoppingFocus,
   resolveProfilePetSizeLabel,
   resolveProfilePetTypeLabel,
+  resolveProfileReorderReasonLabel,
   type OrderActionHint,
 } from '../utils/profileHelpers';
 import { useProfilePaymentActions } from '../hooks/useProfilePaymentActions';
@@ -102,6 +103,13 @@ const Profile: React.FC = () => {
   const [addressesLoadFailed, setAddressesLoadFailed] = useState(false);
   const addressesStale = addressesLoadFailed && addresses.length > 0;
   const [petProfiles, setPetProfiles] = useState<PetProfile[]>([]);
+  const [loyaltySummary, setLoyaltySummary] = useState<LoyaltySummary | null>(null);
+  const [loyaltyLoading, setLoyaltyLoading] = useState(false);
+  const [loyaltyLoadFailed, setLoyaltyLoadFailed] = useState(false);
+  const [redeemingRewardCode, setRedeemingRewardCode] = useState<string | null>(null);
+  const loyaltyAbortRef = useRef<AbortController | null>(null);
+  const loyaltyRequestSeqRef = useRef(0);
+  const loyaltyLoadedForUserRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(() => Boolean(getLocalStorageItem('token')));
   const [authRequired, setAuthRequired] = useState(() => !getLocalStorageItem('token'));
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -260,6 +268,84 @@ const Profile: React.FC = () => {
       setProfileActiveTab((current) => nextTab === current ? current : nextTab);
     }
   }, [isPaymentReturnIncomplete, isPaymentReturnSuccess, requestedProfileTab]);
+
+  const fetchLoyalty = useCallback(async () => {
+    if (!getLocalStorageItem('token') || typeof loyaltyApi?.getMyLoyalty !== 'function') return;
+    loyaltyAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    loyaltyAbortRef.current = abortController;
+    const requestSeq = loyaltyRequestSeqRef.current + 1;
+    loyaltyRequestSeqRef.current = requestSeq;
+    setLoyaltyLoading(true);
+    setLoyaltyLoadFailed(false);
+    try {
+      const response = await loyaltyApi.getMyLoyalty({ signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted || loyaltyRequestSeqRef.current !== requestSeq) {
+        return;
+      }
+      setLoyaltySummary(response.data || null);
+      setLoyaltyLoadFailed(false);
+    } catch (err: unknown) {
+      if (!mountedRef.current || abortController.signal.aborted || loyaltyRequestSeqRef.current !== requestSeq) {
+        return;
+      }
+      reportNonBlockingError('Profile.fetchLoyalty', err);
+      setLoyaltyLoadFailed(true);
+    } finally {
+      if (loyaltyAbortRef.current === abortController) {
+        loyaltyAbortRef.current = null;
+      }
+      if (mountedRef.current && loyaltyRequestSeqRef.current === requestSeq) {
+        setLoyaltyLoading(false);
+      }
+    }
+  }, [mountedRef]);
+
+  useEffect(() => () => {
+    loyaltyRequestSeqRef.current += 1;
+    loyaltyAbortRef.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    const userId = user?.id ?? null;
+    if (!userId) {
+      loyaltyLoadedForUserRef.current = null;
+      setLoyaltySummary(null);
+      setLoyaltyLoadFailed(false);
+      return;
+    }
+    if (profileActiveTab !== 'rewards') return;
+    if (loyaltyLoadedForUserRef.current === userId) return;
+    loyaltyLoadedForUserRef.current = userId;
+    void fetchLoyalty();
+  }, [fetchLoyalty, profileActiveTab, user?.id]);
+
+  const handleRedeemReward = useCallback(async (rewardCode: string): Promise<boolean> => {
+    if (!rewardCode || redeemingRewardCode || typeof loyaltyApi?.redeemReward !== 'function') return false;
+    setRedeemingRewardCode(rewardCode);
+    try {
+      const response = await loyaltyApi.redeemReward(rewardCode);
+      if (!mountedRef.current) return false;
+      const nextPoints = Number(response.data?.pointsBalance);
+      if (Number.isFinite(nextPoints)) {
+        setLoyaltySummary((current) => (current ? { ...current, pointsBalance: nextPoints } : current));
+      }
+      dispatchDomEvent('shop:coupons-updated');
+      announceAccessibleMessage(profileLocalizationRef.current.t('pages.profile.redeemSuccess'), 'success');
+      await fetchLoyalty();
+      return true;
+    } catch (err: unknown) {
+      if (!mountedRef.current) return false;
+      reportNonBlockingError('Profile.redeemReward', err);
+      const { t: latestT, language: latestLanguage } = profileLocalizationRef.current;
+      announceAccessibleMessage(getApiErrorMessage(err, latestT('common.apiErrorTitle'), latestLanguage), 'error');
+      return false;
+    } finally {
+      if (mountedRef.current) {
+        setRedeemingRewardCode(null);
+      }
+    }
+  }, [fetchLoyalty, mountedRef, redeemingRewardCode]);
 
   useCountdownTicker(profileEmailCodeCountdown, setProfileEmailCodeCountdown);
 
@@ -1045,6 +1131,12 @@ const Profile: React.FC = () => {
     handleConfirmReceipt,
     receiptConfirmOrder,
     setReceiptConfirmOrder,
+    fetchLoyalty,
+    handleRedeemReward,
+    loyaltyLoadFailed,
+    loyaltyLoading,
+    loyaltySummary,
+    redeemingRewardCode,
   });
 
   const reorderHasChanges = Boolean(
@@ -1121,7 +1213,7 @@ const Profile: React.FC = () => {
                     <li key={`${item.productId}-${idx}`}>
                       {t('pages.profile.reorderUnavailableLine', {
                         name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
-                        reason: item.reason,
+                        reason: resolveProfileReorderReasonLabel(item.reason, t),
                       })}
                     </li>
                   ))}

@@ -20,6 +20,7 @@ import {
 } from '../utils/stockAlerts';
 import { localizeProduct } from '../utils/localizedProduct';
 import { needsOptionSelection } from '../utils/productOptions';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
@@ -57,7 +58,8 @@ const StockAlerts: React.FC = () => {
   });
   const { formatMoney } = useMarket();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
-  const isAuthenticated = Boolean(getLocalStorageItem('token'));
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getLocalStorageItem('token')));
+  const authTokenRef = useRef(String(getLocalStorageItem('token') || '').trim());
   const [alerts, setAlerts] = useState<StockAlertEntry[]>(() => readStockAlerts());
   const [backendSynced, setBackendSynced] = useState(false);
   const [products, setProducts] = useState<Record<number, Product>>({});
@@ -114,15 +116,45 @@ const StockAlerts: React.FC = () => {
       }
       setReloadKey((value) => value + 1);
     };
+    const handleAuthSessionChanged = (force = false) => {
+      if (!mountedRef.current) return;
+      const nextToken = String(getLocalStorageItem('token') || '').trim();
+      if (!force && nextToken === authTokenRef.current) return;
+      const prevToken = authTokenRef.current;
+      authTokenRef.current = nextToken;
+      const nextAuthenticated = Boolean(nextToken);
+      setIsAuthenticated(nextAuthenticated);
+      if (!nextAuthenticated) {
+        backendSyncAbortRef.current?.abort();
+        backendSyncAbortRef.current = null;
+        setBackendSynced(false);
+        setLoadError('');
+        setAlerts(readStockAlerts());
+        return;
+      }
+      if (prevToken && prevToken !== nextToken) {
+        setBackendSynced(false);
+        setReloadKey((value) => value + 1);
+      }
+    };
+    const onAuthSessionChanged = () => {
+      handleAuthSessionChanged();
+    };
     const refreshFromStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key)) {
+        handleAuthSessionChanged(event.key === null);
+        return;
+      }
       if (event.key === 'shop-stock-alerts') {
         refresh();
       }
     };
     window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, refresh);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
     window.addEventListener('storage', refreshFromStorage);
     return () => {
       window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, refresh);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
       window.removeEventListener('storage', refreshFromStorage);
     };
   }, []);
@@ -255,8 +287,9 @@ const StockAlerts: React.FC = () => {
       const snapshot = [...alerts];
       internalAlertMutationRef.current = true;
       try {
-        const results = await Promise.allSettled(
-          snapshot.map((item) => unsubscribeStockAlert(item.productId)),
+        const results = await allSettledWithConcurrency(
+          snapshot,
+          (item) => unsubscribeStockAlert(item.productId),
         );
         if (!mountedRef.current) return;
         const failedItems: StockAlertEntry[] = [];

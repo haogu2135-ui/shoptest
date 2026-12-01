@@ -423,7 +423,8 @@ class OrderRound3FeaturesTest {
         product.setStatus("ACTIVE");
         product.setStock(5);
         product.setPrice(new BigDecimal("199.00"));
-        product.setVariants("[{\"sku\":\"H-RED-M\",\"specs\":{\"Color\":\"Red\",\"Size\":\"M\"},\"price\":199.00,\"stock\":5}]");
+        product.setSpecifications("{\"options.Color\":\"Red,Blue\",\"options.Size\":\"M,L\"}");
+        product.setVariants("[{\"sku\":\"H-RED-M\",\"options\":{\"Color\":\"Red\",\"Size\":\"M\"},\"price\":199.00,\"stock\":5}]");
 
         CartItem existingCart = new CartItem();
         existingCart.setId(100L);

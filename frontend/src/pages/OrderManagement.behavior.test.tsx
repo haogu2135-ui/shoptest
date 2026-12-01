@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { logisticsCarrierApi, orderApi } from '../api';
 import { adminApi } from '../api/admin';
+import message from '../components/ShopMessage';
 import OrderManagement from './OrderManagement';
 
 jest.mock('../api/admin', () => ({
@@ -14,6 +15,7 @@ jest.mock('../api/admin', () => ({
     refundOrder: jest.fn(),
     updateOrderStatus: jest.fn(),
     batchShipOrdersCsv: jest.fn(),
+    downloadBatchShipTemplate: jest.fn(),
   },
 }));
 
@@ -70,6 +72,11 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.csvShipReason': 'Reason',
       'pages.adminOrders.csvShipPreviewSuccess': `Preview: ${params?.shipped ?? 0} ready, ${params?.failed ?? 0} failed`,
       'pages.adminOrders.csvShipApplySuccess': `Applied: ${params?.shipped ?? 0} shipped, ${params?.failed ?? 0} failed`,
+      'pages.adminOrders.csvShipDownloadBlank': 'Download Blank CSV Template',
+      'pages.adminOrders.csvShipDownloadPending': 'Download Pending Orders CSV',
+      'pages.adminOrders.csvShipPartialWarning': `Partial: ${params?.shipped ?? 0} shipped, ${params?.failed ?? 0} failed`,
+      'pages.adminOrders.csvShipAllFailed': `All failed: ${params?.failed ?? 0} failed`,
+      'pages.adminOrders.csvShipAlreadyApplied': 'This CSV batch has already been applied. Upload a new file to run another batch.',
       'pages.adminOrders.changeStatus': 'Change status',
       'pages.adminOrders.rejectReturn': 'Reject return',
       'pages.adminOrders.confirmRejectReturnTitle': 'Reject this return request?',
@@ -158,6 +165,9 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         failed: 1,
         rowErrors: [{ rowNumber: 3, orderNo: 'ORD-999', reason: 'Order not found' }],
       },
+    });
+    (adminApi.downloadBatchShipTemplate as jest.Mock).mockResolvedValue({
+      data: new Blob(['\uFEFForderNo,trackingNumber,carrierCode\n'], { type: 'text/csv;charset=utf-8;' }),
     });
     (orderApi.fetchReturnImageBlob as jest.Mock).mockResolvedValue({
       data: new Blob(['fake-image'], { type: 'image/jpeg' }),
@@ -388,9 +398,17 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       });
       const photoBtn = await screen.findByRole('button', { name: 'Return Evidence Photos #1' });
       fireEvent.click(photoBtn);
-      const previewImg = document.querySelector<HTMLImageElement>('.order-management-page__returnPhotoPreviewImg');
-      expect(previewImg).not.toBeNull();
-      expect(previewImg?.getAttribute('src')).toBe('blob:mock-return-photo');
+      await waitFor(() => {
+        const previewImg = document.querySelector<HTMLImageElement>('.order-management-page__returnPhotoPreviewImg');
+        expect(previewImg).not.toBeNull();
+        expect(previewImg?.getAttribute('src')).toBe('blob:mock-return-photo');
+      });
+      // Preview modal must independently resolve via raw image URL rather than reusing the thumbnail's revocable blob URL
+      expect((orderApi.fetchReturnImageBlob as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(orderApi.fetchReturnImageBlob).toHaveBeenLastCalledWith(
+        '/orders/101/return-images/evidence1.jpg',
+        expect.any(Object),
+      );
 
       const closeLightboxBtn = document.querySelector<HTMLButtonElement>('.order-management-page__returnPhotoModal button[aria-label="Close"]');
       if (closeLightboxBtn) fireEvent.click(closeLightboxBtn);
@@ -421,46 +439,103 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     }
   });
 
-  it('previews and applies bulk shipment CSV import and reloads orders', async () => {
-    render(
-      <MemoryRouter initialEntries={['/admin/orders']}>
-        <OrderManagement />
-      </MemoryRouter>,
-    );
+  it('previews and applies bulk shipment CSV import, downloads templates, uses severity toasts, and disables re-apply until a new file is chosen', async () => {
+    const createObjectURLSpy = jest.fn(() => 'blob:csv-template');
+    const revokeObjectURLSpy = jest.fn();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', { writable: true, value: createObjectURLSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: revokeObjectURLSpy });
 
-    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
-    const initialCalls = (adminApi.getOrdersPage as jest.Mock).mock.calls.length;
+    try {
+      render(
+        <MemoryRouter initialEntries={['/admin/orders']}>
+          <OrderManagement />
+        </MemoryRouter>,
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'CSV Bulk Ship' }));
-    const csvModal = await screen.findByRole('dialog');
-    const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;
-    const csvFile = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-NEW,dhl\nORD-999,TRK-ERR,dhl'], 'shipments.csv', { type: 'text/csv' });
-    fireEvent.change(fileInput, { target: { files: [csvFile] } });
+      expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+      const initialCalls = (adminApi.getOrdersPage as jest.Mock).mock.calls.length;
 
-    const previewBtn = within(csvModal).getByRole('button', { name: 'Preview CSV' });
-    fireEvent.click(previewBtn);
+      fireEvent.click(screen.getByRole('button', { name: 'CSV Bulk Ship' }));
+      const csvModal = await screen.findByRole('dialog');
 
-    await waitFor(() => {
-      expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, true);
-    });
-    const resultBox = await within(csvModal).findByTestId('admin-order-csv-ship-result');
-    expect(resultBox).toHaveTextContent('Total rows: 2');
-    expect(resultBox).toHaveTextContent('Ready to ship: 1');
-    expect(resultBox).toHaveTextContent('Errors: 1');
-    expect(resultBox).toHaveTextContent('ORD-999');
-    expect(resultBox).toHaveTextContent('Order not found');
+      // Download Blank CSV Template & Download Pending Orders CSV
+      fireEvent.click(within(csvModal).getByRole('button', { name: 'Download Blank CSV Template' }));
+      await waitFor(() => {
+        expect(adminApi.downloadBatchShipTemplate).toHaveBeenCalledWith(false);
+      });
+      fireEvent.click(within(csvModal).getByRole('button', { name: 'Download Pending Orders CSV' }));
+      await waitFor(() => {
+        expect(adminApi.downloadBatchShipTemplate).toHaveBeenCalledWith(true);
+      });
+      expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
+      expect(revokeObjectURLSpy).toHaveBeenCalledTimes(2);
 
-    (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValueOnce({
-      data: { totalRows: 2, preview: false, shipped: 1, failed: 1, rowErrors: [] },
-    });
-    const applyBtn = within(csvModal).getByRole('button', { name: 'Confirm & Ship Valid Rows' });
-    fireEvent.click(applyBtn);
+      const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;
+      const csvFile = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-NEW,dhl\nORD-999,TRK-ERR,dhl'], 'shipments.csv', { type: 'text/csv' });
+      fireEvent.change(fileInput, { target: { files: [csvFile] } });
 
-    await waitFor(() => {
-      expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, false);
-    });
-    await waitFor(() => {
-      expect((adminApi.getOrdersPage as jest.Mock).mock.calls.length).toBeGreaterThan(initialCalls);
-    });
+      const previewBtn = within(csvModal).getByRole('button', { name: 'Preview CSV' });
+      fireEvent.click(previewBtn);
+
+      await waitFor(() => {
+        expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, true);
+      });
+      const resultBox = await within(csvModal).findByTestId('admin-order-csv-ship-result');
+      expect(resultBox).toHaveTextContent('Total rows: 2');
+      expect(resultBox).toHaveTextContent('Ready to ship: 1');
+      expect(resultBox).toHaveTextContent('Errors: 1');
+      expect(resultBox).toHaveTextContent('ORD-999');
+      expect(resultBox).toHaveTextContent('Order not found');
+
+      // Partial success -> warning toast + Apply disabled until new file
+      (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValueOnce({
+        data: { totalRows: 2, preview: false, shipped: 1, failed: 1, rowErrors: [] },
+      });
+      const applyBtn = within(csvModal).getByRole('button', { name: 'Confirm & Ship Valid Rows' });
+      fireEvent.click(applyBtn);
+
+      await waitFor(() => {
+        expect(adminApi.batchShipOrdersCsv).toHaveBeenCalledWith(csvFile, false);
+      });
+      await waitFor(() => {
+        expect(message.warning).toHaveBeenCalledWith('Partial: 1 shipped, 1 failed');
+      });
+      expect(applyBtn).toBeDisabled();
+      expect(within(csvModal).getByText('This CSV batch has already been applied. Upload a new file to run another batch.')).toBeInTheDocument();
+      await waitFor(() => {
+        expect((adminApi.getOrdersPage as jest.Mock).mock.calls.length).toBeGreaterThan(initialCalls);
+      });
+
+      // Selecting a new file resets applied state and re-enables Apply; all-failed uses error toast & guards non-array rowErrors
+      const csvFile2 = new File(['orderNo,trackingNumber,carrierCode\nORD-999,TRK-ERR,dhl'], 'retry.csv', { type: 'text/csv' });
+      fireEvent.change(fileInput, { target: { files: [csvFile2] } });
+      expect(applyBtn).not.toBeDisabled();
+
+      (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValueOnce({
+        data: { totalRows: 1, preview: false, shipped: 0, failed: 1, rowErrors: null },
+      });
+      fireEvent.click(applyBtn);
+
+      await waitFor(() => {
+        expect(message.error).toHaveBeenCalledWith('All failed: 1 failed');
+      });
+      expect(applyBtn).toBeDisabled();
+
+      // Selecting a third file with 0 failures uses success toast
+      const csvFile3 = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-OK,dhl'], 'ok.csv', { type: 'text/csv' });
+      fireEvent.change(fileInput, { target: { files: [csvFile3] } });
+      (adminApi.batchShipOrdersCsv as jest.Mock).mockResolvedValueOnce({
+        data: { totalRows: 1, preview: false, shipped: 1, failed: 0, rowErrors: [] },
+      });
+      fireEvent.click(applyBtn);
+      await waitFor(() => {
+        expect(message.success).toHaveBeenCalledWith('Applied: 1 shipped, 0 failed');
+      });
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
+      Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });
+    }
   });
 });

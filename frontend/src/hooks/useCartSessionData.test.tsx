@@ -33,6 +33,11 @@ jest.mock('../utils/nonBlockingError', () => ({
   reportNonBlockingError: jest.fn(),
 }));
 
+jest.mock('../utils/saveForLater', () => ({
+  SAVE_FOR_LATER_STORAGE_KEY: 'shop-save-for-later',
+  getActiveSavedForLaterItems: jest.fn(() => []),
+}));
+
 jest.mock('../pages/cartHelpers', () => ({
   clearRecentProductsCache: jest.fn(),
   // Caching is bypassed so every load reaches the API and the ordering of the
@@ -51,6 +56,7 @@ const {
   reconcileGuestCartWithProducts: mockReconcileGuestCartWithProducts,
 } = require('../utils/guestCart');
 const { hasAuthenticatedCartSession: mockHasAuthenticatedCartSession } = require('../utils/cartSession');
+const { getActiveSavedForLaterItems: mockGetActiveSavedForLaterItems } = require('../utils/saveForLater');
 const {
   getCachedRecentProducts: mockGetCachedRecentProducts,
   getSavedForLaterItemsSnapshot: mockGetSavedForLaterItemsSnapshot,

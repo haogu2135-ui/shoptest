@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type {
+  AbandonedCartProductItem,
   DashboardCouponRoiItem,
   DashboardStats,
   DashboardStockAlertDemandItem,
@@ -906,9 +907,33 @@ const AdminDashboard: React.FC = () => {
     },
   ];
 
+  const periodComparison = stats.periodComparison;
+  const periodDelta = periodComparison?.deltaPercent;
+  const categoryRevenueBreakdown = stats.categoryRevenueBreakdown || [];
+  const brandRevenueBreakdown = stats.brandRevenueBreakdown || [];
+  const repeatBuyerStats = stats.repeatBuyerStats;
+  const orderFunnel = stats.orderFunnel;
+  const couponRoi = stats.couponRoi || [];
+  const topStockAlertDemand = stats.topStockAlertDemand || [];
+  const abandonedCartInsights = stats.abandonedCartInsights;
+  const abandonedStaleHours = Number(abandonedCartInsights?.staleHours || 24);
+  const abandonedCartCount = Number(abandonedCartInsights?.abandonedCartCount || 0);
+  const abandonedItemCount = Number(abandonedCartInsights?.abandonedItemCount || 0);
+  const abandonedValue = Number(abandonedCartInsights?.abandonedValue || 0);
+  const abandonedTopProducts: AbandonedCartProductItem[] = Array.isArray(abandonedCartInsights?.topProducts)
+    ? abandonedCartInsights.topProducts
+    : [];
+  const maxCategoryRevenue = categoryRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
+  const maxBrandRevenue = brandRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
+  const activeRangeTitle = appliedCustomRange
+    ? `${appliedCustomRange.startDate} ~ ${appliedCustomRange.endDate}`
+    : (stats.dateRange?.startDate && stats.dateRange?.endDate && stats.dateRange.days !== trendDays
+      ? `${stats.dateRange.startDate} ~ ${stats.dateRange.endDate}`
+      : t('pages.adminDashboard.rangeDaysLabel', { days: trendDays }));
+
   const handleExportCsv = () => {
     const kpiRows: Array<[string, string | number]> = [
-      [t('pages.adminDashboard.rangeLabel'), t('pages.adminDashboard.rangeDaysLabel', { days: trendDays })],
+      [t('pages.adminDashboard.rangeLabel'), activeRangeTitle],
       [t('pages.adminDashboard.products'), Number(stats.totalProducts || 0)],
       [t('pages.adminDashboard.orders'), Number(stats.totalOrders || 0)],
       [t('pages.adminDashboard.users'), Number(stats.totalUsers || 0)],
@@ -934,6 +959,60 @@ const AdminDashboard: React.FC = () => {
         Number(row.orders || 0),
         Number(row.revenue || 0).toFixed(2),
       ].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [t('pages.adminDashboard.categoryRevenueTitle'), t('pages.adminDashboard.orders'), t('common.quantity'), t('pages.adminDashboard.revenue')].map(escapeDashboardCsvCell).join(','),
+      ...categoryRevenueBreakdown.map((item) => [
+        item.categoryName,
+        Number(item.orders || 0),
+        Number(item.quantity || 0),
+        Number(item.revenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [t('pages.adminDashboard.brandRevenueTitle'), t('pages.adminDashboard.orders'), t('common.quantity'), t('pages.adminDashboard.revenue')].map(escapeDashboardCsvCell).join(','),
+      ...brandRevenueBreakdown.map((item) => [
+        item.brand,
+        Number(item.orders || 0),
+        Number(item.quantity || 0),
+        Number(item.revenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [
+        t('pages.adminDashboard.couponRoiTitle'),
+        t('pages.adminDashboard.couponRoiClaimed'),
+        t('pages.adminDashboard.couponRoiRedeemed'),
+        t('pages.adminDashboard.couponRoiRate'),
+        t('pages.adminDashboard.couponRoiRevenue'),
+        t('pages.adminDashboard.couponRoiDiscount'),
+        t('pages.adminDashboard.couponRoiNet'),
+      ].map(escapeDashboardCsvCell).join(','),
+      ...couponRoi.map((item) => [
+        item.code ? `${item.name} (${item.code})` : item.name,
+        Number(item.claimed || 0),
+        Number(item.redeemed || 0),
+        `${Number(item.redemptionRate || 0).toFixed(1)}%`,
+        Number(item.attributedRevenue || 0).toFixed(2),
+        Number(item.discountCost || 0).toFixed(2),
+        Number(item.netRevenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [t('pages.adminDashboard.abandonedCartsTitle', { hours: abandonedStaleHours }), t('pages.adminDashboard.exportValue')].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.abandonedCartsCount'), abandonedCartCount].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.abandonedCartsItems'), abandonedItemCount].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.abandonedCartsValue'), abandonedValue.toFixed(2)].map(escapeDashboardCsvCell).join(','),
+      [
+        t('pages.adminDashboard.stockAlertDemandProduct'),
+        t('pages.adminDashboard.stockAlertDemandStock'),
+        t('pages.adminDashboard.abandonedCartsUsers'),
+        t('pages.adminDashboard.abandonedCartsQty'),
+        t('pages.adminDashboard.abandonedCartsPotential'),
+      ].map(escapeDashboardCsvCell).join(','),
+      ...abandonedTopProducts.map((item) => [
+        item.productName || `#${item.productId}`,
+        Number(item.stock || 0),
+        Number(item.cartUsers || 0),
+        Number(item.totalQuantity || 0),
+        Number(item.potentialRevenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
     ];
     const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -952,19 +1031,6 @@ const AdminDashboard: React.FC = () => {
     }
     message.success(t('pages.adminDashboard.exportSuccess'));
   };
-
-  const periodComparison = stats.periodComparison;
-  const periodDelta = periodComparison?.deltaPercent;
-  const categoryRevenueBreakdown = stats.categoryRevenueBreakdown || [];
-  const brandRevenueBreakdown = stats.brandRevenueBreakdown || [];
-  const repeatBuyerStats = stats.repeatBuyerStats;
-  const maxCategoryRevenue = categoryRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
-  const maxBrandRevenue = brandRevenueBreakdown.reduce((max, item) => Math.max(max, Number(item.revenue || 0)), 1);
-  const activeRangeTitle = appliedCustomRange
-    ? `${appliedCustomRange.startDate} ~ ${appliedCustomRange.endDate}`
-    : (stats.dateRange?.startDate && stats.dateRange?.endDate && stats.dateRange.days !== trendDays
-      ? `${stats.dateRange.startDate} ~ ${stats.dateRange.endDate}`
-      : t('pages.adminDashboard.rangeDaysLabel', { days: trendDays }));
   const renderScopeBadge = (scope: 'period' | 'allTime') => (
     <span className={`admin-dashboard__scopeBadge admin-dashboard__scopeBadge--${scope}`}>
       {scope === 'period' ? t('pages.adminDashboard.periodScopedBadge') : t('pages.adminDashboard.allTimeBadge')}
@@ -1001,9 +1067,6 @@ const AdminDashboard: React.FC = () => {
       getTabElementId: (key) => `admin-dashboard-ops-tab-${key}`,
     });
   };
-  const orderFunnel = stats.orderFunnel;
-  const couponRoi = stats.couponRoi || [];
-  const topStockAlertDemand = stats.topStockAlertDemand || [];
   const funnelMaxCount = Math.max(
     1,
     Number(orderFunnel?.created || 0),
@@ -1021,6 +1084,7 @@ const AdminDashboard: React.FC = () => {
     { key: 'cancelled', label: t('pages.adminDashboard.funnelCancelled'), count: Number(orderFunnel.cancelled || 0), color: '#d46b08' },
     { key: 'refunded', label: t('pages.adminDashboard.funnelRefunded'), count: Number(orderFunnel.refunded || 0), color: '#cf1322' },
   ] : [];
+  const hasFunnelData = funnelSteps.some((step) => step.count > 0);
   const couponRoiColumns = [
     {
       title: t('pages.adminDashboard.couponRoiCoupon'),
@@ -1069,6 +1133,7 @@ const AdminDashboard: React.FC = () => {
       title: t('pages.adminDashboard.stockAlertDemandProduct'),
       dataIndex: 'productName',
       key: 'productName',
+      ellipsis: true,
       render: (value: string, record: DashboardStockAlertDemandItem) => value || `#${record.productId}`,
     },
     {
@@ -1084,6 +1149,47 @@ const AdminDashboard: React.FC = () => {
       key: 'activeAlerts',
       width: 110,
       render: (value: number) => <ShopTag color="blue">{Number(value || 0)}</ShopTag>,
+    },
+  ];
+  const abandonedCartColumns = [
+    {
+      title: t('pages.adminDashboard.stockAlertDemandProduct'),
+      dataIndex: 'productName',
+      key: 'productName',
+      ellipsis: true,
+      render: (value: string, record: AbandonedCartProductItem) => value || `#${record.productId}`,
+    },
+    {
+      title: t('pages.adminDashboard.stockAlertDemandStock'),
+      dataIndex: 'stock',
+      key: 'stock',
+      width: 90,
+      render: (value: number) => (
+        <ShopTag color={Number(value || 0) <= 0 ? 'red' : Number(value || 0) <= 5 ? 'orange' : 'green'}>
+          {Number(value || 0)}
+        </ShopTag>
+      ),
+    },
+    {
+      title: t('pages.adminDashboard.abandonedCartsUsers'),
+      dataIndex: 'cartUsers',
+      key: 'cartUsers',
+      width: 100,
+      render: (value: number) => Number(value || 0),
+    },
+    {
+      title: t('pages.adminDashboard.abandonedCartsQty'),
+      dataIndex: 'totalQuantity',
+      key: 'totalQuantity',
+      width: 100,
+      render: (value: number) => Number(value || 0),
+    },
+    {
+      title: t('pages.adminDashboard.abandonedCartsPotential'),
+      dataIndex: 'potentialRevenue',
+      key: 'potentialRevenue',
+      width: 140,
+      render: (value: number) => <strong className="commerce-money">{formatMoney(Number(value || 0))}</strong>,
     },
   ];
 
@@ -1135,7 +1241,7 @@ const AdminDashboard: React.FC = () => {
               className="admin-dashboard__exportButton"
               onClick={handleExportCsv}
             >
-              {t('pages.adminDashboard.exportCsv')}
+              {t('pages.adminDashboard.exportFullBiCsv')}
             </ShopButton>
           </div>
           {customRangeOpen ? (
@@ -1406,7 +1512,7 @@ const AdminDashboard: React.FC = () => {
                   </ShopTag>
                 ) : null}
               </div>
-              {funnelSteps.length > 0 ? (
+              {hasFunnelData ? (
                 <div className="admin-dashboard__breakdownList">
                   {funnelSteps.map((step) => (
                     <div key={step.key} className="admin-dashboard__breakdownItem">
@@ -1464,9 +1570,56 @@ const AdminDashboard: React.FC = () => {
                   rowKey="productId"
                   pagination={false}
                   size="small"
+                  scroll={{ x: 320 }}
                 />
               ) : (
                 <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.stockAlertDemandEmpty')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} className="admin-dashboard__contentRow admin-dashboard__abandonedRow">
+        <Col xs={24}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.abandonedCartsTitle', { hours: abandonedStaleHours })}
+            extra={renderScopeBadge('allTime')}
+          >
+            <div className="admin-dashboard__abandonedCarts" data-testid="admin-dashboard-abandoned-carts">
+              <ShopTypography.Text type="secondary">
+                {t('pages.adminDashboard.abandonedCartsSubtitle')}
+              </ShopTypography.Text>
+              <div className="admin-dashboard__abandonedKpis">
+                <div className="admin-dashboard__abandonedKpiCard">
+                  <span className="admin-dashboard__abandonedKpiLabel">{t('pages.adminDashboard.abandonedCartsCount')}</span>
+                  <strong className="admin-dashboard__abandonedKpiValue">{abandonedCartCount}</strong>
+                </div>
+                <div className="admin-dashboard__abandonedKpiCard">
+                  <span className="admin-dashboard__abandonedKpiLabel">{t('pages.adminDashboard.abandonedCartsItems')}</span>
+                  <strong className="admin-dashboard__abandonedKpiValue">{abandonedItemCount}</strong>
+                </div>
+                <div className="admin-dashboard__abandonedKpiCard">
+                  <span className="admin-dashboard__abandonedKpiLabel">{t('pages.adminDashboard.abandonedCartsValue')}</span>
+                  <strong className="admin-dashboard__abandonedKpiValue commerce-money commerce-money--emphasis">
+                    {formatMoney(abandonedValue)}
+                  </strong>
+                </div>
+              </div>
+              {abandonedTopProducts.length > 0 ? (
+                <Table
+                  columns={abandonedCartColumns}
+                  dataSource={abandonedTopProducts}
+                  rowKey="productId"
+                  pagination={false}
+                  size="small"
+                  scroll={{ x: 580 }}
+                />
+              ) : (
+                <div className="admin-dashboard__emptyState">
+                  {t('pages.adminDashboard.abandonedCartsEmpty', { hours: abandonedStaleHours })}
+                </div>
               )}
             </div>
           </ShopCard>

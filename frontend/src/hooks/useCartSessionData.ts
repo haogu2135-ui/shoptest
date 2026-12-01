@@ -14,6 +14,7 @@ import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { getLocalStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import {
+  getActiveSavedForLaterItems,
   SAVE_FOR_LATER_STORAGE_KEY,
   type SavedForLaterItem,
 } from '../utils/saveForLater';
@@ -327,7 +328,14 @@ export const useCartSessionData = ({
       const savedItemsChanged = event.type === 'shop:save-for-later-updated'
         || (isStorageEvent && (allStorageCleared || storageEvent?.key === SAVE_FOR_LATER_STORAGE_KEY));
       if (savedItemsChanged) {
-        setSavedItems(getSavedForLaterItemsSnapshot());
+        if (hasAuthenticatedCartSession()) {
+          if (typeof getActiveSavedForLaterItems === 'function') {
+            const activeSaved = getActiveSavedForLaterItems();
+            setSavedItems(Array.isArray(activeSaved) ? activeSaved : []);
+          }
+        } else {
+          setSavedItems(getSavedForLaterItemsSnapshot());
+        }
       }
       const guestCartChanged = event.type === 'shop:cart-updated'
         || (isStorageEvent && (allStorageCleared || storageEvent?.key === 'shop-guest-cart'));

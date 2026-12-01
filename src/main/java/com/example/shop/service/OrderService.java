@@ -146,6 +146,8 @@ public class OrderService implements OrderModule {
     public static final int MAX_BATCH_SHIP_CSV_ROWS = 500;
     private static final long DEFAULT_BATCH_SHIP_CSV_MAX_BYTES = 2L * 1024L * 1024L;
     private static final long MIN_BATCH_SHIP_CSV_MAX_BYTES = 1024L;
+    private static final com.fasterxml.jackson.databind.ObjectMapper REORDER_SPECS_MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
     private static final int DEFAULT_REORDER_MAX_QTY_PER_LINE = 99;
     private static final int HARD_REORDER_MAX_QTY_PER_LINE = 999;
     private static final int DEFAULT_REORDER_MAX_CART_LINES = 200;
@@ -3334,14 +3336,19 @@ public class OrderService implements OrderModule {
             }
 
             Map<String, Integer> existingQtyByKey = new LinkedHashMap<>();
+            Map<String, String> existingNormalizedSpecsByKey = new LinkedHashMap<>();
             List<CartItem> existingCart = loadUserCartItems(userId, maxLinesPerUser);
             for (CartItem cartItem : existingCart) {
                 if (cartItem == null || cartItem.getProductId() == null) {
                     continue;
                 }
-                String key = reorderCartKey(cartItem.getProductId(), cartItem.getSelectedSpecs());
+                String cartNormalizedSpecs = normalizeReorderSpecs(cartItem.getSelectedSpecs());
+                String key = reorderCartKey(cartItem.getProductId(), cartNormalizedSpecs);
                 int qty = cartItem.getQuantity() == null ? 0 : Math.max(0, cartItem.getQuantity());
                 existingQtyByKey.put(key, existingQtyByKey.getOrDefault(key, 0) + qty);
+                if (cartNormalizedSpecs != null) {
+                    existingNormalizedSpecsByKey.putIfAbsent(key, cartNormalizedSpecs);
+                }
             }
 
             for (OrderItem item : orderItems) {
@@ -3392,6 +3399,7 @@ public class OrderService implements OrderModule {
 
                 int requestedQty = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
                 String cartKey = reorderCartKey(productId, normalizedSpecs);
+                String targetCartSpecs = existingNormalizedSpecsByKey.getOrDefault(cartKey, normalizedSpecs);
                 int existingCartQty = existingQtyByKey.getOrDefault(cartKey, 0);
                 int remainingStock = Math.max(0, availableStock - existingCartQty);
                 int remainingLineCap = Math.max(0, maxQtyPerLine - existingCartQty);
@@ -3404,7 +3412,7 @@ public class OrderService implements OrderModule {
 
                 int qtyToAdd = Math.min(requestedQty, maxAddable);
                 try {
-                    addReorderedItemToCart(userId, productId, qtyToAdd, normalizedSpecs, currentPrice);
+                    addReorderedItemToCart(userId, productId, qtyToAdd, targetCartSpecs, currentPrice);
                 } catch (IllegalArgumentException | IllegalStateException ex) {
                     log.warn("Reorder skipped item due to cart constraint: orderId={}, productId={}, reason={}",
                             orderId, productId, ex.getMessage());
@@ -3519,7 +3527,8 @@ public class OrderService implements OrderModule {
 
     private String reorderCartKey(Long productId, String selectedSpecs) {
         String specs = normalizeReorderSpecs(selectedSpecs);
-        return productId + "\0" + (specs == null ? "" : specs);
+        String canonicalSpecs = canonicalizeSpecsKeyOrder(specs);
+        return productId + "\0" + (canonicalSpecs == null ? "" : canonicalSpecs);
     }
 
     private String normalizeReorderSpecs(String selectedSpecs) {
@@ -3527,6 +3536,25 @@ public class OrderService implements OrderModule {
             return productVariantService.normalizeSpecs(selectedSpecs);
         }
         return trimToNull(selectedSpecs);
+    }
+
+    private String canonicalizeSpecsKeyOrder(String normalizedSpecs) {
+        if (normalizedSpecs == null || !normalizedSpecs.startsWith("{")) {
+            return normalizedSpecs;
+        }
+        try {
+            Map<String, Object> parsed = REORDER_SPECS_MAPPER.readValue(
+                    normalizedSpecs,
+                    new com.fasterxml.jackson.core.type.TypeReference<java.util.TreeMap<String, Object>>() {}
+            );
+            if (parsed == null || parsed.isEmpty()) {
+                return null;
+            }
+            return REORDER_SPECS_MAPPER.writeValueAsString(parsed);
+        } catch (Exception ex) {
+            log.debug("Falling back to raw normalized specs key for reorder matching: {}", ex.getMessage());
+            return normalizedSpecs;
+        }
     }
 
     private String resolveReorderProductName(OrderItem item, Product product) {

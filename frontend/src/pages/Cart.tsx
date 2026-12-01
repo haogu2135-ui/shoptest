@@ -288,7 +288,15 @@ const Cart: React.FC = () => {
     const mutationRequestId = invalidateCartSnapshotRequests();
     cancelPendingQuantitySync([item.id]);
     setRemovingItemIds((ids) => Array.from(new Set([...ids, item.id])));
+    const existingSavedItems = readActiveSavedItemsSnapshot();
+    const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
+    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+    const hadPreExistingSavedMatch = existingSavedItems.some(
+      (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedItemSpecs,
+    );
+    const requestedQuantity = Math.max(1, Math.min(Math.floor(Number(item.quantity) || 1), 99));
     let savedItem: SavedForLaterItem | null = null;
+    let shouldRollbackSavedItem = false;
     try {
       savedItem = await saveItemForLaterAccountAware(item);
       if (!mountedRef.current) return;
@@ -296,6 +304,9 @@ const Cart: React.FC = () => {
         announceAccessibleMessage(t('messages.operationFailed'), 'error');
         return;
       }
+      shouldRollbackSavedItem = !existingSavedIds.has(savedItem.id)
+        && !hadPreExistingSavedMatch
+        && savedItem.quantity <= requestedQuantity;
       await cartApi.removeItem(item.id);
       if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
       const nextItems = cartItemsRef.current.filter((cartItem) => cartItem.id !== item.id);
@@ -307,7 +318,7 @@ const Cart: React.FC = () => {
       announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
       dispatchDomEvent('shop:cart-updated', { items: nextItems });
     } catch (error: unknown) {
-      if (savedItem) {
+      if (savedItem && shouldRollbackSavedItem) {
         try {
           await removeSavedItemAccountAware(savedItem.id);
         } catch (rollbackError) {
@@ -410,9 +421,12 @@ const Cart: React.FC = () => {
     const cartSnapshotRequestId = invalidateCartSnapshotRequests();
     setRestoringSaved(true);
     try {
+      // Run authenticated bulk moves sequentially so server responses arrive in
+      // commit order and never overwrite cached saved/cart snapshots out of order.
       const results = await allSettledWithConcurrency(
         targetItems,
         (item) => moveSavedItemToCartAccountAware(item.id),
+        1,
       );
       if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
       const fulfilledResults: Array<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> = [];
@@ -432,8 +446,8 @@ const Cart: React.FC = () => {
         announceAccessibleMessage(getApiErrorMessage(failedResult?.reason, t('messages.operationFailed'), language), 'error');
         return;
       }
-      const lastWithCartItems = [...fulfilledResults].reverse().find((entry) => Array.isArray(entry.cartItems));
-      let nextItems = lastWithCartItems?.cartItems ?? null;
+      const lastFulfilled = fulfilledResults[fulfilledResults.length - 1];
+      let nextItems = Array.isArray(lastFulfilled?.cartItems) ? lastFulfilled.cartItems : null;
       if (!nextItems) {
         const response = await cartApi.getItems(0);
         if (!mountedRef.current) return;

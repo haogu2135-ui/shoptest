@@ -117,10 +117,32 @@ export const profileOrderLabel = (order: Pick<OrderCustomer, 'id' | 'orderNo'>) 
 export const sortOrdersNewestFirst = (items: OrderCustomer[]) =>
   [...items].sort((left, right) => getOrderSortTime(right) - getOrderSortTime(left) || right.id - left.id);
 
-export const PROFILE_TAB_KEYS = ['info', 'addresses', 'orders', 'pets'] as const;
-export const PROFILE_MOBILE_ENTRY_TAB_KEYS = ['orders', 'addresses', 'info', 'pets'] as const;
+export const PROFILE_TAB_KEYS = ['info', 'addresses', 'orders', 'pets', 'rewards'] as const;
+export const PROFILE_MOBILE_ENTRY_TAB_KEYS = ['orders', 'addresses', 'info', 'pets', 'rewards'] as const;
 export const normalizeProfileTab = (value: string | null) =>
-  value === 'info' || value === 'addresses' || value === 'orders' || value === 'pets' ? value : null;
+  value === 'info' || value === 'addresses' || value === 'orders' || value === 'pets' || value === 'rewards' ? value : null;
+
+export const PROFILE_REORDER_REASON_KEYS = new Set([
+  'PRODUCT_NOT_FOUND',
+  'PRODUCT_UNAVAILABLE',
+  'VARIANT_UNAVAILABLE',
+  'OUT_OF_STOCK',
+  'MAX_QUANTITY_REACHED',
+  'CART_UNAVAILABLE',
+]);
+
+export const resolveProfileReorderReasonLabel = (
+  reason: string | undefined,
+  t: ProfileTranslate,
+) => {
+  const rawReason = String(reason || '').trim();
+  const normalizedReason = normalizeStatusCode(rawReason);
+  if (!normalizedReason) return t('common.unknown');
+  if (PROFILE_REORDER_REASON_KEYS.has(normalizedReason)) {
+    return t(`pages.profile.reorderReasons.${normalizedReason}`);
+  }
+  return rawReason;
+};
 
 export const normalizeProfileOrderNo = (value: unknown) => String(value || '').trim().toUpperCase();
 export const normalizeProfileEmail = (value: unknown) => String(value || '').trim().toLowerCase();

@@ -21,6 +21,7 @@ import {
   type StockAlertsUpdatedEventDetail,
 } from '../utils/stockAlerts';
 import { needsOptionSelection } from '../utils/productOptions';
+import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
@@ -196,7 +197,32 @@ const ProductCompare: React.FC = () => {
 
   useEffect(() => {
     let disposed = false;
-    const abortController = createApiAbortController();
+    let activeAbort: AbortController | null = null;
+    let lastToken = String(getLocalStorageItem('token') || '').trim();
+    const hydrateAccountAlerts = () => {
+      activeAbort?.abort();
+      activeAbort = null;
+      if (!isStockAlertAuthenticated()) {
+        setAlertedProductIds(new Set(readStockAlerts().map((alert) => alert.productId)));
+        return;
+      }
+      const abortController = createApiAbortController();
+      activeAbort = abortController;
+      void loadActiveStockAlertIds({ signal: abortController.signal })
+        .then((ids) => {
+          if (!disposed && mountedRef.current && !abortController.signal.aborted) {
+            setAlertedProductIds(new Set(ids));
+          }
+        })
+        .catch((error) => {
+          if (!disposed && !abortController.signal.aborted) {
+            reportNonBlockingError('ProductCompare.loadStockAlerts', error);
+          }
+        })
+        .finally(() => {
+          if (activeAbort === abortController) activeAbort = null;
+        });
+    };
     const syncAlerts = (event?: Event) => {
       if (disposed || !mountedRef.current) return;
       const detail = (event as CustomEvent<StockAlertsUpdatedEventDetail | undefined>)?.detail;
@@ -213,26 +239,39 @@ const ProductCompare: React.FC = () => {
       }
       setAlertedProductIds(new Set(readStockAlerts().map((alert) => alert.productId)));
     };
+    const handleAuthSessionChanged = (force = false) => {
+      if (disposed || !mountedRef.current) return;
+      const nextToken = String(getLocalStorageItem('token') || '').trim();
+      if (!force && nextToken === lastToken) return;
+      lastToken = nextToken;
+      hydrateAccountAlerts();
+    };
+    const onAuthSessionChanged = () => {
+      handleAuthSessionChanged();
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (disposed || !mountedRef.current) return;
+      if (event.key === null || AUTH_SESSION_STORAGE_KEYS.includes(event.key)) {
+        handleAuthSessionChanged(event.key === null);
+        return;
+      }
+      if (event.key === 'shop-stock-alerts') {
+        syncAlerts();
+      }
+    };
     if (isStockAlertAuthenticated()) {
-      void loadActiveStockAlertIds({ signal: abortController.signal })
-        .then((ids) => {
-          if (!disposed && mountedRef.current && !abortController.signal.aborted) {
-            setAlertedProductIds(new Set(ids));
-          }
-        })
-        .catch((error) => {
-          if (!disposed && !abortController.signal.aborted) {
-            reportNonBlockingError('ProductCompare.loadStockAlerts', error);
-          }
-        });
+      hydrateAccountAlerts();
     }
     window.addEventListener(STOCK_ALERTS_UPDATED_EVENT, syncAlerts);
-    window.addEventListener('storage', syncAlerts);
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
+    window.addEventListener('storage', handleStorage);
     return () => {
       disposed = true;
-      abortController.abort();
+      activeAbort?.abort();
+      activeAbort = null;
       window.removeEventListener(STOCK_ALERTS_UPDATED_EVENT, syncAlerts);
-      window.removeEventListener('storage', syncAlerts);
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, onAuthSessionChanged);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 

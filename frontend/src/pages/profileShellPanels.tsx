@@ -20,6 +20,7 @@ import { ProfileReturnModals } from './profileReturnModals';
 import { ProfilePaymentModal } from './profilePaymentModal';
 import { ProfileInfoPanel } from './profileInfoPanel';
 import { ProfileAccountModals } from './profileAccountModals';
+import { ProfileRewardsPanel } from './profileRewardsPanel';
 
 type ProfileTranslate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -102,6 +103,7 @@ type ProfileMainShellPanelProps =
   & React.ComponentProps<typeof ProfileAddressesPanel>
   & React.ComponentProps<typeof ProfileOrdersPanel>
   & React.ComponentProps<typeof ProfilePetsPanel>
+  & React.ComponentProps<typeof ProfileRewardsPanel>
   & React.ComponentProps<typeof ProfileAccountModals>
   & React.ComponentProps<typeof ProfileOrderDetailModal>
   & React.ComponentProps<typeof ProfileReturnModals>
@@ -349,6 +351,12 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     handleConfirmReceipt,
     receiptConfirmOrder,
     setReceiptConfirmOrder,
+    fetchLoyalty,
+    handleRedeemReward,
+    loyaltyLoadFailed,
+    loyaltyLoading,
+    loyaltySummary,
+    redeemingRewardCode,
 
   } = props;
 
@@ -522,6 +530,26 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           <ShopIcon path={SI.heart} />
           <span>{t('pages.profile.pets', { count: petProfiles.length })}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          id="profile-mobile-tab-rewards"
+          className={profileActiveTab === 'rewards' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
+          aria-selected={profileActiveTab === 'rewards'}
+          tabIndex={profileActiveTab === 'rewards' ? 0 : -1}
+          onClick={() => openProfileTab('rewards')}
+          onKeyDown={(event) => {
+            handleRovingTablistKeyDown(event, {
+              tabKeys: PROFILE_MOBILE_ENTRY_TAB_KEYS as unknown as string[],
+              activeKey: profileActiveTab,
+              onActivate: openProfileTab,
+              getTabElementId: (key) => `profile-mobile-tab-${key}`,
+            });
+          }}
+        >
+          <ShopIcon path={SI.star} />
+          <span>{t('pages.profile.rewardsTab')}</span>
+        </button>
       </div>
 
       <div className="profile-tabs">
@@ -610,6 +638,26 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             }}
           >
             <span className="profile-tabs__tabLabel">{t('pages.profile.pets', { count: petProfiles.length })}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="profile-tab-rewards"
+            className={profileActiveTab === 'rewards' ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
+            aria-selected={profileActiveTab === 'rewards'}
+            aria-controls="profile-panel-rewards"
+            tabIndex={profileActiveTab === 'rewards' ? 0 : -1}
+            onClick={() => openProfileTab('rewards')}
+            onKeyDown={(event) => {
+              handleRovingTablistKeyDown(event, {
+                tabKeys: PROFILE_TAB_KEYS as unknown as string[],
+                activeKey: profileActiveTab,
+                onActivate: openProfileTab,
+                getTabElementId: (key) => `profile-tab-${key}`,
+              });
+            }}
+          >
+            <span className="profile-tabs__tabLabel">{t('pages.profile.rewardsTab')}</span>
           </button>
         </div>
         <div className="profile-tabs__panels">
@@ -742,6 +790,26 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             petsMissingBirthdayCount={petsMissingBirthdayCount}
             petsMissingFitCount={petsMissingFitCount}
             profilePetShoppingFocus={profilePetShoppingFocus}
+            t={t}
+          />
+        </div>
+        <div
+          className="profile-tabs__panel"
+          role="tabpanel"
+          id="profile-panel-rewards"
+          aria-labelledby="profile-tab-rewards"
+          hidden={profileActiveTab !== 'rewards'}
+        >
+          <ProfileRewardsPanel
+            dateLocale={dateLocale}
+            fetchLoyalty={fetchLoyalty}
+            formatMoney={formatMoney}
+            handleRedeemReward={handleRedeemReward}
+            loyaltyLoadFailed={loyaltyLoadFailed}
+            loyaltyLoading={loyaltyLoading}
+            loyaltySummary={loyaltySummary}
+            navigate={navigate}
+            redeemingRewardCode={redeemingRewardCode}
             t={t}
           />
         </div>

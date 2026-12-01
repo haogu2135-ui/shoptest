@@ -5238,3 +5238,10 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Round 4: non-MXN billing disclosure banner spacing */
+.checkout-page__mxnDisclosure {
+  margin: 12px 0 4px;
+  text-align: left;
+  border-radius: 12px;
+}
