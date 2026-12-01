@@ -317,7 +317,7 @@ class Round5CommercialIntegrityTest {
         publicCoupon.setCouponType("DISCOUNT");
         publicCoupon.setScope("PUBLIC");
         publicCoupon.setStatus("ACTIVE");
-        publicCoupon.setDiscountPercent(10);
+        publicCoupon.setDiscountPercent(90); // 90% pay = 10% off ($24 off $240)
         publicCoupon.setThresholdAmount(new BigDecimal("100.00"));
         publicCoupon.setApplicableScope("CATEGORY");
         publicCoupon.setApplicableCategoryIds("5");
@@ -390,9 +390,12 @@ class Round5CommercialIntegrityTest {
     void orderExportIncludesFinancialBreakdownAndSatCfdiColumnsAndInvoiceFilter() throws Exception {
         OrderRepository orderRepository = mock(OrderRepository.class);
         OrderItemRepository orderItemRepository = mock(OrderItemRepository.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getLong(anyString(), eq(7L))).thenReturn(7L);
         OrderService orderService = new OrderService();
         ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
         ReflectionTestUtils.setField(orderService, "orderItemRepository", orderItemRepository);
+        ReflectionTestUtils.setField(orderService, "runtimeConfig", runtimeConfig);
 
         Order order = new Order();
         order.setId(701L);
