@@ -72,9 +72,9 @@ const StockAlerts: React.FC = () => {
     const parsedTime = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN;
     return {
       productId: item.productId,
-      productName: item.productName,
+      productName: String(item.productName || '').trim(),
       imageUrl: item.imageUrl,
-      createdAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+      createdAt: Number.isFinite(parsedTime) ? String(item.createdAt) : new Date().toISOString(),
       status: item.status,
       notifiedAt: item.notifiedAt ?? null,
     };

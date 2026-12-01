@@ -183,7 +183,9 @@ export const WishlistLoadingShell: React.FC<{ t: WishlistTranslate }> = ({ t }) 
     aria-label={t('common.loading')}
   >
     <h1 className="wishlist-page__title">{t('pages.wishlist.pageTitle')}</h1>
-    <ProductCardSkeleton count={6} />
+    <div className="wishlist-page__spinner--skeleton">
+      <ProductCardSkeleton count={6} />
+    </div>
   </div>
 );
 

@@ -43,6 +43,7 @@ export const ProfileInfoPanel: React.FC<ProfileInfoPanelProps> = ({
   t,
   user,
 }) => {
+  const resolvedLanguage: 'en' | 'zh' | 'es' = language === 'zh' ? 'zh' : language === 'es' ? 'es' : 'en';
   const [exportingData, setExportingData] = useState(false);
   const [deactivateModalOpen, setDeactivateModalOpen] = useState(false);
   const [deactivatePassword, setDeactivatePassword] = useState('');
@@ -70,7 +71,7 @@ export const ProfileInfoPanel: React.FC<ProfileInfoPanelProps> = ({
       }
       announceAccessibleMessage(t('pages.profile.exportMyDataSuccess'), 'success');
     } catch (err: unknown) {
-      announceAccessibleMessage(getApiErrorMessage(err, t('common.loadFailedRetry'), language), 'error');
+      announceAccessibleMessage(getApiErrorMessage(err, t('common.loadFailedRetry'), resolvedLanguage), 'error');
     } finally {
       setExportingData(false);
     }
@@ -84,7 +85,7 @@ export const ProfileInfoPanel: React.FC<ProfileInfoPanelProps> = ({
       await userApi.sendEmailLoginCode(user.email);
       announceAccessibleMessage(t('pages.auth.emailCodeSentTo', { email: user.email }), 'success');
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, t('pages.auth.emailCodeSendFailed'), language);
+      const msg = getApiErrorMessage(err, t('pages.auth.emailCodeSendFailed'), resolvedLanguage);
       setDeactivateError(msg);
       announceAccessibleMessage(msg, 'error');
     } finally {
@@ -112,7 +113,7 @@ export const ProfileInfoPanel: React.FC<ProfileInfoPanelProps> = ({
       announceAccessibleMessage(t('pages.profile.deactivateSuccess'), 'success');
       navigate?.('/login', { replace: true });
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, t('common.operationFailed'), language);
+      const msg = getApiErrorMessage(err, t('messages.operationFailed'), resolvedLanguage);
       setDeactivateError(msg);
       announceAccessibleMessage(msg, 'error');
     } finally {

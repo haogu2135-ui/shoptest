@@ -87,7 +87,8 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain('const REVIEW_REPLY_MAX_LENGTH = 1000;');
     expect(pageSource).toContain('maxLength={REVIEW_REPLY_MAX_LENGTH}');
     expect(pageSource).toContain('showCount');
-    expect(pageSource).toContain('onPressEnter={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}');
+    expect(pageSource).toContain("if (event.key === 'Enter')");
+    expect(pageSource).toContain('fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())');
     expect(pageSource).toContain('review-management-page__reviewImageBtn');
     expect(pageSource).toContain('review-management-page__photoPreviewModal');
     expect(pageSource).toContain("t('pages.adminReviews.photoPreviewTitle')");

@@ -167,7 +167,7 @@ type ProductFormValues = Partial<Omit<
 };
 
 // Page-local mutation payload alias kept for source type-safety contracts; API uses the shared shape.
-type ProductMutationPayload = Omit<Partial<Product>, 'images' | 'specifications' | 'detailContent' | 'variants' | 'limitedTimeStartAt' | 'limitedTimeEndAt'> & SharedProductMutationPayload;
+type ProductMutationPayload = Omit<Partial<Product>, 'images' | 'specifications' | 'detailContent' | 'variants' | 'limitedTimeStartAt' | 'limitedTimeEndAt' | 'originalPrice' | 'discount' | 'limitedTimePrice' | 'freeShippingThreshold' | 'bestSellerRank' | 'tag' | 'brand'> & SharedProductMutationPayload;
 
 type ProductVariantSource = Partial<ProductVariant> & {
   optionText?: unknown;

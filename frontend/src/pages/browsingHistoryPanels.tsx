@@ -72,7 +72,9 @@ export const BrowsingHistoryLoadingShell: React.FC<{
     aria-busy="true"
     aria-label={t('common.loading')}
   >
-    <ProductCardSkeleton count={6} />
+    <div className="browsing-history__spinner--skeleton">
+      <ProductCardSkeleton count={6} />
+    </div>
   </div>
 );
 

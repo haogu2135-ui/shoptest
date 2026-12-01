@@ -474,50 +474,46 @@ const CouponManagement: React.FC = () => {
 
   useEffect(() => {
     if (!modalVisible) return;
+    let disposed = false;
+    let abortController: AbortController | null = null;
     if (watchedApplicableScope === 'CATEGORY' && scopeCategories.length === 0 && typeof adminApi.getProductCategories === 'function') {
-      let disposed = false;
-      const abortController = new AbortController();
+      const controller = new AbortController();
+      abortController = controller;
       setScopeOptionsLoading(true);
-      adminApi.getProductCategories({ signal: abortController.signal })
+      adminApi.getProductCategories({ signal: controller.signal })
         .then((res) => {
-          if (disposed || abortController.signal.aborted) return;
+          if (disposed || controller.signal.aborted) return;
           setScopeCategories(Array.isArray(res.data) ? res.data : []);
         })
         .catch((error: unknown) => {
-          if (disposed || abortController.signal.aborted) return;
+          if (disposed || controller.signal.aborted) return;
           reportNonBlockingError('CouponManagement.loadScopeCategories', error);
         })
         .finally(() => {
           if (!disposed) setScopeOptionsLoading(false);
         });
-      return () => {
-        disposed = true;
-        abortController.abort();
-      };
-    }
-    if (watchedApplicableScope === 'PRODUCT' && scopeProducts.length === 0 && typeof adminApi.getProducts === 'function') {
-      let disposed = false;
-      const abortController = new AbortController();
+    } else if (watchedApplicableScope === 'PRODUCT' && scopeProducts.length === 0 && typeof adminApi.getProducts === 'function') {
+      const controller = new AbortController();
+      abortController = controller;
       setScopeOptionsLoading(true);
-      adminApi.getProducts({ page: 0, size: 200 }, { signal: abortController.signal })
+      adminApi.getProducts({ page: 0, size: 200 }, { signal: controller.signal })
         .then((res) => {
-          if (disposed || abortController.signal.aborted) return;
+          if (disposed || controller.signal.aborted) return;
           const items = Array.isArray(res.data?.items) ? res.data.items : [];
           setScopeProducts(items);
         })
         .catch((error: unknown) => {
-          if (disposed || abortController.signal.aborted) return;
+          if (disposed || controller.signal.aborted) return;
           reportNonBlockingError('CouponManagement.loadScopeProducts', error);
         })
         .finally(() => {
           if (!disposed) setScopeOptionsLoading(false);
         });
-      return () => {
-        disposed = true;
-        abortController.abort();
-      };
     }
-    return undefined;
+    return () => {
+      disposed = true;
+      abortController?.abort();
+    };
   }, [modalVisible, scopeCategories.length, scopeProducts.length, watchedApplicableScope]);
 
   const discountPreviewInfo = useMemo(() => {

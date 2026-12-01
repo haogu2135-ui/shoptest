@@ -348,7 +348,7 @@ const PetFinder: React.FC = () => {
         await cartApi.addItem(0, product.id, 1);
         const res = await cartApi.getItems(0);
         dispatchDomEvent('shop:cart-updated', { items: res.data });
-        openCartDrawerWithSnapshot(res.data);
+        void openCartDrawerWithSnapshot({ items: res.data });
       } else {
         const added = addGuestCartItem(product, 1);
         if (!added) {
@@ -357,9 +357,9 @@ const PetFinder: React.FC = () => {
         }
         const nextItems = getGuestCartItems();
         dispatchDomEvent('shop:cart-updated', { items: nextItems });
-        openCartDrawerWithSnapshot(nextItems);
+        void openCartDrawerWithSnapshot({ items: nextItems });
       }
-      announceAccessibleMessage(t('messages.addedToCart'), 'success');
+      announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
     } catch (error: unknown) {
       announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
     } finally {

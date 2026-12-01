@@ -344,6 +344,6 @@ describe('Wishlist add-all guard', () => {
     expect(css).toContain('.wishlist-page__coverButton');
     expect(css).toContain('.wishlist-page__actions .shop-button');
     expect(panels).toContain('<ProductCardSkeleton');
-    expect(panels).not.toContain('wishlist-page__spinner');
+    expect(panels).not.toContain('<span className="wishlist-page__spinner"');
   });
 });

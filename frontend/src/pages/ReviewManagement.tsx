@@ -640,7 +640,12 @@ const ReviewManagement: React.FC = () => {
           prefix={<SearchOutlined />}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
-          onPressEnter={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim());
+            }
+          }}
           placeholder={t('common.search')}
           className="review-management-page__keywordInput"
           aria-label={reviewKeywordInputLabel}

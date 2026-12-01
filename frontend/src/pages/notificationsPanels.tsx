@@ -132,7 +132,9 @@ export const NotificationsLoadingShell: React.FC<{
     aria-label={t('common.loading')}
   >
     <h1 className="notifications-page__title">{t('pages.notifications.title')}</h1>
-    <SkeletonLoader rows={4} type="list" />
+    <div className="notifications-page__spinner--skeleton">
+      <SkeletonLoader rows={4} type="list" />
+    </div>
   </div>
 );
 

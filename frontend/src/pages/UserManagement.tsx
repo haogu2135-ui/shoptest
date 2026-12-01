@@ -779,7 +779,12 @@ const UserManagement: React.FC = () => {
             prefix={<SearchOutlined />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
-            onPressEnter={() => fetchUsers(1, pageSizeRef.current, keyword.trim())}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                fetchUsers(1, pageSizeRef.current, keyword.trim());
+              }
+            }}
             disabled={userActionDisabled}
             placeholder={t('pages.adminUsers.searchPlaceholder')}
             aria-label={keywordSearchLabel}
