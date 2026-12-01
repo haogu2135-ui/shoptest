@@ -3,6 +3,16 @@ import { cachedGet, withAbortSignal } from './cache';
 import { dispatchDomEvent } from '../utils/domEvents';
 import type {
   AbandonedCartInsights,
+  AdminAbandonedCartRemindRequest,
+  AdminAbandonedCartRemindResponse,
+  AdminBatchShipTemplateMetadata,
+  AdminLogPreviewResponse,
+  AdminLoyaltyAccountPage,
+  AdminLoyaltyAdjustRequest,
+  AdminLoyaltyAdjustResponse,
+  AdminLoyaltySummary,
+  AdminUserLoyaltyResponse,
+  BoughtTogetherProduct,
   User,
   UserAdminSummary,
   AdminUserPage,
@@ -163,6 +173,30 @@ const clearAdminProductCaches = (id?: number) => {
     clearAdminDashboardCache();
 };
 
+const readResponseHeader = (headers: unknown, headerName: string): string => {
+    if (!headers || typeof headers !== 'object') return '';
+    const targetLower = headerName.toLowerCase();
+    const record = headers as Record<string, unknown> & { get?: (name: string) => unknown };
+    if (typeof record.get === 'function') {
+        const direct = record.get(headerName) ?? record.get(targetLower);
+        if (direct !== undefined && direct !== null) return String(direct).trim();
+    }
+    for (const [key, value] of Object.entries(record)) {
+        if (key.toLowerCase() === targetLower && value !== undefined && value !== null) {
+            return String(value).trim();
+        }
+    }
+    return '';
+};
+
+const normalizeInventoryLevelParam = (level?: InventoryLevelFilter | string): Exclude<InventoryLevelFilter, 'all'> | undefined => {
+    const normalized = normalizeTextParam(level, 20).toLowerCase();
+    if (normalized === 'out' || normalized === 'critical' || normalized === 'low' || normalized === 'healthy') {
+        return normalized;
+    }
+    return undefined;
+};
+
 interface AdminProductBatchStatusResponse {
     success: number;
     failed: number;
@@ -268,6 +302,18 @@ export const adminApi = {
                 limit: normalizeBoundedPositiveInt(limit, 10, 50),
             },
         }, options)),
+    remindAbandonedCarts: (payload?: AdminAbandonedCartRemindRequest, options?: ApiRequestOptions) => {
+        const body = {
+            ...(payload?.staleHours !== undefined
+                ? { staleHours: normalizeBoundedPositiveInt(payload.staleHours, 24, 720) }
+                : {}),
+            ...(payload?.limit !== undefined
+                ? { limit: normalizeBoundedPositiveInt(payload.limit, 20, 200) }
+                : {}),
+            ...(payload?.dryRun !== undefined ? { dryRun: Boolean(payload.dryRun) } : {}),
+        };
+        return postWithOptions<AdminAbandonedCartRemindResponse>('/admin/analytics/abandoned-carts/remind', body, options);
+    },
     getRegistryStatus: (options?: ApiRequestOptions) =>
         api.get<AdminRegistryStatus>('/admin/registry', withRequestOptions({}, options)),
     getSystemStatus: (options?: ApiRequestOptions) =>
@@ -289,6 +335,18 @@ export const adminApi = {
     downloadLogs: (params: { start: string; end: string; keyword?: string; level?: string }, options?: ApiRequestOptions) => api.get('/admin/logs/download', withRequestOptions({
         params,
         responseType: 'blob',
+    }, options)),
+    previewLogs: (
+        params: { start: string; end: string; keyword?: string; level?: string; limit?: number },
+        options?: ApiRequestOptions,
+    ) => api.get<AdminLogPreviewResponse>('/admin/logs/preview', withRequestOptions({
+        params: {
+            start: normalizeTextParam(params.start, 40),
+            end: normalizeTextParam(params.end, 40),
+            keyword: normalizeTextParam(params.keyword, 120) || undefined,
+            level: normalizeTextParam(params.level, 20).toUpperCase() || undefined,
+            limit: params.limit == null ? undefined : normalizeBoundedPositiveInt(params.limit, 200, 2000),
+        },
     }, options)),
     getTrafficControlStatus: (options?: ApiRequestOptions) => api.get<AdminTrafficControlStatus>('/admin/traffic-control', withRequestOptions({}, options)),
     clearRateLimitCounters: (options?: ApiRequestOptions) => postWithOptions<AdminTrafficControlStatus>('/admin/traffic-control/rate-limit/clear', null, options),
@@ -460,6 +518,46 @@ export const adminApi = {
             return response;
         }),
     deleteUser: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/users/${toPathId(id)}`, options).finally(clearAdminUserCache),
+    getLoyaltySummary: (options?: ApiRequestOptions) =>
+        api.get<AdminLoyaltySummary>('/admin/loyalty/summary', withRequestOptions({}, options)),
+    getLoyaltyAccounts: (
+        params?: { page?: number; size?: number; tier?: string; keyword?: string },
+        options?: ApiRequestOptions,
+    ) => api.get<AdminLoyaltyAccountPage>('/admin/loyalty/accounts', withRequestOptions({
+        params: {
+            page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000),
+            size: normalizeBoundedPositiveInt(params?.size, 20, 100),
+            tier: normalizeTextParam(params?.tier, 32).toUpperCase() || undefined,
+            keyword: normalizeTextParam(params?.keyword, 120) || undefined,
+        },
+    }, options)),
+    getUserLoyalty: (
+        userId: number,
+        params?: { page?: number; size?: number },
+        options?: ApiRequestOptions,
+    ) => api.get<AdminUserLoyaltyResponse>(`/admin/users/${toPathId(userId)}/loyalty`, withRequestOptions({
+        params: {
+            page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000),
+            size: normalizeBoundedPositiveInt(params?.size, 20, 100),
+        },
+    }, options)),
+    adjustUserLoyalty: (
+        userId: number,
+        payload: AdminLoyaltyAdjustRequest,
+        options?: ApiRequestOptions,
+    ) => {
+        const idempotencyKey = normalizeTextParam(payload.idempotencyKey, 80);
+        const body = {
+            pointsDelta: Math.trunc(Number(payload.pointsDelta) || 0),
+            reason: normalizeTextParam(payload.reason, 200),
+            ...(idempotencyKey ? { idempotencyKey } : {}),
+        };
+        return postWithOptions<AdminLoyaltyAdjustResponse>(
+            `/admin/users/${toPathId(userId)}/loyalty/adjust`,
+            body,
+            options,
+        ).finally(clearAdminUserCache);
+    },
     getRoles: (options?: ApiRequestOptions) => cachedGet(
         adminRoleCache,
         adminRoleRequests,
@@ -509,29 +607,43 @@ export const adminApi = {
             });
         return adminRuntime.permissionsRequest;
     },
-    getOrders: (status?: string, options?: ApiRequestOptions) => {
+    getOrders: (status?: string, options?: ApiRequestOptions & { invoiceRequested?: boolean }) => {
         const normalizedStatus = normalizeTextParam(status, 40) || undefined;
+        const { invoiceRequested, ...requestOptions } = options || {};
+        const normalizedInvoiceRequested = invoiceRequested === undefined ? undefined : Boolean(invoiceRequested);
+        const hasRequestOptions = Boolean(options && Object.keys(requestOptions).length > 0);
+        const loaderOptions = hasRequestOptions ? requestOptions : undefined;
         return cachedGet(
             adminOrderCache,
             adminOrderRequests,
-            `page-compat:${normalizedStatus || ''}`,
+            `page-compat:${normalizedStatus || ''}:${normalizedInvoiceRequested ?? ''}`,
             ADMIN_ORDER_CACHE_MS,
             () => api.get<AdminOrderPage>('/admin/orders/page', {
-                params: { status: normalizedStatus, page: 1, size: 20 },
-                ...withRequestOptions({}, cacheLoaderOptions(options)),
+                params: {
+                    status: normalizedStatus,
+                    ...(normalizedInvoiceRequested !== undefined ? { invoiceRequested: normalizedInvoiceRequested } : {}),
+                    page: 1,
+                    size: 20,
+                },
+                ...withRequestOptions({}, cacheLoaderOptions(loaderOptions)),
             }),
-            options,
+            loaderOptions,
         );
     },
-    getOrdersPage: (params?: { status?: string; search?: string; quick?: string; page?: number; size?: number }, options?: ApiRequestOptions) => {
+    getOrdersPage: (
+        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean; page?: number; size?: number },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedInvoiceRequested = params?.invoiceRequested === undefined ? undefined : Boolean(params.invoiceRequested);
         const normalizedParams = {
             status: normalizeTextParam(params?.status, 40) || undefined,
             search: normalizeTextParam(params?.search, 120) || undefined,
             quick: normalizeTextParam(params?.quick, 40) || undefined,
+            ...(normalizedInvoiceRequested !== undefined ? { invoiceRequested: normalizedInvoiceRequested } : {}),
             page: normalizeBoundedPositiveInt(params?.page, 1, 100000),
             size: normalizeBoundedPositiveInt(params?.size, 20, 100),
         };
-        const cacheKey = `page:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.quick || ''}:${normalizedParams.page}:${normalizedParams.size}`;
+        const cacheKey = `page:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.quick || ''}:${normalizedInvoiceRequested ?? ''}:${normalizedParams.page}:${normalizedParams.size}`;
         return cachedGet(
             adminOrderCache,
             adminOrderRequests,
@@ -542,11 +654,33 @@ export const adminApi = {
         );
     },
     getOrder: (id: number, options?: ApiRequestOptions) => api.get<Order>(`/admin/orders/${toPathId(id)}`, withRequestOptions({}, options)),
-    exportOrders: (status?: string, search?: string, quick?: string, options?: ApiRequestOptions) => api.get('/admin/orders/export', withRequestOptions({
+    exportOrders: (
+        status?: string,
+        search?: string,
+        quick?: string,
+        options?: ApiRequestOptions & { invoiceRequested?: boolean },
+    ) => {
+        const { invoiceRequested, ...requestOptions } = options || {};
+        const hasRequestOptions = Boolean(options && Object.keys(requestOptions).length > 0);
+        return api.get('/admin/orders/export', withRequestOptions({
+            params: {
+                status: normalizeTextParam(status, 40) || undefined,
+                search: normalizeTextParam(search, 120) || undefined,
+                quick: normalizeTextParam(quick, 40) || undefined,
+                ...(invoiceRequested !== undefined ? { invoiceRequested: Boolean(invoiceRequested) } : {}),
+            },
+            responseType: 'blob',
+        }, hasRequestOptions ? requestOptions : undefined));
+    },
+    exportOrdersCsv: (
+        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean },
+        options?: ApiRequestOptions,
+    ) => api.get('/admin/orders/export', withRequestOptions({
         params: {
-            status: normalizeTextParam(status, 40) || undefined,
-            search: normalizeTextParam(search, 120) || undefined,
-            quick: normalizeTextParam(quick, 40) || undefined,
+            status: normalizeTextParam(params?.status, 40) || undefined,
+            search: normalizeTextParam(params?.search, 120) || undefined,
+            quick: normalizeTextParam(params?.quick, 40) || undefined,
+            ...(params?.invoiceRequested !== undefined ? { invoiceRequested: Boolean(params.invoiceRequested) } : {}),
         },
         responseType: 'blob',
     }, options)),
@@ -591,12 +725,13 @@ export const adminApi = {
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
     syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderCache),
-    getProducts: (params?: { keyword?: string; categoryId?: number; status?: string; featured?: boolean; discount?: boolean; minPrice?: number; maxPrice?: number; page?: number; size?: number; sort?: string }, options?: ApiRequestOptions) =>
+    getProducts: (params?: { keyword?: string; categoryId?: number; status?: string; level?: InventoryLevelFilter | string; featured?: boolean; discount?: boolean; minPrice?: number; maxPrice?: number; page?: number; size?: number; sort?: string }, options?: ApiRequestOptions) =>
         api.get<AdminProductPage | Product[]>('/admin/products', withRequestOptions({
             params: params ? {
                 keyword: normalizeTextParam(params.keyword, 120) || undefined,
                 categoryId: normalizePositiveInt(params.categoryId) || undefined,
                 status: normalizeTextParam(params.status, MAX_PRODUCT_STATUS_LENGTH).toUpperCase() || undefined,
+                level: normalizeInventoryLevelParam(params.level),
                 featured: params.featured,
                 discount: params.discount,
                 ...normalizePriceRange(params.minPrice, params.maxPrice),
@@ -605,6 +740,13 @@ export const adminApi = {
                 sort: normalizeTextParam(params.sort, 80) || undefined,
             } : undefined,
         }, options)).then(normalizeProductAdminPageResponse),
+    getProductBoughtTogether: (productId: number, limit = 4, options?: ApiRequestOptions) =>
+        api.get<BoughtTogetherProduct[]>(
+            `/admin/products/${toPathId(productId)}/bought-together`,
+            withRequestOptions({
+                params: { limit: normalizeBoundedPositiveInt(limit, 4, 12) },
+            }, options),
+        ).then(withArrayData),
     getInventorySummary: (options?: ApiRequestOptions) => api.get<AdminInventorySummary>('/admin/products/inventory-summary', withRequestOptions({}, options)),
     batchAdjustStock: (payload: AdminProductBatchStockRequest, options?: ApiRequestOptions) => {
         const normalizedMode = normalizeTextParam(payload.mode, 20).toUpperCase();
@@ -721,7 +863,18 @@ export const adminApi = {
         api.get<Blob>('/admin/orders/batch-ship/template', withRequestOptions({
             params: { includePending: Boolean(includePending) },
             responseType: 'blob',
-        }, options)),
+        }, options)).then((response) => {
+            const sampleHeader = readResponseHeader(response?.headers, 'X-Template-Sample').toLowerCase();
+            const rowCountHeader = readResponseHeader(response?.headers, 'X-Template-Row-Count');
+            const parsedRowCount = Number(rowCountHeader);
+            const sampleFallback = sampleHeader === 'true';
+            const rowCount = Number.isFinite(parsedRowCount) && parsedRowCount >= 0 ? Math.floor(parsedRowCount) : 0;
+            return {
+                ...response,
+                sampleFallback,
+                rowCount,
+            } as AxiosResponse<Blob> & AdminBatchShipTemplateMetadata;
+        }),
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
         putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>
@@ -742,14 +895,15 @@ export const adminApi = {
         }, options)).then(withArrayData),
     importProductFromUrl: (url: string) =>
         api.post<ProductUrlImportPreview>('/admin/products/import-url', { url: normalizeTextParam(url, 2048) }),
-    getReviews: (params?: { status?: string; search?: string; page?: number; size?: number }, options?: ApiRequestOptions) => {
+    getReviews: (params?: { status?: string; search?: string; quick?: string; page?: number; size?: number }, options?: ApiRequestOptions) => {
         const normalizedParams = {
             status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,
             search: normalizeTextParam(params?.search, 120) || undefined,
+            quick: normalizeTextParam(params?.quick, 40).toUpperCase() || undefined,
             page: normalizeBoundedPositiveInt(params?.page, 1, 1_000_000),
             size: normalizeBoundedPositiveInt(params?.size, 20, 100),
         };
-        const cacheKey = `reviews:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.page}:${normalizedParams.size}`;
+        const cacheKey = `reviews:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.quick || ''}:${normalizedParams.page}:${normalizedParams.size}`;
         return cachedGet(adminReviewCache, adminReviewRequests, cacheKey, ADMIN_REVIEW_CACHE_MS, () =>
             api.get<AdminReviewPage | Review[]>('/admin/reviews', withRequestOptions({ params: normalizedParams }, cacheLoaderOptions(options))).then(normalizeAdminReviewPageResponse), options);
     },

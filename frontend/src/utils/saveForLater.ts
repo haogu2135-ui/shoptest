@@ -355,11 +355,16 @@ export const saveItemForLaterAccountAware = async (
   const saved = mapSavedCartItemDto(response?.data, item);
   if (!saved) return null;
   if (getAuthToken() === token) {
-    const existing = cachedAuthSavedItems ?? [];
-    const next = [saved, ...existing.filter((entry) => entry.id !== saved.id)];
-    cachedAuthToken = token;
-    cachedAuthSavedItems = next;
-    emitSavedItemsUpdated('remote', next.length);
+    if (cachedAuthSavedItems !== null) {
+      const next = [saved, ...cachedAuthSavedItems.filter((entry) => entry.id !== saved.id)];
+      cachedAuthToken = token;
+      cachedAuthSavedItems = next;
+      emitSavedItemsUpdated('remote', next.length);
+    } else {
+      cachedAuthToken = null;
+      cachedAuthSavedItems = null;
+      emitSavedItemsUpdated('remote', 1);
+    }
   }
   return saved;
 };
@@ -382,11 +387,16 @@ export const removeSavedItemAccountAware = async (
     options?.signal ? { signal: options.signal } : undefined,
   );
   if (getAuthToken() === token) {
-    const next = (cachedAuthSavedItems ?? []).filter((entry) => entry.id !== normalizedId);
-    cachedAuthToken = token;
-    cachedAuthSavedItems = next;
-    emitSavedItemsUpdated('remote', next.length);
-    return [...next];
+    if (cachedAuthSavedItems !== null) {
+      const next = cachedAuthSavedItems.filter((entry) => entry.id !== normalizedId);
+      cachedAuthToken = token;
+      cachedAuthSavedItems = next;
+      emitSavedItemsUpdated('remote', next.length);
+      return [...next];
+    }
+    cachedAuthToken = null;
+    cachedAuthSavedItems = null;
+    emitSavedItemsUpdated('remote', 0);
   }
   return [];
 };
@@ -410,12 +420,20 @@ export const moveSavedItemToCartAccountAware = async (
     options?.signal ? { signal: options.signal } : undefined,
   );
   const data = response?.data;
-  const nextItems = Array.isArray(data?.savedItems)
+  const hasAuthoritativeSavedItems = Array.isArray(data?.savedItems);
+  const nextItems = hasAuthoritativeSavedItems
     ? mapSavedCartItemList(data.savedItems)
-    : (cachedAuthSavedItems ?? []).filter((entry) => entry.id !== normalizedId);
+    : cachedAuthSavedItems !== null
+      ? cachedAuthSavedItems.filter((entry) => entry.id !== normalizedId)
+      : [];
   if (getAuthToken() === token) {
-    cachedAuthToken = token;
-    cachedAuthSavedItems = nextItems;
+    if (hasAuthoritativeSavedItems || cachedAuthSavedItems !== null) {
+      cachedAuthToken = token;
+      cachedAuthSavedItems = nextItems;
+    } else {
+      cachedAuthToken = null;
+      cachedAuthSavedItems = null;
+    }
     emitSavedItemsUpdated('remote', nextItems.length);
   }
   return {

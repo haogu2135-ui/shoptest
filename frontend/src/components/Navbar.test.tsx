@@ -13,6 +13,7 @@ jest.mock('../api', () => ({
   clearStoredAuthSession: jest.fn(),
   couponApi: { getAvailableByUser: jest.fn() },
   createApiAbortController: () => new AbortController(),
+  loyaltyApi: { getMyLoyalty: jest.fn() },
   notificationApi: { getUnreadCount: jest.fn() },
   productApi: { getByIds: jest.fn() },
   searchApi: { suggest: jest.fn(() => Promise.resolve({ data: { keywords: [], categories: [], products: [] } })) },
@@ -71,6 +72,9 @@ jest.mock('../i18n', () => {
         'nav.language': 'Language',
         'nav.login': 'Log in',
         'nav.logout': 'Log out',
+        'nav.loyaltyRewards': 'Paw Rewards',
+        'nav.loyaltyPointsBadge': '{points} pts',
+        'nav.loyaltyPointsAria': 'Paw Rewards balance: {points} points',
         'nav.mobileApp': 'Android app',
         'nav.mobileAppShort': 'App',
         'nav.mobileAppUnavailable': 'The Android package is not published yet. Please try again later.',
@@ -188,8 +192,8 @@ jest.mock('../utils/announcementLinks', () => ({
   normalizeAnnouncementLink: jest.fn(() => ''),
 }));
 
-const Navbar = require('./Navbar').default as typeof import('./Navbar').default;
-const { announcementApi, cartApi, clearStoredAuthSession, couponApi, notificationApi, userApi, wishlistApi } = require('../api');
+const { default: Navbar, LOYALTY_UPDATED_EVENT } = require('./Navbar') as typeof import('./Navbar');
+const { announcementApi, cartApi, clearStoredAuthSession, couponApi, loyaltyApi, notificationApi, userApi, wishlistApi } = require('../api');
 const { adminApi } = require('../api/admin');
 const {
   fetchLatestMobileRelease,
@@ -240,7 +244,7 @@ describe('Navbar Android app download entry', () => {
   it('binds announcement, admin, and badge reads to the Navbar lifecycle', () => {
     const source = readNavbarSource();
 
-    expect(source).toContain("import { announcementApi, cartApi, couponApi, createApiAbortController, notificationApi, productApi, userApi, wishlistApi } from '../api';");
+    expect(source).toContain("import { announcementApi, cartApi, couponApi, createApiAbortController, loyaltyApi, notificationApi, productApi, userApi, wishlistApi } from '../api';");
     expect(source).toContain('announcementApi.getActive(4, { signal: abortController.signal })');
     expect(source).toContain('userApi.getProfile({ signal: abortController.signal })');
     expect(source).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
@@ -259,6 +263,7 @@ describe('Navbar Android app download entry', () => {
     (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({ data: { permissions: [], role: 'USER' } });
     (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
     (couponApi.getAvailableByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({ data: { pointsBalance: 0, tier: 'BRONZE' } });
     (notificationApi.getUnreadCount as jest.Mock).mockResolvedValue({ data: { count: 0 } });
     (userApi.getProfile as jest.Mock).mockResolvedValue({ data: { role: 'USER' } });
     (userApi.logout as jest.Mock).mockResolvedValue({ data: {} });
@@ -959,5 +964,51 @@ describe('Navbar Android app download entry', () => {
       (rolesMock.getEffectiveRole as jest.Mock).mockReturnValue('');
       (rolesMock.isAdminRole as jest.Mock).mockReturnValue(false);
     }
+  });
+
+  it('displays the loyalty points pill for signed-in users and refreshes on shop:loyalty-updated', async () => {
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValueOnce({
+      data: { pointsBalance: 320, tier: 'SILVER' },
+    });
+    mockUseAuth.mockReturnValue({
+      user: { id: 12, username: 'Mia', role: 'USER' },
+      token: 'member-token',
+      login: mockLoginAuthSession,
+      logout: mockLogoutAuthSession,
+      loading: false,
+    });
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'username') return 'Mia';
+      return null;
+    });
+
+    renderNavbar();
+
+    const pill = await screen.findByTestId('nav-loyalty-pill');
+    expect(pill).toHaveAttribute('href', '/profile?tab=rewards');
+    expect(pill).toHaveTextContent('320 pts');
+
+    // Dropdown also exposes Paw Rewards with the live points balance
+    const moreTrigger = (await screen.findAllByRole('button', { name: /^More:/ }))[0];
+    fireEvent.click(moreTrigger);
+    expect(await screen.findByTestId('nav-dropdown-loyalty-points')).toHaveTextContent('320 pts');
+
+    // Immediate optimistic update via detail payload
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(LOYALTY_UPDATED_EVENT, { detail: { pointsBalance: 540 } }));
+    });
+    expect(screen.getByTestId('nav-loyalty-pill')).toHaveTextContent('540 pts');
+
+    // Event without detail triggers a debounced backend refresh
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValueOnce({
+      data: { pointsBalance: 615, tier: 'GOLD' },
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(LOYALTY_UPDATED_EVENT));
+      await new Promise((resolve) => setTimeout(resolve, NAV_BADGE_DEBOUNCE_WAIT_MS));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('nav-loyalty-pill')).toHaveTextContent('615 pts');
+    });
   });
 });

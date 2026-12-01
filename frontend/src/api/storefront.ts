@@ -14,6 +14,8 @@ import type {
   CouponPublic,
   CouponQuote,
   GuestOrderCredentials,
+  GuestPromoQuoteRequest,
+  GuestPromoQuoteResponse,
   LogisticsCarrier,
   LogisticsTrackResponse,
   LoyaltyRedeemResponse,
@@ -1119,9 +1121,43 @@ export const couponApi = {
             ? api.post<CouponQuote>('/coupons/me/quote', body, withRequestOptions({}, options))
             : api.post<CouponQuote>('/coupons/me/quote', body);
     },
+    quoteGuestPromoCode: (payload: GuestPromoQuoteRequest, options?: ApiRequestOptions) => {
+        const code = normalizeTextParam(payload.code, MAX_COUPON_CODE_LENGTH).toUpperCase();
+        const subtotal = normalizeNonNegativeNumberParam(payload.subtotal);
+        const shippingFee = normalizeNonNegativeNumberParam(payload.shippingFee);
+        const items = Array.isArray(payload.items)
+            ? payload.items
+                .map((item) => {
+                    const productId = normalizePositiveInt(item?.productId);
+                    if (!productId) return null;
+                    const quantity = normalizeBoundedPositiveInt(item?.quantity, 1, 999);
+                    const unitPrice = normalizeNonNegativeNumberParam(item?.unitPrice);
+                    const selectedSpecs = normalizeTextParam(item?.selectedSpecs, MAX_SELECTED_SPECS_LENGTH);
+                    return {
+                        productId,
+                        quantity,
+                        ...(unitPrice !== undefined ? { unitPrice } : {}),
+                        ...(selectedSpecs ? { selectedSpecs } : {}),
+                    };
+                })
+                .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+            : undefined;
+        const body = {
+            code,
+            ...(subtotal !== undefined ? { subtotal } : {}),
+            ...(shippingFee !== undefined ? { shippingFee } : {}),
+            ...(items && items.length > 0 ? { items } : {}),
+        };
+        return api.post<GuestPromoQuoteResponse>(
+            '/coupons/guest-quote',
+            body,
+            anonymousRequestConfig(withRequestOptions({}, options)),
+        );
+    },
 };
 
 export const redeemCouponCode = couponApi.redeemCode;
+export const quoteGuestPromoCode = couponApi.quoteGuestPromoCode;
 
 export const paymentApi = {
     getInfo: (options?: ApiRequestOptions) => api.get<{ status: string; channels: PaymentChannel[]; endpoints: Record<string, string> }>('/payments', anonymousGetConfig(undefined, options)),

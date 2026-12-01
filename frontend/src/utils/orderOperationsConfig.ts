@@ -7,6 +7,16 @@ const SLA_DUE_SOON_MAX_HOURS = 6;
 export const orderNeedsActionStatuses = ['PENDING_SHIPMENT', 'RETURN_REQUESTED', 'RETURN_SHIPPED'];
 export const orderShippableStatus = 'PENDING_SHIPMENT';
 
+export const DIRECT_REFUND_ORDER_STATUSES = new Set([
+  'PENDING_SHIPMENT',
+  'SHIPPED',
+  'COMPLETED',
+  'RETURN_REQUESTED',
+  'RETURN_APPROVED',
+  'RETURN_SHIPPED',
+  'RETURN_REFUNDING',
+]);
+
 export const orderStatusColors: Record<string, string> = {
   PENDING_PAYMENT: 'orange',
   PENDING_SHIPMENT: 'blue',
@@ -133,7 +143,28 @@ export const isOrderNeedsAction = (order: Order) => orderNeedsActionStatuses.inc
 
 export const isOrderShippable = (order: Order) => order.status === orderShippableStatus;
 
-export const isOrderRefunded = (order: Order) => order.status === 'RETURNED' || order.status === 'REFUNDED' || Boolean(order.refundedAt);
+const toCurrencyCents = (value: unknown) => {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? Math.round(numeric * 100) : 0;
+};
+
+export const isOrderRefunded = (order: Order) => {
+  if (order.status === 'RETURNED' || order.status === 'REFUNDED') {
+    return true;
+  }
+  const totalCents = toCurrencyCents(order.totalAmount);
+  const refundedCents = toCurrencyCents(order.refundedAmount);
+  return totalCents > 0 && refundedCents >= totalCents;
+};
+
+export const isOrderPartiallyRefunded = (order: Order) => {
+  if (isOrderRefunded(order)) {
+    return false;
+  }
+  const totalCents = toCurrencyCents(order.totalAmount);
+  const refundedCents = toCurrencyCents(order.refundedAmount);
+  return refundedCents > 0 && (totalCents <= 0 || refundedCents < totalCents);
+};
 
 export type OrderSlaState = {
   overdue: boolean;

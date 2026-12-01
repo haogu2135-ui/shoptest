@@ -7,7 +7,7 @@ import ShopBadge from './ShopBadge';
 import ShopDropdown from './ShopDropdown';
 import ShopSelect from './ShopSelect';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { announcementApi, cartApi, couponApi, createApiAbortController, notificationApi, productApi, userApi, wishlistApi } from '../api';
+import { announcementApi, cartApi, couponApi, createApiAbortController, loyaltyApi, notificationApi, productApi, userApi, wishlistApi } from '../api';
 import { searchApi } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { LANGUAGE_LABELS, type Language, SUPPORTED_LANGUAGES, useLanguage } from '../i18n';
@@ -57,6 +57,11 @@ import {
 } from '../utils/searchHistory';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import './Navbar.css';
+
+export const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
+export type LoyaltyUpdatedEventDetail = {
+  pointsBalance?: number;
+};
 
 const NAV_SEARCH_MAX_LENGTH = 80;
 const NAV_SEARCH_SUGGEST_DEBOUNCE_MS = 250;
@@ -182,6 +187,7 @@ const Navbar: React.FC = () => {
   const [couponCount, setCouponCount] = useState(0);
   const [compareCount, setCompareCount] = useState(0);
   const [alertCount, setAlertCount] = useState(0);
+  const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
   const [announcements, setAnnouncements] = useState<SiteAnnouncementPublic[]>([]);
   const [announcementPaused, setAnnouncementPaused] = useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
@@ -680,6 +686,24 @@ const Navbar: React.FC = () => {
         }
       }
     };
+    const refreshLoyaltyPoints = async () => {
+      const { isCurrentRefresh, signal } = claimBadgeRefresh('loyalty');
+      if (!token || typeof loyaltyApi?.getMyLoyalty !== 'function') {
+        setLoyaltyPoints(null);
+        return;
+      }
+      try {
+        const res = await loyaltyApi.getMyLoyalty({ signal });
+        if (isCurrentRefresh()) {
+          const numeric = Number(res?.data?.pointsBalance);
+          setLoyaltyPoints(Number.isFinite(numeric) && numeric >= 0 ? Math.floor(numeric) : 0);
+        }
+      } catch (error) {
+        if (!signal.aborted && isCurrentRefresh()) {
+          reportNonBlockingError('Navbar.refreshLoyaltyBadge', error);
+        }
+      }
+    };
     const refreshAccountBadgeCounts = async () => {
       // Payment instructions already perform order/payment verification and
       // polling. Keep the credentialed payment surface free of optional
@@ -695,6 +719,8 @@ const Navbar: React.FC = () => {
       await refreshCouponCount();
       if (disposed) return;
       await refreshAlertCount();
+      if (disposed) return;
+      await refreshLoyaltyPoints();
     };
     const refreshLocalCountsFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-product-compare') refreshCompareCount();
@@ -728,6 +754,20 @@ const Navbar: React.FC = () => {
     const refreshUnreadCountFromEvent = () => queueMergedRefresh('unread', refreshUnreadCount);
     const refreshWishlistCountFromEvent = () => queueMergedRefresh('wishlist', refreshWishlistCount);
     const refreshCouponCountFromEvent = () => queueMergedRefresh('coupons', refreshCouponCount);
+    const refreshLoyaltyFromEvent = (event?: Event) => {
+      const detail = (event as CustomEvent<LoyaltyUpdatedEventDetail | undefined>)?.detail;
+      if (detail && detail.pointsBalance !== undefined && detail.pointsBalance !== null) {
+        const numeric = Number(detail.pointsBalance);
+        if (Number.isFinite(numeric) && numeric >= 0) {
+          cancelMergedRefresh('loyalty');
+          badgeAbortControllers.loyalty?.abort();
+          delete badgeAbortControllers.loyalty;
+          setLoyaltyPoints(Math.floor(numeric));
+          return;
+        }
+      }
+      queueMergedRefresh('loyalty', refreshLoyaltyPoints);
+    };
 
     refreshCompareCount();
     if (!token) {
@@ -735,6 +775,7 @@ const Navbar: React.FC = () => {
       setUnreadCount(0);
       setWishlistCount(0);
       setCouponCount(0);
+      setLoyaltyPoints(null);
       queueIdleRefresh(refreshAlertCount, 900);
     } else {
       queueIdleRefresh(refreshAccountBadgeCounts, 650);
@@ -746,6 +787,7 @@ const Navbar: React.FC = () => {
     window.addEventListener('shop:notifications-updated', refreshUnreadCountFromEvent);
     window.addEventListener('shop:wishlist-updated', refreshWishlistCountFromEvent);
     window.addEventListener('shop:coupons-updated', refreshCouponCountFromEvent);
+    window.addEventListener(LOYALTY_UPDATED_EVENT, refreshLoyaltyFromEvent);
     window.addEventListener('storage', refreshLocalCountsFromStorage);
     return () => {
       disposed = true;
@@ -760,6 +802,7 @@ const Navbar: React.FC = () => {
       window.removeEventListener('shop:notifications-updated', refreshUnreadCountFromEvent);
       window.removeEventListener('shop:wishlist-updated', refreshWishlistCountFromEvent);
       window.removeEventListener('shop:coupons-updated', refreshCouponCountFromEvent);
+      window.removeEventListener(LOYALTY_UPDATED_EVENT, refreshLoyaltyFromEvent);
       window.removeEventListener('storage', refreshLocalCountsFromStorage);
     };
   }, [isPaymentInstructionsRoute, showBadgeLoadWarning, token]);
@@ -771,6 +814,7 @@ const Navbar: React.FC = () => {
     setUnreadCount(0);
     setWishlistCount(0);
     setCouponCount(0);
+    setLoyaltyPoints(null);
     setOpenDropdowns({});
     badgeLoadWarningShown.current = false;
     navigate(loginUrl, { replace: true });
@@ -1286,6 +1330,18 @@ const Navbar: React.FC = () => {
             />
             {token ? (
               <>
+                {loyaltyPoints !== null ? (
+                  <Link
+                    to="/profile?tab=rewards"
+                    className="shop-nav__loyaltyPill"
+                    data-testid="nav-loyalty-pill"
+                    aria-label={t('nav.loyaltyPointsAria', { points: loyaltyPoints.toLocaleString() })}
+                    title={t('nav.loyaltyPointsAria', { points: loyaltyPoints.toLocaleString() })}
+                  >
+                    <ShopIcon path={SI.star} />
+                    <span>{t('nav.loyaltyPointsBadge', { points: loyaltyPoints.toLocaleString() })}</span>
+                  </Link>
+                ) : null}
                 <Link to="/profile">
                   <ShopIcon path={SI.user} /> {username || t('nav.account')}
                 </Link>
@@ -1786,6 +1842,21 @@ const Navbar: React.FC = () => {
                   open={isDropdownOpen('account-more')}
                   onOpenChange={(open) => setDropdownOpen('account-more', open)}
                   items={[
+                    {
+                      key: 'loyalty-rewards',
+                      icon: <ShopIcon path={SI.star} />,
+                      label: (
+                        <span className="shop-nav__dropdownLoyalty">
+                          <span>{t('nav.loyaltyRewards')}</span>
+                          {loyaltyPoints !== null ? (
+                            <span className="shop-nav__dropdownLoyaltyPill" data-testid="nav-dropdown-loyalty-points">
+                              {t('nav.loyaltyPointsBadge', { points: loyaltyPoints.toLocaleString() })}
+                            </span>
+                          ) : null}
+                        </span>
+                      ),
+                      onClick: () => navigate('/profile?tab=rewards'),
+                    },
                     ...(androidDownloadMenuItem ? [androidDownloadMenuItem] : []),
                     {
                       key: 'locale-settings',

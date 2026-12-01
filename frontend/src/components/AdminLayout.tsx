@@ -23,6 +23,7 @@ import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import {
   BUGS_ACCESS_PERMISSIONS,
   BUGS_WRITE_PERMISSION,
+  DOCKER_READ_PERMISSION,
   getEffectiveRole,
   isAdminRole,
   isSuperAdminRole,

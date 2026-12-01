@@ -3906,4 +3906,183 @@ const { adminApi } = require('./admin');
       expect.objectContaining({ params: { staleHours: 720, limit: 50 } }),
     );
   });
+
+  it('supports Round 5 guest promo quotes, admin loyalty, abandoned-cart reminders, FBT preview, log preview, and filter/template metadata', async () => {
+    const { adminApi } = await import('./admin');
+    const { couponApi } = await import('./index');
+
+    // Guest promo quote
+    mockPost.mockResolvedValueOnce({
+      data: {
+        valid: true,
+        code: 'SAVE10',
+        couponName: '10% Off',
+        subtotal: 240,
+        discountAmount: 24,
+        finalAmount: 216,
+        reason: null,
+      },
+    });
+    const guestQuote = await couponApi.quoteGuestPromoCode({
+      code: '  save10 ',
+      subtotal: 240,
+      shippingFee: 0,
+      items: [{ productId: 101, quantity: 2, unitPrice: 120, selectedSpecs: '{}' }],
+    });
+    expect(guestQuote.data.valid).toBe(true);
+    expect(guestQuote.data.discountAmount).toBe(24);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/coupons/guest-quote',
+      {
+        code: 'SAVE10',
+        subtotal: 240,
+        shippingFee: 0,
+        items: [{ productId: 101, quantity: 2, unitPrice: 120, selectedSpecs: '{}' }],
+      },
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    // Admin loyalty summary, accounts, user loyalty, and adjust
+    mockGet.mockResolvedValueOnce({
+      data: {
+        totalAccounts: 12,
+        tierCounts: { BRONZE: 8, SILVER: 2, GOLD: 1, PAW_VIP: 1 },
+        activePointsTotal: 5400,
+        lifetimePointsTotal: 9000,
+        lifetimeIssuedPoints: 9000,
+        lifetimeRedeemedPoints: 3600,
+        lifetimeSpendTotal: 15000,
+      },
+    });
+    const loyaltySummary = await adminApi.getLoyaltySummary();
+    expect(loyaltySummary.data.totalAccounts).toBe(12);
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/loyalty/summary', expect.any(Object));
+
+    mockGet.mockResolvedValueOnce({
+      data: { items: [], page: 0, size: 20, total: 0, totalPages: 0 },
+    });
+    await adminApi.getLoyaltyAccounts({ page: 1, size: 25, tier: ' gold ', keyword: ' ana ' });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/loyalty/accounts',
+      expect.objectContaining({ params: { page: 1, size: 25, tier: 'GOLD', keyword: 'ana' } }),
+    );
+
+    mockGet.mockResolvedValueOnce({
+      data: {
+        user: { id: 7, username: 'ana' },
+        account: { userId: 7, pointsBalance: 300, lifetimePoints: 500, lifetimeSpend: 1000, tier: 'SILVER', tierMultiplier: 1.25, nextTier: 'GOLD', spendToNextTier: 1500 },
+        ledger: { items: [], page: 0, size: 20, total: 0, totalPages: 0 },
+      },
+    });
+    const userLoyalty = await adminApi.getUserLoyalty(7, { page: 0, size: 10 });
+    expect(userLoyalty.data.account.pointsBalance).toBe(300);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/users/7/loyalty',
+      expect.objectContaining({ params: { page: 0, size: 10 } }),
+    );
+
+    mockPost.mockResolvedValueOnce({
+      data: {
+        account: { userId: 7, pointsBalance: 550, lifetimePoints: 750, lifetimeSpend: 1000, tier: 'SILVER', tierMultiplier: 1.25, nextTier: 'GOLD', spendToNextTier: 1500 },
+        ledgerEntry: { id: 99, deltaPoints: 250, balanceAfter: 550, eventType: 'ADMIN_ADJUST', createdAt: '2026-12-01T00:00:00Z' },
+        idempotentReplay: false,
+      },
+    });
+    const adjusted = await adminApi.adjustUserLoyalty(7, {
+      pointsDelta: 250,
+      reason: '  Goodwill credit  ',
+      idempotencyKey: 'adj-7-1',
+    });
+    expect(adjusted.data.account.pointsBalance).toBe(550);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/admin/users/7/loyalty/adjust',
+      { pointsDelta: 250, reason: 'Goodwill credit', idempotencyKey: 'adj-7-1' },
+    );
+
+    // Abandoned cart remind
+    mockPost.mockResolvedValueOnce({
+      data: { staleHours: 72, limit: 30, dryRun: true, candidates: 4, eligibleCount: 3, sent: 0, skippedCooldown: 1, failed: 0, cooldownHours: 24 },
+    });
+    const remindRes = await adminApi.remindAbandonedCarts({ staleHours: 72, limit: 30, dryRun: true });
+    expect(remindRes.data.eligibleCount).toBe(3);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/admin/analytics/abandoned-carts/remind',
+      { staleHours: 72, limit: 30, dryRun: true },
+    );
+
+    // Admin FBT preview
+    mockGet.mockResolvedValueOnce({
+      data: [{ id: 88, name: 'Collar', price: 199, stock: 5, categoryId: 2, imageUrl: '/c.jpg', description: '', coPurchaseCount: 4, source: 'CO_PURCHASE' }],
+    });
+    const adminFbt = await adminApi.getProductBoughtTogether(42, 99);
+    expect(adminFbt.data).toHaveLength(1);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/products/42/bought-together',
+      expect.objectContaining({ params: { limit: 12 } }),
+    );
+
+    // Log preview
+    mockGet.mockResolvedValueOnce({
+      data: { start: '2026-12-01T00:00:00', end: '2026-12-01T12:00:00', limit: 100, matchedLines: 2, truncated: false, lines: ['INFO line1', 'ERROR line2'] },
+    });
+    const logPreview = await adminApi.previewLogs({
+      start: '2026-12-01T00:00:00',
+      end: '2026-12-01T12:00:00',
+      level: 'error',
+      keyword: ' timeout ',
+      limit: 100,
+    });
+    expect(logPreview.data.matchedLines).toBe(2);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/logs/preview',
+      expect.objectContaining({
+        params: {
+          start: '2026-12-01T00:00:00',
+          end: '2026-12-01T12:00:00',
+          keyword: 'timeout',
+          level: 'ERROR',
+          limit: 100,
+        },
+      }),
+    );
+
+    // Products level, Reviews quick, Orders invoiceRequested, and template metadata headers
+    mockGet.mockResolvedValueOnce({ data: { items: [], total: 0, page: 0, size: 20 } });
+    await adminApi.getProducts({ level: 'CRITICAL', page: 0, size: 20 });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/products',
+      expect.objectContaining({ params: expect.objectContaining({ level: 'critical' }) }),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: { items: [], total: 0, page: 1, size: 20, totalPages: 0 } });
+    await adminApi.getReviews({ quick: 'needs_reply', page: 1, size: 20 }, { bypassCache: true });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/reviews',
+      expect.objectContaining({ params: expect.objectContaining({ quick: 'NEEDS_REPLY' }) }),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: { items: [], total: 0, page: 1, size: 20, totalPages: 0 } });
+    await adminApi.getOrdersPage({ status: 'COMPLETED', invoiceRequested: true, page: 1, size: 20 }, { bypassCache: true });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/orders/page',
+      expect.objectContaining({ params: expect.objectContaining({ status: 'COMPLETED', invoiceRequested: true }) }),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: new Blob(['csv']) });
+    await adminApi.exportOrdersCsv({ status: 'PAID', invoiceRequested: true });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/admin/orders/export',
+      expect.objectContaining({ params: expect.objectContaining({ status: 'PAID', invoiceRequested: true }), responseType: 'blob' }),
+    );
+
+    const templateBlob = new Blob(['orderNo,trackingNumber,carrierCode\n'], { type: 'text/csv' });
+    mockGet.mockResolvedValueOnce({
+      data: templateBlob,
+      headers: { 'x-template-sample': 'true', 'x-template-row-count': '1' },
+    });
+    const templateRes = await adminApi.downloadBatchShipTemplate(true);
+    expect(templateRes.sampleFallback).toBe(true);
+    expect(templateRes.rowCount).toBe(1);
+    expect(templateRes.data).toBe(templateBlob);
+  });
 });

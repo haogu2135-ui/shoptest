@@ -264,4 +264,57 @@ describe('saveForLater', () => {
 
     window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
   });
+
+  it('does not poison unhydrated auth cache on save or remove so /cart hydrates the full server list', async () => {
+    localStorage.setItem('token', 'jwt-unhydrated-user');
+
+    mockedCartApi.saveForLater.mockResolvedValueOnce({
+      data: {
+        id: 702,
+        productId: 42,
+        quantity: 1,
+        productName: 'Harness',
+        imageUrl: '/harness.jpg',
+        effectivePrice: 180,
+        stock: 9,
+      },
+    } as never);
+
+    const saved = await saveItemForLaterAccountAware({
+      id: 33,
+      productId: 42,
+      quantity: 1,
+      productName: 'Harness',
+      imageUrl: '/harness.jpg',
+      price: 180,
+    });
+    expect(saved?.id).toBe(702);
+
+    // Because cache was null before saving, loadSavedForLaterItems must still hydrate full list from server
+    mockedCartApi.listSaved.mockResolvedValueOnce({
+      data: [
+        { id: 701, productId: 11, quantity: 1, productName: 'Pre-existing Bed', imageUrl: '/bed.jpg', effectivePrice: 499, stock: 4 },
+        { id: 702, productId: 42, quantity: 1, productName: 'Harness', imageUrl: '/harness.jpg', effectivePrice: 180, stock: 9 },
+      ],
+    } as never);
+
+    const hydrated = await loadSavedForLaterItems();
+    expect(mockedCartApi.listSaved).toHaveBeenCalledTimes(1);
+    expect(hydrated.map((item) => item.id)).toEqual([701, 702]);
+
+    // Same regression check for removeSavedItemAccountAware when cache is null
+    resetSavedForLaterCache();
+    mockedCartApi.removeSaved.mockResolvedValueOnce({ data: { message: 'removed' } } as never);
+    const removedResult = await removeSavedItemAccountAware(702);
+    expect(removedResult).toEqual([]);
+
+    mockedCartApi.listSaved.mockResolvedValueOnce({
+      data: [
+        { id: 701, productId: 11, quantity: 1, productName: 'Pre-existing Bed', imageUrl: '/bed.jpg', effectivePrice: 499, stock: 4 },
+      ],
+    } as never);
+    const rehydrated = await loadSavedForLaterItems();
+    expect(mockedCartApi.listSaved).toHaveBeenCalledTimes(2);
+    expect(rehydrated.map((item) => item.id)).toEqual([701]);
+  });
 });
