@@ -137,6 +137,24 @@ export interface AbandonedCartInsights {
     topProducts: AbandonedCartProductItem[];
 }
 
+export interface AdminAbandonedCartRemindRequest {
+    staleHours?: number;
+    limit?: number;
+    dryRun?: boolean;
+}
+
+export interface AdminAbandonedCartRemindResponse {
+    staleHours: number;
+    limit: number;
+    dryRun: boolean;
+    candidates: number;
+    eligibleCount: number;
+    sent: number;
+    skippedCooldown: number;
+    failed: number;
+    cooldownHours: number;
+}
+
 export interface DashboardStats {
     totalProducts: number;
     totalOrders: number;
@@ -409,6 +427,17 @@ export interface AdminLogManagementStatus {
 export interface AdminLogDebugRequest {
     loggerName?: string;
     enabled: boolean;
+}
+
+export interface AdminLogPreviewResponse {
+    start: string;
+    end: string;
+    keyword?: string | null;
+    level?: string | null;
+    limit: number;
+    matchedLines: number;
+    truncated: boolean;
+    lines: string[];
 }
 
 export interface AdminTrafficControlStatus {
@@ -1279,7 +1308,7 @@ export interface CouponPublic {
 }
 
 export interface Coupon extends CouponPublic {
-    scope?: 'PUBLIC' | 'ASSIGNED';
+    scope?: 'PUBLIC' | 'ASSIGNED' | 'PRIVATE';
     status?: string;
     totalQuantity?: number;
     claimedQuantity?: number;
@@ -1363,6 +1392,30 @@ export interface CouponQuote {
     payableAmount: number;
     selectedUserCouponId?: number;
     availableCoupons: UserCoupon[];
+}
+
+export interface GuestPromoQuoteItem {
+    productId: number;
+    quantity: number;
+    unitPrice?: number;
+    selectedSpecs?: string;
+}
+
+export interface GuestPromoQuoteRequest {
+    code: string;
+    subtotal?: number;
+    shippingFee?: number;
+    items?: GuestPromoQuoteItem[];
+}
+
+export interface GuestPromoQuoteResponse {
+    valid: boolean;
+    code: string;
+    couponName: string | null;
+    subtotal: number;
+    discountAmount: number;
+    finalAmount: number;
+    reason: string | null;
 }
 
 export interface OrderItem {
@@ -1908,4 +1961,91 @@ export interface LoyaltyRedeemResponse {
     pointsBalance: number;
     coupon: Coupon;
     userCoupon: UserCoupon;
+}
+
+export interface AdminLoyaltySummary {
+    totalAccounts: number;
+    tierCounts: Record<LoyaltyTier | string, number>;
+    activePointsTotal: number;
+    lifetimePointsTotal: number;
+    lifetimeIssuedPoints: number;
+    lifetimeRedeemedPoints: number;
+    lifetimeSpendTotal: number;
+}
+
+export interface AdminLoyaltyAccountItem {
+    userId: number;
+    username: string;
+    email?: string | null;
+    phone?: string | null;
+    userStatus?: string | null;
+    pointsBalance: number;
+    lifetimePoints: number;
+    lifetimeSpend: number;
+    tier: LoyaltyTier;
+    tierMultiplier: number;
+    updatedAt?: string | null;
+}
+
+export interface AdminLoyaltyAccountPage {
+    items: AdminLoyaltyAccountItem[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+}
+
+export interface AdminUserLoyaltyAccount {
+    userId: number;
+    pointsBalance: number;
+    lifetimePoints: number;
+    lifetimeSpend: number;
+    tier: LoyaltyTier;
+    tierMultiplier: number;
+    nextTier: LoyaltyTier | null;
+    spendToNextTier: number;
+    updatedAt?: string | null;
+}
+
+export interface AdminLoyaltyLedgerEntry extends LoyaltyLedgerEntry {
+    userId?: number;
+    referenceKey?: string | null;
+    spendDelta?: number | null;
+}
+
+export interface AdminUserLoyaltyLedgerPage {
+    items: AdminLoyaltyLedgerEntry[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+}
+
+export interface AdminUserLoyaltyResponse {
+    user: {
+        id: number;
+        username: string;
+        email?: string | null;
+        phone?: string | null;
+        status?: string | null;
+    };
+    account: AdminUserLoyaltyAccount;
+    ledger: AdminUserLoyaltyLedgerPage;
+}
+
+export interface AdminLoyaltyAdjustRequest {
+    pointsDelta: number;
+    reason: string;
+    idempotencyKey?: string;
+}
+
+export interface AdminLoyaltyAdjustResponse {
+    account: AdminUserLoyaltyAccount;
+    ledgerEntry: AdminLoyaltyLedgerEntry;
+    idempotentReplay: boolean;
+}
+
+export interface AdminBatchShipTemplateMetadata {
+    sampleFallback: boolean;
+    rowCount: number;
 }
