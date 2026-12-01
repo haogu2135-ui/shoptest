@@ -25,6 +25,7 @@ import com.example.shop.entity.User;
 import com.example.shop.entity.UserCoupon;
 import com.example.shop.module.order.OrderModule;
 import com.example.shop.repository.CartItemMapper;
+import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.CouponRepository;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
@@ -306,6 +307,7 @@ class CommerceCommercialFixesTest {
         when(runtimeConfig.getLong("payment.gateway-http-retry-initial-delay-ms", 500L)).thenReturn(0L);
         when(runtimeConfig.getLong("payment.gateway-http-retry-max-delay-ms", 5000L)).thenReturn(0L);
         when(runtimeConfig.getString(anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
                 .thenAnswer(invocation -> {
                     assertFalse(txManager.inTransaction, "External gateway HTTP must execute outside DB transaction/lock");
@@ -585,15 +587,21 @@ class CommerceCommercialFixesTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void productSearchCacheDoesNotHoldGlobalLockAcrossConcurrentDbLoads() throws Exception {
         ProductServiceImpl service = new ProductServiceImpl();
         ProductRepository productRepository = mock(ProductRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        ReviewRepository reviewRepository = mock(ReviewRepository.class);
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "categoryRepository", categoryRepository);
+        ReflectionTestUtils.setField(service, "reviewRepository", reviewRepository);
         ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
         when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000L)).thenReturn(30000L);
         when(runtimeConfig.getInt("product.search-cache-max-entries", 80)).thenReturn(80);
         when(runtimeConfig.getInt("product.search-legacy-max-results", 100)).thenReturn(100);
+        when(categoryRepository.findAll()).thenReturn(List.of());
 
         CountDownLatch bothEntered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
@@ -921,7 +929,7 @@ class CommerceCommercialFixesTest {
         savedCoupon.setName("Birthday Gift - Mochi");
 
         when(configRepository.findById(1L)).thenReturn(Optional.of(cfg));
-        when(runtimeConfig.getInt("pet.birthday-scan-batch-size", 500)).thenReturn(500);
+        when(runtimeConfig.getInt("pet.birthday-coupon-scan-batch-size", 500)).thenReturn(500);
         when(petProfileMapper.findBirthdayPetsAfterId(12, 1, 0L, 500)).thenReturn(List.of(pet));
         when(grantMapper.countByUserIdsAndBirthdayYear(List.of(42L), 2026)).thenReturn(List.of());
         when(couponRepository.save(any(Coupon.class))).thenReturn(savedCoupon);
