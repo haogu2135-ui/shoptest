@@ -415,7 +415,7 @@
         INNER JOIN order_items oi ON oi.order_id = o.id
         WHERE o.user_id = #{userId}
           AND o.status = 'COMPLETED'
-          AND o.created_at &gt;= #{cutoff}
+          AND COALESCE(o.completed_at, o.updated_at, o.created_at) &gt;= #{cutoff}
           AND oi.product_id = #{productId}
           AND NOT EXISTS (
               SELECT 1
@@ -424,7 +424,7 @@
                 AND r.product_id = #{productId}
                 AND r.user_id = #{userId}
           )
-        ORDER BY o.created_at DESC, o.id DESC
+        ORDER BY COALESCE(o.completed_at, o.updated_at, o.created_at) DESC, o.id DESC
         LIMIT #{limit}
     </select>
 

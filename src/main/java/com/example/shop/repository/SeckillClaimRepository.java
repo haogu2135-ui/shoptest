@@ -8,11 +8,16 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import javax.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface SeckillClaimRepository extends JpaRepository<SeckillClaim, Long> {
     Optional<SeckillClaim> findByCampaignIdAndUserId(Long campaignId, Long userId);
+
+    Optional<SeckillClaim> findByCampaignIdAndUserIdAndIdempotencyKey(Long campaignId, Long userId, String idempotencyKey);
+
+    List<SeckillClaim> findByCampaignIdAndItemIdAndUserId(Long campaignId, Long itemId, Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from SeckillClaim c where c.orderId = :orderId")

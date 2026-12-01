@@ -134,8 +134,9 @@ const Login: React.FC = () => {
 
   useEffect(() => {
     if (!alreadyAuthenticated) return;
+    if (location.pathname !== '/login' && !location.pathname.startsWith('/login/')) return;
     navigate(postLoginRedirectTarget, { replace: true });
-  }, [alreadyAuthenticated, navigate, postLoginRedirectTarget]);
+  }, [alreadyAuthenticated, location.pathname, navigate, postLoginRedirectTarget]);
 
   useEffect(() => {
     const prefill = normalizePasswordLogin(getSessionStorageItem('loginPrefill'));

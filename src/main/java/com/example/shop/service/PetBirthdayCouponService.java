@@ -12,6 +12,7 @@ import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.UserCouponMapper;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,8 @@ public class PetBirthdayCouponService {
     private final UserCouponMapper userCouponMapper;
     private final PetBirthdayCouponGrantMapper grantMapper;
     private final RuntimeConfigService runtimeConfig;
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     @Scheduled(cron = "${pet.birthday-coupon.cron:0 10 0 * * *}")
     @Transactional(rollbackFor = Exception.class)
@@ -150,7 +153,23 @@ public class PetBirthdayCouponService {
         userCouponMapper.insert(userCoupon);
         couponRepository.incrementClaimedQuantity(coupon.getId());
         grantCounts.merge(pet.getUserId(), 1, Integer::sum);
+        notifyBirthdayCouponGranted(pet, coupon);
         return 1;
+    }
+
+    private void notifyBirthdayCouponGranted(PetProfile pet, Coupon coupon) {
+        if (notificationService == null || pet == null || pet.getUserId() == null || coupon == null) {
+            return;
+        }
+        String petName = pet.getName() == null || pet.getName().trim().isEmpty() ? "your pet" : pet.getName().trim();
+        String couponName = coupon.getName() == null || coupon.getName().trim().isEmpty()
+                ? "Pet Birthday Gift"
+                : coupon.getName().trim();
+        notificationService.tryCreateNotification(
+                pet.getUserId(),
+                "PROMOTION",
+                "Happy birthday to " + petName + "!",
+                "We added a birthday coupon (" + couponName + ") to your account for " + petName + ".");
     }
 
     private Map<Long, Integer> loadBirthdayGrantCounts(List<PetProfile> pets, int birthdayYear) {

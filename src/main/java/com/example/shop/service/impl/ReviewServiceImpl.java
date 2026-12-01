@@ -17,6 +17,8 @@ import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewHelpfulVoteRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.repository.UserRepository;
+import com.example.shop.service.NotificationService;
+import com.example.shop.service.ProductService;
 import com.example.shop.service.ReviewService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.util.ReviewImageUrlCodec;
@@ -62,6 +64,12 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired(required = false)
+    private ProductService productService;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     @Autowired
     private UserRepository userRepository;
@@ -341,10 +349,15 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteReview(Long id) {
+        Long productId = reviewRepository.findById(id)
+                .map(Review::getProduct)
+                .map(Product::getId)
+                .orElse(null);
         if (reviewHelpfulVoteRepository != null) {
             reviewHelpfulVoteRepository.deleteByReviewId(id);
         }
         reviewRepository.deleteById(id);
+        evictProductCache(productId);
     }
 
     @Override
@@ -393,7 +406,10 @@ public class ReviewServiceImpl implements ReviewService {
         if (!"COMPLETED".equals(order.getStatus())) {
             throw new IllegalStateException("Only completed orders can be reviewed");
         }
-        if (order.getCreatedAt() == null || order.getCreatedAt().isBefore(LocalDateTime.now().minusDays(30))) {
+        LocalDateTime eligibilityAnchor = order.getCompletedAt() != null
+                ? order.getCompletedAt()
+                : (order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
+        if (eligibilityAnchor == null || eligibilityAnchor.isBefore(LocalDateTime.now().minusDays(30))) {
             throw new IllegalStateException("Review period has expired");
         }
         OrderItem item = orderItemRepository.findByOrderIdAndProductId(orderId, productId);
@@ -450,7 +466,10 @@ public class ReviewServiceImpl implements ReviewService {
         }
         review.setAdminReply(normalizedReply);
         review.setRepliedAt(LocalDateTime.now());
-        return reviewRepository.save(review);
+        Review saved = reviewRepository.save(review);
+        evictProductCache(saved.getProduct() == null ? null : saved.getProduct().getId());
+        notifyReviewReplied(saved);
+        return saved;
     }
 
     @Override
@@ -469,7 +488,29 @@ public class ReviewServiceImpl implements ReviewService {
             throw new IllegalArgumentException("Unsupported review status");
         }
         review.setStatus(normalized);
-        return reviewRepository.save(review);
+        Review saved = reviewRepository.save(review);
+        evictProductCache(saved.getProduct() == null ? null : saved.getProduct().getId());
+        return saved;
+    }
+
+    private void evictProductCache(Long productId) {
+        if (productService != null && productId != null && productId > 0) {
+            productService.evictProductCache(productId);
+        }
+    }
+
+    private void notifyReviewReplied(Review review) {
+        if (notificationService == null || review == null || review.getUser() == null || review.getUser().getId() == null) {
+            return;
+        }
+        String productName = review.getProduct() != null && review.getProduct().getName() != null
+                ? review.getProduct().getName().trim()
+                : "your reviewed product";
+        notificationService.tryCreateNotification(
+                review.getUser().getId(),
+                "SYSTEM",
+                "Store replied to your review",
+                "Our team replied to your review for " + productName + ": " + review.getAdminReply());
     }
 
     @Override

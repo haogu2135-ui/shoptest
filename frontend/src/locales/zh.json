@@ -63,7 +63,8 @@
     "next": "下一页",
     "collapse": "收起",
     "expand": "展开",
-    "more": "更多"
+    "more": "更多",
+    "backHome": "返回首页"
   },
   "app": {
     "loading": "App 加载中…",
@@ -1599,7 +1600,8 @@
       "secureSubtitle": "请选择适合所在国家/地区的付款方式，我们只会打开已配置的安全支付链接。",
       "encrypted": "加密保护",
       "localMethods": "本地支付",
-      "channelFallback": "该支付将由已配置的网关处理。"
+      "channelFallback": "该支付将由已配置的网关处理。",
+      "viewOrder": "查看订单"
     },
     "paymentInstructions": {
       "title": "完成付款",

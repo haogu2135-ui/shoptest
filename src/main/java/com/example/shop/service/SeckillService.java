@@ -28,6 +28,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -40,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -78,6 +81,10 @@ public class SeckillService implements SeckillModule {
     private RuntimeConfigService runtimeConfig;
     @Autowired(required = false)
     private PaymentChannelAvailabilityService paymentChannelAvailabilityService;
+    @Autowired(required = false)
+    private NotificationService notificationService;
+    @Autowired(required = false)
+    private OrderEmailNotificationService orderEmailNotificationService;
 
     /**
      * Releases a pending-payment reservation so an unpaid seckill order does
@@ -103,6 +110,7 @@ public class SeckillService implements SeckillModule {
             item.setSold(Math.max(0, sold - quantity));
             item.setUpdatedAt(LocalDateTime.now());
             itemRepository.save(item);
+            evictProductCacheAfterCommit(item.getProductId());
         }
         claimRepository.delete(claim);
     }
@@ -223,20 +231,40 @@ public class SeckillService implements SeckillModule {
             throw new IllegalArgumentException("Seckill item not found");
         }
 
-        SeckillClaim previousClaim = claimRepository.findByCampaignIdAndUserId(campaignId, userId).orElse(null);
-        if (previousClaim != null) {
-            if (safeIdempotencyKey.equals(previousClaim.getIdempotencyKey())) {
-                Order previousOrder = orderRepository.findById(previousClaim.getOrderId());
-                if (previousOrder != null) {
-                    return previousOrder;
+        SeckillClaim idempotentClaim = claimRepository.findByCampaignIdAndUserIdAndIdempotencyKey(campaignId, userId, safeIdempotencyKey)
+                .orElse(null);
+        if (idempotentClaim != null) {
+            Order previousOrder = orderRepository.findById(idempotentClaim.getOrderId());
+            if (previousOrder != null) {
+                return previousOrder;
+            }
+        }
+        List<SeckillClaim> itemClaims = claimRepository.findByCampaignIdAndItemIdAndUserId(campaignId, item.getId(), userId);
+        int alreadyClaimedQuantity = 0;
+        if (itemClaims != null) {
+            for (SeckillClaim existingClaim : itemClaims) {
+                if (existingClaim == null) {
+                    continue;
+                }
+                if (safeIdempotencyKey.equals(existingClaim.getIdempotencyKey())) {
+                    Order previousOrder = orderRepository.findById(existingClaim.getOrderId());
+                    if (previousOrder != null) {
+                        return previousOrder;
+                    }
+                }
+                if (existingClaim.getQuantity() != null && existingClaim.getQuantity() > 0) {
+                    alreadyClaimedQuantity += existingClaim.getQuantity();
                 }
             }
-            throw new IllegalStateException("You have already purchased from this seckill campaign");
         }
         assertCampaignOpen(campaign, LocalDateTime.now());
         validatePaymentMethod(request.getPaymentMethod());
         int quantity = normalizeQuantity(request.getQuantity());
-        if (quantity > item.getLimitPerUser()) {
+        int limitPerUser = item.getLimitPerUser() == null ? 1 : item.getLimitPerUser();
+        if (alreadyClaimedQuantity >= limitPerUser) {
+            throw new IllegalStateException("You have already reached the purchase limit for this seckill item");
+        }
+        if (alreadyClaimedQuantity + quantity > limitPerUser) {
             throw new IllegalArgumentException("Quantity exceeds the per-user limit");
         }
         int remaining = item.getQuota() - item.getSold();
@@ -309,7 +337,53 @@ public class SeckillService implements SeckillModule {
         } catch (DataIntegrityViolationException exception) {
             throw new IllegalStateException("Seckill purchase is already being processed", exception);
         }
+        notifySeckillOrderCreated(order);
         return order;
+    }
+
+    private void notifySeckillOrderCreated(Order order) {
+        if (order == null || (notificationService == null && orderEmailNotificationService == null)) {
+            return;
+        }
+        String orderNo = order.getOrderNo() == null ? "" : order.getOrderNo().trim();
+        String amountPlain = order.getTotalAmount() == null ? null : order.getTotalAmount().stripTrailingZeros().toPlainString();
+        OrderLifecycleNotificationCopy.Notice notice = OrderLifecycleNotificationCopy.orderCreated(
+                OrderLifecycleNotificationCopy.resolveLocale(),
+                orderNo,
+                amountPlain,
+                order.getPaymentMethod(),
+                false);
+        Long recipientUserId = order.getUserId();
+        String contactEmail = trimToNull(order.getContactEmail());
+        runAfterCommit(() -> {
+            if (notificationService != null && recipientUserId != null) {
+                notificationService.tryCreateNotification(recipientUserId, "ORDER", notice.getTitle(), notice.getMessage());
+            }
+            if (orderEmailNotificationService != null && contactEmail != null) {
+                orderEmailNotificationService.trySendOrderStatusEmail(contactEmail, notice.getTitle(), notice.getMessage());
+            }
+        });
+    }
+
+    private void evictProductCacheAfterCommit(Long productId) {
+        if (productService == null || productId == null || productId <= 0) {
+            return;
+        }
+        runAfterCommit(() -> productService.evictProductCache(productId));
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     private void validateWriteRequest(SeckillCampaignWriteRequest request) {
@@ -586,6 +660,7 @@ public class SeckillService implements SeckillModule {
             throw new IllegalArgumentException("Product stock is insufficient");
         }
         productRepository.save(product);
+        evictProductCacheAfterCommit(product.getId());
     }
 
     private String resolveProductImageUrl(Product product, String selectedSpecs) {

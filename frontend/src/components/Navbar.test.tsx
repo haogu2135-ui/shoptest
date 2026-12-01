@@ -922,6 +922,7 @@ describe('Navbar Android app download entry', () => {
   });
 
   it('hides misleading Seller center link for guests and regular shoppers while showing it to admins', async () => {
+    const rolesMock = require('../utils/roles');
     // Guest view: no Seller center link in top bar or More dropdown.
     const { unmount } = renderNavbar();
     expect(screen.queryByRole('link', { name: 'Seller center' })).not.toBeInTheDocument();
@@ -930,7 +931,14 @@ describe('Navbar Android app download entry', () => {
     expect(screen.queryByRole('menuitem', { name: 'Seller center' })).not.toBeInTheDocument();
     unmount();
 
-    // Admin view: Seller center link points to /admin.
+    // Admin view: Seller center link points to /admin/dashboard.
+    (rolesMock.getEffectiveRole as jest.Mock).mockReturnValue('ADMIN');
+    (rolesMock.isAdminRole as jest.Mock).mockReturnValue(true);
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'role') return 'ADMIN';
+      if (key === 'adminDefaultPath') return '/admin/dashboard';
+      return null;
+    });
     mockUseAuth.mockReturnValue({
       user: { id: 1, username: 'admin', role: 'ADMIN' },
       token: 'admin-token',
@@ -938,8 +946,13 @@ describe('Navbar Android app download entry', () => {
       logout: mockLogoutAuthSession,
       loading: false,
     });
-    renderNavbar();
-    const sellerLink = screen.getByRole('link', { name: 'Seller center' });
-    expect(sellerLink).toHaveAttribute('href', '/admin/dashboard');
+    try {
+      renderNavbar();
+      const sellerLink = await screen.findByRole('link', { name: 'Seller center' });
+      expect(sellerLink).toHaveAttribute('href', '/admin/dashboard');
+    } finally {
+      (rolesMock.getEffectiveRole as jest.Mock).mockReturnValue('');
+      (rolesMock.isAdminRole as jest.Mock).mockReturnValue(false);
+    }
   });
 });

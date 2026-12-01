@@ -153,9 +153,12 @@ jest.mock('../i18n', () => {
     'pages.checkout.promoCodeApply': 'Apply',
     'pages.checkout.promoCodeApplying': 'Applying...',
     'pages.checkout.promoCodeApplied': 'Promo code "{code}" applied!',
+    'pages.checkout.promoCodeGuestApplied': 'Promo code "{code}" will be applied when you place your order.',
     'pages.checkout.promoCodeEmpty': 'Please enter a promo code',
     'pages.checkout.promoCodeLoginRequired': 'Sign in to redeem promo codes',
     'pages.checkout.promoCodeError': 'Could not apply promo code',
+    'pages.checkout.zeroPayableConfirmed': 'Order confirmed! Fully covered by your coupon — no payment needed.',
+    'pages.checkout.zeroPayableSubmit': 'Place free order ({amount})',
     'pages.checkout.orderNoteLabel': 'Order Note / Delivery Instructions',
     'pages.checkout.orderNotePlaceholder': 'Gate code or delivery window',
     'pages.checkout.orderNoteCounter': '{count}/{max} characters',
@@ -1949,7 +1952,7 @@ describe('Checkout payment availability', () => {
     await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
 
     expect(screen.queryByText('Sign in to redeem promo codes')).not.toBeInTheDocument();
-    expect(await screen.findByText(/PET10/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Promo code "PET10" will be applied/)).length).toBeGreaterThan(0);
 
     const orderActions = readCheckoutOrderActionsSource();
     expect(orderActions).toContain('couponCode: normalizedGuestCouponCode');

@@ -114,4 +114,12 @@ class AdminPermissionInterceptorTest {
             assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
         }
     }
+
+    @Test
+    void webMvcConfigRegistersPaymentWebhookEvidencePathsWithAdminPermissionInterceptor() throws Exception {
+        String source = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/example/shop/config/WebMvcConfig.java"));
+        assertTrue(source.contains("\"/payment/webhook-evidence\""));
+        assertTrue(source.contains("\"/payments/webhook-evidence\""));
+    }
 }

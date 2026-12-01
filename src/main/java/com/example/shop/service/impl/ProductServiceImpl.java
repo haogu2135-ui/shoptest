@@ -63,6 +63,7 @@ import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -76,6 +77,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -106,6 +108,15 @@ public class ProductServiceImpl implements ProductService {
     private static final List<String> SMART_DEVICE_COLLECTION_TERMS = List.of(
             "smart", "automatic", "feeder", "feeders", "fountain", "waterer", "waterers",
             "camera", "tracker", "sensor", "device", "connected"
+    );
+    private static final List<String> PET_SIZE_SPEC_KEYS = List.of(
+            "pet size", "petsize", "pet_size", "size", "options.size", "options.pet size", "options.petsize"
+    );
+    private static final List<String> MATERIAL_SPEC_KEYS = List.of(
+            "material", "materials", "options.material"
+    );
+    private static final List<String> COLOR_SPEC_KEYS = List.of(
+            "color", "colour", "options.color", "options.colour"
     );
     private static final int LEGACY_IMPORT_COLUMN_COUNT = 24;
     private static final char LIKE_ESCAPE_CHAR = '!';
@@ -220,6 +231,7 @@ public class ProductServiceImpl implements ProductService {
 
     private final ConcurrentMap<String, ProductSearchCacheEntry> productSearchCache = new ConcurrentHashMap<>();
     private final Object productSearchCacheLock = new Object();
+    private final AtomicLong productSearchCacheEpoch = new AtomicLong(0L);
 
     @Override
     public List<Product> findAll() {
@@ -340,8 +352,8 @@ public class ProductServiceImpl implements ProductService {
             if (maxPrice != null) {
                 predicates.add(criteriaBuilder.lessThanOrEqualTo(effectivePrice, maxPrice));
             }
-            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getPetSizes());
-            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getMaterials());
+            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getPetSizes(), PET_SIZE_SPEC_KEYS);
+            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getMaterials(), MATERIAL_SPEC_KEYS);
             addColorPredicates(predicates, criteriaBuilder, root.get("name"), root.get("specifications"), query.getColors());
             if (keywordSearchScope != null && !keywordSearchScope.isEmpty()) {
                 predicates.add(publicKeywordPredicate(criteriaBuilder, root, keywordSearchScope));
@@ -597,13 +609,14 @@ public class ProductServiceImpl implements ProductService {
     private void addSpecificationRefinementPredicates(List<Predicate> predicates,
                                                       CriteriaBuilder criteriaBuilder,
                                                       javax.persistence.criteria.Path<String> specificationsPath,
-                                                      List<String> values) {
+                                                      List<String> values,
+                                                      List<String> specKeys) {
         List<String> normalizedValues = normalizeRefinementValues(values);
         if (normalizedValues.isEmpty()) {
             return;
         }
         predicates.add(criteriaBuilder.or(normalizedValues.stream()
-                .map(value -> containsLike(criteriaBuilder, specificationsPath, value))
+                .map(value -> specificationFacetPredicate(criteriaBuilder, specificationsPath, specKeys, value))
                 .toArray(Predicate[]::new)));
     }
 
@@ -618,9 +631,63 @@ public class ProductServiceImpl implements ProductService {
         }
         predicates.add(criteriaBuilder.or(normalizedValues.stream()
                 .map(value -> criteriaBuilder.or(
-                        containsLike(criteriaBuilder, namePath, value),
-                        containsLike(criteriaBuilder, specificationsPath, value)))
+                        wordBoundedLike(criteriaBuilder, namePath, value),
+                        specificationFacetPredicate(criteriaBuilder, specificationsPath, COLOR_SPEC_KEYS, value)))
                 .toArray(Predicate[]::new)));
+    }
+
+    private Predicate specificationFacetPredicate(CriteriaBuilder criteriaBuilder,
+                                                  javax.persistence.criteria.Path<String> specificationsPath,
+                                                  List<String> specKeys,
+                                                  String value) {
+        Expression<String> lowerSpecs = criteriaBuilder.lower(criteriaBuilder.coalesce(specificationsPath, ""));
+        String escapedValue = escapeLikeTerm(value);
+        List<Predicate> keyMatches = new ArrayList<>();
+        for (String key : specKeys) {
+            String escapedKey = escapeLikeTerm(key);
+            // Match exact key/value pairs and delimited multi-value tokens scoped to this key,
+            // never raw substrings across unrelated keys/values (e.g., petSize=S matching "Stainless" or "dimensions").
+            List<String> patterns = List.of(
+                    "%\"" + escapedKey + "\":\"" + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\": \"" + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"" + escapedValue + ",%",
+                    "%\"" + escapedKey + "\": \"" + escapedValue + ",%",
+                    "%\"" + escapedKey + "\":\"" + escapedValue + "/%",
+                    "%\"" + escapedKey + "\":\"" + escapedValue + " /%",
+                    "%\"" + escapedKey + "\":\"" + escapedValue + ";%",
+                    "%\"" + escapedKey + "\":\"" + escapedValue + "\u3001%",
+                    "%\"" + escapedKey + "\":\"%," + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"%, " + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"%," + escapedValue + ",%",
+                    "%\"" + escapedKey + "\":\"%, " + escapedValue + ",%",
+                    "%\"" + escapedKey + "\":\"%/" + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"%/ " + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"%;" + escapedValue + "\"%",
+                    "%\"" + escapedKey + "\":\"%; " + escapedValue + "\"%"
+            );
+            Predicate[] patternPredicates = patterns.stream()
+                    .map(pattern -> criteriaBuilder.like(lowerSpecs, pattern, LIKE_ESCAPE_CHAR))
+                    .toArray(Predicate[]::new);
+            keyMatches.add(criteriaBuilder.or(patternPredicates));
+        }
+        return criteriaBuilder.or(keyMatches.toArray(new Predicate[0]));
+    }
+
+    private Predicate wordBoundedLike(CriteriaBuilder criteriaBuilder, Expression<String> expression, String term) {
+        Expression<String> padded = criteriaBuilder.concat(
+                criteriaBuilder.concat(" ", criteriaBuilder.lower(criteriaBuilder.coalesce(expression, ""))),
+                " ");
+        String escaped = escapeLikeTerm(term);
+        return criteriaBuilder.or(
+                criteriaBuilder.like(padded, "% " + escaped + " %", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "% " + escaped + ",%", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "% " + escaped + ")%", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "%(" + escaped + ")%", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "%-" + escaped + " %", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "% " + escaped + "-%", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "%/" + escaped + " %", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(padded, "% " + escaped + "/%", LIKE_ESCAPE_CHAR)
+        );
     }
 
     private Set<Long> findKeywordCategoryIds(String normalizedKeyword) {
@@ -860,8 +927,8 @@ public class ProductServiceImpl implements ProductService {
             if (maxPrice != null) {
                 predicates.add(criteriaBuilder.lessThanOrEqualTo(effectivePrice, maxPrice));
             }
-            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getPetSizes());
-            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getMaterials());
+            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getPetSizes(), PET_SIZE_SPEC_KEYS);
+            addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getMaterials(), MATERIAL_SPEC_KEYS);
             addColorPredicates(predicates, criteriaBuilder, root.get("name"), root.get("specifications"), query.getColors());
             if (normalizedKeyword != null && !normalizedKeyword.isEmpty()) {
                 List<Predicate> keywordPredicates = new ArrayList<>();
@@ -994,22 +1061,40 @@ public class ProductServiceImpl implements ProductService {
         if (product.getCategoryId() != null) existingProduct.setCategoryId(product.getCategoryId());
         if (product.getIsFeatured() != null) existingProduct.setIsFeatured(product.getIsFeatured());
         if (product.getBrand() != null) existingProduct.setBrand(product.getBrand());
-        if (product.getOriginalPrice() != null) existingProduct.setOriginalPrice(product.getOriginalPrice());
+        if (product.getOriginalPrice() != null || product.wasFieldExplicitlySet("originalPrice")) {
+            existingProduct.setOriginalPrice(product.getOriginalPrice());
+        }
         if (product.getDiscount() != null) existingProduct.setDiscount(product.getDiscount());
-        if (product.getLimitedTimePrice() != null) existingProduct.setLimitedTimePrice(product.getLimitedTimePrice());
-        if (product.getLimitedTimeStartAt() != null) existingProduct.setLimitedTimeStartAt(product.getLimitedTimeStartAt());
-        if (product.getLimitedTimeEndAt() != null) existingProduct.setLimitedTimeEndAt(product.getLimitedTimeEndAt());
-        if (product.getTag() != null) existingProduct.setTag(product.getTag());
+        if (product.getLimitedTimePrice() != null || product.wasFieldExplicitlySet("limitedTimePrice")) {
+            existingProduct.setLimitedTimePrice(product.getLimitedTimePrice());
+        }
+        if (product.getLimitedTimeStartAt() != null || product.wasFieldExplicitlySet("limitedTimeStartAt")) {
+            existingProduct.setLimitedTimeStartAt(product.getLimitedTimeStartAt());
+        }
+        if (product.getLimitedTimeEndAt() != null || product.wasFieldExplicitlySet("limitedTimeEndAt")) {
+            existingProduct.setLimitedTimeEndAt(product.getLimitedTimeEndAt());
+        }
+        if (product.getTag() != null || product.wasFieldExplicitlySet("tag")) {
+            String normalizedTag = product.getTag() == null ? null : product.getTag().trim();
+            existingProduct.setTag(normalizedTag == null || normalizedTag.isEmpty() ? null : normalizedTag);
+        }
         if (product.getStatus() != null) existingProduct.setStatus(normalizeImportedStatus(product.getStatus()));
         if (product.getImages() != null) existingProduct.setImages(product.getImages());
         if (product.getSpecifications() != null) existingProduct.setSpecifications(product.getSpecifications());
         if (product.getDetailContent() != null) existingProduct.setDetailContent(product.getDetailContent());
-        if (product.getVariants() != null) existingProduct.setVariants(product.getVariants());
+        if (product.getVariants() != null || product.wasFieldExplicitlySet("variants")) {
+            String normalizedVariants = product.getVariants() == null ? null : product.getVariants().trim();
+            existingProduct.setVariants(normalizedVariants == null || normalizedVariants.isEmpty() ? null : normalizedVariants);
+        }
         if (product.getWarranty() != null) existingProduct.setWarranty(product.getWarranty());
         if (product.getShipping() != null) existingProduct.setShipping(product.getShipping());
         if (product.getFreeShipping() != null) existingProduct.setFreeShipping(product.getFreeShipping());
-        if (product.getFreeShippingThreshold() != null) existingProduct.setFreeShippingThreshold(product.getFreeShippingThreshold());
-        if (product.getBestSellerRank() != null) existingProduct.setBestSellerRank(product.getBestSellerRank());
+        if (product.getFreeShippingThreshold() != null || product.wasFieldExplicitlySet("freeShippingThreshold")) {
+            existingProduct.setFreeShippingThreshold(product.getFreeShippingThreshold());
+        }
+        if (product.getBestSellerRank() != null || product.wasFieldExplicitlySet("bestSellerRank")) {
+            existingProduct.setBestSellerRank(product.getBestSellerRank() == null ? 0 : product.getBestSellerRank());
+        }
         reconcileVariantStock(existingProduct);
         applyOutOfStockFeaturedHygiene(existingProduct);
         return existingProduct;
@@ -4060,19 +4145,27 @@ public class ProductServiceImpl implements ProductService {
         if (normalizedTtlMs <= 0) {
             return loader.load();
         }
+        long now = System.currentTimeMillis();
+        long epochBeforeLoad;
         synchronized (productSearchCacheLock) {
-            long now = System.currentTimeMillis();
             ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
             if (cached != null && now - cached.createdAt <= normalizedTtlMs) {
                 return new ArrayList<>(cached.products);
             }
-            List<Product> products = loader.load();
-            if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
-                evictOldestProductSearchCacheEntry();
-            }
-            productSearchCache.put(cacheKey, new ProductSearchCacheEntry(now, new ArrayList<>(products)));
-            return products;
+            epochBeforeLoad = productSearchCacheEpoch.get();
         }
+        // Execute DB queries outside productSearchCacheLock so concurrent cache misses do not serialize.
+        List<Product> products = loader.load();
+        long completedAt = System.currentTimeMillis();
+        synchronized (productSearchCacheLock) {
+            if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                    evictOldestProductSearchCacheEntry();
+                }
+                productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, new ArrayList<>(products)));
+            }
+        }
+        return products;
     }
 
     private Page<Product> getCachedProductPage(String cacheKey, ProductPageLoader loader) {
@@ -4081,21 +4174,65 @@ public class ProductServiceImpl implements ProductService {
         if (normalizedTtlMs <= 0) {
             return loader.load();
         }
+        long now = System.currentTimeMillis();
+        long epochBeforeLoad;
         synchronized (productSearchCacheLock) {
-            long now = System.currentTimeMillis();
             ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
             if (cached != null && cached.isPageEntry() && now - cached.createdAt <= normalizedTtlMs) {
                 return new PageImpl<>(new ArrayList<>(cached.products), cached.pageable, cached.totalElements);
             }
-            Page<Product> page = loader.load();
-            if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
-                evictOldestProductSearchCacheEntry();
+            epochBeforeLoad = productSearchCacheEpoch.get();
+        }
+        // Execute DB queries outside productSearchCacheLock so concurrent cache misses do not serialize.
+        Page<Product> page = loader.load();
+        long completedAt = System.currentTimeMillis();
+        List<Product> content = page == null ? List.of() : new ArrayList<>(page.getContent());
+        Pageable pageable = page == null ? PageRequest.of(0, 1) : page.getPageable();
+        long totalElements = page == null ? 0L : page.getTotalElements();
+        synchronized (productSearchCacheLock) {
+            if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                    evictOldestProductSearchCacheEntry();
+                }
+                productSearchCache.put(cacheKey, new ProductSearchCacheEntry(completedAt, content, totalElements, pageable));
             }
-            List<Product> content = page == null ? List.of() : new ArrayList<>(page.getContent());
-            Pageable pageable = page == null ? PageRequest.of(0, 1) : page.getPageable();
-            long totalElements = page == null ? 0L : page.getTotalElements();
-            productSearchCache.put(cacheKey, new ProductSearchCacheEntry(now, content, totalElements, pageable));
-            return page;
+        }
+        return page;
+    }
+
+    @Override
+    public void evictProductCache(Long productId) {
+        if (productId == null || productId <= 0) {
+            return;
+        }
+        invalidateProductSearchCache(productId, null, true, true, true);
+    }
+
+    @Override
+    public void evictProductCaches(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return;
+        }
+        Set<Long> uniqueIds = productIds.stream()
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toSet());
+        if (uniqueIds.isEmpty()) {
+            return;
+        }
+        productSearchCacheEpoch.incrementAndGet();
+        synchronized (productSearchCacheLock) {
+            productSearchCache.entrySet().removeIf(entry -> {
+                String key = entry.getKey();
+                if (key.startsWith("public:page:") || key.startsWith("featured:") || key.startsWith("discount:") || key.startsWith("add-on:")) {
+                    return true;
+                }
+                for (Long productId : uniqueIds) {
+                    if (entry.getValue().containsProductId(productId) || key.startsWith("related:" + productId + ":")) {
+                        return true;
+                    }
+                }
+                return false;
+            });
         }
     }
 
@@ -4119,6 +4256,7 @@ public class ProductServiceImpl implements ProductService {
         if (productId == null && categoryId == null && !featuredCandidate && !discountCandidate && !publicCandidate) {
             return;
         }
+        productSearchCacheEpoch.incrementAndGet();
         synchronized (productSearchCacheLock) {
             productSearchCache.entrySet().removeIf(entry -> shouldInvalidateProductSearchCacheEntry(
                     entry.getKey(), entry.getValue(), productId, categoryId, featuredCandidate, discountCandidate,
@@ -4152,6 +4290,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void clearProductSearchCache() {
+        productSearchCacheEpoch.incrementAndGet();
         synchronized (productSearchCacheLock) {
             productSearchCache.clear();
         }

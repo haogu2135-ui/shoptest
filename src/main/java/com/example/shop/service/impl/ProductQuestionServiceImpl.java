@@ -10,8 +10,10 @@ import com.example.shop.entity.User;
 import com.example.shop.repository.ProductQuestionRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserRepository;
+import com.example.shop.service.NotificationService;
 import com.example.shop.service.ProductQuestionService;
 import com.example.shop.service.RuntimeConfigService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,8 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     private final UserRepository userRepository;
     private final RuntimeConfigService runtimeConfig;
     private final ConcurrentMap<Long, RateBucket> askRateBuckets = new ConcurrentHashMap<>();
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     public ProductQuestionServiceImpl(
             ProductQuestionRepository questionRepository,
@@ -159,7 +163,27 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
         question.setAnsweredBy(userId);
         LocalDateTime answeredAt = LocalDateTime.now();
         question.setAnsweredAt(answeredAt);
-        return questionRepository.save(question);
+        ProductQuestion saved = questionRepository.save(question);
+        notifyQuestionAnswered(saved, userId);
+        return saved;
+    }
+
+    private void notifyQuestionAnswered(ProductQuestion question, Long answeredByUserId) {
+        if (notificationService == null || question == null || question.getUser() == null || question.getUser().getId() == null) {
+            return;
+        }
+        Long recipientUserId = question.getUser().getId();
+        if (recipientUserId.equals(answeredByUserId)) {
+            return;
+        }
+        String productName = question.getProduct() != null && question.getProduct().getName() != null
+                ? question.getProduct().getName().trim()
+                : "a product";
+        notificationService.tryCreateNotification(
+                recipientUserId,
+                "SYSTEM",
+                "Your product question was answered",
+                "Your question on " + productName + " received an answer: " + question.getAnswer());
     }
 
     @Override

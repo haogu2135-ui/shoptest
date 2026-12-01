@@ -76,7 +76,7 @@ class AdminControllerReturnRejectTest {
                 "secret",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         adminAuth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_REFUND_PERMISSION)).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
     }
 
     @Test
@@ -96,5 +96,24 @@ class AdminControllerReturnRejectTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(orderService).rejectReturn(88L, "Item opened and used");
+    }
+
+    @Test
+    void updateOrderStatusFallsBackToReasonFieldWhenRejectingReturn() {
+        Order order = new Order();
+        order.setId(89L);
+        order.setOrderNo("SO202612010089");
+        order.setStatus("RETURN_REQUESTED");
+        when(orderService.getOrderById(89L)).thenReturn(order);
+        when(orderService.rejectReturn(89L, "Outside return window")).thenReturn(true);
+
+        ResponseEntity<?> response = controller.updateOrderStatus(
+                89L,
+                Map.of("status", "COMPLETED", "reason", "Outside return window"),
+                adminAuth,
+                new MockHttpServletRequest("PUT", "/admin/orders/89/status"));
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(orderService).rejectReturn(89L, "Outside return window");
     }
 }

@@ -167,6 +167,8 @@ public class OrderService implements OrderModule {
     private OrderEmailNotificationService orderEmailNotificationService;
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
+    @Autowired(required = false)
+    private ProductService productService;
 
     /**
      * 创建新订单
@@ -565,6 +567,10 @@ public class OrderService implements OrderModule {
             }
             normalizeQuantity(item.getQuantity());
             productVariantService.validateSelection(product, item.getSelectedSpecs());
+            String canonicalSpecs = productVariantService.canonicalizeSelection(product, item.getSelectedSpecs());
+            if (canonicalSpecs != null) {
+                item.setSelectedSpecs(canonicalSpecs);
+            }
             Integer availableStock = productVariantService.resolveStock(product, item.getSelectedSpecs());
             if (availableStock == null || availableStock < item.getQuantity()) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
@@ -618,6 +624,10 @@ public class OrderService implements OrderModule {
             int normalizedQuantity = normalizeQuantity(requestItem.getQuantity());
             String normalizedSpecs = productVariantService.normalizeSpecs(requestItem.getSelectedSpecs());
             productVariantService.validateSelection(product, normalizedSpecs);
+            String canonicalSpecs = productVariantService.canonicalizeSelection(product, normalizedSpecs);
+            if (canonicalSpecs != null) {
+                normalizedSpecs = canonicalSpecs;
+            }
             Integer availableStock = productVariantService.resolveStock(product, normalizedSpecs);
             if (availableStock == null || availableStock < normalizedQuantity) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
@@ -681,16 +691,20 @@ public class OrderService implements OrderModule {
 
     private boolean reserveProductStock(Product product, String selectedSpecs, int quantity) {
         boolean reservedScalarStock = false;
+        int unitsPerQuantity = productVariantService == null
+                ? 1
+                : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
+        int scalarUnits = quantity * unitsPerQuantity;
         if (product.getStock() != null) {
             int currentStock = product.getStock();
-            if (currentStock < quantity) {
+            if (currentStock < scalarUnits) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
             }
-            int updated = productRepository.decreaseStock(product.getId(), quantity);
+            int updated = productRepository.decreaseStock(product.getId(), scalarUnits);
             if (updated <= 0) {
                 throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
             }
-            product.setStock(currentStock - quantity);
+            product.setStock(currentStock - scalarUnits);
             if (product.getStock() != null && product.getStock() <= 0) {
                 product.setIsFeatured(false);
             }
@@ -703,6 +717,7 @@ public class OrderService implements OrderModule {
         if (reservedScalarStock && !reservedVariantStock) {
             detachSimpleStockReservation(product);
         }
+        evictProductCachesAfterCommit(Collections.singletonList(product.getId()));
         return reservedVariantStock;
     }
 
@@ -2364,6 +2379,18 @@ public class OrderService implements OrderModule {
         }
         restoreSimpleProductStock(simpleItemsByProductId);
         restoreVariantProductStock(variantItemsByProductId);
+        Set<Long> restoredIds = new HashSet<>();
+        restoredIds.addAll(simpleItemsByProductId.keySet());
+        restoredIds.addAll(variantItemsByProductId.keySet());
+        evictProductCachesAfterCommit(restoredIds);
+    }
+
+    private void evictProductCachesAfterCommit(java.util.Collection<Long> productIds) {
+        if (productService == null || productIds == null || productIds.isEmpty()) {
+            return;
+        }
+        List<Long> idsSnapshot = new ArrayList<>(productIds);
+        runAfterCommit(() -> productService.evictProductCaches(idsSnapshot));
     }
 
     private boolean isRestorableStockItem(OrderItem item) {
@@ -2399,10 +2426,14 @@ public class OrderService implements OrderModule {
                         item.getSelectedSpecs(),
                         item.getQuantity()
                 );
+                int unitsPerQuantity = productVariantService == null
+                        ? 1
+                        : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, item.getSelectedSpecs()));
+                int scalarUnits = item.getQuantity() * unitsPerQuantity;
                 if (product.getStock() != null) {
-                    product.setStock(product.getStock() + item.getQuantity());
+                    product.setStock(product.getStock() + scalarUnits);
                 } else if (!restoredVariantStock) {
-                    product.setStock(item.getQuantity());
+                    product.setStock(scalarUnits);
                 }
             }
             productRepository.save(product);

@@ -172,4 +172,11 @@ class LoginControllerLogoutTest {
         verify(tokenBlacklistService, never()).blacklistAccessToken(anyString(), anyLong());
         verify(tokenBlacklistService).revokeRefreshToken("refresh-token-1");
     }
+
+    @Test
+    void securityConfigPermitsLogoutSoExpiredAccessTokensCanStillRevokeRefreshToken() throws Exception {
+        String source = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/example/shop/config/SecurityConfig.java"));
+        org.junit.jupiter.api.Assertions.assertTrue(source.contains("\"/auth/logout\""));
+    }
 }

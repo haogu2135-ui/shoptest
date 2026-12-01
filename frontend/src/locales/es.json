@@ -63,7 +63,8 @@
     "next": "Siguiente",
     "collapse": "Contraer",
     "expand": "Expandir",
-    "more": "más"
+    "more": "más",
+    "backHome": "Volver al inicio"
   },
   "app": {
     "loading": "Cargando app…",
@@ -1583,7 +1584,8 @@
       "secureSubtitle": "Elige el método que corresponde a tu país. Solo abriremos enlaces de pago seguros.",
       "encrypted": "Encriptado",
       "localMethods": "Métodos locales",
-      "channelFallback": "Este pago se procesará con el método seguro disponible."
+      "channelFallback": "Este pago se procesará con el método seguro disponible.",
+      "viewOrder": "Ver pedido"
     },
     "paymentInstructions": {
       "title": "Completa tu pago",

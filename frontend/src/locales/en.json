@@ -63,7 +63,8 @@
     "next": "Next",
     "collapse": "Collapse",
     "expand": "Expand",
-    "more": "more"
+    "more": "more",
+    "backHome": "Back to home"
   },
   "app": {
     "loading": "Loading app…",
@@ -1361,7 +1362,8 @@
       "secureSubtitle": "Choose the method that fits your country. We will only open configured payment links.",
       "encrypted": "Encrypted",
       "localMethods": "Local methods",
-      "channelFallback": "This payment will be processed by the configured gateway."
+      "channelFallback": "This payment will be processed by the configured gateway.",
+      "viewOrder": "View order"
     },
     "paymentInstructions": {
       "title": "Complete your payment",
