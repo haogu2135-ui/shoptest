@@ -38,6 +38,8 @@ const formatMoney = (amount?: number | null) => `$${Number(amount || 0).toFixed(
 const currentProduct: ProductPublic = {
   id: 101,
   name: 'Orthopedic Dog Bed',
+  description: 'Supportive memory foam dog bed',
+  categoryId: 1,
   price: 500,
   effectivePrice: 450,
   stock: 10,
@@ -48,6 +50,8 @@ const fbtItems: BoughtTogetherProduct[] = [
   {
     id: 202,
     name: 'Washable Bed Cover',
+    description: 'Machine-washable replacement cover',
+    categoryId: 1,
     price: 150,
     effectivePrice: 120,
     stock: 6,
@@ -58,6 +62,8 @@ const fbtItems: BoughtTogetherProduct[] = [
   {
     id: 303,
     name: 'Calming Plush Toy',
+    description: 'Soft squeaker plush toy',
+    categoryId: 2,
     price: 80,
     effectivePrice: 80,
     stock: 12,

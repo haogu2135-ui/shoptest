@@ -1,10 +1,10 @@
-import React, { createContext, useContext } from 'react';
+import React, { useContext } from 'react';
 import type { MouseEvent } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
-import type { BoughtTogetherProduct, ProductPublic as Product } from '../types';
+import type { ProductPublic as Product } from '../types';
 import { needsOptionSelection } from '../utils/productOptions';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import {
@@ -13,20 +13,12 @@ import {
   isRecommendationUnavailable,
   resolveProductPrimaryImage,
 } from './productDetailHelpers';
+import {
+  ProductDetailFbtContext,
+  type ProductDetailFbtContextValue,
+} from './productDetailFbtContext';
 
-export type ProductDetailFbtContextValue = {
-  currentProduct: Product;
-  currentProductInStock: boolean;
-  currentProductPrice: number;
-  fbtItems: BoughtTogetherProduct[];
-  selectedIds: number[];
-  fbtAdding: boolean;
-  onToggleItem: (productId: number) => void;
-  onSelectAll: () => void;
-  onAddBundle: () => void | Promise<void>;
-};
-
-export const ProductDetailFbtContext = createContext<ProductDetailFbtContextValue | null>(null);
+export { ProductDetailFbtContext, type ProductDetailFbtContextValue };
 
 export type ProductDetailFbtBundleProps = {
   fbt: ProductDetailFbtContextValue | null;

@@ -101,7 +101,7 @@ import { ProductDetailSizeGuideModal } from './productDetailSummary';
 import {
   ProductDetailFbtContext,
   type ProductDetailFbtContextValue,
-} from './productDetailRecommendations';
+} from './productDetailFbtContext';
 import { PRODUCT_REVIEW_PAGE_SIZE, useProductDetailNonCriticalContent } from '../hooks/useProductDetailNonCriticalContent';
 import { useProductDetailGallery } from '../hooks/useProductDetailGallery';
 import { useProductDetailPurchaseActions } from '../hooks/useProductDetailPurchaseActions';
