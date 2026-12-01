@@ -133,8 +133,12 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
   const lifetimeSpend = Math.max(0, Number(loyaltySummary?.lifetimeSpend || 0));
   const tierMultiplier = Number(loyaltySummary?.tierMultiplier || 1);
   const progressPercent = loyaltySummary ? resolveTierProgressPercent(loyaltySummary) : 0;
-  const rewardCatalog = Array.isArray(loyaltySummary?.rewardCatalog) ? loyaltySummary.rewardCatalog : [];
-  const recentLedger = Array.isArray(loyaltySummary?.recentLedger) ? loyaltySummary.recentLedger : [];
+  const rewardCatalog = loyaltySummary && Array.isArray(loyaltySummary.rewardCatalog)
+    ? loyaltySummary.rewardCatalog
+    : [];
+  const recentLedger = loyaltySummary && Array.isArray(loyaltySummary.recentLedger)
+    ? loyaltySummary.recentLedger
+    : [];
 
   return (
     <section className="profile-rewards" data-profile-rewards-panel="true">

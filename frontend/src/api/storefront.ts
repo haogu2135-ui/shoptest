@@ -433,7 +433,7 @@ export const productApi = {
                 ...response,
                 data: {
                     productId: Number(raw?.productId) || productId,
-                    items: Array.isArray(raw?.items) ? raw.items : [],
+                    items: raw && Array.isArray(raw.items) ? raw.items : [],
                 },
             } as AxiosResponse<BoughtTogetherResponse>;
         });
