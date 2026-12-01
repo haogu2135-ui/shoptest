@@ -133,7 +133,7 @@ class SeckillServiceTest {
         existing.setId(88L);
         when(campaignRepository.findById(4L)).thenReturn(Optional.of(campaign));
         when(itemRepository.findByIdAndCampaignIdForUpdate(9L, 4L)).thenReturn(item);
-        when(claimRepository.findByCampaignIdAndUserId(4L, 7L)).thenReturn(Optional.of(claim));
+        when(claimRepository.findByCampaignIdAndUserIdAndIdempotencyKey(4L, 7L, "seckill-key")).thenReturn(Optional.of(claim));
         when(orderRepository.findById(88L)).thenReturn(existing);
 
         assertSame(existing, service.purchase(7L, 4L, request(9L, 1), "seckill-key"));

@@ -9,6 +9,7 @@ jest.mock('../api/admin', () => ({
   adminApi: {
     getOrdersPage: jest.fn(),
     getMyPermissions: jest.fn(),
+    getOrderItems: jest.fn(),
     getOrderPayments: jest.fn(),
     refundOrder: jest.fn(),
     updateOrderStatus: jest.fn(),
@@ -54,6 +55,7 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.confirmRejectReturnContent': 'Order will return to completed status.',
       'pages.adminOrders.statusUpdated': 'Status updated',
       'pages.adminOrders.items': 'Items',
+      'pages.adminOrders.printLabel': 'Print label',
       'common.cancel': 'Cancel',
       'common.confirm': 'Confirm',
       'common.close': 'Close',
@@ -84,6 +86,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       totalAmount: 199.5,
       status: 'RETURN_SHIPPED',
       returnReason: 'Damaged bag',
+      trackingNumber: 'TRK-101',
       createdAt: '2026-06-10T10:00:00Z',
     },
     {
@@ -115,6 +118,9 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         totalPages: 1,
         summary: {},
       },
+    });
+    (adminApi.getOrderItems as jest.Mock).mockResolvedValue({
+      data: [{ id: 1, productId: 10, productName: 'Pet Bed', quantity: 1, price: 199.5 }],
     });
     (adminApi.getOrderPayments as jest.Mock).mockResolvedValue({
       data: [{ id: 501, orderId: 101, orderNo: 'ORD-101', channel: 'STRIPE', status: 'PAID', amount: 199.5 }],
@@ -192,5 +198,36 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         { rejectionReason: 'Opened perishable food bag outside return policy' },
       );
     });
+  });
+
+  it('prints shipping label via parent focus/print without injecting inline script tags', async () => {
+    const writtenChunks: string[] = [];
+    const mockPrintWindow = {
+      document: {
+        open: jest.fn(),
+        write: jest.fn((html: string) => { writtenChunks.push(html); }),
+        close: jest.fn(),
+      },
+      focus: jest.fn(),
+      print: jest.fn(),
+      close: jest.fn(),
+    };
+    const openSpy = jest.spyOn(window, 'open').mockReturnValue(mockPrintWindow as unknown as Window);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('TRK-101')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Print label: ORD-101' }));
+
+    await waitFor(() => {
+      expect(mockPrintWindow.print).toHaveBeenCalledTimes(1);
+    });
+    expect(mockPrintWindow.focus).toHaveBeenCalledTimes(1);
+    expect(writtenChunks.join('')).not.toContain('<script');
+    openSpy.mockRestore();
   });
 });

@@ -763,7 +763,6 @@ class PaymentFlowServiceTest {
 
         IllegalStateException error = assertThrows(IllegalStateException.class, () -> service.createPayment(request));
         assertEquals("Only pending-payment orders can create payment", error.getMessage());
-        verify(orderService, never()).getOrderById(42L);
         verifyNoInteractions(paymentRepository);
     }
 
@@ -2188,16 +2187,16 @@ class PaymentFlowServiceTest {
         when(paymentRepository.findLatestPaidByOrderId(42L)).thenReturn(payment);
         when(paymentRepository.markRefunding(9L)).thenReturn(0);
         when(paymentRepository.findById(9L)).thenReturn(refundingPayment, refundingPayment, refundedPayment);
-        when(paymentRepository.markRefunded(9L, "MANUAL-42-9")).thenReturn(1);
+        when(paymentRepository.markRefunded(9L, "OXXO-MANUAL-42")).thenReturn(1);
 
         RefundService service = new RefundService();
         ReflectionTestUtils.setField(service, "paymentRepository", paymentRepository);
         ReflectionTestUtils.setField(service, "paymentChannelConfig", channelConfig);
 
-        Payment result = service.refundPaidPayment(order, "customer return");
+        Payment result = service.refundPaidPayment(order, "customer return", "OXXO-MANUAL-42");
 
         assertEquals("REFUNDED", result.getStatus());
-        verify(paymentRepository).markRefunded(9L, "MANUAL-42-9");
+        verify(paymentRepository).markRefunded(9L, "OXXO-MANUAL-42");
     }
 
     @Test
@@ -2221,7 +2220,8 @@ class PaymentFlowServiceTest {
 
         when(runtimeConfig.getInt("order.return-reason-max-chars", 500)).thenReturn(500);
         when(orderRepository.findById(42L)).thenReturn(order);
-        when(orderRepository.markRefunded(42L, "SHIPPED", "customer return")).thenReturn(1);
+        when(orderRepository.markReturnRefundingIfCurrent(42L, "SHIPPED", "RETURN_REFUNDING")).thenReturn(1);
+        when(orderRepository.markRefunded(42L, "RETURN_REFUNDING", "customer return")).thenReturn(1);
         when(refundService.refundPaidPayment(order, "customer return", "BANK-REF-20260518")).thenReturn(refundedPayment);
 
         OrderService service = new OrderService();
@@ -2235,8 +2235,9 @@ class PaymentFlowServiceTest {
 
         assertEquals("REFUNDED", result.getStatus());
         InOrder inOrder = inOrder(orderRepository, refundService);
-        inOrder.verify(orderRepository).markRefunded(42L, "SHIPPED", "customer return");
+        inOrder.verify(orderRepository).markReturnRefundingIfCurrent(42L, "SHIPPED", "RETURN_REFUNDING");
         inOrder.verify(refundService).refundPaidPayment(order, "customer return", "BANK-REF-20260518");
+        inOrder.verify(orderRepository).markRefunded(42L, "RETURN_REFUNDING", "customer return");
     }
 
     @Test
@@ -2277,7 +2278,7 @@ class PaymentFlowServiceTest {
     }
 
     @Test
-    void completedRefundDefaultsToRestockEvenWhenRequestFlagIsFalse() {
+    void completedRefundRespectsExplicitRestockFalse() {
         OrderRepository orderRepository = mock(OrderRepository.class);
         OrderItemRepository orderItemRepository = mock(OrderItemRepository.class);
         ProductRepository productRepository = mock(ProductRepository.class);
@@ -2288,10 +2289,6 @@ class PaymentFlowServiceTest {
         order.setId(42L);
         order.setOrderNo("SO202605180001");
         order.setStatus("COMPLETED");
-        OrderItem item = new OrderItem();
-        item.setId(11L);
-        item.setProductId(3L);
-        item.setQuantity(2);
         Payment refundedPayment = new Payment();
         refundedPayment.setId(9L);
         refundedPayment.setOrderId(42L);
@@ -2301,10 +2298,9 @@ class PaymentFlowServiceTest {
 
         when(runtimeConfig.getInt("order.return-reason-max-chars", 500)).thenReturn(500);
         when(orderRepository.findById(42L)).thenReturn(order);
-        when(orderRepository.markRefunded(42L, "COMPLETED", "customer return")).thenReturn(1);
+        when(orderRepository.markReturnRefundingIfCurrent(42L, "COMPLETED", "RETURN_REFUNDING")).thenReturn(1);
+        when(orderRepository.markRefunded(42L, "RETURN_REFUNDING", "customer return")).thenReturn(1);
         when(refundService.refundPaidPayment(order, "customer return", "BANK-REF-20260518")).thenReturn(refundedPayment);
-        when(orderItemRepository.findByOrderId(42L)).thenReturn(List.of(item));
-        when(productRepository.increaseStock(3L, 2)).thenReturn(1);
 
         OrderService service = new OrderService();
         ReflectionTestUtils.setField(service, "orderRepository", orderRepository);
@@ -2317,10 +2313,8 @@ class PaymentFlowServiceTest {
         Payment result = service.refundOrder(42L, "customer return", false, "BANK-REF-20260518");
 
         assertEquals("REFUNDED", result.getStatus());
-        verify(orderItemRepository).findByOrderId(42L);
-        verify(productRepository).increaseStock(3L, 2);
-        verify(productRepository, never()).findByIdForUpdate(any());
-        verify(productRepository, never()).save(any());
+        verify(orderItemRepository, never()).findByOrderId(42L);
+        verify(productRepository, never()).increaseStock(any(), any());
     }
 
     @Test
@@ -2343,7 +2337,8 @@ class PaymentFlowServiceTest {
 
         when(runtimeConfig.getInt("order.return-reason-max-chars", 500)).thenReturn(500);
         when(orderRepository.findById(42L)).thenReturn(order);
-        when(orderRepository.markRefunded(42L, "SHIPPED", "customer return")).thenReturn(1);
+        when(orderRepository.markReturnRefundingIfCurrent(42L, "SHIPPED", "RETURN_REFUNDING")).thenReturn(1);
+        when(orderRepository.markRefunded(42L, "RETURN_REFUNDING", "customer return")).thenReturn(1);
         when(refundService.refundPaidPayment(order, "customer return", "BANK-REF-20260518")).thenReturn(refundedPayment);
 
         OrderService service = new OrderService();
@@ -2407,8 +2402,8 @@ class PaymentFlowServiceTest {
 
         assertEquals("REFUNDED", result.getStatus());
         InOrder inOrder = inOrder(orderRepository, refundService);
-        inOrder.verify(orderRepository).markRefunded(42L, "CANCELLED", "provider paid after local cancellation");
         inOrder.verify(refundService).refundPaidPayment(order, "provider paid after local cancellation", "BANK-REF-20260518");
+        inOrder.verify(orderRepository).markRefunded(42L, "CANCELLED", "provider paid after local cancellation");
     }
 
     @Test

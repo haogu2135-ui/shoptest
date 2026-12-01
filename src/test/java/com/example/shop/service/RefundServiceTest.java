@@ -42,7 +42,9 @@ class RefundServiceTest {
     void refundServiceKeepsAtomicClaimAndIdempotentCompletionContract() throws Exception {
         String source = Files.readString(SOURCE, StandardCharsets.UTF_8);
 
-        assertTrue(source.contains("@Transactional(rollbackFor = Exception.class)"));
+        assertTrue(source.contains("TransactionDefinition.PROPAGATION_REQUIRES_NEW"));
+        assertTrue(source.contains("executeInNewTransaction(() -> claimPaymentForRefund(order))"));
+        assertTrue(source.contains("executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), finalizedRefundReference))"));
         assertTrue(source.contains("Payment payment = findLatestRefundablePayment(order.getId());"));
         assertTrue(source.contains("paymentRepository.findLatestPaidByOrderId(orderId)"));
         assertTrue(source.contains("paymentRepository.findLatestReconcileRequiredByOrderId(orderId)"));
@@ -50,7 +52,7 @@ class RefundServiceTest {
         assertTrue(source.contains("if (STATUS_REFUNDED.equals(latestStatus))"));
         assertTrue(source.contains("if (STATUS_REFUNDING.equals(latestStatus))"));
         assertTrue(source.contains("paymentRepository.revertRefunding(payment.getId(), claimedStatus);"));
-        assertTrue(source.contains("paymentRepository.markRefunded(payment.getId(), refundReference);"));
+        assertTrue(source.contains("paymentRepository.markRefunded(paymentId, refundReference);"));
     }
 
     @Test

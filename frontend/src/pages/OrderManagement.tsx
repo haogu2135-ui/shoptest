@@ -554,12 +554,6 @@ const OrderManagement: React.FC = () => {
             </div>
             <div class="footer">${escapeHtml(labelCopy.generatedBy)}</div>
           </div>
-          <script>
-            window.onload = function () {
-              window.focus();
-              window.print();
-            };
-          </script>
         </body>
       </html>`;
   };
@@ -584,6 +578,8 @@ const OrderManagement: React.FC = () => {
       printWindow.document.open();
       printWindow.document.write(buildShippingLabelHtml(order, items));
       printWindow.document.close();
+      printWindow.focus();
+      printWindow.print();
     } catch (error) {
       reportNonBlockingError('OrderManagement.printShippingLabel', error);
       printWindow.close();

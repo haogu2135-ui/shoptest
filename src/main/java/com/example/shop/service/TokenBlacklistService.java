@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -51,6 +53,9 @@ public class TokenBlacklistService {
     private static final int MAX_LOCAL_REVOCATION_ENTRIES = 10_000;
     private static final int MAX_LOCAL_FAILURE_COUNTER_ENTRIES = 10_000;
     private static final int MAX_LOCAL_WINDOW_EVENTS_PER_KEY = 64;
+    private static final int MAX_REFRESH_TOKEN_CHARS = 128;
+    private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
+    private static final Pattern VALID_REFRESH_TOKEN_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]{1,128}$");
     private static final Pattern ACCOUNT_CONTROL_PATTERN = Pattern.compile("\\p{Cntrl}");
     private static final Pattern ACCOUNT_WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final RedisScript<String> CONSUME_REFRESH_TOKEN_SCRIPT = consumeRefreshTokenScript();
@@ -77,8 +82,9 @@ public class TokenBlacklistService {
     }
 
     public void storeRefreshToken(String refreshToken, String username) {
-        if (refreshToken == null || refreshToken.isBlank()) {
-            throw new IllegalArgumentException("Refresh token is required");
+        String normalizedToken = normalizeValidRefreshToken(refreshToken);
+        if (normalizedToken == null) {
+            throw new IllegalArgumentException("Valid refresh token is required");
         }
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Refresh token owner is required");
@@ -95,7 +101,7 @@ public class TokenBlacklistService {
         }
         try {
             redis.opsForValue().set(
-                    REFRESH_TOKEN_PREFIX + refreshToken,
+                    refreshTokenRedisKey(normalizedToken),
                     encodeRefreshTokenPayload(username, System.currentTimeMillis()),
                     REFRESH_TOKEN_EXPIRE_DAYS,
                     TimeUnit.DAYS
@@ -112,15 +118,17 @@ public class TokenBlacklistService {
     }
 
     public RefreshTokenRecord consumeRefreshTokenRecord(String refreshToken) {
-        if (refreshToken == null || refreshToken.isBlank()) {
+        String normalizedToken = normalizeValidRefreshToken(refreshToken);
+        if (normalizedToken == null) {
             return null;
         }
-        if (isLocallyRevokedRefreshToken(refreshToken)) {
+        String tokenHash = hashRefreshToken(normalizedToken);
+        if (isLocallyRevokedRefreshTokenHash(tokenHash)) {
             return null;
         }
         StringRedisTemplate redis = redisTemplate();
         if (redis == null) return null;
-        String key = REFRESH_TOKEN_PREFIX + refreshToken;
+        String key = REFRESH_TOKEN_PREFIX + tokenHash;
         try {
             return parseRefreshTokenPayload(redis.execute(CONSUME_REFRESH_TOKEN_SCRIPT, List.of(key)));
         } catch (RuntimeException ex) {
@@ -176,17 +184,64 @@ public class TokenBlacklistService {
     }
 
     public void revokeRefreshToken(String refreshToken) {
-        if (refreshToken == null || refreshToken.isBlank()) {
+        String normalizedToken = normalizeValidRefreshToken(refreshToken);
+        if (normalizedToken == null) {
             return;
         }
-        rememberLocalRefreshTokenRevocation(refreshToken);
+        String tokenHash = hashRefreshToken(normalizedToken);
         StringRedisTemplate redis = redisTemplate();
-        if (redis == null) return;
+        if (redis == null) {
+            rememberLocalRefreshTokenRevocation(tokenHash);
+            return;
+        }
         try {
-            redis.delete(REFRESH_TOKEN_PREFIX + refreshToken);
+            redis.delete(REFRESH_TOKEN_PREFIX + tokenHash);
         } catch (RuntimeException ex) {
             log.warn("Redis refresh token revoke failed; local revocation fallback is active", ex);
-            // Local revocation above keeps this instance fail-closed until Redis recovers.
+            rememberLocalRefreshTokenRevocation(tokenHash);
+        }
+    }
+
+    public boolean isValidRefreshTokenFormat(String refreshToken) {
+        return normalizeValidRefreshToken(refreshToken) != null;
+    }
+
+    static String hashRefreshToken(String normalizedToken) {
+        return sha256Hex(normalizedToken);
+    }
+
+    static String refreshTokenRedisKey(String refreshToken) {
+        String normalized = normalizeValidRefreshToken(refreshToken);
+        if (normalized == null) {
+            throw new IllegalArgumentException("Valid refresh token is required");
+        }
+        return REFRESH_TOKEN_PREFIX + hashRefreshToken(normalized);
+    }
+
+    private static String normalizeValidRefreshToken(String refreshToken) {
+        if (refreshToken == null) {
+            return null;
+        }
+        String trimmed = refreshToken.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_REFRESH_TOKEN_CHARS) {
+            return null;
+        }
+        return VALID_REFRESH_TOKEN_PATTERN.matcher(trimmed).matches() ? trimmed : null;
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte item : digest) {
+                int unsigned = item & 0xff;
+                hex.append(HEX_DIGITS[unsigned >>> 4]);
+                hex.append(HEX_DIGITS[unsigned & 0x0f]);
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
         }
     }
 

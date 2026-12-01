@@ -7,7 +7,10 @@ import org.springframework.stereotype.Service;
 import javax.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.List;
 
 @Service
 @Slf4j
@@ -27,7 +30,7 @@ public class ClientIpResolver {
         }
         String remoteAddress = normalizeIpAddress(request.getRemoteAddr());
         if (isTrustedProxy(remoteAddress)) {
-            String forwarded = firstForwardedAddress(request.getHeader("X-Forwarded-For"));
+            String forwarded = rightmostUntrustedForwardedAddress(request);
             if (isValidIp(forwarded)) {
                 return forwarded;
             }
@@ -131,12 +134,53 @@ public class ClientIpResolver {
         return sign * result;
     }
 
-    private String firstForwardedAddress(String headerValue) {
-        if (headerValue == null || headerValue.isBlank()) {
+    private String rightmostUntrustedForwardedAddress(HttpServletRequest request) {
+        List<String> hops = collectForwardedAddresses(request);
+        if (hops.isEmpty()) {
             return null;
         }
-        int separator = headerValue.indexOf(',');
-        return cleanAddress(separator < 0 ? headerValue : headerValue.substring(0, separator));
+        String lastValidTrusted = null;
+        for (int index = hops.size() - 1; index >= 0; index--) {
+            String candidate = cleanAddress(hops.get(index));
+            if (!isValidIp(candidate)) {
+                return null;
+            }
+            if (!isTrustedProxy(candidate)) {
+                return candidate;
+            }
+            lastValidTrusted = candidate;
+        }
+        return lastValidTrusted;
+    }
+
+    private List<String> collectForwardedAddresses(HttpServletRequest request) {
+        List<String> entries = new ArrayList<>();
+        Enumeration<String> headers = request.getHeaders("X-Forwarded-For");
+        if (headers != null && headers.hasMoreElements()) {
+            while (headers.hasMoreElements()) {
+                appendForwardedEntries(entries, headers.nextElement());
+            }
+            return entries;
+        }
+        appendForwardedEntries(entries, request.getHeader("X-Forwarded-For"));
+        return entries;
+    }
+
+    private void appendForwardedEntries(List<String> entries, String headerValue) {
+        if (headerValue == null || headerValue.isBlank()) {
+            return;
+        }
+        int start = 0;
+        for (int index = 0; index <= headerValue.length(); index++) {
+            if (index != headerValue.length() && headerValue.charAt(index) != ',') {
+                continue;
+            }
+            String entry = headerValue.substring(start, index).trim();
+            if (!entry.isEmpty()) {
+                entries.add(entry);
+            }
+            start = index + 1;
+        }
     }
 
     private boolean isValidIp(String value) {

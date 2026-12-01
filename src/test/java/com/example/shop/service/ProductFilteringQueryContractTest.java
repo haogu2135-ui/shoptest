@@ -32,8 +32,8 @@ class ProductFilteringQueryContractTest {
         assertTrue(specification.contains("Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root)"));
         assertTrue(specification.contains("criteriaBuilder.greaterThanOrEqualTo(effectivePrice, minPrice)"));
         assertTrue(specification.contains("criteriaBuilder.lessThanOrEqualTo(effectivePrice, maxPrice)"));
-        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getPetSizes())"));
-        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getMaterials())"));
+        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getPetSizes(), PET_SIZE_SPEC_KEYS)"));
+        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getMaterials(), MATERIAL_SPEC_KEYS)"));
         assertTrue(specification.contains("addColorPredicates(predicates, criteriaBuilder, root.get(\"name\"), root.get(\"specifications\"), query.getColors())"));
         assertTrue(specification.contains("publicKeywordPredicate(criteriaBuilder, root, keywordSearchScope)"));
         assertFalse(pageQuery.contains("productRepository.findAll()"),
@@ -72,8 +72,8 @@ class ProductFilteringQueryContractTest {
         assertTrue(specification.contains("Expression<BigDecimal> effectivePrice = effectivePriceExpression(criteriaBuilder, root)"));
         assertTrue(specification.contains("criteriaBuilder.greaterThanOrEqualTo(effectivePrice, minPrice)"));
         assertTrue(specification.contains("criteriaBuilder.lessThanOrEqualTo(effectivePrice, maxPrice)"));
-        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getPetSizes())"));
-        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getMaterials())"));
+        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getPetSizes(), PET_SIZE_SPEC_KEYS)"));
+        assertTrue(specification.contains("addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get(\"specifications\"), query.getMaterials(), MATERIAL_SPEC_KEYS)"));
         assertTrue(specification.contains("addColorPredicates(predicates, criteriaBuilder, root.get(\"name\"), root.get(\"specifications\"), query.getColors())"));
         assertTrue(specification.contains("containsLike(criteriaBuilder, root.get(\"specifications\"), term)"));
     }
@@ -86,9 +86,9 @@ class ProductFilteringQueryContractTest {
         String colorPredicates = methodBlock(source,
                 "private void addColorPredicates(List<Predicate> predicates,");
 
-        assertTrue(refinementPredicates.contains("containsLike(criteriaBuilder, specificationsPath, value)"));
-        assertTrue(colorPredicates.contains("containsLike(criteriaBuilder, namePath, value)"));
-        assertTrue(colorPredicates.contains("containsLike(criteriaBuilder, specificationsPath, value)"));
+        assertTrue(refinementPredicates.contains("specificationFacetPredicate(criteriaBuilder, specificationsPath, specKeys, value)"));
+        assertTrue(colorPredicates.contains("wordBoundedLike(criteriaBuilder, namePath, value)"));
+        assertTrue(colorPredicates.contains("specificationFacetPredicate(criteriaBuilder, specificationsPath, COLOR_SPEC_KEYS, value)"));
         assertFalse(refinementPredicates.contains("\"%\" + value + \"%\""));
         assertFalse(colorPredicates.contains("\"%\" + value + \"%\""));
     }

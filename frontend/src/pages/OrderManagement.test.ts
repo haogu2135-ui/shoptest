@@ -181,4 +181,11 @@ describe('OrderManagement modal evidence guards', () => {
     expect(profileOrderDetailSource).not.toContain("selectedOrder.returnDeadline ? new Date(selectedOrder.returnDeadline).toLocaleString(dateLocale) : '-'");
   });
 
+  it('triggers shipping label printing from the parent window without injecting inline script tags', () => {
+    expect(pageSource).not.toContain('<script>');
+    expect(pageSource).not.toContain('window.onload');
+    expect(pageSource).toContain('printWindow.focus();');
+    expect(pageSource).toContain('printWindow.print();');
+  });
+
 });

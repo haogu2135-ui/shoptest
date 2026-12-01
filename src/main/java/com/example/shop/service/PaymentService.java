@@ -123,12 +123,13 @@ public class PaymentService implements PaymentModule {
         if (request == null || request.getOrderId() == null || request.getOrderId() <= 0) {
             throw new IllegalArgumentException("Order id is required");
         }
-        // Preflight without holding an orders FOR UPDATE row lock across external
-        // payment gateway HTTP calls or retry backoffs.
+        // Preflight order status before channel lookup and without holding an orders
+        // FOR UPDATE row lock across external payment gateway HTTP calls or retry backoffs.
+        Order preflightOrder = executeInTransaction(() -> requirePendingOrderForPreflight(request.getOrderId()));
         PaymentChannelConfig.Channel channelConfig = paymentChannelAvailabilityService.requireAvailableForCheckout(request.getChannel());
         String channel = channelConfig.getCode();
 
-        PaymentPreflight preflight = executeInTransaction(() -> preparePaymentPreflight(request.getOrderId(), channel));
+        PaymentPreflight preflight = executeInTransaction(() -> preparePaymentPreflight(preflightOrder, channel));
         if (preflight.reusablePayment != null) {
             if (PENDING.equals(preflight.reusablePayment.getStatus())) {
                 syncOrderPaymentMethodIfChanged(preflight.order, channel);
@@ -156,7 +157,7 @@ public class PaymentService implements PaymentModule {
                 preparedAt));
     }
 
-    private PaymentPreflight preparePaymentPreflight(Long orderId, String channel) {
+    private Order requirePendingOrderForPreflight(Long orderId) {
         Order order = loadOrderForPaymentPreflight(orderId);
         if (order == null) {
             throw new IllegalArgumentException("Order not found");
@@ -165,6 +166,10 @@ public class PaymentService implements PaymentModule {
         if (!"PENDING_PAYMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-payment orders can create payment");
         }
+        return order;
+    }
+
+    private PaymentPreflight preparePaymentPreflight(Order order, String channel) {
         Payment existingForChannel = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
         if (existingForChannel != null) {
             if (PAID.equals(existingForChannel.getStatus())) {

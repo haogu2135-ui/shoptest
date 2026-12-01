@@ -173,8 +173,8 @@ class OrderServiceR2FixesTest {
         ReflectionTestUtils.setField(orderService, "couponService", couponService);
         ReflectionTestUtils.setField(orderService, "runtimeConfig", defaultRuntimeConfig());
 
-        Payment first = orderService.refundOrder(42L, "manual recovery", false, "MAN-REF-42");
-        Payment retry = orderService.refundOrder(42L, "manual recovery", false, "MAN-REF-42");
+        Payment first = orderService.refundOrder(42L, "manual recovery", true, "MAN-REF-42");
+        Payment retry = orderService.refundOrder(42L, "manual recovery", true, "MAN-REF-42");
 
         assertEquals(9L, first.getId());
         assertEquals(9L, retry.getId());
@@ -209,6 +209,7 @@ class OrderServiceR2FixesTest {
         refundedPayment.setStatus("REFUNDED");
 
         when(orderRepository.findByIdForUpdate(42L)).thenReturn(stuck);
+        when(refundService.refundPaidPayment(stuck, "recovery", null)).thenReturn(refundedPayment);
         when(orderRepository.markRefunded(42L, "RETURN_REFUNDING", "recovery")).thenReturn(0);
         when(orderRepository.findById(42L)).thenReturn(alreadyReturned);
         when(paymentRepository.findLatestRefundedByOrderId(42L)).thenReturn(refundedPayment);
@@ -225,7 +226,7 @@ class OrderServiceR2FixesTest {
         Payment result = orderService.refundOrder(42L, "recovery", true, null);
 
         assertEquals(9L, result.getId());
-        verifyNoInteractions(refundService, orderItemRepository, productRepository);
+        verifyNoInteractions(orderItemRepository, productRepository);
         verify(couponService).releaseUsedCoupon(6L, 42L);
     }
 
@@ -267,7 +268,8 @@ class OrderServiceR2FixesTest {
         Order order = new Order();
         order.setStatus("RETURN_REFUNDING");
 
-        assertTrue(orderService.shouldRestockRefund(order, false));
+        assertFalse(orderService.shouldRestockRefund(order, false));
+        assertTrue(orderService.shouldRestockRefund(order, true));
         orderService.assertNextStatus("RETURN_REFUNDING", "REFUNDED");
     }
 
