@@ -61,7 +61,8 @@ class PaymentControllerCustomerResponseTest {
 
         ResponseEntity<List<PaymentCustomerResponse>> response = controller.findByOrderId(
                 42L,
-                authentication);
+                authentication,
+                new MockHttpServletRequest("GET", "/payments/order/42"));
 
         assertEquals(200, response.getStatusCodeValue());
         assertNoStore(response);

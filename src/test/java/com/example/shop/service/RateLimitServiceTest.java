@@ -196,23 +196,61 @@ class RateLimitServiceTest {
     }
 
     @Test
-    void unauthenticatedClientErrorReportsUseDedicatedRateLimit() {
+    void clientErrorReportsUseIpKeyedDedicatedRateLimitEvenWhenAuthenticated() {
         when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
         when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
         when(runtimeConfig.getInt("traffic.rate-limit.client-error-report-per-minute", 20)).thenReturn(2);
 
         assertTrue(service.check(request("POST", "/errors"), null).isAllowed());
-        assertTrue(service.check(request("POST", "/errors"), null).isAllowed());
-        RateLimitService.Decision thirdPublic = service.check(request("POST", "/errors"), null);
-        assertFalse(thirdPublic.isAllowed());
-        assertEquals(2, thirdPublic.getLimit());
-        assertHotBucketPath("errors:report");
-
         org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                 "member-3", null, List.of());
         assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
-        assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
-        assertTrue(service.check(request("POST", "/errors"), auth).isAllowed());
+        RateLimitService.Decision thirdFromSameIp = service.check(request("POST", "/errors"), auth);
+        assertFalse(thirdFromSameIp.isAllowed());
+        assertEquals(2, thirdFromSameIp.getLimit());
+        assertHotBucketPath("errors:report");
+    }
+
+    @Test
+    void newlyHardenedEndpointsEnforceDedicatedLimits() {
+        when(runtimeConfig.getInt("traffic.rate-limit.public-per-minute", 120)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.authenticated-per-minute", 300)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.admin-per-minute", 600)).thenReturn(100);
+        when(runtimeConfig.getInt("traffic.rate-limit.auth-sensitive-per-minute", 30)).thenReturn(30);
+        when(runtimeConfig.getInt("traffic.rate-limit.logout-per-minute", 20)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.guest-support-per-minute", 20)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.guest-order-lookup-per-minute", 20)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.coupon-claim-per-minute", 15)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.ws-ticket-per-minute", 20)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.profile-email-code-per-minute", 5)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.logistics-track-per-minute", 20)).thenReturn(1);
+        when(runtimeConfig.getInt("traffic.rate-limit.admin-product-import-per-minute", 15)).thenReturn(1);
+        org.springframework.security.core.Authentication auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "member-9", null, List.of());
+
+        assertTrue(service.check(request("POST", "/auth/logout"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/auth/logout"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/support/guest/messages"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/support/guest/session"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/payments/guest/order/SO202612010001"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/payments/guest/order/SO202612010002"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/coupons/me/11/claim"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/coupons/me/12/claim"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/support/websocket-ticket"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/support/websocket-ticket"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/users/profile/email-code"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/users/profile/email-code"), auth).isAllowed());
+
+        assertTrue(service.check(request("GET", "/logistics/track"), null).isAllowed());
+        assertFalse(service.check(request("POST", "/logistics/track"), auth).isAllowed());
+
+        assertTrue(service.check(request("POST", "/admin/products/import-url"), auth).isAllowed());
+        assertFalse(service.check(request("POST", "/admin/products/import-url"), auth).isAllowed());
     }
 
     @Test

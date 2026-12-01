@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -404,8 +405,47 @@ class ProductUrlImportServiceTest {
     void rejectsNonStandardWebPortsBeforeFetching() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.importFromUrl("https://example.com:8443/products/1"));
-
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+
+        ResponseStatusException mismatchedHttpsPort = assertThrows(ResponseStatusException.class,
+                () -> service.importFromUrl("https://example.com:80/products/1"));
+        assertEquals(HttpStatus.BAD_REQUEST, mismatchedHttpsPort.getStatus());
+
+        ResponseStatusException mismatchedHttpPort = assertThrows(ResponseStatusException.class,
+                () -> service.importFromUrl("http://example.com:443/products/1"));
+        assertEquals(HttpStatus.BAD_REQUEST, mismatchedHttpPort.getStatus());
+    }
+
+    @Test
+    void rejectsInternalHostnamesAndSpecialUseIpRanges() throws Exception {
+        for (String blockedUrl : List.of(
+                "https://metadata.internal/latest",
+                "https://redis/info",
+                "https://printer.local/status",
+                "http://169.254.169.254/latest/meta-data/",
+                "https://100.64.0.1/internal"
+        )) {
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> service.importFromUrl(blockedUrl),
+                    () -> "Expected blocked URL: " + blockedUrl);
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        }
+
+        assertTrue(service.isBlockedAddress(InetAddress.getByName("100.64.0.1")));
+        assertTrue(service.isBlockedAddress(InetAddress.getByName("169.254.169.254")));
+        assertTrue(service.isBlockedAddress(InetAddress.getByName("0.0.0.1")));
+        assertTrue(service.isBlockedAddress(InetAddress.getByName("fd00::1")));
+        assertTrue(service.isBlockedAddress(InetAddress.getByAddress(
+                new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xff, (byte) 0xff, 127, 0, 0, 1})));
+        assertTrue(service.isBlockedAddress(InetAddress.getByAddress(
+                new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xff, (byte) 0xff, (byte) 169, (byte) 254, (byte) 169, (byte) 254})));
+        assertFalse(service.isBlockedAddress(InetAddress.getByName("93.184.216.34")));
+
+        String source = Files.readString(
+                Path.of("src/main/java/com/example/shop/service/ProductUrlImportService.java"),
+                StandardCharsets.UTF_8);
+        assertTrue(source.contains("connection.setSSLSocketFactory(pinnedSslSocketFactory(dnsPin))"));
+        assertTrue(source.contains("connection.setInstanceFollowRedirects(false)"));
     }
 
     @Test

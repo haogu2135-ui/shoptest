@@ -8,12 +8,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.net.IDN;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -26,6 +31,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -161,41 +167,24 @@ public class ProductUrlImportService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many redirects while importing product URL");
         }
         try {
-            DnsPin dnsPin = resolvePublicDnsPin(uri);
-            HttpRequest request = HttpRequest.newBuilder(uri)
-                    .timeout(Duration.ofSeconds(8))
-                    .header("User-Agent", IMPORT_USER_AGENT)
-                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
-                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                    .header("Cache-Control", "no-cache")
-                    .header("Pragma", "no-cache")
-                    .GET()
-                    .build();
-            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            dnsPin.verifyUnchanged();
-            int status = response.statusCode();
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("User-Agent", IMPORT_USER_AGENT);
+            headers.put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8");
+            headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+            headers.put("Cache-Control", "no-cache");
+            headers.put("Pragma", "no-cache");
+            PinnedHttpResult result = sendPinnedHttpRequest(uri, "GET", headers, null, true);
+            int status = result.statusCode;
             if (status >= 300 && status < 400) {
-                String location = response.headers().firstValue("location")
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Redirect response did not include a location"));
-                closeQuietly(response.body());
-                return fetchHtml(normalizeAndValidateUri(uri.resolve(location).toString()), redirectCount + 1);
+                if (isBlank(result.location)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Redirect response did not include a location");
+                }
+                return fetchHtml(normalizeAndValidateUri(uri.resolve(result.location).toString()), redirectCount + 1);
             }
             if (status < 200 || status >= 300) {
-                closeQuietly(response.body());
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page returned HTTP " + status);
             }
-            String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
-            if (!contentType.isEmpty() && !contentType.contains("text/html") && !contentType.contains("application/xhtml")) {
-                closeQuietly(response.body());
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL must point to a public HTML product page");
-            }
-            long contentLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
-            if (contentLength > MAX_HTML_BYTES) {
-                closeQuietly(response.body());
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page is too large to import");
-            }
-            byte[] body = readHtmlBody(response.body());
-            return decodeHtmlBody(body, contentType);
+            return decodeHtmlBody(result.body, result.contentType);
         } catch (ResponseStatusException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -249,32 +238,26 @@ public class ProductUrlImportService {
         String body = buildTopmGoodsInfoRequestBody(sourceUri, goodsId);
         for (URI candidate : resolveTopmGoodsInfoEndpoints(sourceUri)) {
             URI endpoint = normalizeAndValidateUri(candidate.toString());
-            HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(8))
-                    .header("User-Agent", IMPORT_USER_AGENT)
-                    .header("Accept", "application/json,text/plain,*/*")
-                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                    .header("Content-Type", "application/x-www-form-urlencoded")
-                    .header("Origin", sourceUri.getScheme() + "://" + sourceUri.getHost())
-                    .header("Referer", sourceUri.toString())
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-            String responseText = sendTopmRequest(request);
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("User-Agent", IMPORT_USER_AGENT);
+            headers.put("Accept", "application/json,text/plain,*/*");
+            headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+            headers.put("Content-Type", "application/x-www-form-urlencoded");
+            headers.put("Origin", sourceUri.getScheme() + "://" + sourceUri.getHost());
+            headers.put("Referer", sourceUri.toString());
+            String responseText = sendTopmRequest(endpoint, "POST", headers, body.getBytes(StandardCharsets.UTF_8));
             if (!isBlank(responseText)) {
                 return responseText;
             }
         }
         for (URI candidate : resolveTopmGoodsInfoGetEndpoints(sourceUri, body)) {
             URI endpoint = normalizeAndValidateUri(candidate.toString());
-            HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(8))
-                    .header("User-Agent", IMPORT_USER_AGENT)
-                    .header("Accept", "application/json,text/plain,*/*")
-                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                    .header("Referer", sourceUri.toString())
-                    .GET()
-                    .build();
-            String responseText = sendTopmRequest(request);
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("User-Agent", IMPORT_USER_AGENT);
+            headers.put("Accept", "application/json,text/plain,*/*");
+            headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+            headers.put("Referer", sourceUri.toString());
+            String responseText = sendTopmRequest(endpoint, "GET", headers, null);
             if (!isBlank(responseText)) {
                 return responseText;
             }
@@ -282,23 +265,185 @@ public class ProductUrlImportService {
         return null;
     }
 
-    private String sendTopmRequest(HttpRequest request) throws IOException, InterruptedException {
-        DnsPin dnsPin = resolvePublicDnsPin(request.uri());
-        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    private String sendTopmRequest(URI endpoint, String method, Map<String, String> headers, byte[] requestBody)
+            throws IOException, InterruptedException {
+        PinnedHttpResult result = sendPinnedHttpRequest(endpoint, method, headers, requestBody, false);
+        if (result.statusCode < 200 || result.statusCode >= 300 || result.body == null) {
+            return null;
+        }
+        return decodeHtmlBody(result.body, result.contentType);
+    }
+
+    private PinnedHttpResult sendPinnedHttpRequest(
+            URI uri,
+            String method,
+            Map<String, String> headers,
+            byte[] requestBody,
+            boolean requireHtmlContentType
+    ) throws IOException, InterruptedException {
+        DnsPin dnsPin = resolvePublicDnsPin(uri);
+        if ("https".equalsIgnoreCase(uri.getScheme())) {
+            return executePinnedHttpsRequest(uri, method, headers, requestBody, requireHtmlContentType, dnsPin);
+        }
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8));
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            builder.header(entry.getKey(), entry.getValue());
+        }
+        if ("POST".equalsIgnoreCase(method)) {
+            builder.POST(HttpRequest.BodyPublishers.ofByteArray(requestBody == null ? new byte[0] : requestBody));
+        } else {
+            builder.GET();
+        }
+        HttpResponse<InputStream> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
         dnsPin.verifyUnchanged();
         int status = response.statusCode();
+        String location = response.headers().firstValue("location").orElse(null);
+        String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
         if (status < 200 || status >= 300) {
             closeQuietly(response.body());
-            return null;
+            return new PinnedHttpResult(status, location, contentType, null);
+        }
+        if (requireHtmlContentType && !contentType.isEmpty()
+                && !contentType.contains("text/html") && !contentType.contains("application/xhtml")) {
+            closeQuietly(response.body());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL must point to a public HTML product page");
         }
         long contentLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
         if (contentLength > MAX_HTML_BYTES) {
             closeQuietly(response.body());
-            return null;
+            if (requireHtmlContentType) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page is too large to import");
+            }
+            return new PinnedHttpResult(status, location, contentType, null);
         }
-        String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
-        byte[] responseBody = readHtmlBody(response.body());
-        return decodeHtmlBody(responseBody, contentType);
+        byte[] body = readHtmlBody(response.body());
+        return new PinnedHttpResult(status, location, contentType, body);
+    }
+
+    private PinnedHttpResult executePinnedHttpsRequest(
+            URI uri,
+            String method,
+            Map<String, String> headers,
+            byte[] requestBody,
+            boolean requireHtmlContentType,
+            DnsPin dnsPin
+    ) throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) uri.toURL().openConnection();
+        try {
+            connection.setSSLSocketFactory(pinnedSslSocketFactory(dnsPin));
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(4000);
+            connection.setReadTimeout(8000);
+            connection.setRequestMethod(method);
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                connection.setRequestProperty(entry.getKey(), entry.getValue());
+            }
+            if ("POST".equalsIgnoreCase(method) && requestBody != null) {
+                connection.setDoOutput(true);
+                try (OutputStream outputStream = connection.getOutputStream()) {
+                    outputStream.write(requestBody);
+                }
+            }
+            int status = connection.getResponseCode();
+            String location = connection.getHeaderField("Location");
+            String contentType = Optional.ofNullable(connection.getContentType()).orElse("").toLowerCase(Locale.ROOT);
+            if (status < 200 || status >= 300) {
+                return new PinnedHttpResult(status, location, contentType, null);
+            }
+            if (requireHtmlContentType && !contentType.isEmpty()
+                    && !contentType.contains("text/html") && !contentType.contains("application/xhtml")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL must point to a public HTML product page");
+            }
+            long contentLength = connection.getContentLengthLong();
+            if (contentLength > MAX_HTML_BYTES) {
+                if (requireHtmlContentType) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page is too large to import");
+                }
+                return new PinnedHttpResult(status, location, contentType, null);
+            }
+            try (InputStream inputStream = connection.getInputStream()) {
+                byte[] body = readHtmlBody(inputStream);
+                return new PinnedHttpResult(status, location, contentType, body);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private SSLSocketFactory pinnedSslSocketFactory(DnsPin dnsPin) {
+        SSLSocketFactory delegate = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        return new SSLSocketFactory() {
+            @Override
+            public String[] getDefaultCipherSuites() {
+                return delegate.getDefaultCipherSuites();
+            }
+
+            @Override
+            public String[] getSupportedCipherSuites() {
+                return delegate.getSupportedCipherSuites();
+            }
+
+            @Override
+            public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+                return delegate.createSocket(s, dnsPin.asciiHost, port, autoClose);
+            }
+
+            @Override
+            public Socket createSocket(String host, int port) throws IOException {
+                return connectAndWrap(new Socket(), port);
+            }
+
+            @Override
+            public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+                Socket raw = new Socket();
+                raw.bind(new InetSocketAddress(localHost, localPort));
+                return connectAndWrap(raw, port);
+            }
+
+            @Override
+            public Socket createSocket(InetAddress host, int port) throws IOException {
+                return connectAndWrap(new Socket(), port);
+            }
+
+            @Override
+            public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+                Socket raw = new Socket();
+                raw.bind(new InetSocketAddress(localAddress, localPort));
+                return connectAndWrap(raw, port);
+            }
+
+            private Socket connectAndWrap(Socket raw, int port) throws IOException {
+                boolean wrapped = false;
+                try {
+                    raw.connect(new InetSocketAddress(dnsPin.primaryAddress(), port), 4000);
+                    Socket sslSocket = delegate.createSocket(raw, dnsPin.asciiHost, port, true);
+                    wrapped = true;
+                    return sslSocket;
+                } finally {
+                    if (!wrapped) {
+                        try {
+                            raw.close();
+                        } catch (IOException closeEx) {
+                            log.debug("Failed to close raw pinned socket for host {}", dnsPin.asciiHost, closeEx);
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    private static final class PinnedHttpResult {
+        private final int statusCode;
+        private final String location;
+        private final String contentType;
+        private final byte[] body;
+
+        private PinnedHttpResult(int statusCode, String location, String contentType, byte[] body) {
+            this.statusCode = statusCode;
+            this.location = location;
+            this.contentType = contentType;
+            this.body = body;
+        }
     }
 
     private String decodeHtmlBody(byte[] body, String contentType) {
@@ -714,12 +859,18 @@ public class ProductUrlImportService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL must not include credentials");
             }
             int port = uri.getPort();
-            if (port != -1 && port != 80 && port != 443) {
+            boolean validPort = port == -1
+                    || ("http".equals(scheme) && port == 80)
+                    || ("https".equals(scheme) && port == 443);
+            if (!validPort) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL must use a standard web port");
             }
             String host = uri.getHost();
             if (isBlank(host)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL host is required");
+            }
+            if (isBlockedHostname(host)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Private or local product URLs are not allowed");
             }
             resolvePublicDnsPin(uri);
             return uri;
@@ -731,12 +882,75 @@ public class ProductUrlImportService {
         }
     }
 
-    private boolean isBlockedAddress(InetAddress address) {
-        return address.isAnyLocalAddress()
+    private boolean isBlockedHostname(String host) {
+        String normalized = host == null ? "" : host.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") && normalized.endsWith("]")) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        while (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (normalized.isEmpty()) {
+            return true;
+        }
+        if ("localhost".equals(normalized)
+                || normalized.endsWith(".localhost")
+                || normalized.endsWith(".local")
+                || normalized.endsWith(".internal")) {
+            return true;
+        }
+        boolean ipLiteral = normalized.contains(":") || IPV4_HOST_PATTERN.matcher(normalized).matches();
+        return !ipLiteral && !normalized.contains(".");
+    }
+
+    boolean isBlockedAddress(InetAddress address) {
+        if (address == null) {
+            return true;
+        }
+        if (address.isAnyLocalAddress()
                 || address.isLoopbackAddress()
                 || address.isLinkLocalAddress()
                 || address.isSiteLocalAddress()
-                || address.isMulticastAddress();
+                || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = address.getAddress();
+        if (raw == null) {
+            return true;
+        }
+        if (raw.length == 4) {
+            return isBlockedIpv4Bytes(raw[0] & 0xFF, raw[1] & 0xFF);
+        }
+        if (raw.length == 16) {
+            int first = raw[0] & 0xFF;
+            if ((first & 0xFE) == 0xFC) {
+                return true;
+            }
+            if (isIpv4MappedIpv6(raw)) {
+                return isBlockedIpv4Bytes(raw[12] & 0xFF, raw[13] & 0xFF);
+            }
+        }
+        return false;
+    }
+
+    private boolean isBlockedIpv4Bytes(int first, int second) {
+        return first == 0
+                || first == 10
+                || (first == 100 && second >= 64 && second <= 127)
+                || first == 127
+                || (first == 169 && second == 254)
+                || (first == 172 && second >= 16 && second <= 31)
+                || (first == 192 && second == 168)
+                || first >= 224;
+    }
+
+    private boolean isIpv4MappedIpv6(byte[] raw) {
+        for (int index = 0; index < 10; index++) {
+            if (raw[index] != 0) {
+                return false;
+            }
+        }
+        return (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF;
     }
 
     private DnsPin resolvePublicDnsPin(URI uri) {
@@ -745,23 +959,23 @@ public class ProductUrlImportService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL host is required");
         }
         String asciiHost = IDN.toASCII(host);
-        List<String> addresses = resolvePublicAddresses(asciiHost);
+        List<InetAddress> addresses = resolvePublicAddresses(asciiHost);
         if (addresses.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL host could not be resolved");
         }
         return new DnsPin(asciiHost, addresses);
     }
 
-    private List<String> resolvePublicAddresses(String asciiHost) {
+    private List<InetAddress> resolvePublicAddresses(String asciiHost) {
         try {
-            List<String> addresses = new ArrayList<>();
+            List<InetAddress> addresses = new ArrayList<>();
             for (InetAddress address : InetAddress.getAllByName(asciiHost)) {
                 if (isBlockedAddress(address)) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Private or local product URLs are not allowed");
                 }
-                addresses.add(address.getHostAddress());
+                addresses.add(address);
             }
-            Collections.sort(addresses);
+            addresses.sort(Comparator.comparing(InetAddress::getHostAddress));
             return addresses;
         } catch (ResponseStatusException ex) {
             throw ex;
@@ -773,16 +987,30 @@ public class ProductUrlImportService {
 
     private class DnsPin {
         private final String asciiHost;
-        private final List<String> addresses;
+        private final List<InetAddress> addresses;
+        private final List<String> hostAddresses;
 
-        private DnsPin(String asciiHost, List<String> addresses) {
+        private DnsPin(String asciiHost, List<InetAddress> addresses) {
             this.asciiHost = asciiHost;
             this.addresses = List.copyOf(addresses);
+            List<String> formatted = new ArrayList<>(addresses.size());
+            for (InetAddress address : addresses) {
+                formatted.add(address.getHostAddress());
+            }
+            this.hostAddresses = List.copyOf(formatted);
+        }
+
+        private InetAddress primaryAddress() {
+            return addresses.get(0);
         }
 
         private void verifyUnchanged() {
-            List<String> currentAddresses = resolvePublicAddresses(asciiHost);
-            if (!addresses.equals(currentAddresses)) {
+            List<InetAddress> currentAddresses = resolvePublicAddresses(asciiHost);
+            List<String> currentHostAddresses = new ArrayList<>(currentAddresses.size());
+            for (InetAddress address : currentAddresses) {
+                currentHostAddresses.add(address.getHostAddress());
+            }
+            if (!hostAddresses.equals(currentHostAddresses)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product URL DNS changed during fetch");
             }
         }

@@ -23,6 +23,7 @@ class AdminDockerServiceTest {
                 "def456\tshop-redis\tredis:7\trunning\tUp 5 minutes (unhealthy)\t6379/tcp\t2026-12-01 02:00:00 +0000 UTC",
                 "ghi789\tshop-worker\tworker:1\trunning\tUp 3 seconds (health: starting)\t\t2026-12-01 03:00:00 +0000 UTC",
                 "jkl012\tshop-nginx\tnginx:alpine\texited\tExited (0) 1 minute ago\t80/tcp\t2026-12-01 04:00:00 +0000 UTC",
+                "mno345\tfail2ban-dashboard\tf2b:latest\trunning\tUp 1 day\t8080/tcp\t2026-12-01 04:00:00 +0000 UTC",
                 "malformed-line");
         AdminDockerService service = stubService(new AdminDockerService.CommandResult(0, output), new AtomicReference<>());
 
@@ -32,6 +33,7 @@ class AdminDockerServiceTest {
         assertEquals("Docker daemon is available", response.getMessage());
         assertNotNull(response.getCheckedAt());
         assertEquals(4, response.getContainers().size());
+        assertTrue(response.getContainers().stream().noneMatch(c -> "fail2ban-dashboard".equals(c.getName())));
 
         AdminDockerContainer api = response.getContainers().get(0);
         assertEquals("abc123", api.getId());
@@ -64,6 +66,10 @@ class AdminDockerServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.executeAction("shop;rm -rf /", "restart"));
         assertThrows(IllegalArgumentException.class, () -> service.executeAction("shop-api", "rm"));
         assertThrows(IllegalArgumentException.class, () -> service.executeAction("shop-api", ""));
+        assertThrows(IllegalArgumentException.class, () -> service.executeAction("fail2ban-dashboard", "restart"));
+        assertThrows(IllegalArgumentException.class, () -> service.executeAction("sub2api", "stop"));
+        assertThrows(IllegalArgumentException.class, () -> service.executeAction("shop-nginx", "stop"));
+        assertThrows(IllegalArgumentException.class, () -> service.executeAction("shop-mysql", "stop"));
     }
 
     @Test

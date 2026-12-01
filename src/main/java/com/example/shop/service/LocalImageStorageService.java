@@ -106,6 +106,7 @@ public class LocalImageStorageService implements ImageStorageService {
             BufferedImage image;
             try {
                 reader.setInput(imageInputStream, true, true);
+                validateReaderDimensions(reader, options);
                 image = reader.read(0);
             } finally {
                 reader.dispose();
@@ -238,13 +239,27 @@ public class LocalImageStorageService implements ImageStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, options.getMessages().getReadFailedMessage());
         }
         int[] dimensions = imageDimensions(bytes, contentType);
-        if (dimensions == null || dimensions[0] <= 0 || dimensions[1] <= 0) {
+        if (dimensions == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     options.getMessages().getDimensionsUnavailableMessage());
         }
-        long totalPixels = (long) dimensions[0] * (long) dimensions[1];
-        if (dimensions[0] > options.getMaxImageWidth()
-                || dimensions[1] > options.getMaxImageHeight()
+        assertValidDimensions(dimensions[0], dimensions[1], options);
+    }
+
+    void validateReaderDimensions(ImageReader reader, ImageUploadOptions options) throws IOException {
+        int width = reader.getWidth(0);
+        int height = reader.getHeight(0);
+        assertValidDimensions(width, height, options);
+    }
+
+    private void assertValidDimensions(int width, int height, ImageUploadOptions options) {
+        if (width <= 0 || height <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    options.getMessages().getDimensionsUnavailableMessage());
+        }
+        long totalPixels = (long) width * (long) height;
+        if (width > options.getMaxImageWidth()
+                || height > options.getMaxImageHeight()
                 || totalPixels > MAX_TOTAL_PIXELS) {
             String message = String.format(Locale.ROOT,
                     options.getMessages().getDimensionsTooLargeMessageFormat(),

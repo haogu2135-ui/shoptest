@@ -110,6 +110,23 @@ class SupportWebSocketHandlerAuthenticationTest {
     }
 
     @Test
+    void rejectsNonActiveAccountStatusOnConnect() throws Exception {
+        for (String status : List.of("GUEST", "BANNED", "DELETED")) {
+            TestWebSocketSession session = new TestWebSocketSession();
+            session.getHandshakeHeaders().add("Sec-WebSocket-Protocol", "support.v1, ticket.ws-ticket-" + status);
+            User user = activeCustomer();
+            user.setStatus(status);
+            when(ticketService.consume("ws-ticket-" + status)).thenReturn(new SupportWebSocketTicketService.Ticket(
+                    "ws-ticket-" + status, 12L, "jti-" + status, System.currentTimeMillis() + 60_000L));
+            when(userMapper.findById(12L)).thenReturn(user);
+
+            handler.afterConnectionEstablished(session);
+
+            assertFalse(session.isOpen(), "Status " + status + " must not establish WebSocket session");
+        }
+    }
+
+    @Test
     void sourceDoesNotAcceptJwtInWebSocketSubProtocol() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/example/shop/websocket/SupportWebSocketHandler.java"));
 

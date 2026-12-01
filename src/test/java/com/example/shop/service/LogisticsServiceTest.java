@@ -160,6 +160,25 @@ class LogisticsServiceTest {
     }
 
     @Test
+    void missingOrderReturnsUniform403ForUnauthenticatedAndNonAdminCallersToPreventEnumeration() {
+        when(orderRepository.findById(999999L)).thenReturn(null);
+
+        ResponseStatusException anonErr = assertThrows(ResponseStatusException.class,
+                () -> service.track("TN123", "DHL", 999999L, null, null, null, null));
+        assertEquals(403, anonErr.getStatus().value());
+
+        ResponseStatusException customerErr = assertThrows(ResponseStatusException.class,
+                () -> service.track("TN123", "DHL", 999999L, null, null, null, userAuthentication(55L)));
+        assertEquals(403, customerErr.getStatus().value());
+
+        when(adminRoleService.canAccess(1L, "/admin/orders")).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
+        ResponseStatusException adminErr = assertThrows(ResponseStatusException.class,
+                () -> service.track("TN123", "DHL", 999999L, null, null, null, adminAuthentication()));
+        assertEquals(404, adminErr.getStatus().value());
+    }
+
+    @Test
     void returnsUnavailableTrackingCleanlyInProductionWhenProviderIsUnconfigured() {
         when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("production");
         when(runtimeConfig.getBoolean("logistics.mock-enabled", false)).thenReturn(false);

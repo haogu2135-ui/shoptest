@@ -390,12 +390,6 @@ export const buildOrderReceiptHtml = ({
       </section>
       <footer class="policy-footer">${escapeReceiptHtml(data.policyFooter)}</footer>
     </main>
-    <script>
-      window.onload = function () {
-        window.focus();
-        window.print();
-      };
-    </script>
   </body>
 </html>`;
 };
@@ -412,6 +406,12 @@ export const openPrintableOrderReceipt = (
     printWindow.document.open();
     printWindow.document.write(buildOrderReceiptHtml(params));
     printWindow.document.close();
+    if (typeof printWindow.focus === 'function') {
+      printWindow.focus();
+    }
+    if (typeof printWindow.print === 'function') {
+      printWindow.print();
+    }
     return true;
   } catch (_error: unknown) {
     try {

@@ -5,6 +5,7 @@ import com.example.shop.dto.CheckoutRequest;
 import com.example.shop.dto.CouponQuoteResponse;
 import com.example.shop.dto.GuestCheckoutItemRequest;
 import com.example.shop.dto.GuestCheckoutRequest;
+import com.example.shop.dto.PaymentCallbackRequest;
 import com.example.shop.dto.PaymentCreateRequest;
 import com.example.shop.dto.SeckillPurchaseRequest;
 import com.example.shop.entity.CartItem;
@@ -47,6 +48,9 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
@@ -440,7 +444,7 @@ class CommerceCommercialFixesTest {
         guest.setId(77L);
         guest.setEmail("guest@example.com");
         guest.setStatus("GUEST");
-        when(userRepository.findByEmailIgnoreCase("guest@example.com")).thenReturn(Optional.of(guest));
+        when(userRepository.findByEmail("guest@example.com")).thenReturn(Optional.of(guest));
         when(userRepository.findById(77L)).thenReturn(Optional.of(guest));
 
         Product product = new Product();
@@ -589,16 +593,17 @@ class CommerceCommercialFixesTest {
         ReflectionTestUtils.setField(service, "runtimeConfig", runtimeConfig);
         when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000L)).thenReturn(30000L);
         when(runtimeConfig.getInt("product.search-cache-max-entries", 80)).thenReturn(80);
+        when(runtimeConfig.getInt("product.search-legacy-max-results", 100)).thenReturn(100);
 
         CountDownLatch bothEntered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger dbCalls = new AtomicInteger();
 
-        when(productRepository.findPublicProductsByKeyword(anyString())).thenAnswer(invocation -> {
+        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenAnswer(invocation -> {
             dbCalls.incrementAndGet();
             bothEntered.countDown();
             assertTrue(release.await(3, TimeUnit.SECONDS), "Concurrent DB loads should not block each other on a global lock");
-            return List.of();
+            return new PageImpl<>(List.of());
         });
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -739,6 +744,59 @@ class CommerceCommercialFixesTest {
                 "{\"type\":\"payment\",\"data\":{\"id\":\"999001\"}}", mpSig, "req-1", "payment", "999001");
         assertEquals("RECONCILE_REQUIRED", res3.getStatus());
         verify(paymentRepository).update(mpPaid);
+
+        // 4) Replay dedup: identical Stripe eventId and MP (dataId + x-request-id) are short-circuited
+        assertNull(paymentService.handleStripeWebhook(refundPayload, stripeSignature(refundPayload, "whsec_test_123")));
+        assertNull(paymentService.handleMercadoPagoWebhook(
+                "{\"type\":\"payment\",\"data\":{\"id\":\"999001\"}}", mpSig, "req-1", "payment", "999001"));
+    }
+
+    @Test
+    void paymentCallbackSignatureCoversProviderReferenceAndRejectsPipeDelimiterInjection() {
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        PaymentChannelConfig channelConfig = new PaymentChannelConfig();
+        PaymentChannelConfig.Channel oxxo = new PaymentChannelConfig.Channel();
+        oxxo.setCode("OXXO");
+        oxxo.setEnabled(true);
+        channelConfig.setChannels(List.of(oxxo));
+        when(runtimeConfig.getString("payment.callback-secret", "")).thenReturn("cb-secret-1234567890123456");
+        when(runtimeConfig.getString("app.runtime-mode", "production")).thenReturn("dev");
+
+        PaymentService paymentService = new PaymentService();
+        ReflectionTestUtils.setField(paymentService, "runtimeConfig", runtimeConfig);
+        ReflectionTestUtils.setField(paymentService, "paymentChannelConfig", channelConfig);
+
+        PaymentCallbackRequest req1 = new PaymentCallbackRequest();
+        req1.setOrderNo("SO-100");
+        req1.setChannel("OXXO");
+        req1.setTransactionId("TXN-1");
+        req1.setProviderReference("PROV-A");
+        req1.setStatus("SUCCESS");
+        req1.setAmount(new BigDecimal("50.00"));
+        req1.setCallbackTimestamp(Instant.now().getEpochSecond());
+
+        PaymentCallbackRequest req2 = new PaymentCallbackRequest();
+        req2.setOrderNo("SO-100");
+        req2.setChannel("OXXO");
+        req2.setTransactionId("TXN-1");
+        req2.setProviderReference("PROV-TAMPERED");
+        req2.setStatus("SUCCESS");
+        req2.setAmount(new BigDecimal("50.00"));
+        req2.setCallbackTimestamp(req1.getCallbackTimestamp());
+
+        String sig1 = paymentService.expectedSignature(req1);
+        String sig2 = paymentService.expectedSignature(req2);
+        assertFalse(sig1.equals(sig2), "Tampering with providerReference must invalidate HMAC signature");
+
+        PaymentCallbackRequest injected = new PaymentCallbackRequest();
+        injected.setOrderNo("SO-100|OXXO");
+        injected.setChannel("OXXO");
+        injected.setTransactionId("TXN-1");
+        injected.setProviderReference("PROV-A");
+        injected.setStatus("SUCCESS");
+        injected.setAmount(new BigDecimal("50.00"));
+        injected.setCallbackTimestamp(req1.getCallbackTimestamp());
+        assertThrows(IllegalArgumentException.class, () -> paymentService.expectedSignature(injected));
     }
 
     // -------------------------------------------------------------------------

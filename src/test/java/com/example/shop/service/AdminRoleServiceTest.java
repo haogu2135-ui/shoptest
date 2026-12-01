@@ -115,7 +115,20 @@ class AdminRoleServiceTest {
 
         assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains("permissions"));
         assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains("config-center"));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains("docker"));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains(AdminRoleService.DOCKER_ACTION_PERMISSION));
+        assertTrue(seededByRole.get(AdminRoleService.SUPER_ADMIN).contains(AdminRoleService.AUDIT_LOGS_PURGE_PERMISSION));
         assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("permissions"));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("docker"));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.DOCKER_READ_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.DOCKER_ACTION_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("config-center"));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.CONFIG_CENTER_APPLY_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.CONFIG_CENTER_PUBLISH_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains("logs"));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOGS_DEBUG_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.LOGS_DOWNLOAD_PERMISSION));
+        assertFalse(seededByRole.get(AdminRoleService.ADMIN).contains(AdminRoleService.AUDIT_LOGS_PURGE_PERMISSION));
         assertTrue(seededByRole.get(AdminRoleService.ADMIN).contains("orders"));
 
         List<String> csPermissions = seededByRole.get(AdminRoleService.CUSTOMER_SERVICE);

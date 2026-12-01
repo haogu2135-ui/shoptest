@@ -79,7 +79,7 @@ describe('orderReceipt', () => {
     expect(html).toContain('Order SO20260601000088');
     expect(html).toContain('Deluxe &lt;b&gt;Cat&lt;/b&gt; Tree');
     expect(html).toContain('123 &lt;script&gt;alert(1)&lt;/script&gt; Pet St');
-    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).not.toContain('<script>');
     expect(html).toContain('VIP &lt;Promo&gt;');
     expect(html).toContain('$40.00');
     expect(html).toContain('$5.00');
@@ -106,6 +106,8 @@ describe('orderReceipt', () => {
     const openDoc = jest.fn();
     const writeDoc = jest.fn();
     const closeDoc = jest.fn();
+    const focusWin = jest.fn();
+    const printWin = jest.fn();
     const opened = openPrintableOrderReceipt(
       {
         order: baseOrder,
@@ -117,12 +119,19 @@ describe('orderReceipt', () => {
         formatItemName: (item) => item.productName || `#${item.productId}`,
         t,
       },
-      () => ({ document: { open: openDoc, write: writeDoc, close: closeDoc } } as unknown as Window),
+      () => ({
+        document: { open: openDoc, write: writeDoc, close: closeDoc },
+        focus: focusWin,
+        print: printWin,
+      } as unknown as Window),
     );
     expect(opened).toBe(true);
     expect(openDoc).toHaveBeenCalledTimes(1);
     expect(writeDoc).toHaveBeenCalledWith(expect.stringContaining('SO20260601000088'));
+    expect(writeDoc).not.toHaveBeenCalledWith(expect.stringContaining('<script>'));
     expect(closeDoc).toHaveBeenCalledTimes(1);
+    expect(focusWin).toHaveBeenCalledTimes(1);
+    expect(printWin).toHaveBeenCalledTimes(1);
   });
 
   it('renders and HTML-escapes customerNote in the printable receipt when provided', () => {

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.imageio.ImageReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,6 +15,10 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class LocalImageStorageServiceTest {
     private static final Path SOURCE = Path.of("src/main/java/com/example/shop/service/LocalImageStorageService.java");
@@ -76,6 +81,39 @@ class LocalImageStorageServiceTest {
                 () -> service.store(file, testOptions(10_000, 10_000)));
 
         assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, ex.getStatus());
+    }
+
+    @Test
+    void validatesImageReaderDimensionsBeforeCallingRead() throws Exception {
+        LocalImageStorageService service = new LocalImageStorageService();
+        ImageReader reader = mock(ImageReader.class);
+        when(reader.getWidth(0)).thenReturn(6_000);
+        when(reader.getHeight(0)).thenReturn(6_000);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.validateReaderDimensions(reader, testOptions(10_000, 10_000)));
+
+        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, ex.getStatus());
+        verify(reader, never()).read(0);
+
+        String source = Files.readString(SOURCE, StandardCharsets.UTF_8);
+        int guardIndex = source.indexOf("validateReaderDimensions(reader, options);");
+        int readIndex = source.indexOf("image = reader.read(0);");
+        assertTrue(guardIndex > 0 && readIndex > guardIndex,
+                "ImageReader dimensions must be validated before reader.read(0)");
+    }
+
+    @Test
+    void rejectsNonPositiveImageReaderDimensions() throws Exception {
+        LocalImageStorageService service = new LocalImageStorageService();
+        ImageReader reader = mock(ImageReader.class);
+        when(reader.getWidth(0)).thenReturn(0);
+        when(reader.getHeight(0)).thenReturn(100);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.validateReaderDimensions(reader, testOptions(10_000, 10_000)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
 
     private static byte[] pngHeader(int width, int height) {
