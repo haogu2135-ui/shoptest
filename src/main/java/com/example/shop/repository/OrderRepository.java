@@ -66,5 +66,8 @@ public interface OrderRepository {
     int markReturnRefundingIfCurrent(@Param("id") Long id, @Param("currentStatus") String currentStatus, @Param("status") String status);
     int completeReturnAndRefundIfCurrent(@Param("id") Long id, @Param("currentStatus") String currentStatus);
     int markRefunded(@Param("id") Long id, @Param("currentStatus") String currentStatus, @Param("reason") String reason);
+    int updatePaymentMethodIfCurrent(@Param("id") Long id,
+                                     @Param("currentStatus") String currentStatus,
+                                     @Param("paymentMethod") String paymentMethod);
     int deleteById(Long id);
 }

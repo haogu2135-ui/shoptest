@@ -32,9 +32,9 @@ class CartGuestRemovalEventContractTest {
     private static void assertGuestRemovalDispatchesCartUpdated(String block, String guestRemovalCall) {
         assertTrue(block.contains(guestRemovalCall),
                 "Expected guest removal call in cart mutation block: " + guestRemovalCall);
-        assertTrue(block.contains("dispatchDomEvent('shop:cart-updated');"),
+        assertTrue(block.contains("dispatchDomEvent('shop:cart-updated'"),
                 "Guest cart removal must notify Navbar/cart listeners after mutation");
-        assertFalse(block.contains("if (authenticated) dispatchDomEvent('shop:cart-updated');"),
+        assertFalse(block.contains("if (authenticated) dispatchDomEvent('shop:cart-updated'"),
                 "Cart-updated event must not be limited to authenticated carts for removal paths");
     }
 

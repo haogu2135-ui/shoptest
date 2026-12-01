@@ -405,4 +405,47 @@ class LoginControllerPasswordLoginTest {
 
         verify(tokenBlacklistService, never()).storeRefreshToken(any(), any());
     }
+
+    @Test
+    void emailLoginBlocksWhenClientIpIsRateLimited() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/auth/email-login");
+        EmailLoginRequest loginRequest = new EmailLoginRequest();
+        loginRequest.setEmail("mia@example.com");
+        loginRequest.setCode("123456");
+
+        when(clientIpResolver.resolve(servletRequest)).thenReturn("203.0.113.80");
+        when(tokenBlacklistService.isLoginRateLimited("203.0.113.80")).thenReturn(true);
+
+        ResponseEntity<?> response = controller.emailLogin(loginRequest, servletRequest);
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getStatusCode());
+        assertEquals("TOO_MANY_ATTEMPTS", ((Map<?, ?>) response.getBody()).get("code"));
+        verify(emailLoginService, never()).verifyLoginCode(any(), any(), any());
+        verify(jwtService, never()).generateToken(any(UserDetailsImpl.class));
+    }
+
+    @Test
+    void emailLoginBlocksWhenAccountIsLocked() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/auth/email-login");
+        EmailLoginRequest loginRequest = new EmailLoginRequest();
+        loginRequest.setEmail("mia@example.com");
+        loginRequest.setCode("123456");
+        User account = new User();
+        account.setId(7L);
+        account.setUsername("mia");
+        account.setEmail("mia@example.com");
+        account.setStatus("ACTIVE");
+
+        when(clientIpResolver.resolve(servletRequest)).thenReturn("203.0.113.81");
+        when(userService.findByUsernameOrPhoneOrEmail("mia@example.com")).thenReturn(account);
+        when(tokenBlacklistService.isAccountLocked("mia")).thenReturn(true);
+
+        ResponseEntity<?> response = controller.emailLogin(loginRequest, servletRequest);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("INVALID_CODE", ((Map<?, ?>) response.getBody()).get("code"));
+        verify(emailLoginService, never()).verifyLoginCode(any(), any(), any());
+        verify(tokenBlacklistService).recordLoginFailure("203.0.113.81", "mia");
+        verify(jwtService, never()).generateToken(any(UserDetailsImpl.class));
+    }
 }

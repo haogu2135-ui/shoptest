@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 @Service
@@ -359,6 +360,33 @@ public class UserService implements UserModule {
     public void deleteById(Long id) {
         userMapper.deleteById(id);
         invalidateCountCache();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public User anonymizeDeletedUser(Long id) {
+        if (id == null) {
+            throw new IllegalArgumentException("User is required");
+        }
+        User current = userMapper.findById(id);
+        if (current == null) {
+            throw new IllegalArgumentException("User not found");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        User anonymized = new User();
+        anonymized.setId(id);
+        anonymized.setUsername("deleted_" + id);
+        anonymized.setPassword(passwordEncoder.encode(UUID.randomUUID().toString() + "!Aa1" + UUID.randomUUID()));
+        anonymized.setPasswordChangedAt(now);
+        anonymized.setAddress("");
+        anonymized.setRole("USER");
+        anonymized.setRoleCode("");
+        anonymized.setStatus("DELETED");
+        anonymized.setUpdatedAt(now);
+        userMapper.update(anonymized);
+        userMapper.updateProfileContact(id, null, null, now);
+        invalidateCountCache();
+        User updated = userMapper.findById(id);
+        return updated != null ? updated : anonymized;
     }
 
     public long count() {

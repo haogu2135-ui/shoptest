@@ -180,6 +180,19 @@ export const resolveApiAssetUrl = (assetUrl?: string | null, fallback = '') => {
   return normalizePersistentImageUrl(assetUrl) || fallback;
 };
 
+const RESIZE_CAPABLE_IMAGE_HOSTS = new Set([
+  'images.unsplash.com',
+  'plus.unsplash.com',
+  'images.pexels.com',
+  'images.ctfassets.net',
+]);
+
+const isResizeCapableImageHost = (hostname: string) => {
+  const normalized = hostname.toLowerCase();
+  return RESIZE_CAPABLE_IMAGE_HOSTS.has(normalized)
+    || normalized.endsWith('.imgix.net');
+};
+
 export const buildResponsiveImageSrcSet = (
   imageUrl?: string | null,
   widths = [320, 480, 720, 960, 1200],
@@ -192,7 +205,7 @@ export const buildResponsiveImageSrcSet = (
   if (!safeValue) return undefined;
   try {
     const url = new URL(safeValue, window.location.origin);
-    const canResize = url.hostname === 'images.unsplash.com' || url.searchParams.has('w');
+    const canResize = isResizeCapableImageHost(url.hostname);
     if (!canResize) return undefined;
     const safeWidths: number[] = [];
     const seenWidths = new Set<number>();
@@ -232,7 +245,7 @@ export const getOptimizedImageUrl = (
   if (!safeValue) return '';
   try {
     const url = new URL(safeValue, window.location.origin);
-    const canResize = url.hostname === 'images.unsplash.com' || url.searchParams.has('w');
+    const canResize = isResizeCapableImageHost(url.hostname);
     if (!canResize) return safeValue;
     const safeWidth = Math.max(96, Math.min(Math.floor(Number(width) || 900), 2000));
     url.searchParams.set('auto', 'format');

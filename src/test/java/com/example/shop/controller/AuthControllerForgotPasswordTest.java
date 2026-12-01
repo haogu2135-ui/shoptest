@@ -60,6 +60,23 @@ class AuthControllerForgotPasswordTest {
     }
 
     @Test
+    void forgotPasswordMatchesUsernameCaseInsensitively() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/auth/forgot-password");
+        ForgotPasswordRequest request = resetRequest("MIA", "mia@example.com", "123456");
+        User verifiedUser = verifiedUser(7L, "mia", "5550100", "mia@example.com");
+
+        when(clientIpResolver.resolve(servletRequest)).thenReturn("203.0.113.19");
+        when(emailLoginService.verifyPasswordResetCode("mia@example.com", "123456", "203.0.113.19"))
+                .thenReturn(verifiedUser);
+
+        ResponseEntity<?> response = controller.forgotPassword(request, servletRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("Password reset successfully", ((Map<?, ?>) response.getBody()).get("message"));
+        verify(userService).resetPassword("MIA", "mia@example.com", "NewPass123456");
+    }
+
+    @Test
     void forgotPasswordDoesNotResetWhenVerificationCodeIsInvalid() {
         MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/auth/forgot-password");
         ForgotPasswordRequest request = resetRequest("mia", "mia@example.com", "111111");

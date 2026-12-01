@@ -105,11 +105,21 @@ const ORDER_STATUS_LABEL_KEYS = new Set([...Object.keys(orderStatusColors), 'PEN
 const PAYMENT_STATUS_LABEL_KEYS = new Set(['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDING', 'REFUNDED', 'RECONCILE_REQUIRED']);
 const DIRECT_REFUND_ORDER_STATUSES = new Set(['PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
 const RECONCILIATION_REFUND_ORDER_STATUSES = new Set(['PENDING_PAYMENT', 'CANCELLED']);
-const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
+const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT']);
+const REFUND_RESTOCK_DEFAULT_CHECKED_STATUSES = new Set([
+  'PENDING_PAYMENT',
+  'PENDING_SHIPMENT',
+  'RETURN_REQUESTED',
+  'RETURN_APPROVED',
+  'RETURN_SHIPPED',
+]);
 
 const normalizeStatusCode = (status?: string) => String(status || '').trim().toUpperCase();
 const isRefundRestockRequired = (status?: string) => REFUND_RESTOCK_REQUIRED_STATUSES.has(normalizeStatusCode(status));
 const isRefundRestockBlocked = (status?: string) => normalizeStatusCode(status) === 'CANCELLED';
+const shouldDefaultRefundRestock = (status?: string) => (
+  !isRefundRestockBlocked(status) && REFUND_RESTOCK_DEFAULT_CHECKED_STATUSES.has(normalizeStatusCode(status))
+);
 const AFTER_SALES_STATUS_PRIORITY: Record<string, number> = {
   RETURN_REQUESTED: 10,
   RETURN_SHIPPED: 20,
@@ -181,7 +191,9 @@ const OrderManagement: React.FC = () => {
     okText: string;
     actionLabel: string;
     danger?: boolean;
+    allowRejectionReason?: boolean;
   } | null>(null);
+  const [statusConfirmReason, setStatusConfirmReason] = useState('');
   const [statusConfirmLoading, setStatusConfirmLoading] = useState(false);
   const [refundConfirmed, setRefundConfirmed] = useState(false);
   const [orderPayments, setOrderPayments] = useState<AdminPayment[]>([]);
@@ -402,7 +414,7 @@ const OrderManagement: React.FC = () => {
     return canUpdateOrderStatus;
   };
 
-  const handleStatusChange = async (orderId: number, newStatus: string) => {
+  const handleStatusChange = async (orderId: number, newStatus: string, rejectionReason?: string) => {
     if (orderActionDisabled) {
       message.warning(orderActionUnavailableMessage);
       return;
@@ -417,7 +429,12 @@ const OrderManagement: React.FC = () => {
     }
     try {
       setStatusUpdatingIds((current) => [...current, orderId]);
-      await adminApi.updateOrderStatus(orderId, newStatus);
+      const trimmedRejectionReason = rejectionReason?.trim();
+      if (trimmedRejectionReason) {
+        await adminApi.updateOrderStatus(orderId, newStatus, undefined, undefined, { rejectionReason: trimmedRejectionReason });
+      } else {
+        await adminApi.updateOrderStatus(orderId, newStatus);
+      }
       message.success(t('pages.adminOrders.statusUpdated'));
       fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
@@ -692,7 +709,7 @@ const OrderManagement: React.FC = () => {
     setRefundOrder(order);
     setRefundReason(order.returnReason || '');
     setManualRefundReference('');
-    setRefundRestock(isRefundRestockRequired(order.status) && !isRefundRestockBlocked(order.status));
+    setRefundRestock(shouldDefaultRefundRestock(order.status));
     setRefundConfirmed(false);
     setRefundPayments([]);
     setRefundPaymentsLoading(canSyncOrderPayments);
@@ -756,7 +773,7 @@ const OrderManagement: React.FC = () => {
       setRefunding(true);
       const effectiveRestock = isRefundRestockBlocked(refundOrder.status)
         ? false
-        : (isRefundRestockRequired(refundOrder.status) || refundRestock);
+        : (isRefundRestockRequired(refundOrder.status) ? true : refundRestock);
       const res = await adminApi.refundOrder(refundOrder.id, {
         reason: refundReason.trim(),
         restock: effectiveRestock,
@@ -1164,7 +1181,9 @@ const OrderManagement: React.FC = () => {
     okText: string,
     actionLabel: string,
     danger?: boolean,
+    allowRejectionReason?: boolean,
   ) => {
+    setStatusConfirmReason('');
     setStatusConfirm({
       orderId: record.id,
       nextStatus,
@@ -1173,20 +1192,24 @@ const OrderManagement: React.FC = () => {
       okText,
       actionLabel,
       danger,
+      allowRejectionReason,
     });
   };
 
   const closeStatusConfirm = () => {
     if (statusConfirmLoading) return;
     setStatusConfirm(null);
+    setStatusConfirmReason('');
   };
 
   const submitStatusConfirm = async () => {
     if (!statusConfirm) return;
     setStatusConfirmLoading(true);
     try {
-      await handleStatusChange(statusConfirm.orderId, statusConfirm.nextStatus);
+      const rejectionReason = statusConfirm.allowRejectionReason ? statusConfirmReason.trim() : undefined;
+      await handleStatusChange(statusConfirm.orderId, statusConfirm.nextStatus, rejectionReason);
       setStatusConfirm(null);
+      setStatusConfirmReason('');
     } finally {
       setStatusConfirmLoading(false);
     }
@@ -1232,6 +1255,7 @@ const OrderManagement: React.FC = () => {
         t('pages.adminOrders.confirmRejectReturnContent'),
         t('pages.adminOrders.rejectReturn'),
         orderStatusActionLabel,
+        true,
         true,
       );
       return;
@@ -1900,6 +1924,13 @@ const OrderManagement: React.FC = () => {
           <ShopCheckbox checked={refundRestockChecked} disabled={refundRestockBlocked || refundRestockRequired || orderActionDisabled} aria-label={refundRestockActionLabel} title={refundRestockActionLabel} onChange={(event) => setRefundRestock(event.target.checked)}>
             {t('pages.adminOrders.restockRefundItems')}
           </ShopCheckbox>
+          {!refundRestockBlocked && !refundRestockRequired ? (
+            <ShopTypography.Text type="secondary" className="order-management-page__restockHint">
+              {t('pages.adminOrders.restockRefundHint', {
+                defaultValue: 'Uncheck if items are damaged, perishable, or not returned to sellable inventory.',
+              })}
+            </ShopTypography.Text>
+          ) : null}
           {refundRestockRequired ? (
             <ShopAlert
               type="info"
@@ -2257,7 +2288,29 @@ const OrderManagement: React.FC = () => {
       <ShopConfirm
         open={Boolean(statusConfirm)}
         title={statusConfirm?.title || ''}
-        description={statusConfirm?.description}
+        description={statusConfirm ? (
+          statusConfirm.allowRejectionReason ? (
+            <div className="order-management-page__rejectReasonBlock">
+              <p>{statusConfirm.description}</p>
+              <label className="order-management-page__rejectReasonLabel" htmlFor="admin-order-reject-return-reason">
+                {t('pages.adminOrders.rejectReturnReasonLabel', { defaultValue: 'Rejection reason (optional)' })}
+              </label>
+              <ShopTextArea
+                id="admin-order-reject-return-reason"
+                value={statusConfirmReason}
+                onChange={(event) => setStatusConfirmReason(event.target.value)}
+                disabled={statusConfirmLoading}
+                placeholder={t('pages.adminOrders.rejectReturnReasonPlaceholder', {
+                  defaultValue: 'Optional rejection reason for the customer and audit log',
+                })}
+                maxLength={500}
+                showCount
+                rows={3}
+                aria-label={t('pages.adminOrders.rejectReturnReasonLabel', { defaultValue: 'Rejection reason (optional)' })}
+              />
+            </div>
+          ) : statusConfirm.description
+        ) : undefined}
         okText={statusConfirm?.okText || t('common.confirm')}
         cancelText={t('common.cancel')}
         confirmLoading={statusConfirmLoading}

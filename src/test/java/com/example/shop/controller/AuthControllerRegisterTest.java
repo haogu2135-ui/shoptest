@@ -28,11 +28,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerRegisterTest {
 
     private final UserService userService = mock(UserService.class);
+    private final EmailLoginService emailLoginService = mock(EmailLoginService.class);
+    private final ClientIpResolver clientIpResolver = mock(ClientIpResolver.class);
     private final MockMvc mockMvc = MockMvcBuilders
             .standaloneSetup(new AuthController(
                     userService,
-                    mock(EmailLoginService.class),
-                    mock(ClientIpResolver.class),
+                    emailLoginService,
+                    clientIpResolver,
                     mock(IpBlacklistService.class)))
             .setControllerAdvice(new GlobalApiExceptionHandler(
                     new ApiErrorResponseFactory(),
@@ -101,5 +103,33 @@ class AuthControllerRegisterTest {
                         .content("{\"username\":\"newuser\",\"password\":\"StrongPass123\",\"email\":\"new@example.com\",\"phone\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Phone number is required"));
+    }
+
+    @Test
+    void registerClaimsGuestAccountUsingGuestClaimVerificationCode() throws Exception {
+        User guest = new User();
+        guest.setId(31L);
+        guest.setEmail("guest@example.com");
+        guest.setStatus("GUEST");
+        User upgraded = new User();
+        upgraded.setId(31L);
+        upgraded.setUsername("guestowner");
+        upgraded.setEmail("guest@example.com");
+        upgraded.setStatus("ACTIVE");
+
+        when(userService.isGuestEmailOwner("guest@example.com")).thenReturn(true);
+        when(clientIpResolver.resolve(any())).thenReturn("203.0.113.70");
+        when(emailLoginService.verifyGuestClaimCode("guest@example.com", "123456", "203.0.113.70")).thenReturn(guest);
+        when(userService.register(any(User.class), eq(true))).thenReturn(upgraded);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"guestowner\",\"password\":\"StrongPass123\",\"email\":\"guest@example.com\",\"phone\":\"15551234567\",\"emailCode\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(31))
+                .andExpect(jsonPath("$.username").value("guestowner"));
+
+        verify(emailLoginService).verifyGuestClaimCode("guest@example.com", "123456", "203.0.113.70");
+        verify(userService).register(any(User.class), eq(true));
     }
 }

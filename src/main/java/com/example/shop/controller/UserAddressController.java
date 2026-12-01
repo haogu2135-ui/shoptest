@@ -93,7 +93,7 @@ public class UserAddressController {
         SecurityUtils.assertSelf(authentication, existing.getUserId());
         UserAddress address = request.toEntity(existing.getUserId());
         address.setId(id);
-        address.setIsDefault(existing.getIsDefault());
+        address.setIsDefault(request.getIsDefault() != null ? request.getIsDefault() : existing.getIsDefault());
         try {
             userAddressService.updateAddress(address);
             UserAddress updated = userAddressService.getAddress(id);

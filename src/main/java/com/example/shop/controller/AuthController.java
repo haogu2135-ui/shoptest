@@ -60,7 +60,7 @@ public class AuthController {
                 if (isBlank(request.getEmailCode())) {
                     throw new IllegalArgumentException("Email verification is required to claim guest checkout history");
                 }
-                User verifiedUser = emailLoginService.verifyLoginCode(
+                User verifiedUser = emailLoginService.verifyGuestClaimCode(
                         user.getEmail(),
                         request.getEmailCode(),
                         clientIpResolver.resolve(servletRequest));
@@ -193,7 +193,7 @@ public class AuthController {
         }
         if (login == null
                 || (!login.equalsIgnoreCase(normalize(verifiedUser.getEmail()))
-                && !login.equals(normalize(verifiedUser.getUsername()))
+                && !login.equalsIgnoreCase(normalize(verifiedUser.getUsername()))
                 && !login.equals(normalize(verifiedUser.getPhone())))) {
             throw new IllegalArgumentException("Account information does not match");
         }

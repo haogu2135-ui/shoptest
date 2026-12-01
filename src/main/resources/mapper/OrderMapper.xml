@@ -586,6 +586,14 @@
           AND status = #{currentStatus}
     </update>
 
+    <update id="updatePaymentMethodIfCurrent">
+        UPDATE orders
+        SET payment_method = #{paymentMethod},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status = #{currentStatus}
+    </update>
+
     <delete id="deleteById">
         DELETE FROM orders WHERE id = #{id}
     </delete>

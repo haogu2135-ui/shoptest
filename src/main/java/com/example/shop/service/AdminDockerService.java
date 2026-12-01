@@ -3,6 +3,8 @@ package com.example.shop.service;
 import com.example.shop.dto.AdminDockerActionResponse;
 import com.example.shop.dto.AdminDockerContainer;
 import com.example.shop.dto.AdminDockerStatusResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -18,6 +20,7 @@ import java.util.regex.Pattern;
 
 @Service
 public class AdminDockerService {
+    private static final Logger log = LoggerFactory.getLogger(AdminDockerService.class);
     private static final String FORMAT = "{{.ID}}\\t{{.Names}}\\t{{.Image}}\\t{{.State}}\\t{{.Status}}\\t{{.Ports}}\\t{{.CreatedAt}}";
     private static final Pattern CONTAINER_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
     private static final List<String> ACTIONS = List.of("start", "stop", "restart");
@@ -81,7 +84,7 @@ public class AdminDockerService {
         return "none";
     }
 
-    private CommandResult execute(List<String> command, int timeoutSeconds) {
+    protected CommandResult execute(List<String> command, int timeoutSeconds) {
         try {
             final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -92,14 +95,17 @@ public class AdminDockerService {
             if (!finished) {
                 process.destroyForcibly();
                 joinOutputReader(outputReader);
+                log.warn("Docker command timed out after {}s: {}", timeoutSeconds, command);
                 return new CommandResult(-1, "Docker command timed out");
             }
             joinOutputReader(outputReader);
             return new CommandResult(process.exitValue(), output.toString(StandardCharsets.UTF_8.name()));
         } catch (IOException e) {
+            log.warn("Docker command failed to start: {}", e.getMessage());
             return new CommandResult(-1, "Docker is unavailable");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            log.warn("Docker command interrupted", e);
             return new CommandResult(-1, "Docker command interrupted");
         }
     }
@@ -115,8 +121,8 @@ public class AdminDockerService {
                 output.write(buffer, 0, writable);
                 captured += writable;
             }
-        } catch (IOException ignored) {
-            // The process may close its output stream while it is being terminated.
+        } catch (IOException e) {
+            log.debug("Stopped draining Docker command output stream", e);
         }
     }
 
@@ -134,11 +140,11 @@ public class AdminDockerService {
         return value.length() <= max ? value : value.substring(0, max);
     }
 
-    private static final class CommandResult {
+    protected static final class CommandResult {
         private final int exitCode;
         private final String output;
 
-        private CommandResult(int exitCode, String output) {
+        protected CommandResult(int exitCode, String output) {
             this.exitCode = exitCode;
             this.output = output;
         }

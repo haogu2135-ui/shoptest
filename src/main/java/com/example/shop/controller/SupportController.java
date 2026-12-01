@@ -23,6 +23,7 @@ import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.service.SupportWebSocketTicketService;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
+import com.example.shop.websocket.SupportWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -55,6 +56,12 @@ public class SupportController {
     private GuestAccessRateLimitService guestAccessRateLimitService;
     @Autowired(required = false)
     private GuestAccessTokenService guestAccessTokenService;
+    @Autowired(required = false)
+    private SupportWebSocketHandler supportWebSocketHandler;
+
+    void setSupportWebSocketHandler(SupportWebSocketHandler supportWebSocketHandler) {
+        this.supportWebSocketHandler = supportWebSocketHandler;
+    }
 
     @GetMapping({"/support", "/support/"})
     public Map<String, Object> supportInfo(Authentication authentication) {
@@ -108,6 +115,7 @@ public class SupportController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
         }
         supportService.markRead(sessionId, "USER");
+        broadcastSessionUpdatedIfConnected(sessionId);
         return ResponseEntity.ok(Map.of("message", "OK"));
     }
 
@@ -117,9 +125,11 @@ public class SupportController {
             Long sessionId = toLong(body == null ? null : body.get("sessionId"));
             String content = body == null || body.get("content") == null ? "" : String.valueOf(body.get("content"));
             SupportMessage sent = supportService.sendUserMessage(currentUserId(), sessionId, content);
+            SupportSession updatedSession = supportService.getSession(sent.getSessionId());
+            broadcastMessage(sent, updatedSession);
             return ResponseEntity.ok(Map.of(
                     "message", SupportMessageCustomerResponse.from(sent),
-                    "session", SupportSessionCustomerResponse.from(supportService.getSession(sent.getSessionId()))
+                    "session", SupportSessionCustomerResponse.from(updatedSession)
             ));
         } catch (IllegalArgumentException | IllegalStateException ex) {
             throw ex;
@@ -131,7 +141,9 @@ public class SupportController {
         if (!canAccessSession(sessionId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
         }
-        return ResponseEntity.ok(SupportSessionCustomerResponse.from(supportService.closeSession(sessionId)));
+        SupportSession closed = supportService.closeSession(sessionId);
+        broadcastSessionClosed(closed);
+        return ResponseEntity.ok(SupportSessionCustomerResponse.from(closed));
     }
 
     @GetMapping("/support/unread-count")
@@ -192,9 +204,11 @@ public class SupportController {
         }
         String content = body == null || body.get("content") == null ? "" : String.valueOf(body.get("content"));
         SupportMessage sent = supportService.sendUserMessage(order.getUserId(), sessionId, content, guestSupportContextKey(order));
+        SupportSession updatedSession = supportService.getSession(sent.getSessionId());
+        broadcastMessage(sent, updatedSession);
         return ResponseEntity.ok(Map.of(
                 "message", SupportMessageCustomerResponse.from(sent),
-                "session", SupportSessionCustomerResponse.from(supportService.getSession(sent.getSessionId()))
+                "session", SupportSessionCustomerResponse.from(updatedSession)
         ));
     }
 
@@ -208,6 +222,7 @@ public class SupportController {
         Order order = requireGuestOrder(orderNo, email, guestAccessToken, request);
         assertGuestSessionAccess(sessionId, order, request);
         supportService.markRead(sessionId, "USER");
+        broadcastSessionUpdatedIfConnected(sessionId);
         return ResponseEntity.ok(Map.of("message", "OK"));
     }
 
@@ -282,6 +297,7 @@ public class SupportController {
         requireSupportActionPermission(authentication, AdminRoleService.SUPPORT_READ_STATE_PERMISSION,
                 "SUPPORT_SESSION_READ_STATE", sessionId, request);
         supportService.markRead(sessionId, "ADMIN");
+        broadcastSessionUpdatedIfConnected(sessionId);
         return Map.of("message", "OK");
     }
 
@@ -307,11 +323,13 @@ public class SupportController {
             }
             SupportMessage sent = supportService.sendAdminMessage(currentUserId(), sessionId, content,
                     currentAdminSupportRole(authentication), assignIfUnassigned);
+            SupportSession updatedSession = supportService.getSession(sent.getSessionId());
+            broadcastMessage(sent, updatedSession);
             auditLogService.record("SUPPORT_MESSAGE_SEND", "SUCCESS", authentication, "SUPPORT_SESSION", sessionId, request,
                     "Support message sent", supportMessageAuditMetadata(sent));
             return ResponseEntity.ok(Map.of(
                     "message", SupportMessageAdminResponse.from(sent),
-                    "session", SupportAdminSessionResponse.from(supportService.getSession(sent.getSessionId()))
+                    "session", SupportAdminSessionResponse.from(updatedSession)
             ));
         } catch (IllegalArgumentException | IllegalStateException ex) {
             auditLogService.record("SUPPORT_MESSAGE_SEND", "FAILURE", authentication, "SUPPORT_SESSION", sessionId, request,
@@ -329,6 +347,7 @@ public class SupportController {
                 "SUPPORT_SESSION_CLOSE", sessionId, request);
         try {
             SupportSession session = supportService.closeSession(sessionId);
+            broadcastSessionClosed(session);
             auditLogService.record("SUPPORT_SESSION_CLOSE", "SUCCESS", authentication, "SUPPORT_SESSION", sessionId, request,
                     "Support session closed", supportSessionAuditMetadata(session));
             return SupportAdminSessionResponse.from(session);
@@ -348,6 +367,7 @@ public class SupportController {
                 "SUPPORT_SESSION_ASSIGN", sessionId, request);
         try {
             SupportSession session = supportService.assignSession(sessionId, currentUserId());
+            broadcastSessionUpdated(session);
             auditLogService.record("SUPPORT_SESSION_ASSIGN", "SUCCESS", authentication, "SUPPORT_SESSION", sessionId, request,
                     "Support session assigned", supportSessionAuditMetadata(session));
             return ResponseEntity.ok(SupportAdminSessionResponse.from(session));
@@ -367,6 +387,7 @@ public class SupportController {
                 "SUPPORT_SESSION_REOPEN", sessionId, request);
         try {
             SupportSession session = supportService.reopenSession(sessionId, currentUserId());
+            broadcastSessionUpdated(session);
             auditLogService.record("SUPPORT_SESSION_REOPEN", "SUCCESS", authentication, "SUPPORT_SESSION", sessionId, request,
                     "Support session reopened", supportSessionAuditMetadata(session));
             return ResponseEntity.ok(SupportAdminSessionResponse.from(session));
@@ -416,6 +437,30 @@ public class SupportController {
             auditLogService.record("SUPPORT_BIRTHDAY_COUPON_REISSUE", "FAILURE", authentication, "SUPPORT_SESSION", sessionId, request,
                     ex.getMessage(), supportSessionAuditMetadata(session));
             throw ex;
+        }
+    }
+
+    private void broadcastMessage(SupportMessage message, SupportSession session) {
+        if (supportWebSocketHandler != null) {
+            supportWebSocketHandler.broadcastMessage(message, session);
+        }
+    }
+
+    private void broadcastSessionUpdated(SupportSession session) {
+        if (supportWebSocketHandler != null) {
+            supportWebSocketHandler.broadcastSessionUpdated(session);
+        }
+    }
+
+    private void broadcastSessionUpdatedIfConnected(Long sessionId) {
+        if (supportWebSocketHandler != null && sessionId != null) {
+            supportWebSocketHandler.broadcastSessionUpdated(supportService.getSession(sessionId));
+        }
+    }
+
+    private void broadcastSessionClosed(SupportSession session) {
+        if (supportWebSocketHandler != null) {
+            supportWebSocketHandler.broadcastSessionClosed(session);
         }
     }
 

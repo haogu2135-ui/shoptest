@@ -84,4 +84,34 @@ class AdminPermissionInterceptorTest {
                 () -> interceptor.preHandle(postRequest, new MockHttpServletResponse(), new Object()));
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
     }
+
+    @Test
+    void paymentWebhookEvidenceRequiresOrderPaymentPermission() {
+        UserDetailsImpl csUser = new UserDetailsImpl(
+                16L,
+                "cs_agent",
+                "cs@example.com",
+                "ACTIVE",
+                "secret",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(csUser, null, csUser.getAuthorities()));
+        when(adminRoleService.hasPermission(16L, AdminRoleService.ORDER_PAYMENT_PERMISSION)).thenReturn(false);
+
+        for (String path : List.of("/payments/webhook-evidence", "/payment/webhook-evidence")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setServletPath(path);
+            ResponseStatusException forbidden = assertThrows(
+                    ResponseStatusException.class,
+                    () -> interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
+            assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+        }
+
+        when(adminRoleService.hasPermission(16L, AdminRoleService.ORDER_PAYMENT_PERMISSION)).thenReturn(true);
+        for (String path : List.of("/payments/webhook-evidence", "/payment/webhook-evidence")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setServletPath(path);
+            assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
+        }
+    }
 }

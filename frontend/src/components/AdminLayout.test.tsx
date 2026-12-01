@@ -204,17 +204,43 @@ describe('AdminLayout visibility-aware polling', () => {
     expect(source).not.toMatch(/<Drawer\b/);
   });
 
-  it('closes the mobile navigation drawer on native back, exposes a route-synced h1, and guards 760px header touch targets', () => {
+  it('closes the mobile navigation drawer on native back, exposes a route-synced visible h1, and guards 760px header touch targets', () => {
     const source = readAdminLayoutSource();
     const css = readAdminLayoutCssSource();
 
     expect(source).toContain("import { useNativeBackHandler } from '../utils/nativeBack';");
     expect(source).toContain('useNativeBackHandler(mobileNavOpen, () => {');
-    expect(source).toContain('<h1 className="admin-layout__srOnly">{activeAdminHeading}</h1>');
-    expect(css).toContain('.admin-layout__srOnly {');
+    expect(source).toContain('<h1 className="admin-layout__pageTitle">{activeAdminHeading}</h1>');
+    expect(source).not.toContain('<h1 className="admin-layout__srOnly">{activeAdminHeading}</h1>');
+    expect(css).toContain('.admin-layout__pageTitle {');
     expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__header \.ant-btn\s*\{[^}]*min-height:\s*44px/);
     expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__mobileMenuButton\.ant-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
     expect(css).toMatch(/@media \(max-width:\s*760px\)[\s\S]*?\.admin-layout__storeLink\s*\{[^}]*min-height:\s*44px/);
+  });
+
+  it('preserves logged-in customer sessions on non-admin access and provides header breadcrumb, identity, language switcher, module jump, and unique icons', () => {
+    const source = readAdminLayoutSource();
+    const nonAdminStart = source.indexOf('if (!isAdminRole(effectiveRole)) {');
+    const nonAdminEnd = source.indexOf('setLocalStorageItem(\'role\', effectiveRole);', nonAdminStart);
+    const nonAdminBranch = source.slice(nonAdminStart, nonAdminEnd);
+
+    expect(nonAdminStart).toBeGreaterThan(-1);
+    expect(nonAdminBranch).toContain("message.error(t('adminLayout.noPermission'));");
+    expect(nonAdminBranch).toContain("navigate('/', { replace: true });");
+    expect(nonAdminBranch).not.toContain('clearStoredAuthSession()');
+
+    expect(source).toContain('admin-layout__breadcrumb');
+    expect(source).toContain('data-testid="admin-header-identity"');
+    expect(source).toContain('className="admin-layout__langSelect"');
+    expect(source).toContain('className="admin-layout__moduleJump"');
+
+    // Distinct icons across previously duplicated sidebar entries
+    expect(source).toContain("canSee('permissions') ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />");
+    expect(source).toContain("canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <AuditOutlined />");
+    expect(source).toContain("canSee('seckill') ? { key: '/admin/seckill', icon: <ThunderboltOutlined />");
+    expect(source).toContain("canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />");
+    expect(source).toContain("canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />");
+    expect(source).toContain("canSee('docker') ? { key: '/admin/docker', icon: <ContainerOutlined />");
   });
 
   it('organizes admin navigation into five collapsible groups with active-group auto-expand and no inline badge styles', () => {

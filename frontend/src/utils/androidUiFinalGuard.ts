@@ -191,8 +191,35 @@ const ANDROID_UI_FINAL_GUARD_CSS = `
 
 const isBrowser = () => typeof window !== 'undefined' && typeof document !== 'undefined';
 
+export const shouldActivateAndroidUiFinalGuard = () => {
+  if (!isBrowser()) return false;
+  if (document.body?.classList.contains('shop-mobile-app')) return true;
+  const capacitor = (window as Window & {
+    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+  }).Capacitor;
+  if (capacitor?.isNativePlatform?.()) return true;
+  const platform = String(capacitor?.getPlatform?.() || '').toLowerCase();
+  if (platform === 'android' || platform === 'ios') return true;
+  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/Android/i.test(userAgent)) return true;
+  return typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+};
+
+export const removeAndroidUiFinalGuard = () => {
+  if (!isBrowser()) return;
+  const style = document.getElementById(STYLE_ID);
+  if (style?.parentElement) {
+    style.parentElement.removeChild(style);
+  }
+};
+
 export const refreshAndroidUiFinalGuard = () => {
   if (!isBrowser()) return;
+  if (!shouldActivateAndroidUiFinalGuard()) {
+    removeAndroidUiFinalGuard();
+    return;
+  }
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
   if (!style) {
     style = document.createElement('style');
@@ -208,7 +235,10 @@ export const refreshAndroidUiFinalGuard = () => {
 };
 
 export const installAndroidUiFinalGuard = () => {
-  if (!isBrowser()) return () => undefined;
+  if (!isBrowser() || !shouldActivateAndroidUiFinalGuard()) {
+    removeAndroidUiFinalGuard();
+    return () => undefined;
+  }
 
   let frameId = 0;
   const scheduleRefresh = () => {

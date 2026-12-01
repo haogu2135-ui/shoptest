@@ -356,6 +356,92 @@ describe('AdminDashboard chart accessibility', () => {
     URL.createObjectURL = origCreateObjectURL;
     URL.revokeObjectURL = origRevokeObjectURL;
   });
+
+  it('renders right Y-axis for order counts, AA-contrast axis labels, dynamic tooltip width, and non-overlapping hit rects across 30 days', async () => {
+    const thirtyDayTrend = Array.from({ length: 30 }, (_, idx) => {
+      const day = String(idx + 1).padStart(2, '0');
+      return {
+        date: `2026-06-${day}`,
+        orders: idx === 14 ? 40 : (idx % 10) + 1,
+        revenue: idx === 14 ? 9876543210.99 : 1234.56 + idx * 10,
+      };
+    });
+    (adminApi.getDashboard as jest.Mock).mockResolvedValueOnce({
+      data: {
+        totalProducts: 8,
+        totalOrders: 100,
+        totalUsers: 50,
+        totalRevenue: 99999999.99,
+        paidOrders: 90,
+        pendingPaymentOrders: 2,
+        pendingShipmentOrders: 1,
+        shippedOrders: 3,
+        ordersWithTracking: 2,
+        ordersWithoutTracking: 1,
+        completedOrders: 40,
+        cancelledOrders: 0,
+        lowStockProducts: 1,
+        averageOrderValue: 154.32,
+        conversionRate: 62.5,
+        refundedOrders: 0,
+        refundedAmount: 0,
+        refundRate: 0,
+        refundingPayments: 0,
+        netRevenue: 99999999.99,
+        operationsSlaRiskTotal: 0,
+        operationsSlaRisks: {},
+        recentOrders: [],
+        orderStatusBreakdown: { COMPLETED: 40 },
+        paymentMethodBreakdown: { STRIPE: 40 },
+        salesTrend: thirtyDayTrend,
+        topProducts: [],
+        lowStockList: [],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0));
+    act(() => {
+      mockIdleCallbacks.forEach((callback) => callback());
+    });
+
+    const chart = await screen.findByRole('img', { name: 'Sales trend chart' });
+
+    // Right Y-axis for order counts (0, 20, 40)
+    const rightAxis = within(chart).getByTestId('trend-right-y-axis');
+    expect(within(rightAxis).getByText('0')).toBeInTheDocument();
+    expect(within(rightAxis).getByText('20')).toBeInTheDocument();
+    expect(within(rightAxis).getByText('40')).toBeInTheDocument();
+
+    // Axis label contrast >= 4.5:1 (no #8c8c8c text fills)
+    const axisTexts = Array.from(chart.querySelectorAll('text'));
+    expect(axisTexts.length).toBeGreaterThan(0);
+    axisTexts.forEach((node) => {
+      expect(node.getAttribute('fill')).not.toBe('#8c8c8c');
+    });
+
+    // Non-overlapping hover hit rects across 30 days
+    const hitButtons = within(chart).getAllByRole('button');
+    expect(hitButtons).toHaveLength(30);
+    for (let i = 0; i < hitButtons.length - 1; i += 1) {
+      const currentX = Number(hitButtons[i].getAttribute('x'));
+      const currentW = Number(hitButtons[i].getAttribute('width'));
+      const nextX = Number(hitButtons[i + 1].getAttribute('x'));
+      expect(currentW).toBeGreaterThan(0);
+      expect(currentX + currentW).toBeLessThanOrEqual(nextX + 0.01);
+    }
+
+    // Dynamic SVG tooltip width expands past 184px for long revenue string
+    fireEvent.mouseEnter(hitButtons[14]);
+    const tooltipBox = within(chart).getByTestId('trend-chart-tooltip-box');
+    expect(Number(tooltipBox.getAttribute('width'))).toBeGreaterThan(184);
+    expect(within(chart).getByText('2026-06-15')).toBeInTheDocument();
+  });
 });
 
 describe('AdminDashboard mobile layout regression guards', () => {

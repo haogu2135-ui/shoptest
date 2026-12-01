@@ -27,9 +27,19 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
             return true;
         }
         String path = resolvePath(request);
-        if (HttpMethod.OPTIONS.matches(request.getMethod())
-                || (!path.startsWith("/admin")
-                && (HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod())))) {
+        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+            return true;
+        }
+        if (isPaymentWebhookEvidenceRequest(path)) {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            UserDetailsImpl user = SecurityUtils.requireUser(authentication);
+            if (adminRoleService.hasPermission(user.getId(), AdminRoleService.ORDER_PAYMENT_PERMISSION)) {
+                return true;
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+        }
+        if (!path.startsWith("/admin")
+                && (HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod()))) {
             return true;
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -42,6 +52,10 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
             return true;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+    }
+
+    private boolean isPaymentWebhookEvidenceRequest(String path) {
+        return "/payments/webhook-evidence".equals(path) || "/payment/webhook-evidence".equals(path);
     }
 
     private boolean isReadOnlyLogisticsCarrierOptionRequest(HttpServletRequest request, String path) {

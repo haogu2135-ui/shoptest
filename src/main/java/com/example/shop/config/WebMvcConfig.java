@@ -19,6 +19,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 "/brands",
                 "/brands/**",
                 "/categories",
-                "/categories/**");
+                "/categories/**",
+                "/payment/webhook-evidence",
+                "/payments/webhook-evidence");
     }
 }

@@ -1,7 +1,6 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import type { CategoryPublic, ProductPublic as Product } from '../types';
-import type { Language } from '../i18n';
+import type { ProductPublic as Product } from '../types';
 import { getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import { applyHomeImageFallback, HomeIcon, HI } from './homeHelpers';
 
@@ -72,26 +71,17 @@ const resolveHeroFeaturedImage = (product: Product): string => {
 
 /** Above-the-fold commercial hero with conversion CTAs and featured pick. */
 export const HomeHeroSection: React.FC<{
-  bestSellersCount: number;
-  displayCategoryRootsCount: number;
   formatPrice: (value?: number | null) => string;
-  freeShippingThreshold: number;
-  heroCategoryTiles: CategoryPublic[];
   heroFeaturedProduct: Product | null;
   heroFeaturedProductName: string;
   heroFeaturedTag: string;
-  heroSpotlights: HomeSpotlightCard[];
-  isAuthenticated: boolean;
-  language: Language;
   navigate: NavigateFunction;
   onQuickAdd: (event: React.MouseEvent | undefined, product: Product) => void;
   onOpenProduct: (productId: number) => void;
   onPrefetchProduct: (productId: number) => void;
-  promoProductsCount: number;
   t: HomeTranslate;
 }> = ({
   formatPrice,
-  freeShippingThreshold,
   heroFeaturedProduct,
   heroFeaturedProductName,
   heroFeaturedTag,
@@ -120,11 +110,6 @@ export const HomeHeroSection: React.FC<{
               <HomeIcon path={HI.gift} />
               {t('home.claimCoupons')}
             </button>
-          </div>
-          <div className="shopee-hero__trustPills" aria-label={t('home.trust.petSafe')}>
-            <span>{freeShippingThreshold > 0 ? t('home.trust.freeShipping', { amount: formatPrice(freeShippingThreshold) }) : t('pages.cart.freeShippingUnlocked')}</span>
-            <span>{t('home.trust.easyReturns')}</span>
-            <span>{t('home.trust.petSafe')}</span>
           </div>
         </div>
       </div>
@@ -230,25 +215,21 @@ export const HomeTrustStrip: React.FC<{
   </section>
 );
 
-/** Snapshot notice, guest conversion band, metrics strip, and coupon entries. */
+/** Snapshot notice, guest conversion band, and conversion metrics strip. */
 export const HomeConversionActionsSection: React.FC<{
   conversionHighlights: HomeConversionHighlight[];
   guestJourneyActions: HomeGuestJourneyAction[];
   isAuthenticated: boolean;
-  navigate: NavigateFunction;
-  onOpenDiscountProducts: () => void;
   t: HomeTranslate;
   usingCatalogSnapshot: boolean;
 }> = ({
   conversionHighlights,
   guestJourneyActions,
   isAuthenticated,
-  navigate,
-  onOpenDiscountProducts,
   t,
   usingCatalogSnapshot,
 }) => (
-  <section className="shopee-home-actions" aria-label={t('home.couponsExtra')}>
+  <section className="shopee-home-actions" aria-label={t('home.petRecommendations')}>
     {usingCatalogSnapshot ? (
       <div className="shopee-home__snapshotNotice home-alert home-alert--warning" role="status">
         <strong>{t('pages.productList.snapshotTitle')}</strong>
@@ -277,20 +258,6 @@ export const HomeConversionActionsSection: React.FC<{
         </article>
       ))}
     </div>
-    <button type="button" className="shopee-coupon-entry" onClick={() => navigate('/coupons')}>
-      <span className="shopee-coupon-entry__icon"><HomeIcon path={HI.gift} /></span>
-      <span>
-        <strong>{t('home.couponsExtra')}</strong>
-        <span className="home-text">{t('nav.coupons')}</span>
-      </span>
-    </button>
-    <button type="button" className="shopee-coupon-entry shopee-coupon-entry--deal" onClick={onOpenDiscountProducts}>
-      <span className="shopee-coupon-entry__icon"><HomeIcon path={HI.fire} /></span>
-      <span>
-        <strong>{t('home.flashOffers')}</strong>
-        <span className="home-text">{t('home.viewDeals')}</span>
-      </span>
-    </button>
   </section>
 );
 

@@ -67,6 +67,11 @@ type TrendChartProps = {
 
 const EMPTY_SALES_TREND: TrendChartProps['data'] = [];
 
+const estimateSvgTextWidth = (text: string) => Array.from(text).reduce(
+  (sum, ch) => sum + (ch.charCodeAt(0) > 0x2e80 ? 13 : 7.8),
+  0,
+);
+
 const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, labels }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -87,13 +92,21 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
     ratio,
     label: formatMoney(maxRevenue * ratio),
   }));
+  const orderAxisTicks = maxOrders <= 1
+    ? [{ ratio: 0, label: '0' }, { ratio: 1, label: String(maxOrders) }]
+    : [0, 0.5, 1].map((ratio) => ({
+        ratio,
+        label: String(Math.round(maxOrders * ratio)),
+      }));
   const maxTickChars = yAxisTicks.reduce((longest, tick) => Math.max(longest, tick.label.length), 0);
+  const maxOrderTickChars = orderAxisTicks.reduce((longest, tick) => Math.max(longest, tick.label.length), 0);
   const leftPadding = Math.min(124, Math.max(82, Math.ceil(maxTickChars * 7.2) + 18));
-  const padding = { top: 16, right: 24, bottom: 36, left: leftPadding };
+  const rightPadding = Math.min(72, Math.max(44, Math.ceil(maxOrderTickChars * 7.2) + 18));
+  const padding = { top: 16, right: rightPadding, bottom: 36, left: leftPadding };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
-  const barWidth = Math.max(12, Math.min(28, chartWidth / data.length * 0.42));
-  const plotInset = data.length > 1 ? Math.max(16, Math.ceil(barWidth / 2) + 6) : 0;
+  const barWidth = Math.max(8, Math.min(28, chartWidth / data.length * 0.42));
+  const plotInset = data.length > 1 ? Math.max(12, Math.ceil(barWidth / 2) + 6) : 0;
   const plotWidth = Math.max(1, chartWidth - plotInset * 2);
   const step = data.length > 1 ? plotWidth / (data.length - 1) : chartWidth;
   const revenuePoints = data.map((item, index) => {
@@ -113,19 +126,44 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
         className="admin-dashboard__trendChart"
         onMouseLeave={() => setHoveredIndex(null)}
       >
-        <line x1={padding.left} y1={padding.top} x2={padding.left} y2={padding.top + chartHeight} stroke="#e8e8e8" />
-        <line x1={padding.left} y1={padding.top + chartHeight} x2={padding.left + chartWidth} y2={padding.top + chartHeight} stroke="#e8e8e8" />
+        <line x1={padding.left} y1={padding.top} x2={padding.left} y2={padding.top + chartHeight} stroke="#d9d9d9" />
+        <line
+          x1={padding.left + chartWidth}
+          y1={padding.top}
+          x2={padding.left + chartWidth}
+          y2={padding.top + chartHeight}
+          stroke="#d9d9d9"
+          data-testid="trend-right-y-axis-line"
+        />
+        <line x1={padding.left} y1={padding.top + chartHeight} x2={padding.left + chartWidth} y2={padding.top + chartHeight} stroke="#d9d9d9" />
         {yAxisTicks.map(({ ratio, label }) => {
           const y = padding.top + chartHeight - ratio * chartHeight;
           return (
-            <g key={ratio}>
+            <g key={`left-${ratio}`}>
               <line x1={padding.left} y1={y} x2={padding.left + chartWidth} y2={y} stroke="#f2f2f2" />
-              <text x={padding.left - 10} y={y + 4} textAnchor="end" fontSize="11" fill="#8c8c8c">
+              <text x={padding.left - 10} y={y + 4} textAnchor="end" fontSize="11" fill="#595959">
                 {label}
               </text>
             </g>
           );
         })}
+        <g data-testid="trend-right-y-axis">
+          {orderAxisTicks.map(({ ratio, label }) => {
+            const y = padding.top + chartHeight - ratio * chartHeight;
+            return (
+              <text
+                key={`right-${ratio}`}
+                x={padding.left + chartWidth + 8}
+                y={y + 4}
+                textAnchor="start"
+                fontSize="11"
+                fill="#595959"
+              >
+                {label}
+              </text>
+            );
+          })}
+        </g>
         {data.map((item, index) => {
           const x = padding.left + (data.length > 1 ? plotInset + index * step : chartWidth / 2);
           const barHeight = (Number(item.orders || 0) / maxOrders) * chartHeight;
@@ -142,7 +180,7 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                 fill="#91caff"
               />
               {showDateTick ? (
-                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#666">
+                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#595959">
                   {item.date.slice(5)}
                 </text>
               ) : null}
@@ -157,20 +195,28 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
           </g>
         ))}
         {hoveredPoint ? (
-          <g pointerEvents="none">
+          <g pointerEvents="none" data-testid="trend-chart-tooltip">
             <line
               x1={hoveredPoint.x}
               y1={padding.top}
               x2={hoveredPoint.x}
               y2={padding.top + chartHeight}
-              stroke="#8c8c8c"
+              stroke="#595959"
               strokeDasharray="4 4"
             />
             <circle cx={hoveredPoint.x} cy={hoveredPoint.y} r={6} fill="#fff" stroke="#ee4d2d" strokeWidth="3" />
             {(() => {
-              const tooltipWidth = 184;
+              const dateLine = hoveredPoint.item.date;
+              const revenueLine = `${labels.revenue}: ${formatMoney(Number(hoveredPoint.item.revenue || 0))}`;
+              const ordersLine = `${labels.orders}: ${hoveredPoint.item.orders} ${labels.orderUnit}`;
+              const maxLineWidth = Math.max(
+                estimateSvgTextWidth(dateLine),
+                estimateSvgTextWidth(revenueLine),
+                estimateSvgTextWidth(ordersLine),
+              );
+              const tooltipWidth = Math.min(width - 16, Math.max(184, Math.ceil(maxLineWidth) + 28));
               const tooltipHeight = 76;
-              const tooltipX = Math.min(Math.max(hoveredPoint.x - tooltipWidth / 2, padding.left), width - tooltipWidth - 8);
+              const tooltipX = Math.min(Math.max(hoveredPoint.x - tooltipWidth / 2, 8), width - tooltipWidth - 8);
               const tooltipY = Math.max(8, hoveredPoint.y - tooltipHeight - 14);
               return (
                 <g>
@@ -183,47 +229,61 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                     fill="#ffffff"
                     stroke="#eee4d3"
                     filter="drop-shadow(0 4px 10px rgba(0,0,0,0.12))"
+                    data-testid="trend-chart-tooltip-box"
                   />
                   <text x={tooltipX + 12} y={tooltipY + 22} fontSize="12" fontWeight="700" fill="#173f2b">
-                    {hoveredPoint.item.date}
+                    {dateLine}
                   </text>
-                  <text x={tooltipX + 12} y={tooltipY + 44} fontSize="12" fill="#ee4d2d">
-                    {labels.revenue}: {formatMoney(Number(hoveredPoint.item.revenue || 0))}
+                  <text x={tooltipX + 12} y={tooltipY + 44} fontSize="12" fill="#c2410c">
+                    {revenueLine}
                   </text>
-                  <text x={tooltipX + 12} y={tooltipY + 64} fontSize="12" fill="#1677ff">
-                    {labels.orders}: {hoveredPoint.item.orders} {labels.orderUnit}
+                  <text x={tooltipX + 12} y={tooltipY + 64} fontSize="12" fill="#0958d9">
+                    {ordersLine}
                   </text>
                 </g>
               );
             })()}
           </g>
         ) : null}
-        {revenuePoints.map((point, index) => (
-          <rect
-            key={`hit-${point.item.date}`}
-            x={point.x - Math.max(step / 2, 26)}
-            y={padding.top}
-            width={Math.max(step, 52)}
-            height={chartHeight}
-            fill="transparent"
-            tabIndex={0}
-            role="button"
-            aria-label={`${point.item.date}: ${formatMoney(Number(point.item.revenue || 0))}, ${point.item.orders} ${labels.orderUnit}`}
-            onMouseEnter={() => setHoveredIndex(index)}
-            onClick={() => setHoveredIndex(index)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                setHoveredIndex(index);
-              }
-              if (event.key === 'Escape') {
-                setHoveredIndex(null);
-              }
-            }}
-            onFocus={() => setHoveredIndex(index)}
-            onBlur={() => setHoveredIndex(null)}
-          />
-        ))}
+        {revenuePoints.map((point, index) => {
+          const hitLeft = revenuePoints.length === 1
+            ? padding.left
+            : index === 0
+              ? padding.left
+              : (revenuePoints[index - 1].x + point.x) / 2;
+          const hitRight = revenuePoints.length === 1
+            ? padding.left + chartWidth
+            : index === revenuePoints.length - 1
+              ? padding.left + chartWidth
+              : (point.x + revenuePoints[index + 1].x) / 2;
+          const hitWidth = Math.max(1, hitRight - hitLeft);
+          return (
+            <rect
+              key={`hit-${point.item.date}`}
+              x={hitLeft}
+              y={padding.top}
+              width={hitWidth}
+              height={chartHeight}
+              fill="transparent"
+              tabIndex={0}
+              role="button"
+              aria-label={`${point.item.date}: ${formatMoney(Number(point.item.revenue || 0))}, ${point.item.orders} ${labels.orderUnit}`}
+              onMouseEnter={() => setHoveredIndex(index)}
+              onClick={() => setHoveredIndex(index)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setHoveredIndex(index);
+                }
+                if (event.key === 'Escape') {
+                  setHoveredIndex(null);
+                }
+              }}
+              onFocus={() => setHoveredIndex(index)}
+              onBlur={() => setHoveredIndex(null)}
+            />
+          );
+        })}
       </svg>
       <ShopSpace size="large" className="admin-dashboard__chartLegend">
         <ShopSpace><span className="admin-dashboard__legendSwatch admin-dashboard__legendSwatch--orders" />{labels.orders}</ShopSpace>

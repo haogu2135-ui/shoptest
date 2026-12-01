@@ -73,6 +73,7 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
   const resolvedOpen = isControlled ? Boolean(open) : uncontrolledOpen;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const scrollActiveOptionRef = useRef(false);
   const listId = useId();
   const [popupStyle, setPopupStyle] = useState<React.CSSProperties>({});
   const [activeOptionValue, setActiveOptionValue] = useState<string | undefined>(value);
@@ -169,7 +170,7 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (!target) return;
       if (triggerRef.current?.contains(target)) return;
@@ -178,12 +179,25 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
       setOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown);
     };
   }, [listId, resolvedOpen]);
+
+  useEffect(() => {
+    if (!resolvedOpen || !scrollActiveOptionRef.current || !activeOptionValue || typeof document === 'undefined') {
+      return;
+    }
+    scrollActiveOptionRef.current = false;
+    const activeIndex = filteredOptions.findIndex((option) => option.value === activeOptionValue);
+    if (activeIndex < 0) return;
+    const optionElement = document.getElementById(`${listId}-option-${activeIndex}`);
+    if (optionElement && typeof optionElement.scrollIntoView === 'function') {
+      optionElement.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeOptionValue, filteredOptions, listId, resolvedOpen]);
 
   useEffect(() => {
     if (!resolvedOpen || !showSearch) return;
@@ -212,6 +226,7 @@ const ShopSelect: React.FC<ShopSelectProps> = ({
   const moveActiveOption = (direction: 1 | -1, edge?: 'start' | 'end') => {
     const enabledOptions = filteredOptions.filter((option) => !option.disabled);
     if (enabledOptions.length === 0) return;
+    scrollActiveOptionRef.current = true;
     if (edge) {
       setActiveOptionValue((edge === 'start' ? enabledOptions[0] : enabledOptions[enabledOptions.length - 1]).value);
       return;

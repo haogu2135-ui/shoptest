@@ -52,6 +52,11 @@ public interface OrderModule extends CheckoutModule {
 
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);
 
+    /** Updates the selected payment channel while an order is still awaiting payment. */
+    default boolean updateOrderPaymentMethod(Long id, String paymentMethod) {
+        return false;
+    }
+
     boolean guestOrderAccessMatches(Order order, String email, String orderNo);
 
     boolean isGuestOrder(Order order);

@@ -131,7 +131,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   formatPrice,
   formatViewedAt,
   prefetchProduct,
-  openProduct,
+  openProduct: _openProduct,
   handleQuickAddToCart,
   handleQuickWishlist,
   wishlistedProductIds,
@@ -142,13 +142,10 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const card = buildHomeProductCardModel(product, index, compact, productName);
   const isWishlisted = wishlistedProductIds.has(product.id);
   const stockBadgeText = card.stockCount !== undefined && card.stockCount > 0
-    ? card.lowStockCount !== null
-      ? t('pages.cart.lowStockLeft', { count: card.stockCount })
-      : t('home.stockAvailable', { count: card.stockCount })
+    ? t('home.stockAvailable', { count: card.stockCount })
     : t('home.inStock');
   const tileContextLabel = `${sectionLabel} #${index + 1}`;
   const imageViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - image - ${tileContextLabel}`;
-  const quickViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - quick action - ${tileContextLabel}`;
   const titleViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - ${tileContextLabel}`;
   const productDetailPath = `/products/${product.id}`;
   const cartActionLabel = card.isSoldOut
@@ -186,26 +183,13 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             {...({ fetchpriority: priority ? 'high' : 'auto' } as React.ImgHTMLAttributes<HTMLImageElement>)}
             onError={(event) => applyProductImageFallback(event, card.fallbackImage)}
           />
-          {card.discountPercent > 0 ? (
+          {!card.isSoldOut && card.discountPercent > 0 ? (
             <span className="shopee-product__discount">-{card.discountPercent}%</span>
           ) : null}
-          {product.isFeatured ? <span className="shopee-product__mall">{t('common.mall')}</span> : null}
+          {!card.isSoldOut && product.isFeatured ? <span className="shopee-product__mall">{t('common.mall')}</span> : null}
           {card.isSoldOut ? <span className="shopee-product__soldOut">{t('pages.productList.soldOut')}</span> : null}
         </Link>
         <span className="shopee-product__quickActions">
-          <button
-            type="button"
-            aria-label={quickViewActionLabel}
-            title={quickViewActionLabel}
-            onMouseEnter={() => prefetchProduct(product.id)}
-            onFocus={() => prefetchProduct(product.id)}
-            onClick={(event) => {
-              event.stopPropagation();
-              openProduct(product.id);
-            }}
-          >
-            <ShopIcon path={SI.search} />
-          </button>
           <button
             type="button"
             aria-label={cartActionLabel}
@@ -258,8 +242,8 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
         </span>
         <span className="shopee-product__meta">
           <span className="shopee-product__price commerce-money">{formatPrice(card.price)}</span>
-          {!compact && !card.isSoldOut ? (
-            <span className={card.lowStockCount !== null ? 'shopee-product__stockBadge shopee-product__stockBadge--low' : 'shopee-product__stockBadge shopee-product__stockBadge--ok'}>
+          {!compact && !card.isSoldOut && card.lowStockCount === null ? (
+            <span className="shopee-product__stockBadge shopee-product__stockBadge--ok">
               {stockBadgeText}
             </span>
           ) : null}
@@ -280,23 +264,26 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
               <ShopIcon path={SI.fire} />
               {t('pages.productList.soldOut')}
             </span>
+          ) : card.lowStockCount !== null ? (
+            <span className="shopee-product__signal shopee-product__signal--urgent">
+              <ShopIcon path={SI.fire} />
+              {t('pages.productList.cardLowStock', { count: card.lowStockCount })}
+            </span>
+          ) : !card.quickAddReady ? (
+            <span className="shopee-product__signal shopee-product__signal--ready">
+              <ShopIcon path={SI.checkCircle} />
+              {t('pages.productList.cardOptionsNeeded')}
+            </span>
+          ) : card.savingsAmount > 0 ? (
+            <span className="shopee-product__signal shopee-product__signal--deal">
+              <ShopIcon path={SI.fire} />
+              {t('pages.productList.bestValueSavings', { amount: formatPrice(card.savingsAmount) })}
+            </span>
           ) : (
-            <>
-              {card.savingsAmount > 0 ? (
-                <span className="shopee-product__signal shopee-product__signal--deal">
-                  <ShopIcon path={SI.fire} />
-                  {t('pages.productList.bestValueSavings', { amount: formatPrice(card.savingsAmount) })}
-                </span>
-              ) : null}
-              <span className={card.lowStockCount !== null ? 'shopee-product__signal shopee-product__signal--urgent' : 'shopee-product__signal shopee-product__signal--ready'}>
-                {card.lowStockCount !== null ? <ShopIcon path={SI.fire} /> : <ShopIcon path={SI.checkCircle} />}
-                {card.lowStockCount !== null
-                  ? t('pages.productList.cardLowStock', { count: card.lowStockCount })
-                  : card.quickAddReady
-                    ? t('pages.productList.cardQuickReady')
-                    : t('pages.productList.cardOptionsNeeded')}
-              </span>
-            </>
+            <span className="shopee-product__signal shopee-product__signal--ready">
+              <ShopIcon path={SI.checkCircle} />
+              {t('pages.productList.cardQuickReady')}
+            </span>
           )}
         </span>
         <span

@@ -69,7 +69,12 @@ describe('Home render memoization contracts', () => {
     expect(homeSource).toContain('const personalizedDealCount = personalizedDisplayMetrics.dealCount;');
     expect(homeSource).toMatch(/const visibleDiscoveryProducts = useMemo\(/);
     expect(homeSource).toMatch(/const categoryTiles = useMemo\(/);
-    expect(homeSource).toMatch(/const heroCategoryTiles = useMemo\(/);
+    // Dead hero props must not be computed or forwarded to HomeHeroSection.
+    expect(homePageSource).not.toContain('heroSpotlights');
+    expect(homePageSource).not.toContain('heroCategoryTiles');
+    expect(homePageSource).not.toContain('bestSellersCount={');
+    expect(homePageSource).not.toContain('displayCategoryRootsCount={');
+    expect(homePageSource).not.toContain('promoProductsCount={');
   });
 
   it('keeps local pet gallery fallback media off third-party image hosts', () => {

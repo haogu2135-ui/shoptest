@@ -199,21 +199,65 @@ public final class OrderLifecycleNotificationCopy {
     }
 
     public static Notice returnRejected(Locale locale, String orderNo) {
+        return returnRejected(locale, orderNo, null);
+    }
+
+    public static Notice returnRejected(Locale locale, String orderNo, String rejectionReason) {
         String safeOrderNo = safe(orderNo);
+        String safeReason = safe(rejectionReason);
         Language language = languageOf(locale);
         if (language == Language.ZH) {
-            return new Notice("退货申请已关闭", "订单 " + safeOrderNo + " 的退货申请未通过，订单已恢复为已完成。");
+            String suffix = safeReason.isEmpty() ? "" : " 原因：" + safeReason + "。";
+            return new Notice("退货申请已关闭", "订单 " + safeOrderNo + " 的退货申请未通过，订单已恢复为已完成。" + suffix);
         }
         if (language == Language.ES) {
+            String suffix = safeReason.isEmpty() ? "" : " Motivo: " + safeReason + ".";
             return new Notice(
                     "Solicitud de devolución cerrada",
-                    "La devolución del pedido " + safeOrderNo + " no fue aprobada. El pedido volvió a completado."
+                    "La devolución del pedido " + safeOrderNo + " no fue aprobada. El pedido volvió a completado." + suffix
             );
         }
+        String suffix = safeReason.isEmpty() ? "" : " Reason: " + safeReason + ".";
         return new Notice(
                 "Return request closed",
-                "Return request for order " + safeOrderNo + " was not approved. The order is now back to completed status."
+                "Return request for order " + safeOrderNo + " was not approved. The order is now back to completed status." + suffix
         );
+    }
+
+    public static Notice orderCreated(Locale locale, String orderNo, String amountPlain, String paymentMethod, boolean zeroPayable) {
+        String safeOrderNo = safe(orderNo);
+        String amount = safe(amountPlain);
+        String method = safe(paymentMethod).toUpperCase(Locale.ROOT);
+        Language language = languageOf(locale);
+        if (zeroPayable) {
+            if (language == Language.ZH) {
+                return new Notice("订单已确认", "订单 " + safeOrderNo + " 已通过优惠券全额抵扣确认，无需额外付款，我们将尽快为您安排发货。");
+            }
+            if (language == Language.ES) {
+                return new Notice("Pedido confirmado", "Tu pedido " + safeOrderNo + " quedó confirmado con descuento total. Prepararemos el envío a continuación.");
+            }
+            return new Notice("Order confirmed", "Order " + safeOrderNo + " has been confirmed with full coupon coverage. We will prepare shipment next.");
+        }
+        boolean offlineMethod = "OXXO".equals(method) || "SPEI".equals(method) || "BANK_TRANSFER".equals(method);
+        if (language == Language.ZH) {
+            String amountText = amount.isEmpty() ? "" : " 应付金额：" + amount + "。";
+            String paymentHint = offlineMethod
+                    ? " 请使用支付方式 " + method + " 按页面提示尽快完成线下付款，以便及时发货。"
+                    : " 请尽快完成付款以便我们为您备货发货。";
+            return new Notice("订单已创建", "订单 " + safeOrderNo + " 已创建。" + amountText + paymentHint);
+        }
+        if (language == Language.ES) {
+            String amountText = amount.isEmpty() ? "" : " Total a pagar: " + amount + ".";
+            String paymentHint = offlineMethod
+                    ? " Completa tu pago con " + method + " siguiendo las instrucciones de referencia para confirmar tu pedido."
+                    : " Completa el pago para preparar el envío de tu pedido.";
+            return new Notice("Pedido creado", "Tu pedido " + safeOrderNo + " ha sido creado." + amountText + paymentHint);
+        }
+        String amountText = amount.isEmpty() ? "" : " Amount due: " + amount + ".";
+        String paymentHint = offlineMethod
+                ? " Please follow your " + method + " payment instructions and reference details to complete offline payment."
+                : " Please complete payment so we can prepare your shipment.";
+        return new Notice("Order created", "Order " + safeOrderNo + " has been created." + amountText + paymentHint);
     }
 
     public static Notice returnShipped(Locale locale, String orderNo, String trackingNumber) {

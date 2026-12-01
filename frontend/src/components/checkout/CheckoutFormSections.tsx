@@ -214,8 +214,8 @@ export const CheckoutExpressPaymentGrid: React.FC<CheckoutExpressPaymentGridProp
 export type CheckoutSubmitPaymentSectionProps = {
   t: Translate;
   paymentMethodsAvailable: boolean;
-  paymentChannelsError: string | null;
-  paymentUnavailableRecoveryActions: React.ReactNode;
+  paymentChannelsError?: string | null;
+  paymentUnavailableRecoveryActions?: React.ReactNode;
   selectedPaymentTitle?: string;
   checkoutItemCount: number;
   payableAmountText: string;
@@ -242,8 +242,6 @@ export type CheckoutSubmitPaymentSectionProps = {
 export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSectionProps> = ({
   t,
   paymentMethodsAvailable,
-  paymentChannelsError,
-  paymentUnavailableRecoveryActions,
   selectedPaymentTitle,
   checkoutItemCount,
   payableAmountText,
@@ -283,19 +281,6 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
         </span>
       </span>
     </div>
-    {!paymentMethodsAvailable ? (
-      <ShopAlert
-        className="checkout-page__paymentUnavailable"
-        data-checkout-payment-unavailable="true"
-        type="warning"
-        showIcon
-        role="alert"
-        aria-live="polite"
-        message={t('pages.checkout.paymentUnavailable')}
-        description={paymentChannelsError || t('pages.checkout.paymentUnavailableDescription')}
-        action={paymentUnavailableRecoveryActions}
-      />
-    ) : null}
     <Form.Item name="paymentMethod" rules={[{ required: true, message: t('pages.checkout.paymentRequired') }]} hidden>
       <ShopInput />
     </Form.Item>

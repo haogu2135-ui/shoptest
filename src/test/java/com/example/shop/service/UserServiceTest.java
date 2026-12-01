@@ -748,6 +748,39 @@ class UserServiceTest {
                 org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void anonymizeDeletedUserScrubsIdentityAndDeactivatesAccount() {
+        User existing = new User();
+        existing.setId(77L);
+        existing.setUsername("alice77");
+        existing.setEmail("alice77@example.com");
+        existing.setPhone("15551234567");
+        existing.setRole("ADMIN");
+        existing.setRoleCode("ADMIN");
+        existing.setStatus("ACTIVE");
+        when(userMapper.findById(77L)).thenReturn(existing);
+        when(passwordEncoder.encode(any())).thenReturn("scrambled-hash");
+
+        service.anonymizeDeletedUser(77L);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).update(captor.capture());
+        User updated = captor.getValue();
+        assertEquals(77L, updated.getId());
+        assertEquals("deleted_77", updated.getUsername());
+        assertEquals("DELETED", updated.getStatus());
+        assertEquals("USER", updated.getRole());
+        assertEquals("", updated.getRoleCode());
+        assertEquals("", updated.getAddress());
+        assertEquals("scrambled-hash", updated.getPassword());
+        assertTrue(updated.getPasswordChangedAt() != null);
+        verify(userMapper).updateProfileContact(
+                org.mockito.ArgumentMatchers.eq(77L),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
     private User validRegistrationUser() {
         User user = new User();
         user.setUsername("newuser");

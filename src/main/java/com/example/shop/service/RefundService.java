@@ -22,7 +22,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -38,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 @Service
 @Slf4j
@@ -56,6 +59,8 @@ public class RefundService {
     private RuntimeConfigService runtimeConfig;
     @Autowired
     private CircuitBreakerService circuitBreakerService;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -68,25 +73,40 @@ public class RefundService {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment refundPaidPayment(Order order, String reason) {
         return refundPaidPayment(order, reason, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment refundPaidPayment(Order order, String reason, String manualRefundReference) {
         String normalizedReason = normalizeReason(reason);
         String normalizedManualReference = normalizeManualRefundReference(manualRefundReference);
+        // Commit the REFUNDING crash-recovery transition in a short transaction
+        // before issuing external provider HTTP calls so DB locks are never held
+        // across network I/O and a downstream rollback cannot erase in-flight state.
+        RefundClaim claim = executeInNewTransaction(() -> claimPaymentForRefund(order));
+        if (claim.alreadyRefunded) {
+            return claim.payment;
+        }
+        return completeRefundingPayment(
+                order,
+                claim.payment,
+                normalizedReason,
+                normalizedManualReference,
+                claim.newlyClaimed,
+                claim.claimedStatus);
+    }
+
+    private RefundClaim claimPaymentForRefund(Order order) {
         Payment payment = findLatestRefundablePayment(order.getId());
         if (payment == null) {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
-                return refunded;
+                return RefundClaim.alreadyRefunded(refunded);
             }
             Payment latest = paymentRepository.findLatestByOrderId(order.getId());
             if (latest != null && STATUS_REFUNDING.equals(latest.getStatus())) {
                 assertRefundingNotActivelyInFlight(latest);
-                return completeRefundingPayment(order, latest, normalizedReason, normalizedManualReference, false);
+                return RefundClaim.existingRefunding(latest);
             }
             throw new IllegalStateException("No paid payment found for refund");
         }
@@ -95,21 +115,17 @@ public class RefundService {
         if (claimed == 0) {
             String latestStatus = resolveLatestPaymentStatus(payment.getId());
             if (STATUS_REFUNDED.equals(latestStatus)) {
-                return paymentRepository.findById(payment.getId());
+                return RefundClaim.alreadyRefunded(paymentRepository.findById(payment.getId()));
             }
             if (STATUS_REFUNDING.equals(latestStatus)) {
                 Payment latest = paymentRepository.findById(payment.getId());
                 Payment target = latest == null ? payment : latest;
                 assertRefundingNotActivelyInFlight(target);
-                return completeRefundingPayment(order, target, normalizedReason, normalizedManualReference, false);
+                return RefundClaim.existingRefunding(target);
             }
             throw new IllegalStateException("Refund state claim failed");
         }
-        return completeRefundingPayment(order, payment, normalizedReason, normalizedManualReference, true, claimedStatus);
-    }
-
-    private Payment completeRefundingPayment(Order order, Payment payment, String normalizedReason, String normalizedManualReference, boolean newlyClaimed) {
-        return completeRefundingPayment(order, payment, normalizedReason, normalizedManualReference, newlyClaimed, STATUS_PAID);
+        return RefundClaim.newlyClaimed(payment, claimedStatus);
     }
 
     private Payment completeRefundingPayment(Order order, Payment payment, String normalizedReason, String normalizedManualReference, boolean newlyClaimed, String claimedStatus) {
@@ -119,7 +135,7 @@ public class RefundService {
         }
         try {
             PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-            String refundReference = null;
+            String refundReference;
             try {
                 if (shouldRefundViaStripe(payment, channel)) {
                     refundReference = refundStripePayment(order, payment);
@@ -128,23 +144,70 @@ public class RefundService {
                 } else if (shouldRefundViaMercadoPago(payment, channel)) {
                     refundReference = refundMercadoPagoPayment(order, payment);
                 } else {
-                    refundReference = firstNonBlank(normalizedManualReference, "MANUAL-" + order.getId() + "-" + payment.getId());
+                    if (isBlank(normalizedManualReference)) {
+                        throw new IllegalArgumentException(
+                                "Manual refund reference is required for non-integrated payment channel: " + payment.getChannel());
+                    }
+                    refundReference = normalizedManualReference;
                 }
             } catch (RuntimeException e) {
                 if (newlyClaimed) {
-                    paymentRepository.revertRefunding(payment.getId(), claimedStatus);
+                    executeInNewTransaction(() -> {
+                        paymentRepository.revertRefunding(payment.getId(), claimedStatus);
+                        return null;
+                    });
                 }
                 throw e;
             }
-            int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
-            if (updated == 0 && !STATUS_REFUNDED.equals(resolveLatestPaymentStatus(payment.getId()))) {
-                throw new IllegalStateException("Refund state update failed");
-            }
-            return paymentRepository.findById(payment.getId());
+            final String finalizedRefundReference = refundReference;
+            return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), finalizedRefundReference));
         } finally {
             if (paymentId != null) {
                 inFlightRefundPaymentIds.remove(paymentId);
             }
+        }
+    }
+
+    private Payment finalizeRefundedPayment(Long paymentId, String refundReference) {
+        int updated = paymentRepository.markRefunded(paymentId, refundReference);
+        if (updated == 0 && !STATUS_REFUNDED.equals(resolveLatestPaymentStatus(paymentId))) {
+            throw new IllegalStateException("Refund state update failed");
+        }
+        return paymentRepository.findById(paymentId);
+    }
+
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
+    }
+
+    private static final class RefundClaim {
+        private final Payment payment;
+        private final boolean alreadyRefunded;
+        private final boolean newlyClaimed;
+        private final String claimedStatus;
+
+        private RefundClaim(Payment payment, boolean alreadyRefunded, boolean newlyClaimed, String claimedStatus) {
+            this.payment = payment;
+            this.alreadyRefunded = alreadyRefunded;
+            this.newlyClaimed = newlyClaimed;
+            this.claimedStatus = claimedStatus;
+        }
+
+        private static RefundClaim alreadyRefunded(Payment payment) {
+            return new RefundClaim(payment, true, false, STATUS_PAID);
+        }
+
+        private static RefundClaim existingRefunding(Payment payment) {
+            return new RefundClaim(payment, false, false, STATUS_PAID);
+        }
+
+        private static RefundClaim newlyClaimed(Payment payment, String claimedStatus) {
+            return new RefundClaim(payment, false, true, claimedStatus);
         }
     }
 

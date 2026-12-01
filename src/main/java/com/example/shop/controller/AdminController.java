@@ -64,6 +64,7 @@ import com.example.shop.util.ProductListQueryValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -1142,10 +1143,19 @@ public class AdminController {
         requireAdminActionPermission(authentication, AdminRoleService.USERS_DELETE_PERMISSION,
                 "USER_DELETE", "USER", id, request, userAuditMetadata(existing),
                 "Missing admin action permission");
-        userService.deleteById(id);
+        boolean anonymized = false;
+        try {
+            userService.deleteById(id);
+        } catch (DataIntegrityViolationException ex) {
+            userService.anonymizeDeletedUser(id);
+            anonymized = true;
+        }
+        String message = anonymized ? "User anonymized and deactivated" : "User deleted";
         auditLogService.record("USER_DELETE", "SUCCESS", authentication, "USER", id, request,
-                "User deleted", userAuditMetadata(existing));
-        return ResponseEntity.ok().build();
+                message, userAuditMetadata(existing) + (anonymized ? ",mode=anonymized" : ""));
+        return ResponseEntity.ok(Map.of(
+                "message", message,
+                "anonymized", anonymized));
     }
 
     // ==================== Order Management ====================

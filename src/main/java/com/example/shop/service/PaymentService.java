@@ -13,6 +13,8 @@ import com.example.shop.util.GatewayUrlValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Charge;
+import com.stripe.model.Dispute;
 import com.stripe.model.Event;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
@@ -117,15 +119,45 @@ public class PaymentService implements PaymentModule {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment createPayment(PaymentCreateRequest request) {
         if (request == null || request.getOrderId() == null || request.getOrderId() <= 0) {
             throw new IllegalArgumentException("Order id is required");
         }
-        // Serialize payment creation with cancellation/expiry transitions. A
-        // non-locking read can observe PENDING_PAYMENT and then insert a
-        // payment after another transaction has already cancelled the order.
-        Order order = orderService.getOrderByIdForUpdate(request.getOrderId());
+        // Preflight without holding an orders FOR UPDATE row lock across external
+        // payment gateway HTTP calls or retry backoffs.
+        PaymentChannelConfig.Channel channelConfig = paymentChannelAvailabilityService.requireAvailableForCheckout(request.getChannel());
+        String channel = channelConfig.getCode();
+
+        PaymentPreflight preflight = executeInTransaction(() -> preparePaymentPreflight(request.getOrderId(), channel));
+        if (preflight.reusablePayment != null) {
+            if (PENDING.equals(preflight.reusablePayment.getStatus())) {
+                syncOrderPaymentMethodIfChanged(preflight.order, channel);
+            }
+            return preflight.reusablePayment;
+        }
+
+        if (!channelConfig.isStripeProvider() && !channelConfig.isGenericApiProvider()) {
+            // Redirect channels perform no outbound HTTP, so we can lock and persist in one short TX.
+            return executeInTransaction(() -> persistRedirectPayment(request.getOrderId(), channelConfig));
+        }
+
+        // Execute outbound Stripe / Generic API HTTP calls (including retries) outside any DB transaction/lock.
+        LocalDateTime preparedAt = LocalDateTime.now();
+        PreparedGatewayPayment preparedGateway = channelConfig.isStripeProvider()
+                ? prepareStripeGatewayPayment(preflight.order, preflight.refreshTarget, preparedAt, channelConfig)
+                : prepareGenericApiGatewayPayment(preflight.order, preflight.refreshTarget, preparedAt, channelConfig);
+
+        // Re-lock the order FOR UPDATE in a short transaction to serialize against
+        // concurrent cancellation/expiry and commit the payment + updated payment_method.
+        return executeInTransaction(() -> commitPreparedGatewayPayment(
+                request.getOrderId(),
+                channelConfig,
+                preparedGateway,
+                preparedAt));
+    }
+
+    private PaymentPreflight preparePaymentPreflight(Long orderId, String channel) {
+        Order order = loadOrderForPaymentPreflight(orderId);
         if (order == null) {
             throw new IllegalArgumentException("Order not found");
         }
@@ -133,8 +165,43 @@ public class PaymentService implements PaymentModule {
         if (!"PENDING_PAYMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-payment orders can create payment");
         }
+        Payment existingForChannel = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
+        if (existingForChannel != null) {
+            if (PAID.equals(existingForChannel.getStatus())) {
+                logPaymentLifecycle("Payment create reused paid payment", existingForChannel);
+                return PaymentPreflight.reuse(order, existingForChannel);
+            }
+            if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
+                return PaymentPreflight.reuse(order, existingForChannel);
+            }
+            if (PENDING.equals(existingForChannel.getStatus())
+                    || FAILED.equals(existingForChannel.getStatus())
+                    || EXPIRED.equals(existingForChannel.getStatus())) {
+                return PaymentPreflight.refresh(order, existingForChannel);
+            }
+        }
+        return PaymentPreflight.create(order);
+    }
 
-        PaymentChannelConfig.Channel channelConfig = paymentChannelAvailabilityService.requireAvailableForCheckout(request.getChannel());
+    private Order loadOrderForPaymentPreflight(Long orderId) {
+        Order order = orderService.getOrderById(orderId);
+        if (order == null && transactionManager == null) {
+            // Backwards compatibility for unit tests that only stub getOrderByIdForUpdate without a TX manager.
+            order = orderService.getOrderByIdForUpdate(orderId);
+        }
+        return order;
+    }
+
+    private Payment persistRedirectPayment(Long orderId, PaymentChannelConfig.Channel channelConfig) {
+        Order order = orderService.getOrderByIdForUpdate(orderId);
+        if (order == null) {
+            throw new IllegalArgumentException("Order not found");
+        }
+        validateOrderReadyForPayment(order);
+        if (!"PENDING_PAYMENT".equals(order.getStatus())) {
+            throw new IllegalStateException("Only pending-payment orders can create payment");
+        }
         String channel = channelConfig.getCode();
         Payment existingForChannel = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
         if (existingForChannel != null) {
@@ -142,34 +209,231 @@ public class PaymentService implements PaymentModule {
                 logPaymentLifecycle("Payment create reused paid payment", existingForChannel);
                 return existingForChannel;
             }
-            if (PENDING.equals(existingForChannel.getStatus())) {
-                if (isExpired(existingForChannel)) {
-                    return refreshPayment(existingForChannel, order, channel);
-                }
+            if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
                 return existingForChannel;
             }
-            if (FAILED.equals(existingForChannel.getStatus()) || EXPIRED.equals(existingForChannel.getStatus())) {
-                return refreshPayment(existingForChannel, order, channel);
+            if (PENDING.equals(existingForChannel.getStatus())
+                    || FAILED.equals(existingForChannel.getStatus())
+                    || EXPIRED.equals(existingForChannel.getStatus())) {
+                Payment refreshed = refreshPayment(existingForChannel, order, channel);
+                syncOrderPaymentMethodIfChanged(order, channel);
+                return refreshed;
             }
         }
-
         try {
-            LocalDateTime now = LocalDateTime.now();
-            if (channelConfig.isStripeProvider()) {
-                return createStripePayment(order, now, channelConfig);
-            }
-            if (channelConfig.isGenericApiProvider()) {
-                return createGenericApiPayment(order, now, channelConfig);
-            }
-            return createRedirectPayment(order, now, channelConfig);
+            Payment created = createRedirectPayment(order, LocalDateTime.now(), channelConfig);
+            syncOrderPaymentMethodIfChanged(order, channel);
+            return created;
         } catch (DataIntegrityViolationException e) {
             Payment raced = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
             if (raced != null) {
+                syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused concurrently inserted payment", raced);
                 return raced;
             }
             throw e;
+        }
+    }
+
+    private PreparedGatewayPayment prepareStripeGatewayPayment(Order order,
+                                                               Payment refreshTarget,
+                                                               LocalDateTime now,
+                                                               PaymentChannelConfig.Channel channelConfig) {
+        validateOrderReadyForPayment(order);
+        String secretKey = stripeSecretKey();
+        if (isBlank(secretKey)) {
+            throw new IllegalStateException("Stripe secret key is not configured");
+        }
+        String idempotencyKey = refreshTarget == null
+                ? "checkout-session-" + order.getId() + "-" + channelConfig.getCode()
+                : paymentRefreshIdempotencyKey(order, refreshTarget, channelConfig);
+        try {
+            Session session = Session.create(
+                    buildStripeCheckoutSession(order, channelConfig),
+                    stripeRequestOptions(secretKey, idempotencyKey));
+            LocalDateTime expiresAt = now.plusMinutes(resolveTimeoutMinutes(channelConfig, stripeCheckoutExpireMinutes()));
+            return new PreparedGatewayPayment(
+                    session.getId(),
+                    session.getId(),
+                    session.getUrl(),
+                    expiresAt,
+                    "Payment created via Stripe",
+                    "Payment refreshed via Stripe");
+        } catch (StripeException e) {
+            throw stripeProviderUnavailable("Failed to create Stripe Checkout session", e);
+        }
+    }
+
+    private PreparedGatewayPayment prepareGenericApiGatewayPayment(Order order,
+                                                                   Payment refreshTarget,
+                                                                   LocalDateTime now,
+                                                                   PaymentChannelConfig.Channel channelConfig) {
+        validateOrderReadyForPayment(order);
+        String createUrl = trimToNull(channelConfig.getCreateUrl());
+        if (createUrl == null) {
+            throw new IllegalStateException("Create payment URL is not configured for channel " + channelConfig.getCode());
+        }
+        createUrl = GatewayUrlValidator.requireOutboundHttpUrl(createUrl, paymentGatewayAllowLocal(), "Create payment URL");
+        String idempotencyKey = refreshTarget == null
+                ? paymentCreateIdempotencyKey(order, channelConfig)
+                : paymentRefreshIdempotencyKey(order, refreshTarget, channelConfig);
+        ResponseEntity<String> response = requestGenericApiPayment(order, channelConfig, createUrl, idempotencyKey);
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new IllegalStateException("Gateway create payment failed with status " + response.getStatusCodeValue());
+        }
+        GenericApiPaymentResponse gateway = parseGenericPaymentResponse(response.getBody(), order, channelConfig, now);
+        return new PreparedGatewayPayment(
+                gateway.transactionId,
+                gateway.providerReference,
+                gateway.paymentUrl,
+                gateway.expiresAt,
+                "Payment created via generic API",
+                "Payment refreshed via generic API");
+    }
+
+    private Payment commitPreparedGatewayPayment(Long orderId,
+                                                 PaymentChannelConfig.Channel channelConfig,
+                                                 PreparedGatewayPayment prepared,
+                                                 LocalDateTime now) {
+        Order order = orderService.getOrderByIdForUpdate(orderId);
+        if (order == null && transactionManager == null) {
+            order = orderService.getOrderById(orderId);
+        }
+        if (order == null) {
+            throw new IllegalArgumentException("Order not found");
+        }
+        validateOrderReadyForPayment(order);
+        if (!"PENDING_PAYMENT".equals(order.getStatus())) {
+            throw new IllegalStateException("Only pending-payment orders can create payment");
+        }
+        String channel = channelConfig.getCode();
+        Payment existingForChannel = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
+        if (existingForChannel != null) {
+            if (PAID.equals(existingForChannel.getStatus())) {
+                logPaymentLifecycle("Payment create reused paid payment", existingForChannel);
+                return existingForChannel;
+            }
+            if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                syncOrderPaymentMethodIfChanged(order, channel);
+                logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
+                return existingForChannel;
+            }
+            if (PENDING.equals(existingForChannel.getStatus())
+                    || FAILED.equals(existingForChannel.getStatus())
+                    || EXPIRED.equals(existingForChannel.getStatus())) {
+                String expectedStatus = existingForChannel.getStatus();
+                existingForChannel.setAmount(order.getTotalAmount());
+                existingForChannel.setChannel(channel);
+                existingForChannel.setStatus(PENDING);
+                existingForChannel.setTransactionId(prepared.transactionId);
+                existingForChannel.setProviderReference(prepared.providerReference);
+                existingForChannel.setRefundReference(null);
+                existingForChannel.setPaidAt(null);
+                existingForChannel.setRefundedAt(null);
+                existingForChannel.setCallbackAt(null);
+                existingForChannel.setExpiresAt(prepared.expiresAt);
+                existingForChannel.setPaymentUrl(prepared.paymentUrl);
+                existingForChannel.setUpdatedAt(now);
+                Payment refreshed = persistRefreshedPayment(existingForChannel, expectedStatus, prepared.refreshEvent);
+                syncOrderPaymentMethodIfChanged(order, channel);
+                return refreshed;
+            }
+        }
+        try {
+            Payment payment = new Payment();
+            payment.setOrderId(order.getId());
+            payment.setOrderNo(order.getOrderNo());
+            payment.setAmount(order.getTotalAmount());
+            payment.setChannel(channel);
+            payment.setStatus(PENDING);
+            payment.setTransactionId(prepared.transactionId);
+            payment.setProviderReference(prepared.providerReference);
+            payment.setExpiresAt(prepared.expiresAt);
+            payment.setPaymentUrl(prepared.paymentUrl);
+            payment.setCreatedAt(now);
+            payment.setUpdatedAt(now);
+            paymentRepository.insert(payment);
+            syncOrderPaymentMethodIfChanged(order, channel);
+            logPaymentLifecycle(prepared.createEvent, payment);
+            return payment;
+        } catch (DataIntegrityViolationException e) {
+            Payment raced = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
+            if (raced != null) {
+                syncOrderPaymentMethodIfChanged(order, channel);
+                logPaymentLifecycle("Payment create reused concurrently inserted payment", raced);
+                return raced;
+            }
+            throw e;
+        }
+    }
+
+    private void syncOrderPaymentMethodIfChanged(Order order, String channel) {
+        if (order == null || order.getId() == null || isBlank(channel)) {
+            return;
+        }
+        String current = trimToNull(order.getPaymentMethod());
+        if (current != null && current.equalsIgnoreCase(channel)) {
+            return;
+        }
+        orderService.updateOrderPaymentMethod(order.getId(), channel);
+        order.setPaymentMethod(channel);
+    }
+
+    private <T> T executeInTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        return template.execute(status -> action.get());
+    }
+
+    private static final class PaymentPreflight {
+        private final Order order;
+        private final Payment reusablePayment;
+        private final Payment refreshTarget;
+
+        private PaymentPreflight(Order order, Payment reusablePayment, Payment refreshTarget) {
+            this.order = order;
+            this.reusablePayment = reusablePayment;
+            this.refreshTarget = refreshTarget;
+        }
+
+        private static PaymentPreflight reuse(Order order, Payment payment) {
+            return new PaymentPreflight(order, payment, null);
+        }
+
+        private static PaymentPreflight refresh(Order order, Payment target) {
+            return new PaymentPreflight(order, null, target);
+        }
+
+        private static PaymentPreflight create(Order order) {
+            return new PaymentPreflight(order, null, null);
+        }
+    }
+
+    private static final class PreparedGatewayPayment {
+        private final String transactionId;
+        private final String providerReference;
+        private final String paymentUrl;
+        private final LocalDateTime expiresAt;
+        private final String createEvent;
+        private final String refreshEvent;
+
+        private PreparedGatewayPayment(String transactionId,
+                                       String providerReference,
+                                       String paymentUrl,
+                                       LocalDateTime expiresAt,
+                                       String createEvent,
+                                       String refreshEvent) {
+            this.transactionId = transactionId;
+            this.providerReference = providerReference;
+            this.paymentUrl = paymentUrl;
+            this.expiresAt = expiresAt;
+            this.createEvent = createEvent;
+            this.refreshEvent = refreshEvent;
         }
     }
 
@@ -325,8 +589,18 @@ public class PaymentService implements PaymentModule {
             log.warn("Stripe webhook rejected invalid signature");
             throw new IllegalArgumentException("Invalid Stripe webhook signature", e);
         }
-        if (!"checkout.session.completed".equals(event.getType()) && !"checkout.session.expired".equals(event.getType())) {
-            log.debug("Stripe webhook ignored unsupported event type: type={}", event.getType());
+        String eventType = event.getType();
+        if ("charge.refunded".equals(eventType)) {
+            return handleStripeChargeRefundedEvent(event);
+        }
+        if ("charge.dispute.created".equals(eventType)) {
+            return handleStripeDisputeCreatedEvent(event);
+        }
+        if (!"checkout.session.completed".equals(eventType)
+                && !"checkout.session.expired".equals(eventType)
+                && !"checkout.session.async_payment_succeeded".equals(eventType)
+                && !"checkout.session.async_payment_failed".equals(eventType)) {
+            log.debug("Stripe webhook ignored unsupported event type: type={}", eventType);
             return null;
         }
         // Stripe SDK can NPE when api_version is missing/mismatched; never 500 a signed webhook on that.
@@ -335,11 +609,11 @@ public class PaymentService implements PaymentModule {
             stripeObject = event.getDataObjectDeserializer().getObject().orElse(null);
         } catch (RuntimeException deserializeError) {
             log.warn("Stripe webhook could not deserialize checkout session payload: eventId={}, type={}, reason={}",
-                    event.getId(), event.getType(), deserializeError.getMessage());
+                    event.getId(), eventType, deserializeError.getMessage());
         }
         if (!(stripeObject instanceof Session)) {
             log.warn("Stripe webhook ignored event with unavailable checkout session payload: eventId={}, type={}",
-                    event.getId(), event.getType());
+                    event.getId(), eventType);
             return null;
         }
         Session session = (Session) stripeObject;
@@ -350,7 +624,8 @@ public class PaymentService implements PaymentModule {
         if (payment == null) {
             throw new IllegalArgumentException("Payment not found");
         }
-        if ("checkout.session.completed".equals(event.getType())) {
+        if ("checkout.session.completed".equals(eventType)
+                || "checkout.session.async_payment_succeeded".equals(eventType)) {
             if (isProviderPaidAlreadyAcknowledged(payment) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
                 return payment;
             }
@@ -389,10 +664,189 @@ public class PaymentService implements PaymentModule {
             }
             cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Stripe webhook marked payment paid", payment, PAID);
+        } else if ("checkout.session.async_payment_failed".equals(eventType)) {
+            if (PENDING.equals(payment.getStatus())) {
+                paymentRepository.markFailed(payment.getId());
+                Payment latest = paymentRepository.findById(payment.getId());
+                logPaymentLifecycle("Stripe webhook marked async payment failed", latest == null ? payment : latest, FAILED);
+                return latest == null ? payment : latest;
+            }
         } else if (PENDING.equals(payment.getStatus())) {
             expirePayment(payment, true);
         }
         return paymentRepository.findById(payment.getId());
+    }
+
+    private Payment handleStripeChargeRefundedEvent(Event event) {
+        String paymentIntent = null;
+        String chargeId = null;
+        String refundReference = null;
+        boolean fullyRefunded = false;
+
+        Object stripeObject = deserializeStripeObjectSafely(event);
+        if (stripeObject instanceof Charge) {
+            Charge charge = (Charge) stripeObject;
+            paymentIntent = trimToNull(charge.getPaymentIntent());
+            chargeId = trimToNull(charge.getId());
+            if (charge.getRefunds() != null && charge.getRefunds().getData() != null && !charge.getRefunds().getData().isEmpty()) {
+                refundReference = trimToNull(charge.getRefunds().getData().get(0).getId());
+            }
+            Long amount = charge.getAmount();
+            Long amountRefunded = charge.getAmountRefunded();
+            fullyRefunded = Boolean.TRUE.equals(charge.getRefunded())
+                    || (amount != null && amountRefunded != null && amount > 0 && amountRefunded >= amount);
+        } else {
+            JsonNode raw = parseStripeRawDataObject(event);
+            if (raw == null) {
+                log.warn("Stripe webhook ignored charge.refunded with unavailable payload: eventId={}", event.getId());
+                return null;
+            }
+            paymentIntent = readText(raw, "payment_intent");
+            chargeId = readText(raw, "id");
+            JsonNode refundsData = raw.path("refunds").path("data");
+            if (refundsData.isArray() && refundsData.size() > 0) {
+                refundReference = readText(refundsData.get(0), "id");
+            }
+            long amount = raw.path("amount").asLong(0L);
+            long amountRefunded = raw.path("amount_refunded").asLong(0L);
+            fullyRefunded = raw.path("refunded").asBoolean(false) || (amount > 0L && amountRefunded >= amount);
+        }
+
+        Payment payment = findPaymentByStripeReferences(paymentIntent, chargeId);
+        if (payment == null) {
+            log.warn("Stripe webhook charge.refunded payment not found: eventId={}, paymentIntent={}, chargeId={}",
+                    event.getId(), paymentIntent, chargeId);
+            return null;
+        }
+        String effectiveRef = firstNonBlank(refundReference, chargeId, event.getId());
+        if (fullyRefunded) {
+            return recordExternalProviderRefund(payment, effectiveRef, "Stripe webhook charge.refunded");
+        }
+        return markPaymentReconciliationRequiredForPostPaidEvent(
+                payment,
+                "Stripe webhook partial charge.refunded: ref=" + effectiveRef);
+    }
+
+    private Payment handleStripeDisputeCreatedEvent(Event event) {
+        String paymentIntent = null;
+        String chargeId = null;
+        String disputeId = null;
+        String reason = null;
+
+        Object stripeObject = deserializeStripeObjectSafely(event);
+        if (stripeObject instanceof Dispute) {
+            Dispute dispute = (Dispute) stripeObject;
+            paymentIntent = trimToNull(dispute.getPaymentIntent());
+            chargeId = trimToNull(dispute.getCharge());
+            disputeId = trimToNull(dispute.getId());
+            reason = trimToNull(dispute.getReason());
+        } else {
+            JsonNode raw = parseStripeRawDataObject(event);
+            if (raw == null) {
+                log.warn("Stripe webhook ignored charge.dispute.created with unavailable payload: eventId={}", event.getId());
+                return null;
+            }
+            paymentIntent = readText(raw, "payment_intent");
+            chargeId = readText(raw, "charge");
+            disputeId = readText(raw, "id");
+            reason = readText(raw, "reason");
+        }
+
+        Payment payment = findPaymentByStripeReferences(paymentIntent, chargeId);
+        if (payment == null) {
+            log.warn("Stripe webhook charge.dispute.created payment not found: eventId={}, disputeId={}, paymentIntent={}, chargeId={}",
+                    event.getId(), disputeId, paymentIntent, chargeId);
+            return null;
+        }
+        return markPaymentReconciliationRequiredForPostPaidEvent(
+                payment,
+                "Stripe webhook charge.dispute.created: disputeId=" + firstNonBlank(disputeId, event.getId())
+                        + ", reason=" + firstNonBlank(reason, "unknown"));
+    }
+
+    private Object deserializeStripeObjectSafely(Event event) {
+        try {
+            return event.getDataObjectDeserializer().getObject().orElse(null);
+        } catch (RuntimeException deserializeError) {
+            log.warn("Stripe webhook could not deserialize event object: eventId={}, type={}, reason={}",
+                    event.getId(), event.getType(), deserializeError.getMessage());
+            return null;
+        }
+    }
+
+    private JsonNode parseStripeRawDataObject(Event event) {
+        try {
+            String rawJson = event.getDataObjectDeserializer().getRawJson();
+            if (isBlank(rawJson)) {
+                return null;
+            }
+            return objectMapper.readTree(rawJson);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Payment findPaymentByStripeReferences(String paymentIntent, String chargeId) {
+        if (!isBlank(paymentIntent)) {
+            Payment byTxn = paymentRepository.findByTransactionId(paymentIntent);
+            if (byTxn != null) {
+                return byTxn;
+            }
+            Payment byRef = paymentRepository.findByProviderReference(paymentIntent);
+            if (byRef != null) {
+                return byRef;
+            }
+        }
+        if (!isBlank(chargeId)) {
+            Payment byTxn = paymentRepository.findByTransactionId(chargeId);
+            if (byTxn != null) {
+                return byTxn;
+            }
+            return paymentRepository.findByProviderReference(chargeId);
+        }
+        return null;
+    }
+
+    private Payment recordExternalProviderRefund(Payment payment, String refundReference, String eventLabel) {
+        if (REFUNDED.equals(payment.getStatus())) {
+            return payment;
+        }
+        if (PAID.equals(payment.getStatus()) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
+            paymentRepository.markRefunding(payment.getId());
+        }
+        if (PAID.equals(payment.getStatus())
+                || RECONCILE_REQUIRED.equals(payment.getStatus())
+                || REFUNDING.equals(payment.getStatus())) {
+            int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
+            Payment latest = paymentRepository.findById(payment.getId());
+            if (updated > 0 || (latest != null && REFUNDED.equals(latest.getStatus()))) {
+                logPaymentLifecycle(eventLabel + " marked payment refunded", latest == null ? payment : latest, REFUNDED);
+                return latest == null ? payment : latest;
+            }
+        }
+        return markPaymentReconciliationRequiredForPostPaidEvent(
+                payment,
+                eventLabel + " received in unexpected local status=" + payment.getStatus());
+    }
+
+    private Payment markPaymentReconciliationRequiredForPostPaidEvent(Payment payment, String reason) {
+        if (payment == null) {
+            return null;
+        }
+        if (RECONCILE_REQUIRED.equals(payment.getStatus())) {
+            log.warn("Payment already marked RECONCILE_REQUIRED: paymentId={}, orderId={}, orderNo={}, detail={}",
+                    payment.getId(), payment.getOrderId(), payment.getOrderNo(), reason);
+            return payment;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        payment.setStatus(RECONCILE_REQUIRED);
+        payment.setCallbackAt(LocalDateTime.now(ZoneOffset.UTC));
+        payment.setUpdatedAt(now);
+        paymentRepository.update(payment);
+        Payment latest = paymentRepository.findById(payment.getId());
+        log.warn("Payment flagged RECONCILE_REQUIRED: paymentId={}, orderId={}, orderNo={}, channel={}, detail={}",
+                payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), reason);
+        return latest == null ? payment : latest;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -527,6 +981,17 @@ public class PaymentService implements PaymentModule {
             cancelSiblingPendingPayments(payment);
             logPaymentLifecycle("Mercado Pago webhook marked payment paid", payment, PAID);
             return paymentRepository.findById(payment.getId());
+        }
+
+        if ("refunded".equals(status)) {
+            String refundRef = firstNonBlank(providerReference, transactionId, "MP-REFUND-" + payment.getId());
+            return recordExternalProviderRefund(payment, refundRef, "Mercado Pago webhook refunded");
+        }
+
+        if ("charged_back".equals(status) || "in_mediation".equals(status)) {
+            return markPaymentReconciliationRequiredForPostPaidEvent(
+                    payment,
+                    "Mercado Pago webhook status=" + status + ", providerReference=" + providerReference);
         }
 
         if (("rejected".equals(status) || "cancelled".equals(status) || "canceled".equals(status))

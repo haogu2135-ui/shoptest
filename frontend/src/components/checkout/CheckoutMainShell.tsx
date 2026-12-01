@@ -23,12 +23,9 @@ import type { ShopCascaderOption } from '../ShopCascader';
 import {
   type CheckoutCoachItem,
   type CheckoutDeliveryPromiseView,
-  CheckoutHeroSection,
   CheckoutStepProgress,
   type CheckoutHighlightCard,
   type CheckoutReadinessItem,
-  CheckoutSummaryStrip,
-  CheckoutConfirmationBand,
   CheckoutTrustBar,
   CheckoutBenefitStrip,
   CheckoutSupportCoachPanel,
@@ -191,14 +188,13 @@ export type CheckoutMainShellProps = {
   promoCodeFeedback?: { type: 'success' | 'error' | 'warning'; text: string } | null;
   onChangePromoCode?: (value: string) => void;
   onApplyPromoCode?: () => void | Promise<void>;
+  isZeroPayable?: boolean;
 };
 
 export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
   const {
     language,
     t,
-    checkoutHeroHighlights,
-    checkoutSummaryCards,
     checkoutBlockingAction,
     checkoutNextAction,
     checkoutReadinessScore,
@@ -333,7 +329,7 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     promoCodeFeedback = null,
     onChangePromoCode,
     onApplyPromoCode,
-
+    isZeroPayable = false,
   } = props;
 
   const submitButtonContent = useMemo(() => {
@@ -341,7 +337,9 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
       return <span className="checkout-page__submitAmountPending">{shippingFeeText}</span>;
     }
     const amountText = payableAmountText;
-    const label = t('pages.checkout.submitWithAmount', { amount: amountText });
+    const label = isZeroPayable
+      ? t('pages.checkout.zeroPayableSubmit', { amount: amountText, defaultValue: 'Place free order ({amount})' })
+      : t('pages.checkout.submitWithAmount', { amount: amountText });
     const parts = label.split(amountText);
     if (parts.length <= 1) {
       return label;
@@ -356,10 +354,9 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         ))}
       </span>
     );
-  }, [payableAmountText, shippingFeeText, shippingQuoteReady, t]);
+  }, [isZeroPayable, payableAmountText, shippingFeeText, shippingQuoteReady, t]);
 
   return (
-
     <div className={`checkout-page checkout-page--${language}`}>
       <ShopBreadcrumb
         ariaLabel={t('pages.checkout.title')}
@@ -369,49 +366,15 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
           { key: 'checkout', label: t('pages.checkout.title') },
         ]}
       />
-      <CheckoutStepProgress
-        t={t}
-        shippingDone={shippingStepDone}
-        paymentDone={paymentStepDone}
-        confirmReady={confirmStepReady}
-      />
-      <CheckoutHeroSection t={t} highlights={checkoutHeroHighlights} />
-      <CheckoutSummaryStrip cards={checkoutSummaryCards} />
-
-      <CheckoutConfirmationBand
-        t={t}
-        checkoutBlockingAction={checkoutBlockingAction}
-        checkoutNextAction={checkoutNextAction}
-        checkoutReadinessScore={checkoutReadinessScore}
-        checkoutItemCount={checkoutItemCount}
-        payableAmountText={payableAmountText}
-        shippingQuoteReady={shippingQuoteReady}
-        selectedPaymentTitle={selectedPaymentDetail?.title}
-        submitting={submitting}
-        checkoutSubmitDisabled={checkoutSubmitDisabled}
-        checkoutConfirmationActionLabel={checkoutConfirmationActionLabel}
-        checkoutSubmitActionLabel={checkoutSubmitActionLabel}
-        checkoutSubmitTooltip={checkoutSubmitTooltip}
-        checkoutNextActionLabel={checkoutNextActionLabel}
-        shippingFeeText={shippingFeeText}
-        onNextAction={handleCheckoutNextAction}
-        onSubmit={() => form.submit()}
-      />
-
-      <CheckoutTrustBar t={t} />
-
-      <CheckoutBenefitStrip
-        t={t}
-        freeShippingRemaining={freeShippingRemaining}
-        freeShippingPercent={freeShippingPercent}
-        formatMoney={formatMoney}
-        deliveryPromise={deliveryPromise}
-        giftEligible={giftEligible}
-        giftUnlocked={giftUnlocked}
-        giftRemaining={giftRemaining}
-        giftProgress={giftProgress}
-        giftName={giftName}
-      />
+      <header className="checkout-page__compactHeader">
+        <h1 className="checkout-page__title">{t('pages.checkout.title')}</h1>
+        <CheckoutStepProgress
+          t={t}
+          shippingDone={shippingStepDone}
+          paymentDone={paymentStepDone}
+          confirmReady={confirmStepReady}
+        />
+      </header>
 
       <ShopConfirm
         open={rollbackConfirmOpen}
@@ -437,40 +400,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         closeLabel={t('common.close', { defaultValue: 'Close' })}
         onOk={handleRollbackConfirm}
         onCancel={() => { if (!cancelingPayment) setRollbackConfirmOpen(false); }}
-      />
-
-      <CheckoutSupportCoachPanel
-        t={t}
-        supportPanelOpen={supportPanelOpen}
-        onSupportPanelToggle={handleSupportPanelToggle}
-        checkoutNextAction={checkoutNextAction}
-        checkoutReadinessScore={checkoutReadinessScore}
-        savingsCoachItems={savingsCoachItems}
-        addOnTarget={addOnTarget}
-        cartProductIds={cartItems.map((item: { productId: number }) => item.productId)}
-        savingsAddOnsActionLabel={checkoutSavingsAddOnsActionLabel}
-        onScrollToAddOns={scrollToAddOns}
-        onAddSuggestedProduct={addSuggestedProduct}
-        couponOpportunity={couponOpportunity}
-        couponOpportunityActionLabel={couponOpportunityActionLabel}
-        onCouponOpportunityAction={handleCouponOpportunityAction}
-        checkoutReadinessItems={checkoutReadinessItems}
-        readinessActionLabel={checkoutReadinessActionLabel}
-        coachActionLabel={checkoutCoachActionLabel}
-        onNextAction={handleCheckoutNextAction}
-      />
-
-      <CheckoutItemsCard
-        t={t}
-        language={language}
-        cartItems={cartItems}
-        checkoutItemCount={checkoutItemCount}
-        cartTotal={cartTotal}
-        formatMoney={formatMoney}
-        resolveImage={(imageUrl: string | null | undefined) => resolveCheckoutImage(imageUrl || undefined)}
-        imageFallback={checkoutImageFallback}
-        itemName={checkoutCartItemName}
-        onOpenProduct={(productId: number) => navigate(`/products/${productId}`)}
       />
 
       <Form
@@ -579,6 +508,19 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         </div>
 
         <aside className="checkout-page__formSummaryAside" aria-label={t('pages.checkout.orderSummary')}>
+          <CheckoutItemsCard
+            t={t}
+            language={language}
+            cartItems={cartItems}
+            checkoutItemCount={checkoutItemCount}
+            cartTotal={cartTotal}
+            formatMoney={formatMoney}
+            resolveImage={(imageUrl: string | null | undefined) => resolveCheckoutImage(imageUrl || undefined)}
+            imageFallback={checkoutImageFallback}
+            itemName={checkoutCartItemName}
+            onOpenProduct={(productId: number) => navigate(`/products/${productId}`)}
+          />
+
           <CheckoutCouponAndSummarySection
             t={t}
             isGuestCheckout={isGuestCheckout}
@@ -628,8 +570,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
           <CheckoutSubmitPaymentSection
             t={t}
             paymentMethodsAvailable={paymentMethodsAvailable}
-            paymentChannelsError={paymentChannelsError}
-            paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}
             selectedPaymentTitle={selectedPaymentDetail?.title}
             checkoutItemCount={checkoutItemCount}
             payableAmountText={payableAmountText}
@@ -652,9 +592,44 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
             onCoupons={() => navigate('/coupons')}
             onNextAction={handleCheckoutNextAction}
           />
+
+          <CheckoutTrustBar t={t} />
         </aside>
       </Form>
+
+      <CheckoutBenefitStrip
+        t={t}
+        freeShippingRemaining={freeShippingRemaining}
+        freeShippingPercent={freeShippingPercent}
+        formatMoney={formatMoney}
+        deliveryPromise={deliveryPromise}
+        giftEligible={giftEligible}
+        giftUnlocked={giftUnlocked}
+        giftRemaining={giftRemaining}
+        giftProgress={giftProgress}
+        giftName={giftName}
+      />
+
+      <CheckoutSupportCoachPanel
+        t={t}
+        supportPanelOpen={supportPanelOpen}
+        onSupportPanelToggle={handleSupportPanelToggle}
+        checkoutNextAction={checkoutNextAction}
+        checkoutReadinessScore={checkoutReadinessScore}
+        savingsCoachItems={savingsCoachItems}
+        addOnTarget={addOnTarget}
+        cartProductIds={cartItems.map((item: { productId: number }) => item.productId)}
+        savingsAddOnsActionLabel={checkoutSavingsAddOnsActionLabel}
+        onScrollToAddOns={scrollToAddOns}
+        onAddSuggestedProduct={addSuggestedProduct}
+        couponOpportunity={couponOpportunity}
+        couponOpportunityActionLabel={couponOpportunityActionLabel}
+        onCouponOpportunityAction={handleCouponOpportunityAction}
+        checkoutReadinessItems={checkoutReadinessItems}
+        readinessActionLabel={checkoutReadinessActionLabel}
+        coachActionLabel={checkoutCoachActionLabel}
+        onNextAction={handleCheckoutNextAction}
+      />
     </div>
-  
   );
 };

@@ -5188,8 +5188,7 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__stockBadge,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__original,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__signalRow,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__lastViewed,
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions button:first-child,
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions button:last-child {
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions .shopee-product__quickAction--favorite {
   display: none !important;
 }
 

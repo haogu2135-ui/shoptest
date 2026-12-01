@@ -164,7 +164,7 @@ public class EmailLoginService {
         }
         Instant lookupStartedAt = Instant.now(clock);
         User user = userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
-        if (user == null || isDisabled(user)) {
+        if (user == null || !canReceiveEmailCode(user)) {
             sendCooldowns.put(normalizedEmail, now);
             padAccountEnumerationResponse(lookupStartedAt);
             return;
@@ -205,7 +205,7 @@ public class EmailLoginService {
 
         Instant lookupStartedAt = Instant.now(clock);
         User user = userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
-        if (user == null || isDisabled(user)) {
+        if (user == null || !canReceiveEmailCode(user)) {
             redisTemplate.opsForValue().set(cooldownKey, Long.toString(now.toEpochMilli()), resendInterval);
             padAccountEnumerationResponse(lookupStartedAt);
             return;
@@ -315,18 +315,26 @@ public class EmailLoginService {
     }
 
     public User verifyLoginCode(String email, String code, String clientKey) {
+        return verifyEmailCodeForEligibleUser(email, code, clientKey, false);
+    }
+
+    public User verifyGuestClaimCode(String email, String code, String clientKey) {
+        return verifyEmailCodeForEligibleUser(email, code, clientKey, true);
+    }
+
+    private User verifyEmailCodeForEligibleUser(String email, String code, String clientKey, boolean guestClaimOnly) {
         String normalizedEmail = normalizeEmail(email);
         String normalizedCode = normalizeCode(code);
         if (shouldUseRedis()) {
             try {
-                return verifyLoginCodeWithRedis(normalizedEmail, normalizedCode, clientKey);
+                return verifyLoginCodeWithRedis(normalizedEmail, normalizedCode, clientKey, guestClaimOnly);
             } catch (EmailLoginException e) {
                 throw e;
             } catch (RuntimeException e) {
-                throw redisCodeStoreUnavailable("verify login code", e);
+                throw redisCodeStoreUnavailable(guestClaimOnly ? "verify guest claim code" : "verify login code", e);
             }
         }
-        return verifyLoginCodeInMemory(normalizedEmail, normalizedCode, clientKey);
+        return verifyLoginCodeInMemory(normalizedEmail, normalizedCode, clientKey, guestClaimOnly);
     }
 
     public void verifyProfileEmailChangeCode(Long userId, String email, String code, String clientKey) {
@@ -349,7 +357,7 @@ public class EmailLoginService {
         verifyPurposeCodeInMemory(purposeKey, normalizedEmail, normalizedCode, clientKey);
     }
 
-    private User verifyLoginCodeInMemory(String normalizedEmail, String normalizedCode, String clientKey) {
+    private User verifyLoginCodeInMemory(String normalizedEmail, String normalizedCode, String clientKey, boolean guestClaimOnly) {
         Instant now = Instant.now(clock);
         Duration verifyWindow = verifyWindow();
         int maxVerifyFailures = maxVerifyFailuresPerWindow();
@@ -379,13 +387,13 @@ public class EmailLoginService {
         clearVerifyBuckets(normalizedEmail, clientKey);
 
         User user = userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
-        if (user == null || isDisabled(user)) {
+        if (!isEligibleVerifiedUser(user, guestClaimOnly)) {
             throw invalidCode();
         }
         return user;
     }
 
-    private User verifyLoginCodeWithRedis(String normalizedEmail, String normalizedCode, String clientKey) {
+    private User verifyLoginCodeWithRedis(String normalizedEmail, String normalizedCode, String clientKey, boolean guestClaimOnly) {
         StringRedisTemplate redisTemplate = redisTemplate();
         Instant now = Instant.now(clock);
         Duration verifyWindow = verifyWindow();
@@ -403,10 +411,20 @@ public class EmailLoginService {
         redisTemplate.delete(redisRateKey("verify-client", normalizeClientKey(clientKey)));
 
         User user = userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
-        if (user == null || isDisabled(user)) {
+        if (!isEligibleVerifiedUser(user, guestClaimOnly)) {
             throw invalidCode();
         }
         return user;
+    }
+
+    private boolean isEligibleVerifiedUser(User user, boolean guestClaimOnly) {
+        if (user == null) {
+            return false;
+        }
+        if (guestClaimOnly) {
+            return UserAccountStatusPolicy.isGuestStatus(user.getStatus());
+        }
+        return !isDisabled(user);
     }
 
     private void verifyPurposeCodeInMemory(String purposeKey, String normalizedEmail, String normalizedCode, String clientKey) {
@@ -526,7 +544,7 @@ public class EmailLoginService {
         sendMail(to, code, "login");
     }
 
-    private void sendMail(String to, String code, String purposeLabel) {
+    protected void sendMail(String to, String code, String purposeLabel) {
         List<MailAccountProperties.Account> accounts = randomizedConfiguredAccounts();
         MailException lastFailure = null;
         for (MailAccountProperties.Account account : accounts) {
@@ -689,6 +707,10 @@ public class EmailLoginService {
 
     private boolean isDisabled(User user) {
         return !UserAccountStatusPolicy.canIssueUserSession(user);
+    }
+
+    private boolean canReceiveEmailCode(User user) {
+        return UserAccountStatusPolicy.canReceiveEmailVerificationCode(user);
     }
 
     private String normalizeEmail(String email) {

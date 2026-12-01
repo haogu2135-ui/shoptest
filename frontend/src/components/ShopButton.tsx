@@ -146,7 +146,7 @@ const ShopButton: React.FC<ShopButtonProps> = ({
       ].filter(Boolean).join(' ')}
       disabled={isDisabled}
       aria-label={accessibleLabel}
-      title={title || accessibleLabel}
+      title={title}
       aria-busy={loading || undefined}
       aria-describedby={ariaDescribedBy}
       aria-controls={ariaControls}

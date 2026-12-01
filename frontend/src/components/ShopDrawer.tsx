@@ -49,6 +49,8 @@ const ShopDrawer: React.FC<ShopDrawerProps> = ({
   const resolvedCloseLabel = closeLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
   const hasTitle = Boolean(title);
   const labelledBy = !ariaLabel && !titleAriaLabel && hasTitle ? titleId : undefined;
@@ -73,11 +75,11 @@ const ShopDrawer: React.FC<ShopDrawerProps> = ({
         }
         return closeRef.current || null;
       },
-      onEscape: onClose,
+      onEscape: () => onCloseRef.current(),
       excludeClassNames: ['shop-drawer__mask', 'ant-drawer-mask'],
       initialFocusDelayMs: 0,
     });
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

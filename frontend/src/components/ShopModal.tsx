@@ -68,6 +68,8 @@ const ShopModal: React.FC<ShopModalProps> = ({
   const resolvedCloseLabel = closeLabel ?? resolveDefaultLabel(lang, 'common.close', 'Close');
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
   const hasTitle = Boolean(title);
   const labelledBy = !ariaLabel && !titleAriaLabel && hasTitle ? titleId : undefined;
@@ -92,12 +94,12 @@ const ShopModal: React.FC<ShopModalProps> = ({
         }
         return closeRef.current || null;
       },
-      onEscape: (closable || maskClosable) ? onClose : undefined,
+      onEscape: (closable || maskClosable) ? () => onCloseRef.current() : undefined,
       escapeEnabled: closable || maskClosable,
       excludeClassNames: ['shop-modal__mask'],
       initialFocusDelayMs: 0,
     });
-  }, [open, onClose, closable, maskClosable]);
+  }, [open, closable, maskClosable]);
 
   if (!open) return null;
 

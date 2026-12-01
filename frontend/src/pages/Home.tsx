@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
 import type { CategoryPublic, PetGalleryPhotoPublic, PetGalleryQuota, ProductPublic as Product } from '../types';
 import { useMarket } from '../hooks/useMarket';
-import { getDisplayCategoryRoots, getLocalizedCategoryValue } from '../utils/categoryTree';
+import { getDisplayCategoryRoots } from '../utils/categoryTree';
 import { clearProductViewHistory, loadProductViewPreferences } from '../utils/productViewPreferences';
 import { needsOptionSelection } from '../utils/productOptions';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -30,7 +30,6 @@ import {
   buildHomeConversionHighlightDescriptors,
   buildHomeGuestJourneyDescriptors,
   buildHomeHeroFeaturedTag,
-  buildHomeHeroSpotlightDescriptors,
   buildHomeMobileQuickActionDescriptors,
   buildHomePetGalleryItems,
   buildHomeStoryCardDescriptors,
@@ -352,7 +351,6 @@ const Home: React.FC = () => {
 
   const displayCategoryRoots = useMemo(() => getDisplayCategoryRoots(categories), [categories]);
   const categoryTiles = useMemo(() => displayCategoryRoots.slice(0, 8), [displayCategoryRoots]);
-  const heroCategoryTiles = useMemo(() => categoryTiles.slice(0, 4), [categoryTiles]);
   const petUploadRemaining = petGalleryQuota ? Math.max(0, petGalleryQuota.remaining) : 3;
   const petUploadButtonLabel = resolveHomePetUploadButtonLabel({
     t,
@@ -368,42 +366,6 @@ const Home: React.FC = () => {
     () => petGalleryItems.filter((item) => !item.isSample).length,
     [petGalleryItems],
   );
-  const heroSpotlights = buildHomeHeroSpotlightDescriptors({
-    t,
-    personalizedRecommendationSource,
-    personalizedReadyCount,
-    personalizedPreferenceLabel,
-    personalizedDisplayCount: personalizedDisplayProducts.length,
-    personalizedReadyProductsCount: personalizedReadyProducts.length,
-    personalizedDealCount,
-    promoProductsCount: promoProducts.length,
-    heroCategorySummary: heroCategoryTiles.map((category) => getLocalizedCategoryValue(category, language, 'name')).join(' / '),
-  }).map((item) => {
-    const action = () => {
-      if (item.intent === 'recommendations') {
-        if (personalizedDisplayProducts.length > 0) {
-          addPersonalizedReadyProducts();
-          return;
-        }
-        navigate('/profile?tab=pets');
-        return;
-      }
-      if (item.intent === 'deals') {
-        openDiscountProducts();
-        return;
-      }
-      navigate('/products');
-    };
-    return {
-      key: item.key,
-      icon: <HomeIcon path={HI[item.iconKey]} />,
-      title: item.title,
-      summary: item.summary,
-      actionLabel: item.actionLabel,
-      action,
-      disabled: item.disabled,
-    };
-  });
   const heroFeaturedProduct = resolveHomeHeroFeaturedProduct({
     personalizedDisplayProducts,
     bestSellers,
@@ -471,22 +433,14 @@ const Home: React.FC = () => {
   return (
     <div className={homeLanguageClass}>
       <HomeHeroSection
-        bestSellersCount={bestSellers.length}
-        displayCategoryRootsCount={displayCategoryRoots.length}
         formatPrice={formatPrice}
-        freeShippingThreshold={market.freeShippingThreshold}
-        heroCategoryTiles={heroCategoryTiles}
         heroFeaturedProduct={heroFeaturedProduct}
         heroFeaturedProductName={heroFeaturedProductName}
         heroFeaturedTag={heroFeaturedTag}
-        heroSpotlights={heroSpotlights}
-        isAuthenticated={isAuthenticated}
-        language={language}
         navigate={navigate}
         onQuickAdd={handleQuickAddToCart}
         onOpenProduct={openProduct}
         onPrefetchProduct={prefetchProduct}
-        promoProductsCount={promoProducts.length}
         t={t}
       />
 
@@ -527,8 +481,6 @@ const Home: React.FC = () => {
           conversionHighlights={conversionHighlights}
           guestJourneyActions={guestJourneyActions}
           isAuthenticated={isAuthenticated}
-          navigate={navigate}
-          onOpenDiscountProducts={openDiscountProducts}
           t={t}
           usingCatalogSnapshot={usingCatalogSnapshot}
         />

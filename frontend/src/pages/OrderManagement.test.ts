@@ -109,10 +109,13 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('dataSource={displayOrders}');
   });
 
-  it('formats payment methods consistently and blocks double-restock on cancelled refunds', () => {
-    expect(pageSource).toContain("const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);");
+  it('formats payment methods consistently, keeps pre-shipment restock enforced, allows toggling restock on completed/return refunds, and exposes optional return rejection reason', () => {
+    expect(pageSource).toContain("const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT']);");
     expect(pageSource).toContain("const isRefundRestockBlocked = (status?: string) => normalizeStatusCode(status) === 'CANCELLED';");
+    expect(pageSource).toContain('shouldDefaultRefundRestock');
     expect(pageSource).toContain('disabled={refundRestockBlocked || refundRestockRequired || orderActionDisabled}');
+    expect(pageSource).toContain('allowRejectionReason');
+    expect(pageSource).toContain('rejectionReason: trimmedRejectionReason');
     expect(pageSource).toContain("order.paymentMethod ? paymentMethodLabel(order.paymentMethod, t) : '-'");
     expect(pageSource).toContain("render: (v: string) => (v ? paymentMethodLabel(v, t) : '-')");
     expect(pageSource).toContain("render: (channel: string) => (channel ? paymentMethodLabel(channel, t) : '-')");

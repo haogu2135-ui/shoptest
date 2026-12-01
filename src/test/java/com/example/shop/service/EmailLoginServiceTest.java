@@ -278,6 +278,57 @@ class EmailLoginServiceTest {
         assertEquals(1, invalidFailures.get());
     }
 
+    @Test
+    void guestAccountCanReceiveAndVerifyClaimCodeButCannotUseLoginCodeToSignIn() {
+        User guest = new User();
+        guest.setId(44L);
+        guest.setEmail("guest@example.com");
+        guest.setStatus("GUEST");
+        when(userService.findByUsernameOrPhoneOrEmail("guest@example.com")).thenReturn(guest);
+
+        service.sendLoginCode("guest@example.com", "203.0.113.50");
+        assertEquals(0, service.getPaddingCalls());
+        String sentCode = service.getLastSentCode();
+        assertTrue(sentCode != null && sentCode.length() == 6);
+
+        User claimed = service.verifyGuestClaimCode("guest@example.com", sentCode, "203.0.113.50");
+        assertEquals(44L, claimed.getId());
+
+        // Sending a second code after clearing cooldown or using seeded code must still be rejected by verifyLoginCode
+        try {
+            seedVerificationCode("guest@example.com", "guest@example.com", "135790");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        EmailLoginException loginRejected = assertThrows(
+                EmailLoginException.class,
+                () -> service.verifyLoginCode("guest@example.com", "135790", "203.0.113.51"));
+        assertEquals("INVALID_CODE", loginRejected.getCode());
+    }
+
+    @Test
+    void verifyGuestClaimCodeRejectsActiveAndBannedAccounts() throws Exception {
+        User active = new User();
+        active.setId(45L);
+        active.setEmail("active@example.com");
+        active.setStatus("ACTIVE");
+        when(userService.findByUsernameOrPhoneOrEmail("active@example.com")).thenReturn(active);
+        seedVerificationCode("active@example.com", "active@example.com", "246810");
+
+        EmailLoginException activeRejected = assertThrows(
+                EmailLoginException.class,
+                () -> service.verifyGuestClaimCode("active@example.com", "246810", "203.0.113.52"));
+        assertEquals("INVALID_CODE", activeRejected.getCode());
+
+        User banned = new User();
+        banned.setId(46L);
+        banned.setEmail("banned@example.com");
+        banned.setStatus("BANNED");
+        when(userService.findByUsernameOrPhoneOrEmail("banned@example.com")).thenReturn(banned);
+        service.sendLoginCode("banned@example.com", "203.0.113.53");
+        assertTrue(service.getPaddingCalls() > 0);
+    }
+
     private MailAccountProperties mailProperties() {
         return mailProperties("ShopMX");
     }
@@ -335,6 +386,7 @@ class EmailLoginServiceTest {
 
     private static class TestEmailLoginService extends EmailLoginService {
         private int paddingCalls;
+        private String lastSentCode;
 
         TestEmailLoginService(UserService userService,
                               MailAccountProperties mailAccountProperties,
@@ -347,8 +399,17 @@ class EmailLoginServiceTest {
             paddingCalls++;
         }
 
+        @Override
+        protected void sendMail(String to, String code, String purposeLabel) {
+            this.lastSentCode = code;
+        }
+
         int getPaddingCalls() {
             return paddingCalls;
+        }
+
+        String getLastSentCode() {
+            return lastSentCode;
         }
     }
 }

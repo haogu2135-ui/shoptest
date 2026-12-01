@@ -14,6 +14,7 @@ import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.security.JwtService;
 import com.example.shop.security.UserAccountStatusPolicy;
 import com.example.shop.security.UserDetailsImpl;
+import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -217,8 +218,55 @@ public class LoginController {
         if (loginRequest == null) {
             return ResponseEntity.badRequest().body(emailCodeError("INVALID_REQUEST", "Email login payload is required"));
         }
+        String clientIp = clientKey(request);
+        String normalizedEmail = normalizeLogin(loginRequest.getEmail());
+        User loginAccount = normalizedEmail == null ? null : userService.findByUsernameOrPhoneOrEmail(normalizedEmail);
+
+        if (tokenBlacklistService.isLoginRateLimited(clientIp)) {
+            auditLogService.record("EMAIL_LOGIN", "BLOCKED",
+                    loginAccount != null ? loginAccount.getId() : null,
+                    safe(loginRequest.getEmail()),
+                    loginAccount != null ? loginAccount.getRole() : null,
+                    "USER",
+                    loginAccount != null ? loginAccount.getId() : null,
+                    request,
+                    "Email login rate limited",
+                    "ip=" + clientIp);
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(emailCodeError("TOO_MANY_ATTEMPTS", "Too many login attempts. Please try again later."));
+        }
+
+        if (isLoginAccountLocked(normalizedEmail, loginAccount)) {
+            auditLogService.record("EMAIL_LOGIN", "BLOCKED",
+                    loginAccount != null ? loginAccount.getId() : null,
+                    safe(loginRequest.getEmail()),
+                    loginAccount != null ? loginAccount.getRole() : null,
+                    "USER",
+                    loginAccount != null ? loginAccount.getId() : null,
+                    request,
+                    "Account email login blocked",
+                    null);
+            ipBlacklistService.recordLoginFailure(request, "INVALID_CODE");
+            tokenBlacklistService.recordLoginFailure(clientIp, accountLockKey(normalizedEmail, loginAccount));
+            return ResponseEntity.badRequest().body(emailCodeError("INVALID_CODE", "Verification code expired or invalid"));
+        }
+
         try {
-            User user = emailLoginService.verifyLoginCode(loginRequest.getEmail(), loginRequest.getCode(), clientKey(request));
+            User user = emailLoginService.verifyLoginCode(loginRequest.getEmail(), loginRequest.getCode(), clientIp);
+            if (isLoginAccountLocked(normalizedEmail, user)) {
+                auditLogService.record("EMAIL_LOGIN", "BLOCKED",
+                        user != null ? user.getId() : null,
+                        user != null ? user.getUsername() : safe(loginRequest.getEmail()),
+                        user != null ? user.getRole() : null,
+                        "USER",
+                        user != null ? user.getId() : null,
+                        request,
+                        "Account email login blocked",
+                        null);
+                ipBlacklistService.recordLoginFailure(request, "INVALID_CODE");
+                tokenBlacklistService.recordLoginFailure(clientIp, accountLockKey(normalizedEmail, user));
+                return ResponseEntity.badRequest().body(emailCodeError("INVALID_CODE", "Verification code expired or invalid"));
+            }
             if (!isActiveUser(user)) {
                 auditLogService.record("EMAIL_LOGIN", "BLOCKED",
                         user != null ? user.getId() : null,
@@ -231,6 +279,8 @@ public class LoginController {
                         "status=" + safe(user != null ? user.getStatus() : null));
                 return disabledAccountResponse();
             }
+            tokenBlacklistService.clearLoginFailures(clientIp);
+            clearAccountFailureKeys(normalizedEmail, user);
             UserDetailsImpl userDetails = UserDetailsImpl.build(user);
             String jwt = jwtService.generateToken(userDetails);
             String refreshToken = tokenBlacklistService.generateRefreshToken();
@@ -271,6 +321,9 @@ public class LoginController {
                     "User email login failed",
                     null);
             ipBlacklistService.recordLoginFailure(request, e instanceof EmailLoginException ? ((EmailLoginException) e).getCode() : "Invalid email login code");
+            if (!(e instanceof IllegalStateException)) {
+                tokenBlacklistService.recordLoginFailure(clientIp, accountLockKey(normalizedEmail, loginAccount));
+            }
             if (e instanceof EmailLoginException) {
                 EmailLoginException loginException = (EmailLoginException) e;
                 HttpStatus status = "TOO_MANY_ATTEMPTS".equals(loginException.getCode())
@@ -291,23 +344,41 @@ public class LoginController {
     public ResponseEntity<?> logout(@RequestBody(required = false) Map<String, String> body,
                                     Authentication authentication,
                                     HttpServletRequest request) {
-        // Blacklist the current access token
+        // Blacklist the current access token if it is still valid and unexpired.
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                String jti = jwtService.extractJti(token);
-                if (jti != null) {
-                    long remainingMs = jwtService.getExpirationMs(token);
-                    tokenBlacklistService.blacklistAccessToken(jti, remainingMs);
+            String token = authHeader.substring(7).trim();
+            if (!token.isEmpty()) {
+                String jti = null;
+                long remainingMs = 0L;
+                try {
+                    jti = jwtService.extractJti(token);
+                    if (jti != null) {
+                        remainingMs = jwtService.getExpirationMs(token);
+                    }
+                } catch (JwtException | IllegalArgumentException e) {
+                    // Expired or invalid access tokens cannot be accepted anymore; continue so refreshToken is still revoked.
+                    jti = null;
+                } catch (Exception e) {
+                    auditLogService.record("LOGOUT", "FAILURE", authentication, "USER", null, request,
+                            "Access token blacklist failed", e.getClass().getSimpleName());
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(Map.of(
+                                    "error", "Logout could not be completed safely. Please try again.",
+                                    "code", "LOGOUT_TOKEN_REVOKE_FAILED"));
                 }
-            } catch (Exception e) {
-                auditLogService.record("LOGOUT", "FAILURE", authentication, "USER", null, request,
-                        "Access token blacklist failed", e.getClass().getSimpleName());
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(Map.of(
-                                "error", "Logout could not be completed safely. Please try again.",
-                                "code", "LOGOUT_TOKEN_REVOKE_FAILED"));
+                if (jti != null) {
+                    try {
+                        tokenBlacklistService.blacklistAccessToken(jti, remainingMs);
+                    } catch (Exception e) {
+                        auditLogService.record("LOGOUT", "FAILURE", authentication, "USER", null, request,
+                                "Access token blacklist failed", e.getClass().getSimpleName());
+                        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                                .body(Map.of(
+                                        "error", "Logout could not be completed safely. Please try again.",
+                                        "code", "LOGOUT_TOKEN_REVOKE_FAILED"));
+                    }
+                }
             }
         }
 

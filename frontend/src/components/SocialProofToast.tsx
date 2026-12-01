@@ -8,18 +8,20 @@ import './SocialProofToast.css';
 const SocialProofToast: React.FC = () => {
   const { t } = useLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
   const events = useMemo<SocialProofEvent[]>(() => conversionConfig.socialProof.events.filter((event) => event.verified === true), []);
   const documentVisible = useDocumentVisibility();
 
   useEffect(() => {
-    if (!conversionConfig.socialProof.enabled || events.length <= 1 || !documentVisible) return;
+    if (!conversionConfig.socialProof.enabled || dismissed || events.length <= 1 || !documentVisible) return;
     const timer = window.setTimeout(() => {
       setActiveIndex((current) => (current + 1) % events.length);
     }, conversionConfig.socialProof.rotateMs);
     return () => window.clearTimeout(timer);
-  }, [documentVisible, events.length]);
+  }, [activeIndex, dismissed, documentVisible, events.length]);
 
   if (!conversionConfig.socialProof.enabled || events.length === 0) return null;
+  if (dismissed) return null;
 
   const event = events[activeIndex];
   return (
@@ -36,6 +38,14 @@ const SocialProofToast: React.FC = () => {
           })}
         </span>
       </span>
+      <button
+        type="button"
+        className="social-proof-toast__close"
+        aria-label={t('common.close')}
+        onClick={() => setDismissed(true)}
+      >
+        <ShopIcon path={SI.close} />
+      </button>
     </aside>
   );
 };

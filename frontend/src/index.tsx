@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import React, { Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import type { Locale } from 'antd/es/locale';
 import App from './App';
@@ -7,10 +7,6 @@ import { installGlobalErrorReporting, reportNonBlockingError } from './utils/non
 import './index.css';
 
 installGlobalErrorReporting();
-
-const root = ReactDOM.createRoot(
-  document.getElementById('root') as HTMLElement
-);
 
 type ConfigProviderProps = {
   locale?: Locale;
@@ -54,24 +50,39 @@ const loadConfigProvider = () =>
 const loadAntdThemeOverrides = () =>
   import(/* webpackChunkName: "antd-theme-overrides" */ './styles/antd-theme-overrides.css');
 
-const LocalizedApp: React.FC = () => {
-  const { language, t } = useLanguage();
-  const [antdLocale, setAntdLocale] = useState<Locale | undefined>(undefined);
-  const [ConfigProvider, setConfigProvider] = useState<ComponentType<ConfigProviderProps> | null>(null);
+const PassthroughConfigProvider: React.FC<ConfigProviderProps> = ({ children }) => <>{children}</>;
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([loadConfigProvider(), loadAntdThemeOverrides()])
-      .then(([provider]) => {
-        if (!cancelled) setConfigProvider(() => provider as ComponentType<ConfigProviderProps>);
-      })
+/**
+ * Lazy-loaded wrapper keeps ConfigProvider out of main while mounting <App />
+ * once at a stable tree position (never unmounting/remounting when the chunk lands).
+ */
+export const createLazyConfigProvider = (
+  configProviderLoader: () => Promise<ComponentType<ConfigProviderProps>> = () =>
+    loadConfigProvider() as Promise<ComponentType<ConfigProviderProps>>,
+  themeOverridesLoader: () => Promise<unknown> = loadAntdThemeOverrides,
+) =>
+  React.lazy<ComponentType<ConfigProviderProps>>(() =>
+    Promise.all([configProviderLoader(), themeOverridesLoader()])
+      .then(([provider]) => ({
+        default: provider,
+      }))
       .catch((error) => {
         reportNonBlockingError('index.loadConfigProvider', error);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+        return { default: PassthroughConfigProvider };
+      }),
+  );
+
+const LazyConfigProvider = createLazyConfigProvider();
+
+export const LocalizedApp: React.FC<{
+  ConfigProviderComponent?: ComponentType<ConfigProviderProps>;
+  AppComponent?: ComponentType;
+}> = ({
+  ConfigProviderComponent = LazyConfigProvider,
+  AppComponent = App,
+}) => {
+  const { language, t } = useLanguage();
+  const [antdLocale, setAntdLocale] = useState<Locale | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,22 +121,30 @@ const LocalizedApp: React.FC = () => {
     upsertMeta('name', 'twitter:description', siteDescription);
   }, [language, t]);
 
-  // First paint without ConfigProvider keeps main free of static antd; theme applies once the chunk lands.
-  if (!ConfigProvider) {
-    return <App />;
-  }
+  const fallback = (
+    <div className="app-route-loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('app.loading')}>
+      <span className="app-route-loading__spinner" aria-hidden="true" />
+      <span className="app-route-loading__text">{t('app.loading')}</span>
+    </div>
+  );
 
   return (
-    <ConfigProvider locale={antdLocale} theme={shopTheme}>
-      <App />
-    </ConfigProvider>
+    <Suspense fallback={fallback}>
+      <ConfigProviderComponent locale={antdLocale} theme={shopTheme}>
+        <AppComponent />
+      </ConfigProviderComponent>
+    </Suspense>
   );
 };
 
-root.render(
-  <React.StrictMode>
-    <LanguageProvider>
-      <LocalizedApp />
-    </LanguageProvider>
-  </React.StrictMode>
-);
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(
+    <React.StrictMode>
+      <LanguageProvider>
+        <LocalizedApp />
+      </LanguageProvider>
+    </React.StrictMode>
+  );
+}

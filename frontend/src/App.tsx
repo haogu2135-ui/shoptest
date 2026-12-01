@@ -11,7 +11,7 @@ import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from './uti
 import { consumeNativeBack, useNativeBackHandler } from './utils/nativeBack';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from './utils/safeStorage';
 import { clearGuestSupportContext, loadGuestSupportContext, normalizeGuestSupportContext, saveGuestSupportContext } from './utils/guestSupportContext';
-import { buildLoginUrl, buildLoginUrlFromWindow, getCurrentRelativeUrl } from './utils/authRedirect';
+import { buildLoginUrlFromWindow } from './utils/authRedirect';
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from './utils/authEvents';
 import { isAuthExpiredError } from './utils/apiError';
 import { getEffectiveRole } from './utils/roles';
@@ -338,11 +338,62 @@ const LoadingFallback = () => {
   );
 };
 
+const MAX_STACKED_SHELL_TOASTS = 4;
+
 export const AccessibleMessageLiveRegion: React.FC = () => {
   const { t } = useLanguage();
   const [announcement, setAnnouncement] = useState<AccessibleMessageAnnouncement | null>(null);
+  const [toasts, setToasts] = useState<AccessibleMessageAnnouncement[]>([]);
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
 
-  useEffect(() => subscribeAccessibleMessages(setAnnouncement), []);
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    const unsubscribe = subscribeAccessibleMessages((next) => {
+      setAnnouncement(next);
+      if (!next.shellToast) return;
+
+      setToasts((current) => {
+        const deduped = current.filter((item) => item.id !== next.id);
+        const stacked = [...deduped, next];
+        while (stacked.length > MAX_STACKED_SHELL_TOASTS) {
+          const evicted = stacked.shift();
+          if (evicted) {
+            const evictedTimer = timers.get(evicted.id);
+            if (evictedTimer !== undefined) {
+              window.clearTimeout(evictedTimer);
+              timers.delete(evicted.id);
+            }
+          }
+        }
+        return stacked;
+      });
+
+      const existingTimer = timers.get(next.id);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+      }
+      const timerId = window.setTimeout(() => {
+        timers.delete(next.id);
+        setToasts((current) => current.filter((item) => item.id !== next.id));
+      }, 4200);
+      timers.set(next.id, timerId);
+    });
+
+    return () => {
+      unsubscribe();
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!announcement) return;
@@ -352,13 +403,15 @@ export const AccessibleMessageLiveRegion: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [announcement]);
 
-  const tone = announcement?.type === 'error'
-    ? 'error'
-    : announcement?.type === 'warning'
-      ? 'warning'
-      : announcement?.type === 'success'
-        ? 'success'
-        : 'info';
+  const resolveTone = (type?: string) => (
+    type === 'error'
+      ? 'error'
+      : type === 'warning'
+        ? 'warning'
+        : type === 'success'
+          ? 'success'
+          : 'info'
+  );
 
   return (
     <>
@@ -371,15 +424,35 @@ export const AccessibleMessageLiveRegion: React.FC = () => {
       >
         {announcement ? <span key={announcement.id}>{announcement.text}</span> : null}
       </div>
-      {announcement?.shellToast ? (
+      {toasts.length > 0 ? (
         <div
-          key={`toast-${announcement.id}`}
-          className={`app-shell-toast app-shell-toast--${tone}`}
-          role="status"
-          aria-live="polite"
-          data-shell-toast={tone}
+          className="app-shell-toast-stack"
+          role="region"
+          aria-label={t('app.statusAnnouncementLabel')}
+          data-shell-toast-stack="true"
         >
-          {announcement.text}
+          {toasts.map((item) => {
+            const tone = resolveTone(item.type);
+            return (
+              <div
+                key={`toast-${item.id}`}
+                className={`app-shell-toast app-shell-toast--${tone}`}
+                role={tone === 'error' ? 'alert' : 'status'}
+                aria-live={tone === 'error' ? 'assertive' : 'polite'}
+                data-shell-toast={tone}
+              >
+                <span className="app-shell-toast__text">{item.text}</span>
+                <button
+                  type="button"
+                  className="app-shell-toast__dismiss"
+                  aria-label={t('common.close')}
+                  onClick={() => dismissToast(item.id)}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
         </div>
       ) : null}
     </>
@@ -397,7 +470,7 @@ const applyStartupProfile = (profile: UserProfile) => {
   }
 };
 
-const AUTH_REQUIRED_ROUTE_PREFIXES = ['/admin', '/checkout', '/notifications', '/profile', '/wishlist'];
+const AUTH_REQUIRED_ROUTE_PREFIXES = ['/admin', '/notifications', '/profile', '/wishlist'];
 
 const isAuthRequiredRoutePath = (pathname: string) => (
   AUTH_REQUIRED_ROUTE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
@@ -482,20 +555,6 @@ export const AuthStartupGate: React.FC<{ children: React.ReactNode }> = ({ child
   return <>{children}</>;
 };
 
-const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
-  const location = useLocation();
-  if (!hasStoredValue('token')) {
-    return <Navigate to={buildLoginUrl(getCurrentRelativeUrl(location))} replace />;
-  }
-  return children;
-};
-
-const protectedRouteElement = (element: React.ReactElement) => (
-  <ProtectedRoute>
-    {element}
-  </ProtectedRoute>
-);
-
 const NativeAppClassHost: React.FC = () => {
   useEffect(() => {
     const capacitor = window.Capacitor;
@@ -575,11 +634,25 @@ const NativeMobileContrastGuard: React.FC = () => {
   return null;
 };
 
+const isAndroidOrTouchGuardContext = () => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (isNativeMobileApp() || document.body?.classList.contains('shop-mobile-app')) {
+    return true;
+  }
+  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/Android/i.test(userAgent)) {
+    return true;
+  }
+  return typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+};
+
 const AndroidUiFinalGuard: React.FC = () => {
   const location = useLocation();
 
   useEffect(() => {
     if (process.env.NODE_ENV === 'test') return;
+    if (!isAndroidOrTouchGuardContext()) return;
     return installAsyncUiGuard(
       loadAndroidUiFinalGuard,
       ({ installAndroidUiFinalGuard }) => installAndroidUiFinalGuard(),
@@ -589,6 +662,7 @@ const AndroidUiFinalGuard: React.FC = () => {
 
   useEffect(() => {
     if (process.env.NODE_ENV === 'test') return;
+    if (!isAndroidOrTouchGuardContext()) return;
     return refreshAsyncUiGuard(
       loadAndroidUiFinalGuard,
       ({ refreshAndroidUiFinalGuard }) => refreshAndroidUiFinalGuard(),
@@ -599,31 +673,34 @@ const AndroidUiFinalGuard: React.FC = () => {
   return null;
 };
 
-const RouteScrollReset: React.FC = () => {
+export const RouteScrollReset: React.FC = () => {
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const previousPathnameRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if ('scrollRestoration' in window.history) {
-      window.history.scrollRestoration = 'manual';
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'auto';
     }
   }, []);
 
   useEffect(() => {
+    const previousPathname = previousPathnameRef.current;
+    previousPathnameRef.current = location.pathname;
+
     if (location.hash) return;
+    if (navigationType === 'POP') return;
+    if (previousPathname === location.pathname) return;
 
-    const resetScroll = () => {
+    scrollAppToTop('auto');
+    const frameId = window.requestAnimationFrame(() => {
       scrollAppToTop('auto');
-    };
-
-    resetScroll();
-    const frameId = window.requestAnimationFrame(resetScroll);
-    const timeoutId = window.setTimeout(resetScroll, 120);
+    });
 
     return () => {
       window.cancelAnimationFrame(frameId);
-      window.clearTimeout(timeoutId);
     };
-  }, [location.pathname, location.search, location.hash]);
+  }, [location.pathname, location.hash, navigationType]);
 
   return null;
 };
@@ -1406,6 +1483,7 @@ const StorefrontLayout: React.FC = () => {
             <div>
               <h3>{t('footer.about')}</h3>
               <Link to="/products?discount=true">{t('footer.dailyDeals')}</Link>
+              <Link to="/coupons">{t('pages.coupons.title')}</Link>
               <Link to="/privacy">{t('footer.privacy')}</Link>
               <Link to="/terms">{t('footer.terms')}</Link>
               <Link to="/pet-finder">{t('nav.petFinder')}</Link>
@@ -1413,7 +1491,7 @@ const StorefrontLayout: React.FC = () => {
             </div>
             <div>
               <h3>{t('footer.payments')}</h3>
-              <Link to="/coupons">{t('nav.download')}</Link>
+              <Link to="/cart">{t('footer.methods')}</Link>
               <Link to="/track-order">{t('footer.shipping')}</Link>
               <Link to="/profile?tab=orders">{t('footer.returns')}</Link>
             </div>

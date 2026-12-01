@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -1917,6 +1918,11 @@ public class OrderService implements OrderModule {
 
     @Transactional(rollbackFor = Exception.class)
     public boolean rejectReturn(Long id) {
+        return rejectReturn(id, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public boolean rejectReturn(Long id, String rejectionReason) {
         Order order = orderRepository.findById(id);
         if (order == null) {
             return false;
@@ -1924,12 +1930,34 @@ public class OrderService implements OrderModule {
         if (!"RETURN_REQUESTED".equals(order.getStatus())) {
             throw new IllegalStateException("Only return-requested orders can be rejected");
         }
+        String cleanedReason = normalizeOptionalText(
+                rejectionReason,
+                "Rejection reason",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
         boolean updated = orderRepository.rejectReturnIfCurrent(id, "RETURN_REQUESTED") > 0;
         if (updated) {
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnRejected(
                     OrderLifecycleNotificationCopy.resolveLocale(),
-                    safeOrderNo(order)
+                    safeOrderNo(order),
+                    cleanedReason
             ));
+        }
+        return updated;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean updateOrderPaymentMethod(Long id, String paymentMethod) {
+        if (id == null || id <= 0) {
+            return false;
+        }
+        String normalizedMethod = trimToNull(paymentMethod);
+        if (normalizedMethod == null) {
+            return false;
+        }
+        boolean updated = orderRepository.updatePaymentMethodIfCurrent(id, "PENDING_PAYMENT", normalizedMethod) > 0;
+        if (updated) {
+            invalidateOrderReadCaches();
         }
         return updated;
     }
@@ -1958,15 +1986,29 @@ public class OrderService implements OrderModule {
         return updated;
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public boolean completeReturn(Long id) {
-        Order order = findOrderForUpdate(id);
-        if (order == null) {
+        // Commit RETURN_REFUNDING in a short transaction before calling the external
+        // payment provider so DB locks are released and a rollback cannot erase the
+        // crash-recovery state.
+        ReturnRefundClaim claim = executeInNewTransaction(() -> claimOrderForReturnRefund(id));
+        if (claim.outcome == ReturnRefundClaimOutcome.NOT_FOUND || claim.outcome == ReturnRefundClaimOutcome.FAILED) {
             return false;
         }
+        if (claim.outcome == ReturnRefundClaimOutcome.ALREADY_RETURNED) {
+            return true;
+        }
+        Order order = claim.order;
+        refundService.refundPaidPayment(order, order.getReturnReason());
+        return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order));
+    }
+
+    private ReturnRefundClaim claimOrderForReturnRefund(Long id) {
+        Order order = findOrderForUpdate(id);
+        if (order == null) {
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.NOT_FOUND, null);
+        }
         if (RETURN_REFUNDING.equals(order.getStatus())) {
-            refundService.refundPaidPayment(order, order.getReturnReason());
-            return finalizeCompletedReturnRefund(order);
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
         }
         if (!"RETURN_SHIPPED".equals(order.getStatus())) {
             throw new IllegalStateException("Only return-shipped orders can be completed");
@@ -1975,12 +2017,11 @@ public class OrderService implements OrderModule {
         if (claimed == 0) {
             Order latest = orderRepository.findById(id);
             if (latest != null && "RETURNED".equals(latest.getStatus())) {
-                return true;
+                return ReturnRefundClaim.of(ReturnRefundClaimOutcome.ALREADY_RETURNED, latest);
             }
-            return false;
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.FAILED, null);
         }
-        refundService.refundPaidPayment(order, order.getReturnReason());
-        return finalizeCompletedReturnRefund(order);
+        return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
     }
 
     private boolean finalizeCompletedReturnRefund(Order order) {
@@ -2004,13 +2045,41 @@ public class OrderService implements OrderModule {
         return true;
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment refundOrder(Long id, String reason, boolean restock) {
         return refundOrder(id, reason, restock, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public Payment refundOrder(Long id, String reason, boolean restock, String manualRefundReference) {
+        // Phase 1: short transaction to validate and durably commit RETURN_REFUNDING
+        // before calling external providers so row locks are never held across HTTP.
+        DirectRefundClaim claim = executeInNewTransaction(() -> claimOrderForDirectRefund(id, reason));
+        if (claim.alreadyRefundedPayment != null) {
+            return claim.alreadyRefundedPayment;
+        }
+        Order order = claim.order;
+        Payment refundedPayment;
+        try {
+            refundedPayment = refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference);
+        } catch (IllegalArgumentException validationError) {
+            if (claim.transitionedToRefunding) {
+                executeInNewTransaction(() -> {
+                    orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, claim.previousStatus);
+                    return null;
+                });
+            }
+            throw validationError;
+        }
+        // Phase 2: short transaction to finalize REFUNDED, restore stock, release coupon, and notify.
+        return executeInNewTransaction(() -> finalizeDirectOrderRefund(
+                order,
+                claim.previousStatus,
+                claim.reconciliationRefund,
+                claim.cleanedReason,
+                restock,
+                refundedPayment));
+    }
+
+    private DirectRefundClaim claimOrderForDirectRefund(Long id, String reason) {
         Order order = findOrderForUpdate(id);
         if (order == null) {
             throw new IllegalArgumentException("Order not found");
@@ -2028,7 +2097,7 @@ public class OrderService implements OrderModule {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
                 releaseOrderCoupon(order);
-                return refunded;
+                return DirectRefundClaim.alreadyRefunded(refunded);
             }
             throw new IllegalStateException("Order is marked refunded but no refunded payment was found");
         }
@@ -2037,27 +2106,55 @@ public class OrderService implements OrderModule {
             throw new IllegalStateException("Order is not refundable in current status: " + order.getStatus());
         }
         String previousStatus = order.getStatus();
-        String cleanedReason = normalizeOptionalText(reason, "Refund reason", runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        String cleanedReason = normalizeOptionalText(
+                reason,
+                "Refund reason",
+                runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
+        boolean transitionedToRefunding = false;
+        if (!RETURN_REFUNDING.equals(previousStatus) && !reconciliationRefund) {
+            int claimed = orderRepository.markReturnRefundingIfCurrent(order.getId(), previousStatus, RETURN_REFUNDING);
+            if (claimed == 0) {
+                Order latest = orderRepository.findById(order.getId());
+                if (latest != null && ("REFUNDED".equals(latest.getStatus()) || "RETURNED".equals(latest.getStatus()))) {
+                    releaseOrderCoupon(order);
+                    Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
+                    if (refunded != null) {
+                        return DirectRefundClaim.alreadyRefunded(refunded);
+                    }
+                }
+                throw new IllegalStateException("Order refund claim failed");
+            }
+            transitionedToRefunding = true;
+        }
+        return DirectRefundClaim.claimed(order, previousStatus, reconciliationRefund, transitionedToRefunding, cleanedReason);
+    }
 
-        int updated = orderRepository.markRefunded(order.getId(), previousStatus, cleanedReason);
+    private Payment finalizeDirectOrderRefund(Order order,
+                                              String previousStatus,
+                                              boolean reconciliationRefund,
+                                              String cleanedReason,
+                                              boolean restock,
+                                              Payment refundedPayment) {
+        String finalizeFromStatus = reconciliationRefund ? previousStatus : RETURN_REFUNDING;
+        int updated = orderRepository.markRefunded(order.getId(), finalizeFromStatus, cleanedReason);
         if (updated == 0) {
             Order latest = orderRepository.findById(order.getId());
             if (latest != null && ("REFUNDED".equals(latest.getStatus()) || "RETURNED".equals(latest.getStatus()))) {
                 releaseOrderCoupon(order);
-                Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
-                if (refunded != null) {
-                    return refunded;
+                Payment existingRefunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
+                if (existingRefunded != null) {
+                    return existingRefunded;
                 }
+                return refundedPayment;
             }
             throw new IllegalStateException("Order refund finalization failed");
         }
-        Payment refundedPayment = refundService.refundPaidPayment(order, cleanedReason, manualRefundReference);
         boolean shouldRestock = shouldRestockRefundStatus(previousStatus, restock);
         if (shouldRestock) {
-            List<OrderItem> items = orderItemRepository.findByOrderId(id);
+            List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
             restoreStock(items);
             if ("PENDING_PAYMENT".equals(previousStatus) && seckillService != null) {
-                seckillService.releaseClaimForOrder(id);
+                seckillService.releaseClaimForOrder(order.getId());
             }
         } else {
             log.warn(
@@ -2076,6 +2173,71 @@ public class OrderService implements OrderModule {
         return refundedPayment;
     }
 
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
+    }
+
+    private enum ReturnRefundClaimOutcome {
+        READY,
+        NOT_FOUND,
+        ALREADY_RETURNED,
+        FAILED
+    }
+
+    private static final class ReturnRefundClaim {
+        private final ReturnRefundClaimOutcome outcome;
+        private final Order order;
+
+        private ReturnRefundClaim(ReturnRefundClaimOutcome outcome, Order order) {
+            this.outcome = outcome;
+            this.order = order;
+        }
+
+        private static ReturnRefundClaim of(ReturnRefundClaimOutcome outcome, Order order) {
+            return new ReturnRefundClaim(outcome, order);
+        }
+    }
+
+    private static final class DirectRefundClaim {
+        private final Payment alreadyRefundedPayment;
+        private final Order order;
+        private final String previousStatus;
+        private final boolean reconciliationRefund;
+        private final boolean transitionedToRefunding;
+        private final String cleanedReason;
+
+        private DirectRefundClaim(Payment alreadyRefundedPayment,
+                                  Order order,
+                                  String previousStatus,
+                                  boolean reconciliationRefund,
+                                  boolean transitionedToRefunding,
+                                  String cleanedReason) {
+            this.alreadyRefundedPayment = alreadyRefundedPayment;
+            this.order = order;
+            this.previousStatus = previousStatus;
+            this.reconciliationRefund = reconciliationRefund;
+            this.transitionedToRefunding = transitionedToRefunding;
+            this.cleanedReason = cleanedReason;
+        }
+
+        private static DirectRefundClaim alreadyRefunded(Payment payment) {
+            return new DirectRefundClaim(payment, null, null, false, false, null);
+        }
+
+        private static DirectRefundClaim claimed(Order order,
+                                                 String previousStatus,
+                                                 boolean reconciliationRefund,
+                                                 boolean transitionedToRefunding,
+                                                 String cleanedReason) {
+            return new DirectRefundClaim(null, order, previousStatus, reconciliationRefund, transitionedToRefunding, cleanedReason);
+        }
+    }
+
     public boolean shouldRestockRefund(Order order, boolean requestedRestock) {
         return shouldRestockRefundStatus(order == null ? null : order.getStatus(), requestedRestock);
     }
@@ -2088,13 +2250,11 @@ public class OrderService implements OrderModule {
         if (requestedRestock) {
             return true;
         }
+        // Pre-shipment orders never left the warehouse, so restocking them prevents
+        // orphaned inventory even when restock is omitted; post-shipment/return
+        // statuses must respect an explicit restock=false (e.g. damaged/perishable goods).
         return "PENDING_PAYMENT".equals(status)
-                || "PENDING_SHIPMENT".equals(status)
-                || "COMPLETED".equals(status)
-                || "RETURN_REQUESTED".equals(status)
-                || "RETURN_APPROVED".equals(status)
-                || "RETURN_SHIPPED".equals(status)
-                || RETURN_REFUNDING.equals(status);
+                || "PENDING_SHIPMENT".equals(status);
     }
 
     private boolean isReconciliationRefund(Order order) {

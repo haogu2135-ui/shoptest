@@ -1,0 +1,192 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { logisticsCarrierApi } from '../api';
+import { adminApi } from '../api/admin';
+import OrderManagement from './OrderManagement';
+
+jest.mock('../api/admin', () => ({
+  adminApi: {
+    getOrdersPage: jest.fn(),
+    getMyPermissions: jest.fn(),
+    getOrderPayments: jest.fn(),
+    refundOrder: jest.fn(),
+    updateOrderStatus: jest.fn(),
+  },
+}));
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+  logisticsCarrierApi: {
+    getAll: jest.fn().mockResolvedValue({ data: [] }),
+  },
+}));
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => ({
+    formatMoney: (value: number) => `$${Number(value || 0).toFixed(2)}`,
+  }),
+}));
+
+jest.mock('../components/SeventeenTrackWidget', () => () => <div data-testid="tracking-widget" />);
+
+jest.mock('../components/ShopMessage', () => ({
+  __esModule: true,
+  default: {
+    success: jest.fn(),
+    error: jest.fn(),
+    warning: jest.fn(),
+  },
+}));
+
+jest.mock('../i18n', () => ({
+  useLanguage: () => ({
+    language: 'en',
+    t: (key: string, params?: Record<string, string | number>) => {
+      const map: Record<string, string> = {
+        'pages.adminOrders.title': 'Order management',
+        'pages.adminOrders.refundNow': 'Refund now',
+        'pages.adminOrders.restockRefundItems': 'Return items to inventory',
+        'pages.adminOrders.refundReasonPlaceholder': 'Refund reason',
+        'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''}`,
+        'pages.adminOrders.refundCompletedWithReference': `Refund completed: ${params?.reference || ''}`,
+        'pages.adminOrders.changeStatus': 'Change status',
+        'pages.adminOrders.rejectReturn': 'Reject return',
+        'pages.adminOrders.confirmRejectReturnTitle': 'Reject this return request?',
+        'pages.adminOrders.confirmRejectReturnContent': 'Order will return to completed status.',
+        'pages.adminOrders.statusUpdated': 'Status updated',
+        'pages.adminOrders.items': 'Items',
+        'common.cancel': 'Cancel',
+        'common.confirm': 'Confirm',
+        'common.close': 'Close',
+        'status.RETURN_SHIPPED': 'Return shipped',
+        'status.RETURN_REQUESTED': 'Return requested',
+        'status.COMPLETED': 'Completed',
+        'status.PAID': 'Paid',
+      };
+      if (map[key]) return map[key];
+      if (params?.defaultValue !== undefined) return String(params.defaultValue);
+      return key;
+    },
+  }),
+}));
+
+describe('OrderManagement refund restock toggle & return rejection reason', () => {
+  const sampleOrders = [
+    {
+      id: 101,
+      orderNo: 'ORD-101',
+      userId: 7,
+      totalAmount: 199.5,
+      status: 'RETURN_SHIPPED',
+      returnReason: 'Damaged bag',
+      createdAt: '2026-06-10T10:00:00Z',
+    },
+    {
+      id: 102,
+      orderNo: 'ORD-102',
+      userId: 8,
+      totalAmount: 89.0,
+      status: 'RETURN_REQUESTED',
+      returnReason: 'Changed mind',
+      createdAt: '2026-06-11T10:00:00Z',
+    },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (logisticsCarrierApi.getAll as jest.Mock).mockResolvedValue({ data: [] });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'SUPER_ADMIN',
+        permissions: ['orders', 'orders:status', 'orders:fulfillment', 'orders:payment', 'orders:refund'],
+      },
+    });
+    (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: sampleOrders,
+        page: 1,
+        size: 20,
+        total: sampleOrders.length,
+        totalPages: 1,
+        summary: {},
+      },
+    });
+    (adminApi.getOrderPayments as jest.Mock).mockResolvedValue({
+      data: [{ id: 501, orderId: 101, orderNo: 'ORD-101', channel: 'STRIPE', status: 'PAID', amount: 199.5 }],
+    });
+    (adminApi.refundOrder as jest.Mock).mockResolvedValue({
+      data: { message: 'ok', payment: { id: 501, refundReference: 're_test_123' } },
+    });
+    (adminApi.updateOrderStatus as jest.Mock).mockResolvedValue({ data: { message: 'ok' } });
+  });
+
+  it('allows unchecking restock on RETURN_SHIPPED refunds and sends restock: false', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+
+    const refundBtn = screen.getByRole('button', { name: 'Refund now: ORD-101' });
+    fireEvent.click(refundBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    const restockCheckbox = within(dialog).getByRole('checkbox', { name: 'Return items to inventory: ORD-101' });
+    // Defaults to checked for RETURN_SHIPPED, and must be enabled so admin can opt out for damaged goods
+    expect(restockCheckbox).toBeChecked();
+    expect(restockCheckbox).not.toBeDisabled();
+
+    fireEvent.click(restockCheckbox);
+    expect(restockCheckbox).not.toBeChecked();
+
+    const confirmAck = within(dialog).getByRole('checkbox', { name: /Confirm refund ORD-101/i });
+    fireEvent.click(confirmAck);
+
+    const submitRefundBtn = within(dialog).getByRole('button', { name: 'Refund now: ORD-101' });
+    await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
+    fireEvent.click(submitRefundBtn);
+
+    await waitFor(() => {
+      expect(adminApi.refundOrder).toHaveBeenCalledWith(101, {
+        reason: 'Damaged bag',
+        restock: false,
+        manualRefundReference: '',
+      });
+    });
+  });
+
+  it('allows entering an optional rejection reason when rejecting a return request', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Changed mind')).toBeInTheDocument();
+
+    const statusSelect = screen.getByRole('button', { name: 'Change status: ORD-102' });
+    fireEvent.click(statusSelect);
+    const rejectOption = await screen.findByRole('option', { name: 'Reject return' });
+    fireEvent.click(rejectOption);
+
+    const dialog = await screen.findByRole('dialog');
+    const reasonInput = within(dialog).getByRole('textbox', { name: 'Rejection reason (optional)' });
+    fireEvent.change(reasonInput, { target: { value: 'Opened perishable food bag outside return policy' } });
+
+    const confirmRejectBtn = within(dialog).getByRole('button', { name: 'Reject return: ORD-102' });
+    fireEvent.click(confirmRejectBtn);
+
+    await waitFor(() => {
+      expect(adminApi.updateOrderStatus).toHaveBeenCalledWith(
+        102,
+        'COMPLETED',
+        undefined,
+        undefined,
+        { rejectionReason: 'Opened perishable food bag outside return policy' },
+      );
+    });
+  });
+});

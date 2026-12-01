@@ -7,6 +7,7 @@ import com.example.shop.service.IpBlacklistService;
 import com.example.shop.service.SecurityAuditLogService;
 import com.example.shop.service.TokenBlacklistService;
 import com.example.shop.service.UserService;
+import io.jsonwebtoken.ExpiredJwtException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -155,5 +156,20 @@ class LoginControllerLogoutTest {
         verify(tokenBlacklistService, never()).revokeRefreshToken(anyString());
         verify(tokenBlacklistService, never()).blacklistAccessToken(anyString(), anyLong());
         verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    void logoutRevokesRefreshTokenEvenWhenAccessTokenIsExpired() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/logout");
+        request.addHeader("Authorization", "Bearer expired-access-token");
+        when(jwtService.extractJti("expired-access-token"))
+                .thenThrow(new ExpiredJwtException(null, null, "JWT expired"));
+
+        ResponseEntity<?> response = controller.logout(Map.of("refreshToken", "refresh-token-1"), null, request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("Logged out", ((Map<?, ?>) response.getBody()).get("message"));
+        verify(tokenBlacklistService, never()).blacklistAccessToken(anyString(), anyLong());
+        verify(tokenBlacklistService).revokeRefreshToken("refresh-token-1");
     }
 }

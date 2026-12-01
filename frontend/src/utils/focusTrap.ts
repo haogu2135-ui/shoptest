@@ -48,6 +48,7 @@ export const getFocusableElements = (
 
 let activeScrollLocks = 0;
 let savedBodyOverflow: string | null = null;
+let savedBodyPaddingRight: string | null = null;
 
 export type ActivateFocusTrapOptions = {
   /** Panel/dialog root that owns the trap. */
@@ -91,6 +92,14 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
   if (lockBodyScroll) {
     if (activeScrollLocks === 0) {
       savedBodyOverflow = body.style.overflow;
+      savedBodyPaddingRight = body.style.paddingRight;
+      const scrollbarWidth = typeof window !== 'undefined' && document.documentElement
+        ? Math.max(0, window.innerWidth - document.documentElement.clientWidth)
+        : 0;
+      if (scrollbarWidth > 0) {
+        const computedPaddingRight = Number.parseFloat(window.getComputedStyle(body).paddingRight || '0') || 0;
+        body.style.paddingRight = `${computedPaddingRight + scrollbarWidth}px`;
+      }
       body.style.overflow = 'hidden';
     }
     activeScrollLocks += 1;
@@ -162,7 +171,9 @@ export const activateFocusTrap = (options: ActivateFocusTrapOptions): (() => voi
       activeScrollLocks = Math.max(0, activeScrollLocks - 1);
       if (activeScrollLocks === 0) {
         body.style.overflow = savedBodyOverflow ?? '';
+        body.style.paddingRight = savedBodyPaddingRight ?? '';
         savedBodyOverflow = null;
+        savedBodyPaddingRight = null;
       }
     }
     window.removeEventListener('keydown', onKeyDown);

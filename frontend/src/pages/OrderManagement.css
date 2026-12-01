@@ -1743,3 +1743,24 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+
+.order-management-page__restockHint {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.order-management-page__rejectReasonBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.order-management-page__rejectReasonBlock p {
+  margin: 0;
+}
+
+.order-management-page__rejectReasonLabel {
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 700;
+}

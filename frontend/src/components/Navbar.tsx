@@ -1191,7 +1191,11 @@ const Navbar: React.FC = () => {
       <div className="shop-nav__top">
         <div className="shop-nav__inner">
           <div className="shop-nav__links">
-            <Link className={!canAccessAdmin && isProductsActive ? 'shop-nav__linkActive' : undefined} to={canAccessAdmin ? adminPath : '/products'} aria-current={!canAccessAdmin && isProductsActive ? 'page' : undefined}>{t('nav.sell')}</Link>
+            {canAccessAdmin ? (
+              <Link to={adminPath}>{t('nav.sell')}</Link>
+            ) : (
+              <Link className={isProductsActive ? 'shop-nav__linkActive' : undefined} to="/products" aria-current={isProductsActive ? 'page' : undefined}>{t('nav.products')}</Link>
+            )}
             <Link className={isPathActive(['/coupons']) ? 'shop-nav__linkActive' : undefined} to="/coupons" aria-current={isPathActive(['/coupons']) ? 'page' : undefined}>{t('nav.download')}</Link>
             {showAndroidDownloadLink ? (
               nativeBottomNav ? (
@@ -1765,7 +1769,7 @@ const Navbar: React.FC = () => {
                       label: `${t('nav.language')} / ${t('nav.currency')}`,
                       children: buildLocaleMenuItems(),
                     },
-                    { key: 'sell', icon: <ShopIcon path={SI.shop} />, label: t('nav.sell'), onClick: () => navigate(canAccessAdmin ? adminPath : '/products') },
+                    ...(canAccessAdmin ? [{ key: 'sell', icon: <ShopIcon path={SI.shop} />, label: t('nav.sell'), onClick: () => navigate(adminPath) }] : []),
                     { key: 'pet-finder', icon: <ShopIcon path={SI.search} />, label: t('nav.petFinder'), onClick: () => navigate('/pet-finder') },
                     { key: 'pet-gallery', icon: <ShopIcon path={SI.shopping} />, label: t('nav.petGallery'), onClick: () => navigate('/pet-gallery') },
                     { key: 'deals', icon: <ShopIcon path={SI.gift} />, label: t('nav.followDeals'), onClick: () => navigate('/products?discount=true') },
@@ -1819,7 +1823,6 @@ const Navbar: React.FC = () => {
                       label: `${t('nav.language')} / ${t('nav.currency')}`,
                       children: buildLocaleMenuItems(),
                     },
-                    { key: 'sell', icon: <ShopIcon path={SI.shop} />, label: t('nav.sell'), onClick: () => navigate('/products') },
                     { key: 'pet-finder', icon: <ShopIcon path={SI.search} />, label: t('nav.petFinder'), onClick: () => navigate('/pet-finder') },
                     { key: 'pet-gallery', icon: <ShopIcon path={SI.shopping} />, label: t('nav.petGallery'), onClick: () => navigate('/pet-gallery') },
                     { key: 'coupons', icon: <ShopIcon path={SI.gift} />, label: t('pages.coupons.title'), onClick: () => navigate('/coupons') },

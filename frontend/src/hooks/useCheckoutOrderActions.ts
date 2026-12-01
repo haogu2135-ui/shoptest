@@ -49,6 +49,7 @@ type UseCheckoutOrderActionsParams = {
   createdOrder: OrderCustomer | null;
   customerNote?: string;
   guestPaymentEmail?: string;
+  guestPromoCode?: string;
   language: Language;
   mountedRef: MutableRefObject<boolean>;
   navigate: NavigateFunction;
@@ -115,6 +116,7 @@ export const useCheckoutOrderActions = ({
   createdOrder,
   customerNote = '',
   guestPaymentEmail,
+  guestPromoCode = '',
   language,
   mountedRef,
   navigate,
@@ -304,6 +306,17 @@ export const useCheckoutOrderActions = ({
         const shippingAddress = buildAddress(values);
         const recipientPayload = buildRecipientPayload(values);
         const normalizedCustomerNote = normalizeCheckoutText(customerNote, 500);
+        const normalizedGuestCouponCode = normalizeCheckoutText(guestPromoCode, 64).toUpperCase();
+        const guestCheckoutPayload = {
+          guestEmail: normalizedGuestEmail as string,
+          guestName: normalizeCheckoutText(values.recipientName, 80),
+          guestPhone: normalizeCheckoutPhone(values.phone),
+          shippingAddress,
+          paymentMethod: normalizedPaymentMethod,
+          items: buildGuestCheckoutOrderItems(cartItems),
+          ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
+          ...(normalizedGuestCouponCode ? { couponCode: normalizedGuestCouponCode } : {}),
+        };
         const orderRes = hasToken
           ? await orderApi.checkout({
               cartItemIds: cartItems.map((item) => item.id),
@@ -315,15 +328,7 @@ export const useCheckoutOrderActions = ({
               ...(selectedUserCouponId == null ? { autoSelectCoupon: false } : {}),
               ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             }, { idempotencyKey: checkoutIdempotencyKey })
-          : await orderApi.guestCheckout({
-              guestEmail: normalizedGuestEmail as string,
-              guestName: normalizeCheckoutText(values.recipientName, 80),
-              guestPhone: normalizeCheckoutPhone(values.phone),
-              shippingAddress,
-              paymentMethod: normalizedPaymentMethod,
-              items: buildGuestCheckoutOrderItems(cartItems),
-              ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
-            }, { idempotencyKey: checkoutIdempotencyKey });
+          : await orderApi.guestCheckout(guestCheckoutPayload, { idempotencyKey: checkoutIdempotencyKey });
         const submittedCartItems = cartItems.map((item) => ({ ...item }));
         submittedCartItemsRef.current = submittedCartItems;
         submittedCartAuthenticatedRef.current = hasToken;
@@ -350,7 +355,17 @@ export const useCheckoutOrderActions = ({
             reportNonBlockingError('Checkout.saveNewAddress', saveAddressError);
           });
         }
-        persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems, hasToken);
+        const orderStatusUpper = String(orderRes.data?.status || '').trim().toUpperCase();
+        const orderTotalAmount = Number(orderRes.data?.totalAmount);
+        const isZeroPayableConfirmed = orderStatusUpper === 'PENDING_SHIPMENT'
+          || orderStatusUpper === 'PAID'
+          || (Number.isFinite(orderTotalAmount) && orderTotalAmount <= 0);
+        if (isZeroPayableConfirmed) {
+          clearCheckoutPendingOrder();
+          clearCheckoutIdempotencyKey();
+        } else {
+          persistCheckoutPendingOrder(orderRes.data, normalizedPaymentMethod, normalizedGuestEmail, submittedCartItems, hasToken);
+        }
         if (mountedRef.current) {
           setCreatedOrder(orderRes.data);
           setPendingPaymentMethod(normalizedPaymentMethod);
@@ -372,6 +387,16 @@ export const useCheckoutOrderActions = ({
         // from a checkout page that is no longer active.
         if (!mountedRef.current) return;
         setPaymentCreateError(null);
+        if (isZeroPayableConfirmed) {
+          setPayment(null);
+          showCheckoutMessage(
+            'success',
+            t('pages.checkout.zeroPayableConfirmed', {
+              defaultValue: 'Order confirmed! Fully covered by your coupon — no payment needed.',
+            }),
+          );
+          return;
+        }
         let paymentRes;
         try {
           paymentRes = await paymentApi.create(

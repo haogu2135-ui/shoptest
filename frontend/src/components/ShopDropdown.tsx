@@ -121,7 +121,7 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (!target) return;
       if (wrapRef.current?.contains(target)) return;
@@ -130,10 +130,10 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
       setOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown);
     };
   }, [menuId, resolvedOpen]);
 

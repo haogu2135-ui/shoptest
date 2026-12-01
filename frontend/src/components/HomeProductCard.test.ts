@@ -8,9 +8,9 @@ const homeSource = [
 ].join('\n');
 
 describe('HomeProductCard commerce tile contract', () => {
-  it('keeps homepage product cards accessible and image-resilient', () => {
+  it('keeps homepage product cards accessible, uncluttered, and image-resilient', () => {
     expect(source).toContain('aria-label={imageViewActionLabel}');
-    expect(source).toContain('aria-label={quickViewActionLabel}');
+    expect(source).not.toContain('quickViewActionLabel');
     expect(source).toContain('aria-label={cartActionLabel}');
     expect(source).toContain("const cartActionLabel = card.isSoldOut");
     expect(source).toContain('aria-disabled={card.isSoldOut}');
@@ -21,6 +21,9 @@ describe('HomeProductCard commerce tile contract', () => {
     expect(source).toContain("loading={priority ? 'eager' : 'lazy'}");
     expect(source).toContain('decoding="async"');
     expect(source).toContain("fetchpriority: priority ? 'high' : 'auto'");
+    // Low-stock badge is shown once in signalRow, never duplicated in meta stockBadge.
+    expect(source).toContain('!compact && !card.isSoldOut && card.lowStockCount === null');
+    expect(source).not.toContain('shopee-product__stockBadge--low');
   });
 
   it('uses local product placeholders instead of third-party fallback hosts', () => {

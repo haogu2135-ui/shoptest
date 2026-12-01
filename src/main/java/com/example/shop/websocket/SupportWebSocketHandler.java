@@ -376,6 +376,24 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
         }
     }
 
+    public void broadcastMessage(SupportMessage message, SupportSession session) {
+        if (message == null || session == null) {
+            return;
+        }
+        broadcast("MESSAGE", message, session, session.getUserId());
+    }
+
+    public void broadcastSessionUpdated(SupportSession session) {
+        broadcastSession(session);
+    }
+
+    public void broadcastSessionClosed(SupportSession session) {
+        if (session == null) {
+            return;
+        }
+        broadcast("SESSION_CLOSED", null, session, session.getUserId());
+    }
+
     private void broadcastSession(SupportSession session) {
         if (session == null) {
             return;
@@ -384,17 +402,27 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
     }
 
     private void broadcast(String type, SupportMessage message, SupportSession session, Long userId) {
-        List<WebSocketSession> sockets = snapshotUserSessions(userId);
-        if (!sockets.isEmpty()) {
-            Map<String, Object> customerPayload = customerPayload(type, message, session);
-            for (WebSocketSession socket : sockets) {
-                sendJsonQuietly(socket, customerPayload);
+        if (isCustomerSocketEligible(session)) {
+            List<WebSocketSession> sockets = snapshotUserSessions(userId);
+            if (!sockets.isEmpty()) {
+                Map<String, Object> customerPayload = customerPayload(type, message, session);
+                for (WebSocketSession socket : sockets) {
+                    sendJsonQuietly(socket, customerPayload);
+                }
             }
         }
         Map<String, Object> adminPayload = adminPayload(type, message, session);
         for (WebSocketSession adminSocket : snapshotAdminSessions()) {
             sendJsonQuietly(adminSocket, adminPayload);
         }
+    }
+
+    private boolean isCustomerSocketEligible(SupportSession session) {
+        if (session == null) {
+            return true;
+        }
+        String contextKey = session.getContextKey();
+        return contextKey == null || contextKey.trim().isEmpty();
     }
 
     private List<WebSocketSession> snapshotUserSessions(Long userId) {

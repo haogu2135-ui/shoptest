@@ -47,10 +47,12 @@ describe('Home trust badge i18n contracts', () => {
     }
   });
 
-  it('streamlines the hero without duplicate auth CTAs, renders a featured pick thumbnail, and avoids hardcoded $20 promo copy', () => {
+  it('streamlines the hero without duplicate auth CTAs or duplicated trust pills, renders a featured pick thumbnail, and avoids hardcoded $20 promo copy', () => {
     const firstFoldSource = fs.readFileSync(path.join(__dirname, 'homeFirstFoldPanels.tsx'), 'utf8');
     expect(firstFoldSource).not.toContain('home-hero-register');
     expect(firstFoldSource).not.toContain('home-hero-login');
+    expect(firstFoldSource).not.toContain('shopee-hero__trustPills');
+    expect(firstFoldSource).not.toContain('shopee-coupon-entry');
     expect(firstFoldSource).toContain('className="shopee-hero__featuredThumb"');
 
     for (const localeFile of localeFiles) {

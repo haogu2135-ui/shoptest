@@ -41,7 +41,7 @@
   --focus-ring-color-dark: #ffb085;
 }
 
-/* 鈹€鈹€ Price counter animation 鈹€鈹€ */
+/* Price counter animation */
 @keyframes price-pop {
   0%   { transform: scale(1); }
   40%  { transform: scale(1.12); }
@@ -93,7 +93,7 @@ body {
     linear-gradient(180deg, #ffffff 0%, var(--surface-page) 44%, #f2f6f4 100%);
 }
 
-/* Ant Design components inherit body font 鈥?no need to redeclare per-page */
+/* Ant Design components inherit body font - no need to redeclare per-page */
 .ant-btn,
 .ant-input,
 .ant-select,
@@ -121,36 +121,40 @@ svg {
 }
 
 .commerce-money,
-[class*="__price"],
-[class*="__Price"],
-[class*="__amount"],
-[class*="__Amount"],
-[class*="__total"],
-[class*="__Total"],
-[class*="__subtotal"],
-[class*="__Subtotal"],
-[class*="__quantity"],
-[class*="__Quantity"],
-[class*="__qty"],
-[class*="__Qty"] {
+:is(span, strong, em, small, b, s, del):is(
+  [class$="__price"],
+  [class$="__Price"],
+  [class$="__amount"],
+  [class$="__Amount"],
+  [class$="__total"],
+  [class$="__Total"],
+  [class$="__subtotal"],
+  [class$="__Subtotal"],
+  [class$="__quantity"],
+  [class$="__Quantity"],
+  [class$="__qty"],
+  [class$="__Qty"]
+) {
   overflow-wrap: normal;
   word-break: normal;
 }
 
 .commerce-money,
 .commerce-money *,
-[class*="__price"]:not(p):not(.ant-typography),
-[class*="__Price"]:not(p):not(.ant-typography),
-[class*="__amount"]:not(p):not(.ant-typography),
-[class*="__Amount"]:not(p):not(.ant-typography),
-[class*="__total"]:not(p):not(.ant-typography),
-[class*="__Total"]:not(p):not(.ant-typography),
-[class*="__subtotal"]:not(p):not(.ant-typography),
-[class*="__Subtotal"]:not(p):not(.ant-typography),
-[class*="__quantity"]:not(p):not(.ant-typography),
-[class*="__Quantity"]:not(p):not(.ant-typography),
-[class*="__qty"]:not(p):not(.ant-typography),
-[class*="__Qty"]:not(p):not(.ant-typography) {
+:is(span, strong, em, small, b, s, del):is(
+  [class$="__price"],
+  [class$="__Price"],
+  [class$="__amount"],
+  [class$="__Amount"],
+  [class$="__total"],
+  [class$="__Total"],
+  [class$="__subtotal"],
+  [class$="__Subtotal"],
+  [class$="__quantity"],
+  [class$="__Quantity"],
+  [class$="__qty"],
+  [class$="__Qty"]
+) {
   white-space: nowrap;
 }
 
@@ -173,16 +177,6 @@ svg {
 }
 
 @media (max-width: 600px) {
-  .ant-row {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-  }
-
-  .ant-col {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-  }
-
   .ant-card-body {
     padding: 16px;
   }
@@ -462,17 +456,17 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* 鈹€鈹€ Price counter animation 鈹€鈹€ */
+/* Price counter animation */
 .price-pop {
   animation: price-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* 鈹€鈹€ Badge pop animation 鈹€鈹€ */
+/* Badge pop animation */
 .badge-pop {
   animation: badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* 鈹€鈹€ Toast animations (enhanced SocialProofToast) 鈹€鈹€ */
+/* Toast animations (enhanced SocialProofToast) */
 .toast-enter {
   animation: toast-enter 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
@@ -553,65 +547,73 @@ button:focus-visible {
   }
 }
 
-/* Storewide atomic text pass: prices, quantities, counters and identifiers should not split. */
+/* Storewide atomic text pass: keep numeric leaf values atomic without breaking layout containers. */
 :where(
-  [class*="price" i],
-  [class*="amount" i],
-  [class*="subtotal" i],
-  [class*="total" i],
-  [class*="quantity" i],
-  [class*="qty" i],
-  [class*="money" i],
-  [class*="currency" i],
-  [class*="saving" i],
-  [class*="discount" i],
-  [class*="count" i],
-  [class*="badge" i],
-  [class*="orderNo" i],
-  [class*="tracking" i],
+  .commerce-money,
+  .commerce-quantity,
+  .commerce-nowrap,
+  .commerce-atomic,
+  .commerce-price-quantity,
   .ant-statistic-content,
   .ant-statistic-content-value,
   .ant-badge-count,
   .ant-input-number,
   .ant-input-number-input
+),
+:where(span, strong, em, small, b, s, del):is(
+  [class$="__price"],
+  [class$="__amount"],
+  [class$="__subtotal"],
+  [class$="__total"],
+  [class$="__quantity"],
+  [class$="__qty"],
+  [class$="__discount"],
+  [class$="__orderNo"]
 ) {
   overflow-wrap: normal;
   word-break: normal;
 }
 
 :where(
-  [class*="price" i],
-  [class*="amount" i],
-  [class*="subtotal" i],
-  [class*="total" i],
-  [class*="quantity" i],
-  [class*="qty" i],
-  [class*="money" i],
-  [class*="currency" i],
-  [class*="saving" i],
-  [class*="discount" i],
+  .commerce-money,
+  .commerce-quantity,
+  .commerce-nowrap,
+  .commerce-atomic,
+  .commerce-price-quantity,
   .ant-statistic-content-value,
   .ant-badge-count,
   .ant-input-number-input
+),
+:where(span, strong, em, small, b, s, del):is(
+  [class$="__price"],
+  [class$="__amount"],
+  [class$="__subtotal"],
+  [class$="__total"],
+  [class$="__quantity"],
+  [class$="__qty"],
+  [class$="__discount"]
 ) {
   white-space: nowrap;
 }
 
 :where(
-  [class*="price" i],
-  [class*="amount" i],
-  [class*="subtotal" i],
-  [class*="total" i],
-  [class*="quantity" i],
-  [class*="qty" i],
-  [class*="money" i],
-  [class*="currency" i],
-  [class*="saving" i],
-  [class*="discount" i],
-  [class*="orderNo" i],
-  [class*="tracking" i],
+  .commerce-money,
+  .commerce-quantity,
+  .commerce-nowrap,
+  .commerce-atomic,
+  .commerce-price-quantity,
   .ant-statistic-content,
   .ant-statistic-content-value
+),
+:where(span, strong, em, small, b, s, del):is(
+  [class$="__price"],
+  [class$="__amount"],
+  [class$="__subtotal"],
+  [class$="__total"],
+  [class$="__quantity"],
+  [class$="__qty"],
+  [class$="__discount"],
+  [class$="__orderNo"]
 ) {
   min-width: 0;
   max-width: 100%;
@@ -619,16 +621,9 @@ button:focus-visible {
 
 @media (max-width: 720px) {
   :where(
-    [class*="price" i],
-    [class*="amount" i],
-    [class*="subtotal" i],
-    [class*="total" i],
-    [class*="quantity" i],
-    [class*="qty" i],
-    [class*="money" i],
-    [class*="currency" i],
-    [class*="saving" i],
-    [class*="discount" i],
+    .commerce-money,
+    .commerce-quantity,
+    .commerce-atomic,
     .ant-statistic-content-value,
     .ant-badge-count
   ) {
@@ -637,16 +632,9 @@ button:focus-visible {
   }
 
   .ant-table-cell :where(
-    [class*="price" i],
-    [class*="amount" i],
-    [class*="subtotal" i],
-    [class*="total" i],
-    [class*="quantity" i],
-    [class*="qty" i],
-    [class*="money" i],
-    [class*="currency" i],
-    [class*="saving" i],
-    [class*="discount" i]
+    .commerce-money,
+    .commerce-quantity,
+    .commerce-nowrap
   ) {
     display: inline-block;
     vertical-align: middle;
@@ -915,7 +903,9 @@ button:focus-visible {
   #root {
     overflow-x: hidden;
   }
+}
 
+@media (max-width: 860px) and (pointer: coarse) {
   :where(button, a[role="button"], .ant-btn, .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number, .ant-radio-button-wrapper, .ant-segmented-item, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-tabs-tab) {
     min-height: 44px !important;
     touch-action: manipulation;
@@ -951,34 +941,31 @@ button:focus-visible {
   color: rgba(16, 47, 34, 0.72) !important;
 }
 
-/* Mobile table overflow affordance */
+/* Mobile table overflow affordance: only render edge shadows when table actually scrolls horizontally */
 @media (max-width: 860px) {
-  .ant-table-wrapper {
+  .ant-table-wrapper .ant-table-container {
     position: relative;
+    scrollbar-width: thin;
   }
 
-  .ant-table-wrapper::before,
-  .ant-table-wrapper::after {
+  .ant-table-wrapper .ant-table.ant-table-ping-left .ant-table-container::before,
+  .ant-table-wrapper .ant-table.ant-table-ping-right .ant-table-container::after {
     content: '';
     position: absolute;
     top: 0;
-    bottom: 12px;
-    width: 28px;
+    bottom: 0;
+    width: 16px;
     z-index: 3;
     pointer-events: none;
   }
 
-  .ant-table-wrapper::before {
+  .ant-table-wrapper .ant-table.ant-table-ping-left .ant-table-container::before {
     left: 0;
-    background: linear-gradient(to right, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0));
+    background: linear-gradient(to right, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0));
   }
 
-  .ant-table-wrapper::after {
+  .ant-table-wrapper .ant-table.ant-table-ping-right .ant-table-container::after {
     right: 0;
-    background: linear-gradient(to left, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0));
-  }
-
-  .ant-table-wrapper .ant-table-container {
-    scrollbar-width: thin;
+    background: linear-gradient(to left, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0));
   }
 }
