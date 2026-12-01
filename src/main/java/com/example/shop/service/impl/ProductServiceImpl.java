@@ -856,6 +856,7 @@ public class ProductServiceImpl implements ProductService {
         Set<Long> categoryIds = selectedCategoryIds(normalizedQuery);
         Set<Long> keywordCategoryIds = findKeywordCategoryIds(normalizedKeyword);
         String normalizedStatus = normalizePublicStatusFilter(normalizedQuery.getStatus());
+        String normalizedLevel = normalizeAdminProductLevelFilter(normalizedQuery.getLevel());
         Page<Product> page = productRepository.findAll(adminProductSpecification(
                 normalizedQuery,
                 normalizedKeyword,
@@ -863,8 +864,20 @@ public class ProductServiceImpl implements ProductService {
                 keywordCategoryIds,
                 minPrice,
                 maxPrice,
-                normalizedStatus), pageRequest);
+                normalizedStatus,
+                normalizedLevel), pageRequest);
         return new PageImpl<>(enrichReviewStats(page.getContent()), pageRequest, page.getTotalElements());
+    }
+
+    private String normalizeAdminProductLevelFilter(String rawLevel) {
+        if (rawLevel == null || rawLevel.isBlank()) {
+            return null;
+        }
+        String normalized = rawLevel.trim().toLowerCase(Locale.ROOT);
+        if ("all".equals(normalized)) {
+            return null;
+        }
+        return validateInventoryLevelFilter(normalized);
     }
 
     private Specification<Product> adminProductSpecification(ProductListQuery query,
@@ -873,12 +886,16 @@ public class ProductServiceImpl implements ProductService {
                                                              Set<Long> keywordCategoryIds,
                                                              BigDecimal minPrice,
                                                              BigDecimal maxPrice,
-                                                             String normalizedStatus) {
+                                                             String normalizedStatus,
+                                                             String normalizedLevel) {
         return (root, criteriaQuery, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (normalizedStatus != null) {
                 Expression<String> statusExpression = criteriaBuilder.upper(criteriaBuilder.coalesce(root.<String>get("status"), "ACTIVE"));
                 predicates.add(criteriaBuilder.equal(statusExpression, normalizedStatus));
+            }
+            if (normalizedLevel != null) {
+                predicates.add(inventoryLevelPredicate(criteriaBuilder, root, normalizedLevel));
             }
             if (categoryIds != null && !categoryIds.isEmpty()) {
                 predicates.add(root.get("categoryId").in(categoryIds));
@@ -2083,11 +2100,22 @@ public class ProductServiceImpl implements ProductService {
         }
         int normalizedLimit = Math.max(1, Math.min(limit <= 0 ? DEFAULT_FBT_LIMIT : limit, MAX_FBT_LIMIT));
         String cacheKey = "fbt:" + productId + ":" + normalizedLimit;
-        return getCachedBoughtTogether(cacheKey, () -> findFrequentlyBoughtTogetherUncached(productId, normalizedLimit));
+        return getCachedBoughtTogether(cacheKey, () -> findFrequentlyBoughtTogetherUncached(productId, normalizedLimit, false));
     }
 
-    private List<BoughtTogetherProductResponse> findFrequentlyBoughtTogetherUncached(Long productId, int limit) {
-        Product anchor = findPublicById(productId).orElse(null);
+    @Override
+    public List<BoughtTogetherProductResponse> findAdminFrequentlyBoughtTogether(Long productId, int limit) {
+        if (productId == null || productId <= 0) {
+            return List.of();
+        }
+        int normalizedLimit = Math.max(1, Math.min(limit <= 0 ? DEFAULT_FBT_LIMIT : limit, MAX_FBT_LIMIT));
+        return findFrequentlyBoughtTogetherUncached(productId, normalizedLimit, true);
+    }
+
+    private List<BoughtTogetherProductResponse> findFrequentlyBoughtTogetherUncached(Long productId, int limit, boolean includeNonPublicAnchor) {
+        Product anchor = includeNonPublicAnchor
+                ? findById(productId).orElse(null)
+                : findPublicById(productId).orElse(null);
         if (anchor == null) {
             return List.of();
         }

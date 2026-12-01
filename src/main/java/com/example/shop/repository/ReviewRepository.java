@@ -62,6 +62,26 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "ORDER BY r.createdAt DESC, r.id DESC")
     List<Review> searchAdminReviews(@Param("status") String status, @Param("search") String search, @Param("searchId") Long searchId, Pageable pageable);
 
+    @Query("SELECT r FROM Review r " +
+            "JOIN FETCH r.product p " +
+            "JOIN FETCH r.user u " +
+            "WHERE (:status IS NULL OR r.status = :status) " +
+            "AND (:quick IS NULL " +
+            "OR (:quick = 'LOW_RATING' AND r.rating <= 3) " +
+            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '')) " +
+            "AND (:search IS NULL " +
+            "OR LOWER(r.comment) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(COALESCE(r.adminReply, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR (:searchId IS NOT NULL AND (r.id = :searchId OR p.id = :searchId))) " +
+            "ORDER BY r.createdAt DESC, r.id DESC")
+    List<Review> searchAdminReviewsByQuick(@Param("status") String status,
+                                           @Param("search") String search,
+                                           @Param("searchId") Long searchId,
+                                           @Param("quick") String quick,
+                                           Pageable pageable);
+
     @Query("SELECT COUNT(r) FROM Review r " +
             "WHERE (:status IS NULL OR r.status = :status) " +
             "AND (:search IS NULL " +
@@ -71,6 +91,22 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "OR LOWER(r.product.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
             "OR (:searchId IS NOT NULL AND (r.id = :searchId OR r.product.id = :searchId)))")
     long countAdminReviews(@Param("status") String status, @Param("search") String search, @Param("searchId") Long searchId);
+
+    @Query("SELECT COUNT(r) FROM Review r " +
+            "WHERE (:status IS NULL OR r.status = :status) " +
+            "AND (:quick IS NULL " +
+            "OR (:quick = 'LOW_RATING' AND r.rating <= 3) " +
+            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '')) " +
+            "AND (:search IS NULL " +
+            "OR LOWER(r.comment) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(COALESCE(r.adminReply, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(r.user.username) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR LOWER(r.product.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
+            "OR (:searchId IS NOT NULL AND (r.id = :searchId OR r.product.id = :searchId)))")
+    long countAdminReviewsByQuick(@Param("status") String status,
+                                  @Param("search") String search,
+                                  @Param("searchId") Long searchId,
+                                  @Param("quick") String quick);
 
     @Query("SELECT COALESCE(SUM(CASE WHEN r.status = 'PENDING' THEN 1 ELSE 0 END), 0),"
             + " COALESCE(SUM(CASE WHEN r.status = 'APPROVED' THEN 1 ELSE 0 END), 0),"

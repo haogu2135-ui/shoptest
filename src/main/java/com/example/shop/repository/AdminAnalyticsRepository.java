@@ -39,4 +39,7 @@ public interface AdminAnalyticsRepository {
 
     List<Map<String, Object>> topAbandonedCartProducts(@Param("cutoff") LocalDateTime cutoff,
                                                        @Param("limit") int limit);
+
+    List<Map<String, Object>> findStaleAbandonedCartUsers(@Param("cutoff") LocalDateTime cutoff,
+                                                          @Param("limit") int limit);
 }

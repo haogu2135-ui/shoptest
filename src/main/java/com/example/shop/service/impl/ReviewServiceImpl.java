@@ -323,19 +323,40 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<Review> searchAdminReviews(String status, String search, int page, int size) {
+        return searchAdminReviews(status, search, null, page, size);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Review> searchAdminReviews(String status, String search, String quick, int page, int size) {
         int safeSize = Math.max(1, Math.min(size <= 0 ? 20 : size, 1000));
         int safePage = Math.max(1, page);
-        return reviewRepository.searchAdminReviews(
+        String normalizedQuick = normalizeAdminQuick(quick);
+        if (normalizedQuick == null) {
+            return reviewRepository.searchAdminReviews(
+                    normalizeAdminStatus(status),
+                    searchLikeTerm(search),
+                    parseSearchId(search),
+                    PageRequest.of(safePage - 1, safeSize));
+        }
+        return reviewRepository.searchAdminReviewsByQuick(
                 normalizeAdminStatus(status),
                 searchLikeTerm(search),
                 parseSearchId(search),
+                normalizedQuick,
                 PageRequest.of(safePage - 1, safeSize));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<AdminReviewResponse> searchAdminReviewResponses(String status, String search, int page, int size) {
-        List<Review> reviews = searchAdminReviews(status, search, page, size);
+        return searchAdminReviewResponses(status, search, null, page, size);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<AdminReviewResponse> searchAdminReviewResponses(String status, String search, String quick, int page, int size) {
+        List<Review> reviews = searchAdminReviews(status, search, quick, page, size);
         List<AdminReviewResponse> result = new ArrayList<>(reviews.size());
         for (Review review : reviews) result.add(AdminReviewResponse.from(review));
         return result;
@@ -344,7 +365,18 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public long countAdminReviews(String status, String search) {
-        return reviewRepository.countAdminReviews(normalizeAdminStatus(status), searchLikeTerm(search), parseSearchId(search));
+        return countAdminReviews(status, search, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public long countAdminReviews(String status, String search, String quick) {
+        String normalizedQuick = normalizeAdminQuick(quick);
+        if (normalizedQuick == null) {
+            return reviewRepository.countAdminReviews(normalizeAdminStatus(status), searchLikeTerm(search), parseSearchId(search));
+        }
+        return reviewRepository.countAdminReviewsByQuick(
+                normalizeAdminStatus(status), searchLikeTerm(search), parseSearchId(search), normalizedQuick);
     }
 
     @Override
@@ -717,6 +749,14 @@ public class ReviewServiceImpl implements ReviewService {
     private String normalizeAdminStatus(String status) {
         String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         if ("PENDING".equals(normalized) || "APPROVED".equals(normalized) || "HIDDEN".equals(normalized)) {
+            return normalized;
+        }
+        return null;
+    }
+
+    private String normalizeAdminQuick(String quick) {
+        String normalized = quick == null ? "" : quick.trim().toUpperCase(Locale.ROOT);
+        if ("LOW_RATING".equals(normalized) || "NEEDS_REPLY".equals(normalized)) {
             return normalized;
         }
         return null;

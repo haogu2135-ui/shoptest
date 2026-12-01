@@ -155,9 +155,16 @@
             COALESCE(SUM(ci.quantity), 0) AS abandonedItemCount,
             COALESCE(SUM(ci.quantity * CASE WHEN COALESCE(p.price, 0) &gt; 0 THEN p.price ELSE COALESCE(ci.price, 0) END), 0) AS abandonedValue
         FROM cart_items ci
+        INNER JOIN (
+            SELECT user_id
+            FROM cart_items
+            WHERE user_id IS NOT NULL
+              AND quantity &gt; 0
+            GROUP BY user_id
+            HAVING MAX(updated_at) &lt;= #{cutoff}
+        ) stale_carts ON stale_carts.user_id = ci.user_id
         INNER JOIN products p ON p.id = ci.product_id
-        WHERE ci.updated_at &lt;= #{cutoff}
-          AND ci.quantity &gt; 0
+        WHERE ci.quantity &gt; 0
     </select>
 
     <select id="topAbandonedCartProducts" resultType="java.util.HashMap">
@@ -171,11 +178,48 @@
             COALESCE(SUM(ci.quantity), 0) AS totalQuantity,
             COALESCE(SUM(ci.quantity * CASE WHEN COALESCE(p.price, 0) &gt; 0 THEN p.price ELSE COALESCE(ci.price, 0) END), 0) AS potentialRevenue
         FROM cart_items ci
+        INNER JOIN (
+            SELECT user_id
+            FROM cart_items
+            WHERE user_id IS NOT NULL
+              AND quantity &gt; 0
+            GROUP BY user_id
+            HAVING MAX(updated_at) &lt;= #{cutoff}
+        ) stale_carts ON stale_carts.user_id = ci.user_id
         INNER JOIN products p ON p.id = ci.product_id
-        WHERE ci.updated_at &lt;= #{cutoff}
-          AND ci.quantity &gt; 0
+        WHERE ci.quantity &gt; 0
         GROUP BY ci.product_id, p.name, p.brand, p.stock, p.price
         ORDER BY potentialRevenue DESC, cartUsers DESC, totalQuantity DESC, ci.product_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findStaleAbandonedCartUsers" resultType="java.util.HashMap">
+        SELECT
+            u.id AS userId,
+            u.username AS username,
+            u.email AS email,
+            COALESCE(SUM(ci.quantity), 0) AS itemCount,
+            COALESCE(SUM(ci.quantity * CASE WHEN COALESCE(p.price, 0) &gt; 0 THEN p.price ELSE COALESCE(ci.price, 0) END), 0) AS cartValue,
+            MAX(ci.updated_at) AS lastUpdatedAt,
+            MAX(COALESCE(NULLIF(TRIM(p.name), ''), CONCAT('#', ci.product_id))) AS topProductName
+        FROM cart_items ci
+        INNER JOIN (
+            SELECT user_id
+            FROM cart_items
+            WHERE user_id IS NOT NULL
+              AND quantity &gt; 0
+            GROUP BY user_id
+            HAVING MAX(updated_at) &lt;= #{cutoff}
+        ) stale_carts ON stale_carts.user_id = ci.user_id
+        INNER JOIN users u ON u.id = ci.user_id
+        INNER JOIN products p ON p.id = ci.product_id
+        WHERE ci.quantity &gt; 0
+          AND u.email IS NOT NULL
+          AND TRIM(u.email) &lt;&gt; ''
+          AND UPPER(COALESCE(u.status, 'ACTIVE')) = 'ACTIVE'
+          AND UPPER(COALESCE(u.role, 'USER')) &lt;&gt; 'GUEST'
+        GROUP BY u.id, u.username, u.email
+        ORDER BY cartValue DESC, lastUpdatedAt ASC, u.id ASC
         LIMIT #{limit}
     </select>
 </mapper>

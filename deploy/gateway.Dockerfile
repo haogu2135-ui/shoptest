@@ -2,7 +2,8 @@ FROM eclipse-temurin:11-jre-alpine
 
 WORKDIR /app
 
-RUN addgroup -S shoptest && adduser -S -G shoptest -h /home/shoptest shoptest
+RUN apk add --no-cache curl \
+    && addgroup -S shoptest && adduser -S -G shoptest -h /home/shoptest shoptest
 
 ARG JAR_FILE=shop-gateway/target/shop-gateway-0.0.1-SNAPSHOT.jar
 COPY ${JAR_FILE} /app/app.jar

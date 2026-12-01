@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,9 +23,6 @@ import java.net.Socket;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.Charset;
 import java.time.Duration;
@@ -104,11 +102,10 @@ public class ProductUrlImportService {
             "platform", "goods_sn", "add_time", "formated_add_time"
     };
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final int MAX_HTTP_HEADER_LINES = 128;
+    private static final int MAX_HTTP_HEADER_LINE_BYTES = 8192;
+    private static final int MAX_HTTP_HEADER_TOTAL_BYTES = 65536;
 
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(4))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
     private final ConcurrentMap<String, CachedProductUrlPreview> previewCache = new ConcurrentHashMap<>();
 
     public ProductUrlImportPreview importFromUrl(String rawUrl) {
@@ -280,44 +277,238 @@ public class ProductUrlImportService {
             Map<String, String> headers,
             byte[] requestBody,
             boolean requireHtmlContentType
-    ) throws IOException, InterruptedException {
+    ) throws IOException {
         DnsPin dnsPin = resolvePublicDnsPin(uri);
         if ("https".equalsIgnoreCase(uri.getScheme())) {
             return executePinnedHttpsRequest(uri, method, headers, requestBody, requireHtmlContentType, dnsPin);
         }
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8));
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            builder.header(entry.getKey(), entry.getValue());
+        return executePinnedHttpRequest(uri, method, headers, requestBody, requireHtmlContentType, dnsPin);
+    }
+
+    PinnedHttpResult executePinnedHttpRequest(
+            URI uri,
+            String method,
+            Map<String, String> headers,
+            byte[] requestBody,
+            boolean requireHtmlContentType,
+            DnsPin dnsPin
+    ) throws IOException {
+        int port = uri.getPort() > 0 ? uri.getPort() : 80;
+        String normalizedMethod = isBlank(method) ? "GET" : method.trim().toUpperCase(Locale.ROOT);
+        String rawPath = isBlank(uri.getRawPath()) ? "/" : uri.getRawPath();
+        String rawQuery = uri.getRawQuery();
+        String requestTarget = isBlank(rawQuery) ? rawPath : rawPath + "?" + rawQuery;
+        String hostHeader = port == 80 ? dnsPin.asciiHost : dnsPin.asciiHost + ":" + port;
+        byte[] payload = "POST".equals(normalizedMethod) && requestBody != null ? requestBody : null;
+
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(dnsPin.primaryAddress(), port), 4000);
+            socket.setSoTimeout(8000);
+
+            StringBuilder requestHead = new StringBuilder(512);
+            requestHead.append(normalizedMethod).append(' ')
+                    .append(sanitizeHeaderValue(requestTarget)).append(" HTTP/1.1\r\n");
+            requestHead.append("Host: ").append(sanitizeHeaderValue(hostHeader)).append("\r\n");
+            requestHead.append("Connection: close\r\n");
+            requestHead.append("Accept-Encoding: identity\r\n");
+            if (headers != null) {
+                for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) {
+                        continue;
+                    }
+                    String key = entry.getKey().trim();
+                    if (key.isEmpty()
+                            || "host".equalsIgnoreCase(key)
+                            || "connection".equalsIgnoreCase(key)
+                            || "content-length".equalsIgnoreCase(key)
+                            || "transfer-encoding".equalsIgnoreCase(key)
+                            || "accept-encoding".equalsIgnoreCase(key)) {
+                        continue;
+                    }
+                    requestHead.append(sanitizeHeaderValue(key))
+                            .append(": ")
+                            .append(sanitizeHeaderValue(entry.getValue()))
+                            .append("\r\n");
+                }
+            }
+            if ("POST".equals(normalizedMethod)) {
+                requestHead.append("Content-Length: ").append(payload == null ? 0 : payload.length).append("\r\n");
+            }
+            requestHead.append("\r\n");
+
+            OutputStream outputStream = socket.getOutputStream();
+            outputStream.write(requestHead.toString().getBytes(StandardCharsets.ISO_8859_1));
+            if (payload != null && payload.length > 0) {
+                outputStream.write(payload);
+            }
+            outputStream.flush();
+
+            BufferedInputStream inputStream = new BufferedInputStream(socket.getInputStream());
+            String statusLine = readHttpLine(inputStream);
+            if (statusLine == null || !statusLine.startsWith("HTTP/")) {
+                throw new IOException("Invalid HTTP response status line");
+            }
+            int status = parseHttpStatusCode(statusLine);
+            Map<String, String> responseHeaders = readHttpHeaders(inputStream);
+            String location = responseHeaders.get("location");
+            String contentType = Optional.ofNullable(responseHeaders.get("content-type")).orElse("").toLowerCase(Locale.ROOT);
+            if (status < 200 || status >= 300) {
+                return new PinnedHttpResult(status, location, contentType, null);
+            }
+            if (requireHtmlContentType && !contentType.isEmpty()
+                    && !contentType.contains("text/html") && !contentType.contains("application/xhtml")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL must point to a public HTML product page");
+            }
+            long contentLength = parseContentLengthHeader(responseHeaders.get("content-length"));
+            if (contentLength > MAX_HTML_BYTES) {
+                if (requireHtmlContentType) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page is too large to import");
+                }
+                return new PinnedHttpResult(status, location, contentType, null);
+            }
+            String transferEncoding = Optional.ofNullable(responseHeaders.get("transfer-encoding")).orElse("").toLowerCase(Locale.ROOT);
+            byte[] body;
+            if (transferEncoding.contains("chunked")) {
+                body = readChunkedHttpBody(inputStream);
+            } else if (contentLength >= 0) {
+                body = readFixedLengthHttpBody(inputStream, (int) contentLength);
+            } else {
+                body = readHtmlBody(inputStream);
+            }
+            return new PinnedHttpResult(status, location, contentType, body);
         }
-        if ("POST".equalsIgnoreCase(method)) {
-            builder.POST(HttpRequest.BodyPublishers.ofByteArray(requestBody == null ? new byte[0] : requestBody));
-        } else {
-            builder.GET();
+    }
+
+    private String sanitizeHeaderValue(String value) {
+        return value == null ? "" : value.replace('\r', ' ').replace('\n', ' ').trim();
+    }
+
+    private int parseHttpStatusCode(String statusLine) throws IOException {
+        String[] parts = statusLine.trim().split("\\s+");
+        if (parts.length < 2) {
+            throw new IOException("Malformed HTTP status line");
         }
-        HttpResponse<InputStream> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-        dnsPin.verifyUnchanged();
-        int status = response.statusCode();
-        String location = response.headers().firstValue("location").orElse(null);
-        String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
-        if (status < 200 || status >= 300) {
-            closeQuietly(response.body());
-            return new PinnedHttpResult(status, location, contentType, null);
+        try {
+            return Integer.parseInt(parts[1]);
+        } catch (NumberFormatException ex) {
+            log.debug("Invalid HTTP status code in response line: {}", statusLine, ex);
+            throw new IOException("Invalid HTTP status code", ex);
         }
-        if (requireHtmlContentType && !contentType.isEmpty()
-                && !contentType.contains("text/html") && !contentType.contains("application/xhtml")) {
-            closeQuietly(response.body());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL must point to a public HTML product page");
+    }
+
+    private Map<String, String> readHttpHeaders(InputStream inputStream) throws IOException {
+        Map<String, String> headers = new LinkedHashMap<>();
+        int totalBytes = 0;
+        for (int lineCount = 0; lineCount < MAX_HTTP_HEADER_LINES; lineCount++) {
+            String line = readHttpLine(inputStream);
+            if (line == null || line.isEmpty()) {
+                return headers;
+            }
+            totalBytes += line.length();
+            if (totalBytes > MAX_HTTP_HEADER_TOTAL_BYTES) {
+                throw new IOException("HTTP response headers exceed limit");
+            }
+            int colonIndex = line.indexOf(':');
+            if (colonIndex > 0) {
+                String name = line.substring(0, colonIndex).trim().toLowerCase(Locale.ROOT);
+                String value = line.substring(colonIndex + 1).trim();
+                headers.putIfAbsent(name, value);
+            }
         }
-        long contentLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
-        if (contentLength > MAX_HTML_BYTES) {
-            closeQuietly(response.body());
-            if (requireHtmlContentType) {
+        throw new IOException("Too many HTTP response headers");
+    }
+
+    private String readHttpLine(InputStream inputStream) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream(128);
+        int b;
+        boolean seenAny = false;
+        while ((b = inputStream.read()) != -1) {
+            seenAny = true;
+            if (b == '\n') {
+                break;
+            }
+            if (b != '\r') {
+                if (buffer.size() >= MAX_HTTP_HEADER_LINE_BYTES) {
+                    throw new IOException("HTTP header line exceeds limit");
+                }
+                buffer.write(b);
+            }
+        }
+        if (!seenAny) {
+            return null;
+        }
+        return buffer.toString(StandardCharsets.ISO_8859_1);
+    }
+
+    private long parseContentLengthHeader(String raw) {
+        if (isBlank(raw)) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ex) {
+            log.debug("Ignoring invalid Content-Length header {}", raw, ex);
+            return -1L;
+        }
+    }
+
+    private byte[] readFixedLengthHttpBody(InputStream inputStream, int contentLength) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(contentLength, 65536));
+        byte[] buffer = new byte[8192];
+        int remaining = contentLength;
+        while (remaining > 0) {
+            int read = inputStream.read(buffer, 0, Math.min(buffer.length, remaining));
+            if (read == -1) {
+                break;
+            }
+            out.write(buffer, 0, read);
+            remaining -= read;
+        }
+        return out.toByteArray();
+    }
+
+    private byte[] readChunkedHttpBody(InputStream inputStream) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(4096);
+        byte[] buffer = new byte[8192];
+        while (true) {
+            String sizeLine = readHttpLine(inputStream);
+            if (sizeLine == null) {
+                break;
+            }
+            int semicolon = sizeLine.indexOf(';');
+            String hexSize = (semicolon >= 0 ? sizeLine.substring(0, semicolon) : sizeLine).trim();
+            if (hexSize.isEmpty()) {
+                continue;
+            }
+            int chunkSize;
+            try {
+                chunkSize = Integer.parseInt(hexSize, 16);
+            } catch (NumberFormatException ex) {
+                log.debug("Malformed HTTP chunk size: {}", hexSize, ex);
+                throw new IOException("Malformed chunked HTTP response", ex);
+            }
+            if (chunkSize < 0) {
+                throw new IOException("Negative HTTP chunk size");
+            }
+            if (chunkSize == 0) {
+                break;
+            }
+            if ((long) out.size() + chunkSize > MAX_HTML_BYTES) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product page is too large to import");
             }
-            return new PinnedHttpResult(status, location, contentType, null);
+            int remaining = chunkSize;
+            while (remaining > 0) {
+                int read = inputStream.read(buffer, 0, Math.min(buffer.length, remaining));
+                if (read == -1) {
+                    throw new IOException("Unexpected EOF while reading HTTP chunk");
+                }
+                out.write(buffer, 0, read);
+                remaining -= read;
+            }
+            // Consume trailing CRLF after each chunk
+            readHttpLine(inputStream);
         }
-        byte[] body = readHtmlBody(response.body());
-        return new PinnedHttpResult(status, location, contentType, body);
+        return out.toByteArray();
     }
 
     private PinnedHttpResult executePinnedHttpsRequest(
@@ -432,11 +623,11 @@ public class ProductUrlImportService {
         };
     }
 
-    private static final class PinnedHttpResult {
-        private final int statusCode;
-        private final String location;
-        private final String contentType;
-        private final byte[] body;
+    static final class PinnedHttpResult {
+        final int statusCode;
+        final String location;
+        final String contentType;
+        final byte[] body;
 
         private PinnedHttpResult(int statusCode, String location, String contentType, byte[] body) {
             this.statusCode = statusCode;
@@ -985,12 +1176,12 @@ public class ProductUrlImportService {
         }
     }
 
-    private class DnsPin {
+    class DnsPin {
         private final String asciiHost;
         private final List<InetAddress> addresses;
         private final List<String> hostAddresses;
 
-        private DnsPin(String asciiHost, List<InetAddress> addresses) {
+        DnsPin(String asciiHost, List<InetAddress> addresses) {
             this.asciiHost = asciiHost;
             this.addresses = List.copyOf(addresses);
             List<String> formatted = new ArrayList<>(addresses.size());

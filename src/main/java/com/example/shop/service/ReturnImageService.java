@@ -160,7 +160,7 @@ public class ReturnImageService {
     private String uploadDir() {
         return runtimeConfig == null
                 ? "uploads/returns"
-                : runtimeConfig.getString("order.return-image-upload-dir", "uploads/returns");
+                : runtimeConfig.getString("return.image.upload-dir", "uploads/returns");
     }
 
     private long maxFileSizeBytes() {

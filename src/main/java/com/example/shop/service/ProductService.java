@@ -36,6 +36,9 @@ public interface ProductService extends CatalogModule {
     default List<BoughtTogetherProductResponse> findFrequentlyBoughtTogether(Long productId, int limit) {
         return List.of();
     }
+    default List<BoughtTogetherProductResponse> findAdminFrequentlyBoughtTogether(Long productId, int limit) {
+        return findFrequentlyBoughtTogether(productId, limit);
+    }
     @Override
     List<Product> findAddOnCandidates(BigDecimal targetAmount, List<Long> excludedProductIds, int limit);
     @Override

@@ -347,6 +347,84 @@ class ContainerHardeningContractTest(unittest.TestCase):
         for path in ('/tmp', '/var/cache/nginx', '/var/run', '/etc/nginx/conf.d'):
             self.assertIn(path, edge_frontend.get('tmpfs', []))
 
+    def test_java_compose_log_paths_tmpfs_and_curl_healthchecks(self):
+        backend_dockerfiles = (
+            'deploy/backend.Dockerfile',
+            'deploy/backend.source.Dockerfile',
+        )
+        for rel_path in backend_dockerfiles:
+            content = (ROOT / rel_path).read_text()
+            self.assertIn('/app/logs', content, f'{rel_path} must create /app/logs mountpoint for read_only rootfs')
+
+        gateway_dockerfile = (ROOT / 'deploy/gateway.Dockerfile').read_text()
+        if 'alpine' in gateway_dockerfile:
+            self.assertIn(
+                'apk add --no-cache curl',
+                gateway_dockerfile,
+                'deploy/gateway.Dockerfile (Alpine) must install curl for curl-based healthchecks',
+            )
+
+        compose_expectations = (
+            (
+                'deploy/docker-compose.backend.yml',
+                'shoptest-backend',
+                ('/tmp', '/app/logs', '/home/shoptest/logs', '/home/shoptest/nacos'),
+                'http://127.0.0.1:8081/actuator/health',
+                True,
+            ),
+            (
+                'deploy/docker-compose.container.yml',
+                'backend',
+                ('/tmp', '/app/logs'),
+                'http://127.0.0.1:8081/actuator/health',
+                True,
+            ),
+            (
+                'deploy/docker-compose.nacos-gateway.yml',
+                'backend',
+                ('/tmp', '/app/logs', '/home/shoptest/logs', '/home/shoptest/nacos'),
+                'http://127.0.0.1:8081/actuator/health',
+                True,
+            ),
+            (
+                'deploy/docker-compose.nacos-gateway.yml',
+                'gateway',
+                ('/tmp', '/home/shoptest/logs', '/home/shoptest/nacos'),
+                'http://127.0.0.1:8080/actuator/health',
+                False,
+            ),
+        )
+
+        for rel_path, svc_name, required_tmpfs, expected_health_url, require_log_env in compose_expectations:
+            doc = yaml.safe_load((ROOT / rel_path).read_text())
+            svc = doc['services'][svc_name]
+            label = f'{rel_path}:{svc_name}'
+
+            tmpfs = svc.get('tmpfs', [])
+            for path in required_tmpfs:
+                self.assertIn(path, tmpfs, f'{label} must mount {path} as tmpfs')
+
+            if require_log_env:
+                env = svc.get('environment', {})
+                if isinstance(env, dict):
+                    log_file = str(env.get('LOG_FILE_NAME', ''))
+                else:
+                    log_file = next(
+                        (item.split('=', 1)[1] for item in env if str(item).startswith('LOG_FILE_NAME=')),
+                        '',
+                    )
+                self.assertIn(
+                    '/tmp/logs/shop-backend.log',
+                    log_file,
+                    f'{label} must default LOG_FILE_NAME to /tmp/logs/shop-backend.log for read_only rootfs',
+                )
+
+            health_test = svc.get('healthcheck', {}).get('test', [])
+            health_cmd = ' '.join(str(part) for part in health_test) if isinstance(health_test, list) else str(health_test)
+            self.assertIn('curl -fsS', health_cmd, f'{label} healthcheck must use curl -fsS')
+            self.assertNotIn('wget', health_cmd, f'{label} healthcheck must not rely on wget')
+            self.assertIn(expected_health_url, health_cmd, f'{label} healthcheck must probe {expected_health_url}')
+
 
 if __name__ == '__main__':
     unittest.main()

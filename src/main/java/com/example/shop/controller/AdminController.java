@@ -8,6 +8,7 @@ import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.AdminReviewResponse;
 import com.example.shop.dto.AdminUserResponse;
 import com.example.shop.dto.AdminUserUpdateRequest;
+import com.example.shop.dto.BoughtTogetherProductResponse;
 import com.example.shop.dto.CouponAdminSummaryResponse;
 import com.example.shop.dto.CouponUpsertRequest;
 import com.example.shop.dto.PetBirthdayCouponConfigRequest;
@@ -158,6 +159,7 @@ public class AdminController {
                                                                 @RequestParam(required = false) BigDecimal maxPrice,
                                                                 @RequestParam(required = false, name = "price_max") BigDecimal priceMax,
                                                                 @RequestParam(required = false) String status,
+                                                                @RequestParam(required = false) String level,
                                                                 @RequestParam(required = false) Integer page,
                                                                 @RequestParam(required = false) Integer size,
                                                                 @RequestParam(required = false) String sort) {
@@ -169,6 +171,11 @@ public class AdminController {
         query.setMinPrice(minPrice == null ? priceMin : minPrice);
         query.setMaxPrice(maxPrice == null ? priceMax : maxPrice);
         query.setStatus(status);
+        String normalizedLevel = normalizeAdminProductLevel(level);
+        if (level != null && !level.isBlank() && !"all".equalsIgnoreCase(level.trim()) && normalizedLevel == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level must be one of all, out, critical, low, healthy");
+        }
+        query.setLevel(normalizedLevel);
         query.setPage(page == null ? DEFAULT_ADMIN_PRODUCT_PAGE : page);
         query.setSize(size == null ? DEFAULT_ADMIN_PRODUCT_PAGE_SIZE : size);
         query.setSort(sort == null || sort.isBlank() ? DEFAULT_ADMIN_PRODUCT_SORT : sort);
@@ -179,6 +186,20 @@ public class AdminController {
                 result.getTotalElements(),
                 result.getNumber(),
                 result.getSize()));
+    }
+
+    @GetMapping("/products/{id}/bought-together")
+    public ResponseEntity<List<BoughtTogetherProductResponse>> getAdminBoughtTogether(
+            @PathVariable Long id,
+            @RequestParam(required = false, defaultValue = "4") int limit) {
+        if (id == null || id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product ID must be positive");
+        }
+        if (productService.findById(id).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        int safeLimit = Math.max(1, Math.min(limit <= 0 ? 4 : limit, 12));
+        return ResponseEntity.ok(productService.findAdminFrequentlyBoughtTogether(id, safeLimit));
     }
 
     @GetMapping("/products/inventory-summary")
@@ -695,6 +716,111 @@ public class AdminController {
             return ResponseEntity.ok(empty);
         }
         return ResponseEntity.ok(adminAnalyticsService.getAbandonedCartInsights(resolvedStaleHours, resolvedLimit));
+    }
+
+    @PostMapping("/analytics/abandoned-carts/remind")
+    public ResponseEntity<?> remindAbandonedCarts(@RequestBody(required = false) Map<String, Object> body,
+                                                  Authentication authentication,
+                                                  HttpServletRequest request) {
+        Integer staleHours;
+        Integer limit;
+        Boolean dryRun;
+        try {
+            staleHours = parseOptionalInteger(body == null ? null : body.get("staleHours"), "staleHours");
+            limit = parseOptionalInteger(body == null ? null : body.get("limit"), "limit");
+            dryRun = parseOptionalBoolean(body == null ? null : body.get("dryRun"));
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ABANDONED_CART_REMIND", "FAILURE", authentication, "ANALYTICS", null, request,
+                    ex.getMessage(), null);
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+        String baseMetadata = "staleHours=" + (staleHours == null ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_STALE_HOURS : staleHours)
+                + ",limit=" + (limit == null ? AdminAnalyticsService.DEFAULT_REMIND_LIMIT : limit)
+                + ",dryRun=" + Boolean.TRUE.equals(dryRun);
+        requireAdminActionPermission(authentication, "dashboard",
+                "ABANDONED_CART_REMIND", "ANALYTICS", null, request, baseMetadata,
+                "Missing admin action permission");
+        try {
+            Map<String, Object> result;
+            if (adminAnalyticsService == null) {
+                int safeStaleHours = Math.max(AdminAnalyticsService.MIN_ABANDONED_CART_STALE_HOURS,
+                        Math.min(staleHours == null ? AdminAnalyticsService.DEFAULT_ABANDONED_CART_STALE_HOURS : staleHours,
+                                AdminAnalyticsService.MAX_ABANDONED_CART_STALE_HOURS));
+                int safeLimit = Math.max(1, Math.min(limit == null ? AdminAnalyticsService.DEFAULT_REMIND_LIMIT : limit,
+                        AdminAnalyticsService.MAX_REMIND_LIMIT));
+                result = new LinkedHashMap<>();
+                result.put("staleHours", safeStaleHours);
+                result.put("limit", safeLimit);
+                result.put("dryRun", Boolean.TRUE.equals(dryRun));
+                result.put("candidates", 0);
+                result.put("eligibleCount", 0);
+                result.put("sent", 0);
+                result.put("skippedCooldown", 0);
+                result.put("failed", 0);
+                result.put("cooldownHours", AdminAnalyticsService.REMINDER_COOLDOWN_HOURS);
+            } else {
+                result = adminAnalyticsService.remindAbandonedCarts(staleHours, limit, dryRun);
+            }
+            String auditMetadata = "staleHours=" + result.get("staleHours")
+                    + ",limit=" + result.get("limit")
+                    + ",dryRun=" + result.get("dryRun")
+                    + ",eligible=" + result.get("eligibleCount")
+                    + ",sent=" + result.get("sent")
+                    + ",skippedCooldown=" + result.get("skippedCooldown")
+                    + ",failed=" + result.get("failed");
+            auditLogService.record("ABANDONED_CART_REMIND", "SUCCESS", authentication, "ANALYTICS", null, request,
+                    Boolean.TRUE.equals(result.get("dryRun"))
+                            ? "Abandoned cart reminder dry run completed"
+                            : "Abandoned cart reminders dispatched",
+                    auditMetadata);
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ABANDONED_CART_REMIND", "FAILURE", authentication, "ANALYTICS", null, request,
+                    ex.getMessage(), baseMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (RuntimeException ex) {
+            auditLogService.record("ABANDONED_CART_REMIND", "FAILURE", authentication, "ANALYTICS", null, request,
+                    ex.getMessage(), baseMetadata);
+            throw ex;
+        }
+    }
+
+    private Integer parseOptionalInteger(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            return null;
+        }
+        if (rawValue instanceof Number) {
+            return ((Number) rawValue).intValue();
+        }
+        String text = String.valueOf(rawValue).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(fieldName + " must be a valid integer", ex);
+        }
+    }
+
+    private Boolean parseOptionalBoolean(Object rawValue) {
+        if (rawValue == null) {
+            return null;
+        }
+        if (rawValue instanceof Boolean) {
+            return (Boolean) rawValue;
+        }
+        String text = String.valueOf(rawValue).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if ("true".equalsIgnoreCase(text)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equalsIgnoreCase(text)) {
+            return Boolean.FALSE;
+        }
+        throw new IllegalArgumentException("dryRun must be true or false");
     }
 
     private int resolveDashboardDays(Integer days) {
@@ -1916,6 +2042,17 @@ public class AdminController {
         return null;
     }
 
+    private String normalizeAdminProductLevel(String level) {
+        if (level == null || level.isBlank()) {
+            return null;
+        }
+        String normalized = level.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("all".equals(normalized)) {
+            return null;
+        }
+        return normalizeInventoryLevel(normalized);
+    }
+
     private String normalizeInventoryLevel(String level) {
         if (level == null || level.isBlank()) {
             return null;
@@ -2235,22 +2372,34 @@ public class AdminController {
 
     // ==================== Order Export ====================
 
+    public ResponseEntity<StreamingResponseBody> exportOrders(String status,
+                                                              String search,
+                                                              String quick,
+                                                              Authentication authentication,
+                                                              HttpServletRequest request) {
+        return exportOrders(status, search, quick, null, authentication, request);
+    }
+
     @GetMapping("/orders/export")
     public ResponseEntity<StreamingResponseBody> exportOrders(@RequestParam(required = false) String status,
                                                               @RequestParam(required = false) String search,
                                                               @RequestParam(required = false) String quick,
+                                                              @RequestParam(required = false) Boolean invoiceRequested,
                                                               Authentication authentication,
                                                               HttpServletRequest request) {
         String safeStatus = normalizeAdminFilter(status, 40);
         String safeSearch = normalizeAdminFilter(search, 120);
         String safeQuick = normalizeAdminFilter(quick, 40);
-        String metadata = "status=" + safeStatus + ",quick=" + safeQuick + ",search=" + safeSearch;
+        String metadata = "status=" + safeStatus + ",quick=" + safeQuick + ",search=" + safeSearch
+                + (invoiceRequested == null ? "" : ",invoiceRequested=" + invoiceRequested);
         requireAdminActionPermission(authentication, AdminRoleService.ORDER_EXPORT_PERMISSION,
                 "ORDER_EXPORT", "ORDER", null, request, metadata,
                 "Missing admin action permission");
         try {
             int exportLimit = resolveAdminExportLimit("admin.orders.export-max-rows", 5000);
-            int total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick);
+            int total = invoiceRequested == null
+                    ? orderService.countAdminOrders(safeStatus, safeSearch, safeQuick)
+                    : orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested);
             int expectedReturned = Math.min(Math.max(0, total), exportLimit);
             boolean truncated = total > expectedReturned;
             auditLogService.record("ORDER_EXPORT", "SUCCESS", authentication, "ORDER", null, request,
@@ -2258,16 +2407,14 @@ public class AdminController {
             StreamingResponseBody body = outputStream -> {
                 BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
                 writer.write('\uFEFF');
-                writer.write(CsvUtils.row(Arrays.asList(
-                        "id", "orderNo", "userId", "customerDisplayName", "customerEmail", "customerPhone", "customerType", "totalAmount", "status",
-                        "recipientName", "recipientPhone", "contactEmail", "shippingAddress", "paymentMethod", "trackingNumber", "returnTrackingNumber",
-                        "returnReason", "refundedAt", "createdAt", "updatedAt", "items"
-                )));
+                writer.write(CsvUtils.row(OrderService.adminOrderCsvHeaders()));
                 writer.write("\r\n");
 
                 int remaining = expectedReturned;
                 for (int page = 1; remaining > 0; page++) {
-                    List<Order> orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE);
+                    List<Order> orders = invoiceRequested == null
+                            ? orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE)
+                            : orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, page, CSV_EXPORT_BATCH_SIZE);
                     if (orders == null || orders.isEmpty()) {
                         break;
                     }
@@ -2280,32 +2427,7 @@ public class AdminController {
                             .collect(Collectors.toList()));
                     for (Order order : orders) {
                         List<OrderItem> items = itemsByOrderId.getOrDefault(order.getId(), List.of());
-                        String itemSummary = items.stream()
-                                .map(item -> item.getProductName() + " x " + item.getQuantity() + " @ " + item.getPrice())
-                                .collect(Collectors.joining("; "));
-                        writer.write(CsvUtils.row(Arrays.asList(
-                                order.getId(),
-                                order.getOrderNo(),
-                                order.getUserId(),
-                                order.getCustomerDisplayName(),
-                                order.getCustomerEmail(),
-                                order.getCustomerPhone(),
-                                order.getCustomerType(),
-                                order.getTotalAmount(),
-                                order.getStatus(),
-                                order.getRecipientName(),
-                                order.getRecipientPhone(),
-                                order.getContactEmail(),
-                                order.getShippingAddress(),
-                                order.getPaymentMethod(),
-                                order.getTrackingNumber(),
-                                order.getReturnTrackingNumber(),
-                                order.getReturnReason(),
-                                order.getRefundedAt(),
-                                order.getCreatedAt(),
-                                order.getUpdatedAt(),
-                                itemSummary
-                        )));
+                        writer.write(CsvUtils.row(OrderService.adminOrderCsvRow(order, items)));
                         writer.write("\r\n");
                         remaining--;
                     }
@@ -2959,21 +3081,34 @@ public class AdminController {
         }
     }
 
+    public ResponseEntity<Map<String, Object>> getAllReviews(String status,
+                                                             String search,
+                                                             int page,
+                                                             int size) {
+        return getAllReviews(status, search, null, page, size);
+    }
+
     @GetMapping("/reviews")
     public ResponseEntity<Map<String, Object>> getAllReviews(@RequestParam(required = false) String status,
                                                              @RequestParam(required = false) String search,
+                                                             @RequestParam(required = false) String quick,
                                                              @RequestParam(required = false, defaultValue = "1") int page,
                                                              @RequestParam(required = false, defaultValue = "20") int size) {
         int safeSize = resolveAdminPageSize("admin.reviews.page-max-size", size, 20);
         int safePage = Math.max(1, page);
         String safeStatus = normalizeAdminFilter(status, 40);
         String safeSearch = normalizeAdminFilter(search, 120);
-        long total = reviewService.countAdminReviews(safeStatus, safeSearch);
+        String safeQuick = normalizeAdminFilter(quick, 40);
+        long total = safeQuick == null
+                ? reviewService.countAdminReviews(safeStatus, safeSearch)
+                : reviewService.countAdminReviews(safeStatus, safeSearch, safeQuick);
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
         if (totalPages > 0 && safePage > totalPages) {
             safePage = totalPages;
         }
-        List<AdminReviewResponse> reviews = reviewService.searchAdminReviewResponses(safeStatus, safeSearch, safePage, safeSize);
+        List<AdminReviewResponse> reviews = safeQuick == null
+                ? reviewService.searchAdminReviewResponses(safeStatus, safeSearch, safePage, safeSize)
+                : reviewService.searchAdminReviewResponses(safeStatus, safeSearch, safeQuick, safePage, safeSize);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("items", reviews);
         response.put("total", total);

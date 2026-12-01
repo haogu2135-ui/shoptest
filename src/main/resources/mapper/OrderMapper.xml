@@ -154,8 +154,7 @@
         ORDER BY orderCount DESC, paymentMethod ASC
     </select>
 
-    <sql id="adminOrderFilters">
-        <where>
+    <sql id="adminOrderFilterConditions">
             <if test="status != null and status != ''">
                 AND orders.status = #{status}
             </if>
@@ -252,6 +251,20 @@
                     </otherwise>
                 </choose>
             </if>
+    </sql>
+
+    <sql id="adminOrderFilters">
+        <where>
+            <include refid="adminOrderFilterConditions"/>
+        </where>
+    </sql>
+
+    <sql id="adminOrderFiltersWithInvoice">
+        <where>
+            <include refid="adminOrderFilterConditions"/>
+            <if test="invoiceRequested != null">
+                AND COALESCE(orders.invoice_requested, FALSE) = #{invoiceRequested}
+            </if>
         </where>
     </sql>
 
@@ -261,6 +274,31 @@
         FROM orders
         LEFT JOIN users ON users.id = orders.user_id
         <include refid="adminOrderFilters"/>
+        ORDER BY
+            CASE orders.status
+                WHEN 'PENDING_PAYMENT' THEN 1
+                WHEN 'PENDING_SHIPMENT' THEN 2
+                WHEN 'RETURN_REQUESTED' THEN 3
+                WHEN 'RETURN_APPROVED' THEN 4
+                WHEN 'RETURN_SHIPPED' THEN 5
+                WHEN 'SHIPPED' THEN 6
+                WHEN 'COMPLETED' THEN 7
+                WHEN 'RETURNED' THEN 8
+                WHEN 'REFUNDED' THEN 9
+                WHEN 'CANCELLED' THEN 10
+                ELSE 99
+            END,
+            orders.created_at DESC,
+            orders.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchAdminOrdersWithInvoiceFilter" resultMap="orderMap">
+        SELECT
+            <include refid="orderCustomerSelectColumns"/>
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        <include refid="adminOrderFiltersWithInvoice"/>
         ORDER BY
             CASE orders.status
                 WHEN 'PENDING_PAYMENT' THEN 1
@@ -294,6 +332,13 @@
         FROM orders
         LEFT JOIN users ON users.id = orders.user_id
         <include refid="adminOrderFilters"/>
+    </select>
+
+    <select id="countAdminOrdersWithInvoiceFilter" resultType="int">
+        SELECT COUNT(*)
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        <include refid="adminOrderFiltersWithInvoice"/>
     </select>
 
     <select id="countAdminOrderSummary" resultType="java.util.HashMap">

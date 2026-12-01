@@ -228,6 +228,10 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.user-deactivate-per-hour", 5),
                 positiveInt("traffic.rate-limit.return-image-upload-per-minute", 15),
                 positiveInt("traffic.rate-limit.stock-alert-write-per-minute", 30),
+                positiveInt("traffic.rate-limit.loyalty-redeem-per-minute", 10),
+                positiveInt("traffic.rate-limit.order-reorder-per-minute", 15),
+                positiveInt("traffic.rate-limit.coupon-guest-quote-per-minute", 20),
+                positiveInt("traffic.rate-limit.admin-order-batch-ship-csv-per-minute", 10),
                 runtimeConfig.getBoolean("traffic.rate-limit.redis-enabled", true),
                 runtimeConfig.getString("traffic.rate-limit.redis-key-prefix", "shop:rate-limit"),
                 Math.max(10, Math.min(5000, runtimeConfig.getInt("traffic.rate-limit.redis-clear-scan-count", 500))),
@@ -314,6 +318,7 @@ public class RateLimitService {
                 || isGuestSupportPath(path)
                 || isLogisticsTrackPath(path)
                 || isPaymentCallbackPath(path)
+                || ("POST".equals(method) && path.equals("/coupons/guest-quote"))
                 || ("POST".equals(method) && path.equals("/pet-gallery/{id}/like"));
     }
 
@@ -451,14 +456,26 @@ public class RateLimitService {
         if (path.equals("/admin/products/import-url")) {
             return new EndpointLimit("POST", "admin:products:import-url", config.adminProductImportPerMinute, 60);
         }
+        if (path.equals("/admin/orders/batch-ship/csv")) {
+            return new EndpointLimit("POST", "admin:orders:batch-ship-csv", config.adminOrderBatchShipCsvPerMinute, 60);
+        }
         if (path.equals("/orders/checkout/guest")) {
             return new EndpointLimit("POST", "checkout:guest", config.guestCheckoutPerHour, 3600);
         }
         if (path.equals("/orders/checkout/me")) {
             return new EndpointLimit("POST", "checkout:me", config.memberCheckoutPerMinute, 60);
         }
+        if (path.equals("/orders/{id}/reorder")) {
+            return new EndpointLimit("POST", "orders:reorder", config.orderReorderPerMinute, 60);
+        }
+        if (path.equals("/loyalty/me/redeem")) {
+            return new EndpointLimit("POST", "loyalty:redeem", config.loyaltyRedeemPerMinute, 60);
+        }
         if (path.equals("/seckill/campaigns/{id}/purchase")) {
             return new EndpointLimit("POST", "seckill:purchase", config.seckillPurchasePerMinute, 60);
+        }
+        if (path.equals("/coupons/guest-quote")) {
+            return new EndpointLimit("POST", "coupons:guest-quote", config.couponGuestQuotePerMinute, 60);
         }
         if (path.equals("/coupons/me/redeem-code")) {
             return new EndpointLimit("POST", "coupons:redeem-code", config.couponRedeemPerMinute, 60);
@@ -791,6 +808,10 @@ public class RateLimitService {
         private final int userDeactivatePerHour;
         private final int returnImageUploadPerMinute;
         private final int stockAlertWritePerMinute;
+        private final int loyaltyRedeemPerMinute;
+        private final int orderReorderPerMinute;
+        private final int couponGuestQuotePerMinute;
+        private final int adminOrderBatchShipCsvPerMinute;
         private final boolean redisEnabled;
         private final String redisKeyPrefix;
         private final int redisClearScanCount;
@@ -836,6 +857,10 @@ public class RateLimitService {
                        int userDeactivatePerHour,
                        int returnImageUploadPerMinute,
                        int stockAlertWritePerMinute,
+                       int loyaltyRedeemPerMinute,
+                       int orderReorderPerMinute,
+                       int couponGuestQuotePerMinute,
+                       int adminOrderBatchShipCsvPerMinute,
                        boolean redisEnabled,
                        String redisKeyPrefix,
                        int redisClearScanCount,
@@ -880,6 +905,10 @@ public class RateLimitService {
             this.userDeactivatePerHour = userDeactivatePerHour;
             this.returnImageUploadPerMinute = returnImageUploadPerMinute;
             this.stockAlertWritePerMinute = stockAlertWritePerMinute;
+            this.loyaltyRedeemPerMinute = loyaltyRedeemPerMinute;
+            this.orderReorderPerMinute = orderReorderPerMinute;
+            this.couponGuestQuotePerMinute = couponGuestQuotePerMinute;
+            this.adminOrderBatchShipCsvPerMinute = adminOrderBatchShipCsvPerMinute;
             this.redisEnabled = redisEnabled;
             this.redisKeyPrefix = redisKeyPrefix;
             this.redisClearScanCount = redisClearScanCount;

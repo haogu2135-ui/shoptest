@@ -39,6 +39,8 @@ public class ProductListQuery {
     private String collection;
     @Size(max = 40)
     private String status;
+    @Size(max = 40)
+    private String level;
     @Min(0)
     private Integer page;
     @Min(1)

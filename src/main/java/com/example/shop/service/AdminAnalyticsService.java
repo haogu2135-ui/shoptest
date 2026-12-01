@@ -1,25 +1,30 @@
 package com.example.shop.service;
 
 import com.example.shop.repository.AdminAnalyticsRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AdminAnalyticsService {
     public static final int DEFAULT_DAYS = 7;
@@ -30,12 +35,41 @@ public class AdminAnalyticsService {
     public static final int MAX_ABANDONED_CART_STALE_HOURS = 720;
     public static final int DEFAULT_ABANDONED_CART_LIMIT = 10;
     public static final int MAX_ABANDONED_CART_LIMIT = 50;
+    public static final int DEFAULT_REMIND_LIMIT = 20;
+    public static final int MAX_REMIND_LIMIT = 100;
+    public static final long REMINDER_COOLDOWN_HOURS = 24L;
+    private static final long DASHBOARD_CACHE_TTL_MS = 45_000L;
+    private static final int MAX_DASHBOARD_CACHE_ENTRIES = 64;
+    private static final int MAX_LOCAL_COOLDOWN_ENTRIES = 10_000;
+    private static final String REMINDER_COOLDOWN_KEY_PREFIX = "shop:abandoned-cart:remind:user:";
 
     private final AdminAnalyticsRepository analyticsRepository;
+    private final OrderEmailNotificationService orderEmailNotificationService;
+    private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
+    private final ConcurrentMap<String, CachedAnalyticsEntry> dashboardAnalyticsCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, Long> localReminderCooldowns = new ConcurrentHashMap<>();
     private Clock clock = Clock.systemDefaultZone();
+
+    public AdminAnalyticsService(AdminAnalyticsRepository analyticsRepository) {
+        this(analyticsRepository, null, null);
+    }
+
+    @Autowired
+    public AdminAnalyticsService(
+            AdminAnalyticsRepository analyticsRepository,
+            @Autowired(required = false) OrderEmailNotificationService orderEmailNotificationService,
+            @Autowired(required = false) ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        this.analyticsRepository = analyticsRepository;
+        this.orderEmailNotificationService = orderEmailNotificationService;
+        this.redisTemplateProvider = redisTemplateProvider;
+    }
 
     void setClock(Clock clock) {
         this.clock = clock == null ? Clock.systemDefaultZone() : clock;
+    }
+
+    public void clearDashboardAnalyticsCache() {
+        dashboardAnalyticsCache.clear();
     }
 
     public DateRange resolveDateRange(Integer days, String startDateText, String endDateText) {
@@ -73,6 +107,13 @@ public class AdminAnalyticsService {
     }
 
     public Map<String, Object> buildDashboardAnalytics(DateRange range) {
+        String cacheKey = range.getStartDate() + "|" + range.getEndDate() + "|" + range.getDays();
+        long nowMs = clock.millis();
+        CachedAnalyticsEntry cached = dashboardAnalyticsCache.get(cacheKey);
+        if (cached != null && cached.expiresAtMs > nowMs) {
+            return new LinkedHashMap<>(cached.payload);
+        }
+
         LocalDateTime currentStart = range.getStartDate().atStartOfDay();
         LocalDateTime currentEndExclusive = range.getEndDate().plusDays(1L).atStartOfDay();
         LocalDateTime previousStart = range.getStartDate().minusDays(range.getDays()).atStartOfDay();
@@ -100,9 +141,171 @@ public class AdminAnalyticsService {
                 DEFAULT_ABANDONED_CART_STALE_HOURS, DEFAULT_ABANDONED_CART_LIMIT));
         result.put("salesTrend", buildSalesTrend(range,
                 analyticsRepository.salesTrend(currentStart, currentEndExclusive)));
+        cacheDashboardAnalytics(cacheKey, result, nowMs);
         log.debug("Computed admin dashboard analytics for {}..{} ({} days)",
                 range.getStartDate(), range.getEndDate(), range.getDays());
-        return result;
+        return new LinkedHashMap<>(result);
+    }
+
+    public Map<String, Object> remindAbandonedCarts(Integer staleHours, Integer limit, Boolean dryRun) {
+        int resolvedStaleHours = staleHours == null ? DEFAULT_ABANDONED_CART_STALE_HOURS : staleHours;
+        int safeStaleHours = Math.max(MIN_ABANDONED_CART_STALE_HOURS,
+                Math.min(resolvedStaleHours, MAX_ABANDONED_CART_STALE_HOURS));
+        int resolvedLimit = limit == null ? DEFAULT_REMIND_LIMIT : limit;
+        int safeLimit = Math.max(1, Math.min(resolvedLimit, MAX_REMIND_LIMIT));
+        boolean isDryRun = Boolean.TRUE.equals(dryRun);
+        LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(safeStaleHours);
+        int queryLimit = Math.min(MAX_REMIND_LIMIT * 3, Math.max(safeLimit * 2, safeLimit));
+        List<Map<String, Object>> candidates = analyticsRepository.findStaleAbandonedCartUsers(cutoff, queryLimit);
+        List<Map<String, Object>> safeCandidates = candidates == null ? List.of() : candidates;
+
+        int eligibleCount = 0;
+        int sent = 0;
+        int skippedCooldown = 0;
+        int failed = 0;
+
+        for (Map<String, Object> row : safeCandidates) {
+            if (row == null) {
+                continue;
+            }
+            Long userId = mapNullableLong(row, "userId");
+            String email = mapString(row, "email");
+            if (userId == null || userId <= 0 || email == null || email.isBlank()) {
+                continue;
+            }
+            if (isDryRun) {
+                if (isReminderOnCooldown(userId)) {
+                    skippedCooldown++;
+                } else if (eligibleCount < safeLimit) {
+                    eligibleCount++;
+                }
+                continue;
+            }
+            if (eligibleCount >= safeLimit) {
+                break;
+            }
+            if (!tryAcquireReminderCooldown(userId)) {
+                skippedCooldown++;
+                continue;
+            }
+            eligibleCount++;
+            String username = mapString(row, "username");
+            int itemCount = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, mapLong(row, "itemCount")));
+            BigDecimal cartValue = mapMoney(row, "cartValue");
+            String topProductName = mapString(row, "topProductName");
+            boolean dispatched = orderEmailNotificationService != null
+                    && orderEmailNotificationService.trySendAbandonedCartReminderEmail(
+                    email, username, itemCount, cartValue, topProductName);
+            if (dispatched) {
+                sent++;
+            } else {
+                releaseReminderCooldown(userId);
+                failed++;
+            }
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("staleHours", safeStaleHours);
+        summary.put("limit", safeLimit);
+        summary.put("dryRun", isDryRun);
+        summary.put("candidates", safeCandidates.size());
+        summary.put("eligibleCount", eligibleCount);
+        summary.put("sent", sent);
+        summary.put("skippedCooldown", skippedCooldown);
+        summary.put("failed", failed);
+        summary.put("cooldownHours", REMINDER_COOLDOWN_HOURS);
+        log.info("Abandoned cart reminder run completed: staleHours={}, limit={}, dryRun={}, eligible={}, sent={}, skippedCooldown={}, failed={}",
+                safeStaleHours, safeLimit, isDryRun, eligibleCount, sent, skippedCooldown, failed);
+        return summary;
+    }
+
+    private void cacheDashboardAnalytics(String cacheKey, Map<String, Object> payload, long nowMs) {
+        if (dashboardAnalyticsCache.size() >= MAX_DASHBOARD_CACHE_ENTRIES) {
+            dashboardAnalyticsCache.entrySet().removeIf(entry -> entry.getValue().expiresAtMs <= nowMs);
+            if (dashboardAnalyticsCache.size() >= MAX_DASHBOARD_CACHE_ENTRIES) {
+                dashboardAnalyticsCache.entrySet().stream()
+                        .min(Comparator.comparingLong(entry -> entry.getValue().expiresAtMs))
+                        .map(Map.Entry::getKey)
+                        .ifPresent(dashboardAnalyticsCache::remove);
+            }
+        }
+        dashboardAnalyticsCache.put(cacheKey, new CachedAnalyticsEntry(new LinkedHashMap<>(payload), nowMs + DASHBOARD_CACHE_TTL_MS));
+    }
+
+    private boolean isReminderOnCooldown(Long userId) {
+        long nowMs = clock.millis();
+        Long localExpiry = localReminderCooldowns.get(userId);
+        if (localExpiry != null) {
+            if (localExpiry > nowMs) {
+                return true;
+            }
+            localReminderCooldowns.remove(userId, localExpiry);
+        }
+        StringRedisTemplate redis = redisTemplate();
+        if (redis != null) {
+            try {
+                return Boolean.TRUE.equals(redis.hasKey(REMINDER_COOLDOWN_KEY_PREFIX + userId));
+            } catch (RuntimeException ex) {
+                log.warn("Redis cooldown lookup failed for abandoned cart userId={}", userId, ex);
+            }
+        }
+        return false;
+    }
+
+    private boolean tryAcquireReminderCooldown(Long userId) {
+        long nowMs = clock.millis();
+        long expiresAtMs = nowMs + Duration.ofHours(REMINDER_COOLDOWN_HOURS).toMillis();
+        StringRedisTemplate redis = redisTemplate();
+        if (redis != null) {
+            try {
+                Boolean acquired = redis.opsForValue().setIfAbsent(
+                        REMINDER_COOLDOWN_KEY_PREFIX + userId,
+                        "1",
+                        Duration.ofHours(REMINDER_COOLDOWN_HOURS));
+                if (!Boolean.TRUE.equals(acquired)) {
+                    return false;
+                }
+                pruneLocalCooldownsIfNeeded(nowMs);
+                localReminderCooldowns.put(userId, expiresAtMs);
+                return true;
+            } catch (RuntimeException ex) {
+                log.warn("Redis cooldown acquire failed for abandoned cart userId={}; using local fallback", userId, ex);
+            }
+        }
+        pruneLocalCooldownsIfNeeded(nowMs);
+        boolean[] acquired = new boolean[1];
+        localReminderCooldowns.compute(userId, (ignored, currentExpiry) -> {
+            if (currentExpiry != null && currentExpiry > nowMs) {
+                acquired[0] = false;
+                return currentExpiry;
+            }
+            acquired[0] = true;
+            return expiresAtMs;
+        });
+        return acquired[0];
+    }
+
+    private void releaseReminderCooldown(Long userId) {
+        localReminderCooldowns.remove(userId);
+        StringRedisTemplate redis = redisTemplate();
+        if (redis != null) {
+            try {
+                redis.delete(REMINDER_COOLDOWN_KEY_PREFIX + userId);
+            } catch (RuntimeException ex) {
+                log.warn("Redis cooldown release failed for abandoned cart userId={}", userId, ex);
+            }
+        }
+    }
+
+    private void pruneLocalCooldownsIfNeeded(long nowMs) {
+        if (localReminderCooldowns.size() < MAX_LOCAL_COOLDOWN_ENTRIES) {
+            return;
+        }
+        localReminderCooldowns.entrySet().removeIf(entry -> entry.getValue() <= nowMs);
+    }
+
+    private StringRedisTemplate redisTemplate() {
+        return redisTemplateProvider == null ? null : redisTemplateProvider.getIfAvailable();
     }
 
     public Map<String, Object> getAbandonedCartInsights(Integer staleHours, Integer limit) {
@@ -522,6 +725,16 @@ public class AdminAnalyticsService {
             map.put("averageOrderValue", averageOrderValue);
             map.put("refundedAmount", refundedAmount);
             return map;
+        }
+    }
+
+    private static final class CachedAnalyticsEntry {
+        private final Map<String, Object> payload;
+        private final long expiresAtMs;
+
+        private CachedAnalyticsEntry(Map<String, Object> payload, long expiresAtMs) {
+            this.payload = payload;
+            this.expiresAtMs = expiresAtMs;
         }
     }
 }

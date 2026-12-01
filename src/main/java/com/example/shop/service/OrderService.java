@@ -23,6 +23,7 @@ import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.module.order.OrderModule;
+import com.example.shop.util.CsvUtils;
 import com.example.shop.util.ReviewImageUrlCodec;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +45,7 @@ import javax.persistence.PersistenceContext;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -1422,8 +1424,157 @@ public class OrderService implements OrderModule {
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Order> searchAdminOrders(String status,
+                                         String search,
+                                         String quick,
+                                         Boolean invoiceRequested,
+                                         int page,
+                                         int size) {
+        if (invoiceRequested == null) {
+            return searchAdminOrders(status, search, quick, page, size);
+        }
+        int safeSize = Math.max(1, Math.min(size, 5000));
+        int safePage = Math.max(1, page);
+        long offsetLong = (long) (safePage - 1) * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
+        return orderRepository.searchAdminOrdersWithInvoiceFilter(
+                        blankToNull(status), searchLikeTerm(search), blankToNull(quick), invoiceRequested, offset, safeSize)
+                .stream()
+                .map(this::enrichReturnInfo)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public int countAdminOrders(String status, String search, String quick) {
         return orderRepository.countAdminOrders(blankToNull(status), searchLikeTerm(search), blankToNull(quick));
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public int countAdminOrders(String status, String search, String quick, Boolean invoiceRequested) {
+        if (invoiceRequested == null) {
+            return countAdminOrders(status, search, quick);
+        }
+        return orderRepository.countAdminOrdersWithInvoiceFilter(
+                blankToNull(status), searchLikeTerm(search), blankToNull(quick), invoiceRequested);
+    }
+
+    public static List<String> adminOrderCsvHeaders() {
+        return List.of(
+                "id", "orderNo", "userId", "customerDisplayName", "customerEmail", "customerPhone", "customerType",
+                "originalAmount", "discountAmount", "shippingFee", "totalAmount", "refundedAmount", "couponName",
+                "status", "recipientName", "recipientPhone", "contactEmail", "shippingAddress", "paymentMethod",
+                "trackingCarrierCode", "trackingNumber", "returnTrackingNumber", "returnReason",
+                "invoiceRequested", "taxRfc", "taxLegalName", "taxCfdiUse", "taxPostalCode", "taxRegime",
+                "refundedAt", "createdAt", "updatedAt", "items"
+        );
+    }
+
+    public static List<Object> adminOrderCsvRow(Order order, List<OrderItem> items) {
+        List<OrderItem> safeItems = items == null ? List.of() : items;
+        String itemSummary = safeItems.stream()
+                .map(item -> item.getProductName() + " x " + item.getQuantity() + " @ " + item.getPrice())
+                .collect(Collectors.joining("; "));
+        return Arrays.asList(
+                order.getId(),
+                order.getOrderNo(),
+                order.getUserId(),
+                order.getCustomerDisplayName(),
+                order.getCustomerEmail(),
+                order.getCustomerPhone(),
+                order.getCustomerType(),
+                order.getOriginalAmount(),
+                order.getDiscountAmount(),
+                order.getShippingFee(),
+                order.getTotalAmount(),
+                order.getRefundedAmount(),
+                order.getCouponName(),
+                order.getStatus(),
+                order.getRecipientName(),
+                order.getRecipientPhone(),
+                order.getContactEmail(),
+                order.getShippingAddress(),
+                order.getPaymentMethod(),
+                order.getTrackingCarrierCode(),
+                order.getTrackingNumber(),
+                order.getReturnTrackingNumber(),
+                order.getReturnReason(),
+                Boolean.TRUE.equals(order.getInvoiceRequested()),
+                order.getTaxRfc(),
+                order.getTaxLegalName(),
+                order.getTaxCfdiUse(),
+                order.getTaxPostalCode(),
+                order.getTaxRegime(),
+                order.getRefundedAt(),
+                order.getCreatedAt(),
+                order.getUpdatedAt(),
+                itemSummary
+        );
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public void exportAdminOrdersCsv(Writer writer,
+                                     String status,
+                                     String search,
+                                     String quick,
+                                     int maxRows,
+                                     int batchSize) throws IOException {
+        exportAdminOrdersCsv(writer, status, search, quick, maxRows, batchSize, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public void exportAdminOrdersCsv(Writer writer,
+                                     String status,
+                                     String search,
+                                     String quick,
+                                     int maxRows,
+                                     int batchSize,
+                                     Boolean invoiceRequested) throws IOException {
+        if (writer == null) {
+            throw new IllegalArgumentException("CSV writer is required");
+        }
+        int safeBatchSize = Math.max(1, Math.min(batchSize, 5000));
+        int remaining = Math.max(0, maxRows);
+        writer.write('\uFEFF');
+        writer.write(CsvUtils.row(adminOrderCsvHeaders()));
+        writer.write("\r\n");
+
+        for (int page = 1; remaining > 0; page++) {
+            List<Order> orders = invoiceRequested == null
+                    ? searchAdminOrders(status, search, quick, page, safeBatchSize)
+                    : searchAdminOrders(status, search, quick, invoiceRequested, page, safeBatchSize);
+            if (orders == null || orders.isEmpty()) {
+                break;
+            }
+            boolean shortBatch = orders.size() < safeBatchSize;
+            if (orders.size() > remaining) {
+                orders = orders.subList(0, remaining);
+            }
+            List<Long> orderIds = orders.stream()
+                    .map(Order::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+            Map<Long, List<OrderItem>> itemsByOrderId = new LinkedHashMap<>();
+            if (!orderIds.isEmpty() && orderItemRepository != null) {
+                List<OrderItem> batchItems = orderItemRepository.findByOrderIds(orderIds);
+                if (batchItems != null) {
+                    for (OrderItem item : batchItems) {
+                        if (item != null && item.getOrderId() != null) {
+                            itemsByOrderId.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>()).add(item);
+                        }
+                    }
+                }
+            }
+            for (Order order : orders) {
+                writer.write(CsvUtils.row(adminOrderCsvRow(order, itemsByOrderId.getOrDefault(order.getId(), List.of()))));
+                writer.write("\r\n");
+                remaining--;
+            }
+            writer.flush();
+            if (shortBatch) {
+                break;
+            }
+        }
+        writer.flush();
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)

@@ -6,10 +6,13 @@ import com.example.shop.dto.SupportSessionCustomerResponse;
 import com.example.shop.dto.UserAddressResponse;
 import com.example.shop.dto.UserAdminSummaryResponse;
 import com.example.shop.dto.UserCouponResponse;
+import com.example.shop.entity.LoyaltyAccount;
+import com.example.shop.entity.LoyaltyLedger;
 import com.example.shop.entity.Notification;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.PetProfile;
+import com.example.shop.entity.SavedCartItem;
 import com.example.shop.entity.StockAlert;
 import com.example.shop.entity.SupportSession;
 import com.example.shop.entity.User;
@@ -17,16 +20,21 @@ import com.example.shop.entity.UserAddress;
 import com.example.shop.entity.UserCoupon;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.module.user.UserModule;
+import com.example.shop.repository.LoyaltyAccountRepository;
+import com.example.shop.repository.LoyaltyLedgerRepository;
 import com.example.shop.repository.NotificationMapper;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.PetProfileMapper;
+import com.example.shop.repository.SavedCartItemRepository;
 import com.example.shop.repository.StockAlertRepository;
 import com.example.shop.repository.SupportSessionMapper;
 import com.example.shop.repository.UserAddressMapper;
 import com.example.shop.repository.UserCouponMapper;
 import com.example.shop.repository.UserMapper;
 import com.example.shop.repository.WishlistMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import com.example.shop.util.ReviewImageUrlCodec;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,6 +120,15 @@ public class UserService implements UserModule {
 
     @Autowired(required = false)
     private SupportSessionMapper supportSessionMapper;
+
+    @Autowired(required = false)
+    private LoyaltyAccountRepository loyaltyAccountRepository;
+
+    @Autowired(required = false)
+    private LoyaltyLedgerRepository loyaltyLedgerRepository;
+
+    @Autowired(required = false)
+    private SavedCartItemRepository savedCartItemRepository;
 
     @Autowired(required = false)
     private JdbcTemplate jdbcTemplate;
@@ -487,6 +504,8 @@ public class UserService implements UserModule {
         snapshot.put("stockAlerts", buildExportStockAlerts(userId));
         snapshot.put("notifications", buildExportNotifications(userId));
         snapshot.put("supportSessions", buildExportSupportSessions(userId));
+        snapshot.put("loyalty", buildExportLoyalty(userId));
+        snapshot.put("savedCartItems", buildExportSavedCartItems(userId));
         return snapshot;
     }
 
@@ -805,6 +824,76 @@ public class UserService implements UserModule {
             }
         }
         return summaries;
+    }
+
+    private Map<String, Object> buildExportLoyalty(Long userId) {
+        Map<String, Object> loyalty = new LinkedHashMap<>();
+        Map<String, Object> accountData = new LinkedHashMap<>();
+        LoyaltyAccount account = loyaltyAccountRepository == null
+                ? null
+                : loyaltyAccountRepository.findById(userId).orElse(null);
+        accountData.put("pointsBalance", account == null || account.getPointsBalance() == null ? 0 : account.getPointsBalance());
+        accountData.put("lifetimePoints", account == null || account.getLifetimePoints() == null ? 0 : account.getLifetimePoints());
+        accountData.put("lifetimeSpend", account == null || account.getLifetimeSpend() == null
+                ? java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP)
+                : account.getLifetimeSpend());
+        accountData.put("tier", account == null || account.getTier() == null ? "BRONZE" : account.getTier());
+        accountData.put("updatedAt", account == null ? null : account.getUpdatedAt());
+        loyalty.put("account", accountData);
+
+        List<Map<String, Object>> ledgerItems = new ArrayList<>();
+        if (loyaltyLedgerRepository != null) {
+            Page<LoyaltyLedger> page = loyaltyLedgerRepository.findByUserIdOrderByCreatedAtDescIdDesc(
+                    userId, PageRequest.of(0, EXPORT_SECTION_LIMIT));
+            if (page != null && page.hasContent()) {
+                for (LoyaltyLedger row : page.getContent()) {
+                    if (row == null) {
+                        continue;
+                    }
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    entry.put("id", row.getId());
+                    entry.put("deltaPoints", row.getDeltaPoints());
+                    entry.put("balanceAfter", row.getBalanceAfter());
+                    entry.put("eventType", row.getEventType());
+                    entry.put("referenceType", row.getReferenceType());
+                    entry.put("referenceId", row.getReferenceId());
+                    entry.put("referenceKey", row.getReferenceKey());
+                    entry.put("spendDelta", row.getSpendDelta());
+                    entry.put("description", row.getDescription());
+                    entry.put("createdAt", row.getCreatedAt());
+                    ledgerItems.add(entry);
+                }
+            }
+        }
+        loyalty.put("ledger", ledgerItems);
+        return loyalty;
+    }
+
+    private List<Map<String, Object>> buildExportSavedCartItems(Long userId) {
+        if (savedCartItemRepository == null) {
+            return List.of();
+        }
+        List<SavedCartItem> items = savedCartItemRepository.findByUserIdOrderByUpdatedAtDescIdDesc(userId);
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.min(items.size(), EXPORT_SECTION_LIMIT);
+        List<Map<String, Object>> exported = new ArrayList<>(limit);
+        for (int index = 0; index < limit; index++) {
+            SavedCartItem item = items.get(index);
+            if (item == null) {
+                continue;
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", item.getId());
+            entry.put("productId", item.getProductId());
+            entry.put("quantity", item.getQuantity());
+            entry.put("selectedSpecs", item.getSelectedSpecs());
+            entry.put("createdAt", item.getCreatedAt());
+            entry.put("updatedAt", item.getUpdatedAt());
+            exported.add(entry);
+        }
+        return exported;
     }
 
     public long count() {
