@@ -577,4 +577,20 @@ describe('AccessibleMessageLiveRegion', () => {
     expect(indexCss).toContain('.ant-table.ant-table-ping-left .ant-table-container::before');
     expect(indexCss).toContain('.ant-table.ant-table-ping-right .ant-table-container::after');
   });
+
+  it('uses dedicated couponsSubtitle copy, h2 footer headings without level skip, and mounts LazyCompareTrayHost', () => {
+    const appSource = readAppSource();
+    const appCss = fs.readFileSync(path.resolve(__dirname, 'App.css'), 'utf8');
+
+    expect(appSource).toContain("text: t('footer.couponsSubtitle')");
+    expect(appSource).not.toContain("text: t('nav.download')");
+    expect(appSource).toContain("<h2>{t('footer.customerCare')}</h2>");
+    expect(appSource).toContain("<h2>{t('footer.about')}</h2>");
+    expect(appSource).toContain("<h2>{t('footer.payments')}</h2>");
+    expect(appSource).not.toMatch(/className="shop-footer__columns"[\s\S]*?<h3>/);
+    expect(appSource).toContain('<LazyCompareTrayHost />');
+    expect(appCss).toContain('.shop-footer h2,');
+    expect(appCss).toContain('--shop-z-compare-tray:');
+    expect(appCss).toContain('.shop-compare-tray');
+  });
 });

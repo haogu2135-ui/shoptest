@@ -1023,4 +1023,32 @@ describe('Navbar Android app download entry', () => {
       expect(screen.getByTestId('nav-loyalty-pill')).toHaveTextContent('615 pts');
     });
   });
+
+  it('guards the / search shortcut while a modal focus trap is active', async () => {
+    const { activateFocusTrap } = await import('../utils/focusTrap');
+    const panel = document.createElement('div');
+    const trapButton = document.createElement('button');
+    trapButton.textContent = 'Modal action';
+    panel.appendChild(trapButton);
+    document.body.appendChild(panel);
+
+    renderNavbar();
+    await flushScheduledIdleTasks();
+
+    const searchInput = document.querySelector('.shop-nav__search input') as HTMLInputElement;
+    expect(searchInput).not.toBeNull();
+
+    const releaseTrap = activateFocusTrap({ getPanel: () => panel });
+    trapButton.focus();
+    expect(document.activeElement).toBe(trapButton);
+
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(trapButton);
+
+    releaseTrap();
+    panel.remove();
+
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(searchInput);
+  });
 });

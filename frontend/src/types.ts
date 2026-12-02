@@ -869,6 +869,7 @@ export interface SeckillItem {
     limitPerUser: number;
     productStock?: number;
     optionGroups?: Array<{ name: string; values?: string[]; options?: string[] }>;
+    variants?: ProductVariant[];
 }
 
 export interface SeckillCampaign {
@@ -2136,4 +2137,53 @@ export interface AdminLoyaltyAdjustResponse {
 export interface AdminBatchShipTemplateMetadata {
     sampleFallback: boolean;
     rowCount: number;
+}
+
+export interface AdminEmailDeliveryItem {
+    id: number;
+    templateType: string;
+    recipientEmail: string;
+    subject: string;
+    status: 'PENDING_RETRY' | 'FAILED' | 'SENT' | string;
+    attemptCount: number;
+    maxAttempts: number;
+    nextRetryAt?: string | null;
+    referenceType?: string | null;
+    referenceId?: string | null;
+    lastError?: string | null;
+    hasHtml?: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface AdminEmailDeliverySummary {
+    total: number;
+    pendingRetry: number;
+    failed: number;
+    sent: number;
+}
+
+export interface AdminEmailDeliveryPage {
+    items: AdminEmailDeliveryItem[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+    summary: AdminEmailDeliverySummary;
+}
+
+export interface AdminEmailDeliveryReplayResponse extends AdminEmailDeliveryItem {
+    replayed: boolean;
+    delivery: AdminEmailDeliveryItem;
+}
+
+export interface AdminReviewBatchStatusResponse {
+    status: string;
+    updatedCount: number;
+    requestedCount: number;
+}
+
+export interface AdminCsvExportResult {
+    rowCount: number;
+    truncated: boolean;
 }

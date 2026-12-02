@@ -378,34 +378,8 @@ body.shop-mobile-app :where(.ant-btn, button, a[role='button']):active {
   transform: scale(0.98);
 }
 
-body.shop-mobile-app :where(
-  a[href],
-  button,
-  [role='button'],
-  [tabindex]:not([tabindex='-1']),
-  input,
-  textarea,
-  select,
-  summary,
-  .ant-btn,
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-input-number-input,
-  .ant-picker,
-  .ant-radio-button-wrapper,
-  .ant-switch,
-  .ant-segmented-item,
-  .ant-tabs-tab,
-  .ant-pagination-item,
-  .ant-pagination-prev,
-  .ant-pagination-next,
-  .ant-dropdown-menu-item,
-  .ant-select-item-option,
-  .ant-cascader-menu-item,
-  .shop-nav__bottomItem,
-  .shop-nav__megaButton
-):focus-visible {
+body.shop-mobile-app :where(a[href], button, [role='button'], [tabindex]:not([tabindex='-1']), input, textarea, select, summary, .ant-btn, .ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-picker, .ant-radio-button-wrapper, .ant-switch, .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-select-item-option, .shop-nav__bottomItem, .shop-nav__megaButton):focus-visible,
+body.shop-mobile-app :where(.ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-picker-focused, .ant-select-focused .ant-select-selector, .ant-checkbox-wrapper:has(input:focus-visible), .ant-radio-wrapper:has(input:focus-visible), .ant-tabs-tab:has(.ant-tabs-tab-btn:focus-visible)) {
   outline: 3px solid rgba(238, 77, 45, 0.82) !important;
   outline-offset: 3px;
   box-shadow:
@@ -2734,13 +2708,7 @@ body.shop-mobile-app .ant-picker-input > input::placeholder {
   color: #6b796d !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-btn-default:not(.ant-btn-dangerous),
-  .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(.ant-btn-text),
-  .ant-pagination-item,
-  .ant-pagination-prev .ant-pagination-item-link,
-  .ant-pagination-next .ant-pagination-item-link
-) {
+body.shop-mobile-app :is(.ant-btn-default:not(.ant-btn-dangerous), .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(.ant-btn-text), .ant-pagination-item, .ant-pagination-prev .ant-pagination-item-link, .ant-pagination-next .ant-pagination-item-link) {
   background: linear-gradient(180deg, #fff1df, #eaf4ec) !important;
   border-color: rgba(18, 71, 52, 0.18) !important;
   color: #124734 !important;
@@ -2876,15 +2844,7 @@ body.shop-mobile-app .ant-select-selection-placeholder {
   opacity: 1 !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-btn-default:not(.ant-btn-dangerous),
-  .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(.ant-btn-text),
-  .ant-pagination-item,
-  .ant-pagination-prev .ant-pagination-item-link,
-  .ant-pagination-next .ant-pagination-item-link,
-  .ant-select-clear,
-  .ant-picker-clear
-) {
+body.shop-mobile-app :where(.ant-btn-default:not(.ant-btn-dangerous), .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(.ant-btn-text), .ant-pagination-item, .ant-pagination-prev .ant-pagination-item-link, .ant-pagination-next .ant-pagination-item-link, .ant-select-clear, .ant-picker-clear) {
   border-color: var(--app-line) !important;
   background: linear-gradient(180deg, #fff1df, #e6f2e8) !important;
   color: var(--app-primary) !important;
@@ -3167,32 +3127,12 @@ body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center__c
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center__card:not(.profile-action-center__card--pay):not(.profile-action-center__card--return),
-  .profile-mobile-entry__item:not(.profile-mobile-entry__item--active),
-  .profile-orders__tab:not(.profile-orders__tab--active),
-  .profile-health-panel__chips .ant-tag-green,
-  .profile-pet-insights__card .ant-tag-green,
-  .profile-pet-shop-path .ant-tag-green,
-  .profile-section-card .ant-tag-green,
-  .profile-order-card .ant-tag-green,
-  .profile-mobile-safe-modal .ant-tag-green
-) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center__card:not(.profile-action-center__card--pay):not(.profile-action-center__card--return), .profile-mobile-entry__item:not(.profile-mobile-entry__item--active), .profile-orders__tab:not(.profile-orders__tab--active), .profile-health-panel__chips .ant-tag-green, .profile-pet-insights__card .ant-tag-green, .profile-pet-shop-path .ant-tag-green, .profile-section-card .ant-tag-green, .profile-order-card .ant-tag-green, .profile-mobile-safe-modal .ant-tag-green) {
   background: #fff4e8 !important;
   color: #173f2b !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center__card:not(.profile-action-center__card--pay):not(.profile-action-center__card--return),
-  .profile-mobile-entry__item:not(.profile-mobile-entry__item--active),
-  .profile-orders__tab:not(.profile-orders__tab--active),
-  .profile-health-panel__chips .ant-tag-green,
-  .profile-pet-insights__card .ant-tag-green,
-  .profile-pet-shop-path .ant-tag-green,
-  .profile-section-card .ant-tag-green,
-  .profile-order-card .ant-tag-green,
-  .profile-mobile-safe-modal .ant-tag-green
-) :where(.ant-typography, span, strong, small, .anticon) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center__card:not(.profile-action-center__card--pay):not(.profile-action-center__card--return), .profile-mobile-entry__item:not(.profile-mobile-entry__item--active), .profile-orders__tab:not(.profile-orders__tab--active), .profile-health-panel__chips .ant-tag-green, .profile-pet-insights__card .ant-tag-green, .profile-pet-shop-path .ant-tag-green, .profile-section-card .ant-tag-green, .profile-order-card .ant-tag-green, .profile-mobile-safe-modal .ant-tag-green) :where(.ant-typography, span, strong, small, .anticon) {
   color: #173f2b !important;
 }
 
@@ -3275,69 +3215,8 @@ body.shop-mobile-app :where(.cart-drawer, .cart-drawer .ant-drawer-content, .car
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .ant-alert, .ant-descriptions, .ant-empty, .ant-statistic, .ant-table, .ant-table-wrapper, .ant-tabs, .ant-tabs-content-holder, .cart-page, .checkout-page, .coupon-center-page, .profile-page, .wishlist-page, .stock-alerts-page, .notifications-page, .customer-support-widget__panel) :where(
-  .ant-typography,
-  .ant-card-meta-title,
-  .ant-card-head-title,
-  .ant-list-item-meta-title,
-  .ant-descriptions-title,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-empty-description,
-  .ant-form-item-label > label,
-  .ant-progress-text,
-  .ant-result-title,
-  .ant-result-subtitle,
-  .ant-statistic-title,
-  .ant-statistic-content,
-  .ant-statistic-content-prefix,
-  .ant-statistic-content-suffix,
-  .ant-statistic-content-value,
-  .ant-steps-item-title,
-  .ant-steps-item-description,
-  .ant-table-cell,
-  .ant-timeline-item-content,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  label,
-  small,
-  strong,
-  em,
-  b,
-  a,
-  span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number):not(.ant-progress-text)
-),
-body.shop-mobile-app :where(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(
-  .ant-drawer-title,
-  .ant-modal-title,
-  .ant-typography,
-  .ant-card-meta-title,
-  .ant-list-item-meta-title,
-  .ant-descriptions-title,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-form-item-label > label,
-  .ant-statistic-title,
-  .ant-statistic-content,
-  .ant-statistic-content-value,
-  h1,
-  h2,
-  h3,
-  h4,
-  p,
-  label,
-  small,
-  strong,
-  em,
-  b,
-  a,
-  span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number)
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .ant-alert, .ant-descriptions, .ant-empty, .ant-statistic, .ant-table, .ant-table-wrapper, .ant-tabs, .ant-tabs-content-holder, .cart-page, .checkout-page, .coupon-center-page, .profile-page, .wishlist-page, .stock-alerts-page, .notifications-page, .customer-support-widget__panel) :where(.ant-typography, .ant-card-meta-title, .ant-card-head-title, .ant-list-item-meta-title, .ant-descriptions-title, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-empty-description, .ant-form-item-label > label, .ant-progress-text, .ant-statistic-title, .ant-statistic-content, .ant-statistic-content-prefix, .ant-statistic-content-suffix, .ant-statistic-content-value, .ant-table-cell, h1, h2, h3, h4, h5, h6, p, label, small, strong, em, b, a, span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number):not(.ant-progress-text)),
+body.shop-mobile-app :where(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(.ant-drawer-title, .ant-modal-title, .ant-typography, .ant-card-meta-title, .ant-list-item-meta-title, .ant-descriptions-title, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-form-item-label > label, .ant-statistic-title, .ant-statistic-content, .ant-statistic-content-value, h1, h2, h3, h4, p, label, small, strong, em, b, a, span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number)) {
   color: var(--app-on-light) !important;
 }
 
@@ -3384,28 +3263,7 @@ body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__hero
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) :where(
-  .ant-typography,
-  .ant-typography-secondary,
-  .ant-statistic-title,
-  .ant-statistic-content,
-  .ant-card-meta-title,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  label,
-  small,
-  strong,
-  em,
-  b,
-  a,
-  .anticon,
-  span:not(.ant-badge-count):not(.ant-scroll-number)
-) {
+body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) :where(.ant-typography, .ant-typography-secondary, .ant-statistic-title, .ant-statistic-content, .ant-card-meta-title, h1, h2, h3, h4, h5, h6, p, label, small, strong, em, b, a, .anticon, span:not(.ant-badge-count):not(.ant-scroll-number)) {
   color: var(--app-on-dark) !important;
 }
 
@@ -3442,17 +3300,7 @@ body.shop-mobile-app :where(.ant-btn-primary, .ant-btn-primary *, .ant-badge-cou
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu,
-  .ant-dropdown-menu-submenu,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown,
-  .ant-picker-dropdown .ant-picker-panel-container,
-  .ant-popover-inner,
-  .ant-message-notice-content,
-  .ant-notification-notice,
-  .shop-mobile-popup-layer:not(.shop-popconfirm)
-) {
+body.shop-mobile-app :where(.ant-dropdown-menu, .ant-dropdown-menu-submenu, .ant-select-dropdown, .ant-picker-dropdown .ant-picker-panel-container, .ant-popover-inner, .shop-mobile-popup-layer:not(.shop-popconfirm)) {
   background: var(--app-panel-gradient) !important;
   color: var(--app-on-light) !important;
 }
@@ -3555,13 +3403,7 @@ body.shop-mobile-app :where(.ant-modal-root, .ant-modal-mask, .ant-modal-wrap, .
   z-index: var(--shop-mobile-overlay-z) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown,
-  .ant-picker-dropdown,
-  .shop-mobile-popup-layer:not(.shop-popconfirm)
-) {
+body.shop-mobile-app :where(.ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .shop-mobile-popup-layer:not(.shop-popconfirm)) {
   max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   max-height: min(70dvh, 520px) !important;
   overflow: auto !important;
@@ -4168,20 +4010,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-ca
   box-shadow: var(--app-polish-shadow) !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .shopee-product, .product-list__card, .product-list__toolbar, .product-list__mobileNextStep, .product-list__mobileConversionBar, .cart-page__summaryStripCard, .cart-page__recentRecovery, .cart-page__savedCard, .checkout-page__sectionCard, .checkout-page__paymentMethod) :where(
-  .ant-typography,
-  h1,
-  h2,
-  h3,
-  h4,
-  p,
-  span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number),
-  strong,
-  small,
-  label,
-  a,
-  button:not(.ant-btn-primary)
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .shopee-product, .product-list__card, .product-list__toolbar, .product-list__mobileNextStep, .product-list__mobileConversionBar, .cart-page__summaryStripCard, .cart-page__recentRecovery, .cart-page__savedCard, .checkout-page__sectionCard, .checkout-page__paymentMethod) :where(.ant-typography, h1, h2, h3, h4, p, span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number), strong, small, label, a, button:not(.ant-btn-primary)) {
   color: var(--app-polish-ink) !important;
   -webkit-text-fill-color: var(--app-polish-ink) !important;
 }
@@ -5193,15 +5022,7 @@ body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-mo
   min-width: 44px !important;
 }
 
-body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer) :is(
-  input:not([type="checkbox"]):not([type="radio"]),
-  textarea,
-  select,
-  .ant-input,
-  .ant-input-number-input,
-  .ant-select-selection-search-input,
-  .ant-picker-input > input
-) {
+body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select, .ant-input, .ant-input-number-input, .ant-select-selection-search-input, .ant-picker-input > input) {
   font-size: 16px !important;
 }
 
@@ -7457,15 +7278,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart
     transform: translateY(calc(100% + 18px)) !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__bottomBar :where(
-    .shop-nav__bottomItem,
-    .shop-nav__bottomItem > span:not(.anticon):not(.ant-badge):not(.ant-scroll-number),
-    .ant-badge-count,
-    .ant-badge-count bdi,
-    .ant-scroll-number,
-    .ant-scroll-number-only,
-    .ant-scroll-number-only-unit
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__bottomBar :where(.shop-nav__bottomItem, .shop-nav__bottomItem > span:not(.anticon):not(.ant-badge):not(.ant-scroll-number), .ant-badge-count, .ant-badge-count bdi, .ant-scroll-number, .ant-scroll-number-only, .ant-scroll-number-only-unit) {
     font-size: 12px !important;
     line-height: 1.1 !important;
   }
@@ -7643,10 +7456,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart
     overflow-wrap: anywhere !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField .ant-input-group-addon .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-    .shopee-login-form__field--code .shopee-login-codeButton > span:not(.anticon):not(.ant-btn-icon)
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField .ant-input-group-addon .ant-btn > span:not(.anticon):not(.ant-btn-icon), .shopee-login-form__field--code .shopee-login-codeButton > span:not(.anticon):not(.ant-btn-icon)) {
     min-width: 0 !important;
     max-width: 100% !important;
     overflow: visible !important;
@@ -8706,11 +8516,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profil
   -webkit-text-fill-color: #102f22 !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .profile-overview__stat span,
-  .pet-gallery-hero__statTitle,
-  .coupon-center-page__statCard > span:not(.coupon-center-page__statIcon)
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profile-overview__stat span, .pet-gallery-hero__statTitle, .coupon-center-page__statCard > span:not(.coupon-center-page__statIcon)) {
   color: #3f5147 !important;
   -webkit-text-fill-color: #3f5147 !important;
 }

@@ -168,6 +168,7 @@ public class OrderService implements OrderModule {
     private final ConcurrentMap<String, ReentrantLock> guestUserCreationLocks = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, DashboardOrderStatsCacheEntry> dashboardOrderStatsCache = new ConcurrentHashMap<>();
     private final ThreadLocal<List<PendingStockLedgerMovement>> pendingCheckoutStockLedgerMovements = new ThreadLocal<>();
+    private final ThreadLocal<Set<Long>> pendingRestockedFromZeroProductIds = new ThreadLocal<>();
     private volatile AdminOrderSummaryCacheEntry adminOrderSummaryCache;
 
     @Autowired
@@ -3838,13 +3839,28 @@ public class OrderService implements OrderModule {
             target.computeIfAbsent(item.getProductId(), ignored -> new ArrayList<>()).add(item);
         }
         Set<Long> restockedFromZeroIds = new LinkedHashSet<>();
-        restoreSimpleProductStock(simpleItemsByProductId, restockedFromZeroIds);
-        restoreVariantProductStock(variantItemsByProductId, restockedFromZeroIds);
+        pendingRestockedFromZeroProductIds.set(restockedFromZeroIds);
+        try {
+            restoreSimpleProductStock(simpleItemsByProductId);
+            restoreVariantProductStock(variantItemsByProductId);
+        } finally {
+            pendingRestockedFromZeroProductIds.remove();
+        }
         Set<Long> restoredIds = new HashSet<>();
         restoredIds.addAll(simpleItemsByProductId.keySet());
         restoredIds.addAll(variantItemsByProductId.keySet());
         evictProductCachesAfterCommit(restoredIds);
         notifyRestockedProductsAfterCommit(restockedFromZeroIds);
+    }
+
+    private void recordRestockedFromZeroProductId(Long productId) {
+        if (productId == null || productId <= 0) {
+            return;
+        }
+        Set<Long> collector = pendingRestockedFromZeroProductIds.get();
+        if (collector != null) {
+            collector.add(productId);
+        }
     }
 
     private void evictProductCachesAfterCommit(java.util.Collection<Long> productIds) {
@@ -3878,11 +3894,6 @@ public class OrderService implements OrderModule {
     }
 
     private void restoreSimpleProductStock(Map<Long, List<OrderItem>> itemsByProductId) {
-        restoreSimpleProductStock(itemsByProductId, new LinkedHashSet<>());
-    }
-
-    private void restoreSimpleProductStock(Map<Long, List<OrderItem>> itemsByProductId,
-                                           Set<Long> restockedFromZeroIds) {
         for (Map.Entry<Long, List<OrderItem>> entry : itemsByProductId.entrySet()) {
             int totalQuantity = entry.getValue().stream()
                     .map(OrderItem::getQuantity)
@@ -3894,8 +3905,8 @@ public class OrderService implements OrderModule {
                 Integer freshStock = resolveRestockedScalarStock(entry.getKey(), totalQuantity);
                 int stockAfter = freshStock != null ? freshStock : totalQuantity;
                 int stockBefore = Math.max(0, stockAfter - totalQuantity);
-                if (stockBefore <= 0 && stockAfter > 0 && restockedFromZeroIds != null) {
-                    restockedFromZeroIds.add(entry.getKey());
+                if (stockBefore <= 0 && stockAfter > 0) {
+                    recordRestockedFromZeroProductId(entry.getKey());
                 }
                 if (inventoryStockLedgerService != null) {
                     recordStockLedgerSafely(
@@ -3926,11 +3937,6 @@ public class OrderService implements OrderModule {
     }
 
     private void restoreVariantProductStock(Map<Long, List<OrderItem>> itemsByProductId) {
-        restoreVariantProductStock(itemsByProductId, new LinkedHashSet<>());
-    }
-
-    private void restoreVariantProductStock(Map<Long, List<OrderItem>> itemsByProductId,
-                                            Set<Long> restockedFromZeroIds) {
         Map<Long, Product> productsById = loadProductsForStockRestoration(itemsByProductId.keySet());
         for (Map.Entry<Long, List<OrderItem>> entry : itemsByProductId.entrySet()) {
             Product product = productsById.get(entry.getKey());
@@ -3960,8 +3966,8 @@ public class OrderService implements OrderModule {
             productRepository.save(product);
             if (totalScalarUnits > 0) {
                 int stockAfter = product.getStock() == null ? stockBefore + totalScalarUnits : product.getStock();
-                if (stockBefore <= 0 && stockAfter > 0 && restockedFromZeroIds != null) {
-                    restockedFromZeroIds.add(product.getId());
+                if (stockBefore <= 0 && stockAfter > 0) {
+                    recordRestockedFromZeroProductId(product.getId());
                 }
                 recordStockLedgerSafely(
                         product.getId(),

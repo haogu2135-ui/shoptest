@@ -542,7 +542,8 @@
     "guaranteeReturnsDesc": "Hassle-free pet gear returns",
     "guaranteeSupportTitle": "24/7 Pet Care Support",
     "guaranteeSupportDesc": "Dedicated order & care help",
-    "paymentBadgesLabel": "Accepted payment methods"
+    "paymentBadgesLabel": "Accepted payment methods",
+    "couponsSubtitle": "Claim member vouchers & seasonal deals"
   },
   "pages": {
     "keywords": {
@@ -1281,7 +1282,22 @@
       "authGateTitle": "Sign in to save favorites",
       "authGateHint": "Log in to sync wishlist items across devices, or keep browsing products and coupons first.",
       "authGateLogin": "Log in",
-      "authGateRegister": "Create account"
+      "authGateRegister": "Create account",
+      "filterAll": "All ({count})",
+      "filterReady": "Ready to add ({count})",
+      "filterOptions": "Needs options ({count})",
+      "filterLowStock": "Low stock ({count})",
+      "filterUnavailable": "Unavailable ({count})",
+      "sortLabel": "Sort wishlist",
+      "sortSaved": "Recently saved",
+      "sortPriceAsc": "Price: Low to High",
+      "sortPriceDesc": "Price: High to Low",
+      "sortLowStock": "Low stock first",
+      "filteredEmpty": "No saved items match this filter.",
+      "resetFilter": "Show all saved items",
+      "variantPickerTitle": "Select options for {name}",
+      "variantPickerConfirm": "Add selected to cart",
+      "variantPickerRequired": "Please select all required options."
     },
     "notifications": {
       "title": "Notifications",
@@ -2266,7 +2282,24 @@
       "sourceValues": {
         "EXCEPTION": "Exception monitor",
         "SELF_CHECK": "Self-check"
-      }
+      },
+      "permissionsLoadFailed": "Failed to verify alert permissions. Please retry.",
+      "tabAlerts": "System Alerts",
+      "tabEmailDeliveries": "Email Deliveries",
+      "emailDeliveriesLoadFailed": "Failed to load email delivery logs",
+      "emailDeliveriesEmpty": "No email delivery failures recorded.",
+      "emailStatusAll": "All statuses",
+      "emailStatusPendingRetry": "Pending Retry",
+      "emailStatusFailed": "Failed",
+      "emailStatusSent": "Sent",
+      "emailTemplate": "Template",
+      "emailRecipient": "Recipient",
+      "emailSubject": "Subject",
+      "emailAttempts": "Attempts",
+      "emailLastError": "Last Error",
+      "emailReplay": "Replay",
+      "emailReplaySuccess": "Email delivery replayed successfully",
+      "emailReplayFailed": "Email delivery replay failed"
     },
     "ipBlacklistAdmin": {
       "title": "IP Blacklist",
@@ -2651,7 +2684,9 @@
       },
       "batchApprove": "Approve Selected",
       "batchHide": "Hide Selected",
-      "photoPreviewTitle": "Review Photo Preview"
+      "photoPreviewTitle": "Review Photo Preview",
+      "batchUpdateSuccess": "Updated {updated} of {requested} reviews",
+      "batchUpdateFailed": "Failed to update selected reviews"
     },
     "adminQuestions": {
       "title": "Product questions",
@@ -3377,7 +3412,8 @@
       "internalNotesFailed": "Failed to load or save internal notes",
       "timelineTitle": "Order event timeline",
       "timelineEmpty": "No timeline events recorded yet.",
-      "timelineFailed": "Failed to load order timeline"
+      "timelineFailed": "Failed to load order timeline",
+      "internalNotesReadOnlyHint": "Read-only access: status or fulfillment permission is required to add internal notes."
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3589,7 +3625,11 @@
         "LOYALTY_POINTS_ADJUST": "Adjust loyalty points",
         "ABANDONED_CART_REMIND": "Send abandoned-cart reminders",
         "PRODUCT_BATCH_UPDATE": "Bulk product update",
-        "ORDER_INTERNAL_NOTE_ADD": "Add order internal note"
+        "ORDER_INTERNAL_NOTE_ADD": "Add order internal note",
+        "EMAIL_DELIVERY_REPLAY": "Replay email delivery",
+        "LOYALTY_ACCOUNTS_EXPORT": "Export loyalty accounts",
+        "PRODUCT_CATALOG_EXPORT": "Export product catalog",
+        "REVIEW_BATCH_STATUS": "Batch update review status"
       },
       "resourceTypeLabels": {
         "USER": "User",
@@ -4342,7 +4382,9 @@
       "batchEditBaseMxnHint": "All product prices are stored in base MXN.",
       "batchEditSubmit": "Apply bulk update",
       "batchEditSuccess": "Updated {count} products.",
-      "batchEditFailed": "Bulk product update failed"
+      "batchEditFailed": "Bulk product update failed",
+      "exportTruncated": "Exported the first {count} products (limit reached). Narrow filters to export remaining items.",
+      "exportFailed": "Failed to export products CSV"
     },
     "productList": {
       "title": "Categories",
@@ -4498,7 +4540,9 @@
       "recoveryChipCatTreats": "Cat treats",
       "recoveryChipToys": "Pet toys",
       "recoveryChipBestsellers": "Bestsellers",
-      "petShopForChip": "Shop for {pet}"
+      "petShopForChip": "Shop for {pet}",
+      "petSwitcherLabel": "Switch pet profile",
+      "petActivePill": "Shopping for {name}"
     },
     "compare": {
       "title": "Product comparison",
@@ -4557,7 +4601,15 @@
       "notifyAdded": "We will notify you when this item is back in stock.",
       "notifyRemoved": "Restock alert removed.",
       "addingToCart": "Adding...",
-      "addingAll": "Adding ready items..."
+      "addingAll": "Adding ready items...",
+      "trayRegionLabel": "Product comparison tray",
+      "trayCount": "Compare ({count}/{max})",
+      "trayCompareNow": "Compare Now",
+      "trayClear": "Clear",
+      "trayRemoveItem": "Remove {name} from compare",
+      "copyLink": "Copy compare link",
+      "linkCopied": "Compare link copied",
+      "linkCopyFailed": "Unable to copy compare link"
     },
     "stockAlerts": {
       "title": "Back-in-stock alerts",
@@ -4673,7 +4725,10 @@
       "emptyCoupons": "Browse coupons",
       "resetFilters": "Reset Finder Filters",
       "matchScorePercent": "{percent}% match",
-      "quickAdd": "Quick Add"
+      "quickAdd": "Quick Add",
+      "matchForPet": "Match for {name}",
+      "savedPetsLabel": "Saved pets",
+      "prefilledForPet": "Pre-filled preferences for {name}"
     },
     "petGallery": {
       "eyebrow": "Community gallery",
@@ -5006,7 +5061,14 @@
       "loyaltyEarnSignInHint": "Sign in to earn ~{points} Paw Points",
       "petAutoFitTitle": "Recommended for {pet}",
       "petAutoFitHint": "Based on {pet} ({weight} kg): recommended size {size}",
-      "petAutoFitApplySize": "Select size {size}"
+      "petAutoFitApplySize": "Select size {size}",
+      "petSwitcherLabel": "Check fit for another pet",
+      "qaFilterAll": "All ({count})",
+      "qaFilterAnswered": "Answered ({count})",
+      "qaStartersLabel": "Quick question starters",
+      "qaStarterSizing": "Which size fits my pet's weight and measurements?",
+      "qaStarterMaterials": "What materials or ingredients are used, and is it pet-safe?",
+      "qaStarterDelivery": "How fast does it ship and how is it packaged?"
     },
     "permissions": {
       "title": "Permission management",
@@ -5156,7 +5218,11 @@
       "confirmStopTitle": "Stop container {name}?",
       "confirmStopDesc": "Stopping this live container may interrupt dependent services.",
       "confirmRestartTitle": "Restart container {name}?",
-      "confirmRestartDesc": "Restarting this live container will briefly interrupt active connections."
+      "confirmRestartDesc": "Restarting this live container will briefly interrupt active connections.",
+      "permissionsLoadFailed": "Failed to verify Docker permissions. Container actions are temporarily disabled.",
+      "startContainerAria": "Start container {name}",
+      "stopContainerAria": "Stop container {name}",
+      "restartContainerAria": "Restart container {name}"
     },
     "adminLoyalty": {
       "title": "Loyalty & Points",
@@ -5198,7 +5264,10 @@
       "exportCsv": "Export CSV",
       "adjustButton": "Adjust",
       "viewUserButton": "View User",
-      "emptyAccounts": "No loyalty accounts match your current filters."
+      "emptyAccounts": "No loyalty accounts match your current filters.",
+      "exportSuccess": "Exported {count} loyalty accounts to CSV",
+      "exportTruncated": "Exported the first {count} loyalty accounts (limit reached). Narrow filters to export remaining records.",
+      "exportFailed": "Failed to export loyalty accounts CSV"
     },
     "supportAdmin": {
       "customer360Title": "Customer 360°",

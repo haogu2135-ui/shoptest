@@ -542,7 +542,8 @@
     "guaranteeReturnsDesc": "宠品退换流程省心快捷",
     "guaranteeSupportTitle": "7×24 宠护客服",
     "guaranteeSupportDesc": "专属顾问随时为您解答",
-    "paymentBadgesLabel": "支持的支付方式"
+    "paymentBadgesLabel": "支持的支付方式",
+    "couponsSubtitle": "领取会员优惠券与当季特惠"
   },
   "pages": {
     "keywords": {
@@ -1194,7 +1195,22 @@
       "authGateTitle": "登录后保存心愿单",
       "authGateHint": "登录后可跨设备同步心愿单，也可先继续浏览商品与优惠券。",
       "authGateLogin": "登录",
-      "authGateRegister": "注册账号"
+      "authGateRegister": "注册账号",
+      "filterAll": "全部 ({count})",
+      "filterReady": "可直接加购 ({count})",
+      "filterOptions": "待选规格 ({count})",
+      "filterLowStock": "低库存 ({count})",
+      "filterUnavailable": "暂时缺货 ({count})",
+      "sortLabel": "收藏排序",
+      "sortSaved": "按收藏顺序",
+      "sortPriceAsc": "价格从低到高",
+      "sortPriceDesc": "价格从高到低",
+      "sortLowStock": "库存紧张优先",
+      "filteredEmpty": "当前筛选条件下暂无收藏商品。",
+      "resetFilter": "查看全部收藏",
+      "variantPickerTitle": "为 {name} 选择规格",
+      "variantPickerConfirm": "加入购物车",
+      "variantPickerRequired": "请先选择完整规格。"
     },
     "notifications": {
       "title": "通知",
@@ -1540,7 +1556,9 @@
       "recoveryChipCatTreats": "猫零食",
       "recoveryChipToys": "宠物玩具",
       "recoveryChipBestsellers": "热销爆款",
-      "petShopForChip": "为 {pet} 挑选"
+      "petShopForChip": "为 {pet} 挑选",
+      "petSwitcherLabel": "切换宠物档案",
+      "petActivePill": "正在为 {name} 挑选"
     },
     "compare": {
       "title": "商品对比",
@@ -1599,7 +1617,15 @@
       "notifyAdded": "商品补货后我们将第一时间通知您。",
       "notifyRemoved": "已取消到货通知。",
       "addingToCart": "正在加入...",
-      "addingAll": "正在加入现货商品..."
+      "addingAll": "正在加入现货商品...",
+      "trayRegionLabel": "商品对比栏",
+      "trayCount": "对比 ({count}/{max})",
+      "trayCompareNow": "立即对比",
+      "trayClear": "清空",
+      "trayRemoveItem": "从对比中移除 {name}",
+      "copyLink": "复制对比链接",
+      "linkCopied": "已复制对比链接",
+      "linkCopyFailed": "复制对比链接失败"
     },
     "review": {
       "title": "商品评价",
@@ -2527,7 +2553,24 @@
       "sourceValues": {
         "EXCEPTION": "异常监控",
         "SELF_CHECK": "自检"
-      }
+      },
+      "permissionsLoadFailed": "校验告警权限失败，请重试。",
+      "tabAlerts": "系统告警",
+      "tabEmailDeliveries": "邮件投递队列",
+      "emailDeliveriesLoadFailed": "加载邮件投递日志失败",
+      "emailDeliveriesEmpty": "暂无邮件投递失败记录。",
+      "emailStatusAll": "全部状态",
+      "emailStatusPendingRetry": "待重试",
+      "emailStatusFailed": "失败",
+      "emailStatusSent": "已发送",
+      "emailTemplate": "模板类型",
+      "emailRecipient": "收件人",
+      "emailSubject": "邮件主题",
+      "emailAttempts": "尝试次数",
+      "emailLastError": "最近错误",
+      "emailReplay": "重发",
+      "emailReplaySuccess": "邮件重发成功",
+      "emailReplayFailed": "邮件重发失败"
     },
     "ipBlacklistAdmin": {
       "title": "IP黑名单",
@@ -3089,7 +3132,8 @@
       "internalNotesFailed": "加载或保存内部备注失败",
       "timelineTitle": "订单事件时间线",
       "timelineEmpty": "暂无订单事件记录。",
-      "timelineFailed": "加载订单时间线失败"
+      "timelineFailed": "加载订单时间线失败",
+      "internalNotesReadOnlyHint": "只读权限：需要订单状态或履约权限才能添加内部备注。"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3214,7 +3258,9 @@
       },
       "batchApprove": "批量通过",
       "batchHide": "批量隐藏",
-      "photoPreviewTitle": "评价图片预览"
+      "photoPreviewTitle": "评价图片预览",
+      "batchUpdateSuccess": "已更新 {updated}/{requested} 条评价",
+      "batchUpdateFailed": "批量更新评价失败"
     },
     "adminQuestions": {
       "title": "商品问答",
@@ -3756,7 +3802,9 @@
       "batchEditBaseMxnHint": "所有商品价格均以基础货币 MXN 保存。",
       "batchEditSubmit": "应用批量更新",
       "batchEditSuccess": "已更新 {count} 件商品。",
-      "batchEditFailed": "批量更新商品失败"
+      "batchEditFailed": "批量更新商品失败",
+      "exportTruncated": "已导出前 {count} 件商品（已达上限），请缩小筛选范围导出其余商品。",
+      "exportFailed": "导出商品 CSV 失败"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -3975,7 +4023,14 @@
       "loyaltyEarnSignInHint": "登录购买预计可得约 {points} 积分",
       "petAutoFitTitle": "为 {pet} 推荐尺码",
       "petAutoFitHint": "根据 {pet}（{weight} kg）的体型档案，推荐 {size} 码",
-      "petAutoFitApplySize": "一键选 {size} 码"
+      "petAutoFitApplySize": "一键选 {size} 码",
+      "petSwitcherLabel": "切换其他宠物匹配尺码",
+      "qaFilterAll": "全部 ({count})",
+      "qaFilterAnswered": "已回复 ({count})",
+      "qaStartersLabel": "常见提问模板",
+      "qaStarterSizing": "这款按宠物体重和体型应该选什么尺码？",
+      "qaStarterMaterials": "材质或配方成分是什么？对宠物安全吗？",
+      "qaStarterDelivery": "发货时效多久？包装方式是怎样的？"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4513,7 +4568,10 @@
       "emptyCoupons": "去领券",
       "resetFilters": "重置筛选条件",
       "matchScorePercent": "匹配度 {percent}%",
-      "quickAdd": "快速加购"
+      "quickAdd": "快速加购",
+      "matchForPet": "为 {name} 一键匹配",
+      "savedPetsLabel": "已保存宠物",
+      "prefilledForPet": "已按 {name} 的档案预填筛选条件"
     },
     "petGallery": {
       "eyebrow": "社区图库",
@@ -4759,7 +4817,11 @@
         "LOYALTY_POINTS_ADJUST": "人工调整会员积分",
         "ABANDONED_CART_REMIND": "发送弃单召回提醒",
         "PRODUCT_BATCH_UPDATE": "批量更新商品",
-        "ORDER_INTERNAL_NOTE_ADD": "添加订单内部备注"
+        "ORDER_INTERNAL_NOTE_ADD": "添加订单内部备注",
+        "EMAIL_DELIVERY_REPLAY": "重发失败邮件",
+        "LOYALTY_ACCOUNTS_EXPORT": "导出积分账户",
+        "PRODUCT_CATALOG_EXPORT": "导出商品目录",
+        "REVIEW_BATCH_STATUS": "批量更新评价状态"
       },
       "resourceTypeLabels": {
         "USER": "用户",
@@ -5156,7 +5218,11 @@
       "confirmStopTitle": "确认停止容器 {name}？",
       "confirmStopDesc": "停止运行中的容器可能会中断相关服务。",
       "confirmRestartTitle": "确认重启容器 {name}？",
-      "confirmRestartDesc": "重启运行中的容器会短暂中断当前连接。"
+      "confirmRestartDesc": "重启运行中的容器会短暂中断当前连接。",
+      "permissionsLoadFailed": "校验 Docker 权限失败，容器操作已暂时禁用。",
+      "startContainerAria": "启动容器 {name}",
+      "stopContainerAria": "停止容器 {name}",
+      "restartContainerAria": "重启容器 {name}"
     },
     "adminLoyalty": {
       "title": "会员积分管理",
@@ -5198,7 +5264,10 @@
       "exportCsv": "导出 CSV",
       "adjustButton": "调整积分",
       "viewUserButton": "查看用户",
-      "emptyAccounts": "没有符合当前筛选条件的会员积分账户。"
+      "emptyAccounts": "没有符合当前筛选条件的会员积分账户。",
+      "exportSuccess": "已导出 {count} 条积分账户记录为 CSV",
+      "exportTruncated": "已导出前 {count} 条积分账户（已达上限），请缩小筛选范围导出其余记录。",
+      "exportFailed": "导出积分账户 CSV 失败"
     },
     "supportAdmin": {
       "customer360Title": "客户 360° 视图",

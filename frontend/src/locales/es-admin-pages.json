@@ -397,7 +397,24 @@
       "sourceValues": {
         "EXCEPTION": "Monitor de excepciones",
         "SELF_CHECK": "Revisión automática"
-      }
+      },
+      "permissionsLoadFailed": "No se pudieron verificar los permisos de alertas. Inténtalo de nuevo.",
+      "tabAlerts": "Alertas del sistema",
+      "tabEmailDeliveries": "Envíos de correo",
+      "emailDeliveriesLoadFailed": "Error al cargar los registros de envío de correo",
+      "emailDeliveriesEmpty": "No hay fallos de envío de correo registrados.",
+      "emailStatusAll": "Todos los estados",
+      "emailStatusPendingRetry": "Reintento pendiente",
+      "emailStatusFailed": "Fallido",
+      "emailStatusSent": "Enviado",
+      "emailTemplate": "Plantilla",
+      "emailRecipient": "Destinatario",
+      "emailSubject": "Asunto",
+      "emailAttempts": "Intentos",
+      "emailLastError": "Último error",
+      "emailReplay": "Reenviar",
+      "emailReplaySuccess": "Correo reenviado correctamente",
+      "emailReplayFailed": "Error al reenviar el correo"
     },
     "announcementAdmin": {
       "title": "Anuncios del sitio",
@@ -573,7 +590,11 @@
         "LOYALTY_POINTS_ADJUST": "Ajustar puntos de lealtad",
         "ABANDONED_CART_REMIND": "Enviar recordatorios de carrito",
         "PRODUCT_BATCH_UPDATE": "Actualización masiva de productos",
-        "ORDER_INTERNAL_NOTE_ADD": "Agregar nota interna de pedido"
+        "ORDER_INTERNAL_NOTE_ADD": "Agregar nota interna de pedido",
+        "EMAIL_DELIVERY_REPLAY": "Reenviar correo fallido",
+        "LOYALTY_ACCOUNTS_EXPORT": "Exportar cuentas de lealtad",
+        "PRODUCT_CATALOG_EXPORT": "Exportar catálogo de productos",
+        "REVIEW_BATCH_STATUS": "Actualizar estado de reseñas en lote"
       },
       "resourceTypeLabels": {
         "USER": "Usuario",
@@ -1674,7 +1695,9 @@
       "batchEditBaseMxnHint": "Todos los precios se guardan en MXN base.",
       "batchEditSubmit": "Aplicar actualización masiva",
       "batchEditSuccess": "Se actualizaron {count} productos.",
-      "batchEditFailed": "No se pudo completar la actualización masiva"
+      "batchEditFailed": "No se pudo completar la actualización masiva",
+      "exportTruncated": "Se exportaron los primeros {count} productos (límite alcanzado). Refina los filtros para exportar el resto.",
+      "exportFailed": "Error al exportar productos en CSV"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -2172,7 +2195,8 @@
       "internalNotesFailed": "No se pudieron cargar o guardar las notas internas",
       "timelineTitle": "Cronología del pedido",
       "timelineEmpty": "Aún no hay eventos registrados.",
-      "timelineFailed": "No se pudo cargar la cronología del pedido"
+      "timelineFailed": "No se pudo cargar la cronología del pedido",
+      "internalNotesReadOnlyHint": "Acceso de solo lectura: se requiere permiso de estado o cumplimiento para agregar notas internas."
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2210,7 +2234,9 @@
       },
       "batchApprove": "Aprobar seleccionadas",
       "batchHide": "Ocultar seleccionadas",
-      "photoPreviewTitle": "Vista previa de foto de reseña"
+      "photoPreviewTitle": "Vista previa de foto de reseña",
+      "batchUpdateSuccess": "Se actualizaron {updated} de {requested} reseñas",
+      "batchUpdateFailed": "Error al actualizar las reseñas seleccionadas"
     },
     "dockerAdmin": {
       "eyebrow": "Operaciones de contenedores",
@@ -2242,7 +2268,11 @@
       "confirmStopTitle": "¿Detener el contenedor {name}?",
       "confirmStopDesc": "Detener este contenedor en producción puede interrumpir servicios dependientes.",
       "confirmRestartTitle": "¿Reiniciar el contenedor {name}?",
-      "confirmRestartDesc": "Reiniciar este contenedor interrumpirá brevemente las conexiones activas."
+      "confirmRestartDesc": "Reiniciar este contenedor interrumpirá brevemente las conexiones activas.",
+      "permissionsLoadFailed": "No se pudieron verificar los permisos de Docker. Las acciones de contenedores están temporalmente deshabilitadas.",
+      "startContainerAria": "Iniciar contenedor {name}",
+      "stopContainerAria": "Detener contenedor {name}",
+      "restartContainerAria": "Reiniciar contenedor {name}"
     },
     "adminLoyalty": {
       "title": "Lealtad y puntos",
@@ -2284,7 +2314,10 @@
       "exportCsv": "Exportar CSV",
       "adjustButton": "Ajustar",
       "viewUserButton": "Ver usuario",
-      "emptyAccounts": "No hay cuentas de lealtad que coincidan con los filtros actuales."
+      "emptyAccounts": "No hay cuentas de lealtad que coincidan con los filtros actuales.",
+      "exportSuccess": "Se exportaron {count} cuentas de lealtad a CSV",
+      "exportTruncated": "Se exportaron las primeras {count} cuentas de lealtad (límite alcanzado). Refina los filtros para exportar el resto.",
+      "exportFailed": "Error al exportar cuentas de lealtad en CSV"
     },
     "supportAdmin": {
       "customer360Title": "Cliente 360°",

@@ -56,6 +56,7 @@ import {
   writeSearchHistory,
 } from '../utils/searchHistory';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
+import { hasActiveFocusTrap } from '../utils/focusTrap';
 import './Navbar.css';
 
 export const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
@@ -990,9 +991,25 @@ const Navbar: React.FC = () => {
   const activeSuggestOptionId = showSuggestDropdown && activeSuggestOption ? activeSuggestOption.id : undefined;
 
   useEffect(() => {
+    const isElementVisible = (element: HTMLElement): boolean => {
+      let current: HTMLElement | null = element;
+      while (current) {
+        if (current.hidden || current.getAttribute('aria-hidden') === 'true') {
+          return false;
+        }
+        const style = window.getComputedStyle(current);
+        if (style.display === 'none' || style.visibility === 'hidden') {
+          return false;
+        }
+        current = current.parentElement;
+      }
+      return true;
+    };
+
     const handleGlobalSearchShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (hasActiveFocusTrap()) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
         const tagName = target.tagName;
@@ -1007,7 +1024,7 @@ const Navbar: React.FC = () => {
         }
       }
       const searchInput = searchBoxRef.current?.querySelector('input');
-      if (!searchInput) return;
+      if (!searchInput || searchInput.disabled || !isElementVisible(searchInput)) return;
       event.preventDefault();
       searchInput.focus({ preventScroll: false });
       searchInput.select();

@@ -1818,15 +1818,22 @@ export const supportApi = {
 export const loyaltyApi = {
     getMyLoyalty: (options?: ApiRequestOptions) =>
         api.get<LoyaltySummary>('/loyalty/me', withRequestOptions({}, options)),
-    redeemReward: (rewardCode: string, options?: ApiRequestOptions) => {
+    redeemReward: (rewardCode: string, options?: ApiRequestOptions & { idempotencyKey?: string }) => {
         const normalizedCode = normalizeTextParam(rewardCode, 64).toUpperCase();
         if (!normalizedCode) {
             return Promise.reject(new Error('Reward code is required'));
         }
+        const normalizedIdempotencyKey = normalizeTextParam(options?.idempotencyKey, 80);
+        const body = normalizedIdempotencyKey
+            ? { rewardCode: normalizedCode, idempotencyKey: normalizedIdempotencyKey }
+            : { rewardCode: normalizedCode };
+        const requestConfig = normalizedIdempotencyKey
+            ? withRequestOptions({ headers: { 'Idempotency-Key': normalizedIdempotencyKey } }, options)
+            : withRequestOptions({}, options);
         return api.post<LoyaltyRedeemResponse>(
             '/loyalty/me/redeem',
-            { rewardCode: normalizedCode },
-            withRequestOptions({}, options),
+            body,
+            requestConfig,
         ).finally(clearCouponCache);
     },
 };

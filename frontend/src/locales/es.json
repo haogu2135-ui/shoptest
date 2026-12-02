@@ -414,7 +414,8 @@
     "guaranteeReturnsDesc": "Devoluciones sin complicaciones",
     "guaranteeSupportTitle": "Soporte 24/7 para mascotas",
     "guaranteeSupportDesc": "Atención dedicada todo el día",
-    "paymentBadgesLabel": "Métodos de pago aceptados"
+    "paymentBadgesLabel": "Métodos de pago aceptados",
+    "couponsSubtitle": "Reclama cupones de miembro y ofertas de temporada"
   },
   "pages": {
     "keywords": {
@@ -930,7 +931,22 @@
       "authGateTitle": "Inicia sesión para guardar favoritos",
       "authGateHint": "Inicia sesión para sincronizar la lista de deseos en tus dispositivos, o sigue explorando productos y cupones.",
       "authGateLogin": "Iniciar sesión",
-      "authGateRegister": "Crear cuenta"
+      "authGateRegister": "Crear cuenta",
+      "filterAll": "Todos ({count})",
+      "filterReady": "Listos para carrito ({count})",
+      "filterOptions": "Elegir opciones ({count})",
+      "filterLowStock": "Poco stock ({count})",
+      "filterUnavailable": "No disponibles ({count})",
+      "sortLabel": "Ordenar favoritos",
+      "sortSaved": "Guardados recientemente",
+      "sortPriceAsc": "Precio: menor a mayor",
+      "sortPriceDesc": "Precio: mayor a menor",
+      "sortLowStock": "Poco stock primero",
+      "filteredEmpty": "Ningún favorito coincide con este filtro.",
+      "resetFilter": "Mostrar todos los favoritos",
+      "variantPickerTitle": "Elegir opciones para {name}",
+      "variantPickerConfirm": "Añadir selección al carrito",
+      "variantPickerRequired": "Selecciona todas las opciones requeridas."
     },
     "notifications": {
       "title": "Notificaciones",
@@ -1276,7 +1292,9 @@
       "recoveryChipCatTreats": "Premios para gato",
       "recoveryChipToys": "Juguetes para mascotas",
       "recoveryChipBestsellers": "Más vendidos",
-      "petShopForChip": "Comprar para {pet}"
+      "petShopForChip": "Comprar para {pet}",
+      "petSwitcherLabel": "Cambiar perfil de mascota",
+      "petActivePill": "Comprando para {name}"
     },
     "compare": {
       "title": "Comparación de productos",
@@ -1335,7 +1353,15 @@
       "notifyAdded": "Te avisaremos cuando este producto vuelva a estar disponible.",
       "notifyRemoved": "Alerta de reposición eliminada.",
       "addingToCart": "Agregando...",
-      "addingAll": "Agregando artículos disponibles..."
+      "addingAll": "Agregando artículos disponibles...",
+      "trayRegionLabel": "Bandeja de comparación de productos",
+      "trayCount": "Comparar ({count}/{max})",
+      "trayCompareNow": "Comparar ahora",
+      "trayClear": "Limpiar",
+      "trayRemoveItem": "Quitar {name} de la comparación",
+      "copyLink": "Copiar enlace de comparación",
+      "linkCopied": "Enlace de comparación copiado",
+      "linkCopyFailed": "No se pudo copiar el enlace de comparación"
     },
     "stockAlerts": {
       "title": "Alertas de reposición",
@@ -1451,7 +1477,10 @@
       "emptyCoupons": "Ver cupones",
       "resetFilters": "Restablecer filtros",
       "matchScorePercent": "{percent}% compatible",
-      "quickAdd": "Agregar rápido"
+      "quickAdd": "Agregar rápido",
+      "matchForPet": "Buscar para {name}",
+      "savedPetsLabel": "Mascotas guardadas",
+      "prefilledForPet": "Preferencias cargadas para {name}"
     },
     "petGallery": {
       "eyebrow": "Galería comunitaria",
@@ -2344,7 +2373,14 @@
       "loyaltyEarnSignInHint": "Inicia sesión para ganar aprox. {points} puntos",
       "petAutoFitTitle": "Recomendado para {pet}",
       "petAutoFitHint": "Según {pet} ({weight} kg): talla recomendada {size}",
-      "petAutoFitApplySize": "Seleccionar talla {size}"
+      "petAutoFitApplySize": "Seleccionar talla {size}",
+      "petSwitcherLabel": "Ver ajuste para otra mascota",
+      "qaFilterAll": "Todas ({count})",
+      "qaFilterAnswered": "Respondidas ({count})",
+      "qaStartersLabel": "Preguntas rápidas sugeridas",
+      "qaStarterSizing": "¿Qué talla se ajusta al peso y medidas de mi mascota?",
+      "qaStarterMaterials": "¿Qué materiales o ingredientes usa y es seguro para mascotas?",
+      "qaStarterDelivery": "¿Cuánto tarda el envío y cómo viene empacado?"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",

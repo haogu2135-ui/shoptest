@@ -6,11 +6,15 @@ import type {
   AdminAbandonedCartRemindRequest,
   AdminAbandonedCartRemindResponse,
   AdminBatchShipTemplateMetadata,
+  AdminCsvExportResult,
+  AdminEmailDeliveryPage,
+  AdminEmailDeliveryReplayResponse,
   AdminLogPreviewResponse,
   AdminLoyaltyAccountPage,
   AdminLoyaltyAdjustRequest,
   AdminLoyaltyAdjustResponse,
   AdminLoyaltySummary,
+  AdminReviewBatchStatusResponse,
   AdminUserLoyaltyResponse,
   BoughtTogetherProduct,
   User,
@@ -193,6 +197,19 @@ const readResponseHeader = (headers: unknown, headerName: string): string => {
         }
     }
     return '';
+};
+
+const withCsvExportMeta = (response: AxiosResponse<Blob>): AxiosResponse<Blob> & AdminCsvExportResult => {
+    const rowCountHeader = readResponseHeader(response?.headers, 'X-Export-Row-Count');
+    const truncatedHeader = readResponseHeader(response?.headers, 'X-Export-Truncated').toLowerCase();
+    const parsedRowCount = Number(rowCountHeader);
+    const rowCount = Number.isFinite(parsedRowCount) && parsedRowCount >= 0 ? Math.floor(parsedRowCount) : 0;
+    const truncated = truncatedHeader === 'true';
+    return {
+        ...response,
+        rowCount,
+        truncated,
+    } as AxiosResponse<Blob> & AdminCsvExportResult;
 };
 
 const normalizeInventoryLevelParam = (level?: InventoryLevelFilter | string): Exclude<InventoryLevelFilter, 'all'> | undefined => {
@@ -388,6 +405,19 @@ export const adminApi = {
             : api.post<SystemAlertPurgeResponse>('/admin/alerts/purge-resolved', null, {
                 params: { retentionDays: normalizeBoundedPositiveInt(retentionDays, 30, 3650) },
             })),
+    getEmailDeliveries: (
+        params?: { status?: string; templateType?: string; page?: number; size?: number },
+        options?: ApiRequestOptions,
+    ) => api.get<AdminEmailDeliveryPage>('/admin/email-deliveries', withRequestOptions({
+        params: {
+            status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,
+            templateType: normalizeTextParam(params?.templateType, 40).toUpperCase() || undefined,
+            page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000),
+            size: normalizeBoundedPositiveInt(params?.size, 20, 100),
+        },
+    }, options)),
+    replayEmailDelivery: (id: number, options?: ApiRequestOptions) =>
+        postWithOptions<AdminEmailDeliveryReplayResponse>(`/admin/email-deliveries/${toPathId(id)}/replay`, null, options),
     getBugs: (params?: { page?: number; size?: number; status?: string; severity?: string; module?: string; keyword?: string; scanQueueOnly?: boolean }, signal?: AbortSignal) =>
         api.get<AdminBugReportPage>('/admin/bugs', {
             ...(signal ? { signal } : {}),
@@ -537,6 +567,16 @@ export const adminApi = {
             keyword: normalizeTextParam(params?.keyword, 120) || undefined,
         },
     }, options)),
+    exportLoyaltyAccountsCsv: (
+        params?: { tier?: string; keyword?: string },
+        options?: ApiRequestOptions,
+    ) => api.get<Blob>('/admin/loyalty/accounts/export', withRequestOptions({
+        params: {
+            tier: normalizeTextParam(params?.tier, 32).toUpperCase() || undefined,
+            keyword: normalizeTextParam(params?.keyword, 120) || undefined,
+        },
+        responseType: 'blob',
+    }, options)).then(withCsvExportMeta),
     getUserLoyalty: (
         userId: number,
         params?: { page?: number; size?: number },
@@ -681,17 +721,21 @@ export const adminApi = {
         }, hasRequestOptions ? requestOptions : undefined));
     },
     exportOrdersCsv: (
-        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean },
+        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean; userId?: number },
         options?: ApiRequestOptions,
-    ) => api.get('/admin/orders/export', withRequestOptions({
-        params: {
-            status: normalizeTextParam(params?.status, 40) || undefined,
-            search: normalizeTextParam(params?.search, 120) || undefined,
-            quick: normalizeTextParam(params?.quick, 40) || undefined,
-            ...(params?.invoiceRequested !== undefined ? { invoiceRequested: Boolean(params.invoiceRequested) } : {}),
-        },
-        responseType: 'blob',
-    }, options)),
+    ) => {
+        const normalizedUserId = normalizePositiveInt(params?.userId);
+        return api.get('/admin/orders/export', withRequestOptions({
+            params: {
+                status: normalizeTextParam(params?.status, 40) || undefined,
+                search: normalizeTextParam(params?.search, 120) || undefined,
+                quick: normalizeTextParam(params?.quick, 40) || undefined,
+                ...(params?.invoiceRequested !== undefined ? { invoiceRequested: Boolean(params.invoiceRequested) } : {}),
+                ...(normalizedUserId ? { userId: normalizedUserId } : {}),
+            },
+            responseType: 'blob',
+        }, options));
+    },
     getAuditLogs: (params?: Record<string, unknown>, options?: ApiRequestOptions) => api.get<SecurityAuditLog[]>('/admin/audit-logs', withRequestOptions({
         params: normalizeAuditLogParams(params, { includeLimit: true }),
     }, options)).then(withArrayData),
@@ -915,6 +959,21 @@ export const adminApi = {
                 rowCount,
             } as AxiosResponse<Blob> & AdminBatchShipTemplateMetadata;
         }),
+    exportProductsCsv: (
+        params?: { keyword?: string; categoryId?: number; status?: string; level?: string },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedCategoryId = normalizePositiveInt(params?.categoryId);
+        return api.get<Blob>('/admin/products/export', withRequestOptions({
+            params: {
+                keyword: normalizeTextParam(params?.keyword, 120) || undefined,
+                ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
+                status: normalizeTextParam(params?.status, MAX_PRODUCT_STATUS_LENGTH) || undefined,
+                level: normalizeTextParam(params?.level, 32).toLowerCase() || undefined,
+            },
+            responseType: 'blob',
+        }, options)).then(withCsvExportMeta);
+    },
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
         putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>
@@ -959,6 +1018,18 @@ export const adminApi = {
         clearReviewCache();
         clearAdminReviewCache();
     }),
+    batchUpdateReviewStatus: (reviewIds: number[], status: string, options?: ApiRequestOptions) =>
+        postWithOptions<AdminReviewBatchStatusResponse>(
+            '/admin/reviews/batch-status',
+            {
+                reviewIds: normalizePositiveIntList(reviewIds, 100),
+                status: normalizeTextParam(status, 40).toUpperCase(),
+            },
+            options,
+        ).finally(() => {
+            clearReviewCache();
+            clearAdminReviewCache();
+        }),
     getQuestionSummary: (params?: { status?: string; search?: string }, options?: ApiRequestOptions) => {
         const normalizedParams = {
             status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,

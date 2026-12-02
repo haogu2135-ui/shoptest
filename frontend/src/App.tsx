@@ -72,6 +72,7 @@ declare global {
 
 const loadNavbar = () => import(/* webpackChunkName: "navbar" */ './components/Navbar');
 const LazyNavbar = lazy(loadNavbar);
+const LazyCompareTray = lazy(() => import(/* webpackChunkName: "compare-tray" */ './components/CompareTray'));
 const LazyCookieConsentBanner = lazy(() => import(/* webpackChunkName: "cookie-consent" */ './components/CookieConsentBanner'));
 const BOTTOM_RAIL_CONFLICT_BODY_CLASS = 'shop-bottom-rail-conflict';
 const BOTTOM_RAIL_INTERACTIVE_SELECTOR = [
@@ -1288,6 +1289,49 @@ const FooterPaymentBadges: React.FC<{ ariaLabel: string }> = ({ ariaLabel }) => 
   </div>
 );
 
+const hasStoredCompareItems = (): boolean => {
+  try {
+    const raw = getLocalStorageItem('shop-product-compare');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.some((value) => Number.isSafeInteger(Number(value)) && Number(value) > 0);
+  } catch (error) {
+    reportNonBlockingError('App.hasStoredCompareItems', error);
+    return false;
+  }
+};
+
+const LazyCompareTrayHost: React.FC = () => {
+  const [activated, setActivated] = useState<boolean>(() => hasStoredCompareItems());
+
+  useEffect(() => {
+    if (activated) return;
+    const activateIfNeeded = () => {
+      if (hasStoredCompareItems()) {
+        setActivated(true);
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'shop-product-compare') {
+        activateIfNeeded();
+      }
+    };
+    window.addEventListener('shop:compare-updated', activateIfNeeded);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('shop:compare-updated', activateIfNeeded);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [activated]);
+
+  if (!activated) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyCompareTray />
+    </Suspense>
+  );
+};
+
 const StorefrontLayout: React.FC = () => {
   const { t } = useLanguage();
   const location = useLocation();
@@ -1389,7 +1433,7 @@ const StorefrontLayout: React.FC = () => {
       to: '/coupons',
       icon: <ShellIcon path={SHELL_ICON_GIFT} />,
       title: t('home.couponsExtra'),
-      text: t('nav.download'),
+      text: t('footer.couponsSubtitle'),
     },
     isAuthenticated
       ? {
@@ -1477,13 +1521,13 @@ const StorefrontLayout: React.FC = () => {
           </div>
           <div className="shop-footer__columns">
             <div>
-              <h3>{t('footer.customerCare')}</h3>
+              <h2>{t('footer.customerCare')}</h2>
               <Link to="/track-order">{t('footer.tracking')}</Link>
               <Link to="/products">{t('footer.howToBuy')}</Link>
               <button type="button" onClick={openSupport}>{t('footer.helpCenter')}</button>
             </div>
             <div>
-              <h3>{t('footer.about')}</h3>
+              <h2>{t('footer.about')}</h2>
               <Link to="/products?discount=true">{t('footer.dailyDeals')}</Link>
               <Link to="/coupons">{t('pages.coupons.title')}</Link>
               <Link to="/privacy">{t('footer.privacy')}</Link>
@@ -1499,7 +1543,7 @@ const StorefrontLayout: React.FC = () => {
               <Link to="/pet-gallery">{t('nav.petGallery')}</Link>
             </div>
             <div>
-              <h3>{t('footer.payments')}</h3>
+              <h2>{t('footer.payments')}</h2>
               <Link to="/cart">{t('footer.methods')}</Link>
               <Link to="/track-order">{t('footer.shipping')}</Link>
               <Link to="/profile?tab=orders">{t('footer.returns')}</Link>
@@ -1511,6 +1555,7 @@ const StorefrontLayout: React.FC = () => {
           </div>
         </div>
       </footer>
+      <LazyCompareTrayHost />
       <LazyCartDrawerHost />
       <LazySupportWidgetHost />
     </div>
