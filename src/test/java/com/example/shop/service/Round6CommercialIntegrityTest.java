@@ -274,7 +274,7 @@ class Round6CommercialIntegrityTest {
     }
 
     @Test
-    void couponRedeemByCodeAndCheckoutResolveBlockAssignedAndPrivateScopeUniformlyWith404() {
+    void couponRedeemByCodeAndCheckoutResolveBlockAssignedUniformlyWith404WhileAllowingPrivateCodeRedemption() {
         CouponRepository couponRepository = mock(CouponRepository.class);
         UserCouponMapper userCouponMapper = mock(UserCouponMapper.class);
         CouponService couponService = new CouponService(
@@ -295,13 +295,14 @@ class Round6CommercialIntegrityTest {
         privateCoupon.setScope("PRIVATE");
         privateCoupon.setStatus("ACTIVE");
         privateCoupon.setTotalQuantity(1);
-        privateCoupon.setClaimedQuantity(0);
+        privateCoupon.setClaimedQuantity(1); // personal loyalty voucher already claimed by its owner
 
         when(couponRepository.findByCodeIgnoreCase("VIP_ASSIGNED")).thenReturn(Optional.of(assigned));
         when(couponRepository.findByCodeIgnoreCase("LOYALTY_PRIV")).thenReturn(Optional.of(privateCoupon));
+        when(couponRepository.findByIdForUpdate(302L)).thenReturn(Optional.of(privateCoupon));
         when(couponRepository.findByCodeIgnoreCase("UNKNOWN_CODE")).thenReturn(Optional.empty());
 
-        for (String code : List.of("VIP_ASSIGNED", "LOYALTY_PRIV", "UNKNOWN_CODE")) {
+        for (String code : List.of("VIP_ASSIGNED", "UNKNOWN_CODE")) {
             ResponseStatusException redeemEx = assertThrows(ResponseStatusException.class,
                     () -> couponService.redeemByCode(code, 55L));
             assertEquals(HttpStatus.NOT_FOUND, redeemEx.getStatus());
@@ -312,8 +313,23 @@ class Round6CommercialIntegrityTest {
             assertEquals(HttpStatus.NOT_FOUND, checkoutEx.getStatus());
             assertEquals("Coupon code not found", checkoutEx.getReason());
         }
-        verify(couponRepository, never()).findByIdForUpdate(any());
+        verify(couponRepository, never()).findByIdForUpdate(301L);
         verify(userCouponMapper, never()).insert(any());
+
+        // Personal loyalty PRIVATE coupon with claimedQuantity == totalQuantity cannot be claimed by another user
+        ResponseStatusException outOfStockEx = assertThrows(ResponseStatusException.class,
+                () -> couponService.redeemByCode("LOYALTY_PRIV", 55L));
+        assertEquals(HttpStatus.BAD_REQUEST, outOfStockEx.getStatus());
+
+        // Public claim endpoint stays strictly PUBLIC-only
+        IllegalStateException claimEx = assertThrows(IllegalStateException.class,
+                () -> couponService.claim(302L, 55L));
+        assertEquals("Coupon is not available for public claim", claimEx.getMessage());
+
+        // Guest promo quote stays strictly PUBLIC-only (never leaks PRIVATE codes)
+        GuestCouponQuoteResponse guestPrivateQuote = couponService.quoteGuestPromoCode(guestReq("LOYALTY_PRIV", "200.00"));
+        assertFalse(guestPrivateQuote.isValid());
+        assertEquals(GuestCouponQuoteResponse.REASON_COUPON_NOT_FOUND, guestPrivateQuote.getReasonCode());
     }
 
     @Test

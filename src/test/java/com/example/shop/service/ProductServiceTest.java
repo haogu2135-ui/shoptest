@@ -1,13 +1,31 @@
 package com.example.shop.service;
 
+import com.example.shop.entity.Product;
+import com.example.shop.repository.CategoryRepository;
+import com.example.shop.repository.ProductRepository;
+import com.example.shop.service.impl.ProductServiceImpl;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ProductServiceTest {
     private static final Path SOURCE = Path.of("src/main/java/com/example/shop/service/ProductService.java");
@@ -83,6 +101,183 @@ class ProductServiceTest {
         assertTrue(deleteMethod.contains("return ResponseEntity.notFound().build();"));
         assertTrue(deleteMethod.contains("productService.deleteById(id);"));
         assertTrue(deleteMethod.contains("auditLogService.record(\"PRODUCT_DELETE\", \"SUCCESS\""));
+    }
+
+    @Test
+    void bilingualSearchStripsSpanishAndChineseStopWordsAndExpandsPetSynonyms() {
+        ProductServiceImpl service = new ProductServiceImpl();
+
+        Product kibble = product(1L, "Organic Dog Food Formula", "Balanced daily nutrition", 1L);
+        Product treats = product(2L, "Salmon Cat Treats", "Crunchy snack bites", 1L);
+        Product toy = product(3L, "Interactive Chew Toy", "Durable play puzzle", 2L);
+        Product bed = product(4L, "Orthopedic Calming Bed", "Soft sleep cushion", 3L);
+        Product leash = product(5L, "Reflective Nylon Leash", "Walking harness collar", 4L);
+        Product litter = product(6L, "Clumping Tofu Litter", "Low dust hygiene clean", 5L);
+        Product shampoo = product(7L, "Oatmeal Grooming Shampoo", "Gentle bath brush care", 6L);
+        Product bowl = product(8L, "Ceramic Slow Feeder Bowl", "Non-slip feeding dish", 7L);
+
+        assertTrue(matchesKeyword(service, kibble, "Alimento para perro"));
+        assertTrue(matchesKeyword(service, kibble, "comida de perro"));
+        assertTrue(matchesKeyword(service, kibble, "croquetas para cachorro"));
+        assertTrue(matchesKeyword(service, kibble, "pienso"));
+        assertTrue(matchesKeyword(service, kibble, "狗粮"));
+        assertTrue(matchesKeyword(service, kibble, "猫粮"));
+
+        assertTrue(matchesKeyword(service, treats, "Premios para gato"));
+        assertTrue(matchesKeyword(service, treats, "snack con salmon"));
+        assertTrue(matchesKeyword(service, treats, "猫零食"));
+        assertTrue(matchesKeyword(service, treats, "零食"));
+
+        assertTrue(matchesKeyword(service, toy, "Juguetes para mascotas"));
+        assertTrue(matchesKeyword(service, toy, "juguete para el perro"));
+        assertTrue(matchesKeyword(service, toy, "狗玩具"));
+        assertTrue(matchesKeyword(service, toy, "狗的玩具"));
+
+        assertTrue(matchesKeyword(service, bed, "camas para perro"));
+        assertTrue(matchesKeyword(service, bed, "colchón de mascota"));
+        assertTrue(matchesKeyword(service, bed, "猫床"));
+        assertTrue(matchesKeyword(service, bed, "窝"));
+
+        assertTrue(matchesKeyword(service, leash, "correa para perro"));
+        assertTrue(matchesKeyword(service, leash, "arnés y collar"));
+        assertTrue(matchesKeyword(service, leash, "牵引绳"));
+        assertTrue(matchesKeyword(service, leash, "项圈"));
+
+        assertTrue(matchesKeyword(service, litter, "arena para gato"));
+        assertTrue(matchesKeyword(service, litter, "猫砂"));
+
+        assertTrue(matchesKeyword(service, shampoo, "baño para perro"));
+        assertTrue(matchesKeyword(service, shampoo, "champú"));
+        assertTrue(matchesKeyword(service, shampoo, "洗护"));
+
+        assertTrue(matchesKeyword(service, bowl, "tazón para perro"));
+        assertTrue(matchesKeyword(service, bowl, "plato comedero"));
+        assertTrue(matchesKeyword(service, bowl, "狗碗"));
+        assertTrue(matchesKeyword(service, bowl, "碗"));
+
+        // Pet-only bilingual queries still expand to English pet terms
+        assertTrue(matchesKeyword(service, kibble, "perro"));
+        assertTrue(matchesKeyword(service, kibble, "狗"));
+        assertTrue(matchesKeyword(service, kibble, "犬"));
+        assertTrue(matchesKeyword(service, treats, "gato"));
+        assertTrue(matchesKeyword(service, treats, "gatito"));
+        assertTrue(matchesKeyword(service, treats, "猫"));
+
+        @SuppressWarnings("unchecked")
+        List<String> stopFiltered = (List<String>) ReflectionTestUtils.invokeMethod(
+                service, "tokenizeSearchKeyword", "alimento para el perro y la gata de con un una en los las");
+        assertFalse(stopFiltered.contains("para"));
+        assertFalse(stopFiltered.contains("de"));
+        assertFalse(stopFiltered.contains("con"));
+        assertFalse(stopFiltered.contains("el"));
+        assertFalse(stopFiltered.contains("la"));
+        assertFalse(stopFiltered.contains("los"));
+        assertFalse(stopFiltered.contains("las"));
+        assertFalse(stopFiltered.contains("un"));
+        assertFalse(stopFiltered.contains("una"));
+        assertFalse(stopFiltered.contains("en"));
+        assertFalse(stopFiltered.contains("y"));
+        assertTrue(stopFiltered.contains("alimento"));
+    }
+
+    @Test
+    void batchUpdateProductsSupportsAllModesFloorLockingAndValidation() {
+        ProductServiceImpl service = new ProductServiceImpl();
+        ProductRepository productRepository = mock(ProductRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "categoryRepository", categoryRepository);
+
+        Product p1 = product(10L, "Alpha Kibble", "Food", 1L);
+        p1.setPrice(new BigDecimal("100.00"));
+        p1.setOriginalPrice(new BigDecimal("120.00"));
+        p1.setStock(10);
+        p1.setIsFeatured(false);
+
+        Product p2 = product(5L, "Beta Toy", "Toy", 1L);
+        p2.setPrice(new BigDecimal("0.02"));
+        p2.setStock(0);
+        p2.setIsFeatured(false);
+
+        when(productRepository.findAllByIdForUpdate(List.of(5L, 10L))).thenReturn(List.of(p2, p1));
+        when(productRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(categoryRepository.existsById(9L)).thenReturn(true);
+
+        // PRICE_PERCENT_DELTA enforces >= 0.01 floor and sorted locking
+        Map<String, Object> pctRes = service.batchUpdateProducts(List.of(10L, 5L), "PRICE_PERCENT_DELTA", -90, 100);
+        assertEquals(2, pctRes.get("updatedCount"));
+        assertEquals(2, pctRes.get("requestedCount"));
+        assertEquals(new BigDecimal("10.00"), p1.getPrice());
+        assertEquals(new BigDecimal("0.01"), p2.getPrice());
+        verify(productRepository).findAllByIdForUpdate(List.of(5L, 10L));
+
+        // SET_PRICE clears stale originalPrice < newPrice
+        service.batchUpdateProducts(List.of(10L), "SET_PRICE", new BigDecimal("150.00"), 100);
+        assertEquals(new BigDecimal("150.00"), p1.getPrice());
+        assertNull(p1.getOriginalPrice());
+
+        // SET_ORIGINAL_PRICE sets valid original price and rejects < price
+        when(productRepository.findAllByIdForUpdate(List.of(10L))).thenReturn(List.of(p1));
+        service.batchUpdateProducts(List.of(10L), "SET_ORIGINAL_PRICE", new BigDecimal("180.00"), 100);
+        assertEquals(new BigDecimal("180.00"), p1.getOriginalPrice());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.batchUpdateProducts(List.of(10L), "SET_ORIGINAL_PRICE", new BigDecimal("50.00"), 100));
+
+        // SET_CATEGORY updates categoryId after validating category exists
+        service.batchUpdateProducts(List.of(10L), "SET_CATEGORY", 9L, 100);
+        assertEquals(9L, p1.getCategoryId());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.batchUpdateProducts(List.of(10L), "SET_CATEGORY", 999L, 100));
+
+        // SET_FEATURED respects out-of-stock hygiene (p2 has stock=0 -> stays false)
+        service.batchUpdateProducts(List.of(10L, 5L), "SET_FEATURED", true, 100);
+        assertEquals(Boolean.TRUE, p1.getIsFeatured());
+        assertEquals(Boolean.FALSE, p2.getIsFeatured());
+    }
+
+    @Test
+    void stockEditsAndBatchAdjustStockRecordInventoryLedgerMovements() {
+        ProductServiceImpl service = new ProductServiceImpl();
+        ProductRepository productRepository = mock(ProductRepository.class);
+        InventoryStockLedgerService ledgerService = mock(InventoryStockLedgerService.class);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "inventoryStockLedgerService", ledgerService);
+
+        Product p1 = product(11L, "Cat Litter", "Clean litter", 2L);
+        p1.setPrice(new BigDecimal("199.00"));
+        p1.setStock(25);
+        p1.setStatus("ACTIVE");
+        when(productRepository.findStockById(11L)).thenReturn(Optional.of(15));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.save(p1);
+        verify(ledgerService).recordMovement(eq(11L), eq("ADMIN_EDIT"), eq(10), eq(15), eq(25),
+                eq("PRODUCT"), eq("11"), any(), any());
+
+        when(productRepository.findAllByIdForUpdate(List.of(11L))).thenReturn(List.of(p1));
+        when(productRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        service.batchAdjustStock(List.of(11L), "DECREASE", 5, 100);
+        verify(ledgerService).recordMovement(eq(11L), eq("BATCH_ADJUST"), eq(-5), eq(25), eq(20),
+                eq("BATCH_STOCK"), eq("DECREASE"), any(), any());
+    }
+
+    private boolean matchesKeyword(ProductServiceImpl service, Product product, String rawKeyword) {
+        String normalized = (String) ReflectionTestUtils.invokeMethod(service, "normalizeSearchText", rawKeyword);
+        Boolean matched = (Boolean) ReflectionTestUtils.invokeMethod(
+                service, "matchesNormalizedKeyword", product, normalized, Map.of());
+        return Boolean.TRUE.equals(matched);
+    }
+
+    private Product product(Long id, String name, String description, Long categoryId) {
+        Product product = new Product();
+        product.setId(id);
+        product.setName(name);
+        product.setDescription(description);
+        product.setCategoryId(categoryId);
+        product.setPrice(new BigDecimal("99.00"));
+        product.setStock(10);
+        product.setStatus("ACTIVE");
+        return product;
     }
 
     private String block(String source, String startToken, String endToken) {

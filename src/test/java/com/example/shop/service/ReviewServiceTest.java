@@ -575,6 +575,63 @@ class ReviewServiceTest {
         verify(reviewRepository).countAdminReviewsByQuick(null, null, null, "NEEDS_REPLY");
     }
 
+    @Test
+    void publicReviewsIncludePurchasedOrderItemSelectedSpecsAndSummaryIncludesRecentPhotos() {
+        Product product = new Product();
+        product.setId(7L);
+        User user = new User();
+        user.setId(9L);
+        user.setUsername("alexandra");
+
+        Review r1 = new Review();
+        r1.setId(101L);
+        r1.setProduct(product);
+        r1.setUser(user);
+        r1.setOrderId(501L);
+        r1.setRating(5);
+        r1.setComment("Fits my golden retriever perfectly and super soft fabric!");
+        r1.setImageUrls("[\"/uploads/reviews/a.jpg\",\"/uploads/reviews/b.jpg\"]");
+        r1.setStatus("APPROVED");
+        r1.setCreatedAt(LocalDateTime.now().minusDays(1));
+
+        Review r2 = new Review();
+        r2.setId(102L);
+        r2.setProduct(product);
+        r2.setUser(user);
+        r2.setOrderId(502L);
+        r2.setRating(4);
+        r2.setComment("Nice quality");
+        r2.setStatus("APPROVED");
+        r2.setCreatedAt(LocalDateTime.now().minusDays(2));
+
+        OrderItem item1 = new OrderItem();
+        item1.setOrderId(501L);
+        item1.setProductId(7L);
+        item1.setSelectedSpecs("{\"Size\":\"Large\",\"Color\":\"Black\"}");
+
+        when(reviewRepository.findApprovedPublicByProductId(eq(7L), any())).thenReturn(List.of(r1, r2));
+        when(orderItemRepository.findByOrderIds(List.of(501L, 502L))).thenReturn(List.of(item1));
+
+        List<com.example.shop.dto.PublicReviewResponse> responses = service.getPublicReviewsByProductId(7L, null, 0, 10);
+        assertEquals(2, responses.size());
+        assertEquals("{\"Size\":\"Large\",\"Color\":\"Black\"}", responses.get(0).getSelectedSpecs());
+        assertNull(responses.get(1).getSelectedSpecs());
+
+        when(reviewRepository.countApprovedRatingDistributionByProductId(7L))
+                .thenReturn(List.of(new Object[]{5, 1L}, new Object[]{4, 1L}));
+        when(reviewRepository.countApprovedWithPhotosByProductId(7L)).thenReturn(1L);
+        when(reviewRepository.findApprovedPublicFilteredByProductId(eq(7L), isNull(), eq(true), any()))
+                .thenReturn(List.of(r1));
+
+        com.example.shop.dto.ProductReviewSummaryResponse summary = service.getProductReviewSummary(7L);
+        assertEquals(2, summary.getRecentPhotos().size());
+        assertEquals("/uploads/reviews/a.jpg", summary.getRecentPhotos().get(0).getUrl());
+        assertEquals(101L, summary.getRecentPhotos().get(0).getReviewId());
+        assertEquals("a***a", summary.getRecentPhotos().get(0).getUsername());
+        assertEquals(5, summary.getRecentPhotos().get(0).getRating());
+        assertTrue(summary.getRecentPhotos().get(0).getCommentSnippet().contains("golden retriever"));
+    }
+
     private Order completedOrder(Long id) {
         Order order = new Order();
         order.setId(id);

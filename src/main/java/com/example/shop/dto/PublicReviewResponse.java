@@ -21,6 +21,7 @@ public class PublicReviewResponse {
     private boolean editableByCurrentUser;
     private int helpfulCount;
     private boolean userHasVoted;
+    private String selectedSpecs;
 
     public static PublicReviewResponse from(Review review, Long currentUserId) {
         return from(review, currentUserId, false);
@@ -38,6 +39,14 @@ public class PublicReviewResponse {
                                             Long currentUserId,
                                             boolean userHasVoted,
                                             boolean editableByCurrentUser) {
+        return from(review, currentUserId, userHasVoted, editableByCurrentUser, null);
+    }
+
+    public static PublicReviewResponse from(Review review,
+                                            Long currentUserId,
+                                            boolean userHasVoted,
+                                            boolean editableByCurrentUser,
+                                            String selectedSpecs) {
         PublicReviewResponse response = new PublicReviewResponse();
         if (review == null) {
             return response;
@@ -56,10 +65,12 @@ public class PublicReviewResponse {
         response.setEditableByCurrentUser(editableByCurrentUser);
         response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
         response.setUserHasVoted(userHasVoted);
+        String trimmedSpecs = selectedSpecs == null ? null : selectedSpecs.trim();
+        response.setSelectedSpecs(trimmedSpecs == null || trimmedSpecs.isEmpty() ? null : trimmedSpecs);
         return response;
     }
 
-    private static String maskUsername(String username) {
+    public static String maskUsername(String username) {
         String value = username == null ? "" : username.trim();
         if (value.isEmpty()) {
             return "Pet parent";
@@ -180,5 +191,13 @@ public class PublicReviewResponse {
 
     public void setUserHasVoted(boolean userHasVoted) {
         this.userHasVoted = userHasVoted;
+    }
+
+    public String getSelectedSpecs() {
+        return selectedSpecs;
+    }
+
+    public void setSelectedSpecs(String selectedSpecs) {
+        this.selectedSpecs = selectedSpecs;
     }
 }

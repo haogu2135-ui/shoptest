@@ -18,10 +18,12 @@ class AdminOrderSearchBoundContractTest {
         String orderMapper = read("src/main/resources/mapper/OrderMapper.xml");
 
         String pageBuilder = methodBlock(adminController,
-                "private Map<String, Object> buildAdminOrdersPage(String status, String search, String quick, int page, int size)");
+                "private Map<String, Object> buildAdminOrdersPage(String status,");
         assertTrue(pageBuilder.contains("String safeSearch = normalizeAdminFilter(search, 120);"));
         assertTrue(pageBuilder.contains("orderService.countAdminOrders(safeStatus, safeSearch, safeQuick)"));
+        assertTrue(pageBuilder.contains("orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId)"));
         assertTrue(pageBuilder.contains("orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, safePage, safeSize)"));
+        assertTrue(pageBuilder.contains("orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId, safePage, safeSize)"));
         assertTrue(pageBuilder.contains("buildAdminOrdersSummary(safeSearch)"));
 
         String exportOrders = methodBlock(adminController,

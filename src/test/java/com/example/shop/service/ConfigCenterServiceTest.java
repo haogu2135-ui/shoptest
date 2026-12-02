@@ -334,6 +334,28 @@ class ConfigCenterServiceTest {
         assertFalse(defaultService == isolatedNamespaceService);
     }
 
+    @Test
+    void allowsAnalyticsAndRefundRuntimePrefixesByDefaultAndInApplicationProperties() throws Exception {
+        environment.setProperty("admin.config-center.max-properties", "10");
+        ConfigCenterPublishRequest request = request(
+                "analytics.abandoned-cart.auto-remind-enabled=true\n"
+                        + "refund.in-flight-guard-seconds=120\n");
+
+        ConfigCenterSnapshotResponse response = service.apply(request);
+
+        assertTrue(response.getErrors().isEmpty(), () -> "Unexpected errors: " + response.getErrors());
+        assertTrue(response.isRuntimeApplied());
+        assertEquals("true", environment.getProperty("analytics.abandoned-cart.auto-remind-enabled"));
+        assertEquals("120", environment.getProperty("refund.in-flight-guard-seconds"));
+        assertTrue(response.getAllowedKeyPrefixes().contains("analytics."));
+        assertTrue(response.getAllowedKeyPrefixes().contains("refund."));
+
+        String appProps = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/application.properties"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(appProps.contains("analytics.,refund."));
+    }
+
     private ConfigCenterPublishRequest request(String content) {
         ConfigCenterPublishRequest request = new ConfigCenterPublishRequest();
         request.setDataId("shop-backend.properties");

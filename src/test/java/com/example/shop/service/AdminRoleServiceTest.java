@@ -229,7 +229,7 @@ class AdminRoleServiceTest {
         com.example.shop.entity.AdminRole role = new com.example.shop.entity.AdminRole();
         role.setCode("merchandiser");
         role.setName("Merchandiser");
-        role.setPermissions(List.of("permissions", "products", "loyalty", AdminRoleService.LOYALTY_ADJUST_PERMISSION));
+        role.setPermissions(List.of("permissions", "system", AdminRoleService.SYSTEM_STATUS_PERMISSION, "products", "loyalty", AdminRoleService.LOYALTY_ADJUST_PERMISSION));
 
         service.save(role);
 
@@ -241,6 +241,8 @@ class AdminRoleServiceTest {
                 .map(row -> String.valueOf(row[1]))
                 .collect(Collectors.toList());
         assertFalse(persistedPermissions.contains("permissions"));
+        assertFalse(persistedPermissions.contains("system"));
+        assertFalse(persistedPermissions.contains(AdminRoleService.SYSTEM_STATUS_PERMISSION));
         assertTrue(persistedPermissions.contains("products"));
         assertTrue(persistedPermissions.contains("loyalty"));
         assertTrue(persistedPermissions.contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));

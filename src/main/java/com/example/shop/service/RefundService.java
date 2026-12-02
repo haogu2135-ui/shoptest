@@ -240,17 +240,17 @@ public class RefundService {
                     refundReference = normalizedManualReference;
                 }
             } catch (RuntimeException e) {
-                if (newlyClaimed) {
-                    if (isDeterministicRefundRejection(e)) {
+                if (isDeterministicRefundRejection(e)) {
+                    if (newlyClaimed) {
                         executeInNewTransaction(() -> {
                             paymentRepository.revertRefunding(payment.getId(), claimedStatus);
                             return null;
                         });
-                    } else {
-                        log.error("Keeping payment in REFUNDING after ambiguous provider refund failure to prevent double-refund: paymentId={}, orderId={}, channel={}, reason={}",
-                                payment.getId(), order == null ? null : order.getId(), payment.getChannel(), e.getMessage());
-                        raiseAmbiguousRefundAlert(order, payment, effectiveRefundAmount, e);
                     }
+                } else {
+                    log.error("Keeping payment in REFUNDING after ambiguous provider refund failure to prevent double-refund: paymentId={}, orderId={}, channel={}, newlyClaimed={}, reason={}",
+                            payment.getId(), order == null ? null : order.getId(), payment.getChannel(), newlyClaimed, e.getMessage());
+                    raiseAmbiguousRefundAlert(order, payment, effectiveRefundAmount, e);
                 }
                 throw e;
             }
@@ -274,6 +274,15 @@ public class RefundService {
                                                    String nextStatus) {
         int updated = paymentRepository.recordPartialRefund(paymentId, cumulativeRefunded, combinedReference, nextStatus);
         if (updated == 0) {
+            Payment latest = paymentRepository.findById(paymentId);
+            if (latest != null && (STATUS_REFUNDED.equals(latest.getStatus())
+                    || (latest.getRefundedAmount() != null
+                            && cumulativeRefunded != null
+                            && latest.getRefundedAmount().compareTo(cumulativeRefunded) >= 0))) {
+                log.info("Partial refund state already finalized concurrently: paymentId={}, status={}, refundedAmount={}, target={}",
+                        paymentId, latest.getStatus(), latest.getRefundedAmount(), cumulativeRefunded);
+                return latest;
+            }
             throw new IllegalStateException("Partial refund state update failed");
         }
         return paymentRepository.findById(paymentId);

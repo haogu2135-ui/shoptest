@@ -2883,6 +2883,10 @@ public class OrderService implements OrderModule {
     }
 
     public boolean completeReturn(Long id) {
+        return completeReturn(id, null);
+    }
+
+    public boolean completeReturn(Long id, String manualRefundReference) {
         // Commit RETURN_REFUNDING in a short transaction before calling the external
         // payment provider so DB locks are released and a rollback cannot erase the
         // crash-recovery state.
@@ -2896,10 +2900,25 @@ public class OrderService implements OrderModule {
         Order order = claim.order;
         List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(order.getId());
         BigDecimal scopedReturnAmount = computeProportionalReturnRefundAmount(order, items);
-        if (scopedReturnAmount != null) {
-            refundService.refundPaidPayment(order, order.getReturnReason(), null, scopedReturnAmount);
-        } else {
-            refundService.refundPaidPayment(order, order.getReturnReason());
+        try {
+            if (scopedReturnAmount != null) {
+                refundService.refundPaidPayment(order, order.getReturnReason(), manualRefundReference, scopedReturnAmount);
+            } else if (manualRefundReference != null) {
+                refundService.refundPaidPayment(order, order.getReturnReason(), manualRefundReference);
+            } else {
+                refundService.refundPaidPayment(order, order.getReturnReason());
+            }
+        } catch (RuntimeException refundError) {
+            if (claim.transitionedToRefunding
+                    && (refundError instanceof IllegalArgumentException
+                            || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
+                executeInNewTransaction(() -> {
+                    orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, "RETURN_SHIPPED");
+                    return null;
+                });
+                invalidateOrderReadCaches();
+            }
+            throw refundError;
         }
         return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, scopedReturnAmount));
     }
@@ -2907,10 +2926,10 @@ public class OrderService implements OrderModule {
     private ReturnRefundClaim claimOrderForReturnRefund(Long id) {
         Order order = findOrderForUpdate(id);
         if (order == null) {
-            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.NOT_FOUND, null);
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.NOT_FOUND, null, false);
         }
         if (RETURN_REFUNDING.equals(order.getStatus())) {
-            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order, false);
         }
         if (!"RETURN_SHIPPED".equals(order.getStatus())) {
             throw new IllegalStateException("Only return-shipped orders can be completed");
@@ -2919,21 +2938,22 @@ public class OrderService implements OrderModule {
         if (claimed == 0) {
             Order latest = orderRepository.findById(id);
             if (latest != null && "RETURNED".equals(latest.getStatus())) {
-                return ReturnRefundClaim.of(ReturnRefundClaimOutcome.ALREADY_RETURNED, latest);
+                return ReturnRefundClaim.of(ReturnRefundClaimOutcome.ALREADY_RETURNED, latest, false);
             }
-            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.FAILED, null);
+            return ReturnRefundClaim.of(ReturnRefundClaimOutcome.FAILED, null, false);
         }
         invalidateOrderReadCaches();
-        return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
+        return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order, true);
     }
 
     private boolean finalizeCompletedReturnRefund(Order order, BigDecimal scopedReturnAmount) {
         Long id = order.getId();
         int updated;
+        BigDecimal cumulativeRefunded = null;
         if (scopedReturnAmount != null) {
             BigDecimal existingRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
-            BigDecimal cumulative = existingRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP);
-            updated = orderRepository.recordPartialRefund(id, RETURN_REFUNDING, "RETURNED", order.getReturnReason(), cumulative);
+            cumulativeRefunded = existingRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP);
+            updated = orderRepository.recordPartialRefund(id, RETURN_REFUNDING, "RETURNED", order.getReturnReason(), cumulativeRefunded);
         } else {
             updated = orderRepository.completeReturnAndRefundIfCurrent(id, RETURN_REFUNDING);
         }
@@ -2952,9 +2972,12 @@ public class OrderService implements OrderModule {
         }
         invalidateOrderReadCaches();
         order.setStatus("RETURNED");
+        if (cumulativeRefunded != null) {
+            order.setRefundedAmount(cumulativeRefunded);
+        }
         String returnStepKey = "return-" + order.getId()
-                + (scopedReturnAmount == null ? "-full" : "-" + scopedReturnAmount.setScale(2, RoundingMode.HALF_UP).toPlainString());
-        triggerLoyaltyClawbackAfterCommit(order, scopedReturnAmount, returnStepKey);
+                + (cumulativeRefunded == null ? "-full" : "-" + cumulativeRefunded.toPlainString());
+        triggerLoyaltyClawbackAfterCommit(order, cumulativeRefunded, returnStepKey);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnCompleted(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -3207,7 +3230,7 @@ public class OrderService implements OrderModule {
             String partialStepKey = "refund-"
                     + (refundedPayment != null && refundedPayment.getId() != null ? refundedPayment.getId() : order.getId())
                     + "-" + cumulativeRefunded.setScale(2, RoundingMode.HALF_UP).toPlainString();
-            triggerLoyaltyClawbackAfterCommit(order, requestedAmount, partialStepKey);
+            triggerLoyaltyClawbackAfterCommit(order, cumulativeRefunded, partialStepKey);
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderRefunded(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
@@ -3308,9 +3331,13 @@ public class OrderService implements OrderModule {
             return true;
         }
 
-        boolean preShipment = "PENDING_PAYMENT".equals(currentStatus)
-                || "PENDING_SHIPMENT".equals(currentStatus)
-                || RETURN_REFUNDING.equals(currentStatus);
+        boolean hasShipmentOrReturnHistory = order.getShippedAt() != null
+                || order.getReturnRequestedAt() != null
+                || order.getReturnApprovedAt() != null
+                || order.getReturnShippedAt() != null
+                || !isBlank(order.getReturnTrackingNumber());
+        boolean preShipment = ("PENDING_PAYMENT".equals(currentStatus) || "PENDING_SHIPMENT".equals(currentStatus))
+                && !hasShipmentOrReturnHistory;
 
         if (preShipment) {
             if (fullRefund) {
@@ -3352,7 +3379,7 @@ public class OrderService implements OrderModule {
             invalidateOrderReadCaches();
             order.setRefundedAmount(effectiveTotalRefunded);
             if (incrementalRefund.compareTo(BigDecimal.ZERO) > 0) {
-                triggerLoyaltyClawbackAfterCommit(order, incrementalRefund, stepKey);
+                triggerLoyaltyClawbackAfterCommit(order, effectiveTotalRefunded, stepKey);
             }
             raiseExternalRefundReconciliationAlert(
                     "WARNING",
@@ -3365,26 +3392,29 @@ public class OrderService implements OrderModule {
             return true;
         }
 
-        // Post-shipment statuses: record refunded_amount, claw back loyalty proportionally, and raise admin alert.
+        // Post-shipment or in-flight return/refunding statuses: record refunded_amount without auto-restock
+        // or overwriting RETURN_REFUNDING -> REFUNDED, claw back loyalty cumulatively, and raise admin alert.
         int updated = orderRepository.recordPartialRefund(
                 order.getId(), currentStatus, currentStatus, cleanedReason, effectiveTotalRefunded);
         if (updated == 0) {
-            log.warn("External provider refund failed to record refunded_amount on post-shipment order: orderId={}, status={}",
+            log.warn("External provider refund failed to record refunded_amount on post-shipment/return order: orderId={}, status={}",
                     order.getId(), currentStatus);
             return false;
         }
         invalidateOrderReadCaches();
         order.setRefundedAmount(effectiveTotalRefunded);
-        triggerLoyaltyClawbackAfterCommit(order, fullRefund ? null : incrementalRefund, stepKey);
+        triggerLoyaltyClawbackAfterCommit(order, fullRefund ? null : effectiveTotalRefunded, stepKey);
         raiseExternalRefundReconciliationAlert(
-                "ERROR",
-                "External provider refund on post-shipment order requires reconciliation",
+                RETURN_REFUNDING.equals(currentStatus) ? "WARNING" : "ERROR",
+                RETURN_REFUNDING.equals(currentStatus)
+                        ? "External provider refund arrived during in-flight return/refund finalization"
+                        : "External provider refund on post-shipment order requires reconciliation",
                 order,
                 currentStatus,
                 effectiveTotalRefunded,
                 refundReference,
                 eventLabel);
-        log.warn("Recorded external provider refund on post-shipment order for review: orderId={}, orderNo={}, status={}, refundedAmount={}, ref={}",
+        log.warn("Recorded external provider refund on post-shipment/return order without auto-restock: orderId={}, orderNo={}, status={}, refundedAmount={}, ref={}",
                 order.getId(), safeOrderNo(order), currentStatus, effectiveTotalRefunded, refundReference);
         return true;
     }
@@ -3433,14 +3463,16 @@ public class OrderService implements OrderModule {
     private static final class ReturnRefundClaim {
         private final ReturnRefundClaimOutcome outcome;
         private final Order order;
+        private final boolean transitionedToRefunding;
 
-        private ReturnRefundClaim(ReturnRefundClaimOutcome outcome, Order order) {
+        private ReturnRefundClaim(ReturnRefundClaimOutcome outcome, Order order, boolean transitionedToRefunding) {
             this.outcome = outcome;
             this.order = order;
+            this.transitionedToRefunding = transitionedToRefunding;
         }
 
-        private static ReturnRefundClaim of(ReturnRefundClaimOutcome outcome, Order order) {
-            return new ReturnRefundClaim(outcome, order);
+        private static ReturnRefundClaim of(ReturnRefundClaimOutcome outcome, Order order, boolean transitionedToRefunding) {
+            return new ReturnRefundClaim(outcome, order, transitionedToRefunding);
         }
     }
 

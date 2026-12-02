@@ -15,9 +15,12 @@ import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewRepository;
+import com.example.shop.service.InventoryStockLedgerService;
 import com.example.shop.service.ProductService;
 import com.example.shop.service.RuntimeConfigService;
 import com.example.shop.service.StockAlertService;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.example.shop.util.CsvUtils;
 import com.example.shop.util.ImageUrlValidator;
 import com.example.shop.util.ProductStatusUtils;
@@ -253,6 +256,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Autowired(required = false)
     private StockAlertService stockAlertService;
+
+    @Autowired(required = false)
+    private InventoryStockLedgerService inventoryStockLedgerService;
 
     @Autowired(required = false)
     private OrderItemRepository orderItemRepository;
@@ -1118,13 +1124,36 @@ public class ProductServiceImpl implements ProductService {
         validateDirectProduct(product);
         applyOutOfStockFeaturedHygiene(product);
         validateDirectProductNameUniqueness(product);
+        Integer previousStockValue = null;
         boolean wasOutOfStock = false;
-        if (stockAlertService != null && product.getId() != null) {
+        if (product.getId() != null && (stockAlertService != null || inventoryStockLedgerService != null)) {
             Optional<Integer> previousStock = productRepository.findStockById(product.getId());
-            wasOutOfStock = previousStock.isPresent() && previousStock.get() <= 0;
+            if (previousStock.isPresent()) {
+                previousStockValue = previousStock.get();
+                wasOutOfStock = previousStockValue <= 0;
+            }
         }
         try {
             Product saved = productRepository.save(product);
+            if (inventoryStockLedgerService != null
+                    && previousStockValue != null
+                    && saved.getId() != null
+                    && saved.getStock() != null) {
+                int newStockValue = saved.getStock();
+                int delta = newStockValue - previousStockValue;
+                if (delta != 0) {
+                    inventoryStockLedgerService.recordMovement(
+                            saved.getId(),
+                            "ADMIN_EDIT",
+                            delta,
+                            previousStockValue,
+                            newStockValue,
+                            "PRODUCT",
+                            String.valueOf(saved.getId()),
+                            resolveCurrentActorName(),
+                            "Admin product stock edit");
+                }
+            }
             invalidateProductSearchCacheForProduct(saved);
             evictCategoryReferenceCache();
             if (wasOutOfStock
@@ -1205,6 +1234,7 @@ public class ProductServiceImpl implements ProductService {
         List<Long> failedIds = new ArrayList<>();
         List<Product> updatedProducts = new ArrayList<>(uniqueIds.size());
         List<Long> restockedIds = new ArrayList<>();
+        List<long[]> ledgerDeltas = new ArrayList<>(uniqueIds.size());
         LocalDateTime now = LocalDateTime.now();
         for (Long id : uniqueIds) {
             Product product = productById.get(id);
@@ -1220,11 +1250,32 @@ public class ProductServiceImpl implements ProductService {
             if (previousStock <= 0 && newStock > 0 && ProductStatusUtils.isPublicProduct(product)) {
                 restockedIds.add(id);
             }
+            if (inventoryStockLedgerService != null && newStock != previousStock) {
+                ledgerDeltas.add(new long[]{id, previousStock, newStock});
+            }
             updatedProducts.add(product);
             updatedIds.add(id);
         }
         if (!updatedProducts.isEmpty()) {
             productRepository.saveAll(updatedProducts);
+            if (inventoryStockLedgerService != null && !ledgerDeltas.isEmpty()) {
+                String actorName = resolveCurrentActorName();
+                String reason = "Batch stock " + normalizedMode + " " + amount;
+                for (long[] deltaEntry : ledgerDeltas) {
+                    int stockBefore = (int) deltaEntry[1];
+                    int stockAfter = (int) deltaEntry[2];
+                    inventoryStockLedgerService.recordMovement(
+                            deltaEntry[0],
+                            "BATCH_ADJUST",
+                            stockAfter - stockBefore,
+                            stockBefore,
+                            stockAfter,
+                            "BATCH_STOCK",
+                            normalizedMode,
+                            actorName,
+                            reason);
+                }
+            }
             clearProductSearchCache();
             evictCategoryReferenceCache();
             if (!restockedIds.isEmpty()) {
@@ -1232,6 +1283,14 @@ public class ProductServiceImpl implements ProductService {
             }
         }
         return AdminProductBatchStockResponse.of(updatedIds, failedIds, safeMax);
+    }
+
+    private String resolveCurrentActorName() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getName() != null && !authentication.getName().isBlank()) {
+            return authentication.getName().trim();
+        }
+        return "ADMIN";
     }
 
     @Override

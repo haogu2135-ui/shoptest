@@ -53,6 +53,7 @@ public class CouponService implements CouponModule {
     private static final String FULL_REDUCTION = "FULL_REDUCTION";
     private static final String DISCOUNT = "DISCOUNT";
     private static final String PUBLIC = "PUBLIC";
+    private static final String PRIVATE = "PRIVATE";
     private static final String ASSIGNED = "ASSIGNED";
     private static final String APPLICABLE_SCOPE_ALL = "ALL";
     private static final String APPLICABLE_SCOPE_CATEGORY = "CATEGORY";
@@ -340,12 +341,12 @@ public class CouponService implements CouponModule {
         }
         Coupon found = couponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!PUBLIC.equalsIgnoreCase(found.getScope())) {
+        if (!isRedeemableByCodeScope(found.getScope())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         Coupon coupon = couponRepository.findByIdForUpdate(found.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!PUBLIC.equalsIgnoreCase(coupon.getScope())) {
+        if (!isRedeemableByCodeScope(coupon.getScope())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         if (!"ACTIVE".equals(coupon.getStatus())) {
@@ -417,7 +418,7 @@ public class CouponService implements CouponModule {
         }
         Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!PUBLIC.equalsIgnoreCase(coupon.getScope())) {
+        if (!isRedeemableByCodeScope(coupon.getScope())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         UserCoupon unused = userCouponMapper.findUnusedByCouponIdAndUserId(coupon.getId(), userId);
@@ -1164,7 +1165,17 @@ public class CouponService implements CouponModule {
 
     private String normalizeScope(String value) {
         String normalized = value == null || value.isBlank() ? PUBLIC : value.trim().toUpperCase(Locale.ROOT);
-        return ASSIGNED.equals(normalized) ? ASSIGNED : PUBLIC;
+        if (ASSIGNED.equals(normalized)) {
+            return ASSIGNED;
+        }
+        if (PRIVATE.equals(normalized)) {
+            return PRIVATE;
+        }
+        return PUBLIC;
+    }
+
+    private boolean isRedeemableByCodeScope(String scope) {
+        return PUBLIC.equalsIgnoreCase(scope) || PRIVATE.equalsIgnoreCase(scope);
     }
 
     private String normalizeStatus(String value) {
@@ -1182,7 +1193,7 @@ public class CouponService implements CouponModule {
 
     private String normalizeAdminScopeFilter(String value) {
         String normalized = value == null ? null : value.trim().toUpperCase(Locale.ROOT);
-        if (PUBLIC.equals(normalized) || ASSIGNED.equals(normalized)) {
+        if (PUBLIC.equals(normalized) || PRIVATE.equals(normalized) || ASSIGNED.equals(normalized)) {
             return normalized;
         }
         return null;

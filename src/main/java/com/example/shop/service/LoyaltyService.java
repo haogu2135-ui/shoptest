@@ -416,12 +416,11 @@ public class LoyaltyService {
             targetDeltaPoints = remainingPoints;
             spendReduction = remainingSpend;
         } else {
-            BigDecimal normalizedRefund = normalizeMoney(refundedAmount);
-            if (normalizedRefund.compareTo(BigDecimal.ZERO) <= 0) {
+            BigDecimal cumulativeRefunded = normalizeMoney(refundedAmount);
+            if (cumulativeRefunded.compareTo(BigDecimal.ZERO) <= 0) {
                 return 0;
             }
-            BigDecimal targetCumulativeSpend = priorClawedSpend.add(normalizedRefund)
-                    .min(qualifyingSpend)
+            BigDecimal targetCumulativeSpend = qualifyingSpend.min(cumulativeRefunded)
                     .setScale(2, RoundingMode.HALF_UP);
             spendReduction = targetCumulativeSpend.subtract(priorClawedSpend)
                     .max(BigDecimal.ZERO)

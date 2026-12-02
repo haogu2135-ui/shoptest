@@ -108,4 +108,46 @@ class PetBirthdayCouponServiceTest {
         service.grantTodayBirthdayCoupons();
         verify(configRepository).findById(1L);
     }
+
+    @Test
+    void grantTodayBirthdayCouponsOpensTransactionOnlyInsideRedisLeaseCallback() throws Exception {
+        assertTrue(PetBirthdayCouponService.class.getMethod("grantTodayBirthdayCoupons")
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class) == null);
+
+        PetProfileMapper petProfileMapper = mock(PetProfileMapper.class);
+        CouponRepository couponRepository = mock(CouponRepository.class);
+        PetBirthdayCouponConfigRepository configRepository = mock(PetBirthdayCouponConfigRepository.class);
+        UserCouponMapper userCouponMapper = mock(UserCouponMapper.class);
+        PetBirthdayCouponGrantMapper grantMapper = mock(PetBirthdayCouponGrantMapper.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        SchedulerLeaseService leaseService = mock(SchedulerLeaseService.class);
+        org.springframework.transaction.PlatformTransactionManager txManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.springframework.transaction.TransactionStatus txStatus = mock(org.springframework.transaction.TransactionStatus.class);
+        when(txManager.getTransaction(any())).thenReturn(txStatus);
+
+        PetBirthdayCouponService service = new PetBirthdayCouponService(
+                petProfileMapper, couponRepository, configRepository, userCouponMapper, grantMapper, runtimeConfig);
+        service.setSchedulerLeaseService(leaseService);
+        service.setTransactionManager(txManager);
+
+        // Idle replica (lease not acquired) must NEVER open a DB transaction
+        when(leaseService.runWithLease(eq(PetBirthdayCouponService.BIRTHDAY_COUPON_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenReturn(false);
+        service.grantTodayBirthdayCoupons();
+        verifyNoInteractions(txManager);
+
+        // Leader replica (lease acquired) executes inside TransactionTemplate
+        PetBirthdayCouponConfig disabledConfig = new PetBirthdayCouponConfig();
+        disabledConfig.setEnabled(false);
+        when(configRepository.findById(1L)).thenReturn(Optional.of(disabledConfig));
+        when(leaseService.runWithLease(eq(PetBirthdayCouponService.BIRTHDAY_COUPON_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable task = invocation.getArgument(2);
+                    task.run();
+                    return true;
+                });
+        service.grantTodayBirthdayCoupons();
+        verify(txManager).getTransaction(any());
+        verify(txManager).commit(txStatus);
+    }
 }

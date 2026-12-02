@@ -388,4 +388,61 @@ class SystemAlertServiceTest {
         verify(dataSource).getConnection();
         verifyNoInteractions(jdbcTemplate);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void scheduledSelfCheckRunsNodeLocalChecksUnconditionallyEvenWithoutClusterLease() throws Exception {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        RuntimeConfigService runtimeConfig = runtimeConfig();
+        when(runtimeConfig.getBoolean("alerts.self-check.enabled", true)).thenReturn(true);
+        when(runtimeConfig.getLong("alerts.self-check.lease-seconds", 55L)).thenReturn(55L);
+        when(runtimeConfig.getInt("alerts.self-check.memory-used-percent", 90)).thenReturn(0);
+        when(runtimeConfig.getInt("alerts.self-check.disk-used-percent", 90)).thenReturn(101);
+
+        DataSource dataSource = mock(DataSource.class);
+        ObjectProvider<DataSource> dsProvider = mock(ObjectProvider.class);
+        when(dsProvider.getIfAvailable()).thenReturn(dataSource);
+
+        AdminAnalyticsRepository analyticsRepository = mock(AdminAnalyticsRepository.class);
+        ObjectProvider<AdminAnalyticsRepository> analyticsProvider = mock(ObjectProvider.class);
+        when(analyticsProvider.getIfAvailable()).thenReturn(analyticsRepository);
+
+        SchedulerLeaseService leaseService = mock(SchedulerLeaseService.class);
+        ObjectProvider<SchedulerLeaseService> leaseProvider = mock(ObjectProvider.class);
+        when(leaseProvider.getIfAvailable()).thenReturn(leaseService);
+        when(leaseService.runWithLease(eq(SystemAlertService.SELF_CHECK_LEASE_KEY), eq(Duration.ofSeconds(55)), any(Runnable.class)))
+                .thenReturn(false);
+
+        SystemAlertService service = new SystemAlertService(
+                jdbcTemplate,
+                runtimeConfig,
+                dsProvider,
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                analyticsProvider,
+                leaseProvider);
+
+        service.scheduledSelfCheck();
+
+        verify(jdbcTemplate).update(
+                startsWith("INSERT INTO system_alerts"),
+                eq("WARNING"),
+                eq(SystemAlertService.STATUS_OPEN),
+                eq("SELF_CHECK"),
+                eq("JVM"),
+                eq("High JVM heap memory usage"),
+                anyString(),
+                eq("self-check:jvm-memory"),
+                anyString());
+        verifyNoInteractions(dataSource);
+        verifyNoInteractions(analyticsRepository);
+
+        String analyticsMapper = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/mapper/AdminAnalyticsMapper.xml"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(analyticsMapper.contains("(p.status IS NULL OR p.status = 'ACTIVE')"));
+        assertFalse(analyticsMapper.contains("UPPER(COALESCE(p.status, 'ACTIVE')) = 'ACTIVE'"));
+    }
 }

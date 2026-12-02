@@ -40,12 +40,14 @@ import com.example.shop.entity.User;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.entity.LogisticsCarrier;
+import com.example.shop.service.InventoryStockLedgerService;
 import com.example.shop.service.OrderItemService;
 import com.example.shop.service.AdminAnalyticsService;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.BrandService;
 import com.example.shop.service.CategoryService;
 import com.example.shop.service.OrderService;
+import com.example.shop.service.OrderTimelineService;
 import com.example.shop.service.CouponService;
 import com.example.shop.service.NotificationService;
 import com.example.shop.service.PetBirthdayCouponService;
@@ -147,6 +149,20 @@ public class AdminController {
 
     @Autowired(required = false)
     private AdminAnalyticsService adminAnalyticsService;
+
+    @Autowired(required = false)
+    private OrderTimelineService orderTimelineService;
+
+    @Autowired(required = false)
+    private InventoryStockLedgerService inventoryStockLedgerService;
+
+    void setOrderTimelineService(OrderTimelineService orderTimelineService) {
+        this.orderTimelineService = orderTimelineService;
+    }
+
+    void setInventoryStockLedgerService(InventoryStockLedgerService inventoryStockLedgerService) {
+        this.inventoryStockLedgerService = inventoryStockLedgerService;
+    }
 
     @GetMapping("/products")
     public ResponseEntity<ProductAdminPageResponse> getProducts(@RequestParam(required = false) String keyword,
@@ -1384,36 +1400,70 @@ public class AdminController {
 
     // ==================== Order Management ====================
 
+    public ResponseEntity<Map<String, Object>> getAllOrders(String status,
+                                                            String search,
+                                                            String quick,
+                                                            int page,
+                                                            int size) {
+        return getAllOrders(status, search, quick, null, null, page, size);
+    }
+
     @GetMapping("/orders")
     public ResponseEntity<Map<String, Object>> getAllOrders(@RequestParam(required = false) String status,
                                                             @RequestParam(required = false) String search,
                                                             @RequestParam(required = false) String quick,
+                                                            @RequestParam(required = false) Boolean invoiceRequested,
+                                                            @RequestParam(required = false) Long userId,
                                                             @RequestParam(required = false, defaultValue = "1") int page,
                                                             @RequestParam(required = false, defaultValue = "20") int size) {
-        return ResponseEntity.ok(buildAdminOrdersPage(status, search, quick, page, size));
+        return ResponseEntity.ok(buildAdminOrdersPage(status, search, quick, invoiceRequested, userId, page, size));
+    }
+
+    public ResponseEntity<Map<String, Object>> getOrdersPage(String status,
+                                                             String search,
+                                                             String quick,
+                                                             int page,
+                                                             int size) {
+        return getOrdersPage(status, search, quick, null, null, page, size);
     }
 
     @GetMapping("/orders/page")
     public ResponseEntity<Map<String, Object>> getOrdersPage(@RequestParam(required = false) String status,
                                                              @RequestParam(required = false) String search,
                                                              @RequestParam(required = false) String quick,
+                                                             @RequestParam(required = false) Boolean invoiceRequested,
+                                                             @RequestParam(required = false) Long userId,
                                                              @RequestParam(required = false, defaultValue = "1") int page,
                                                              @RequestParam(required = false, defaultValue = "20") int size) {
-        return ResponseEntity.ok(buildAdminOrdersPage(status, search, quick, page, size));
+        return ResponseEntity.ok(buildAdminOrdersPage(status, search, quick, invoiceRequested, userId, page, size));
     }
 
-    private Map<String, Object> buildAdminOrdersPage(String status, String search, String quick, int page, int size) {
+    private Map<String, Object> buildAdminOrdersPage(String status,
+                                                     String search,
+                                                     String quick,
+                                                     Boolean invoiceRequested,
+                                                     Long userId,
+                                                     int page,
+                                                     int size) {
+        if (userId != null && userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId must be positive");
+        }
         int safeSize = resolveAdminPageSize("admin.orders.page-max-size", size, 20);
         int safePage = Math.max(1, page);
         String safeStatus = normalizeAdminFilter(status, 40);
         String safeSearch = normalizeAdminFilter(search, 120);
         String safeQuick = normalizeAdminFilter(quick, 40);
-        int total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick);
+        int total = (invoiceRequested == null && userId == null)
+                ? orderService.countAdminOrders(safeStatus, safeSearch, safeQuick)
+                : orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId);
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
         if (totalPages > 0 && safePage > totalPages) {
             safePage = totalPages;
         }
-        List<AdminOrderResponse> orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, safePage, safeSize)
+        List<Order> orderRows = (invoiceRequested == null && userId == null)
+                ? orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, safePage, safeSize)
+                : orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId, safePage, safeSize);
+        List<AdminOrderResponse> orders = orderRows
                 .stream()
                 .map(AdminOrderResponse::from)
                 .collect(Collectors.toList());
@@ -1465,6 +1515,66 @@ public class AdminController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(paymentResponses(paymentService.findStoredByOrderId(id)));
+    }
+
+    @GetMapping("/orders/{id}/notes")
+    public ResponseEntity<List<Map<String, Object>>> getOrderInternalNotes(@PathVariable Long id,
+                                                                           Authentication authentication,
+                                                                           HttpServletRequest request) {
+        requireAdminActionPermission(authentication, "orders",
+                "ORDER_INTERNAL_NOTES_VIEW", "ORDER", id, request, null,
+                "Missing admin order permission");
+        if (orderTimelineService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(List.of());
+        }
+        return ResponseEntity.ok(orderTimelineService.listNotes(id));
+    }
+
+    @PostMapping("/orders/{id}/notes")
+    public ResponseEntity<?> addOrderInternalNote(@PathVariable Long id,
+                                                  @RequestBody(required = false) Map<String, String> body,
+                                                  Authentication authentication,
+                                                  HttpServletRequest request) {
+        requireAdminActionPermission(authentication, "orders",
+                "ORDER_INTERNAL_NOTE_ADD", "ORDER", id, request, null,
+                "Missing admin order permission");
+        if (orderTimelineService == null) {
+            auditLogService.record("ORDER_INTERNAL_NOTE_ADD", "FAILURE", authentication, "ORDER", id, request,
+                    "Order timeline service unavailable", null);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Order timeline service unavailable"));
+        }
+        String content = body == null ? null : body.get("content");
+        UserDetailsImpl user = SecurityUtils.requireUser(authentication);
+        try {
+            Map<String, Object> saved = orderTimelineService.addNote(id, user.getId(), user.getUsername(), content);
+            auditLogService.record("ORDER_INTERNAL_NOTE_ADD", "SUCCESS", authentication, "ORDER", id, request,
+                    "Order internal note added",
+                    "noteId=" + saved.get("id") + ",length=" + (content == null ? 0 : content.trim().length()));
+            return ResponseEntity.ok(saved);
+        } catch (ResponseStatusException ex) {
+            String message = ex.getReason() != null ? ex.getReason() : "Unable to add order internal note";
+            auditLogService.record("ORDER_INTERNAL_NOTE_ADD", "FAILURE", authentication, "ORDER", id, request,
+                    message, null);
+            return ResponseEntity.status(ex.getStatus()).body(Map.of("error", message));
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ORDER_INTERNAL_NOTE_ADD", "FAILURE", authentication, "ORDER", id, request,
+                    ex.getMessage(), null);
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/orders/{id}/timeline")
+    public ResponseEntity<List<Map<String, Object>>> getOrderTimeline(@PathVariable Long id,
+                                                                      Authentication authentication,
+                                                                      HttpServletRequest request) {
+        requireAdminActionPermission(authentication, "orders",
+                "ORDER_TIMELINE_VIEW", "ORDER", id, request, null,
+                "Missing admin order permission");
+        if (orderTimelineService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(List.of());
+        }
+        return ResponseEntity.ok(orderTimelineService.getTimeline(id));
     }
 
     @PostMapping("/orders/payments/{paymentId}/sync")
@@ -2029,6 +2139,129 @@ public class AdminController {
                     e.getMessage(), requestMetadata);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    @PostMapping("/products/batch-update")
+    public ResponseEntity<?> batchUpdateProducts(@RequestBody(required = false) Map<String, Object> body,
+                                                 Authentication authentication,
+                                                 HttpServletRequest request) {
+        String rawMode = body == null || body.get("mode") == null ? null : String.valueOf(body.get("mode"));
+        Object rawIdsObj = body == null ? null : body.get("productIds");
+        int rawRequested = rawIdsObj instanceof List<?> ? ((List<?>) rawIdsObj).size() : 0;
+        String requestMetadata = "mode=" + normalizeAdminFilter(rawMode, 32) + ",requested=" + rawRequested;
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_WRITE_PERMISSION,
+                "PRODUCT_BATCH_UPDATE", "PRODUCT", null, request,
+                requestMetadata,
+                "Missing admin action permission");
+        if (body == null) {
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "Product batch update payload is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Product batch update payload is required"));
+        }
+        int maxBatchSize = resolveAdminBatchLimit("admin.products.batch-update-max-size", 100);
+        if (!(rawIdsObj instanceof List<?>)) {
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "productIds must not be empty", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "productIds must not be empty"));
+        }
+        List<?> rawIds = (List<?>) rawIdsObj;
+        if (rawIds.isEmpty()) {
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "productIds must not be empty", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "productIds must not be empty"));
+        }
+        if (rawIds.size() > maxBatchSize) {
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    "too many productIds", requestMetadata + ",max=" + maxBatchSize);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "too many productIds",
+                    "max", maxBatchSize));
+        }
+        List<Long> productIds = new ArrayList<>(rawIds.size());
+        for (Object idValue : rawIds) {
+            Long parsedId = null;
+            try {
+                parsedId = parseBatchId(idValue);
+            } catch (Exception ex) {
+                log.debug("Invalid productId in batch-update payload: {}", idValue, ex);
+            }
+            if (parsedId == null || parsedId <= 0) {
+                auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                        "productIds must contain positive IDs", requestMetadata);
+                return ResponseEntity.badRequest().body(Map.of("error", "productIds must contain positive IDs"));
+            }
+            productIds.add(parsedId);
+        }
+        String normalizedMode = rawMode == null ? null : rawMode.trim().toUpperCase(java.util.Locale.ROOT);
+        Object resolvedValue = resolveBatchUpdateValue(body, normalizedMode);
+        try {
+            Map<String, Object> response = productService.batchUpdateProducts(
+                    productIds, normalizedMode, resolvedValue, maxBatchSize);
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "SUCCESS", authentication, "PRODUCT", null, request,
+                    "Product batch update completed",
+                    "mode=" + response.get("mode")
+                            + ",requested=" + response.get("requestedCount")
+                            + ",updated=" + response.get("updatedCount")
+                            + ",max=" + maxBatchSize);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("PRODUCT_BATCH_UPDATE", "FAILURE", authentication, "PRODUCT", null, request,
+                    ex.getMessage(), requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/products/{id}/stock-ledger")
+    public ResponseEntity<?> getProductStockLedger(@PathVariable Long id,
+                                                   @RequestParam(required = false, defaultValue = "0") int page,
+                                                   @RequestParam(required = false, defaultValue = "20") int size,
+                                                   Authentication authentication,
+                                                   HttpServletRequest request) {
+        requireAnyAdminPermission(authentication,
+                List.of("inventory", AdminRoleService.PRODUCTS_PAGE_PERMISSION),
+                "PRODUCT_STOCK_LEDGER_VIEW", "PRODUCT", id, request, null,
+                "Missing admin inventory or products permission");
+        if (id == null || id <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid product ID"));
+        }
+        if (productService.findById(id).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        if (inventoryStockLedgerService == null) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("items", List.of());
+            empty.put("page", Math.max(0, page));
+            empty.put("size", Math.max(1, Math.min(size, 100)));
+            empty.put("total", 0L);
+            empty.put("totalPages", 0);
+            return ResponseEntity.ok(empty);
+        }
+        return ResponseEntity.ok(inventoryStockLedgerService.getProductLedgerPage(id, page, size));
+    }
+
+    private Object resolveBatchUpdateValue(Map<String, Object> body, String normalizedMode) {
+        if (body == null) {
+            return null;
+        }
+        if (body.containsKey("value")) {
+            return body.get("value");
+        }
+        if ("SET_PRICE".equals(normalizedMode)) {
+            return body.get("price");
+        }
+        if ("PRICE_PERCENT_DELTA".equals(normalizedMode)) {
+            return body.containsKey("percentDelta") ? body.get("percentDelta") : body.get("percent");
+        }
+        if ("SET_ORIGINAL_PRICE".equals(normalizedMode)) {
+            return body.get("originalPrice");
+        }
+        if ("SET_CATEGORY".equals(normalizedMode)) {
+            return body.get("categoryId");
+        }
+        if ("SET_FEATURED".equals(normalizedMode)) {
+            return body.containsKey("featured") ? body.get("featured") : body.get("isFeatured");
+        }
+        return null;
     }
 
     private String normalizeBatchStockMode(String mode) {
@@ -2685,6 +2918,31 @@ public class AdminController {
         String auditMetadata = metadata == null || metadata.isBlank()
                 ? "permission=" + permission
                 : metadata + ",permission=" + permission;
+        auditLogService.record(auditAction, "FAILURE", authentication, resourceType, resourceId, request,
+                "Missing admin action permission", auditMetadata);
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, deniedMessage);
+    }
+
+    private void requireAnyAdminPermission(Authentication authentication,
+                                           List<String> permissions,
+                                           String auditAction,
+                                           String resourceType,
+                                           Long resourceId,
+                                           HttpServletRequest request,
+                                           String metadata,
+                                           String deniedMessage) {
+        UserDetailsImpl user = SecurityUtils.requireUser(authentication);
+        if (permissions != null) {
+            for (String permission : permissions) {
+                if (adminRoleService.hasPermission(user.getId(), permission)) {
+                    return;
+                }
+            }
+        }
+        String joined = permissions == null ? "" : String.join("|", permissions);
+        String auditMetadata = metadata == null || metadata.isBlank()
+                ? "permission=" + joined
+                : metadata + ",permission=" + joined;
         auditLogService.record(auditAction, "FAILURE", authentication, resourceType, resourceId, request,
                 "Missing admin action permission", auditMetadata);
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, deniedMessage);

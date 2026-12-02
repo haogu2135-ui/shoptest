@@ -56,6 +56,8 @@ import java.util.regex.Pattern;
 @Slf4j
 public class ReviewServiceImpl implements ReviewService {
     private static final BigDecimal ZERO_REVIEW_STAT = BigDecimal.ZERO.setScale(1);
+    private static final int MAX_SUMMARY_RECENT_PHOTOS = 16;
+    private static final int MAX_PHOTO_COMMENT_SNIPPET_CHARS = 140;
     private static final Pattern HTML_COMMENT_PATTERN = Pattern.compile("(?is)<!--.*?-->");
     private static final Pattern HTML_BLOCK_PATTERN = Pattern.compile("(?is)<(script|style|iframe|object|embed|svg|math)\\b[^>]*>.*?</\\1\\s*>");
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("(?is)<[^>]+>");
@@ -185,7 +187,60 @@ public class ReviewServiceImpl implements ReviewService {
                 ? ZERO_REVIEW_STAT
                 : BigDecimal.valueOf(weightedSum).divide(BigDecimal.valueOf(totalCount), 1, RoundingMode.HALF_UP);
         long withPhotosCount = reviewRepository.countApprovedWithPhotosByProductId(productId);
-        return new ProductReviewSummaryResponse(productId, totalCount, averageRating, withPhotosCount, distribution);
+        List<ProductReviewSummaryResponse.RecentReviewPhoto> recentPhotos = loadRecentApprovedReviewPhotos(productId, withPhotosCount);
+        return new ProductReviewSummaryResponse(productId, totalCount, averageRating, withPhotosCount, distribution, recentPhotos);
+    }
+
+    private List<ProductReviewSummaryResponse.RecentReviewPhoto> loadRecentApprovedReviewPhotos(Long productId, long withPhotosCount) {
+        if (productId == null || productId <= 0 || withPhotosCount <= 0) {
+            return List.of();
+        }
+        List<Review> photoReviews = reviewRepository.findApprovedPublicFilteredByProductId(
+                productId,
+                null,
+                true,
+                PageRequest.of(0, MAX_SUMMARY_RECENT_PHOTOS, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+        if (photoReviews == null || photoReviews.isEmpty()) {
+            return List.of();
+        }
+        List<ProductReviewSummaryResponse.RecentReviewPhoto> recentPhotos = new ArrayList<>();
+        for (Review review : photoReviews) {
+            if (review == null) {
+                continue;
+            }
+            List<String> urls = ReviewImageUrlCodec.parse(review.getImageUrls());
+            if (urls == null || urls.isEmpty()) {
+                continue;
+            }
+            String maskedUsername = PublicReviewResponse.maskUsername(review.getUsername());
+            String snippet = buildPhotoCommentSnippet(review.getComment());
+            for (String url : urls) {
+                if (url == null || url.trim().isEmpty()) {
+                    continue;
+                }
+                recentPhotos.add(new ProductReviewSummaryResponse.RecentReviewPhoto(
+                        url.trim(),
+                        review.getId(),
+                        maskedUsername,
+                        review.getRating(),
+                        snippet));
+                if (recentPhotos.size() >= MAX_SUMMARY_RECENT_PHOTOS) {
+                    return recentPhotos;
+                }
+            }
+        }
+        return recentPhotos;
+    }
+
+    private String buildPhotoCommentSnippet(String comment) {
+        if (comment == null) {
+            return "";
+        }
+        String normalized = REVIEW_WHITESPACE_PATTERN.matcher(comment.trim()).replaceAll(" ");
+        if (normalized.length() <= MAX_PHOTO_COMMENT_SNIPPET_CHARS) {
+            return normalized;
+        }
+        return normalized.substring(0, MAX_PHOTO_COMMENT_SNIPPET_CHARS - 3).trim() + "...";
     }
 
     @Override
@@ -286,13 +341,52 @@ public class ReviewServiceImpl implements ReviewService {
                 }
             }
         }
+        Map<String, String> selectedSpecsByOrderAndProduct = resolveSelectedSpecsByOrderAndProduct(reviews);
         List<PublicReviewResponse> result = new ArrayList<>(reviews.size());
         for (Review review : reviews) {
             boolean hasVoted = review != null && review.getId() != null && votedIds.contains(review.getId());
             boolean editable = isEditableByCurrentUser(review, currentUserId);
-            result.add(PublicReviewResponse.from(review, currentUserId, hasVoted, editable));
+            String selectedSpecs = null;
+            if (review != null && review.getOrderId() != null && review.getProductId() != null) {
+                selectedSpecs = selectedSpecsByOrderAndProduct.get(orderItemSpecKey(review.getOrderId(), review.getProductId()));
+            }
+            result.add(PublicReviewResponse.from(review, currentUserId, hasVoted, editable, selectedSpecs));
         }
         return result;
+    }
+
+    private Map<String, String> resolveSelectedSpecsByOrderAndProduct(List<Review> reviews) {
+        if (orderItemRepository == null || reviews == null || reviews.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<Long> orderIdSet = new LinkedHashSet<>();
+        for (Review review : reviews) {
+            if (review != null && review.getOrderId() != null && review.getOrderId() > 0) {
+                orderIdSet.add(review.getOrderId());
+            }
+        }
+        if (orderIdSet.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<OrderItem> items = orderItemRepository.findByOrderIds(new ArrayList<>(orderIdSet));
+        if (items == null || items.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> specsMap = new LinkedHashMap<>();
+        for (OrderItem item : items) {
+            if (item == null || item.getOrderId() == null || item.getProductId() == null) {
+                continue;
+            }
+            String specs = item.getSelectedSpecs() == null ? null : item.getSelectedSpecs().trim();
+            if (specs != null && !specs.isEmpty()) {
+                specsMap.putIfAbsent(orderItemSpecKey(item.getOrderId(), item.getProductId()), specs);
+            }
+        }
+        return specsMap;
+    }
+
+    private String orderItemSpecKey(Long orderId, Long productId) {
+        return orderId + ":" + productId;
     }
 
     private boolean isEditableByCurrentUser(Review review, Long currentUserId) {

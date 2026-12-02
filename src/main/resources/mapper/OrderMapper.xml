@@ -944,6 +944,10 @@
                 ELSE #{reason}
             END,
             refunded_amount = #{refundedAmount},
+            returned_at = CASE
+                WHEN #{nextStatus} = 'RETURNED' THEN COALESCE(returned_at, NOW())
+                ELSE returned_at
+            END,
             refunded_at = NOW(),
             updated_at = NOW()
         WHERE id = #{id}
