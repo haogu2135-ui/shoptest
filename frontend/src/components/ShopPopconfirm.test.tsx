@@ -108,4 +108,27 @@ describe('ShopPopconfirm', () => {
       window.localStorage.removeItem('language');
     }
   });
+
+  it('guards against rapid double-click confirmation and marks dismiss mask non-tabbable', async () => {
+    let resolveConfirm: () => void = () => undefined;
+    const onConfirm = jest.fn(() => new Promise<void>((resolve) => {
+      resolveConfirm = resolve;
+    }));
+    render(
+      <ShopPopconfirm title="Delete item?" okText="Delete" cancelText="Cancel" dismissLabel="Dismiss" onConfirm={onConfirm}>
+        <button type="button">Open guard</button>
+      </ShopPopconfirm>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open guard' }));
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveAttribute('tabIndex', '-1');
+
+    const okButton = screen.getByRole('button', { name: 'Delete' });
+    fireEvent.click(okButton);
+    fireEvent.click(okButton);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    resolveConfirm();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
 });

@@ -1,0 +1,104 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { productApi } from '../api';
+import { usePetProfiles } from '../hooks/usePetProfiles';
+import PetPersonalizedAssistant from './PetPersonalizedAssistant';
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+  productApi: {
+    getPersonalizedRecommendations: jest.fn(),
+  },
+}));
+
+jest.mock('../hooks/usePetProfiles', () => ({
+  usePetProfiles: jest.fn(),
+}));
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => ({
+    formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+  }),
+}));
+
+jest.mock('../i18n', () => ({
+  useLanguage: () => ({
+    language: 'en',
+    t: (key: string, params?: Record<string, string | number>) => {
+      if (key === 'pages.profile.petShopPathTitleWithName') return `Picks for ${params?.name}`;
+      return key;
+    },
+  }),
+}));
+
+const mockedGetRecommendations = productApi.getPersonalizedRecommendations as jest.Mock;
+const mockedUsePetProfiles = usePetProfiles as jest.Mock;
+
+describe('PetPersonalizedAssistant behavior', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.localStorage.setItem('token', 'valid-token');
+    mockedUsePetProfiles.mockReturnValue({
+      pets: [
+        { id: 1, name: 'Luna', species: 'DOG' },
+        { id: 2, name: 'Milo', species: 'CAT' },
+      ],
+      activePet: { id: 2, name: 'Milo', species: 'CAT' },
+      activePetId: 2,
+      setActivePetId: jest.fn(),
+      loading: false,
+      refresh: jest.fn(),
+    });
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('uses activePet from usePetProfiles, passes AbortSignal, and guards against rapid double-click add-to-cart', async () => {
+    let requestSignal: AbortSignal | undefined;
+    mockedGetRecommendations.mockImplementation((options?: { signal?: AbortSignal }) => {
+      requestSignal = options?.signal;
+      return Promise.resolve({
+        data: [
+          { id: 101, name: 'Catnip Wand', price: 149, stock: 5, imageUrl: '/uploads/wand.jpg' },
+        ],
+      });
+    });
+
+    let resolveAdd: () => void = () => undefined;
+    const onAdd = jest.fn(() => new Promise<void>((resolve) => {
+      resolveAdd = resolve;
+    }));
+
+    const { unmount } = render(
+      <React.StrictMode>
+        <MemoryRouter>
+          <PetPersonalizedAssistant onAdd={onAdd} />
+        </MemoryRouter>
+      </React.StrictMode>,
+    );
+
+    expect(await screen.findByText('Picks for Milo')).toBeInTheDocument();
+    expect(requestSignal).toBeDefined();
+
+    const quickAddButton = screen.getByRole('button', { name: /Catnip Wand/i, pressed: undefined });
+    const addButtons = screen.getAllByRole('button', { name: /pages\.productList\.quickAdd/i });
+    expect(quickAddButton).toBeInTheDocument();
+    fireEvent.click(addButtons[0]);
+    fireEvent.click(addButtons[0]);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveAdd();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Catnip Wand')).not.toBeInTheDocument();
+    });
+
+    unmount();
+    expect(requestSignal?.aborted).toBe(true);
+  });
+});

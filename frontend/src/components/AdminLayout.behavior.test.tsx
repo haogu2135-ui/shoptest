@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { clearStoredAuthSession, userApi } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import message from './ShopMessage';
 import AdminLayout from './AdminLayout';
 
@@ -459,5 +460,39 @@ describe('AdminLayout session preservation & header upgrades', () => {
     } finally {
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }
+  });
+
+  it('passes verified role and permissions to child routes through Outlet context', async () => {
+    (userApi.getProfile as jest.Mock).mockResolvedValue({
+      data: { id: 7, username: 'ops_ctx', email: 'ctx@shopmx.com', role: 'ADMIN', roleCode: 'ADMIN' },
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['dashboard', 'alerts', 'alerts:resolve'] },
+    });
+
+    const OutletPermissionProbe = () => {
+      const { role, permissions, loaded, error, hasPermission } = useAdminPermissions();
+      return (
+        <div data-testid="outlet-perm-probe">
+          {role}|{permissions.join(',')}|{String(loaded)}|{String(error)}|{String(hasPermission('alerts:resolve'))}
+        </div>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminLayout />}>
+            <Route path="dashboard" element={<OutletPermissionProbe />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('outlet-perm-probe')).toHaveTextContent(
+      'ADMIN|dashboard,alerts,alerts:resolve|true|null|true',
+    );
+    // Only AdminLayout called getMyPermissions; child hook reused Outlet context.
+    expect(adminApi.getMyPermissions).toHaveBeenCalledTimes(1);
   });
 });

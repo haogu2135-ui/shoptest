@@ -167,7 +167,10 @@
       "loyaltyTileTitle": "Programa de lealtad",
       "loyaltyTileAccounts": "{count} miembros",
       "loyaltyTileActivePoints": "{points} pts activos",
-      "loyaltyTileManage": "Gestionar lealtad"
+      "loyaltyTileManage": "Gestionar lealtad",
+      "retryLoad": "Reintentar carga del panel",
+      "restockAction": "Reabastecer",
+      "viewOrderAction": "Ver pedido"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -414,7 +417,19 @@
       "emailLastError": "Último error",
       "emailReplay": "Reenviar",
       "emailReplaySuccess": "Correo reenviado correctamente",
-      "emailReplayFailed": "Error al reenviar el correo"
+      "emailReplayFailed": "Error al reenviar el correo",
+      "emailTemplateFilterAll": "Todas las plantillas",
+      "emailStatusRetrying": "Reintentando",
+      "emailBatchReplay": "Reenviar seleccionados",
+      "emailBatchReplaySuccess": "Se reenviaron {count} entregas de correo",
+      "emailBatchReplayPartial": "Reenviados: {replayed}, omitidos: {skipped}, fallidos: {failed}",
+      "emailBatchReplayEmpty": "Selecciona al menos una entrega fallida o pendiente de reintento",
+      "emailPurge": "Purgar registros antiguos",
+      "emailPurgeConfirm": "¿Purgar los registros de correo enviados o fallidos con más de {days} días?",
+      "emailPurgeSuccess": "Se purgaron {count} registros de entrega de correo",
+      "emailDetailTitle": "Detalles de entrega de correo",
+      "emailDetailPreview": "Ver contenido",
+      "emailNoReplayPermission": "Se requiere permiso para resolver alertas para reenviar correos"
     },
     "announcementAdmin": {
       "title": "Anuncios del sitio",
@@ -594,7 +609,11 @@
         "EMAIL_DELIVERY_REPLAY": "Reenviar correo fallido",
         "LOYALTY_ACCOUNTS_EXPORT": "Exportar cuentas de lealtad",
         "PRODUCT_CATALOG_EXPORT": "Exportar catálogo de productos",
-        "REVIEW_BATCH_STATUS": "Actualizar estado de reseñas en lote"
+        "REVIEW_BATCH_STATUS": "Actualizar estado de reseñas en lote",
+        "EMAIL_DELIVERY_BATCH_REPLAY": "Reenvío masivo de correos",
+        "EMAIL_DELIVERY_PURGE": "Purgar registros de correo",
+        "INVENTORY_LEDGER_EXPORT": "Exportar historial de inventario",
+        "INVENTORY_LEDGER_VIEW": "Ver historial de inventario"
       },
       "resourceTypeLabels": {
         "USER": "Usuario",
@@ -626,7 +645,9 @@
         "SECKILL": "Oferta flash",
         "DOCKER_CONTAINER": "Contenedor Docker",
         "SECKILL_CAMPAIGN": "Campaña flash",
-        "ADMIN_BUG_REPORT": "Reporte de error admin"
+        "ADMIN_BUG_REPORT": "Reporte de error admin",
+        "EMAIL_DELIVERY": "Entrega de correo",
+        "INVENTORY": "Inventario"
       },
       "messageLabels": {
         "User logout": "Cierre de sesión",
@@ -1319,7 +1340,23 @@
         "IMPORT": "Importación CSV",
         "ORDER_RESERVE": "Reserva de pedido",
         "ORDER_RESTOCK": "Reposición de pedido"
-      }
+      },
+      "tabStockLevels": "Niveles de inventario",
+      "tabStockLedger": "Historial de movimientos",
+      "ledgerEventTypeAll": "Todos los tipos de evento",
+      "ledgerProductIdPlaceholder": "ID de producto",
+      "ledgerExportCsv": "Exportar historial CSV",
+      "ledgerExportSuccess": "Se exportaron {count} movimientos de inventario",
+      "ledgerExportTruncated": "Se exportaron {count} filas (límite máximo alcanzado; ajusta los filtros para obtener el historial completo)",
+      "ledgerExportFailed": "No se pudo exportar el historial de movimientos",
+      "ledgerEmpty": "No hay movimientos de inventario para los filtros actuales",
+      "ledgerColTime": "Fecha",
+      "ledgerColProduct": "Producto / SKU",
+      "ledgerColEvent": "Evento",
+      "ledgerColDelta": "Cambio",
+      "ledgerColAfter": "Stock final",
+      "ledgerColReference": "Referencia",
+      "ledgerColActor": "Operador"
     },
     "productAdmin": {
       "title": "Productos",
@@ -1697,7 +1734,9 @@
       "batchEditSuccess": "Se actualizaron {count} productos.",
       "batchEditFailed": "No se pudo completar la actualización masiva",
       "exportTruncated": "Se exportaron los primeros {count} productos (límite alcanzado). Refina los filtros para exportar el resto.",
-      "exportFailed": "Error al exportar productos en CSV"
+      "exportFailed": "Error al exportar productos en CSV",
+      "exportQualityFilterNotice": "El filtro de calidad es solo local; la exportación CSV utiliza los filtros del catálogo del servidor.",
+      "mxnPricingHint": "Todos los precios y umbrales del producto se guardan y liquidan en moneda base (MXN)."
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -2327,7 +2366,21 @@
       "customer360Loyalty": "VIP y Lealtad",
       "customer360ViewOrder": "Ver pedido",
       "customer360InsertOrderSnippet": "Insertar estado",
-      "customer360NoPermission": "Se requieren permisos adicionales de pedidos o lealtad para ver esta sección."
+      "customer360NoPermission": "Se requieren permisos adicionales de pedidos o lealtad para ver esta sección.",
+      "c360OrdersLoadFailed": "No se pudieron cargar los pedidos del cliente",
+      "c360LoyaltyLoadFailed": "No se pudo cargar el perfil de lealtad del cliente",
+      "c360Retry": "Reintentar",
+      "c360InspectOrder": "Inspeccionar pedido",
+      "c360AdjustPoints": "Ajustar puntos"
+    },
+    "seckillAdmin": {
+      "statusPermissionHint": "Publicar o pausar campañas requiere el permiso de estado de ofertas relámpago."
+    },
+    "auditLogAdmin": {
+      "resourceEmailDelivery": "Entrega de correo",
+      "actionEmailDeliveryBatchReplay": "Reenvío masivo de correos",
+      "actionEmailDeliveryPurge": "Purgar registros de correo",
+      "actionInventoryLedgerExport": "Exportar historial de inventario"
     }
   },
   "adminLayout": {

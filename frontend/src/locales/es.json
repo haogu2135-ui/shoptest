@@ -68,7 +68,9 @@
     "imageUnavailable": "Imagen no disponible",
     "resetFilters": "Restablecer filtros",
     "filteredEmptyTitle": "Sin resultados coincidentes",
-    "filteredEmptyDescription": "Intenta ajustar o restablecer los criterios de búsqueda y filtro."
+    "filteredEmptyDescription": "Intenta ajustar o restablecer los criterios de búsqueda y filtro.",
+    "permissionsLoadWarning": "No se pudieron verificar los permisos de administración. Algunas acciones están bloqueadas temporalmente.",
+    "retryPermissions": "Reintentar permisos"
   },
   "app": {
     "loading": "Cargando app…",
@@ -265,7 +267,10 @@
       "walking": "paseo",
       "sleeping": "descanso"
     },
-    "searchShortcutHint": "Pulsa / para buscar"
+    "searchShortcutHint": "Pulsa / para buscar",
+    "activePetPill": "Para {name}",
+    "switchPet": "Cambiar mascota activa",
+    "managePets": "Administrar perfiles de mascotas"
   },
   "home": {
     "quick": {
@@ -536,7 +541,8 @@
       "endAfterStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
       "closeModal": "Cerrar modal de campaña",
       "loadErrorTitle": "No se pudieron cargar las campañas relámpago",
-      "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base."
+      "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base.",
+      "statusPermissionHint": "Publicar o pausar campañas requiere el permiso de estado de ofertas relámpago."
     },
     "support": {
       "title": "Soporte en línea",
@@ -860,7 +866,19 @@
       "mxnBillingDisclosure": "Los precios mostrados en {currency} son referenciales. El cobro final en el pago se realiza en MXN ({amount}).",
       "fxRateNotice": "Los tipos de cambio se actualizan periódicamente; la conversión final depende de tu banco o emisor.",
       "savedSynced": "Los artículos guardados se sincronizaron con tu cuenta.",
-      "savedMovedToCart": "Movido de nuevo a tu carrito."
+      "savedMovedToCart": "Movido de nuevo a tu carrito.",
+      "promoPreviewLabel": "Vista previa de cupón o código",
+      "promoPreviewPlaceholder": "Ingresa un código promocional",
+      "promoPreviewApply": "Aplicar",
+      "promoPreviewApplied": "El código {code} ahorra {amount}",
+      "promoPreviewRemove": "Quitar",
+      "promoPreviewCheckoutHint": "Se aplicará automáticamente al finalizar la compra",
+      "walletCouponsReady": "{count} cupones disponibles en tu cartera",
+      "changeOption": "Cambiar opción",
+      "changeOptionTitle": "Cambiar opción del artículo",
+      "changeOptionConfirm": "Guardar opción",
+      "changeOptionUpdated": "Opción del artículo actualizada",
+      "changeOptionFailed": "No se pudo actualizar la opción del artículo"
     },
     "addOnAssistant": {
       "title": "Sugerencias para completar",
@@ -1294,7 +1312,8 @@
       "recoveryChipBestsellers": "Más vendidos",
       "petShopForChip": "Comprar para {pet}",
       "petSwitcherLabel": "Cambiar perfil de mascota",
-      "petActivePill": "Comprando para {name}"
+      "petActivePill": "Comprando para {name}",
+      "fitsPetBadge": "Ideal para {pet}"
     },
     "compare": {
       "title": "Comparación de productos",
@@ -1751,7 +1770,10 @@
       "copyOrderNoFailed": "No se pudo copiar el número de pedido",
       "retryOrSwitchPayment": "Reintentar / Cambiar método de pago",
       "switchPaymentMethodHint": "Este pago expiró o falló. Inicia un nuevo intento o elige otro método.",
-      "printVoucher": "Imprimir comprobante de pago"
+      "printVoucher": "Imprimir comprobante de pago",
+      "guestJoinTitle": "Guarda este pedido y gana puntos de lealtad",
+      "guestJoinSubtitle": "Regístrate con el correo de tu compra para reclamar tus puntos, ver facturas y volver a comprar más rápido.",
+      "guestJoinCta": "Crear cuenta y reclamar puntos"
     },
     "checkout": {
       "loadFailed": "No se pudo cargar la información de pago",
@@ -2154,7 +2176,11 @@
       "returnRejectionReason": "Motivo del rechazo de devolución",
       "refundedAmountLabel": "Monto reembolsado",
       "syncPaymentStatus": "Actualizar estado de pago",
-      "returnQtyAria": "Cantidad a devolver para {name}"
+      "returnQtyAria": "Cantidad a devolver para {name}",
+      "guestJoinTitle": "Guarda este pedido y gana puntos de lealtad",
+      "guestJoinSubtitle": "Crea tu cuenta con el mismo correo para seguir envíos, gestionar devoluciones y desbloquear recompensas.",
+      "guestJoinCta": "Crear cuenta y reclamar puntos",
+      "writeItemReview": "Escribir reseña del artículo"
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -2380,7 +2406,14 @@
       "qaStartersLabel": "Preguntas rápidas sugeridas",
       "qaStarterSizing": "¿Qué talla se ajusta al peso y medidas de mi mascota?",
       "qaStarterMaterials": "¿Qué materiales o ingredientes usa y es seguro para mascotas?",
-      "qaStarterDelivery": "¿Cuánto tarda el envío y cómo viene empacado?"
+      "qaStarterDelivery": "¿Cuánto tarda el envío y cómo viene empacado?",
+      "applyPetSizeChip": "Aplicar talla {size} recomendada para {pet}",
+      "petSizeApplied": "Talla {size} seleccionada para {pet}",
+      "confidenceDelivery": "Entrega estimada: {window}",
+      "confidenceFreeShippingUnlocked": "Envío gratis desbloqueado",
+      "confidenceFreeShippingAway": "Agrega {amount} más para envío gratis",
+      "confidenceReturns": "Devoluciones fáciles en 30 días",
+      "confidencePoints": "Gana aprox. {points} pts de lealtad"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",
@@ -2734,7 +2767,12 @@
       "redeemedVoucherCopied": "Código copiado: {code}",
       "redeemedVoucherUseCart": "Ir al carrito",
       "redeemedVoucherUseCheckout": "Usar en el pago",
-      "redeemedVoucherDismiss": "Cerrar"
+      "redeemedVoucherDismiss": "Cerrar",
+      "writeItemReview": "Escribir reseña",
+      "stepOrdered": "Pedido",
+      "stepPaid": "Pagado",
+      "stepShipped": "Enviado",
+      "stepDelivered": "Entregado"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",
@@ -2971,6 +3009,20 @@
       "reviewedVariantLabel": "Opción: {variant}",
       "photoLightboxBy": "Foto de {user}",
       "photoLightboxRating": "{rating} / 5 estrellas"
+    },
+    "cartDrawer": {
+      "promoPreviewLabel": "Vista previa de cupón o código",
+      "promoPreviewPlaceholder": "Ingresa un código promocional",
+      "promoPreviewApply": "Aplicar",
+      "promoPreviewApplied": "El código {code} ahorra {amount}",
+      "promoPreviewRemove": "Quitar",
+      "promoPreviewCheckoutHint": "Se aplicará automáticamente al finalizar la compra",
+      "walletCouponsReady": "{count} cupones disponibles en tu cartera",
+      "changeOption": "Cambiar opción",
+      "changeOptionTitle": "Cambiar opción del artículo",
+      "changeOptionConfirm": "Guardar opción",
+      "changeOptionUpdated": "Opción del artículo actualizada",
+      "changeOptionFailed": "No se pudo actualizar la opción del artículo"
     }
   }
 }

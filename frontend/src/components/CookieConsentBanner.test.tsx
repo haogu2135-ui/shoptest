@@ -1,5 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { LanguageProvider } from '../i18n';
+import { activateFocusTrap } from '../utils/focusTrap';
+import CookieConsentBanner from './CookieConsentBanner';
 
 const readLocal = (fileName: string) => fs.readFileSync(path.resolve(__dirname, fileName), 'utf8');
 
@@ -111,5 +117,44 @@ describe('CookieConsentBanner short-screen layout contract', () => {
     expect(source).toContain("t('cookieConsent.preferencesUpdated')");
     expect(source).toContain("t('cookieConsent.currentChoiceEssential')");
     expect(source).toContain("t('cookieConsent.currentChoiceAll')");
+  });
+
+  it('ignores Escape while an active modal focus trap is open or when defaultPrevented is set', () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('shop-language', 'en');
+    render(
+      <LanguageProvider>
+        <MemoryRouter>
+          <CookieConsentBanner />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    const trapPanel = document.createElement('div');
+    document.body.appendChild(trapPanel);
+    const onModalEscape = jest.fn();
+    const releaseTrap = activateFocusTrap({
+      getPanel: () => trapPanel,
+      onEscape: onModalEscape,
+      lockBodyScroll: false,
+    });
+    try {
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onModalEscape).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    } finally {
+      releaseTrap();
+      document.body.removeChild(trapPanel);
+    }
+
+    const preventedEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    preventedEvent.preventDefault();
+    window.dispatchEvent(preventedEvent);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

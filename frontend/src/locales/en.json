@@ -68,7 +68,9 @@
     "imageUnavailable": "Image unavailable",
     "resetFilters": "Reset filters",
     "filteredEmptyTitle": "No matching results",
-    "filteredEmptyDescription": "Try adjusting or resetting your search and filter criteria."
+    "filteredEmptyDescription": "Try adjusting or resetting your search and filter criteria.",
+    "permissionsLoadWarning": "Could not verify admin permissions. Some actions are temporarily locked.",
+    "retryPermissions": "Retry permissions"
   },
   "app": {
     "loading": "Loading app…",
@@ -393,7 +395,10 @@
       "walking": "walking",
       "sleeping": "sleeping"
     },
-    "searchShortcutHint": "Press / to search"
+    "searchShortcutHint": "Press / to search",
+    "activePetPill": "For {name}",
+    "switchPet": "Switch active pet",
+    "managePets": "Manage pet profiles"
   },
   "home": {
     "quick": {
@@ -664,7 +669,8 @@
       "endAfterStart": "End time must be later than start time.",
       "closeModal": "Close campaign modal",
       "loadErrorTitle": "Unable to load flash-sale campaigns",
-      "baseMxnInputHint": "Flash-sale prices are stored and validated in base MXN."
+      "baseMxnInputHint": "Flash-sale prices are stored and validated in base MXN.",
+      "statusPermissionHint": "Publishing or pausing campaigns requires the seckill status permission."
     },
     "auth": {
       "loginTitle": "Log in",
@@ -1211,7 +1217,19 @@
       "mxnBillingDisclosure": "Prices shown in {currency} are estimates for reference. Final checkout settlement is billed in MXN ({amount}).",
       "fxRateNotice": "Exchange rates are updated periodically; final conversion depends on your card issuer or bank.",
       "savedSynced": "Saved items synced with your account.",
-      "savedMovedToCart": "Moved back to your cart."
+      "savedMovedToCart": "Moved back to your cart.",
+      "promoPreviewLabel": "Coupon & promo preview",
+      "promoPreviewPlaceholder": "Enter promo code",
+      "promoPreviewApply": "Apply",
+      "promoPreviewApplied": "Code {code} saves {amount}",
+      "promoPreviewRemove": "Remove",
+      "promoPreviewCheckoutHint": "Applied automatically at checkout",
+      "walletCouponsReady": "{count} wallet coupons ready",
+      "changeOption": "Change option",
+      "changeOptionTitle": "Change item option",
+      "changeOptionConfirm": "Save option",
+      "changeOptionUpdated": "Item option updated",
+      "changeOptionFailed": "Failed to update item option"
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -1511,7 +1529,10 @@
       "copyOrderNoFailed": "Could not copy order number",
       "retryOrSwitchPayment": "Retry / Switch Payment Method",
       "switchPaymentMethodHint": "This payment expired or failed. Start a new payment attempt or choose another method.",
-      "printVoucher": "Print Payment Voucher"
+      "printVoucher": "Print Payment Voucher",
+      "guestJoinTitle": "Save this order & earn loyalty points",
+      "guestJoinSubtitle": "Register with your checkout email to claim your points, view invoices, and reorder faster.",
+      "guestJoinCta": "Create account & claim points"
     },
     "checkout": {
       "loadFailed": "Failed to load checkout information",
@@ -1914,7 +1935,11 @@
       "returnRejectionReason": "Return rejection reason",
       "refundedAmountLabel": "Refunded amount",
       "syncPaymentStatus": "Refresh Payment Status",
-      "returnQtyAria": "Return quantity for {name}"
+      "returnQtyAria": "Return quantity for {name}",
+      "guestJoinTitle": "Save this order & earn loyalty points",
+      "guestJoinSubtitle": "Create your account with the same email to track shipments, manage returns, and unlock member rewards.",
+      "guestJoinCta": "Create account & claim points",
+      "writeItemReview": "Write item review"
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -2083,7 +2108,10 @@
       "loyaltyTileTitle": "Loyalty Program",
       "loyaltyTileAccounts": "{count} members",
       "loyaltyTileActivePoints": "{points} active pts",
-      "loyaltyTileManage": "Manage Loyalty"
+      "loyaltyTileManage": "Manage Loyalty",
+      "retryLoad": "Retry loading dashboard",
+      "restockAction": "Restock",
+      "viewOrderAction": "View order"
     },
     "adminUsers": {
       "title": "Users",
@@ -2299,7 +2327,19 @@
       "emailLastError": "Last Error",
       "emailReplay": "Replay",
       "emailReplaySuccess": "Email delivery replayed successfully",
-      "emailReplayFailed": "Email delivery replay failed"
+      "emailReplayFailed": "Email delivery replay failed",
+      "emailTemplateFilterAll": "All templates",
+      "emailStatusRetrying": "Retrying",
+      "emailBatchReplay": "Replay selected",
+      "emailBatchReplaySuccess": "Replayed {count} email deliveries",
+      "emailBatchReplayPartial": "Replayed {replayed}, skipped {skipped}, failed {failed}",
+      "emailBatchReplayEmpty": "Select at least one failed or pending-retry email delivery",
+      "emailPurge": "Purge old logs",
+      "emailPurgeConfirm": "Purge completed or failed email delivery logs older than {days} days?",
+      "emailPurgeSuccess": "Purged {count} email delivery logs",
+      "emailDetailTitle": "Email delivery details",
+      "emailDetailPreview": "View payload",
+      "emailNoReplayPermission": "Requires alerts resolve permission to replay email deliveries"
     },
     "ipBlacklistAdmin": {
       "title": "IP Blacklist",
@@ -3122,7 +3162,12 @@
       "redeemedVoucherCopied": "Voucher code copied: {code}",
       "redeemedVoucherUseCart": "Go to Cart",
       "redeemedVoucherUseCheckout": "Use at Checkout",
-      "redeemedVoucherDismiss": "Dismiss"
+      "redeemedVoucherDismiss": "Dismiss",
+      "writeItemReview": "Write review",
+      "stepOrdered": "Ordered",
+      "stepPaid": "Paid",
+      "stepShipped": "Shipped",
+      "stepDelivered": "Delivered"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3629,7 +3674,11 @@
         "EMAIL_DELIVERY_REPLAY": "Replay email delivery",
         "LOYALTY_ACCOUNTS_EXPORT": "Export loyalty accounts",
         "PRODUCT_CATALOG_EXPORT": "Export product catalog",
-        "REVIEW_BATCH_STATUS": "Batch update review status"
+        "REVIEW_BATCH_STATUS": "Batch update review status",
+        "EMAIL_DELIVERY_BATCH_REPLAY": "Batch replay email deliveries",
+        "EMAIL_DELIVERY_PURGE": "Purge email delivery logs",
+        "INVENTORY_LEDGER_EXPORT": "Export inventory stock ledger",
+        "INVENTORY_LEDGER_VIEW": "View inventory stock ledger"
       },
       "resourceTypeLabels": {
         "USER": "User",
@@ -3661,7 +3710,9 @@
         "SECKILL": "Seckill",
         "DOCKER_CONTAINER": "Docker container",
         "SECKILL_CAMPAIGN": "Seckill campaign",
-        "ADMIN_BUG_REPORT": "Admin bug report"
+        "ADMIN_BUG_REPORT": "Admin bug report",
+        "EMAIL_DELIVERY": "Email delivery",
+        "INVENTORY": "Inventory"
       },
       "messageLabels": {
         "User logout": "User logout",
@@ -4006,7 +4057,23 @@
         "IMPORT": "CSV import",
         "ORDER_RESERVE": "Order reserve",
         "ORDER_RESTOCK": "Order restock"
-      }
+      },
+      "tabStockLevels": "Stock levels",
+      "tabStockLedger": "Stock movement ledger",
+      "ledgerEventTypeAll": "All event types",
+      "ledgerProductIdPlaceholder": "Product ID",
+      "ledgerExportCsv": "Export ledger CSV",
+      "ledgerExportSuccess": "Exported {count} stock movement rows",
+      "ledgerExportTruncated": "Exported {count} rows (capped at export limit; narrow filters for complete history)",
+      "ledgerExportFailed": "Failed to export stock movement ledger",
+      "ledgerEmpty": "No stock movement entries match the current filters",
+      "ledgerColTime": "Time",
+      "ledgerColProduct": "Product / SKU",
+      "ledgerColEvent": "Event",
+      "ledgerColDelta": "Delta",
+      "ledgerColAfter": "Stock after",
+      "ledgerColReference": "Reference",
+      "ledgerColActor": "Operator"
     },
     "productAdmin": {
       "title": "Products",
@@ -4384,7 +4451,9 @@
       "batchEditSuccess": "Updated {count} products.",
       "batchEditFailed": "Bulk product update failed",
       "exportTruncated": "Exported the first {count} products (limit reached). Narrow filters to export remaining items.",
-      "exportFailed": "Failed to export products CSV"
+      "exportFailed": "Failed to export products CSV",
+      "exportQualityFilterNotice": "Quality chip filter is client-side only; CSV export uses server catalog filters.",
+      "mxnPricingHint": "All product prices and thresholds are stored and settled in base currency (MXN)."
     },
     "productList": {
       "title": "Categories",
@@ -4542,7 +4611,8 @@
       "recoveryChipBestsellers": "Bestsellers",
       "petShopForChip": "Shop for {pet}",
       "petSwitcherLabel": "Switch pet profile",
-      "petActivePill": "Shopping for {name}"
+      "petActivePill": "Shopping for {name}",
+      "fitsPetBadge": "Fits {pet}"
     },
     "compare": {
       "title": "Product comparison",
@@ -5068,7 +5138,14 @@
       "qaStartersLabel": "Quick question starters",
       "qaStarterSizing": "Which size fits my pet's weight and measurements?",
       "qaStarterMaterials": "What materials or ingredients are used, and is it pet-safe?",
-      "qaStarterDelivery": "How fast does it ship and how is it packaged?"
+      "qaStarterDelivery": "How fast does it ship and how is it packaged?",
+      "applyPetSizeChip": "Apply recommended {size} for {pet}",
+      "petSizeApplied": "Selected {size} for {pet}",
+      "confidenceDelivery": "Estimated delivery: {window}",
+      "confidenceFreeShippingUnlocked": "Free shipping unlocked",
+      "confidenceFreeShippingAway": "Add {amount} more for free shipping",
+      "confidenceReturns": "30-day easy returns",
+      "confidencePoints": "Earn ~{points} loyalty pts"
     },
     "permissions": {
       "title": "Permission management",
@@ -5277,7 +5354,21 @@
       "customer360Loyalty": "VIP & Loyalty",
       "customer360ViewOrder": "View Order",
       "customer360InsertOrderSnippet": "Insert Status",
-      "customer360NoPermission": "Additional order or loyalty permissions are required to view this section."
+      "customer360NoPermission": "Additional order or loyalty permissions are required to view this section.",
+      "c360OrdersLoadFailed": "Failed to load customer orders",
+      "c360LoyaltyLoadFailed": "Failed to load customer loyalty profile",
+      "c360Retry": "Retry",
+      "c360InspectOrder": "Inspect order",
+      "c360AdjustPoints": "Adjust points"
+    },
+    "seckillAdmin": {
+      "statusPermissionHint": "Publishing or pausing campaigns requires the seckill status permission."
+    },
+    "auditLogAdmin": {
+      "resourceEmailDelivery": "Email delivery",
+      "actionEmailDeliveryBatchReplay": "Batch replay email deliveries",
+      "actionEmailDeliveryPurge": "Purge email delivery logs",
+      "actionInventoryLedgerExport": "Export inventory stock ledger"
     }
   },
   "notFound": {
@@ -5324,6 +5415,20 @@
       "reviewedVariantLabel": "Option: {variant}",
       "photoLightboxBy": "Photo by {user}",
       "photoLightboxRating": "{rating} / 5 stars"
+    },
+    "cartDrawer": {
+      "promoPreviewLabel": "Coupon & promo preview",
+      "promoPreviewPlaceholder": "Enter promo code",
+      "promoPreviewApply": "Apply",
+      "promoPreviewApplied": "Code {code} saves {amount}",
+      "promoPreviewRemove": "Remove",
+      "promoPreviewCheckoutHint": "Applied automatically at checkout",
+      "walletCouponsReady": "{count} wallet coupons ready",
+      "changeOption": "Change option",
+      "changeOptionTitle": "Change item option",
+      "changeOptionConfirm": "Save option",
+      "changeOptionUpdated": "Item option updated",
+      "changeOptionFailed": "Failed to update item option"
     }
   }
 }

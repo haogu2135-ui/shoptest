@@ -192,4 +192,40 @@ describe('Payment channel loading', () => {
     expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
     expect(document.querySelector('[data-payment-mxn-disclosure="true"]')).toBeNull();
   });
+
+  it('supports roving tabIndex and arrow-key selection/focus navigation in the payment radiogroup', async () => {
+    const channels = [
+      channel,
+      { code: 'OXXO', displayName: 'OXXO', recommended: false, enabled: true, market: 'MX' },
+      { code: 'SPEI', displayName: 'SPEI', recommended: false, enabled: true, market: 'MX' },
+    ];
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: channels });
+
+    render(
+      <Payment amount={120} orderId={15} onSuccess={jest.fn()} onCancel={jest.fn()} />,
+    );
+
+    const stripeRadio = await screen.findByRole('radio', { name: /Stripe/ });
+    const oxxoRadio = screen.getByRole('radio', { name: /OXXO/ });
+    const speiRadio = screen.getByRole('radio', { name: /SPEI/ });
+
+    expect(stripeRadio).toHaveAttribute('tabIndex', '0');
+    expect(oxxoRadio).toHaveAttribute('tabIndex', '-1');
+    expect(speiRadio).toHaveAttribute('tabIndex', '-1');
+
+    stripeRadio.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(oxxoRadio).toBeChecked();
+    expect(oxxoRadio).toHaveAttribute('tabIndex', '0');
+    expect(stripeRadio).toHaveAttribute('tabIndex', '-1');
+    expect(oxxoRadio).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(speiRadio).toBeChecked();
+    expect(speiRadio).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(oxxoRadio).toBeChecked();
+    expect(oxxoRadio).toHaveFocus();
+  });
 });

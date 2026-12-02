@@ -980,14 +980,14 @@ export const adminApi = {
             restock: Boolean(payload.restock),
             manualRefundReference: normalizeTextParam(payload.manualRefundReference, 128) || undefined,
             ...(normalizedAmount !== undefined ? { amount: normalizedAmount } : {}),
-        }, options).finally(clearAdminOrderCache);
+        }, options).finally(clearAdminOrderAndDashboardCaches);
     },
     batchShipOrders: (orderIds: number[], trackingPrefix: string, trackingCarrierCode?: string, options?: ApiRequestOptions) =>
         postWithOptions<AdminOrderBatchShipResponse>('/admin/orders/batch-ship', {
             orderIds: normalizePositiveIntList(orderIds, 100),
             trackingPrefix: normalizeTextParam(trackingPrefix, 80),
             trackingCarrierCode: normalizeTextParam(trackingCarrierCode, 40) || undefined,
-        }, options).finally(clearAdminOrderCache),
+        }, options).finally(clearAdminOrderAndDashboardCaches),
     batchShipOrdersCsv: (file: File, preview = false, options?: ApiRequestOptions) => {
         const formData = new FormData();
         formData.append('file', file);

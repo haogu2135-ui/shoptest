@@ -795,10 +795,11 @@ describe('api parameter normalization', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
-  it('passes abort signals through uncached admin permission checks', async () => {
+  it('passes abort signals through uncached admin permission checks and caches signal-bearing calls', async () => {
     jest.resetModules();
     const firstController = new AbortController();
     const secondController = new AbortController();
+    const thirdController = new AbortController();
     mockGet
       .mockResolvedValueOnce({ data: { permissions: ['dashboard'] } })
       .mockResolvedValueOnce({ data: { permissions: ['orders'] } });
@@ -806,17 +807,18 @@ describe('api parameter normalization', () => {
     const { adminApi } = require('./admin');
 
     await adminApi.getMyPermissions({ bypassCache: true, signal: firstController.signal });
-    await adminApi.getMyPermissions({ signal: secondController.signal });
+    const cachedFirst = await adminApi.getMyPermissions({ signal: secondController.signal });
+    const cachedSecond = await adminApi.getMyPermissions({ signal: thirdController.signal });
 
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(mockGet.mock.calls[0]).toEqual([
       '/admin/me/permissions',
       expect.objectContaining({ signal: firstController.signal }),
     ]);
-    expect(mockGet.mock.calls[1]).toEqual([
-      '/admin/me/permissions',
-      expect.objectContaining({ signal: secondController.signal }),
-    ]);
+    expect(mockGet.mock.calls[1][0]).toBe('/admin/me/permissions');
+    expect(mockGet.mock.calls[1][1]?.signal).toBeUndefined();
+    expect(cachedFirst.data.permissions).toEqual(['orders']);
+    expect(cachedSecond.data.permissions).toEqual(['orders']);
   });
 
   it('sends only normalized contact fields when updating a profile', async () => {

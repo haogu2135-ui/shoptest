@@ -1,0 +1,211 @@
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+const mockPut = jest.fn();
+const mockDelete = jest.fn();
+
+jest.mock('axios', () => ({
+  __esModule: true,
+  default: {
+    create: jest.fn(() => ({
+      get: mockGet,
+      post: mockPost,
+      put: mockPut,
+      delete: mockDelete,
+      request: jest.fn(),
+      defaults: { baseURL: 'https://api.example.com' },
+      interceptors: {
+        request: { use: jest.fn() },
+        response: { use: jest.fn() },
+      },
+    })),
+  },
+}));
+
+describe('adminApi Round 9 caching, invalidation, email outbox, and inventory ledger', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue({ data: {} });
+    mockPost.mockResolvedValue({ data: {} });
+    mockPut.mockResolvedValue({ data: {} });
+    mockDelete.mockResolvedValue({ data: {} });
+  });
+
+  it('caches and deduplicates getMyPermissions and getDashboard even when AbortSignal is passed', async () => {
+    let resolvePermissions: (value: unknown) => void = () => undefined;
+    let resolveDashboard: (value: unknown) => void = () => undefined;
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/admin/me/permissions') {
+        return new Promise((resolve) => {
+          resolvePermissions = resolve;
+        });
+      }
+      if (url === '/admin/dashboard') {
+        return new Promise((resolve) => {
+          resolveDashboard = resolve;
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    const { adminApi } = require('./admin');
+
+    const permC1 = new AbortController();
+    const permC2 = new AbortController();
+    const permP1 = adminApi.getMyPermissions({ signal: permC1.signal });
+    const permP2 = adminApi.getMyPermissions({ signal: permC2.signal });
+
+    // Aborting caller 1 must reject caller 1 without canceling shared fetch for caller 2
+    const permAbortExpectation = expect(permP1).rejects.toMatchObject({ name: 'AbortError' });
+    permC1.abort();
+    await permAbortExpectation;
+
+    resolvePermissions({ data: { role: 'ADMIN', permissions: ['dashboard', 'alerts'] } });
+    const permRes2 = await permP2;
+    expect(permRes2.data.permissions).toEqual(['dashboard', 'alerts']);
+
+    // Subsequent call with a fresh signal hits cache
+    const permC3 = new AbortController();
+    const permRes3 = await adminApi.getMyPermissions({ signal: permC3.signal });
+    expect(permRes3.data.permissions).toEqual(['dashboard', 'alerts']);
+    expect(mockGet.mock.calls.filter(([url]) => url === '/admin/me/permissions')).toHaveLength(1);
+
+    // Same deduplication + caching for getDashboard({ days, signal })
+    const dashC1 = new AbortController();
+    const dashC2 = new AbortController();
+    const dashP1 = adminApi.getDashboard({ days: 14, signal: dashC1.signal });
+    const dashP2 = adminApi.getDashboard({ days: 14, signal: dashC2.signal });
+    const dashAbortExpectation = expect(dashP1).rejects.toMatchObject({ name: 'AbortError' });
+    dashC1.abort();
+    await dashAbortExpectation;
+
+    resolveDashboard({ data: { totalOrders: 42 } });
+    const dashRes2 = await dashP2;
+    expect(dashRes2.data.totalOrders).toBe(42);
+
+    const dashC3 = new AbortController();
+    const dashRes3 = await adminApi.getDashboard({ days: 14, signal: dashC3.signal });
+    expect(dashRes3.data.totalOrders).toBe(42);
+    expect(mockGet.mock.calls.filter(([url]) => url === '/admin/dashboard')).toHaveLength(1);
+  });
+
+  it('invalidates admin dashboard cache after updateOrderStatus, syncOrderPayment, refundOrder, and batchShipOrders', async () => {
+    const { adminApi } = require('./admin');
+    mockGet
+      .mockResolvedValueOnce({ data: { totalOrders: 1 } })
+      .mockResolvedValueOnce({ data: { totalOrders: 2 } })
+      .mockResolvedValueOnce({ data: { totalOrders: 3 } })
+      .mockResolvedValueOnce({ data: { totalOrders: 4 } })
+      .mockResolvedValueOnce({ data: { totalOrders: 5 } });
+
+    expect((await adminApi.getDashboard({ days: 7 })).data.totalOrders).toBe(1);
+    await adminApi.updateOrderStatus(10, 'SHIPPED', 'TRK-1', 'DHL');
+    expect((await adminApi.getDashboard({ days: 7 })).data.totalOrders).toBe(2);
+
+    await adminApi.syncOrderPayment(20);
+    expect((await adminApi.getDashboard({ days: 7 })).data.totalOrders).toBe(3);
+
+    await adminApi.refundOrder(10, { reason: 'Damaged', restock: true });
+    expect((await adminApi.getDashboard({ days: 7 })).data.totalOrders).toBe(4);
+
+    await adminApi.batchShipOrders([10, 11], 'MX-', 'ESTAFETA');
+    expect((await adminApi.getDashboard({ days: 7 })).data.totalOrders).toBe(5);
+  });
+
+  it('calls email delivery detail, batch replay, and purge endpoints with normalized payloads', async () => {
+    const { adminApi } = require('./admin');
+    const controller = new AbortController();
+
+    mockGet.mockResolvedValueOnce({
+      data: { id: 12, status: 'FAILED', bodyText: 'Hello', bodyTruncated: false },
+    });
+    mockPost.mockResolvedValueOnce({
+      data: { requested: 2, replayed: 1, skipped: 1, failed: 0, results: [] },
+    });
+    mockDelete.mockResolvedValueOnce({
+      data: { deleted: 5, olderThanDays: 45, status: 'FAILED' },
+    });
+
+    const detail = await adminApi.getEmailDeliveryDetail(12, { signal: controller.signal });
+    expect(detail.data.id).toBe(12);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/email-deliveries/12',
+      expect.objectContaining({ signal: controller.signal }),
+    );
+
+    const batchRes = await adminApi.batchReplayEmailDeliveries([12, -1, 15, 12]);
+    expect(batchRes.data.replayed).toBe(1);
+    expect(mockPost).toHaveBeenCalledWith(
+      '/admin/email-deliveries/batch-replay',
+      { ids: [12, 15] },
+    );
+
+    const purgeRes = await adminApi.purgeEmailDeliveries({ olderThanDays: 45, status: 'FAILED' });
+    expect(purgeRes.data.deleted).toBe(5);
+    expect(mockDelete).toHaveBeenCalledWith(
+      '/admin/email-deliveries/purge',
+      expect.objectContaining({ params: { olderThanDays: 45, status: 'FAILED' } }),
+    );
+  });
+
+  it('queries cross-SKU inventory ledger and streams CSV export metadata with blob and filename', async () => {
+    const { adminApi } = require('./admin');
+    const controller = new AbortController();
+
+    mockGet.mockResolvedValueOnce({
+      data: {
+        items: [{ id: 1, productId: 9, productName: 'Harness', sku: 'SKU-9', eventType: 'ORDER_DEDUCT', delta: -2, stockBefore: 10, stockAfter: 8, createdAt: '2026-12-01T00:00:00' }],
+        total: 1,
+        page: 0,
+        size: 20,
+        totalPages: 1,
+      },
+    });
+    const ledgerRes = await adminApi.getInventoryLedger(
+      { eventType: ' order_deduct ', productId: 9, startAt: '2026-11-01T00:00:00', endAt: '2026-12-01T23:59:59', page: 0, size: 50 },
+      { signal: controller.signal },
+    );
+    expect(ledgerRes.data.items).toHaveLength(1);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/inventory/ledger',
+      expect.objectContaining({
+        signal: controller.signal,
+        params: {
+          eventType: 'ORDER_DEDUCT',
+          productId: 9,
+          startAt: '2026-11-01T00:00:00',
+          endAt: '2026-12-01T23:59:59',
+          page: 0,
+          size: 50,
+        },
+      }),
+    );
+
+    const csvBlob = new Blob(['ID,ProductId\r\n1,9\r\n'], { type: 'text/csv;charset=utf-8;' });
+    mockGet.mockResolvedValueOnce({
+      data: csvBlob,
+      headers: {
+        'content-disposition': 'attachment; filename="inventory-ledger-export.csv"',
+        'x-export-row-count': '5000',
+        'x-export-truncated': 'true',
+      },
+    });
+    const exportRes = await adminApi.exportInventoryLedgerCsv({ eventType: 'refund', productId: 9 });
+    expect(exportRes.blob).toBe(csvBlob);
+    expect(exportRes.filename).toBe('inventory-ledger-export.csv');
+    expect(exportRes.rowCount).toBe(5000);
+    expect(exportRes.truncated).toBe(true);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/inventory/ledger/export',
+      expect.objectContaining({
+        responseType: 'blob',
+        params: {
+          eventType: 'REFUND',
+          productId: 9,
+          startAt: undefined,
+          endAt: undefined,
+        },
+      }),
+    );
+  });
+});

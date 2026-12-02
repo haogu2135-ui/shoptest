@@ -99,3 +99,33 @@ describe('ShopTabs', () => {
     expect(tabs[0]).toHaveAttribute('aria-controls');
     expect(document.getElementById(tabs[0].getAttribute('aria-controls') || '')).toBeInTheDocument();
   });
+
+  it('keeps inactive tab panels mounted and preserves input state when keepMounted is true', () => {
+    render(
+      <ShopTabs
+        keepMounted
+        defaultActiveKey="es"
+        items={[
+          { key: 'es', label: 'Spanish', children: <input aria-label="Spanish title" defaultValue="Collar" /> },
+          { key: 'zh', label: 'Chinese', children: <input aria-label="Chinese title" defaultValue="项圈" /> },
+        ]}
+      />,
+    );
+
+    const esInput = screen.getByLabelText('Spanish title') as HTMLInputElement;
+    const zhInput = screen.getByLabelText('Chinese title') as HTMLInputElement;
+    expect(esInput).toBeInTheDocument();
+    expect(zhInput).toBeInTheDocument();
+    expect(esInput.closest('[role="tabpanel"]')).not.toHaveAttribute('hidden');
+    expect(zhInput.closest('[role="tabpanel"]')).toHaveAttribute('hidden');
+    expect(zhInput.closest('[role="tabpanel"]')).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.change(esInput, { target: { value: 'Collar Premium' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Chinese' }));
+
+    expect(esInput.value).toBe('Collar Premium');
+    expect(esInput.closest('[role="tabpanel"]')).toHaveAttribute('hidden');
+    expect(esInput.closest('[role="tabpanel"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(zhInput.closest('[role="tabpanel"]')).not.toHaveAttribute('hidden');
+    expect(zhInput.closest('[role="tabpanel"]')).toHaveAttribute('aria-hidden', 'false');
+  });

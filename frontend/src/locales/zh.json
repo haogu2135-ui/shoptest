@@ -68,7 +68,9 @@
     "imageUnavailable": "图片暂不可用",
     "resetFilters": "重置筛选",
     "filteredEmptyTitle": "没有符合条件的记录",
-    "filteredEmptyDescription": "请尝试调整或重置搜索与筛选条件。"
+    "filteredEmptyDescription": "请尝试调整或重置搜索与筛选条件。",
+    "permissionsLoadWarning": "无法验证管理员权限，部分操作已暂时锁定。",
+    "retryPermissions": "重新验证权限"
   },
   "app": {
     "loading": "App 加载中…",
@@ -393,7 +395,10 @@
       "walking": "遛宠",
       "sleeping": "宠物窝"
     },
-    "searchShortcutHint": "按 / 快速搜索"
+    "searchShortcutHint": "按 / 快速搜索",
+    "activePetPill": "为 {name} 选购",
+    "switchPet": "切换当前宠物",
+    "managePets": "管理宠物档案"
   },
   "home": {
     "quick": {
@@ -664,7 +669,8 @@
       "endAfterStart": "结束时间必须晚于开始时间。",
       "closeModal": "关闭活动弹窗",
       "loadErrorTitle": "无法加载秒杀活动列表",
-      "baseMxnInputHint": "秒杀价均以基础货币 MXN 存储与校验。"
+      "baseMxnInputHint": "秒杀价均以基础货币 MXN 存储与校验。",
+      "statusPermissionHint": "发布或暂停秒杀活动需要秒杀状态变更权限。"
     },
     "support": {
       "title": "在线客服",
@@ -1124,7 +1130,19 @@
       "mxnBillingDisclosure": "以 {currency} 显示的价格仅供参考，最终结账金额将以墨西哥比索（{amount}）结算。",
       "fxRateNotice": "汇率会定期更新，最终扣款汇率以发卡行或银行结算为准。",
       "savedSynced": "稍后购买的商品已同步至您的账号。",
-      "savedMovedToCart": "已移回购物车。"
+      "savedMovedToCart": "已移回购物车。",
+      "promoPreviewLabel": "优惠券与优惠码预估",
+      "promoPreviewPlaceholder": "输入优惠码",
+      "promoPreviewApply": "应用",
+      "promoPreviewApplied": "优惠码 {code} 预计立减 {amount}",
+      "promoPreviewRemove": "移除",
+      "promoPreviewCheckoutHint": "进入结算页时将自动应用",
+      "walletCouponsReady": "卡包中有 {count} 张可用优惠券",
+      "changeOption": "更改规格",
+      "changeOptionTitle": "更改商品规格",
+      "changeOptionConfirm": "保存规格",
+      "changeOptionUpdated": "商品规格已更新",
+      "changeOptionFailed": "更新商品规格失败"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -1558,7 +1576,8 @@
       "recoveryChipBestsellers": "热销爆款",
       "petShopForChip": "为 {pet} 挑选",
       "petSwitcherLabel": "切换宠物档案",
-      "petActivePill": "正在为 {name} 挑选"
+      "petActivePill": "正在为 {name} 挑选",
+      "fitsPetBadge": "适合 {pet}"
     },
     "compare": {
       "title": "商品对比",
@@ -1782,7 +1801,10 @@
       "copyOrderNoFailed": "无法复制订单号",
       "retryOrSwitchPayment": "重新支付 / 更换支付方式",
       "switchPaymentMethodHint": "该笔支付已过期或失败，请重新发起支付或更换其他支付方式。",
-      "printVoucher": "打印付款凭证"
+      "printVoucher": "打印付款凭证",
+      "guestJoinTitle": "保存此订单并领取会员积分",
+      "guestJoinSubtitle": "使用下单邮箱注册账号，立即领取积分、查看发票并享受更快捷的复购体验。",
+      "guestJoinCta": "注册账号并领取积分"
     },
     "checkout": {
       "loadFailed": "结算信息加载失败",
@@ -2185,7 +2207,11 @@
       "returnRejectionReason": "退货驳回原因",
       "refundedAmountLabel": "已退款金额",
       "syncPaymentStatus": "刷新支付状态",
-      "returnQtyAria": "{name} 的退货数量"
+      "returnQtyAria": "{name} 的退货数量",
+      "guestJoinTitle": "保存此订单并领取会员积分",
+      "guestJoinSubtitle": "使用同一邮箱注册账号即可一站式追踪物流、申请售后并解锁会员积分奖励。",
+      "guestJoinCta": "注册账号并领取积分",
+      "writeItemReview": "评价此商品"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -2354,7 +2380,10 @@
       "loyaltyTileTitle": "会员积分概况",
       "loyaltyTileAccounts": "{count} 位会员",
       "loyaltyTileActivePoints": "{points} 可用积分",
-      "loyaltyTileManage": "管理积分"
+      "loyaltyTileManage": "管理积分",
+      "retryLoad": "重新加载仪表盘",
+      "restockAction": "去补货",
+      "viewOrderAction": "查看订单"
     },
     "adminUsers": {
       "title": "用户",
@@ -2570,7 +2599,19 @@
       "emailLastError": "最近错误",
       "emailReplay": "重发",
       "emailReplaySuccess": "邮件重发成功",
-      "emailReplayFailed": "邮件重发失败"
+      "emailReplayFailed": "邮件重发失败",
+      "emailTemplateFilterAll": "全部模板",
+      "emailStatusRetrying": "重试中",
+      "emailBatchReplay": "批量重发已选",
+      "emailBatchReplaySuccess": "已成功重发 {count} 封邮件",
+      "emailBatchReplayPartial": "已重发 {replayed}，跳过 {skipped}，失败 {failed}",
+      "emailBatchReplayEmpty": "请至少选择一条失败或待重试的邮件记录",
+      "emailPurge": "清理历史记录",
+      "emailPurgeConfirm": "确定清理超过 {days} 天的已发送或失败邮件记录吗？",
+      "emailPurgeSuccess": "已清理 {count} 条邮件投递记录",
+      "emailDetailTitle": "邮件投递详情",
+      "emailDetailPreview": "查看内容",
+      "emailNoReplayPermission": "重发邮件需要告警处理（alerts:resolve）权限"
     },
     "ipBlacklistAdmin": {
       "title": "IP黑名单",
@@ -3426,7 +3467,23 @@
         "IMPORT": "表格导入",
         "ORDER_RESERVE": "订单预扣库存",
         "ORDER_RESTOCK": "订单退回补库"
-      }
+      },
+      "tabStockLevels": "库存水位",
+      "tabStockLedger": "全库库存流水",
+      "ledgerEventTypeAll": "全部变动类型",
+      "ledgerProductIdPlaceholder": "商品 ID",
+      "ledgerExportCsv": "导出流水 CSV",
+      "ledgerExportSuccess": "已导出 {count} 条库存变动记录",
+      "ledgerExportTruncated": "已导出 {count} 条记录（已达导出上限，请缩小筛选范围获取完整数据）",
+      "ledgerExportFailed": "导出库存变动流水失败",
+      "ledgerEmpty": "当前筛选条件下暂无库存变动记录",
+      "ledgerColTime": "时间",
+      "ledgerColProduct": "商品 / SKU",
+      "ledgerColEvent": "事件类型",
+      "ledgerColDelta": "变动数量",
+      "ledgerColAfter": "变动后库存",
+      "ledgerColReference": "关联单据",
+      "ledgerColActor": "操作人"
     },
     "productAdmin": {
       "title": "商品",
@@ -3804,7 +3861,9 @@
       "batchEditSuccess": "已更新 {count} 件商品。",
       "batchEditFailed": "批量更新商品失败",
       "exportTruncated": "已导出前 {count} 件商品（已达上限），请缩小筛选范围导出其余商品。",
-      "exportFailed": "导出商品 CSV 失败"
+      "exportFailed": "导出商品 CSV 失败",
+      "exportQualityFilterNotice": "商品质量筛选标签仅在当前列表生效，CSV 导出将按服务端目录条件导出。",
+      "mxnPricingHint": "所有商品价格与门槛均以基础结算货币 MXN 存储与结算。"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -4030,7 +4089,14 @@
       "qaStartersLabel": "常见提问模板",
       "qaStarterSizing": "这款按宠物体重和体型应该选什么尺码？",
       "qaStarterMaterials": "材质或配方成分是什么？对宠物安全吗？",
-      "qaStarterDelivery": "发货时效多久？包装方式是怎样的？"
+      "qaStarterDelivery": "发货时效多久？包装方式是怎样的？",
+      "applyPetSizeChip": "一键应用为 {pet} 推荐的 {size}",
+      "petSizeApplied": "已为 {pet} 选定 {size}",
+      "confidenceDelivery": "预计送达：{window}",
+      "confidenceFreeShippingUnlocked": "已享包邮",
+      "confidenceFreeShippingAway": "再买 {amount} 即可享包邮",
+      "confidenceReturns": "30天无忧退换",
+      "confidencePoints": "预计可得 {points} 会员积分"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4384,7 +4450,12 @@
       "redeemedVoucherCopied": "已复制优惠码：{code}",
       "redeemedVoucherUseCart": "前往购物车使用",
       "redeemedVoucherUseCheckout": "立即去结算",
-      "redeemedVoucherDismiss": "关闭"
+      "redeemedVoucherDismiss": "关闭",
+      "writeItemReview": "写评价",
+      "stepOrdered": "已下单",
+      "stepPaid": "已支付",
+      "stepShipped": "已发货",
+      "stepDelivered": "已送达"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4821,7 +4892,11 @@
         "EMAIL_DELIVERY_REPLAY": "重发失败邮件",
         "LOYALTY_ACCOUNTS_EXPORT": "导出积分账户",
         "PRODUCT_CATALOG_EXPORT": "导出商品目录",
-        "REVIEW_BATCH_STATUS": "批量更新评价状态"
+        "REVIEW_BATCH_STATUS": "批量更新评价状态",
+        "EMAIL_DELIVERY_BATCH_REPLAY": "批量重发邮件",
+        "EMAIL_DELIVERY_PURGE": "清理邮件投递日志",
+        "INVENTORY_LEDGER_EXPORT": "导出库存变动流水",
+        "INVENTORY_LEDGER_VIEW": "查看库存变动流水"
       },
       "resourceTypeLabels": {
         "USER": "用户",
@@ -4853,7 +4928,9 @@
         "SECKILL": "秒杀活动",
         "DOCKER_CONTAINER": "Docker 容器",
         "SECKILL_CAMPAIGN": "秒杀活动",
-        "ADMIN_BUG_REPORT": "后台缺陷报告"
+        "ADMIN_BUG_REPORT": "后台缺陷报告",
+        "EMAIL_DELIVERY": "邮件投递",
+        "INVENTORY": "库存"
       },
       "messageLabels": {
         "User logout": "用户退出登录",
@@ -5277,7 +5354,21 @@
       "customer360Loyalty": "会员与积分",
       "customer360ViewOrder": "查看订单",
       "customer360InsertOrderSnippet": "插入状态回复",
-      "customer360NoPermission": "查看此部分需要订单或会员积分权限。"
+      "customer360NoPermission": "查看此部分需要订单或会员积分权限。",
+      "c360OrdersLoadFailed": "加载客户订单失败",
+      "c360LoyaltyLoadFailed": "加载客户会员积分失败",
+      "c360Retry": "重试",
+      "c360InspectOrder": "查看订单详情",
+      "c360AdjustPoints": "调整积分"
+    },
+    "seckillAdmin": {
+      "statusPermissionHint": "发布或暂停秒杀活动需要秒杀状态变更权限。"
+    },
+    "auditLogAdmin": {
+      "resourceEmailDelivery": "邮件投递",
+      "actionEmailDeliveryBatchReplay": "批量重发邮件",
+      "actionEmailDeliveryPurge": "清理邮件投递日志",
+      "actionInventoryLedgerExport": "导出库存变动流水"
     }
   },
   "notFound": {
@@ -5324,6 +5415,20 @@
       "reviewedVariantLabel": "所购规格：{variant}",
       "photoLightboxBy": "由 {user} 晒图",
       "photoLightboxRating": "{rating} / 5 星"
+    },
+    "cartDrawer": {
+      "promoPreviewLabel": "优惠券与优惠码预估",
+      "promoPreviewPlaceholder": "输入优惠码",
+      "promoPreviewApply": "应用",
+      "promoPreviewApplied": "优惠码 {code} 预计立减 {amount}",
+      "promoPreviewRemove": "移除",
+      "promoPreviewCheckoutHint": "进入结算页时将自动应用",
+      "walletCouponsReady": "卡包中有 {count} 张可用优惠券",
+      "changeOption": "更改规格",
+      "changeOptionTitle": "更改商品规格",
+      "changeOptionConfirm": "保存规格",
+      "changeOptionUpdated": "商品规格已更新",
+      "changeOptionFailed": "更新商品规格失败"
     }
   }
 }

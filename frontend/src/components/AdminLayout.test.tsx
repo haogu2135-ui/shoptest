@@ -291,4 +291,20 @@ describe('AdminLayout visibility-aware polling', () => {
     expect(css).toMatch(/\.admin-layout__submitBug\.ant-btn\s*\{[^}]*background:\s*#ffffff;[^}]*box-shadow:\s*none;/);
   });
 
+  it('avoids duplicate alert summary visibilitychange polling and hardens admin-shared-card-table mobile CSS', () => {
+    const source = readAdminLayoutSource();
+    const sharedCss = require('fs').readFileSync(
+      require('path').resolve(__dirname, '../styles/admin-shared.css'),
+      'utf8',
+    ) as string;
+
+    expect(source).not.toContain('refreshAlertsWhenVisible');
+    expect(source).toContain('<Outlet context={adminPermissionsContext} />');
+    expect(sharedCss).toContain('.admin-shared-card-table colgroup');
+    expect(sharedCss).toContain('.admin-shared-card-table table');
+    expect(sharedCss).toContain('table-layout: auto !important;');
+    expect(sharedCss).toContain('.admin-shared-card-table .ant-table-tbody');
+    expect(sharedCss).toContain(':not(.ant-table-placeholder)');
+  });
+
 });

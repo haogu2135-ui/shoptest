@@ -51,6 +51,7 @@ import ShopSpace from './ShopSpace';
 import ShopTag from './ShopTag';
 import ShopTypography from './ShopTypography';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import type { AdminPermissionsContextValue } from '../hooks/useAdminPermissions';
 import message from './ShopMessage';
 import './AdminLayout.css';
 import '../styles/admin-table-selection.css';
@@ -877,6 +878,11 @@ const AdminLayout: React.FC = () => {
     }
   }, [canSeeAlerts, checking, verifyUnavailable]);
 
+  const alertPollingActive = process.env.NODE_ENV !== 'test'
+    && !checking
+    && !verifyUnavailable
+    && canSeeAlerts;
+
   useEffect(() => {
     if (checking || verifyUnavailable || !canSeeAlerts) {
       alertSummaryRequestSeqRef.current += 1;
@@ -886,22 +892,26 @@ const AdminLayout: React.FC = () => {
       setCriticalAlertCount(0);
       return;
     }
+    // In non-test builds, useVisiblePolling owns the immediate fetch and visibility-change refresh.
+    if (alertPollingActive) return;
     void loadAlertSummary();
-    const refreshAlertsWhenVisible = () => {
-      if (adminDocumentIsVisible()) void loadAlertSummary();
-    };
-    document.addEventListener('visibilitychange', refreshAlertsWhenVisible);
-    return () => document.removeEventListener('visibilitychange', refreshAlertsWhenVisible);
-  }, [canSeeAlerts, checking, loadAlertSummary, verifyUnavailable]);
+  }, [alertPollingActive, canSeeAlerts, checking, loadAlertSummary, verifyUnavailable]);
 
   useVisiblePolling({
-    enabled: process.env.NODE_ENV !== 'test'
-      && !checking
-      && !verifyUnavailable
-      && canSeeAlerts,
+    enabled: alertPollingActive,
     intervalMs: 30000,
     run: loadAlertSummary,
   });
+
+  const reloadPermissions = useCallback(() => checkAdmin(false), [checkAdmin]);
+
+  const adminPermissionsContext = useMemo<AdminPermissionsContextValue>(() => ({
+    role: currentRole,
+    permissions,
+    loaded: !checking && !verifyUnavailable,
+    error: verifyUnavailable ? t('adminLayout.verifyUnavailable') : null,
+    reloadPermissions,
+  }), [checking, currentRole, permissions, reloadPermissions, t, verifyUnavailable]);
 
   const handleLogout = () => {
     const accessToken = getLocalStorageItem('token');
@@ -1164,7 +1174,7 @@ const AdminLayout: React.FC = () => {
         </ErrorBoundary>
         <Content id={MAIN_CONTENT_ID} tabIndex={-1} className="admin-layout__content">
           <ErrorBoundary key={location.pathname} homePath="/admin/dashboard" homeLabel={t('adminLayout.dashboard')}>
-            <Outlet />
+            <Outlet context={adminPermissionsContext} />
           </ErrorBoundary>
         </Content>
       </Layout>

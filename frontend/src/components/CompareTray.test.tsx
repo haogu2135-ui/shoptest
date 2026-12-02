@@ -81,13 +81,48 @@ describe('CompareTray', () => {
     });
   });
 
-  it('hides on /compare, /admin*, and /checkout routes even when compare items exist', () => {
+  it('hides on checkout, payment, cart, auth, order tracking, compare, and admin routes even when compare items exist', () => {
     addCompareProduct({ id: 30 });
-    for (const hiddenRoute of ['/compare', '/admin/orders', '/checkout']) {
+    for (const hiddenRoute of [
+      '/compare',
+      '/admin/orders',
+      '/checkout',
+      '/payment',
+      '/payment/order-123',
+      '/cart',
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/track-order',
+      '/track-order/ORD-9',
+    ]) {
       const { unmount } = renderTray(hiddenRoute);
       expect(document.querySelector('[data-compare-tray="true"]')).toBeNull();
       unmount();
     }
+  });
+
+  it('applies PDP clearance modifier on product detail routes and keeps cookie-consent & 44px mobile touch-target CSS', async () => {
+    mockedGetByIds.mockResolvedValue({
+      data: [{ id: 55, name: 'Orthopedic Bed', price: 399 }],
+    });
+    addCompareProduct({ id: 55 });
+
+    renderTray('/products/55');
+
+    await waitFor(() => {
+      const tray = document.querySelector('[data-compare-tray="true"]');
+      expect(tray).not.toBeNull();
+      expect(tray).toHaveClass('shop-compare-tray--pdp');
+    });
+
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const appCss = fs.readFileSync(path.resolve(__dirname, '../App.css'), 'utf8');
+    expect(appCss).toContain('body.shop-cookie-consent-visible .shop-compare-tray');
+    expect(appCss).toContain('--shop-cookie-consent-clearance');
+    expect(appCss).toContain('.shop-compare-tray--pdp');
+    expect(appCss).toMatch(/@media \(max-width:\s*768px\)[\s\S]*?\.shop-compare-tray__remove\s*\{[\s\S]*?min-width:\s*44px;[\s\S]*?min-height:\s*44px;/);
   });
 
   it('clears all items via Clear button and syncs on storage events', async () => {
