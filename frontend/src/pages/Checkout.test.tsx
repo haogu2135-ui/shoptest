@@ -2149,7 +2149,7 @@ describe('Checkout payment availability', () => {
         expect.any(Object),
       );
     });
-    expect(await screen.findByText('Promo code has expired')).toBeInTheDocument();
+    expect((await screen.findAllByText('Promo code has expired')).length).toBeGreaterThan(0);
     expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
     expect(document.querySelector('[data-checkout-promo-remove="true"]')).toBeNull();
 

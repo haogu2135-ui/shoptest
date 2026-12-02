@@ -1150,7 +1150,9 @@ describe('AdminDashboard chart accessibility', () => {
           cooldownHours: 24,
         },
       });
-      fireEvent.click(within(abandonedSection).getByRole('button', { name: 'Send Reminders' }));
+      const sendRemindersBtn = within(abandonedSection).getByRole('button', { name: 'Send Reminders' });
+      await waitFor(() => expect(sendRemindersBtn).not.toBeDisabled(), { timeout: 10000 });
+      fireEvent.click(sendRemindersBtn);
       const confirmDialog = await screen.findByRole('dialog', {}, { timeout: 10000 });
       expect(confirmDialog).toHaveTextContent('Send abandoned-cart reminder emails to eligible shoppers (72h+ inactive)?');
       fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Send Reminders' }));

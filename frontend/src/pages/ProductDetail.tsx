@@ -1315,7 +1315,7 @@ const ProductDetail: React.FC = () => {
         : undefined;
       const currentCartSnapshot: Product = {
         ...product,
-        stock: selectedStock,
+        stock: selectedStock ?? product.stock,
         price: displayPrice,
         effectivePrice: displayPrice,
         imageUrl: selectedVariant?.imageUrl || resolveProductPrimaryImage(product),
