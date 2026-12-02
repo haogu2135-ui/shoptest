@@ -708,6 +708,9 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
           expect.objectContaining({ invoiceRequested: true }),
         );
       });
+      await waitFor(() => {
+        expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:orders-export');
+      }, { timeout: 2500 });
     } finally {
       Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
       Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });
@@ -947,8 +950,8 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         expect.objectContaining({ invoiceRequested: true }),
         expect.any(Object),
       );
+      expect(document.querySelector('button[aria-label="All invoices: CFDI requested"]')).not.toBeNull();
     });
-    expect(document.querySelector('button[aria-label="All invoices: CFDI requested"]')).not.toBeNull();
 
     // Navigate to ?invoiceRequested=false while mounted
     fireEvent.click(screen.getByTestId('nav-invoice-false'));
@@ -957,8 +960,8 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         expect.objectContaining({ invoiceRequested: false }),
         expect.any(Object),
       );
+      expect(document.querySelector('button[aria-label="All invoices: No invoice"]')).not.toBeNull();
     });
-    expect(document.querySelector('button[aria-label="All invoices: No invoice"]')).not.toBeNull();
 
     // Navigate to /admin/orders (clearing invoiceRequested)
     (adminApi.getOrdersPage as jest.Mock).mockClear();

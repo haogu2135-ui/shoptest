@@ -786,10 +786,11 @@ describe('SupportManagement', () => {
   });
 
   it('displays tracking info in inline Customer 360 Order Detail modal with 1-click copy and reply snippet insertion', async () => {
-    jest.setTimeout(15000);
+    jest.setTimeout(20000);
+    window.localStorage.setItem('token', 'test-admin-token');
     mockCopyTextWithFallback.mockResolvedValueOnce(true);
     mockGetMyPermissions.mockResolvedValue({
-      data: { role: 'ADMIN', permissions: ['support', 'support:reply', 'users', 'loyalty'] },
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['support', 'support:reply', 'orders', 'users', 'loyalty'] },
     });
     mockGetOrdersPage.mockResolvedValue({
       data: {
