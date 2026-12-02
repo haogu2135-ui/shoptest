@@ -582,7 +582,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     }
   });
 
-  it('keeps partially refunded orders & RETURN_REFUNDING orders refundable, renders partial-refund badge/amount hint, wires invoiceRequested filter to page & export, and renders permission-gated Order Detail primary actions', async () => {
+  it('keeps partially refunded orders & RETURN_REFUNDING orders refundable, renders partial-refund badge/amount hint, and wires invoiceRequested filter to page & export', async () => {
     const createObjectURLSpy = jest.fn(() => 'blob:orders-export');
     const revokeObjectURLSpy = jest.fn();
     const origCreate = URL.createObjectURL;
@@ -612,23 +612,6 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
           returnReason: 'Stuck refund retry',
           createdAt: '2026-06-11T10:00:00Z',
         },
-        {
-          id: 203,
-          orderNo: 'ORD-203',
-          userId: 13,
-          totalAmount: 95,
-          status: 'PENDING_SHIPMENT',
-          createdAt: '2026-06-12T10:00:00Z',
-        },
-        {
-          id: 204,
-          orderNo: 'ORD-204',
-          userId: 14,
-          totalAmount: 120,
-          status: 'RETURN_REQUESTED',
-          returnReason: 'Wrong size',
-          createdAt: '2026-06-13T10:00:00Z',
-        },
       ];
       (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
         data: {
@@ -651,12 +634,13 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       expect(screen.getByText('Refunded $50.00 / $200.00')).toBeInTheDocument();
 
       // Partially refunded order (even with refundedAt set) AND stuck RETURN_REFUNDING order both expose Refund CTA
-      expect(screen.getByRole('button', { name: 'Refund now: ORD-201' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Refund now: ORD-202' })).toBeInTheDocument();
+      expect(document.querySelector('button[aria-label="Refund now: ORD-201"]')).not.toBeNull();
+      expect(document.querySelector('button[aria-label="Refund now: ORD-202"]')).not.toBeNull();
 
       // Invoice filter wired to getOrdersPage & exportOrdersCsv
-      const invoiceSelect = screen.getByRole('button', { name: /All invoices/i });
-      fireEvent.click(invoiceSelect);
+      const invoiceSelect = document.querySelector<HTMLButtonElement>('.order-management-page__invoiceFilter button');
+      expect(invoiceSelect).not.toBeNull();
+      fireEvent.click(invoiceSelect as HTMLButtonElement);
       const cfdiOption = await screen.findByRole('option', { name: 'CFDI requested' });
       fireEvent.click(cfdiOption);
 
@@ -667,42 +651,99 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         );
       });
 
-      const exportBtn = screen.getByRole('button', { name: /Export filtered orders/i });
-      fireEvent.click(exportBtn);
+      const exportBtn = document.querySelector<HTMLButtonElement>('button[aria-label*="Export filtered orders"]');
+      expect(exportBtn).not.toBeNull();
+      fireEvent.click(exportBtn as HTMLButtonElement);
       await waitFor(() => {
         expect(adminApi.exportOrdersCsv).toHaveBeenCalledWith(
           expect.objectContaining({ invoiceRequested: true }),
         );
       });
-
-      // Order Detail inline primary action bar for PENDING_SHIPMENT -> Ship Order opens shipping modal
-      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-203' }));
-      const shipBar = await screen.findByTestId('admin-order-detail-primary-actions');
-      expect(within(shipBar).getByText('Quick Actions')).toBeInTheDocument();
-      fireEvent.click(within(shipBar).getByRole('button', { name: 'Ship Order: ORD-203' }));
-      const shippingDialog = await screen.findByRole('dialog');
-      expect(within(shippingDialog).getByRole('button', { name: 'Ship order: ORD-203' })).toBeInTheDocument();
-      fireEvent.click(within(shippingDialog).getByRole('button', { name: /Cancel/i }));
-
-      // Order Detail inline primary action bar for RETURN_REQUESTED -> Approve Return & Reject Return
-      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-204' }));
-      const returnBar = await screen.findByTestId('admin-order-detail-primary-actions');
-      expect(within(returnBar).getByRole('button', { name: 'Approve Return: ORD-204' })).toBeInTheDocument();
-      expect(within(returnBar).getByRole('button', { name: 'Reject Return: ORD-204' })).toBeInTheDocument();
-      expect(within(returnBar).getByRole('button', { name: 'Issue Refund: ORD-204' })).toBeInTheDocument();
-      fireEvent.click(within(returnBar).getByRole('button', { name: 'Approve Return: ORD-204' }));
-      const confirmDialog = await screen.findByRole('dialog');
-      expect(confirmDialog).toHaveTextContent('Approve this return request?');
-      fireEvent.click(within(confirmDialog).getByRole('button', { name: /Cancel/i }));
-
-      // Order Detail inline primary action bar for RETURN_REFUNDING -> Issue Refund opens refund modal
-      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-202' }));
-      const refundBar = await screen.findByTestId('admin-order-detail-primary-actions');
-      fireEvent.click(within(refundBar).getByRole('button', { name: 'Issue Refund: ORD-202' }));
-      expect(await screen.findByTestId('admin-order-refund-amount-section')).toBeInTheDocument();
     } finally {
       Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
       Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });
     }
+  });
+
+  it('renders permission-gated inline primary action bar inside the Order Detail modal for Ship, Approve/Reject Return, and Refund', async () => {
+    const actionOrders = [
+      {
+        id: 203,
+        orderNo: 'ORD-203',
+        userId: 13,
+        totalAmount: 95,
+        status: 'PENDING_SHIPMENT',
+        createdAt: '2026-06-12T10:00:00Z',
+      },
+      {
+        id: 204,
+        orderNo: 'ORD-204',
+        userId: 14,
+        totalAmount: 120,
+        status: 'RETURN_REQUESTED',
+        returnReason: 'Wrong size',
+        createdAt: '2026-06-13T10:00:00Z',
+      },
+      {
+        id: 202,
+        orderNo: 'ORD-202',
+        userId: 12,
+        totalAmount: 150,
+        status: 'RETURN_REFUNDING',
+        returnReason: 'Stuck refund retry',
+        createdAt: '2026-06-11T10:00:00Z',
+      },
+    ];
+    (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: actionOrders,
+        page: 1,
+        size: 20,
+        total: actionOrders.length,
+        totalPages: 1,
+        summary: {},
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Wrong size')).toBeInTheDocument();
+
+    // PENDING_SHIPMENT -> Ship Order opens shipping modal
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-203"]') as HTMLButtonElement);
+    const shipBar = await screen.findByTestId('admin-order-detail-primary-actions');
+    expect(shipBar).toHaveTextContent('Quick Actions');
+    const detailShipBtn = shipBar.querySelector<HTMLButtonElement>('button[aria-label="Ship Order: ORD-203"]');
+    expect(detailShipBtn).not.toBeNull();
+    fireEvent.click(detailShipBtn as HTMLButtonElement);
+    await waitFor(() => {
+      expect(document.querySelector('.order-management-page__shippingModal button[aria-label="Ship order: ORD-203"]')).not.toBeNull();
+    });
+    const cancelShipBtn = document.querySelector<HTMLButtonElement>('.order-management-page__shippingModal button[aria-label^="Cancel"]');
+    if (cancelShipBtn) fireEvent.click(cancelShipBtn);
+
+    // RETURN_REQUESTED -> Approve Return & Reject Return & Issue Refund
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-204"]') as HTMLButtonElement);
+    const returnBar = await screen.findByTestId('admin-order-detail-primary-actions');
+    expect(returnBar.querySelector('button[aria-label="Reject Return: ORD-204"]')).not.toBeNull();
+    expect(returnBar.querySelector('button[aria-label="Issue Refund: ORD-204"]')).not.toBeNull();
+    const approveBtn = returnBar.querySelector<HTMLButtonElement>('button[aria-label="Approve Return: ORD-204"]');
+    expect(approveBtn).not.toBeNull();
+    fireEvent.click(approveBtn as HTMLButtonElement);
+    expect(await screen.findByText('Approve this return request?')).toBeInTheDocument();
+    const cancelConfirmBtn = document.querySelector<HTMLButtonElement>('.order-management-page__statusConfirmModal button[aria-label^="Cancel"]');
+    if (cancelConfirmBtn) fireEvent.click(cancelConfirmBtn);
+
+    // RETURN_REFUNDING -> Issue Refund opens refund modal
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-202"]') as HTMLButtonElement);
+    const refundBar = await screen.findByTestId('admin-order-detail-primary-actions');
+    const refundBtn = refundBar.querySelector<HTMLButtonElement>('button[aria-label="Issue Refund: ORD-202"]');
+    expect(refundBtn).not.toBeNull();
+    fireEvent.click(refundBtn as HTMLButtonElement);
+    expect(await screen.findByTestId('admin-order-refund-amount-section')).toBeInTheDocument();
   });
 });

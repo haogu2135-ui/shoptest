@@ -480,4 +480,35 @@ describe('useProfileOrderActions', () => {
     fireEvent.click(buyAgainBtn);
     expect(mockBuyAgain).toHaveBeenCalledWith(completedOrder, [{ id: 1, productId: 505, quantity: 1, price: 49, productName: 'Orthopedic Bed', imageUrl: '' }]);
   });
+
+  it('dispatches shop:loyalty-updated after order receipt confirmation, cancellation, and return mutations', async () => {
+    const mountedRef = { current: true };
+    const ref = React.createRef<ProfileOrderActions>();
+    const { unmount } = render(<ActionProbe ref={ref} params={createParams(mountedRef)} />);
+
+    await act(async () => {
+      await ref.current?.handleConfirmReceipt(order.id);
+    });
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:loyalty-updated');
+
+    mockDispatchDomEvent.mockClear();
+    await act(async () => {
+      await ref.current?.handleCancelOrder(order.id);
+    });
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:coupons-updated');
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:loyalty-updated');
+
+    mockDispatchDomEvent.mockClear();
+    await act(async () => {
+      await ref.current?.handleReturnOrder();
+    });
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:loyalty-updated');
+
+    mockDispatchDomEvent.mockClear();
+    await act(async () => {
+      await ref.current?.handleSubmitReturnShipment();
+    });
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:loyalty-updated');
+    unmount();
+  });
 });

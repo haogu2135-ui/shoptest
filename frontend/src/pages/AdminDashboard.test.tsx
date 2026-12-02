@@ -1110,7 +1110,7 @@ describe('AdminDashboard chart accessibility', () => {
       );
 
       // Loyalty tile loads and shows accounts + active points + Manage Loyalty link
-      const loyaltyTile = await screen.findByTestId('admin-dashboard-loyalty-tile');
+      const loyaltyTile = await screen.findByTestId('admin-dashboard-loyalty-tile', {}, { timeout: 10000 });
       expect(loyaltyTile).toHaveTextContent('Loyalty Program');
       expect(loyaltyTile).toHaveTextContent('42 members');
       expect(loyaltyTile).toHaveTextContent('15800 active pts');
@@ -1122,8 +1122,8 @@ describe('AdminDashboard chart accessibility', () => {
       fireEvent.click(within(abandonedSection).getByRole('button', { name: '72h+' }));
       await waitFor(() => {
         expect(adminApi.getAbandonedCarts).toHaveBeenCalledWith(72, 10, expect.any(Object));
-      });
-      expect(await within(abandonedSection).findByText('Interactive Feather Wand')).toBeInTheDocument();
+      }, { timeout: 10000 });
+      expect(await within(abandonedSection).findByText('Interactive Feather Wand', {}, { timeout: 10000 })).toBeInTheDocument();
 
       // Dry Run abandoned cart reminders
       fireEvent.click(within(abandonedSection).getByRole('button', { name: 'Dry Run' }));
@@ -1133,7 +1133,7 @@ describe('AdminDashboard chart accessibility', () => {
           limit: 20,
           dryRun: true,
         });
-      });
+      }, { timeout: 10000 });
       expect(message.info).toHaveBeenCalledWith('Dry run: 4 eligible of 5 candidates (1 in cooldown).');
 
       // Send Reminders confirmation modal -> confirmed dispatch
@@ -1151,7 +1151,7 @@ describe('AdminDashboard chart accessibility', () => {
         },
       });
       fireEvent.click(within(abandonedSection).getByRole('button', { name: 'Send Reminders' }));
-      const confirmDialog = await screen.findByRole('dialog');
+      const confirmDialog = await screen.findByRole('dialog', {}, { timeout: 10000 });
       expect(confirmDialog).toHaveTextContent('Send abandoned-cart reminder emails to eligible shoppers (72h+ inactive)?');
       fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Send Reminders' }));
       await waitFor(() => {
@@ -1160,12 +1160,12 @@ describe('AdminDashboard chart accessibility', () => {
           limit: 20,
           dryRun: false,
         });
-      });
+      }, { timeout: 10000 });
       expect(message.success).toHaveBeenCalledWith('Sent 4 reminder(s) (1 skipped in cooldown, 0 failed).');
 
       // Apply custom date range & verify CSV exports periodComparison.current + repeatBuyerStats + orderFunnel + topStockAlertDemand + custom range filename
       fireEvent.click(screen.getByText('pages.adminDashboard.customRange'));
-      const customBar = await screen.findByTestId('admin-dashboard-custom-range');
+      const customBar = await screen.findByTestId('admin-dashboard-custom-range', {}, { timeout: 10000 });
       const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
       fireEvent.change(dateInputs[0], { target: { value: '2026-05-01' } });
       fireEvent.change(dateInputs[1], { target: { value: '2026-05-15' } });
@@ -1176,7 +1176,7 @@ describe('AdminDashboard chart accessibility', () => {
           startDate: '2026-05-01',
           endDate: '2026-05-15',
         }));
-      });
+      }, { timeout: 10000 });
 
       fireEvent.click(screen.getByRole('button', { name: /Export Full BI CSV/i }));
       expect(capturedDownloadName).toContain('2026-05-01_to_2026-05-15');

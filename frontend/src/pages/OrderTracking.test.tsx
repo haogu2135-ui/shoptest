@@ -1086,4 +1086,61 @@ describe('OrderTracking after-sales return and refund polish', () => {
       (hasStoredValue as jest.Mock).mockImplementation(() => false);
     }
   });
+
+  it('surfaces adjustedItems, unavailableItems, and priceChanges in shared ReorderSummaryModal', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    const { dispatchDomEvent } = require('../utils/domEvents');
+    (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [{ id: 10, productId: 501, quantity: 3, price: 40, productName: 'Orthopedic Bed' }],
+        order: makeTrackedOrder({
+          id: 89,
+          orderNo: 'SO202606080089',
+          status: 'COMPLETED',
+          guestOrder: false,
+        }),
+      },
+    });
+    (orderApi.reorder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        addedCount: 1,
+        adjustedItems: [{ productId: 501, productName: 'Orthopedic Bed', requestedQty: 3, addedQty: 1, reason: 'STOCK_CAPPED' }],
+        unavailableItems: [{ productId: 502, productName: 'Catnip Mouse', reason: 'OUT_OF_STOCK' }],
+        priceChanges: [{ productId: 501, productName: 'Orthopedic Bed', oldPrice: 40, currentPrice: 45 }],
+        cartItems: [],
+      },
+    });
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/track-order']}>
+          <OrderTracking />
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080089' } });
+      fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+      fireEvent.submit(document.querySelector('form')!);
+
+      const reorderBtn = await screen.findByRole('button', { name: /Buy again/i });
+      fireEvent.click(reorderBtn);
+
+      await waitFor(() => expect(orderApi.reorder).toHaveBeenCalledWith(89));
+      expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+      expect(dispatchDomEvent).not.toHaveBeenCalledWith('shop:open-cart');
+
+      await waitFor(() => {
+        expect(document.querySelector('[data-reorder-summary-modal="true"]')).not.toBeNull();
+      });
+      expect(document.querySelector('[data-profile-reorder-adjusted="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-profile-reorder-unavailable="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-profile-reorder-price-changes="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-profile-reorder-go-to-cart="true"]')).not.toBeNull();
+      unmount();
+    } finally {
+      (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    }
+  });
 });

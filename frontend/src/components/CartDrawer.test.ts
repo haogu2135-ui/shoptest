@@ -154,4 +154,16 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(source).toContain('shouldRollbackSavedItem = authenticated');
     expect(source).toContain('if (savedItemId !== null && shouldRollbackSavedItem)');
   });
+
+  it('derives express payment rails from paymentApi.getChannels and shows MXN billing disclosure for non-MXN currencies', () => {
+    const source = readCartDrawerSource();
+
+    expect(source).toContain('paymentApi.getChannels({ signal: controller.signal })');
+    expect(source).toContain('filterPaymentChannelsForMarket(paymentChannels, { currency })');
+    expect(source).not.toContain('expressPaymentCodesByCurrency');
+    expect(source).not.toContain("'SHOP_PAY'");
+    expect(source).toContain('data-cart-drawer-mxn-disclosure="true"');
+    expect(source).toContain("t('pages.cart.mxnBillingDisclosure'");
+    expect(source).toContain('isNonBaseCurrency(currency)');
+  });
 });

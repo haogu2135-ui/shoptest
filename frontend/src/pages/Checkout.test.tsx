@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import Checkout, { buildCheckoutValidationAnnouncement, estimateCouponDiscount, formatCheckoutDateTime, getCheckoutCouponErrorMessage, getNextCheckoutAddressChoiceId, isValidCheckoutPostalCode, normalizeCheckoutText, toSafeMoney } from './Checkout';
-import { addressApi, appConfigApi, cartApi, couponApi, orderApi, paymentApi } from '../api';
+import { addressApi, appConfigApi, cartApi, couponApi, loyaltyApi, orderApi, paymentApi } from '../api';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { hasAuthenticatedCartSession, readCheckoutCartItemIds } from '../utils/cartSession';
 import { getGuestCartItems } from '../utils/guestCart';
@@ -65,7 +65,8 @@ jest.mock('../api', () => ({
   addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
   appConfigApi: { get: jest.fn() },
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
-  couponApi: { quote: jest.fn(), redeemCode: jest.fn() },
+  couponApi: { quote: jest.fn(), redeemCode: jest.fn(), quoteGuestPromoCode: jest.fn() },
+  loyaltyApi: { getMyLoyalty: jest.fn() },
   orderApi: { checkout: jest.fn(), guestCheckout: jest.fn(), getById: jest.fn(), cancel: jest.fn() },
   paymentApi: { getChannels: jest.fn(), create: jest.fn(), simulateCallback: jest.fn(), getLatestByOrder: jest.fn() },
   productApi: { getAddOnCandidates: jest.fn(), getByIds: jest.fn() },
@@ -154,6 +155,14 @@ jest.mock('../i18n', () => {
     'pages.checkout.promoCodeApplying': 'Applying...',
     'pages.checkout.promoCodeApplied': 'Promo code "{code}" applied!',
     'pages.checkout.promoCodeGuestApplied': 'Promo code "{code}" will be applied when you place your order.',
+    'pages.checkout.promoCodeChecking': 'Validating promo code...',
+    'pages.checkout.promoCodeGuestValid': 'Promo code {code} valid — saves {amount}!',
+    'pages.checkout.promoCodeGuestInvalid': 'Promo code is invalid or not eligible for this order.',
+    'pages.checkout.promoCodeRemove': 'Remove',
+    'pages.checkout.promoCodeGuestDiscount': 'Promo code ({code})',
+    'pages.checkout.loyaltyEarnTitle': 'Paw Rewards',
+    'pages.checkout.loyaltyEarnEstimate': 'You will earn ~{points} pts upon order completion',
+    'pages.checkout.loyaltyEarnGuestHint': 'Create an account after checkout to earn ~{points} pts on future orders',
     'pages.checkout.promoCodeEmpty': 'Please enter a promo code',
     'pages.checkout.promoCodeLoginRequired': 'Sign in to redeem promo codes',
     'pages.checkout.promoCodeError': 'Could not apply promo code',
@@ -302,6 +311,7 @@ describe('Checkout payment availability', () => {
     (getGuestCartItems as jest.Mock).mockReturnValue([]);
     (appConfigApi.get as jest.Mock).mockResolvedValue({ data: { runtimeMode: 'production', paymentSimulationEnabled: false, emailCodeEnabled: false } });
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [] });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({ data: { tierMultiplier: 1 } });
     (cartApi.getItems as jest.Mock).mockResolvedValue({
       data: [{
         id: 1,
@@ -1958,6 +1968,17 @@ describe('Checkout payment availability', () => {
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({
       data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
     });
+    (couponApi.quoteGuestPromoCode as jest.Mock).mockResolvedValueOnce({
+      data: {
+        valid: true,
+        code: 'PET10',
+        couponName: 'Pet 10 Off',
+        subtotal: 120,
+        discountAmount: 12,
+        finalAmount: 108,
+        reason: null,
+      },
+    });
 
     renderCheckout();
 
@@ -1967,7 +1988,7 @@ describe('Checkout payment availability', () => {
     await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
 
     expect(screen.queryByText('Sign in to redeem promo codes')).not.toBeInTheDocument();
-    expect((await screen.findAllByText(/Promo code "PET10" will be applied/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Promo code PET10 valid/)).length).toBeGreaterThan(0);
 
     const orderActions = readCheckoutOrderActionsSource();
     expect(orderActions).toContain('couponCode: normalizedGuestCouponCode');
@@ -2063,5 +2084,89 @@ describe('Checkout payment availability', () => {
         expect.any(Object),
       );
     });
+  });
+
+  it('validates guest promo codes via couponApi.quoteGuestPromoCode, applies real discount totals, and supports removal', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockReturnValue(false);
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [-101]);
+    (getGuestCartItems as jest.Mock).mockReturnValue([{
+      id: -101,
+      productId: 501,
+      quantity: 2,
+      price: 200,
+      effectivePrice: 200,
+      productName: 'Premium Dog Kibble',
+      stock: 10,
+      productStatus: 'ACTIVE',
+      imageUrl: '/kibble.jpg',
+    }]);
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quoteGuestPromoCode as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          valid: false,
+          code: 'BADCODE',
+          couponName: null,
+          subtotal: 400,
+          discountAmount: 0,
+          finalAmount: 400,
+          reason: 'Promo code has expired',
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          valid: true,
+          code: 'SAVE50',
+          couponName: 'Save $50',
+          subtotal: 400,
+          discountAmount: 50,
+          finalAmount: 350,
+          reason: null,
+        },
+      });
+
+    renderCheckout();
+
+    const promoInput = await screen.findByLabelText('Promo / Coupon Code');
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+
+    // Invalid code shows backend rejection reason and applies zero discount
+    await runCheckoutFormEvent(() => fireEvent.change(promoInput, { target: { value: 'badcode' } }));
+    await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
+
+    await waitFor(() => {
+      expect(couponApi.quoteGuestPromoCode).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'BADCODE',
+          subtotal: 400,
+          shippingFee: 30,
+          items: [{ productId: 501, quantity: 2 }],
+        }),
+        expect.any(Object),
+      );
+    });
+    expect(await screen.findByText('Promo code has expired')).toBeInTheDocument();
+    expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
+    expect(document.querySelector('[data-checkout-promo-remove="true"]')).toBeNull();
+
+    // Valid code applies real discount into summary totals and surfaces Remove button
+    await runCheckoutFormEvent(() => fireEvent.change(promoInput, { target: { value: 'save50' } }));
+    await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-checkout-discount-line="true"]')).toHaveTextContent('Promo code (SAVE50): -$50.00');
+    });
+    expect(document.querySelector('[data-checkout-loyalty-points="380"]')).not.toBeNull();
+
+    // Removing the guest promo code clears the discount line
+    const removeBtn = document.querySelector('[data-checkout-promo-remove="true"]') as HTMLButtonElement;
+    expect(removeBtn).not.toBeNull();
+    await runCheckoutFormEvent(() => fireEvent.click(removeBtn));
+
+    expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
+    expect(document.querySelector('[data-checkout-loyalty-points="430"]')).not.toBeNull();
   });
 });

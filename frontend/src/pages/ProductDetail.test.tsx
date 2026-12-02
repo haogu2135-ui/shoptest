@@ -900,6 +900,7 @@ describe('ProductDetail polish and server review pagination', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({ data: { productId: 101, items: [] } });
+    (wishlistApi.check as jest.Mock).mockResolvedValue({ data: { wishlisted: false } });
     clearProductDetailSessionCaches();
     mockSuspendLazySubcomponents = false;
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
@@ -1657,10 +1658,13 @@ describe('ProductDetail polish and server review pagination', () => {
     // Clicking the fallback Select options link navigates to companion PDP.
     fireEvent.click(fallbackLink);
     await waitFor(() => expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/203'));
+    addGuestSpy.mockRestore();
+    announceSpy.mockRestore();
   });
 
   it('uses bundle displayPrice in FBT and surfaces partial warning or error toasts when items fail to add', async () => {
     const announceSpy = jest.spyOn(accessibleMessageModule, 'announceAccessibleMessage').mockImplementation(() => undefined);
+    try {
     (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'user-jwt' : null));
     (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
 
@@ -1669,6 +1673,7 @@ describe('ProductDetail polish and server review pagination', () => {
       price: 50,
       effectivePrice: 50,
       specifications: {
+        'bundle.enabled': 'true',
         'bundle.title': 'Starter Duo',
         'bundle.price': '40',
         'bundle.items': JSON.stringify([{ name: 'Feeder', quantity: 1 }, { name: 'Scoop', quantity: 1 }]),
@@ -1726,6 +1731,9 @@ describe('ProductDetail polish and server review pagination', () => {
       'pages.productDetail.fbtNoneAdded',
       'error',
     ));
+    } finally {
+      announceSpy.mockRestore();
+    }
   });
 
   it('displays PDP loyalty earn preview for guests and signed-in shoppers matching LoyaltyService base rate', async () => {

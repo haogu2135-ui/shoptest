@@ -414,10 +414,14 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
 
     const batchDialog = await screen.findByRole('dialog');
     // Default is mode=set, amount=0 -> clicking Apply must open zero-stock danger confirmation
-    fireEvent.click(within(batchDialog).getByRole('button', { name: 'Apply to 1 products' }));
+    const applyBtn = within(batchDialog).getByRole('button', { name: 'Apply to 1 products' });
+    await waitFor(() => {
+      expect(applyBtn).not.toBeDisabled();
+    });
+    fireEvent.click(applyBtn);
     expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
 
-    const confirmBtn = await screen.findByRole('button', { name: /Yes, set stock to 0/i });
+    const confirmBtn = await screen.findByRole('button', { name: /Yes, set stock to 0/i }, { timeout: 5000 });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {

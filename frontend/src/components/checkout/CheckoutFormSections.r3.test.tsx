@@ -14,6 +14,15 @@ const mockTranslate = (key: string, params?: Record<string, string | number>) =>
     'pages.checkout.orderSummary': 'Order summary',
     'pages.checkout.taxInvoiceToggle': 'Request SAT / CFDI invoice',
     'pages.checkout.mxnBillingDisclosure': 'Prices shown in {currency} are estimates. Settled in MXN ({amount}).',
+    'pages.checkout.promoCodeLabel': 'Promo / Coupon Code',
+    'pages.checkout.promoCodePlaceholder': 'Enter promo code',
+    'pages.checkout.promoCodeApply': 'Apply',
+    'pages.checkout.promoCodeChecking': 'Validating promo code...',
+    'pages.checkout.promoCodeRemove': 'Remove',
+    'pages.checkout.promoCodeGuestDiscount': 'Promo code ({code})',
+    'pages.checkout.loyaltyEarnTitle': 'Paw Rewards',
+    'pages.checkout.loyaltyEarnEstimate': 'You will earn ~{points} pts upon order completion',
+    'pages.checkout.loyaltyEarnGuestHint': 'Create an account after checkout to earn ~{points} pts on future orders',
     'pages.cart.fxRateNotice': 'Exchange rates are updated periodically.',
     'pages.orderInvoice.taxSectionTitle': 'Mexico SAT / CFDI Tax Invoice',
     'pages.orderInvoice.taxRfc': 'RFC',
@@ -125,5 +134,92 @@ describe('CheckoutFormSections Round 3 polish & MXN billing disclosure', () => {
     );
 
     expect(document.querySelector('[data-checkout-mxn-disclosure="true"]')).toBeNull();
+  });
+
+  it('renders guest promo discount line, remove button, checking state, and loyalty earn preview for guest and signed-in shoppers', () => {
+    const onRemoveGuestPromoCode = jest.fn();
+    const { rerender } = render(
+      <CheckoutBillingContext.Provider
+        value={{
+          currency: 'MXN',
+          payableAmountMxn: 900,
+          appliedGuestPromoCode: 'SAVE10',
+          onRemoveGuestPromoCode,
+          estimatedLoyaltyPoints: 900,
+        }}
+      >
+        <CheckoutCouponAndSummarySection
+          t={mockTranslate}
+          isGuestCheckout
+          formatMoney={(value) => `$${Number(value || 0).toFixed(2)}`}
+          cartTotal={1000}
+          discountAmount={100}
+          couponSelectLabel="Coupon"
+          couponOptions={[]}
+          selectedUserCouponId={null}
+          couponSelectionErrorMessage={null}
+          selectedIsBestCoupon={false}
+          showCouponRulesNotMet={false}
+          promoCode="SAVE10"
+          promoCodeApplying={false}
+          onChangePromoCode={jest.fn()}
+          onApplyPromoCode={jest.fn()}
+          shippingQuoteReady
+          shippingFeeText="$0.00"
+          shippingPolicyText="Free shipping"
+          shippingQuotePending={false}
+          shippingQuoteUnavailable={false}
+          shippingQuoteFallbackActive={false}
+          payableAmountText="$900.00"
+          onSelectCoupon={jest.fn()}
+        />
+      </CheckoutBillingContext.Provider>,
+    );
+
+    expect(document.querySelector('[data-checkout-discount-line="true"]')).toHaveTextContent('Promo code (SAVE10): -$100.00');
+    const removeBtn = document.querySelector('[data-checkout-promo-remove="true"]') as HTMLButtonElement;
+    expect(removeBtn).not.toBeNull();
+    fireEvent.click(removeBtn);
+    expect(onRemoveGuestPromoCode).toHaveBeenCalledTimes(1);
+
+    const guestLoyalty = document.querySelector('[data-checkout-loyalty-preview="true"]');
+    expect(guestLoyalty).toHaveTextContent('Paw Rewards');
+    expect(guestLoyalty).toHaveTextContent('Create an account after checkout to earn ~900 pts on future orders');
+
+    rerender(
+      <CheckoutBillingContext.Provider
+        value={{
+          currency: 'MXN',
+          payableAmountMxn: 900,
+          loyaltyTierMultiplier: 1.5,
+          estimatedLoyaltyPoints: 1350,
+        }}
+      >
+        <CheckoutCouponAndSummarySection
+          t={mockTranslate}
+          isGuestCheckout={false}
+          formatMoney={(value) => `$${Number(value || 0).toFixed(2)}`}
+          cartTotal={1000}
+          discountAmount={100}
+          couponSelectLabel="Coupon"
+          couponOptions={[]}
+          selectedUserCouponId={null}
+          couponSelectionErrorMessage={null}
+          selectedIsBestCoupon={false}
+          showCouponRulesNotMet={false}
+          shippingQuoteReady
+          shippingFeeText="$0.00"
+          shippingPolicyText="Free shipping"
+          shippingQuotePending={false}
+          shippingQuoteUnavailable={false}
+          shippingQuoteFallbackActive={false}
+          payableAmountText="$900.00"
+          onSelectCoupon={jest.fn()}
+        />
+      </CheckoutBillingContext.Provider>,
+    );
+
+    const memberLoyalty = document.querySelector('[data-checkout-loyalty-preview="true"]');
+    expect(memberLoyalty).toHaveTextContent('You will earn ~1350 pts upon order completion');
   });
 });

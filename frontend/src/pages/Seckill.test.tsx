@@ -420,4 +420,36 @@ describe('Seckill page', () => {
     expect(screen.getByText('Weekend Flash Deal')).toBeInTheDocument();
     expect(screen.queryByText('Tomorrow Preview Deal')).not.toBeInTheDocument();
   });
+
+  it('displays MXN billing disclosure in purchase modal for non-MXN currencies and hides it for MXN', async () => {
+    mockUseMarket.mockReturnValue({
+      currency: 'USD',
+      market: { locale: 'en-US', freeShippingThreshold: 100, defaultShippingFee: 8 },
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', market: 'GLOBAL' }],
+    });
+
+    const { unmount } = renderSeckill();
+
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const disclosure = dialog.querySelector('[data-seckill-mxn-disclosure="true"]');
+    expect(disclosure).not.toBeNull();
+    unmount();
+
+    mockUseMarket.mockReturnValue({
+      currency: 'MXN',
+      market: { locale: 'es-MX', freeShippingThreshold: 100, defaultShippingFee: 8 },
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    renderSeckill();
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    const mxnDialog = await screen.findByRole('dialog');
+    expect(mxnDialog.querySelector('[data-seckill-mxn-disclosure="true"]')).toBeNull();
+  });
 });

@@ -66,6 +66,7 @@ describe('Cart type-safety guard', () => {
     expect(source).toContain('className="cart-page__loadErrorAlert"');
     expect(source).toContain('role="alert"');
     expect(source).toContain('aria-live="assertive"');
+    expect(source).toContain('data-cart-summary-mxn-disclosure="true"');
   });
 
 });
