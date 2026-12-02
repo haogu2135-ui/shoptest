@@ -780,7 +780,7 @@ export interface InventoryStockLedgerEntry {
     stockBefore: number;
     stockAfter: number;
     referenceType?: string | null;
-    referenceId?: number | null;
+    referenceId?: number | string | null;
     actorName?: string | null;
     reason?: string | null;
     createdAt: string;
@@ -792,6 +792,24 @@ export interface AdminProductStockLedgerPage {
     size: number;
     total: number;
     totalPages: number;
+}
+
+export interface AdminInventoryLedgerEntry extends InventoryStockLedgerEntry {
+    productName?: string;
+    sku?: string;
+}
+
+export interface AdminInventoryLedgerPage {
+    items: AdminInventoryLedgerEntry[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+}
+
+export interface AdminInventoryLedgerCsvExportResult extends AdminCsvExportResult {
+    blob: Blob;
+    filename: string;
 }
 
 export interface ProductPublic {
@@ -2144,7 +2162,7 @@ export interface AdminEmailDeliveryItem {
     templateType: string;
     recipientEmail: string;
     subject: string;
-    status: 'PENDING_RETRY' | 'FAILED' | 'SENT' | string;
+    status: 'PENDING_RETRY' | 'RETRYING' | 'FAILED' | 'SENT' | string;
     attemptCount: number;
     maxAttempts: number;
     nextRetryAt?: string | null;
@@ -2156,9 +2174,19 @@ export interface AdminEmailDeliveryItem {
     updatedAt: string;
 }
 
+export interface AdminEmailDeliveryDetail extends AdminEmailDeliveryItem {
+    hasText?: boolean;
+    bodyTextLength?: number;
+    bodyHtmlLength?: number;
+    bodyTruncated?: boolean;
+    bodyText?: string | null;
+    bodyHtml?: string | null;
+}
+
 export interface AdminEmailDeliverySummary {
     total: number;
     pendingRetry: number;
+    retrying?: number;
     failed: number;
     sent: number;
 }
@@ -2175,6 +2203,28 @@ export interface AdminEmailDeliveryPage {
 export interface AdminEmailDeliveryReplayResponse extends AdminEmailDeliveryItem {
     replayed: boolean;
     delivery: AdminEmailDeliveryItem;
+}
+
+export interface AdminEmailDeliveryBatchReplayItemResult {
+    id: number;
+    outcome: 'REPLAYED' | 'SKIPPED' | 'FAILED' | string;
+    status: string;
+    attemptCount?: number;
+    message?: string;
+}
+
+export interface AdminEmailDeliveryBatchReplayResponse {
+    requested: number;
+    replayed: number;
+    skipped: number;
+    failed: number;
+    results: AdminEmailDeliveryBatchReplayItemResult[];
+}
+
+export interface AdminEmailDeliveryPurgeResponse {
+    deleted: number;
+    olderThanDays: number;
+    status?: 'SENT' | 'FAILED' | string | null;
 }
 
 export interface AdminReviewBatchStatusResponse {

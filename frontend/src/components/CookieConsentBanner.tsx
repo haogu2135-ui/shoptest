@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { acceptCookieConsent, hasCookieConsent, readCookieConsent } from '../utils/cookieConsent';
+import { hasActiveFocusTrap } from '../utils/focusTrap';
 import ShopButton from './ShopButton';
 import './CookieConsentBanner.css';
 
@@ -57,6 +58,7 @@ const CookieConsentBanner: React.FC = () => {
     if (!visible) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (event.defaultPrevented || hasActiveFocusTrap()) return;
       event.preventDefault();
       if (hasCookieConsent()) {
         setVisible(false);

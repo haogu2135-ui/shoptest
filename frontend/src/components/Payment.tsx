@@ -45,6 +45,7 @@ export const Payment: React.FC<PaymentProps> = ({
     const [loading, setLoading] = useState(false);
     const paymentChannelsAbortRef = useRef<AbortController | null>(null);
     const paymentCreateAbortRef = useRef<AbortController | null>(null);
+    const methodButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const { t, language } = useLanguage();
     const { formatMoney, currency } = useMarket();
     const languageRef = useRef(language);
@@ -73,6 +74,27 @@ export const Payment: React.FC<PaymentProps> = ({
     };
     const selectedPaymentLabel = paymentMethod ? paymentOptionLabel(paymentMethod) : t('pages.checkout.paymentRequired');
     const confirmPaymentLabel = `${t('pages.payment.confirm')}: ${paymentContextLabel} · ${selectedPaymentLabel}`;
+    const selectedOptionIndex = paymentOptions.findIndex((option) => option.value === paymentMethod);
+
+    const handlePaymentMethodKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+        if (paymentOptions.length === 0) return;
+        let nextIndex = -1;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+            nextIndex = (currentIndex + 1) % paymentOptions.length;
+        } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+            nextIndex = (currentIndex - 1 + paymentOptions.length) % paymentOptions.length;
+        } else if (event.key === 'Home') {
+            nextIndex = 0;
+        } else if (event.key === 'End') {
+            nextIndex = paymentOptions.length - 1;
+        }
+        if (nextIndex < 0) return;
+        event.preventDefault();
+        const nextOption = paymentOptions[nextIndex];
+        if (!nextOption) return;
+        setPaymentMethod(nextOption.value);
+        methodButtonRefs.current[nextIndex]?.focus();
+    }, [paymentOptions]);
 
     const loadPaymentChannels = useCallback(async (isActive: () => boolean = () => true) => {
         paymentChannelsAbortRef.current?.abort();
@@ -228,20 +250,26 @@ export const Payment: React.FC<PaymentProps> = ({
                                 )}
                             />
                         ) : null}
-                        {paymentOptions.map((option) => {
+                        {paymentOptions.map((option, index) => {
                             const optionLabel = paymentOptionLabel(option.value);
                             const optionActionLabel = `${t('pages.checkout.paymentMethod')}: ${optionLabel} · ${paymentContextLabel}`;
                             const selected = paymentMethod === option.value;
+                            const isTabStop = selected || (selectedOptionIndex < 0 && index === 0);
                             return (
                                 <button
                                     key={option.value}
+                                    ref={(node) => {
+                                        methodButtonRefs.current[index] = node;
+                                    }}
                                     type="button"
                                     role="radio"
                                     aria-checked={selected}
+                                    tabIndex={isTabStop ? 0 : -1}
                                     className={`payment-modal__method${selected ? ' payment-modal__method--selected' : ''}`}
                                     aria-label={optionActionLabel}
                                     title={optionActionLabel}
                                     onClick={() => setPaymentMethod(option.value)}
+                                    onKeyDown={(event) => handlePaymentMethodKeyDown(event, index)}
                                 >
                                     <span className="payment-modal__methodLabel">{option.label}</span>
                                 </button>

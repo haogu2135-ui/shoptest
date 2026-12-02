@@ -1,17 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import { useNavigate } from 'react-router-dom';
-import { petProfileApi, productApi } from '../api';
-import type { PetProfile, ProductPublic as Product } from '../types';
+import { createApiAbortController, productApi } from '../api';
+import type { ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { usePetProfiles } from '../hooks/usePetProfiles';
 import { localizeProduct } from '../utils/localizedProduct';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import { needsOptionSelection } from '../utils/productOptions';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { hasStoredValue } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import ShopButton from './ShopButton';
 import ShopTag from './ShopTag';
 import ShopAlert from './ShopAlert';
@@ -36,11 +38,22 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
+  const { pets: petProfiles, activePet, loading: petsLoading } = usePetProfiles();
   const [products, setProducts] = useState<Product[]>([]);
-  const [petProfiles, setPetProfiles] = useState<PetProfile[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
+  const mountedRef = useRef(true);
+  const addingIdRef = useRef<number | null>(null);
   const isAuthenticated = hasStoredValue('token');
+  const loading = petsLoading || recommendationsLoading;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const excludedProducts = useMemo(() => {
     const ids: number[] = [];
     const seen = new Set<number>();
@@ -57,43 +70,41 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
   const normalizedExcludedProductIds = excludedProducts.ids;
 
   useEffect(() => {
-    let cancelled = false;
     if (!isAuthenticated) {
       setProducts([]);
-      setPetProfiles([]);
-      return () => {
-        cancelled = true;
-      };
+      setRecommendationsLoading(false);
+      return;
     }
 
-    setLoading(true);
-    Promise.allSettled([
-      petProfileApi.getMine(),
-      productApi.getPersonalizedRecommendations(),
-    ])
-      .then(([petProfilesResult, recommendationsResult]) => {
-        if (cancelled) return;
+    let cancelled = false;
+    const abortController = createApiAbortController();
+    setRecommendationsLoading(true);
+    Promise.resolve(productApi.getPersonalizedRecommendations({ signal: abortController.signal }))
+      .then((response) => {
+        if (cancelled || !mountedRef.current || abortController.signal.aborted) return;
         const excludedSet = new Set(normalizedExcludedProductIds);
-        const nextPetProfiles = petProfilesResult.status === 'fulfilled' ? (petProfilesResult.value.data || []) : [];
         const nextProducts: Product[] = [];
-        if (recommendationsResult.status === 'fulfilled') {
-          recommendationsResult.value.data?.forEach((product) => {
-            const localized = localizeProduct(product, language);
-            if (excludedSet.has(localized.id) || (localized.stock !== undefined && localized.stock <= 0)) return;
-            nextProducts.push(localized);
-          });
-        }
-        setPetProfiles(nextPetProfiles);
+        response?.data?.forEach((product) => {
+          const localized = localizeProduct(product, language);
+          if (excludedSet.has(localized.id) || (localized.stock !== undefined && localized.stock <= 0)) return;
+          nextProducts.push(localized);
+        });
         setProducts(nextProducts);
       })
+      .catch((error: unknown) => {
+        if (cancelled || !mountedRef.current || abortController.signal.aborted) return;
+        reportNonBlockingError('PetPersonalizedAssistant.loadRecommendations', error);
+        setProducts([]);
+      })
       .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+        if (!cancelled && mountedRef.current && !abortController.signal.aborted) {
+          setRecommendationsLoading(false);
         }
       });
 
     return () => {
       cancelled = true;
+      abortController.abort();
     };
   }, [excludedKey, isAuthenticated, language, normalizedExcludedProductIds]);
 
@@ -101,7 +112,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
     () => products.slice(0, variant === 'compact' ? 2 : 3),
     [products, variant],
   );
-  const leadPet = petProfiles[0];
+  const leadPet = activePet ?? petProfiles[0];
   const productMetrics = useMemo(() => products.reduce((summary, product) => {
     if (!needsOptionSelection(product)) summary.quickAddReadyCount += 1;
     if (isDealProduct(product)) summary.dealCount += 1;
@@ -125,15 +136,22 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
       navigate(`/products/${product.id}`);
       return;
     }
+    if (addingIdRef.current !== null) return;
+    addingIdRef.current = product.id;
     setAddingId(product.id);
     try {
       await onAdd(product);
+      if (!mountedRef.current) return;
       setProducts((current) => current.filter((item) => item.id !== product.id));
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
     } finally {
-      setAddingId(null);
+      addingIdRef.current = null;
+      if (mountedRef.current) {
+        setAddingId(null);
+      }
     }
   };
 

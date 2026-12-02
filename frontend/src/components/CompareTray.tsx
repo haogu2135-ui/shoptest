@@ -16,17 +16,26 @@ import { productImageFallback, resolveProductImage } from '../utils/productMedia
 export const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 const COMPARE_STORAGE_KEY = 'shop-product-compare';
 
-const isCompareTrayHiddenPath = (pathname: string): boolean => {
+const COMPARE_TRAY_HIDDEN_PREFIXES = [
+  '/compare',
+  '/admin',
+  '/checkout',
+  '/payment',
+  '/cart',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/track-order',
+] as const;
+
+export const isCompareTrayHiddenPath = (pathname: string): boolean => {
   const normalized = pathname.toLowerCase();
-  return (
-    normalized === '/compare'
-    || normalized.startsWith('/compare/')
-    || normalized === '/admin'
-    || normalized.startsWith('/admin/')
-    || normalized === '/checkout'
-    || normalized.startsWith('/checkout/')
+  return COMPARE_TRAY_HIDDEN_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
   );
 };
+
+const isProductDetailPath = (pathname: string): boolean => /^\/products\/\d+(?:\/|$)/i.test(pathname);
 
 export const CompareTray: React.FC = () => {
   const location = useLocation();
@@ -37,6 +46,7 @@ export const CompareTray: React.FC = () => {
   const productsCacheRef = useRef<Map<number, Product>>(new Map());
 
   const hidden = isCompareTrayHiddenPath(location.pathname);
+  const isProductDetail = isProductDetailPath(location.pathname);
 
   useEffect(() => {
     const syncCompareIds = () => {
@@ -116,10 +126,11 @@ export const CompareTray: React.FC = () => {
 
   return (
     <aside
-      className="shop-compare-tray"
+      className={isProductDetail ? 'shop-compare-tray shop-compare-tray--pdp' : 'shop-compare-tray'}
       role="region"
       aria-label={t('pages.compare.trayRegionLabel')}
       data-compare-tray="true"
+      data-compare-tray-pdp={isProductDetail ? 'true' : undefined}
     >
       <div className="shop-compare-tray__header">
         <span className="shop-compare-tray__count">

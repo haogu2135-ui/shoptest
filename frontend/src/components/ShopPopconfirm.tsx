@@ -81,14 +81,14 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
   }, [open]);
 
   const confirm = async () => {
-    if (confirming) return;
+    if (confirmingRef.current || confirming) return;
+    confirmingRef.current = true;
     try {
       const result = onConfirm?.();
       if (!result || typeof (result as Promise<void>).then !== 'function') {
         setOpen(false);
         return;
       }
-      confirmingRef.current = true;
       setConfirming(true);
       await result;
       setOpen(false);
@@ -116,6 +116,7 @@ const ShopPopconfirm: React.FC<ShopPopconfirmProps> = ({
         <div className={`shop-popconfirm ant-popconfirm ${rootClassName}`.trim()} role="presentation">
           <button
             type="button"
+            tabIndex={-1}
             className="shop-popconfirm__mask"
             aria-label={resolvedDismissLabel}
             title={resolvedDismissLabel}

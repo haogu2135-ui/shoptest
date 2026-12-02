@@ -17,6 +17,7 @@ export type ShopTabsProps = {
   className?: string;
   style?: React.CSSProperties;
   tabBarGutter?: number;
+  keepMounted?: boolean;
 };
 
 const ShopTabs: React.FC<ShopTabsProps> = ({
@@ -27,6 +28,7 @@ const ShopTabs: React.FC<ShopTabsProps> = ({
   className = '',
   style,
   tabBarGutter = 16,
+  keepMounted = false,
 }) => {
   const tabsId = useId();
   const normalizedItems = useMemo(() => {
@@ -108,16 +110,37 @@ const ShopTabs: React.FC<ShopTabsProps> = ({
         </div>
       </div>
       <div className="shop-tabs__content ant-tabs-content-holder">
-        {activeItem ? (
-          <div
-            className="shop-tabs__tabpane ant-tabs-tabpane ant-tabs-tabpane-active"
-            role="tabpanel"
-            id={tabPanelId(activeItem.key)}
-            aria-labelledby={tabId(activeItem.key)}
-          >
-            {activeItem.children}
-          </div>
-        ) : null}
+        {keepMounted
+          ? normalizedItems.map((item) => {
+              const isActive = activeItem?.key === item.key;
+              return (
+                <div
+                  key={item.key}
+                  className={[
+                    'shop-tabs__tabpane',
+                    'ant-tabs-tabpane',
+                    isActive ? 'ant-tabs-tabpane-active' : 'ant-tabs-tabpane-hidden',
+                  ].filter(Boolean).join(' ')}
+                  role="tabpanel"
+                  id={tabPanelId(item.key)}
+                  aria-labelledby={tabId(item.key)}
+                  aria-hidden={!isActive}
+                  hidden={!isActive}
+                >
+                  {item.children}
+                </div>
+              );
+            })
+          : activeItem ? (
+              <div
+                className="shop-tabs__tabpane ant-tabs-tabpane ant-tabs-tabpane-active"
+                role="tabpanel"
+                id={tabPanelId(activeItem.key)}
+                aria-labelledby={tabId(activeItem.key)}
+              >
+                {activeItem.children}
+              </div>
+            ) : null}
       </div>
     </div>
   );

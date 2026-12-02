@@ -1779,6 +1779,26 @@ body.shop-mobile-app .shop-api-error-banner {
   backdrop-filter: blur(10px);
 }
 
+body.shop-cookie-consent-visible .shop-compare-tray {
+  bottom: max(
+    calc(16px + env(safe-area-inset-bottom, 0px)),
+    calc(var(--shop-cookie-consent-clearance, 0px) + 12px)
+  );
+}
+
+@media (min-width: 960px) {
+  .shop-compare-tray--pdp {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.shop-cookie-consent-visible .shop-compare-tray--pdp {
+    bottom: max(
+      calc(92px + env(safe-area-inset-bottom, 0px)),
+      calc(var(--shop-cookie-consent-clearance, 0px) + 12px)
+    );
+  }
+}
+
 .shop-compare-tray__header {
   flex: 0 0 auto;
 }
@@ -1915,6 +1935,27 @@ body.shop-mobile-app .shop-api-error-banner {
     flex-wrap: wrap;
     gap: 8px;
     padding: 10px 12px;
+  }
+
+  body.shop-cookie-consent-visible .shop-compare-tray {
+    bottom: max(
+      calc(var(--shop-mobile-bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 10px),
+      calc(var(--shop-cookie-consent-clearance, 0px) + 10px)
+    );
+  }
+
+  .shop-compare-tray__item {
+    max-width: 204px;
+    padding: 2px 4px 2px 6px;
+  }
+
+  .shop-compare-tray__remove {
+    position: relative;
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
   }
 
   .shop-compare-tray__actions {

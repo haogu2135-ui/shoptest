@@ -7,8 +7,13 @@ import type {
   AdminAbandonedCartRemindResponse,
   AdminBatchShipTemplateMetadata,
   AdminCsvExportResult,
+  AdminEmailDeliveryBatchReplayResponse,
+  AdminEmailDeliveryDetail,
   AdminEmailDeliveryPage,
+  AdminEmailDeliveryPurgeResponse,
   AdminEmailDeliveryReplayResponse,
+  AdminInventoryLedgerCsvExportResult,
+  AdminInventoryLedgerPage,
   AdminLogPreviewResponse,
   AdminLoyaltyAccountPage,
   AdminLoyaltyAdjustRequest,
@@ -183,6 +188,29 @@ const clearAdminProductCaches = (id?: number) => {
     clearAdminDashboardCache();
 };
 
+const clearAdminOrderAndDashboardCaches = () => {
+    clearAdminOrderCache();
+    clearAdminDashboardCache();
+};
+
+const extractFilenameFromDisposition = (headers: unknown, fallback: string): string => {
+    const disposition = readResponseHeader(headers, 'Content-Disposition');
+    if (disposition) {
+        const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
+        if (match?.[1]) {
+            const raw = match[1].trim();
+            try {
+                const decoded = decodeURIComponent(raw);
+                if (decoded) return decoded;
+            } catch (error) {
+                void error;
+                if (raw) return raw;
+            }
+        }
+    }
+    return fallback;
+};
+
 const readResponseHeader = (headers: unknown, headerName: string): string => {
     if (!headers || typeof headers !== 'object') return '';
     const targetLower = headerName.toLowerCase();
@@ -244,79 +272,33 @@ export const adminApi = {
                 ...(normalizedEndDate ? { endDate: normalizedEndDate } : {}),
             }
             : undefined;
-        const requestConfig = queryParams
-            ? withRequestOptions({ params: queryParams }, options)
-            : withRequestOptions({}, options);
-        if (hasRangeParams) {
-            const cacheKey = `${normalizedDays ?? ''}:${normalizedStartDate ?? ''}:${normalizedEndDate ?? ''}`;
-            if (options?.bypassCache) {
-                adminRuntime.dashboardCacheByDays.delete(cacheKey);
+        const cacheKey = hasRangeParams
+            ? `${normalizedDays ?? ''}:${normalizedStartDate ?? ''}:${normalizedEndDate ?? ''}`
+            : 'default';
+        const requestOptions: ApiRequestOptions | undefined = options
+            ? {
+                ...(options.bypassCache ? { bypassCache: true } : {}),
+                ...(options.signal ? { signal: options.signal } : {}),
+                ...(options.skipAuthRedirect ? { skipAuthRedirect: true } : {}),
             }
-            if (options?.signal) {
-                return api.get<DashboardStats>('/admin/dashboard', requestConfig)
-                    .then((response) => {
-                        if (!options.bypassCache) {
-                            adminRuntime.dashboardCacheByDays.set(cacheKey, { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS });
-                        }
-                        return response;
-                    });
-            }
-            const cached = adminRuntime.dashboardCacheByDays.get(cacheKey);
-            if (!options?.bypassCache && cached && cached.expiresAt > Date.now()) {
-                return Promise.resolve(cached.response);
-            }
-            const pending = adminRuntime.dashboardRequestsByDays.get(cacheKey);
-            if (!options?.bypassCache && pending) return pending;
-            const request = api.get<DashboardStats>('/admin/dashboard', requestConfig)
-                .then((response) => {
-                    if (!options?.bypassCache) {
-                        adminRuntime.dashboardCacheByDays.set(cacheKey, { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS });
-                    }
-                    return response;
-                })
-                .finally(() => {
-                    if (adminRuntime.dashboardRequestsByDays.get(cacheKey) === request) {
-                        adminRuntime.dashboardRequestsByDays.delete(cacheKey);
-                    }
-                });
-            if (!options?.bypassCache) {
-                adminRuntime.dashboardRequestsByDays.set(cacheKey, request);
-            }
-            return withAbortSignal(request, options?.signal);
-        }
+            : undefined;
         if (options?.bypassCache) {
             adminRuntime.dashboardCache = null;
+            adminRuntime.dashboardCacheByDays.delete(cacheKey);
         }
-        if (options?.signal) {
-            return api.get<DashboardStats>('/admin/dashboard', requestConfig)
-                .then((response) => {
-                    if (!options.bypassCache) {
-                        adminRuntime.dashboardCache = { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS };
-                    }
-                    return response;
-                });
-        }
-        if (!options?.bypassCache && adminRuntime.dashboardCache && adminRuntime.dashboardCache.expiresAt > Date.now()) {
-            return Promise.resolve(adminRuntime.dashboardCache.response);
-        }
-        if (!options?.bypassCache && adminRuntime.dashboardRequest) return adminRuntime.dashboardRequest;
-        let request: Promise<AxiosResponse<DashboardStats>>;
-        request = api.get<DashboardStats>('/admin/dashboard', requestConfig)
-            .then((response) => {
-                if (!options?.bypassCache) {
-                    adminRuntime.dashboardCache = { response, expiresAt: Date.now() + ADMIN_DASHBOARD_CACHE_MS };
-                }
-                return response;
-            })
-            .finally(() => {
-                if (adminRuntime.dashboardRequest === request) {
-                    adminRuntime.dashboardRequest = null;
-                }
-            });
-        if (!options?.bypassCache) {
-            adminRuntime.dashboardRequest = request;
-        }
-        return withAbortSignal(request, options?.signal);
+        return cachedGet(
+            adminRuntime.dashboardCacheByDays,
+            adminRuntime.dashboardRequestsByDays,
+            cacheKey,
+            ADMIN_DASHBOARD_CACHE_MS,
+            () => {
+                const loaderConfig = queryParams
+                    ? withRequestOptions({ params: queryParams }, cacheLoaderOptions(requestOptions))
+                    : withRequestOptions({}, cacheLoaderOptions(requestOptions));
+                return api.get<DashboardStats>('/admin/dashboard', loaderConfig);
+            },
+            requestOptions,
+        );
     },
     getAbandonedCarts: (staleHours = 24, limit = 10, options?: ApiRequestOptions) =>
         api.get<AbandonedCartInsights>('/admin/analytics/abandoned-carts', withRequestOptions({
@@ -416,8 +398,34 @@ export const adminApi = {
             size: normalizeBoundedPositiveInt(params?.size, 20, 100),
         },
     }, options)),
+    getEmailDeliveryDetail: (id: number, options?: ApiRequestOptions) =>
+        api.get<AdminEmailDeliveryDetail>(`/admin/email-deliveries/${toPathId(id)}`, withRequestOptions({}, options)),
     replayEmailDelivery: (id: number, options?: ApiRequestOptions) =>
         postWithOptions<AdminEmailDeliveryReplayResponse>(`/admin/email-deliveries/${toPathId(id)}/replay`, null, options),
+    batchReplayEmailDeliveries: (ids: number[], options?: ApiRequestOptions) =>
+        postWithOptions<AdminEmailDeliveryBatchReplayResponse>(
+            '/admin/email-deliveries/batch-replay',
+            { ids: normalizePositiveIntList(ids, 50) },
+            options,
+        ),
+    purgeEmailDeliveries: (
+        params?: { olderThanDays?: number; status?: 'SENT' | 'FAILED' },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedStatus = normalizeTextParam(params?.status, 24).toUpperCase();
+        const status = normalizedStatus === 'SENT' || normalizedStatus === 'FAILED' ? normalizedStatus : undefined;
+        return api.delete<AdminEmailDeliveryPurgeResponse>(
+            '/admin/email-deliveries/purge',
+            withRequestOptions({
+                params: {
+                    ...(params?.olderThanDays !== undefined
+                        ? { olderThanDays: normalizeBoundedPositiveInt(params.olderThanDays, 30, 3650) }
+                        : {}),
+                    ...(status ? { status } : {}),
+                },
+            }, options),
+        );
+    },
     getBugs: (params?: { page?: number; size?: number; status?: string; severity?: string; module?: string; keyword?: string; scanQueueOnly?: boolean }, signal?: AbortSignal) =>
         api.get<AdminBugReportPage>('/admin/bugs', {
             ...(signal ? { signal } : {}),
@@ -623,35 +631,44 @@ export const adminApi = {
             return response;
         }),
     getMyPermissions: (options?: ApiRequestOptions) => {
+        if (options?.signal?.aborted) {
+            return withAbortSignal(
+                Promise.resolve(undefined as unknown as AxiosResponse<{ role: string; roleCode?: string; permissions: string[] }>),
+                options.signal,
+            );
+        }
         if (options?.bypassCache) {
             clearAdminPermissionsCache();
-        }
-        if (options?.signal) {
             return api.get<{ role: string; roleCode?: string; permissions: string[] }>(
                 '/admin/me/permissions',
                 withRequestOptions({}, options),
-            ).then((response) => {
-                if (!options.bypassCache) {
-                    adminRuntime.permissionsCache = { response, expiresAt: Date.now() + 30_000 };
-                }
-                return response;
-            });
+            );
         }
-        if (!options?.bypassCache && adminRuntime.permissionsCache && adminRuntime.permissionsCache.expiresAt > Date.now()) {
-            return Promise.resolve(adminRuntime.permissionsCache.response);
+        if (adminRuntime.permissionsCache && adminRuntime.permissionsCache.expiresAt > Date.now()) {
+            return withAbortSignal(Promise.resolve(adminRuntime.permissionsCache.response), options?.signal);
         }
-        if (!options?.bypassCache && adminRuntime.permissionsRequest) return adminRuntime.permissionsRequest;
-        adminRuntime.permissionsRequest = api.get<{ role: string; roleCode?: string; permissions: string[] }>('/admin/me/permissions')
+        if (adminRuntime.permissionsRequest) {
+            return withAbortSignal(adminRuntime.permissionsRequest, options?.signal);
+        }
+        const loaderOptions = cacheLoaderOptions(options);
+        const loaderConfig = loaderOptions ? withRequestOptions({}, loaderOptions) : undefined;
+        let request: Promise<AxiosResponse<{ role: string; roleCode?: string; permissions: string[] }>>;
+        request = (loaderConfig
+            ? api.get<{ role: string; roleCode?: string; permissions: string[] }>('/admin/me/permissions', loaderConfig)
+            : api.get<{ role: string; roleCode?: string; permissions: string[] }>('/admin/me/permissions'))
             .then((response) => {
-                if (!options?.bypassCache) {
+                if (adminRuntime.permissionsRequest === request) {
                     adminRuntime.permissionsCache = { response, expiresAt: Date.now() + 30_000 };
                 }
                 return response;
             })
             .finally(() => {
-                adminRuntime.permissionsRequest = null;
+                if (adminRuntime.permissionsRequest === request) {
+                    adminRuntime.permissionsRequest = null;
+                }
             });
-        return adminRuntime.permissionsRequest;
+        adminRuntime.permissionsRequest = request;
+        return withAbortSignal(request, options?.signal);
     },
     getOrders: (status?: string, options?: ApiRequestOptions & { invoiceRequested?: boolean }) => {
         const normalizedStatus = normalizeTextParam(status, 40) || undefined;
@@ -772,7 +789,7 @@ export const adminApi = {
                 ...(normalizedRejectionReason ? { rejectionReason: normalizedRejectionReason } : {}),
             },
             hasRequestOptions ? requestOptions : undefined,
-        ).finally(clearAdminOrderCache);
+        ).finally(clearAdminOrderAndDashboardCaches);
     },
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
@@ -783,7 +800,7 @@ export const adminApi = {
         options,
     ),
     getOrderTimeline: (orderId: number, options?: ApiRequestOptions) => api.get<AdminOrderTimelineEvent[]>(`/admin/orders/${toPathId(orderId)}/timeline`, withRequestOptions({}, options)).then(withArrayData),
-    syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderCache),
+    syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderAndDashboardCaches),
     getProducts: (params?: { keyword?: string; categoryId?: number; status?: string; level?: InventoryLevelFilter | string; featured?: boolean; discount?: boolean; minPrice?: number; maxPrice?: number; page?: number; size?: number; sort?: string }, options?: ApiRequestOptions) =>
         api.get<AdminProductPage | Product[]>('/admin/products', withRequestOptions({
             params: params ? {
@@ -843,6 +860,48 @@ export const adminApi = {
             size: normalizeBoundedPositiveInt(params?.size, 20, 100),
         },
     }, options)),
+    getInventoryLedger: (
+        params?: { eventType?: string; productId?: number; startAt?: string; endAt?: string; page?: number; size?: number },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedProductId = normalizePositiveInt(params?.productId);
+        return api.get<AdminInventoryLedgerPage>('/admin/inventory/ledger', withRequestOptions({
+            params: {
+                eventType: normalizeTextParam(params?.eventType, 40).toUpperCase() || undefined,
+                ...(normalizedProductId ? { productId: normalizedProductId } : {}),
+                startAt: normalizeTextParam(params?.startAt, 40) || undefined,
+                endAt: normalizeTextParam(params?.endAt, 40) || undefined,
+                page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000),
+                size: normalizeBoundedPositiveInt(params?.size, 20, 100),
+            },
+        }, options));
+    },
+    exportInventoryLedgerCsv: (
+        params?: { eventType?: string; productId?: number; startAt?: string; endAt?: string },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedProductId = normalizePositiveInt(params?.productId);
+        return api.get<Blob>('/admin/inventory/ledger/export', withRequestOptions({
+            params: {
+                eventType: normalizeTextParam(params?.eventType, 40).toUpperCase() || undefined,
+                ...(normalizedProductId ? { productId: normalizedProductId } : {}),
+                startAt: normalizeTextParam(params?.startAt, 40) || undefined,
+                endAt: normalizeTextParam(params?.endAt, 40) || undefined,
+            },
+            responseType: 'blob',
+        }, options)).then((response) => {
+            const meta = withCsvExportMeta(response);
+            const blob = response?.data instanceof Blob
+                ? response.data
+                : new Blob([response?.data ?? ''], { type: 'text/csv;charset=utf-8;' });
+            const filename = extractFilenameFromDisposition(response?.headers, 'inventory-ledger-export.csv');
+            return {
+                ...meta,
+                blob,
+                filename,
+            } as AxiosResponse<Blob> & AdminInventoryLedgerCsvExportResult;
+        });
+    },
     exportInventory: (
         params?: { keyword?: string; categoryId?: number; level?: InventoryLevelFilter | string },
         options?: ApiRequestOptions,
