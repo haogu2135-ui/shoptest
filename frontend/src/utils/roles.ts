@@ -48,6 +48,7 @@ export const CATEGORIES_PAGE_PERMISSION = 'categories';
 export const ORDERS_PAGE_PERMISSION = 'orders';
 export const LOGISTICS_CARRIERS_PAGE_PERMISSION = 'logistics-carriers';
 export const USERS_PAGE_PERMISSION = 'users';
+export const LOYALTY_PAGE_PERMISSION = 'loyalty';
 export const PERMISSIONS_PAGE_PERMISSION = 'permissions';
 export const REVIEWS_PAGE_PERMISSION = 'reviews';
 export const QUESTIONS_PAGE_PERMISSION = 'questions';
@@ -113,6 +114,7 @@ export const USERS_WRITE_PERMISSION = 'users:write';
 export const USERS_STATUS_PERMISSION = 'users:status';
 export const USERS_DELETE_PERMISSION = 'users:delete';
 export const USERS_EXPORT_PERMISSION = 'users:export';
+export const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';
 export const COUPONS_WRITE_PERMISSION = 'coupons:write';
 export const COUPONS_DELETE_PERMISSION = 'coupons:delete';
 export const COUPONS_GRANT_PERMISSION = 'coupons:grant';
@@ -184,6 +186,7 @@ export const ADMIN_ACTION_PERMISSIONS = [
   USERS_STATUS_PERMISSION,
   USERS_DELETE_PERMISSION,
   USERS_EXPORT_PERMISSION,
+  LOYALTY_ADJUST_PERMISSION,
   COUPONS_WRITE_PERMISSION,
   COUPONS_DELETE_PERMISSION,
   COUPONS_GRANT_PERMISSION,
@@ -210,6 +213,7 @@ export const ADMIN_NAV_PAGE_PERMISSIONS = [
   ORDERS_PAGE_PERMISSION,
   LOGISTICS_CARRIERS_PAGE_PERMISSION,
   USERS_PAGE_PERMISSION,
+  LOYALTY_PAGE_PERMISSION,
   PERMISSIONS_PAGE_PERMISSION,
   REVIEWS_PAGE_PERMISSION,
   QUESTIONS_PAGE_PERMISSION,
@@ -250,6 +254,7 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   orders: 'orders',
   'logistics-carriers': 'logisticsCarriers',
   users: 'users',
+  [LOYALTY_PAGE_PERMISSION]: 'loyalty',
   permissions: 'permissions',
   reviews: 'reviews',
   questions: 'questions',
@@ -317,6 +322,7 @@ const ADMIN_PERMISSION_LABEL_KEYS: Record<string, string> = {
   [USERS_STATUS_PERMISSION]: 'userStatusActions',
   [USERS_DELETE_PERMISSION]: 'userDeleteActions',
   [USERS_EXPORT_PERMISSION]: 'userExportActions',
+  [LOYALTY_ADJUST_PERMISSION]: 'loyaltyAdjustActions',
   [COUPONS_WRITE_PERMISSION]: 'couponWriteActions',
   [COUPONS_DELETE_PERMISSION]: 'couponDeleteActions',
   [COUPONS_GRANT_PERMISSION]: 'couponGrantActions',
@@ -340,6 +346,8 @@ export const ADMIN_PERMISSION_FALLBACK_LABELS: Record<string, string> = {
   [REGISTRY_STATUS_PERMISSION]: 'Registry status',
   [DOCKER_READ_PERMISSION]: 'Docker inventory',
   [DOCKER_ACTION_PERMISSION]: 'Docker lifecycle actions',
+  [LOYALTY_PAGE_PERMISSION]: 'Loyalty & Points',
+  [LOYALTY_ADJUST_PERMISSION]: 'Loyalty points adjustment',
 };
 
 export const adminPermissionLabelKey = (permission: string) => {

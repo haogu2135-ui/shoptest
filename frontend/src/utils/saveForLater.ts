@@ -119,6 +119,7 @@ const mapSavedCartItemList = (items: SavedCartItem[] | unknown): SavedForLaterIt
 
 let cachedAuthToken: string | null = null;
 let cachedAuthSavedItems: SavedForLaterItem[] | null = null;
+let cachedAuthHydrated = false;
 let inFlightAuthLoad: Promise<SavedForLaterItem[]> | null = null;
 let inFlightAuthToken: string | null = null;
 
@@ -131,6 +132,7 @@ const ensureAuthCacheForCurrentToken = () => {
   if (!token || cachedAuthToken !== token) {
     cachedAuthToken = null;
     cachedAuthSavedItems = null;
+    cachedAuthHydrated = false;
     if (inFlightAuthToken !== token) {
       inFlightAuthLoad = null;
       inFlightAuthToken = null;
@@ -142,6 +144,7 @@ const ensureAuthCacheForCurrentToken = () => {
 export const resetSavedForLaterCache = () => {
   cachedAuthToken = null;
   cachedAuthSavedItems = null;
+  cachedAuthHydrated = false;
   inFlightAuthLoad = null;
   inFlightAuthToken = null;
 };
@@ -182,8 +185,8 @@ export const getSavedForLaterItems = (): SavedForLaterItem[] => readSavedItems()
 
 export const getActiveSavedForLaterItems = (): SavedForLaterItem[] => {
   const token = ensureAuthCacheForCurrentToken();
-  if (token && cachedAuthSavedItems !== null) {
-    return [...cachedAuthSavedItems];
+  if (token) {
+    return cachedAuthSavedItems !== null ? [...cachedAuthSavedItems] : [];
   }
   return readSavedItems();
 };
@@ -269,7 +272,7 @@ export const loadSavedForLaterItems = async (
   if (!token) {
     return readSavedItems();
   }
-  if (!options?.force && cachedAuthSavedItems !== null && cachedAuthToken === token) {
+  if (!options?.force && cachedAuthHydrated && cachedAuthSavedItems !== null && cachedAuthToken === token) {
     return [...cachedAuthSavedItems];
   }
   if (!options?.force && !options?.signal && inFlightAuthLoad && inFlightAuthToken === token) {
@@ -279,13 +282,17 @@ export const loadSavedForLaterItems = async (
   const request = loadCartApi()
     .then((cartApi) => cartApi.listSaved(options?.signal ? { signal: options.signal } : undefined))
     .then((response) => {
+      const hasArrayPayload = Array.isArray(response?.data);
       const mapped = mapSavedCartItemList(response?.data);
       if (getAuthToken() === token) {
-        cachedAuthToken = token;
-        cachedAuthSavedItems = mapped;
-        emitSavedItemsUpdated('remote', mapped.length);
+        if (hasArrayPayload || cachedAuthSavedItems === null) {
+          cachedAuthToken = token;
+          cachedAuthSavedItems = mapped;
+          cachedAuthHydrated = hasArrayPayload;
+          emitSavedItemsUpdated('remote', mapped.length);
+        }
       }
-      return mapped;
+      return hasArrayPayload || cachedAuthSavedItems === null ? mapped : [...cachedAuthSavedItems];
     })
     .finally(() => {
       if (inFlightAuthLoad === request) {
@@ -326,6 +333,7 @@ export const syncGuestSavedItemsToAccount = async (
   if (getAuthToken() === token) {
     cachedAuthToken = token;
     cachedAuthSavedItems = mapped;
+    cachedAuthHydrated = true;
     emitSavedItemsUpdated('sync', mapped.length);
   }
   return [...mapped];
@@ -361,9 +369,13 @@ export const saveItemForLaterAccountAware = async (
       cachedAuthSavedItems = next;
       emitSavedItemsUpdated('remote', next.length);
     } else {
-      cachedAuthToken = null;
-      cachedAuthSavedItems = null;
+      cachedAuthToken = token;
+      cachedAuthSavedItems = [saved];
+      cachedAuthHydrated = false;
       emitSavedItemsUpdated('remote', 1);
+      void loadSavedForLaterItems({ force: true }).catch((error) => {
+        reportNonBlockingError('saveForLater.reconcileAfterSave', error);
+      });
     }
   }
   return saved;
@@ -430,9 +442,13 @@ export const moveSavedItemToCartAccountAware = async (
     if (hasAuthoritativeSavedItems || cachedAuthSavedItems !== null) {
       cachedAuthToken = token;
       cachedAuthSavedItems = nextItems;
+      if (hasAuthoritativeSavedItems) {
+        cachedAuthHydrated = true;
+      }
     } else {
       cachedAuthToken = null;
       cachedAuthSavedItems = null;
+      cachedAuthHydrated = false;
     }
     emitSavedItemsUpdated('remote', nextItems.length);
   }

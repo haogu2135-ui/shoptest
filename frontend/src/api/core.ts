@@ -387,7 +387,7 @@ export const normalizeReturnImageApiPath = (value: unknown, mode: 'auth' | 'gues
 export const normalizeAdminRolePayload = (role: Partial<AdminRole>) => ({
     code: normalizeTextParam(role?.code, 50).toUpperCase(),
     name: normalizeTextParam(role?.name, 100),
-    description: role?.description === undefined || role?.description === null ? null : normalizeTextParam(role.description, 255),
+    description: role?.description === undefined || role?.description === null ? null : normalizeTextParam(role.description, 500),
     status: normalizeTextParam(role?.status, 20).toUpperCase() || 'ACTIVE',
     permissions: normalizeStringListParam(role?.permissions, 100, 80),
 });

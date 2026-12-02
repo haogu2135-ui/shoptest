@@ -105,12 +105,17 @@ self.addEventListener('fetch', (event) => {
   if (pathname === '/manifest.json') {
     event.respondWith(
       caches.open(SHELL_CACHE).then((cache) => cache.match(request).then((cached) => {
-        const networkPromise = fetch(request).then((networkResponse) => {
-          if (isCacheableResponse(networkResponse)) {
-            cache.put(request, networkResponse.clone());
-          }
-          return networkResponse;
-        });
+        const networkPromise = fetch(request)
+          .then((networkResponse) => {
+            if (isCacheableResponse(networkResponse)) {
+              cache.put(request, networkResponse.clone());
+            }
+            return networkResponse;
+          })
+          .catch(() => cached);
+        if (cached && typeof event.waitUntil === 'function') {
+          event.waitUntil(networkPromise.catch(() => undefined));
+        }
         return cached || networkPromise;
       })),
     );

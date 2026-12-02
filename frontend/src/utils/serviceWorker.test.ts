@@ -94,4 +94,62 @@ describe('serviceWorker registration helper & sw.js safety contract', () => {
       expect(swSource).toContain(`'${prefix}'`);
     });
   });
+
+  it('handles offline /manifest.json background refresh without unhandled promise rejections', async () => {
+    const swSource = fs.readFileSync(path.resolve(__dirname, '../../public/sw.js'), 'utf8');
+    expect(swSource).toContain('.catch(() => cached)');
+    expect(swSource).toContain('event.waitUntil(networkPromise.catch(() => undefined))');
+
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const cachedManifest = { status: 200, type: 'basic', ok: true, body: '{"name":"ShopMX"}' };
+    const cache = {
+      match: jest.fn().mockResolvedValue(cachedManifest),
+      put: jest.fn(),
+    };
+    const fakeCaches = {
+      open: jest.fn().mockResolvedValue(cache),
+      match: jest.fn().mockResolvedValue(cachedManifest),
+      keys: jest.fn().mockResolvedValue([]),
+      delete: jest.fn().mockResolvedValue(true),
+    };
+    const fakeSelf = {
+      location: { origin: 'https://shopmx.example.com' },
+      addEventListener: (type: string, handler: (event: unknown) => void) => {
+        listeners[type] = handler;
+      },
+      skipWaiting: jest.fn(),
+      clients: { claim: jest.fn() },
+    };
+    const failingFetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    // Execute sw.js inside an isolated function scope
+    // eslint-disable-next-line no-new-func
+    const runner = new Function('self', 'caches', 'fetch', swSource);
+    runner(fakeSelf, fakeCaches, failingFetch);
+
+    expect(typeof listeners.fetch).toBe('function');
+
+    let respondedWith: Promise<unknown> | undefined;
+    const waitUntilPromises: Array<Promise<unknown>> = [];
+    listeners.fetch({
+      request: {
+        method: 'GET',
+        url: 'https://shopmx.example.com/manifest.json',
+        mode: 'cors',
+      },
+      respondWith: (promise: Promise<unknown>) => {
+        respondedWith = promise;
+      },
+      waitUntil: (promise: Promise<unknown>) => {
+        waitUntilPromises.push(promise);
+      },
+    });
+
+    expect(respondedWith).toBeDefined();
+    const resolvedResponse = await respondedWith;
+    expect(resolvedResponse).toBe(cachedManifest);
+    expect(waitUntilPromises).toHaveLength(1);
+    await expect(waitUntilPromises[0]).resolves.toBeUndefined();
+    expect(cache.put).not.toHaveBeenCalled();
+  });
 });

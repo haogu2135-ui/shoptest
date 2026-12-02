@@ -317,4 +317,68 @@ describe('saveForLater', () => {
     expect(mockedCartApi.listSaved).toHaveBeenCalledTimes(2);
     expect(rehydrated.map((item) => item.id)).toEqual([701]);
   });
+
+  it('seeds authenticated cache on cache miss, never falls back to guest localStorage, and reconciles full server list', async () => {
+    // Seed guest localStorage with an unrelated guest item before login
+    saveCartItemForLater({
+      id: 9,
+      productId: 901,
+      quantity: 1,
+      productName: 'Guest Only Item',
+      imageUrl: '/guest.jpg',
+      price: 45,
+    });
+    expect(getActiveSavedForLaterItems()).toHaveLength(1);
+
+    // Switch to authenticated session with unhydrated cache
+    localStorage.setItem('token', 'jwt-cache-miss-user');
+    // Must NEVER fall back to guest localStorage when authenticated
+    expect(getActiveSavedForLaterItems()).toEqual([]);
+
+    mockedCartApi.saveForLater.mockResolvedValueOnce({
+      data: {
+        id: 802,
+        productId: 55,
+        quantity: 1,
+        productName: 'Chew Bone',
+        imageUrl: '/bone.jpg',
+        effectivePrice: 129,
+        stock: 12,
+      },
+    } as never);
+    mockedCartApi.listSaved.mockResolvedValueOnce({
+      data: [
+        { id: 801, productId: 54, quantity: 1, productName: 'Previous Saved Toy', imageUrl: '/toy.jpg', effectivePrice: 99, stock: 5 },
+        { id: 802, productId: 55, quantity: 1, productName: 'Chew Bone', imageUrl: '/bone.jpg', effectivePrice: 129, stock: 12 },
+      ],
+    } as never);
+
+    const events: SaveForLaterUpdatedEventDetail[] = [];
+    const listener = (event: Event) => {
+      events.push((event as CustomEvent<SaveForLaterUpdatedEventDetail>).detail);
+    };
+    window.addEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
+
+    const saved = await saveItemForLaterAccountAware({
+      id: 44,
+      productId: 55,
+      quantity: 1,
+      productName: 'Chew Bone',
+      imageUrl: '/bone.jpg',
+      price: 129,
+    });
+    expect(saved?.id).toBe(802);
+
+    // Immediately after saving on cache miss, active list must contain the saved item (never 0 or guest items)
+    expect(getActiveSavedForLaterItems().map((item) => item.id)).toEqual([802]);
+    expect(events[0]).toEqual({ source: 'remote', count: 1 });
+
+    // Background reconciliation completes and hydrates full server list
+    const reconciled = await loadSavedForLaterItems();
+    expect(mockedCartApi.listSaved).toHaveBeenCalledTimes(1);
+    expect(reconciled.map((item) => item.id)).toEqual([801, 802]);
+    expect(getActiveSavedForLaterItems().map((item) => item.id)).toEqual([801, 802]);
+
+    window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
+  });
 });

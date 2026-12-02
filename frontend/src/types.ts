@@ -1416,6 +1416,7 @@ export interface GuestPromoQuoteResponse {
     discountAmount: number;
     finalAmount: number;
     reason: string | null;
+    reasonCode?: string | null;
 }
 
 export interface OrderItem {
