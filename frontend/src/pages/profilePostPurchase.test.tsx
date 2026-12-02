@@ -330,7 +330,7 @@ describe('Profile post-purchase Round 3 fixes', () => {
         filteredOrders={orders}
         formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
         formatOrderStatusLabel={(status) => String(status || '')}
-        getOrderActionHint={() => ({ title: 'Next', text: 'Track package', tone: 'info' })}
+        getOrderActionHint={() => ({ title: 'Next', text: 'Track package', tone: 'ship' })}
         getOrderStatusColor={() => 'blue'}
         handleCancelOrder={jest.fn()}
         handleContinuePayment={jest.fn()}
