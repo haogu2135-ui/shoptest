@@ -10,6 +10,7 @@ import { doesProductFitPet, ProductListActivePetContext, ProductListCard } from 
 import { PENDING_CHECKOUT_PROMO_KEY } from './cartConversionPanels';
 import {
   addressApi,
+  appConfigApi,
   cartApi,
   couponApi,
   loyaltyApi,
@@ -131,6 +132,7 @@ describe('Round 9 Cart, CartDrawer, Checkout, PDP, and PLP upgrades', () => {
     (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
     (cartApi.listSaved as jest.Mock).mockResolvedValue({ data: [] });
     (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (appConfigApi.get as jest.Mock).mockResolvedValue({ data: {} });
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
