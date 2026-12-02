@@ -383,7 +383,7 @@ describe('useCartSessionData recently-viewed loads', () => {
     (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [], categories: [], brands: [] });
 
     let latestCart: Array<{ id: number }> = [];
-    let isMountedFn: (() => boolean) | null = null;
+    const mountedRefProbe: { fn: (() => boolean) | null } = { fn: null };
     const StrictHarness: React.FC = () => {
       const [cartItems, setCartItems] = React.useState<Array<{ id: number }>>([]);
       const noop = React.useCallback(() => undefined, []);
@@ -401,7 +401,7 @@ describe('useCartSessionData recently-viewed loads', () => {
         setSelectedIds: noop as never,
         t: ((key: string) => key) as never,
       });
-      isMountedFn = api.isCartMounted;
+      mountedRefProbe.fn = api.isCartMounted;
       return null;
     };
 
@@ -412,10 +412,10 @@ describe('useCartSessionData recently-viewed loads', () => {
     );
     await flushMicrotasks();
 
-    expect(isMountedFn?.()).toBe(true);
+    expect(mountedRefProbe.fn?.()).toBe(true);
     expect(latestCart.map((item) => item.id)).toEqual([201]);
 
     view.unmount();
-    expect(isMountedFn?.()).toBe(false);
+    expect(mountedRefProbe.fn?.()).toBe(false);
   });
 });

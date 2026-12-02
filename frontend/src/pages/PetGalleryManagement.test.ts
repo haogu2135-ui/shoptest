@@ -36,5 +36,8 @@ describe('PetGalleryManagement delete confirmation guards', () => {
     expect(pageSource).toContain('maxLength={120}');
     expect(pageSource).toContain("t('common.filteredEmptyTitle')");
     expect(pageSource).toContain("t('common.resetFilters')");
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).toContain("t('common.permissionsLoadWarning')");
+    expect(pageSource).toContain("t('common.retryPermissions')");
   });
 });

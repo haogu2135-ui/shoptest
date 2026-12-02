@@ -5,6 +5,10 @@ import fs from 'fs';
 import path from 'path';
 import message from '../components/ShopMessage';
 
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+}));
+
 jest.mock('../api/admin', () => ({
   adminApi: {
     getCoupons: jest.fn(),
@@ -379,5 +383,8 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain("t('pages.adminCoupons.baseMxnInputHint')");
     expect(pageSource).toContain('formatOptionalBaseMxn');
     expect(pageSource).not.toContain('formatOptionalMoney');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).toContain("t('common.permissionsLoadWarning')");
+    expect(pageSource).toContain("t('common.retryPermissions')");
   });
 });

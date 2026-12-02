@@ -19,6 +19,7 @@ describe('SecurityAuditLogManagement type-safety guards', () => {
     expect(source).toContain('fetchLogsAbortRef.current?.abort();');
     expect(source).toContain('adminApi.getAuditLogs(queryParams, { signal: abortController.signal })');
     expect(source).toContain('adminApi.getAuditLogSummary({ ...queryParams, topLimit: 6 }, { signal: abortController.signal })');
-    expect(source).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(source).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(source).toContain('useAdminPermissions()');
   });
 });

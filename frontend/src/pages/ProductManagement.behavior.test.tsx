@@ -176,8 +176,10 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     await waitFor(() => {
       expect(adminApi.updateProduct).toHaveBeenCalledTimes(1);
     });
-    const payload = (adminApi.updateProduct as jest.Mock).mock.calls[0][1] as { specifications?: string };
-    const savedSpecs = JSON.parse(payload.specifications || '{}') as Record<string, string>;
+    const payload = (adminApi.updateProduct as jest.Mock).mock.calls[0][1] as { specifications?: Record<string, string> | string };
+    const savedSpecs = (typeof payload.specifications === 'string'
+      ? JSON.parse(payload.specifications)
+      : payload.specifications || {}) as Record<string, string>;
     expect(savedSpecs['i18n.es.name']).toBe('Croquetas Premium de Salmón 5kg');
     expect(savedSpecs['i18n.es.description']).toBe('Croquetas ricas en proteína de salmón');
     expect(savedSpecs['i18n.zh.name']).toBe('三文鱼犬粮 5kg');
@@ -201,7 +203,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
 
     // Activate local 'ready' quality filter chip
-    const readyChip = screen.getByRole('button', { name: /Ready to sell/i });
+    const readyChip = screen.getByRole('button', { name: /^Ready:/i });
     fireEvent.click(readyChip);
 
     const exportBtn = screen.getByRole('button', { name: /Export products/i });

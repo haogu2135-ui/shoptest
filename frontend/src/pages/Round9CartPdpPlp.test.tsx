@@ -22,6 +22,7 @@ import {
 } from '../api';
 import type { CartItem, PetProfile, ProductPublic as Product } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import { getProductOptionGroups } from '../utils/productOptions';
 
 jest.setTimeout(20000);
 
@@ -121,8 +122,8 @@ const variantProduct: Product = {
   imageUrl: '/harness.jpg',
   status: 'ACTIVE',
   optionGroups: [
-    { name: 'Size', values: ['S', 'M', 'L'] },
-    { name: 'Color', values: ['Teal', 'Red'] },
+    { name: 'Size', options: ['S', 'M', 'L'], values: ['S', 'M', 'L'] },
+    { name: 'Color', options: ['Teal', 'Red'], values: ['Teal', 'Red'] },
   ],
   variants: [
     { sku: 'HRN-S-TL', options: { Size: 'S', Color: 'Teal' }, price: 380, stock: 6, imageUrl: '/harness-s.jpg' },
@@ -299,6 +300,7 @@ describe('Round 9 Cart, CartDrawer, Checkout, PDP, and PLP upgrades', () => {
 
   it('U4: renders PDP 1-click pet-fit apply chip in options header and above-the-fold Commerce Confidence Strip', () => {
     const selectOptionValue = jest.fn();
+    const normalizedOptionGroups = getProductOptionGroups(variantProduct);
     renderWithProviders(
       <ProductLoyaltyContext.Provider
         value={{
@@ -353,7 +355,7 @@ describe('Round 9 Cart, CartDrawer, Checkout, PDP, and PLP upgrades', () => {
           mobileBuybarStatus="In stock"
           mobileCartBlockedReason=""
           navigate={mockNavigate}
-          optionGroups={variantProduct.optionGroups || []}
+          optionGroups={normalizedOptionGroups}
           optionsSectionRef={{ current: null }}
           priceSavingsAmount={0}
           priceSavingsPercent={0}
@@ -395,7 +397,7 @@ describe('Round 9 Cart, CartDrawer, Checkout, PDP, and PLP upgrades', () => {
           sizeCalculatorBreed="Shiba Inu"
           sizeCalculatorWeight="10"
           sizeGuideActionLabel="Size guide"
-          sizeOptionGroup={(variantProduct.optionGroups || [])[0]}
+          sizeOptionGroup={normalizedOptionGroups[0]}
           sizeWeightInputLabel="Weight"
           stockAlertActionLabel="Alert"
           stockLabel={15}

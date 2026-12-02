@@ -103,5 +103,8 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain("t('pages.adminReviews.batchUpdateFailed')");
     expect(pageSource).not.toContain('Promise.allSettled');
     expect(pageSource).toContain('rowSelection={canModerateReviews ?');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).toContain("t('common.permissionsLoadWarning')");
+    expect(pageSource).toContain("t('common.retryPermissions')");
   });
 });
