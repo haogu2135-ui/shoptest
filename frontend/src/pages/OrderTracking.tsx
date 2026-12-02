@@ -3,8 +3,8 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, ProductPublic } from '../types';
-import { normalizeReorderSummary } from '../components/ReorderSummaryModal';
+import type { CartItem, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic } from '../types';
+import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -491,18 +491,48 @@ const OrderTracking: React.FC = () => {
     }
   };
 
-  const restoreTrackedItemsToCart = async () => {
+  const restoreTrackedItemsToCart = async (): Promise<{
+    restored: number;
+    failed: number;
+    summary: OrderReorderResponse;
+  }> => {
+    const adjustedItems: OrderReorderAdjustedItem[] = [];
+    const unavailableItems: OrderReorderUnavailableItem[] = [];
+    const priceChanges: OrderReorderPriceChangeItem[] = [];
+    const restoredCartItems: CartItem[] = [];
+
     if (hasStoredValue('token')) {
       const results = await Promise.allSettled(items.map((item) => cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs)));
       let restored = 0;
-      for (const result of results) {
-        if (result.status === 'fulfilled') restored += 1;
-      }
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          restored += 1;
+        } else {
+          const item = items[index];
+          if (item) {
+            unavailableItems.push({
+              productId: item.productId,
+              productName: orderTrackingItemName(item),
+              reason: 'CART_UNAVAILABLE',
+            });
+          }
+        }
+      });
       const failed = results.length - restored;
       if (restored > 0) {
         dispatchDomEvent('shop:cart-updated');
       }
-      return { restored, failed };
+      return {
+        restored,
+        failed,
+        summary: normalizeReorderSummary({
+          addedCount: restored,
+          adjustedItems,
+          unavailableItems,
+          priceChanges,
+          cartItems: restoredCartItems,
+        }),
+      };
     }
     const latestProducts = new Map<number, ProductPublic>();
     let liveCatalogLoaded = false;
@@ -529,12 +559,37 @@ const OrderTracking: React.FC = () => {
     let restored = 0;
     let failed = 0;
     items.forEach((item) => {
+      const productName = orderTrackingItemName(item);
+      const requestedQty = Math.max(1, Math.floor(Number(item.quantity) || 1));
       const latestProduct = latestProducts.get(item.productId);
       if (liveCatalogLoaded) {
         const liveStatus = String(latestProduct?.status || '').trim().toUpperCase();
         const liveStock = latestProduct?.stock;
-        if (!latestProduct || (liveStatus && liveStatus !== 'ACTIVE') || (liveStock !== undefined && liveStock <= 0)) {
+        if (!latestProduct) {
           failed += 1;
+          unavailableItems.push({
+            productId: item.productId,
+            productName,
+            reason: 'PRODUCT_NOT_FOUND',
+          });
+          return;
+        }
+        if (liveStatus && liveStatus !== 'ACTIVE') {
+          failed += 1;
+          unavailableItems.push({
+            productId: item.productId,
+            productName,
+            reason: 'PRODUCT_UNAVAILABLE',
+          });
+          return;
+        }
+        if (liveStock !== undefined && liveStock <= 0) {
+          failed += 1;
+          unavailableItems.push({
+            productId: item.productId,
+            productName,
+            reason: 'OUT_OF_STOCK',
+          });
           return;
         }
       }
@@ -542,14 +597,14 @@ const OrderTracking: React.FC = () => {
         {
           id: item.id || item.productId,
           productId: item.productId,
-          productName: orderTrackingItemName(item),
+          productName,
           imageUrl: item.imageUrl,
           price: item.price,
           quantity: item.quantity,
           selectedSpecs: item.selectedSpecs,
         },
         latestProduct,
-        orderTrackingItemName(item),
+        productName,
       );
       const added = addGuestCartItem(
         restoreLine.product,
@@ -559,17 +614,86 @@ const OrderTracking: React.FC = () => {
       );
       if (added) {
         restored += 1;
+        restoredCartItems.push(added);
+        const liveStock = latestProduct?.stock;
+        const availableStock = liveCatalogLoaded && liveStock !== undefined && Number.isFinite(Number(liveStock))
+          ? Math.max(0, Math.floor(Number(liveStock)))
+          : null;
+        const cappedQty = availableStock !== null
+          ? Math.min(requestedQty, availableStock, 99)
+          : Math.min(requestedQty, 99);
+        const effectiveAddedQty = Math.min(cappedQty, Math.max(1, Math.floor(Number(added.quantity) || cappedQty)));
+        if (effectiveAddedQty < requestedQty) {
+          adjustedItems.push({
+            productId: item.productId,
+            productName: restoreLine.product.name || productName,
+            requestedQty,
+            addedQty: effectiveAddedQty,
+          });
+        }
+        const oldPrice = Number(item.price);
+        const currentPrice = Number(restoreLine.restorePrice);
+        if (
+          liveCatalogLoaded
+          && Number.isFinite(oldPrice)
+          && Number.isFinite(currentPrice)
+          && Math.abs(currentPrice - oldPrice) > 0.005
+        ) {
+          priceChanges.push({
+            productId: item.productId,
+            productName: restoreLine.product.name || productName,
+            oldPrice,
+            currentPrice,
+          });
+        }
       } else {
         failed += 1;
+        unavailableItems.push({
+          productId: item.productId,
+          productName,
+          reason: 'CART_UNAVAILABLE',
+        });
       }
     });
-    return { restored, failed };
+    return {
+      restored,
+      failed,
+      summary: normalizeReorderSummary({
+        addedCount: restored,
+        adjustedItems,
+        unavailableItems,
+        priceChanges,
+        cartItems: restoredCartItems,
+      }),
+    };
   };
 
   const handleReorderTrackedItems = async () => {
     if (!mountedRef.current || reorderingRef.current || items.length === 0) return;
     reorderingRef.current = true;
     setReordering(true);
+    const applyReorderOutcome = (summary: OrderReorderResponse) => {
+      const hasDiffs = hasReorderSummaryDiffs(summary);
+      if (summary.addedCount === 0) {
+        setReorderSummary(summary);
+        announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
+        return;
+      }
+      if (hasDiffs) {
+        setReorderSummary(summary);
+        announceAccessibleMessage(
+          t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
+          'warning',
+        );
+        return;
+      }
+      setReorderSummary(null);
+      announceAccessibleMessage(
+        t('pages.profile.reordered', { count: summary.addedCount }),
+        'success',
+      );
+      dispatchDomEvent('shop:open-cart');
+    };
     try {
       if (!canUseGuestActions && isSignedIn && order?.id && typeof orderApi?.reorder === 'function') {
         const response = await orderApi.reorder(order.id);
@@ -578,43 +702,12 @@ const OrderTracking: React.FC = () => {
         if (summary.addedCount > 0) {
           dispatchDomEvent('shop:cart-updated');
         }
-        const hasDiffs = summary.adjustedItems.length > 0
-          || summary.unavailableItems.length > 0
-          || summary.priceChanges.length > 0;
-        if (summary.addedCount === 0) {
-          setReorderSummary(summary);
-          announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
-          return;
-        }
-        if (hasDiffs) {
-          setReorderSummary(summary);
-          announceAccessibleMessage(
-            t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
-            'warning',
-          );
-          return;
-        }
-        setReorderSummary(null);
-        announceAccessibleMessage(
-          t('pages.profile.reordered', { count: summary.addedCount }),
-          'success',
-        );
-        dispatchDomEvent('shop:open-cart');
+        applyReorderOutcome(summary);
         return;
       }
       const result = await restoreTrackedItemsToCart();
       if (!mountedRef.current) return;
-      if (result.restored === 0) {
-        announceAccessibleMessage(t('pages.profile.reorderFailed'), 'error');
-        return;
-      }
-      announceAccessibleMessage(
-        result.failed === 0
-          ? t('pages.profile.reordered', { count: result.restored })
-          : t('pages.profile.reorderPartial', { count: result.restored }),
-        'success',
-      );
-      dispatchDomEvent('shop:open-cart');
+      applyReorderOutcome(result.summary);
     } catch (error: unknown) {
       if (mountedRef.current) {
         announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.reorderFailed'), language), 'error');

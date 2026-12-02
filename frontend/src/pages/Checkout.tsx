@@ -6,7 +6,7 @@ import ShopButton from '../components/ShopButton';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
 import { addressApi, couponApi, createApiAbortController, loyaltyApi } from '../api';
-import type { CartItem, CouponQuote, GuestPromoQuoteResponse, OrderCustomer, OrderInvoicePayload, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
+import type { CartItem, CouponQuote, GuestPromoQuoteResponse, LoyaltyRewardOption, OrderCustomer, OrderInvoicePayload, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
 import { useLanguage, type Language } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useCheckoutPaymentLifecycle } from '../hooks/useCheckoutPaymentLifecycle';
@@ -133,6 +133,22 @@ export {
   getOrCreateCheckoutIdempotencyKey,
 } from '../utils/checkoutHelpers';
 
+const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
+
+const GUEST_PROMO_REASON_CODES = new Set([
+  'CODE_REQUIRED',
+  'INVALID_CODE',
+  'COUPON_NOT_FOUND',
+  'COUPON_INACTIVE',
+  'COUPON_NOT_STARTED',
+  'COUPON_EXPIRED',
+  'COUPON_OUT_OF_STOCK',
+  'EMPTY_CART',
+  'SCOPE_NOT_APPLICABLE',
+  'MIN_SPEND_NOT_MET',
+  'COUPON_NOT_APPLICABLE',
+]);
+
 const readGuestCartSnapshot = () => {
   const items = getGuestCartItems();
   return Array.isArray(items) ? items : [];
@@ -218,7 +234,12 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [promoCodeApplying, setPromoCodeApplying] = useState(false);
   const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
   const guestPromoAbortRef = React.useRef<AbortController | null>(null);
+  const appliedGuestPromoCartKeyRef = React.useRef('');
   const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState<number>(1);
+  const [loyaltyPointsBalance, setLoyaltyPointsBalance] = useState<number | null>(null);
+  const [loyaltyRewardCatalog, setLoyaltyRewardCatalog] = useState<LoyaltyRewardOption[]>([]);
+  const [redeemingLoyaltyCode, setRedeemingLoyaltyCode] = useState<string | null>(null);
+  const [loyaltyRedeemFeedback, setLoyaltyRedeemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [customerNote, setCustomerNote] = useState('');
   const [taxInvoice, setTaxInvoice] = useState<OrderInvoicePayload>({
     invoiceRequested: false,
@@ -787,19 +808,35 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     guestPromoAbortRef.current = null;
   }, []);
 
+  const guestPromoCartFingerprint = useMemo(
+    () => `${toSafeMoney(cartTotal)}|${cartItems
+      .map((item) => `${item.productId}:${Math.max(1, Math.floor(Number(item.quantity) || 1))}:${toSafeMoney(Number(item.price) || 0)}:${item.selectedSpecs || ''}`)
+      .join(',')}`,
+    [cartItems, cartTotal],
+  );
+
   useEffect(() => {
     if (!isGuestCheckout || !appliedGuestPromoQuote) return;
     const quotedSubtotal = toSafeMoney(Number(appliedGuestPromoQuote.subtotal) || 0);
-    if (Math.abs(quotedSubtotal - toSafeMoney(cartTotal)) > 0.005) {
+    const subtotalChanged = Math.abs(quotedSubtotal - toSafeMoney(cartTotal)) > 0.005;
+    const itemsChanged = Boolean(appliedGuestPromoCartKeyRef.current)
+      && appliedGuestPromoCartKeyRef.current !== guestPromoCartFingerprint;
+    if (subtotalChanged || itemsChanged) {
+      appliedGuestPromoCartKeyRef.current = '';
       setAppliedGuestPromoCode('');
       setAppliedGuestPromoQuote(null);
-      setPromoCodeFeedback(null);
+      const notice = t('pages.checkout.promoCodeCartChangedNotice');
+      setPromoCodeFeedback({ type: 'warning', text: notice });
+      showCheckoutMessage('warning', notice);
     }
-  }, [appliedGuestPromoQuote, cartTotal, isGuestCheckout]);
+  }, [appliedGuestPromoQuote, cartTotal, guestPromoCartFingerprint, isGuestCheckout, showCheckoutMessage, t]);
 
   useEffect(() => {
     if (isGuestCheckout || typeof loyaltyApi?.getMyLoyalty !== 'function') {
       setLoyaltyTierMultiplier(1);
+      setLoyaltyPointsBalance(null);
+      setLoyaltyRewardCatalog([]);
+      setLoyaltyRedeemFeedback(null);
       return;
     }
     const controller = createApiAbortController();
@@ -810,10 +847,16 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         if (disposed || !mountedRef.current || controller.signal.aborted) return;
         const multiplier = Number(res.data?.tierMultiplier);
         setLoyaltyTierMultiplier(Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1);
+        const pointsValue = res.data?.pointsBalance;
+        const parsedPoints = pointsValue === undefined || pointsValue === null ? Number.NaN : Number(pointsValue);
+        setLoyaltyPointsBalance(Number.isFinite(parsedPoints) ? Math.max(0, Math.floor(parsedPoints)) : null);
+        setLoyaltyRewardCatalog(Array.isArray(res.data?.rewardCatalog) ? res.data.rewardCatalog : []);
       } catch (err: unknown) {
         if (disposed || !mountedRef.current || controller.signal.aborted) return;
         reportNonBlockingError('Checkout.loadLoyaltyTier', err);
         setLoyaltyTierMultiplier(1);
+        setLoyaltyPointsBalance(null);
+        setLoyaltyRewardCatalog([]);
       }
     };
     void loadLoyaltyTier();
@@ -823,9 +866,62 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     };
   }, [isGuestCheckout]);
 
+  const handleRedeemLoyaltyReward = useCallback(async (rewardCode: string) => {
+    const normalizedCode = String(rewardCode || '').trim().toUpperCase();
+    if (
+      isGuestCheckout
+      || !normalizedCode
+      || redeemingLoyaltyCode
+      || typeof loyaltyApi?.redeemReward !== 'function'
+    ) {
+      return;
+    }
+    setRedeemingLoyaltyCode(normalizedCode);
+    setLoyaltyRedeemFeedback(null);
+    try {
+      const res = await loyaltyApi.redeemReward(normalizedCode);
+      if (!mountedRef.current) return;
+      const nextPoints = Number(res.data?.pointsBalance);
+      const hasNextPoints = Number.isFinite(nextPoints);
+      if (hasNextPoints) {
+        setLoyaltyPointsBalance(Math.max(0, Math.floor(nextPoints)));
+      }
+      const issuedUserCouponId = Number(
+        res.data?.userCoupon?.id ?? (res.data as { userCouponId?: number } | undefined)?.userCouponId,
+      );
+      couponAutoSelectedQuoteRef.current = null;
+      setCouponManuallyChanged(true);
+      setCouponQuoteErrorMessage(null);
+      setCouponSelectionErrorMessage(null);
+      if (Number.isFinite(issuedUserCouponId) && issuedUserCouponId > 0) {
+        setSelectedUserCouponId(issuedUserCouponId);
+      }
+      setCouponQuoteRefreshKey((key) => key + 1);
+      dispatchDomEvent('shop:coupons-updated');
+      dispatchDomEvent(
+        LOYALTY_UPDATED_EVENT,
+        hasNextPoints ? { pointsBalance: Math.max(0, Math.floor(nextPoints)) } : undefined,
+      );
+      const successMsg = t('pages.checkout.loyaltyRedeemSuccess');
+      setLoyaltyRedeemFeedback({ type: 'success', text: successMsg });
+      showCheckoutMessage('success', successMsg);
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      reportNonBlockingError('Checkout.redeemLoyaltyReward', error);
+      const errorMsg = getApiErrorMessage(error, t('pages.checkout.loyaltyRedeemFailed'), language);
+      setLoyaltyRedeemFeedback({ type: 'error', text: errorMsg });
+      showCheckoutMessage('error', errorMsg);
+    } finally {
+      if (mountedRef.current) {
+        setRedeemingLoyaltyCode(null);
+      }
+    }
+  }, [isGuestCheckout, language, redeemingLoyaltyCode, showCheckoutMessage, t]);
+
   const handleChangePromoCode = useCallback((value: string) => {
     setPromoCode(value);
     if (isGuestCheckout) {
+      appliedGuestPromoCartKeyRef.current = '';
       setAppliedGuestPromoCode('');
       setAppliedGuestPromoQuote(null);
     }
@@ -835,6 +931,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const handleRemoveGuestPromoCode = useCallback(() => {
     guestPromoAbortRef.current?.abort();
     guestPromoAbortRef.current = null;
+    appliedGuestPromoCartKeyRef.current = '';
     setAppliedGuestPromoCode('');
     setAppliedGuestPromoQuote(null);
     setPromoCode('');
@@ -887,6 +984,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
             toSafeMoney(cartTotal),
             Math.max(0, toSafeMoney(Number(quote.discountAmount) || 0)),
           );
+          appliedGuestPromoCartKeyRef.current = guestPromoCartFingerprint;
           setAppliedGuestPromoCode(resolvedCode);
           setAppliedGuestPromoQuote({
             ...quote,
@@ -902,15 +1000,21 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
           setPromoCodeFeedback({ type: 'success', text: msg });
           showCheckoutMessage('success', msg);
         } else {
+          appliedGuestPromoCartKeyRef.current = '';
           setAppliedGuestPromoCode('');
           setAppliedGuestPromoQuote(null);
+          const normalizedReasonCode = String(quote?.reasonCode || '').trim().toUpperCase();
+          const localizedReason = normalizedReasonCode && GUEST_PROMO_REASON_CODES.has(normalizedReasonCode)
+            ? t(`pages.checkout.promoReasonCodes.${normalizedReasonCode}`)
+            : '';
           const reasonText = String(quote?.reason || '').trim();
-          const msg = reasonText || t('pages.checkout.promoCodeGuestInvalid');
+          const msg = localizedReason || reasonText || t('pages.checkout.promoCodeGuestInvalid');
           setPromoCodeFeedback({ type: 'error', text: msg });
           showCheckoutMessage('error', msg);
         }
       } catch (error: unknown) {
         if (!mountedRef.current || abortController.signal.aborted) return;
+        appliedGuestPromoCartKeyRef.current = '';
         setAppliedGuestPromoCode('');
         setAppliedGuestPromoQuote(null);
         const errorMsg = getCheckoutCouponErrorMessage(
@@ -972,7 +1076,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         setPromoCodeApplying(false);
       }
     }
-  }, [cartItems, cartTotal, formatMoney, isGuestCheckout, language, promoCode, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
+  }, [cartItems, cartTotal, formatMoney, guestPromoCartFingerprint, isGuestCheckout, language, promoCode, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
 
   const guestPromoDiscountAmount = isGuestCheckout && appliedGuestPromoQuote?.valid
     ? Math.min(toSafeMoney(cartTotal), Math.max(0, toSafeMoney(Number(appliedGuestPromoQuote.discountAmount) || 0)))
@@ -997,6 +1101,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       onRemoveGuestPromoCode: isGuestCheckout ? handleRemoveGuestPromoCode : undefined,
       loyaltyTierMultiplier,
       estimatedLoyaltyPoints,
+      loyaltyPointsBalance: isGuestCheckout ? null : loyaltyPointsBalance,
+      loyaltyRewardCatalog: isGuestCheckout ? [] : loyaltyRewardCatalog,
+      redeemingLoyaltyCode: isGuestCheckout ? null : redeemingLoyaltyCode,
+      loyaltyRedeemFeedback: isGuestCheckout ? null : loyaltyRedeemFeedback,
+      onRedeemLoyaltyReward: isGuestCheckout ? undefined : handleRedeemLoyaltyReward,
     }),
     [
       appliedGuestPromoCode,
@@ -1004,9 +1113,14 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       currency,
       effectivePayableAmount,
       estimatedLoyaltyPoints,
+      handleRedeemLoyaltyReward,
       handleRemoveGuestPromoCode,
       isGuestCheckout,
+      loyaltyPointsBalance,
+      loyaltyRedeemFeedback,
+      loyaltyRewardCatalog,
       loyaltyTierMultiplier,
+      redeemingLoyaltyCode,
     ],
   );
 

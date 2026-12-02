@@ -2217,3 +2217,186 @@
     white-space: normal;
   }
 }
+
+/* R6 U2: Customer 360 Context Panel (all font sizes >= 12px) */
+.support-management__layout--with360 {
+  grid-template-columns: 320px minmax(0, 1fr) 300px;
+}
+
+.support-management__customer360 {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #ffffff;
+  border: 1px solid rgba(18, 71, 52, 0.1);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+}
+
+.support-management__customer360Header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(18, 71, 52, 0.08);
+  background: linear-gradient(135deg, #ffffff 0%, #f8fcf9 100%);
+}
+
+.support-management__customer360Title {
+  margin: 0 !important;
+  font-size: 14px !important;
+  color: #173f2b;
+}
+
+.support-management__customer360Body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.support-management__customer360Identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #d8eadf;
+  border-radius: 8px;
+  background: #f8fcf9;
+}
+
+.support-management__customer360Identity strong {
+  color: #173f2b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.support-management__customer360Identity span {
+  color: #5b6d61;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.support-management__customer360Loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 10px;
+  font-size: 13px;
+  color: #173f2b;
+}
+
+.support-management__customer360Section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.support-management__customer360SectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #124734;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.support-management__customer360LoyaltyCard {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #d8eadf;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.support-management__customer360LoyaltyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.support-management__customer360LoyaltyRow span {
+  color: #5b6d61;
+  font-size: 12px;
+}
+
+.support-management__customer360LoyaltyRow strong {
+  color: #173f2b;
+  font-size: 13px;
+}
+
+.support-management__customer360OrderList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.support-management__customer360OrderItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid rgba(18, 71, 52, 0.12);
+  border-radius: 8px;
+  background: #fbfdfb;
+}
+
+.support-management__customer360OrderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.support-management__customer360OrderTop strong {
+  color: #173f2b;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.support-management__customer360OrderMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #5b6d61;
+}
+
+.support-management__customer360OrderActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1180px) {
+  .support-management__layout--with360 {
+    grid-template-columns: 300px minmax(0, 1fr);
+    height: auto;
+  }
+
+  .support-management__customer360 {
+    grid-column: 1 / -1;
+    max-height: 420px;
+  }
+}
+
+@media (max-width: 900px) {
+  .support-management__layout--with360 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

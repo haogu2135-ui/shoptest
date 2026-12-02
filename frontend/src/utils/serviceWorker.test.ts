@@ -153,7 +153,7 @@ describe('serviceWorker registration helper & sw.js safety contract', () => {
     const resolvedResponse = await respondedWith;
     expect(resolvedResponse).toBe(cachedManifest);
     expect(waitUntilPromises).toHaveLength(1);
-    await expect(waitUntilPromises[0]).resolves.toBeUndefined();
+    await expect(waitUntilPromises[0]).resolves.toBe(cachedManifest);
     expect(cache.put).not.toHaveBeenCalled();
   });
 });

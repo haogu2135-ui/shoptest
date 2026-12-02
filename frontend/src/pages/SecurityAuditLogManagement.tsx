@@ -314,7 +314,7 @@ const accountSecurityActions = new Set([
   'USER_EXPORT',
 ]);
 
-const auditResourceTypeOptions = [
+export const auditResourceTypeOptions = [
   'USER',
   'ADMIN_ROLE',
   'ORDER',
@@ -340,8 +340,9 @@ const auditResourceTypeOptions = [
   'PET_GALLERY',
   'LOYALTY_ACCOUNT',
   'ANALYTICS',
-  'DOCKER',
-  'SECKILL',
+  'DOCKER_CONTAINER',
+  'SECKILL_CAMPAIGN',
+  'ADMIN_BUG_REPORT',
 ];
 
 type AuditLogLocaleSection = 'actionLabels' | 'resourceTypeLabels' | 'messageLabels';

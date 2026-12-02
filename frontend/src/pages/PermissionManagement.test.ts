@@ -99,8 +99,10 @@ describe('PermissionManagement async state guards', () => {
   });
 
   it('excludes super-admin-only permissions and includes loyalty permissions for custom roles', () => {
-    expect(pageSource).toContain("const LOYALTY_PAGE_PERMISSION = 'loyalty';");
-    expect(pageSource).toContain("const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';");
+    expect(pageSource).toContain('LOYALTY_PAGE_PERMISSION,');
+    expect(pageSource).toContain('LOYALTY_ADJUST_PERMISSION,');
+    expect(pageSource).not.toContain("const LOYALTY_PAGE_PERMISSION = 'loyalty';");
+    expect(pageSource).not.toContain("const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';");
     expect(pageSource).toContain('const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>([PERMISSIONS_PAGE_PERMISSION]);');
     expect(pageSource).toContain("[LOYALTY_PAGE_PERMISSION]: 'adminLayout.loyalty'");
     expect(pageSource).toContain("[LOYALTY_ADJUST_PERMISSION]: 'adminLayout.loyaltyAdjustActions'");

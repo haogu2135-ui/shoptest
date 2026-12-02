@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController } from '../api';
 import type { CartItem, ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
@@ -99,6 +99,8 @@ const Cart: React.FC = () => {
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const checkoutSubmittingRef = useRef(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const lastScrolledHashRef = useRef<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const paymentReturnStatus = String(searchParams.get('payment') || '').trim().toLowerCase();
   const paymentReturnOrderNo = String(searchParams.get('orderNo') || searchParams.get('order') || '').trim();
@@ -278,6 +280,33 @@ const Cart: React.FC = () => {
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, handleAuthChanged);
     };
   }, [hasAccountSaveForLaterStore, mountedRef, readActiveSavedItemsSnapshot, t]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || loading) return;
+    const rawHash = location.hash || window.location.hash || '';
+    const hash = String(rawHash).replace(/^#/, '').toLowerCase();
+    if (!hash) {
+      lastScrolledHashRef.current = null;
+      return;
+    }
+    const targetId = hash === 'saved-for-later'
+      ? 'saved-for-later'
+      : hash === 'cart-add-on-assistant'
+        ? 'cart-add-on-assistant'
+        : '';
+    if (!targetId) return;
+    const scrollKey = `${location.key || ''}:${targetId}`;
+    if (lastScrolledHashRef.current === scrollKey) return;
+    const frameId = window.requestAnimationFrame(() => {
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      lastScrolledHashRef.current = scrollKey;
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [loading, location.hash, location.key, savedItems.length]);
 
   const saveForLater = useCallback(async (item: CartItem) => {
     if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore) {

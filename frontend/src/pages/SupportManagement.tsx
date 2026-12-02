@@ -6,11 +6,11 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { AlertOutlined, CheckCircleOutlined, CustomerServiceOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, CrownOutlined, CustomerServiceOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
-import type { Order, OrderItem, SupportAdminSummary, SupportMessage, SupportSession } from '../types';
+import type { AdminUserLoyaltyResponse, Order, OrderItem, SupportAdminSummary, SupportMessage, SupportSession } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
@@ -29,11 +29,13 @@ import {
   COUPONS_BIRTHDAY_REISSUE_PERMISSION,
   getEffectiveRole,
   hasAdminPermission,
+  LOYALTY_PAGE_PERMISSION,
   SUPPORT_ASSIGN_PERMISSION,
   SUPPORT_CLOSE_PERMISSION,
   SUPPORT_READ_STATE_PERMISSION,
   SUPPORT_REOPEN_PERMISSION,
   SUPPORT_REPLY_PERMISSION,
+  USERS_PAGE_PERMISSION,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSpin from '../components/ShopSpin';
@@ -52,6 +54,12 @@ const Title = ShopTypography.Title;
 const SUPPORT_MESSAGE_WINDOW = 80;
 const SUPPORT_QUEUE_PAGE_SIZE = 20;
 const SUPPORT_POLL_INTERVAL_MS = 10 * 1000;
+const SUPPORT_LOYALTY_TIER_COLORS: Record<string, string> = {
+  BRONZE: 'default',
+  SILVER: 'cyan',
+  GOLD: 'gold',
+  PAW_VIP: 'purple',
+};
 type LegacyAudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 const supportOrderImageFallback = productImageFallback;
 const resolveSupportOrderImage = resolveProductImage;
@@ -148,6 +156,10 @@ const SupportManagement: React.FC = () => {
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
   const [detailItems, setDetailItems] = useState<OrderItem[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [customer360Open, setCustomer360Open] = useState(true);
+  const [customer360Loading, setCustomer360Loading] = useState(false);
+  const [customer360Orders, setCustomer360Orders] = useState<Order[]>([]);
+  const [customer360Loyalty, setCustomer360Loyalty] = useState<AdminUserLoyaltyResponse | null>(null);
   const [currentAdminId, setCurrentAdminId] = useState(0);
   const [currentRole, setCurrentRole] = useState(() => getLocalStorageItem('role') || '');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
@@ -168,6 +180,8 @@ const SupportManagement: React.FC = () => {
   const actionAbortRef = useRef<AbortController | null>(null);
   const detailRequestSeqRef = useRef(0);
   const detailAbortRef = useRef<AbortController | null>(null);
+  const customer360SeqRef = useRef(0);
+  const customer360AbortRef = useRef<AbortController | null>(null);
   const readStateAbortRef = useRef<AbortController | null>(null);
   const pollAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -193,6 +207,13 @@ const SupportManagement: React.FC = () => {
   const canUpdateSupportReadState = hasAdminPermission(adminPermissions, currentRole, SUPPORT_READ_STATE_PERMISSION);
   const canReissueBirthdayCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_BIRTHDAY_REISSUE_PERMISSION);
   const canViewOrders = hasAdminPermission(adminPermissions, currentRole, 'orders');
+  const canViewLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_PAGE_PERMISSION)
+    || hasAdminPermission(adminPermissions, currentRole, USERS_PAGE_PERMISSION);
+  const customerUserId = Number(selectedSession?.userId || 0);
+  const isRegisteredCustomer = Boolean(selectedSession && customerUserId > 0);
+  const customerName = String(selectedSession?.username || '').trim();
+  const customerSessionRecord = selectedSession as (SupportSession & { email?: string; userEmail?: string }) | null;
+  const customerEmail = String(customerSessionRecord?.email || customerSessionRecord?.userEmail || '').trim();
   const adminSupportToken = readAdminSupportToken();
 
   useEffect(() => {
@@ -201,16 +222,19 @@ const SupportManagement: React.FC = () => {
       mountedRef.current = false;
       queueRequestSeqRef.current += 1;
       messageRequestSeqRef.current += 1;
+      customer360SeqRef.current += 1;
       queueAbortRef.current?.abort();
       messageAbortRef.current?.abort();
       actionAbortRef.current?.abort();
       detailAbortRef.current?.abort();
+      customer360AbortRef.current?.abort();
       readStateAbortRef.current?.abort();
       pollAbortRef.current?.abort();
       queueAbortRef.current = null;
       messageAbortRef.current = null;
       actionAbortRef.current = null;
       detailAbortRef.current = null;
+      customer360AbortRef.current = null;
       readStateAbortRef.current = null;
       pollAbortRef.current = null;
       actionRef.current = false;
@@ -697,6 +721,78 @@ const SupportManagement: React.FC = () => {
   });
 
   useEffect(() => {
+    customer360SeqRef.current += 1;
+    customer360AbortRef.current?.abort();
+    customer360AbortRef.current = null;
+    if (!isRegisteredCustomer) {
+      setCustomer360Orders([]);
+      setCustomer360Loyalty(null);
+      setCustomer360Loading(false);
+      return;
+    }
+    if (!customer360Open || (!canViewOrders && !canViewLoyalty)) {
+      setCustomer360Loading(false);
+      return;
+    }
+
+    const requestSeq = customer360SeqRef.current;
+    const abortController = new AbortController();
+    customer360AbortRef.current = abortController;
+    const isCurrent = () => mountedRef.current
+      && customer360SeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+
+    const searchQuery = customerEmail || customerName;
+    const shouldFetchOrders = canViewOrders && Boolean(searchQuery) && typeof adminApi.getOrdersPage === 'function';
+    const shouldFetchLoyalty = canViewLoyalty && typeof adminApi.getUserLoyalty === 'function';
+
+    if (!shouldFetchOrders && !shouldFetchLoyalty) {
+      setCustomer360Orders([]);
+      setCustomer360Loyalty(null);
+      setCustomer360Loading(false);
+      return;
+    }
+
+    setCustomer360Loading(true);
+    const ordersPromise = shouldFetchOrders
+      ? adminApi.getOrdersPage({ search: searchQuery, size: 5 }, { signal: abortController.signal })
+      : Promise.resolve(null);
+    const loyaltyPromise = shouldFetchLoyalty
+      ? adminApi.getUserLoyalty(customerUserId, { page: 0, size: 5 }, { signal: abortController.signal })
+      : Promise.resolve(null);
+
+    void Promise.allSettled([ordersPromise, loyaltyPromise])
+      .then(([ordersResult, loyaltyResult]) => {
+        if (!isCurrent()) return;
+        if (ordersResult.status === 'fulfilled') {
+          const items = ordersResult.value?.data?.items;
+          setCustomer360Orders(Array.isArray(items) ? items.slice(0, 5) : []);
+        } else {
+          setCustomer360Orders([]);
+          reportNonBlockingError('SupportManagement.loadCustomer360Orders', ordersResult.reason);
+        }
+        if (loyaltyResult.status === 'fulfilled') {
+          setCustomer360Loyalty(loyaltyResult.value?.data || null);
+        } else {
+          setCustomer360Loyalty(null);
+          reportNonBlockingError('SupportManagement.loadCustomer360Loyalty', loyaltyResult.reason);
+        }
+      })
+      .finally(() => {
+        if (customer360AbortRef.current === abortController) {
+          customer360AbortRef.current = null;
+        }
+        if (isCurrent()) {
+          setCustomer360Loading(false);
+        }
+      });
+
+    return () => {
+      abortController.abort();
+    };
+  }, [canViewLoyalty, canViewOrders, customer360Open, customerEmail, customerName, customerUserId, isRegisteredCustomer]);
+
+  useEffect(() => {
 
     listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, selectedSession]);
@@ -987,6 +1083,12 @@ const SupportManagement: React.FC = () => {
     setContent((current) => current.trim() ? `${current.trim()}\n${text}` : text);
   };
 
+  const insertCustomer360OrderSnippet = (order: Order) => {
+    const orderCode = order.orderNo || `#${order.id}`;
+    const statusText = formatOrderStatus(order.status);
+    applyQuickReply(`${t('pages.support.order')} ${orderCode} (${statusText})`);
+  };
+
   const changeQueueFilter = (nextFilter?: string) => {
     queueFilterRef.current = nextFilter;
     resetCurrentQueue();
@@ -1146,7 +1248,7 @@ const SupportManagement: React.FC = () => {
         </div>
       </div>
 
-      <div className="support-management__layout">
+      <div className={`support-management__layout ${isRegisteredCustomer && customer360Open ? 'support-management__layout--with360' : ''}`}>
         <div className="support-management__queuePane">
           {queueError ? (
             <ShopAlert
@@ -1302,6 +1404,20 @@ const SupportManagement: React.FC = () => {
                   </ShopTag>
                 </ShopSpace>
                 <ShopSpace wrap className="support-management__conversationActions">
+                  {isRegisteredCustomer ? (
+                    <ShopButton
+                      size="small"
+                      type={customer360Open ? 'primary' : 'default'}
+                      icon={<UserOutlined />}
+                      aria-expanded={customer360Open}
+                      aria-controls="support-management-customer-360"
+                      aria-label={t('pages.supportAdmin.customer360Toggle')}
+                      title={t('pages.supportAdmin.customer360Toggle')}
+                      onClick={() => setCustomer360Open((open) => !open)}
+                    >
+                      {t('pages.supportAdmin.customer360Title')}
+                    </ShopButton>
+                  ) : null}
 	                  {selectedSession.status === 'OPEN' && canAssignSupport ? (
 		                    <ShopPopconfirm rootClassName="shop-mobile-popup-layer support-management__popconfirm"
 		                      title={assignSessionLabel}
@@ -1574,6 +1690,147 @@ const SupportManagement: React.FC = () => {
           )}
 
         </div>
+
+        {isRegisteredCustomer && customer360Open ? (
+          <aside
+            id="support-management-customer-360"
+            className="support-management__customer360"
+            aria-label={t('pages.supportAdmin.customer360Title')}
+            data-testid="support-customer-360-panel"
+          >
+            <div className="support-management__customer360Header">
+              <ShopSpace size={6}>
+                <UserOutlined />
+                <Title level={5} className="support-management__customer360Title">
+                  {t('pages.supportAdmin.customer360Title')}
+                </Title>
+              </ShopSpace>
+              <ShopButton
+                size="small"
+                type="text"
+                aria-label={t('pages.supportAdmin.customer360Toggle')}
+                title={t('pages.supportAdmin.customer360Toggle')}
+                onClick={() => setCustomer360Open(false)}
+              >
+                ×
+              </ShopButton>
+            </div>
+            <div className="support-management__customer360Body">
+              <div className="support-management__customer360Identity">
+                <strong>{customerName || `${t('pages.adminSupport.user')} #${customerUserId}`}</strong>
+                <span>{customer360Loyalty?.user?.email || customerEmail || `#${customerUserId}`}</span>
+              </div>
+
+              {!canViewOrders && !canViewLoyalty ? (
+                <ShopAlert
+                  type="info"
+                  showIcon
+                  data-testid="support-customer360-no-permission"
+                  message={t('pages.supportAdmin.customer360NoPermission')}
+                />
+              ) : customer360Loading ? (
+                <div
+                  className="support-management__customer360Loading"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                  aria-label={t('common.loading')}
+                >
+                  <ShopSpin size="small" />
+                  <Text>{t('common.loading')}</Text>
+                </div>
+              ) : (
+                <>
+                  {canViewLoyalty ? (
+                    <section className="support-management__customer360Section" data-testid="support-customer360-loyalty">
+                      <div className="support-management__customer360SectionTitle">
+                        <CrownOutlined />
+                        <span>{t('pages.supportAdmin.customer360Loyalty')}</span>
+                      </div>
+                      {customer360Loyalty?.account ? (
+                        <div className="support-management__customer360LoyaltyCard">
+                          <div className="support-management__customer360LoyaltyRow">
+                            <span>{t('pages.adminLoyalty.tierColumn')}</span>
+                            <ShopTag color={SUPPORT_LOYALTY_TIER_COLORS[customer360Loyalty.account.tier] || 'default'}>
+                              {customer360Loyalty.account.tier} ({customer360Loyalty.account.tierMultiplier}x)
+                            </ShopTag>
+                          </div>
+                          <div className="support-management__customer360LoyaltyRow">
+                            <span>{t('pages.adminLoyalty.pointsColumn')}</span>
+                            <strong data-testid="support-customer360-points">
+                              {Number(customer360Loyalty.account.pointsBalance || 0).toLocaleString()}
+                            </strong>
+                          </div>
+                          <div className="support-management__customer360LoyaltyRow">
+                            <span>{t('pages.adminLoyalty.lifetimeSpend')}</span>
+                            <strong className="commerce-money">
+                              {formatMoney(Number(customer360Loyalty.account.lifetimeSpend || 0))}
+                            </strong>
+                          </div>
+                        </div>
+                      ) : (
+                        <Text type="secondary">{t('pages.adminLoyalty.ledgerEmpty')}</Text>
+                      )}
+                    </section>
+                  ) : null}
+
+                  {canViewOrders ? (
+                    <section className="support-management__customer360Section" data-testid="support-customer360-orders">
+                      <div className="support-management__customer360SectionTitle">
+                        <ShoppingOutlined />
+                        <span>{t('pages.supportAdmin.customer360RecentOrders')}</span>
+                      </div>
+                      {customer360Orders.length === 0 ? (
+                        <Text type="secondary">{t('pages.supportAdmin.customer360NoOrders')}</Text>
+                      ) : (
+                        <div className="support-management__customer360OrderList">
+                          {customer360Orders.map((order) => {
+                            const orderKey = order.orderNo || String(order.id);
+                            const orderDisplay = order.orderNo || `#${order.id}`;
+                            return (
+                              <div key={order.id} className="support-management__customer360OrderItem">
+                                <div className="support-management__customer360OrderTop">
+                                  <strong>{orderDisplay}</strong>
+                                  <ShopTag color="blue">{formatOrderStatus(order.status)}</ShopTag>
+                                </div>
+                                <div className="support-management__customer360OrderMeta">
+                                  <span className="commerce-money">{formatMoney(order.totalAmount)}</span>
+                                  {order.createdAt ? (
+                                    <span>{formatSafeDateTime(order.createdAt, dateLocale, '')}</span>
+                                  ) : null}
+                                </div>
+                                <div className="support-management__customer360OrderActions">
+                                  <ShopButton
+                                    size="small"
+                                    type="link"
+                                    aria-label={`${t('pages.supportAdmin.customer360ViewOrder')}: ${orderDisplay}`}
+                                    title={`${t('pages.supportAdmin.customer360ViewOrder')}: ${orderDisplay}`}
+                                    onClick={() => navigate(`/admin/orders?keyword=${encodeURIComponent(orderKey)}`)}
+                                  >
+                                    {t('pages.supportAdmin.customer360ViewOrder')}
+                                  </ShopButton>
+                                  <ShopButton
+                                    size="small"
+                                    disabled={!canReplySupport || selectedSession?.status !== 'OPEN' || conversationUnavailable || actionPending}
+                                    aria-label={`${t('pages.supportAdmin.customer360InsertOrderSnippet')}: ${orderDisplay}`}
+                                    title={`${t('pages.supportAdmin.customer360InsertOrderSnippet')}: ${orderDisplay}`}
+                                    onClick={() => insertCustomer360OrderSnippet(order)}
+                                  >
+                                    {t('pages.supportAdmin.customer360InsertOrderSnippet')}
+                                  </ShopButton>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </aside>
+        ) : null}
 
       </div>
 

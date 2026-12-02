@@ -35,6 +35,7 @@ import {
   normalizeCollectionValue,
   parseMinRatingParam,
   parsePositiveId,
+  parsePriceParam,
   getDefaultCatalogTitle,
   normalizeCatalogTitle,
   type ActiveResultContextAction,
@@ -67,6 +68,7 @@ import {
   ProductListFilterPanel,
   type ProductListDiscoveryAction,
 } from './productListPanels';
+import { consumePreselectedQuickAddOptions } from './productListCard';
 import {
   ProductListMainShell,
   type ProductListMainShellProps,
@@ -97,6 +99,7 @@ const ProductList: React.FC = () => {
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [sortBy, setSortBy] = useState<string>(normalizeSortValue(searchParams.get('sort')));
   const [priceRange, setPriceRange] = useState<[number, number]>(DEFAULT_PRICE_RANGE);
+  const [priceMax, setPriceMax] = useState<number | null>(() => parsePriceParam(searchParams.get('maxPrice')) ?? null);
   const [priceFilterTouched, setPriceFilterTouched] = useState(false);
   const [petSizes, setPetSizes] = useState<string[]>(
     normalizePetSizeValues(searchParams.getAll('petSize').length ? searchParams.getAll('petSize') : [searchParams.get('petSize')]),
@@ -306,6 +309,7 @@ const ProductList: React.FC = () => {
     collection,
     keyword,
     priceRange,
+    priceMax,
     priceFilterTouched,
     brand,
     inStockOnly,
@@ -423,11 +427,22 @@ const ProductList: React.FC = () => {
     setPriceRange,
   });
 
+  const buildActiveFetchFiltersForShell = useCallback((page = 0) => {
+    const base = buildActiveFetchFilters(page);
+    return priceFilterTouched && priceMax === null
+      ? { ...base, maxPrice: undefined }
+      : base;
+  }, [buildActiveFetchFilters, priceFilterTouched, priceMax]);
+
+  useEffect(() => {
+    setPriceMax(parsePriceParam(searchParams.get('maxPrice')) ?? null);
+  }, [searchParams]);
+
   const {
     handleCompare,
     handleWishlistToggle,
     openProductDetail,
-    openQuickAdd,
+    openQuickAdd: openQuickAddWithVariant,
     selectQuickAddOption,
     handleStockAlert,
     prefetchProduct,
@@ -451,6 +466,14 @@ const ProductList: React.FC = () => {
     setQuickAddSubmitting,
     setPreviewProduct,
   });
+
+  const openQuickAddWithVariant = useCallback((event: React.MouseEvent, targetProduct: Product) => {
+    const preselectedOptions = consumePreselectedQuickAddOptions(targetProduct);
+    openQuickAdd(event, targetProduct);
+    if (preselectedOptions) {
+      setQuickAddOptions(preselectedOptions);
+    }
+  }, [openQuickAdd]);
 
   const productCountLabel = loading
     ? t('common.loading')
@@ -486,6 +509,7 @@ const ProductList: React.FC = () => {
     petSizes,
     priceFilterTouched,
     priceRange,
+    priceMax,
     sortBy,
     searchHistory,
     maxCatalogPrice,
@@ -504,6 +528,7 @@ const ProductList: React.FC = () => {
     setPetSizes,
     setPriceFilterTouched,
     setPriceRange,
+    setPriceMax,
     setSearchHistory,
     setShowBackToTop,
     setSortBy,
@@ -565,9 +590,10 @@ const ProductList: React.FC = () => {
     }
     if (tag.kind === 'price') {
       setPriceRange([0, maxCatalogPrice]);
+      setPriceMax(null);
       setPriceFilterTouched(false);
       setCurrentPage(1);
-      navigate(buildProductsUrl({ priceRange: [0, maxCatalogPrice], priceFilterTouched: false }));
+      navigate(buildProductsUrl({ priceRange: [0, maxCatalogPrice], maxPrice: null, priceFilterTouched: false }));
       return;
     }
     if (tag.kind === 'size' && tag.value) {
@@ -585,10 +611,12 @@ const ProductList: React.FC = () => {
   const activeRefinementTags = useMemo(
     () => activeRefinementTagData.map((tag) => ({
       key: tag.key,
-      label: tag.label,
+      label: tag.kind === 'price' && priceFilterActive && priceMax === null
+        ? `${t('pages.productList.price')}: ${t('pages.productList.pricePresetOver', { min: formatMoney(displayedPriceRange[0]) })}`
+        : tag.label,
       onClose: () => clearActiveRefinementTag(tag),
     })),
-    [activeRefinementTagData, clearActiveRefinementTag],
+    [activeRefinementTagData, clearActiveRefinementTag, displayedPriceRange, formatMoney, priceFilterActive, priceMax, t],
   );
 
   const selectedCategoryName = selectedCategory
@@ -674,6 +702,7 @@ const ProductList: React.FC = () => {
         setMaterials([]);
         setColors([]);
         setPriceRange([0, maxCatalogPrice]);
+        setPriceMax(null);
         setPriceFilterTouched(false);
         setCurrentPage(1);
         navigate('/products');
@@ -721,6 +750,7 @@ const ProductList: React.FC = () => {
     setMaterials([]);
     setColors([]);
     setPriceRange([0, maxCatalogPrice]);
+    setPriceMax(null);
     setPriceFilterTouched(false);
     setCurrentPage(1);
     navigate('/products');
@@ -737,6 +767,7 @@ const ProductList: React.FC = () => {
       materials: [],
       colors: [],
       priceRange: [0, maxCatalogPrice],
+      maxPrice: null,
       priceFilterTouched: false,
     }));
   };
@@ -922,9 +953,10 @@ const ProductList: React.FC = () => {
 
   const clearPriceRange = useCallback(() => {
     setPriceRange([0, maxCatalogPrice]);
+    setPriceMax(null);
     setPriceFilterTouched(false);
     setCurrentPage(1);
-    navigate(buildProductsUrl({ priceRange: [0, maxCatalogPrice], priceFilterTouched: false }));
+    navigate(buildProductsUrl({ priceRange: [0, maxCatalogPrice], maxPrice: null, priceFilterTouched: false }));
   }, [buildProductsUrl, maxCatalogPrice, navigate]);
 
   const filterPanel = (
@@ -946,6 +978,7 @@ const ProductList: React.FC = () => {
       petSizeOptions={petSizeOptions}
       petSizes={petSizes}
       priceFilterActive={priceFilterActive}
+      priceMax={priceMax}
       priceStep={priceStep}
       rateFromMxn={market?.rateFromMxn}
       setCurrentPage={setCurrentPage}
@@ -1058,13 +1091,13 @@ const ProductList: React.FC = () => {
     mobileSecondaryActionLabel,
     shopBestDealsActionLabel,
     shopQuickAddActionLabel,
-    openQuickAdd,
+    openQuickAdd: openQuickAddWithVariant,
     usingCatalogSnapshot,
     refreshCatalogActionLabel,
     fetchProducts,
     categoryId,
     discount,
-    buildActiveFetchFilters,
+    buildActiveFetchFilters: buildActiveFetchFiltersForShell,
     currentPage,
     checkoutPathProducts,
     checkoutPathReadyCount,

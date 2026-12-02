@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import InventoryManagement from './InventoryManagement';
 
@@ -431,5 +431,46 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
         amount: 0,
       });
     });
+  });
+
+  it('initializes keyword from URL ?keyword= and syncs both keyword and level when searchParams update', async () => {
+    const DrilldownDriver = () => {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          data-testid="inventory-drilldown-jump"
+          onClick={() => navigate('/admin/inventory?keyword=Salmon&level=critical')}
+        >
+          Jump to Salmon critical
+        </button>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory?keyword=SKU-WAND-91']}>
+        <DrilldownDriver />
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(adminApi.getProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: 'SKU-WAND-91', page: 0, size: 20, sort: 'lowstock' }),
+        expect.any(Object),
+      );
+    });
+    const searchInput = await screen.findByLabelText('Search: Inventory management');
+    expect((searchInput as HTMLInputElement).value).toBe('SKU-WAND-91');
+
+    fireEvent.click(screen.getByTestId('inventory-drilldown-jump'));
+
+    await waitFor(() => {
+      expect(adminApi.getProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: 'Salmon', level: 'critical', page: 0, size: 20, sort: 'lowstock' }),
+        expect.any(Object),
+      );
+    });
+    expect((screen.getByLabelText('Search: Inventory management') as HTMLInputElement).value).toBe('Salmon');
   });
 });

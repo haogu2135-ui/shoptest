@@ -108,6 +108,7 @@ const Login = lazy(() => import('./pages/Login'));
 const IpBlacklistManagement = lazy(() => import('./pages/IpBlacklistManagement'));
 const LogisticsCarrierManagement = lazy(() => import('./pages/LogisticsCarrierManagement'));
 const LogManagement = lazy(() => import('./pages/LogManagement'));
+const LoyaltyManagement = lazy(() => import('./pages/LoyaltyManagement'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const NotificationManagement = lazy(() => import('./pages/NotificationManagement'));
 const OrderManagement = lazy(() => import('./pages/OrderManagement'));
@@ -1595,6 +1596,7 @@ const App: React.FC = () => {
                 <Route path="logistics-carriers" element={adminRouteElement('admin-logistics-carriers', <LogisticsCarrierManagement />)} />
                 <Route path="coupons" element={adminRouteElement('admin-coupons', <CouponManagement />)} />
                 <Route path="users" element={adminRouteElement('admin-users', <UserManagement />)} />
+                <Route path="loyalty" element={adminRouteElement('admin-loyalty', <LoyaltyManagement />)} />
                 <Route path="permissions" element={adminRouteElement('admin-permissions', <PermissionManagement />)} />
                 <Route path="reviews" element={adminRouteElement('admin-reviews', <ReviewManagement />)} />
                 <Route path="questions" element={adminRouteElement('admin-questions', <ProductQuestionManagement />)} />

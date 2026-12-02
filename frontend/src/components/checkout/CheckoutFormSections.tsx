@@ -10,7 +10,7 @@ import ShopCascader, { type ShopCascaderOption } from '../ShopCascader';
 import ShopTag from '../ShopTag';
 import ShopAlert from '../ShopAlert';
 import ShopPopconfirm from '../ShopPopconfirm';
-import type { CartItem, OrderInvoicePayload, UserAddress } from '../../types';
+import type { CartItem, LoyaltyRewardOption, OrderInvoicePayload, UserAddress } from '../../types';
 import {
   MEXICO_POSTAL_CODE_REGEX,
   MEXICO_RFC_REGEX,
@@ -42,6 +42,11 @@ export type CheckoutBillingContextValue = {
   onRemoveGuestPromoCode?: () => void;
   loyaltyTierMultiplier?: number;
   estimatedLoyaltyPoints?: number;
+  loyaltyPointsBalance?: number | null;
+  loyaltyRewardCatalog?: LoyaltyRewardOption[];
+  redeemingLoyaltyCode?: string | null;
+  loyaltyRedeemFeedback?: { type: 'success' | 'error'; text: string } | null;
+  onRedeemLoyaltyReward?: (rewardCode: string) => void | Promise<void>;
 };
 
 export const CheckoutBillingContext = React.createContext<CheckoutBillingContextValue>({});
@@ -1296,6 +1301,77 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
   const billingContext = React.useContext(CheckoutBillingContext);
   const appliedGuestPromoCode = isGuestCheckout ? String(billingContext.appliedGuestPromoCode || '').trim() : '';
   const onRemoveGuestPromoCode = isGuestCheckout ? billingContext.onRemoveGuestPromoCode : undefined;
+  const loyaltyPointsBalance = !isGuestCheckout && typeof billingContext.loyaltyPointsBalance === 'number'
+    ? Math.max(0, Math.floor(billingContext.loyaltyPointsBalance))
+    : null;
+  const loyaltyRewardCatalog = !isGuestCheckout && Array.isArray(billingContext.loyaltyRewardCatalog)
+    ? billingContext.loyaltyRewardCatalog
+    : [];
+  const redeemingLoyaltyCode = !isGuestCheckout ? (billingContext.redeemingLoyaltyCode || null) : null;
+  const loyaltyRedeemFeedback = !isGuestCheckout ? (billingContext.loyaltyRedeemFeedback || null) : null;
+  const onRedeemLoyaltyReward = !isGuestCheckout ? billingContext.onRedeemLoyaltyReward : undefined;
+  const sortedLoyaltyRewards = React.useMemo(
+    () => [...loyaltyRewardCatalog].sort((a, b) => a.pointsCost - b.pointsCost),
+    [loyaltyRewardCatalog],
+  );
+  const affordableLoyaltyRewards = React.useMemo(
+    () => (loyaltyPointsBalance === null
+      ? []
+      : sortedLoyaltyRewards.filter((reward) => reward.pointsCost <= loyaltyPointsBalance)),
+    [loyaltyPointsBalance, sortedLoyaltyRewards],
+  );
+  const cheapestLoyaltyReward = sortedLoyaltyRewards[0] || null;
+  const loyaltyRedeemBox = !isGuestCheckout
+    && loyaltyPointsBalance !== null
+    && sortedLoyaltyRewards.length > 0
+    && onRedeemLoyaltyReward ? (
+      <div className="checkout-page__loyaltyRedeem" data-checkout-loyalty-redeem="true">
+        <div className="checkout-page__loyaltyRedeemHead">
+          <span className="checkout-page__loyaltyRedeemTitle">
+            <ShopIcon path={SI.star} className="checkout-page__loyaltyRedeemIcon" />
+            <span>{t('pages.checkout.loyaltyRedeemTitle')}</span>
+          </span>
+          <ShopTag color="green" data-checkout-loyalty-balance="true">
+            {t('pages.checkout.loyaltyRedeemBalance', { points: loyaltyPointsBalance })}
+          </ShopTag>
+        </div>
+        {affordableLoyaltyRewards.length > 0 ? (
+          <div className="checkout-page__loyaltyRedeemActions">
+            {affordableLoyaltyRewards.map((reward) => (
+              <ShopButton
+                key={reward.code}
+                size="small"
+                type="default"
+                className="checkout-page__loyaltyRedeemBtn"
+                data-checkout-loyalty-redeem-btn={reward.code}
+                loading={redeemingLoyaltyCode === reward.code}
+                disabled={Boolean(redeemingLoyaltyCode)}
+                onClick={() => { void onRedeemLoyaltyReward(reward.code); }}
+              >
+                {t('pages.checkout.loyaltyRedeemButton', {
+                  points: reward.pointsCost,
+                  amount: formatMoney(reward.reductionAmount),
+                })}
+              </ShopButton>
+            ))}
+          </div>
+        ) : cheapestLoyaltyReward ? (
+          <span className="checkout-page__loyaltyRedeemInsufficient" data-checkout-loyalty-insufficient="true">
+            {t('pages.checkout.loyaltyRedeemInsufficient', {
+              needed: Math.max(1, cheapestLoyaltyReward.pointsCost - loyaltyPointsBalance),
+            })}
+          </span>
+        ) : null}
+        {loyaltyRedeemFeedback ? (
+          <ShopAlert
+            type={loyaltyRedeemFeedback.type}
+            showIcon
+            role={loyaltyRedeemFeedback.type === 'error' ? 'alert' : 'status'}
+            message={loyaltyRedeemFeedback.text}
+          />
+        ) : null}
+      </div>
+    ) : null;
   const showGiftRewardBanner = Boolean(giftEligible && giftUnlocked && !giftBannerDismissed);
   const giftCloseLabel = t('common.close', { defaultValue: 'Close' });
   const giftRewardBanner = showGiftRewardBanner ? (
@@ -1399,6 +1475,7 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
         </div>
         {giftRewardBanner}
         {promoCodeBox}
+        {loyaltyRedeemBox}
         <ShopSelect
           allowClear
           className="checkout-page__couponSelect"

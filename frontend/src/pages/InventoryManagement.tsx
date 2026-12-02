@@ -84,6 +84,9 @@ const parseInitialLevelFilter = (raw?: string | null): StockLevel | 'all' => {
   return STOCK_LEVEL_FILTER_VALUES.has(normalized) ? normalized : 'all';
 };
 
+const parseInitialKeyword = (params: URLSearchParams): string =>
+  (params.get('keyword') || params.get('search') || '').trim();
+
 const InventoryManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -97,7 +100,7 @@ const InventoryManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [snapshotLoaded, setSnapshotLoaded] = useState(false);
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(() => parseInitialKeyword(searchParams));
   const [categoryId, setCategoryId] = useState<number | undefined>();
   const [levelFilter, setLevelFilter] = useState<StockLevel | 'all'>(() => parseInitialLevelFilter(searchParams.get('level')));
   const [categories, setCategories] = useState<Array<{ value: string; label: string }>>([]);
@@ -115,6 +118,10 @@ const InventoryManagement: React.FC = () => {
   const [batchForm] = Form.useForm<StockAdjustFormValues>();
   const inventoryRequestSeqRef = useRef(0);
   const inventoryAbortRef = useRef<AbortController | null>(null);
+  const lastUrlFiltersRef = useRef({
+    keyword: parseInitialKeyword(searchParams),
+    level: parseInitialLevelFilter(searchParams.get('level')),
+  });
   const mountedRef = useRef(true);
   const adjustRef = useRef(false);
   const batchAdjustRef = useRef(false);
@@ -195,6 +202,25 @@ const InventoryManagement: React.FC = () => {
       exportRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const nextKeyword = parseInitialKeyword(searchParams);
+    const nextLevel = parseInitialLevelFilter(searchParams.get('level'));
+    let changed = false;
+    if (nextKeyword !== lastUrlFiltersRef.current.keyword) {
+      lastUrlFiltersRef.current.keyword = nextKeyword;
+      setKeyword(nextKeyword);
+      changed = true;
+    }
+    if (nextLevel !== lastUrlFiltersRef.current.level) {
+      lastUrlFiltersRef.current.level = nextLevel;
+      setLevelFilter(nextLevel);
+      changed = true;
+    }
+    if (changed) {
+      setPage(1);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     setSelectedRowKeys([]);

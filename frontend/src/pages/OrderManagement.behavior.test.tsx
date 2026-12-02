@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { logisticsCarrierApi, orderApi } from '../api';
 import { adminApi } from '../api/admin';
 import message from '../components/ShopMessage';
@@ -106,6 +106,18 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.statusUpdated': 'Status updated',
       'pages.adminOrders.items': 'Items',
       'pages.adminOrders.printLabel': 'Print label',
+      'pages.adminOrders.selectOrderRow': `Select order ${params?.order || ''}`,
+      'pages.adminOrders.partialRefundBaseCurrencyLabel': 'Refund Amount (MXN base currency)',
+      'pages.adminOrders.partialRefundBaseCurrencyHint': `Refunds are processed in base currency MXN. Remaining refundable: ${params?.remaining ?? ''} MXN.`,
+      'pages.adminOrders.printPackingSlips': `Print Packing Slips (${params?.count ?? 0})`,
+      'pages.adminOrders.printPackingSlipsTitle': 'Batch Packing Slips',
+      'pages.adminOrders.packingSlipOrderLabel': 'Order',
+      'pages.adminOrders.packingSlipRecipient': 'Recipient & Shipping Address',
+      'pages.adminOrders.packingSlipItems': 'Items',
+      'pages.adminOrders.packingSlipQty': 'Qty',
+      'pages.adminOrders.packingSlipTotal': 'Total',
+      'pages.adminOrders.returnApproved': 'Return Approved',
+      'pages.adminOrders.returnRefunding': 'Return Refunding',
       'common.cancel': 'Cancel',
       'common.confirm': 'Confirm',
       'common.close': 'Close',
@@ -352,7 +364,9 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     expect(refundTrigger).not.toBeNull();
     fireEvent.click(refundTrigger as HTMLButtonElement);
     const refundSection = await screen.findByTestId('admin-order-refund-amount-section');
-    expect(within(refundSection).getByText('$50.00')).toBeInTheDocument();
+    expect(within(refundSection).getByText('MXN 50.00')).toBeInTheDocument();
+    expect(within(refundSection).getByText('Refund Amount (MXN base currency)')).toBeInTheDocument();
+    expect(within(refundSection).getByText('Refunds are processed in base currency MXN. Remaining refundable: 149.50 MXN.')).toBeInTheDocument();
 
     const partialInput = document.getElementById('admin-order-partial-refund-amount') as HTMLInputElement;
     expect(partialInput).not.toBeNull();
@@ -443,15 +457,16 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       const closeDetailBtn = document.querySelector<HTMLButtonElement>('.order-management-page__detailModal button[aria-label="Close"]');
       if (closeDetailBtn) fireEvent.click(closeDetailBtn);
 
-      // Refund modal: remaining is 149.50 (199.50 - 50.00), NOT 199.50
+      // Refund modal: remaining is 149.50 (199.50 - 50.00) in explicit base MXN, NOT 199.50 or converted currency
       const refundTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
       fireEvent.click(refundTrigger as HTMLButtonElement);
       const refundModal = (await screen.findByTestId('admin-order-refund-amount-section')).closest('.order-management-page__refundModal') as HTMLElement;
-      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for $149.50');
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for MXN 149.50');
 
       const partialInput = document.getElementById('admin-order-partial-refund-amount') as HTMLInputElement;
+      expect(partialInput.placeholder).toBe('149.50 MXN');
       fireEvent.change(partialInput, { target: { value: '60' } });
-      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for $60.00');
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for MXN 60.00');
 
       const confirmAck = refundModal.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label*="Confirm refund ORD-101"]');
       fireEvent.click(confirmAck as HTMLInputElement);
@@ -750,5 +765,121 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     expect(refundBtn).not.toBeNull();
     fireEvent.click(refundBtn as HTMLButtonElement);
     expect(await screen.findByTestId('admin-order-refund-amount-section')).toBeInTheDocument();
+  });
+
+  it('wires RETURN_APPROVED and RETURN_REFUNDING global summary chips, syncs ?keyword= URL updates, and prints batch packing slips for selected orders', async () => {
+    const printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+    const ordersWithRecipients = [
+      {
+        id: 301,
+        orderNo: 'ORD-301',
+        userId: 21,
+        totalAmount: 350,
+        status: 'PENDING_SHIPMENT',
+        recipientName: 'Ana Garcia',
+        recipientPhone: '5512345678',
+        shippingAddress: 'Av. Reforma 123, CDMX',
+        createdAt: '2026-06-15T10:00:00Z',
+      },
+      {
+        id: 302,
+        orderNo: 'ORD-302',
+        userId: 22,
+        totalAmount: 180,
+        status: 'SHIPPED',
+        trackingNumber: 'TRK-302',
+        recipientName: 'Carlos Lopez',
+        recipientPhone: '5587654321',
+        shippingAddress: 'Calle Juarez 45, Monterrey',
+        createdAt: '2026-06-15T11:00:00Z',
+      },
+    ];
+    (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: ordersWithRecipients,
+        page: 1,
+        size: 20,
+        total: ordersWithRecipients.length,
+        totalPages: 1,
+        summary: {
+          RETURN_APPROVED: 7,
+          RETURN_REFUNDING: 4,
+          PENDING_SHIPMENT: 1,
+        },
+      },
+    });
+    (adminApi.getOrderItems as jest.Mock).mockImplementation((orderId: number) => Promise.resolve({
+      data: orderId === 301
+        ? [{ id: 1, productId: 10, productName: 'Deluxe Harness', quantity: 2, price: 175 }]
+        : [{ id: 2, productId: 11, productName: 'Catnip Mouse', quantity: 3, price: 60 }],
+    }));
+
+    const DeepLinkDriver: React.FC = () => {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          data-testid="simulate-command-palette-jump"
+          onClick={() => navigate('/admin/orders?keyword=ORD-302')}
+        >
+          Jump to ORD-302
+        </button>
+      );
+    };
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/admin/orders?keyword=ORD-301']}>
+          <DeepLinkDriver />
+          <OrderManagement />
+        </MemoryRouter>,
+      );
+
+      // Initial ?keyword=ORD-301 queries backend immediately
+      await waitFor(() => {
+        expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'ORD-301' }),
+          expect.any(Object),
+        );
+      });
+
+      // Global backend summary counts for RETURN_APPROVED (7) and RETURN_REFUNDING (4) render on chips
+      expect(await screen.findByRole('button', { name: 'Return Approved: 7' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Return Refunding: 4' })).toBeInTheDocument();
+
+      // Select both orders (PENDING_SHIPMENT + SHIPPED) -> Batch Packing Slips button appears with count 2
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select order ORD-301' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select order ORD-302' }));
+
+      const packingSlipsBtn = await screen.findByTestId('admin-order-print-packing-slips-btn');
+      expect(packingSlipsBtn).toHaveTextContent('Print Packing Slips (2)');
+      fireEvent.click(packingSlipsBtn);
+
+      const sheet = await screen.findByTestId('admin-order-packing-slips-sheet');
+      await waitFor(() => {
+        expect(within(sheet).getByText('Deluxe Harness')).toBeInTheDocument();
+        expect(within(sheet).getByText('Catnip Mouse')).toBeInTheDocument();
+      });
+      expect(within(sheet).getByTestId('admin-order-packing-slip-301')).toHaveTextContent('Ana Garcia');
+      expect(within(sheet).getByTestId('admin-order-packing-slip-301')).toHaveTextContent('Av. Reforma 123, CDMX');
+      expect(within(sheet).getByTestId('admin-order-packing-slip-302')).toHaveTextContent('Carlos Lopez');
+      expect(within(sheet).getByTestId('admin-order-packing-slip-302')).toHaveTextContent('Calle Juarez 45, Monterrey');
+
+      const printTrigger = screen.getByTestId('admin-order-packing-slips-print-trigger');
+      await waitFor(() => expect(printTrigger).not.toBeDisabled());
+      fireEvent.click(printTrigger);
+      expect(printSpy).toHaveBeenCalledTimes(1);
+
+      // Simulate Command Palette navigating to ?keyword=ORD-302 while mounted
+      fireEvent.click(screen.getByTestId('simulate-command-palette-jump'));
+      await waitFor(() => {
+        expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'ORD-302' }),
+          expect.any(Object),
+        );
+      });
+    } finally {
+      printSpy.mockRestore();
+    }
   });
 });

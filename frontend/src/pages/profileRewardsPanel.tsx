@@ -109,17 +109,54 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
     }
   };
 
+  const copyWithTextareaFallback = (text: string): boolean => {
+    if (typeof document === 'undefined' || !document.body || typeof document.execCommand !== 'function') {
+      return false;
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    try {
+      textarea.focus();
+      textarea.select();
+      if (typeof textarea.setSelectionRange === 'function') {
+        textarea.setSelectionRange(0, text.length);
+      }
+      return Boolean(document.execCommand('copy'));
+    } finally {
+      if (textarea.parentNode) {
+        textarea.parentNode.removeChild(textarea);
+      }
+    }
+  };
+
   const handleCopyVoucherCode = async (code: string) => {
     const normalized = String(code || '').trim();
     if (!normalized) return;
+    let copied = false;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(normalized);
-        setCopiedVoucherCode(true);
-        announceAccessibleMessage(t('pages.profile.redeemedVoucherCopied', { code: normalized }), 'success');
+        copied = true;
       }
     } catch (err: unknown) {
       reportNonBlockingError('ProfileRewardsPanel.copyVoucherCode', err);
+    }
+    if (!copied) {
+      try {
+        copied = copyWithTextareaFallback(normalized);
+      } catch (fallbackErr: unknown) {
+        reportNonBlockingError('ProfileRewardsPanel.copyVoucherCodeFallback', fallbackErr);
+      }
+    }
+    if (copied) {
+      setCopiedVoucherCode(true);
+      announceAccessibleMessage(t('pages.profile.redeemedVoucherCopied', { code: normalized }), 'success');
     }
   };
 

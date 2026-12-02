@@ -28,6 +28,29 @@ import {
 
 type CheckoutTranslationFn = (key: string, params?: Record<string, string | number>) => string;
 
+const areCartItemSnapshotsEqual = (left: CartItem[], right: CartItem[]): boolean => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (
+      a.id !== b.id
+      || a.productId !== b.productId
+      || a.quantity !== b.quantity
+      || a.price !== b.price
+      || a.stock !== b.stock
+      || a.productStatus !== b.productStatus
+      || (a.selectedSpecs || '') !== (b.selectedSpecs || '')
+      || (a.productName || '') !== (b.productName || '')
+      || (a.imageUrl || '') !== (b.imageUrl || '')
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
 type UseCartSessionDataParams = {
   cartItems: CartItem[];
   language: Language;
@@ -60,6 +83,8 @@ export const useCartSessionData = ({
   t,
 }: UseCartSessionDataParams) => {
   const mountedRef = useRef(true);
+  const latestCartItemsRef = useRef<CartItem[]>(cartItems);
+  latestCartItemsRef.current = cartItems;
   const cartSnapshotRequestRef = useRef(0);
   const cartSnapshotAbortRef = useRef<AbortController | null>(null);
   const cartSessionKeyRef = useRef(`${getLocalStorageItem('token') || ''}|${getLocalStorageItem('userId') || ''}`);
@@ -337,13 +362,52 @@ export const useCartSessionData = ({
           setSavedItems(getSavedForLaterItemsSnapshot());
         }
       }
-      const guestCartChanged = event.type === 'shop:cart-updated'
+      const cartUpdatedEvent = event.type === 'shop:cart-updated';
+      if (cartUpdatedEvent && hasAuthenticatedCartSession()) {
+        const detail = (event as CustomEvent<{ items?: unknown } | undefined>).detail;
+        if (detail && Array.isArray(detail.items)) {
+          const nextItems = normalizeCartItems(detail.items as CartItem[]);
+          if (areCartItemSnapshotsEqual(latestCartItemsRef.current, nextItems)) {
+            return;
+          }
+          invalidateCartSnapshotRequests();
+          cartSnapshotAbortRef.current?.abort();
+          const previousIds = new Set(latestCartItemsRef.current.map((item) => item.id));
+          latestCartItemsRef.current = nextItems;
+          if (nextItems.length === 0) {
+            resetCheckoutStateAfterCartMutation();
+          }
+          setLoadError(false);
+          setLoadErrorMessage(null);
+          setCartItems(nextItems);
+          if (nextItems.length === 0) {
+            setSelectedIds([]);
+          } else {
+            const checkoutableIds = new Set(nextItems.filter(canCheckout).map((item) => item.id));
+            setSelectedIds((currentIds) => {
+              const nextSelected = currentIds.filter((id) => checkoutableIds.has(id));
+              nextItems.forEach((item) => {
+                if (!previousIds.has(item.id) && checkoutableIds.has(item.id) && !nextSelected.includes(item.id)) {
+                  nextSelected.push(item.id);
+                }
+              });
+              return nextSelected;
+            });
+          }
+          if (mountedRef.current) setLoading(false);
+          return;
+        }
+        void fetchCartItems();
+        return;
+      }
+      const guestCartChanged = cartUpdatedEvent
         || (isStorageEvent && (allStorageCleared || storageEvent?.key === 'shop-guest-cart'));
-      if (!guestCartChanged || getLocalStorageItem('token')) return;
+      if (!guestCartChanged || hasAuthenticatedCartSession() || getLocalStorageItem('token')) return;
       const guestItems = normalizeCartItems(getGuestCartItems());
       if (guestItems.length === 0) {
         resetCheckoutStateAfterCartMutation();
       }
+      latestCartItemsRef.current = guestItems;
       setCartItems(guestItems);
       setSelectedIds(guestItems.filter(canCheckout).map((item) => item.id));
       if (mountedRef.current) setLoading(false);
@@ -358,7 +422,17 @@ export const useCartSessionData = ({
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, refreshStoredState);
       window.removeEventListener('storage', refreshStoredState);
     };
-  }, [fetchCartItems, resetCheckoutStateAfterCartMutation, setCartItems, setLoading, setSavedItems, setSelectedIds]);
+  }, [
+    fetchCartItems,
+    invalidateCartSnapshotRequests,
+    resetCheckoutStateAfterCartMutation,
+    setCartItems,
+    setLoadError,
+    setLoadErrorMessage,
+    setLoading,
+    setSavedItems,
+    setSelectedIds,
+  ]);
 
   return {
     beginCartSnapshotRequest,

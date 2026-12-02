@@ -1,0 +1,229 @@
+.loyalty-management-page {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.loyalty-management-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.loyalty-management-page__headerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.loyalty-management-page__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+}
+
+.loyalty-management-page__titleIcon {
+  color: #124734;
+}
+
+.loyalty-management-page__alert,
+.loyalty-management-page__loadingState,
+.loyalty-management-page__toolbar {
+  margin-bottom: 16px;
+}
+
+.loyalty-management-page__loadingState .ant-card-body {
+  min-height: 120px;
+}
+
+.loyalty-management-page__kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.loyalty-management-page__kpiCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 14px;
+  border: 1px solid #d8eadf;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fcf9 100%);
+  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.05);
+}
+
+.loyalty-management-page__kpiCard .anticon {
+  font-size: 18px;
+  color: #124734;
+}
+
+.loyalty-management-page__kpiCard strong {
+  color: #173f2b;
+  font-size: 22px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.loyalty-management-page__kpiCard span {
+  color: #5b6d61;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.loyalty-management-page__tierChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.loyalty-management-page__tierChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #d8eadf;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.loyalty-management-page__tierChip:hover {
+  border-color: #124734;
+  background: #f4fbf6;
+}
+
+.loyalty-management-page__tierChip.is-active {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.loyalty-management-page__tierChip strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.loyalty-management-page__filters {
+  width: 100%;
+}
+
+.loyalty-management-page__keywordInput {
+  width: 280px;
+}
+
+.loyalty-management-page__tierSelect {
+  width: 180px;
+}
+
+.loyalty-management-page__pointsValue {
+  color: #124734;
+}
+
+.loyalty-management-page__table .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+
+.loyalty-management-page__modalBody {
+  display: grid;
+  gap: 16px;
+}
+
+.loyalty-management-page__modalSummary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.loyalty-management-page__modalStat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #d8eadf;
+  border-radius: 8px;
+  background: #f8fcf9;
+}
+
+.loyalty-management-page__modalStat span {
+  color: #5b6d61;
+  font-size: 12px;
+}
+
+.loyalty-management-page__modalStat strong {
+  color: #173f2b;
+  font-size: 16px;
+}
+
+.loyalty-management-page__modalSection {
+  display: grid;
+  gap: 10px;
+}
+
+.loyalty-management-page__modalSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loyalty-management-page__modalSectionHeader .ant-typography {
+  margin: 0;
+}
+
+.loyalty-management-page__adjustGrid {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.loyalty-management-page__delta--pos {
+  color: #15803d;
+}
+
+.loyalty-management-page__delta--neg {
+  color: #b91c1c;
+}
+
+@media (max-width: 1080px) {
+  .loyalty-management-page__kpiStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .loyalty-management-page__kpiStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .loyalty-management-page__keywordInput,
+  .loyalty-management-page__tierSelect,
+  .loyalty-management-page__filters .ant-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .loyalty-management-page__tierChip {
+    min-height: 44px;
+  }
+
+  .loyalty-management-page__modalSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .loyalty-management-page__adjustGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

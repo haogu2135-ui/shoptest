@@ -39,7 +39,7 @@ const buildPricePresetOptions = (
   maxCatalogPrice: number,
   formatMoney: (value?: number | null) => string,
   t: ProductListTranslate,
-): Array<{ key: string; label: string; range: [number, number] }> => {
+): Array<{ key: string; label: string; range: [number, number | null] }> => {
   const ceiling = Math.max(10, Math.round(Number(maxCatalogPrice) || 0));
   const rawStops = ceiling >= 1800
     ? [300, 800, 1500]
@@ -57,7 +57,7 @@ const buildPricePresetOptions = (
     stop > 0 && stop < ceiling && (index === 0 || stop > list[index - 1])
   ));
   if (stops.length === 0) return [];
-  const presets: Array<{ key: string; label: string; range: [number, number] }> = [
+  const presets: Array<{ key: string; label: string; range: [number, number | null] }> = [
     {
       key: `under-${stops[0]}`,
       label: t('pages.productList.pricePresetUnder', { max: formatMoney(stops[0]) }),
@@ -80,7 +80,7 @@ const buildPricePresetOptions = (
   presets.push({
     key: `over-${overMin}`,
     label: t('pages.productList.pricePresetOver', { min: formatMoney(overMin) }),
-    range: [overMin, ceiling],
+    range: [overMin, null],
   });
   return presets;
 };
@@ -162,7 +162,7 @@ export const ProductListFilterPanel: React.FC<{
   clearPriceRange?: () => void;
   colors: string[];
   colorOptions: ProductListFilterOption[];
-  commitPriceRange: (value: [number, number]) => void;
+  commitPriceRange: (value: [number, number | null]) => void;
   currency?: string;
   displayedPriceRange: [number, number];
   formatMoney: (value?: number | null) => string;
@@ -174,6 +174,7 @@ export const ProductListFilterPanel: React.FC<{
   petSizeOptions: ProductListFilterOption[];
   petSizes: string[];
   priceFilterActive?: boolean;
+  priceMax?: number | null;
   priceStep: number;
   rateFromMxn?: number;
   setCurrentPage: (page: number) => void;
@@ -204,6 +205,7 @@ export const ProductListFilterPanel: React.FC<{
   petSizeOptions,
   petSizes,
   priceFilterActive,
+  priceMax,
   priceStep,
   rateFromMxn,
   setCurrentPage,
@@ -223,13 +225,16 @@ export const ProductListFilterPanel: React.FC<{
   const effectiveRate = resolveEffectiveFxRate(rateFromMxn);
   const [rangeMin, rangeMax] = displayedPriceRange;
   const isPriceRangeFiltered = priceFilterActive ?? (
-    rangeMin > 0 || rangeMax < maxCatalogPrice
+    rangeMin > 0 || (priceMax !== undefined ? priceMax !== null : rangeMax < maxCatalogPrice)
   );
+  const hasOpenUpperBound = isPriceRangeFiltered && priceMax === null;
   const syncedMinInput = isPriceRangeFiltered && rangeMin > 0
     ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
     : '';
-  const syncedMaxInput = isPriceRangeFiltered && rangeMax < maxCatalogPrice
-    ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
+  const syncedMaxInput = isPriceRangeFiltered
+    && !hasOpenUpperBound
+    && (priceMax !== undefined ? priceMax !== null : rangeMax < maxCatalogPrice)
+    ? formatMxnAsDisplayInput(priceMax ?? rangeMax, effectiveRate)
     : '';
   const [minInput, setMinInput] = useState<string>(syncedMinInput);
   const [maxInput, setMaxInput] = useState<string>(syncedMaxInput);
@@ -280,10 +285,9 @@ export const ProductListFilterPanel: React.FC<{
       return;
     }
     const nextMinMxn = trimmedMin ? convertDisplayAmountToMxn(parsedMin, effectiveRate) : 0;
-    const rawMaxMxn = parsedMax !== null
-      ? convertDisplayAmountToMxn(parsedMax, effectiveRate)
-      : Math.max(maxCatalogPrice, nextMinMxn);
-    const nextMaxMxn = Math.max(nextMinMxn, rawMaxMxn);
+    const nextMaxMxn = parsedMax !== null
+      ? Math.max(nextMinMxn, convertDisplayAmountToMxn(parsedMax, effectiveRate))
+      : null;
     setRangeError(null);
     commitPriceRange([nextMinMxn, nextMaxMxn]);
   };
@@ -307,9 +311,15 @@ export const ProductListFilterPanel: React.FC<{
           setPriceRange(value);
           setCurrentPage(1);
         }}
-        onChangeComplete={(value) => commitPriceRange(value)}
+        onChangeComplete={(value) => commitPriceRange(
+          value[0] > 0 && value[1] >= maxCatalogPrice ? [value[0], null] : value,
+        )}
       />
-      <span className="product-list__text product-list__text--secondary commerce-atomic">{formatMoney(displayedPriceRange[0])} - {formatMoney(displayedPriceRange[1])}</span>
+      <span className="product-list__text product-list__text--secondary commerce-atomic">
+        {hasOpenUpperBound
+          ? t('pages.productList.pricePresetOver', { min: formatMoney(displayedPriceRange[0]) })
+          : `${formatMoney(displayedPriceRange[0])} - ${formatMoney(displayedPriceRange[1])}`}
+      </span>
       {pricePresets.length > 0 ? (
         <div
           className="product-list__pricePresets"
@@ -319,7 +329,11 @@ export const ProductListFilterPanel: React.FC<{
           {pricePresets.map((preset) => {
             const isPresetActive = isPriceRangeFiltered
               && Math.abs(displayedPriceRange[0] - preset.range[0]) < 0.01
-              && Math.abs(displayedPriceRange[1] - preset.range[1]) < 0.01;
+              && (
+                preset.range[1] === null
+                  ? (priceMax === null || (priceMax === undefined && Math.abs(displayedPriceRange[1] - maxCatalogPrice) < 0.01))
+                  : (priceMax !== null && Math.abs((priceMax ?? displayedPriceRange[1]) - preset.range[1]) < 0.01)
+              );
             return (
               <button
                 key={preset.key}
@@ -624,6 +638,16 @@ export const ProductListEmptyPanel: React.FC<{
   navigate,
 }) => {
   const secondaryDiscoveryActions = discoveryActions.filter((action) => action.key !== 'catalog');
+  const dogFoodLabel = t('pages.productList.recoveryChipDogFood');
+  const catTreatsLabel = t('pages.productList.recoveryChipCatTreats');
+  const toysLabel = t('pages.productList.recoveryChipToys');
+  const bestsellersLabel = t('pages.productList.recoveryChipBestsellers');
+  const recoverySuggestions = [
+    { key: 'dog-food', label: dogFoodLabel, to: `/products?keyword=${encodeURIComponent(dogFoodLabel)}` },
+    { key: 'cat-treats', label: catTreatsLabel, to: `/products?keyword=${encodeURIComponent(catTreatsLabel)}` },
+    { key: 'toys', label: toysLabel, to: `/products?keyword=${encodeURIComponent(toysLabel)}` },
+    { key: 'bestsellers', label: bestsellersLabel, to: '/products?sort=positive-rate-desc' },
+  ];
 
   return (
     <PageEmpty
@@ -632,6 +656,29 @@ export const ProductListEmptyPanel: React.FC<{
       description={(
         <div className="product-list__emptyContent">
           <div>{t('pages.productList.empty')}</div>
+          <div
+            className="product-list__recoverySuggestions"
+            role="group"
+            aria-label={t('pages.productList.recoverySuggestionsTitle')}
+            data-product-list-recovery-chips="true"
+          >
+            <span className="product-list__recoverySuggestionsTitle">
+              {t('pages.productList.recoverySuggestionsTitle')}
+            </span>
+            <div className="product-list__recoveryChips">
+              {recoverySuggestions.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  className="product-list__recoveryChip"
+                  data-recovery-chip={chip.key}
+                  onClick={() => navigate(chip.to)}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {secondaryDiscoveryActions.length > 0 ? (
             <ProductListDiscoveryActions actions={secondaryDiscoveryActions} t={t} />
           ) : null}

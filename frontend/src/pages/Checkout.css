@@ -5286,3 +5286,51 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
 .checkout-page__promoCodeRemoveBtn {
   flex-shrink: 0;
 }
+
+.checkout-page__loyaltyRedeem {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d7e9dc;
+  background: linear-gradient(135deg, #f6fbf8 0%, #eef8f2 100%);
+}
+
+.checkout-page__loyaltyRedeemHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.checkout-page__loyaltyRedeemTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #124734;
+}
+
+.checkout-page__loyaltyRedeemIcon {
+  color: #d48806;
+  font-size: 14px;
+}
+
+.checkout-page__loyaltyRedeemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkout-page__loyaltyRedeemBtn {
+  font-size: 12px;
+}
+
+.checkout-page__loyaltyRedeemInsufficient {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #2f5442;
+}

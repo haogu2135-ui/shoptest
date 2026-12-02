@@ -24,7 +24,7 @@ import { formatSafeDateTime } from '../utils/dateFormat';
 import PageError from '../components/PageError';
 import { resolveProductImage } from '../utils/productMedia';
 import { isAdminRole } from '../utils/roles';
-import { getEffectiveRole, hasAdminPermission, isSuperAdminRole } from '../utils/roles';
+import { getEffectiveRole, hasAdminPermission, isSuperAdminRole, LOYALTY_PAGE_PERMISSION } from '../utils/roles';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { cancelIdleTask, scheduleIdleTask, type ScheduledIdleTask } from '../utils/idleScheduler';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
@@ -499,7 +499,8 @@ const AdminDashboard: React.FC = () => {
   const canSeeInventory = canSee('products') || canSee('inventory');
   const canSeeAuditLogs = canSee('audit-logs');
   const canSeeUsers = canSee('users');
-  const canSeeLoyalty = canSee('users') || canSee('loyalty');
+  const canSeeLoyaltyPage = canSee(LOYALTY_PAGE_PERMISSION);
+  const canSeeLoyalty = canSeeUsers || canSeeLoyaltyPage;
   const canRemindAbandonedCarts = canSee('dashboard');
   const formatOrderStatusLabel = (status?: string) => {
     const rawStatus = String(status || '').trim();
@@ -582,12 +583,40 @@ const AdminDashboard: React.FC = () => {
   const accessDeniedHandledRef = useRef(false);
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const abandonedAbortRef = useRef<AbortController | null>(null);
+  const abandonedWindowHoursRef = useRef<number>(24);
   const hasLoadedStatsRef = useRef(false);
   const lastSuccessfulRangeRef = useRef<{ trendDays: DashboardTrendRange; appliedCustomRange: CustomDateRange | null }>({
     trendDays: 7,
     appliedCustomRange: null,
   });
   const skipNextFetchRef = useRef(false);
+
+  const fetchAbandonedCarts = useCallback(async (hours: number, options?: { silentError?: boolean }) => {
+    if (typeof adminApi.getAbandonedCarts !== 'function') return;
+    abandonedAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    abandonedAbortRef.current = abortController;
+    setAbandonedLoading(true);
+    try {
+      const res = await adminApi.getAbandonedCarts(hours, 10, { signal: abortController.signal });
+      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
+      setAbandonedCartOverride(res.data || null);
+    } catch (error: unknown) {
+      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
+      if (options?.silentError) {
+        reportNonBlockingError('AdminDashboard.refreshAbandonedCarts', error);
+      } else {
+        message.error(getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language));
+      }
+    } finally {
+      if (abandonedAbortRef.current === abortController) {
+        abandonedAbortRef.current = null;
+      }
+      if (!abortController.signal.aborted) {
+        setAbandonedLoading(false);
+      }
+    }
+  }, [language, t]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -702,6 +731,12 @@ const AdminDashboard: React.FC = () => {
         lastSuccessfulRangeRef.current = { trendDays, appliedCustomRange };
         setStats(res.data);
         setLoadError('');
+        const activeStaleHours = abandonedWindowHoursRef.current;
+        if (activeStaleHours !== 24) {
+          void fetchAbandonedCarts(activeStaleHours, { silentError: true });
+        } else {
+          setAbandonedCartOverride(null);
+        }
       } catch (error: unknown) {
         if (disposed || abortController.signal.aborted || dashboardAbortRef.current !== abortController) return;
         const errorMessage = getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language);
@@ -736,7 +771,7 @@ const AdminDashboard: React.FC = () => {
       }
       abortController.abort();
     };
-  }, [appliedCustomRange, authLoading, language, navigate, reloadTick, t, token, trendDays, user?.role]);
+  }, [appliedCustomRange, authLoading, fetchAbandonedCarts, language, navigate, reloadTick, t, token, trendDays, user?.role]);
 
   useEffect(() => {
     if (!stats) {
@@ -1094,27 +1129,9 @@ const AdminDashboard: React.FC = () => {
   const effectiveRefundedAmount = periodComparison ? Number(periodComparison.current.refundedAmount || 0) : refundedAmount;
 
   const handleAbandonedWindowSelect = async (hours: number) => {
+    abandonedWindowHoursRef.current = hours;
     setAbandonedWindowHours(hours);
-    if (typeof adminApi.getAbandonedCarts !== 'function') return;
-    abandonedAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    abandonedAbortRef.current = abortController;
-    setAbandonedLoading(true);
-    try {
-      const res = await adminApi.getAbandonedCarts(hours, 10, { signal: abortController.signal });
-      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
-      setAbandonedCartOverride(res.data || null);
-    } catch (error: unknown) {
-      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
-      message.error(getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language));
-    } finally {
-      if (abandonedAbortRef.current === abortController) {
-        abandonedAbortRef.current = null;
-      }
-      if (!abortController.signal.aborted) {
-        setAbandonedLoading(false);
-      }
-    }
+    await fetchAbandonedCarts(hours);
   };
 
   const handleRemindAbandonedCarts = async (dryRun: boolean) => {
@@ -1628,11 +1645,11 @@ const AdminDashboard: React.FC = () => {
                 </ShopSpace>
               </div>
             </div>
-            {canSeeUsers ? (
+            {canSeeLoyaltyPage || canSeeUsers ? (
               <ShopButton
                 size="small"
                 type="primary"
-                onClick={() => navigate('/admin/users')}
+                onClick={() => navigate(canSeeLoyaltyPage ? '/admin/loyalty' : '/admin/users')}
               >
                 {t('pages.adminDashboard.loyaltyTileManage')}
               </ShopButton>

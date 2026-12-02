@@ -27,6 +27,7 @@ type UseProductListDerivedCatalogArgs = {
   collection: string;
   keyword: string;
   priceRange: [number, number];
+  priceMax?: number | null;
   priceFilterTouched: boolean;
   brand?: string;
   inStockOnly?: boolean;
@@ -49,6 +50,7 @@ export const useProductListDerivedCatalog = ({
   collection,
   keyword,
   priceRange,
+  priceMax,
   priceFilterTouched,
   brand = '',
   inStockOnly = false,
@@ -82,13 +84,17 @@ export const useProductListDerivedCatalog = ({
       highWaterMaxPriceRef.current = pageMaxPrice;
       return pageMaxPrice;
     }
-    const requestedCeiling = priceFilterTouched && Number.isFinite(priceRange[1]) && priceRange[1] > 0
-      ? Math.ceil(priceRange[1] / 10) * 10
+    const requestedUpperBound = priceMax !== undefined ? priceMax : priceRange[1];
+    const ceilingCandidate = requestedUpperBound !== null && Number.isFinite(requestedUpperBound) && requestedUpperBound > 0
+      ? requestedUpperBound
+      : (Number.isFinite(priceRange[0]) && priceRange[0] > 0 ? priceRange[0] : 0);
+    const requestedCeiling = priceFilterTouched && ceilingCandidate > 0
+      ? Math.ceil(ceilingCandidate / 10) * 10
       : 0;
     const nextCeiling = Math.max(pageMaxPrice, highWaterMaxPriceRef.current, requestedCeiling);
     highWaterMaxPriceRef.current = nextCeiling;
     return nextCeiling;
-  }, [collectionProducts, hasRefinementSelections, priceFilterTouched, priceRange]);
+  }, [collectionProducts, hasRefinementSelections, priceFilterTouched, priceMax, priceRange]);
 
   const priceStep = resolvePriceStep(maxCatalogPrice);
 
@@ -97,7 +103,8 @@ export const useProductListDerivedCatalog = ({
     [maxCatalogPrice, priceRange],
   );
 
-  const priceFilterActive = isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
+  const hasOpenUpperBound = priceFilterTouched && priceMax === null && displayedPriceRange[0] > 0;
+  const priceFilterActive = hasOpenUpperBound || isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
   const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors, brand, inStockOnly, minRating);
   const activeRefinementCount = activeFilterCount + (categoryId ? 1 : 0);
 
@@ -106,7 +113,9 @@ export const useProductListDerivedCatalog = ({
       ? collectionProducts
       : filterProductsByRefinements(collectionProducts, {
         priceFilterActive,
-        displayedPriceRange,
+        displayedPriceRange: hasOpenUpperBound
+          ? [displayedPriceRange[0], Number.POSITIVE_INFINITY]
+          : displayedPriceRange,
         brand,
         inStockOnly,
         minRating,
@@ -114,7 +123,7 @@ export const useProductListDerivedCatalog = ({
         materials,
         colors,
       })),
-    [brand, collectionProducts, colors, displayedPriceRange, inStockOnly, materials, minRating, petSizes, priceFilterActive, usingServerPagination],
+    [brand, collectionProducts, colors, displayedPriceRange, hasOpenUpperBound, inStockOnly, materials, minRating, petSizes, priceFilterActive, usingServerPagination],
   );
 
   const personalizedSortContext = useMemo(

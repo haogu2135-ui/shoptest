@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { orderApi } from '../api';
 import type { Language } from '../i18n';
 import type { OrderCustomer, OrderItemCustomer, OrderReorderResponse } from '../types';
+import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -17,19 +18,9 @@ import { getLocalStorageItem } from '../utils/safeStorage';
 
 const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
 
-const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => {
-  const adjustedItems = data?.adjustedItems;
-  const unavailableItems = data?.unavailableItems;
-  const priceChanges = data?.priceChanges;
-  const cartItems = data?.cartItems;
-  return {
-    addedCount: Math.max(0, Math.floor(Number(data?.addedCount) || 0)),
-    adjustedItems: Array.isArray(adjustedItems) ? adjustedItems : [],
-    unavailableItems: Array.isArray(unavailableItems) ? unavailableItems : [],
-    priceChanges: Array.isArray(priceChanges) ? priceChanges : [],
-    cartItems: Array.isArray(cartItems) ? cartItems : [],
-  };
-};
+const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => (
+  normalizeReorderSummary(data)
+);
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 
@@ -144,23 +135,26 @@ export const useProfileOrderActions = ({
       if (summary.addedCount > 0) {
         dispatchDomEvent('shop:cart-updated');
       }
-      if (setReorderSummary) {
-        setReorderSummary(summary);
-      }
+      const hasDiffs = hasReorderSummaryDiffs(summary);
       if (summary.addedCount === 0) {
+        setReorderSummary?.(summary);
         announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
         return;
       }
-      const hasDiffs = summary.adjustedItems.length > 0
-        || summary.unavailableItems.length > 0
-        || summary.priceChanges.length > 0;
+      if (hasDiffs) {
+        setReorderSummary?.(summary);
+        announceAccessibleMessage(
+          t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
+          'warning',
+        );
+        return;
+      }
+      setReorderSummary?.(null);
       announceAccessibleMessage(
         t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
-        hasDiffs ? 'warning' : 'success',
+        'success',
       );
-      if (!setReorderSummary && !hasDiffs) {
-        dispatchDomEvent('shop:open-cart');
-      }
+      dispatchDomEvent('shop:open-cart');
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       reportNonBlockingError('Profile.reorderOrder', err);

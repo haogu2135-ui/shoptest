@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 
 jest.mock('../api/admin', () => ({
   adminApi: {
@@ -35,6 +35,12 @@ jest.mock('../i18n', () => {
     useLanguage: () => ({ language: 'en', t }),
   };
 });
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => ({
+    formatMoney: (value?: number | null) => `MX$${Number(value || 0).toFixed(2)}`,
+  }),
+}));
 
 jest.mock('../utils/safeStorage', () => ({
   hasStoredValue: () => true,
@@ -433,6 +439,8 @@ describe('UserManagement admin search', () => {
 
     expect(await screen.findByTestId('admin-loyalty-modal')).toBeInTheDocument();
     expect(await screen.findByTestId('admin-loyalty-points-balance')).toHaveTextContent('320');
+    expect(screen.getByTestId('admin-loyalty-lifetime-spend')).toHaveTextContent('MX$250.50');
+    expect(screen.getByText('pages.adminLoyalty.balanceAfterColumn')).toBeInTheDocument();
     expect(screen.getByText('Order #1001')).toBeInTheDocument();
 
     const deltaInput = screen.getByLabelText(/pages\.adminLoyalty\.pointsDeltaLabel/i);
@@ -488,5 +496,48 @@ describe('UserManagement admin search', () => {
 
     expect(await screen.findByTestId('loyalty-no-adjust-permission')).toHaveTextContent('pages.adminLoyalty.noAdjustPermission');
     expect(screen.queryByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' })).not.toBeInTheDocument();
+  });
+
+  it('syncs keyword filter from ?keyword= URL searchParams on mount and navigation', async () => {
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(21, 'luna_vip')]));
+
+    const DeepLinkHarness: React.FC = () => {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => navigate('/admin/users?keyword=mateo')}>Jump Mateo</button>
+          <UserManagement />
+        </>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/users?keyword=luna_vip']}>
+        <DeepLinkHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockAdminApi.getUsersPage).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: 'luna_vip' }),
+        expect.objectContaining({ signal: expect.anything() }),
+      );
+    });
+    const searchInput = await screen.findByLabelText(/searchPlaceholder/i);
+    expect((searchInput as HTMLInputElement).value).toBe('luna_vip');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump Mateo' }));
+    expect((searchInput as HTMLInputElement).value).toBe('mateo');
+
+    await act(async () => {
+      await new Promise((resolve) => { setTimeout(resolve, KEYWORD_DEBOUNCE_WAIT_MS); });
+    });
+
+    await waitFor(() => {
+      expect(mockAdminApi.getUsersPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ keyword: 'mateo' }),
+        expect.objectContaining({ signal: expect.anything() }),
+      );
+    });
   });
 });

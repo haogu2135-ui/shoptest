@@ -9,7 +9,7 @@ import ShopSearchField from '../components/ShopSearchField';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -23,6 +23,7 @@ import type {
 } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { BASE_CURRENCY } from '../utils/market';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   DIRECT_REFUND_ORDER_STATUSES,
@@ -197,6 +198,20 @@ const hasTaxInvoiceDetails = (order?: Order | null): boolean => Boolean(
   ),
 );
 
+const PACKING_SLIPS_PRINT_BODY_CLASS = 'shop-packing-slips-print-active';
+
+type PackingSlipEntry = {
+  order: Order;
+  items: OrderItem[];
+  loadFailed?: boolean;
+};
+
+const formatBaseMxnAmount = (value?: number | null): string => {
+  const numeric = Number(value ?? 0);
+  const safe = Number.isFinite(numeric) ? numeric : 0;
+  return `${BASE_CURRENCY} ${safe.toFixed(2)}`;
+};
+
 const OrderManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -222,6 +237,9 @@ const OrderManagement: React.FC = () => {
   const [selectedOrderIds, setSelectedOrderIds] = useState<React.Key[]>([]);
   const [searchText, setSearchText] = useState(() => (searchParams.get('keyword') || searchParams.get('search') || '').trim());
   const debouncedSearchText = useDebounce(searchText.trim(), 300);
+  const [packingSlipsOpen, setPackingSlipsOpen] = useState(false);
+  const [packingSlipsLoading, setPackingSlipsLoading] = useState(false);
+  const [packingSlipEntries, setPackingSlipEntries] = useState<PackingSlipEntry[]>([]);
   const [batchShipOpen, setBatchShipOpen] = useState(false);
   const [batchTrackingPrefix, setBatchTrackingPrefix] = useState('BATCH');
   const [batchTrackingCarrierCode, setBatchTrackingCarrierCode] = useState<string | undefined>();
@@ -286,6 +304,9 @@ const OrderManagement: React.FC = () => {
   const refundPaymentAbortRef = useRef<AbortController | null>(null);
   const fetchOrdersRequestSeqRef = useRef(0);
   const fetchOrdersAbortRef = useRef<AbortController | null>(null);
+  const packingSlipsSeqRef = useRef(0);
+  const packingSlipsAbortRef = useRef<AbortController | null>(null);
+  const lastUrlKeywordRef = useRef((searchParams.get('keyword') || searchParams.get('search') || '').trim());
   const mountedRef = useRef(true);
   const canExportOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_EXPORT_PERMISSION);
   const canUpdateOrderStatus = hasAdminPermission(adminPermissions, currentRole, ORDER_STATUS_PERMISSION);
@@ -384,8 +405,21 @@ const OrderManagement: React.FC = () => {
     refundPaymentSeqRef.current += 1;
     refundPaymentAbortRef.current?.abort();
     refundPaymentAbortRef.current = null;
+    packingSlipsSeqRef.current += 1;
+    packingSlipsAbortRef.current?.abort();
+    packingSlipsAbortRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!packingSlipsOpen || typeof document === 'undefined') {
+      return;
+    }
+    document.body.classList.add(PACKING_SLIPS_PRINT_BODY_CLASS);
+    return () => {
+      document.body.classList.remove(PACKING_SLIPS_PRINT_BODY_CLASS);
+    };
+  }, [packingSlipsOpen]);
 
   useEffect(() => {
     fetchOrders({
@@ -406,6 +440,11 @@ const OrderManagement: React.FC = () => {
     }
     setFilterStatus((current) => current === nextStatus ? current : nextStatus);
     setQuickFilter((current) => current === nextQuick ? current : nextQuick);
+    const nextUrlKeyword = (searchParams.get('keyword') || searchParams.get('search') || '').trim();
+    if (nextUrlKeyword !== lastUrlKeywordRef.current) {
+      lastUrlKeywordRef.current = nextUrlKeyword;
+      setSearchText((current) => (current.trim() === nextUrlKeyword ? current : nextUrlKeyword));
+    }
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
@@ -456,14 +495,9 @@ const OrderManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const shippableIds = new Set<number>();
-    if (canFulfillOrders) {
-      for (const order of orders) {
-        if (isOrderShippable(order)) shippableIds.add(order.id);
-      }
-    }
-    setSelectedOrderIds((current) => current.filter((id) => shippableIds.has(Number(id))));
-  }, [canFulfillOrders, orders]);
+    const visibleIds = new Set<number>(orders.map((order) => order.id));
+    setSelectedOrderIds((current) => current.filter((id) => visibleIds.has(Number(id))));
+  }, [orders]);
 
   const permissionForOrderTransition = (currentStatus: string, nextStatus: string) => {
     if (nextStatus === 'PENDING_SHIPMENT') {
@@ -888,6 +922,9 @@ const OrderManagement: React.FC = () => {
   const refundOrderRemainingAmount = refundOrder
     ? Math.max(0, Math.round((Number(refundOrder.totalAmount || 0) - refundOrderCumulativeRefunded) * 100) / 100)
     : 0;
+  const refundOrderDisplayRemaining = refundOrder
+    ? (refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : Number(refundOrder.totalAmount || 0))
+    : 0;
   const effectiveRefundAmount = refundOrder
     ? (refundAmount !== null && Number.isFinite(refundAmount) && refundAmount > 0
         ? refundAmount
@@ -968,6 +1005,61 @@ const OrderManagement: React.FC = () => {
     setBatchShipOpen(false);
     setBatchTrackingPrefix('BATCH');
     setBatchTrackingCarrierCode(undefined);
+  };
+
+  const openPackingSlipsModal = async () => {
+    if (orderActionDisabled) {
+      message.warning(orderActionUnavailableMessage);
+      return;
+    }
+    if (selectedVisibleOrders.length === 0) {
+      return;
+    }
+    const targetOrders = [...selectedVisibleOrders];
+    const requestSeq = packingSlipsSeqRef.current + 1;
+    packingSlipsSeqRef.current = requestSeq;
+    packingSlipsAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    packingSlipsAbortRef.current = abortController;
+    setPackingSlipEntries(targetOrders.map((order) => ({ order, items: [] })));
+    setPackingSlipsOpen(true);
+    setPackingSlipsLoading(true);
+    try {
+      const results = await Promise.allSettled(
+        targetOrders.map((order) => adminApi.getOrderItems(order.id, { signal: abortController.signal })),
+      );
+      if (!mountedRef.current || abortController.signal.aborted || packingSlipsSeqRef.current !== requestSeq) return;
+      const resolvedEntries: PackingSlipEntry[] = targetOrders.map((order, index) => {
+        const result = results[index];
+        if (result.status === 'fulfilled') {
+          return { order, items: result.value.data || [] };
+        }
+        reportNonBlockingError('OrderManagement.loadPackingSlipItems', result.reason);
+        return { order, items: [], loadFailed: true };
+      });
+      setPackingSlipEntries(resolvedEntries);
+    } finally {
+      if (packingSlipsAbortRef.current === abortController) {
+        packingSlipsAbortRef.current = null;
+      }
+      if (mountedRef.current && packingSlipsSeqRef.current === requestSeq && !abortController.signal.aborted) {
+        setPackingSlipsLoading(false);
+      }
+    }
+  };
+
+  const closePackingSlipsModal = () => {
+    packingSlipsSeqRef.current += 1;
+    packingSlipsAbortRef.current?.abort();
+    packingSlipsAbortRef.current = null;
+    setPackingSlipsOpen(false);
+    setPackingSlipsLoading(false);
+    setPackingSlipEntries([]);
+  };
+
+  const handlePrintPackingSlips = () => {
+    if (packingSlipsLoading || packingSlipEntries.length === 0) return;
+    window.print();
   };
 
   const openCsvShipModal = () => {
@@ -1207,9 +1299,10 @@ const OrderManagement: React.FC = () => {
   };
 
   const normalizedSearchText = debouncedSearchText.trim().toLowerCase();
+  const selectedVisibleOrders = orders.filter((order) => selectedOrderIds.includes(order.id));
   const selectedVisibleShippableIds = canFulfillOrders
-    ? orders
-      .filter((order) => selectedOrderIds.includes(order.id) && isOrderShippable(order))
+    ? selectedVisibleOrders
+      .filter((order) => isOrderShippable(order))
       .map((order) => order.id)
     : [];
   const orderFallbackMetrics = orders.reduce((metrics, order) => {
@@ -1291,11 +1384,25 @@ const OrderManagement: React.FC = () => {
       filter: 'RETURN_REQUESTED',
     },
     {
+      key: 'returnApproved',
+      label: t('pages.adminOrders.returnApproved'),
+      value: orderSummary.RETURN_APPROVED ?? orderFallbackMetrics.returnApproved,
+      color: '#1d39c4',
+      filter: 'RETURN_APPROVED',
+    },
+    {
       key: 'returnShipped',
       label: t('status.RETURN_SHIPPED'),
       value: orderSummary.RETURN_SHIPPED ?? orderFallbackMetrics.returnShipped,
       color: '#08979c',
       filter: 'RETURN_SHIPPED',
+    },
+    {
+      key: 'returnRefunding',
+      label: t('pages.adminOrders.returnRefunding'),
+      value: orderSummary.RETURN_REFUNDING ?? orderFallbackMetrics.returnRefunding,
+      color: '#eb2f96',
+      filter: 'RETURN_REFUNDING',
     },
     {
       key: 'refunding',
@@ -1333,7 +1440,7 @@ const OrderManagement: React.FC = () => {
     {
       key: 'RETURN_APPROVED',
       filter: 'RETURN_APPROVED',
-      label: t('status.RETURN_APPROVED'),
+      label: t('pages.adminOrders.returnApproved'),
       value: orderSummary.RETURN_APPROVED ?? orderFallbackMetrics.returnApproved,
     },
     {
@@ -1345,7 +1452,7 @@ const OrderManagement: React.FC = () => {
     {
       key: 'RETURN_REFUNDING',
       filter: 'RETURN_REFUNDING',
-      label: t('status.RETURN_REFUNDING'),
+      label: t('pages.adminOrders.returnRefunding'),
       value: orderSummary.RETURN_REFUNDING ?? orderFallbackMetrics.returnRefunding,
     },
   ];
@@ -2015,6 +2122,18 @@ const OrderManagement: React.FC = () => {
                   {quickFilter || normalizedSearchText || invoiceFilter !== 'ALL' ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}
                 </ShopButton>
               ) : null}
+              {selectedVisibleOrders.length > 0 ? (
+                <ShopButton
+                  icon={<PrinterOutlined />}
+                  disabled={orderActionDisabled}
+                  data-testid="admin-order-print-packing-slips-btn"
+                  aria-label={t('pages.adminOrders.printPackingSlips', { count: selectedVisibleOrders.length })}
+                  title={t('pages.adminOrders.printPackingSlips', { count: selectedVisibleOrders.length })}
+                  onClick={() => { void openPackingSlipsModal(); }}
+                >
+                  {t('pages.adminOrders.printPackingSlips', { count: selectedVisibleOrders.length })}
+                </ShopButton>
+              ) : null}
               {canFulfillOrders ? (
                 <>
                   <ShopButton
@@ -2062,17 +2181,17 @@ const OrderManagement: React.FC = () => {
               columns={columns}
               dataSource={displayOrders}
               rowKey="id"
-              rowSelection={canFulfillOrders ? {
+              rowSelection={{
                 columnWidth: 56,
                 columnTitle: (checkboxNode) => labelTableSelectionCheckbox(checkboxNode, selectAllVisibleOrdersLabel),
                 selectedRowKeys: selectedOrderIds,
                 onChange: setSelectedOrderIds,
                 getCheckboxProps: (record) => ({
-                  disabled: orderActionDisabled || !isOrderShippable(record),
+                  disabled: orderActionDisabled,
                   'aria-label': t('pages.adminOrders.selectOrderRow', { order: orderDisplayLabel(record) }),
                   title: t('pages.adminOrders.selectOrderRow', { order: orderDisplayLabel(record) }),
                 }),
-              } : undefined}
+              }}
               loading={loading}
               pagination={{
                 current: orderPage.page,
@@ -2153,18 +2272,18 @@ const OrderManagement: React.FC = () => {
           <ShopTypography.Text type="secondary">
             {t('pages.adminOrders.refundConfirmHint', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
+              amount: refundOrder ? formatBaseMxnAmount(effectiveRefundAmount) : '',
             })}
           </ShopTypography.Text>
           {refundOrder ? (
             <div className="order-management-page__refundAmountBar" data-testid="admin-order-refund-amount-section">
               <div className="order-management-page__refundCumulative">
                 <span>{t('pages.adminOrders.refundedAmount')}:</span>
-                <strong className="commerce-money">{formatMoney(refundOrderCumulativeRefunded)}</strong>
+                <strong className="commerce-money">{formatBaseMxnAmount(refundOrderCumulativeRefunded)}</strong>
               </div>
               <div className="order-management-page__partialRefundField">
                 <label className="order-management-page__partialRefundLabel" htmlFor="admin-order-partial-refund-amount">
-                  {t('pages.adminOrders.partialRefundAmount')}
+                  {t('pages.adminOrders.partialRefundBaseCurrencyLabel')}
                 </label>
                 <ShopInputNumber
                   id="admin-order-partial-refund-amount"
@@ -2174,10 +2293,15 @@ const OrderManagement: React.FC = () => {
                   min={0.01}
                   precision={2}
                   status={refundAmountExceedsRemaining ? 'error' : ''}
-                  prefix={t('common.currencySymbol')}
-                  placeholder={formatMoney(refundOrderRemainingAmount > 0 ? refundOrderRemainingAmount : refundOrder.totalAmount)}
+                  prefix={BASE_CURRENCY}
+                  placeholder={`${refundOrderDisplayRemaining.toFixed(2)} ${BASE_CURRENCY}`}
                   aria-label={t('pages.adminOrders.partialRefundAmount')}
                 />
+                <ShopTypography.Text type="secondary" className="order-management-page__partialRefundCurrencyHint">
+                  {t('pages.adminOrders.partialRefundBaseCurrencyHint', {
+                    remaining: refundOrderDisplayRemaining.toFixed(2),
+                  })}
+                </ShopTypography.Text>
               </div>
             </div>
           ) : null}
@@ -2248,13 +2372,13 @@ const OrderManagement: React.FC = () => {
             disabled={orderActionDisabled}
             aria-label={t('pages.adminOrders.refundConfirmAcknowledge', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
+              amount: refundOrder ? formatBaseMxnAmount(effectiveRefundAmount) : '',
             })}
             onChange={(event) => setRefundConfirmed(event.target.checked)}
           >
             {t('pages.adminOrders.refundConfirmAcknowledge', {
               orderNo: refundOrder?.orderNo || refundOrder?.id || '',
-              amount: refundOrder ? formatMoney(effectiveRefundAmount) : '',
+              amount: refundOrder ? formatBaseMxnAmount(effectiveRefundAmount) : '',
             })}
           </ShopCheckbox>
           <ShopInput
@@ -3000,6 +3124,139 @@ const OrderManagement: React.FC = () => {
         onOk={submitStatusConfirm}
         onCancel={closeStatusConfirm}
       />
+      <ShopModal
+        title={t('pages.adminOrders.printPackingSlipsTitle')}
+        open={packingSlipsOpen}
+        rootClassName="order-packing-slips-modal-root"
+        className="profile-mobile-safe-modal order-management-page__packingSlipsModal"
+        width={820}
+        closeLabel={t('common.close')}
+        onClose={closePackingSlipsModal}
+        footer={(
+          <ShopSpace wrap className="order-management-page__packingSlipsFooter order-management-page__noPrint">
+            <ShopButton onClick={closePackingSlipsModal}>
+              {t('common.close')}
+            </ShopButton>
+            <ShopButton
+              type="primary"
+              icon={<PrinterOutlined />}
+              disabled={packingSlipsLoading || packingSlipEntries.length === 0}
+              loading={packingSlipsLoading}
+              data-testid="admin-order-packing-slips-print-trigger"
+              onClick={handlePrintPackingSlips}
+            >
+              {t('pages.adminOrders.printPackingSlips', { count: packingSlipEntries.length })}
+            </ShopButton>
+          </ShopSpace>
+        )}
+      >
+        <div
+          className="order-management-page__packingSlipsSheet"
+          data-testid="admin-order-packing-slips-sheet"
+          aria-busy={packingSlipsLoading}
+        >
+          {packingSlipEntries.map((entry) => {
+            const totalUnits = entry.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+            return (
+              <article
+                key={entry.order.id}
+                className="order-management-page__packingSlipCard"
+                data-testid={`admin-order-packing-slip-${entry.order.id}`}
+              >
+                <header className="order-management-page__packingSlipHeader">
+                  <div className="order-management-page__packingSlipOrderMeta">
+                    <span className="order-management-page__packingSlipEyebrow">
+                      {t('pages.adminOrders.packingSlipOrderLabel')}
+                    </span>
+                    <strong className="order-management-page__packingSlipOrderNo">
+                      {orderDisplayLabel(entry.order)}
+                    </strong>
+                  </div>
+                  <div className="order-management-page__packingSlipHeaderRight">
+                    <ShopTag color={getOrderStatusColor(entry.order.status)}>
+                      {formatOrderStatusLabel(entry.order.status)}
+                    </ShopTag>
+                    {entry.order.trackingNumber ? (
+                      <span className="order-management-page__packingSlipTracking">
+                        {entry.order.trackingNumber}
+                      </span>
+                    ) : null}
+                    <span className="order-management-page__packingSlipDate">
+                      {entry.order.createdAt ? new Date(entry.order.createdAt).toLocaleString(dateLocale) : '-'}
+                    </span>
+                  </div>
+                </header>
+                <section className="order-management-page__packingSlipSection">
+                  <div className="order-management-page__packingSlipSectionTitle">
+                    {t('pages.adminOrders.packingSlipRecipient')}
+                  </div>
+                  <div className="order-management-page__packingSlipRecipient">
+                    {orderRecipientLine(entry.order) ? (
+                      <strong>{orderRecipientLine(entry.order)}</strong>
+                    ) : (
+                      <strong>{orderCustomerLabel(entry.order)}</strong>
+                    )}
+                    <p>{entry.order.shippingAddress || '-'}</p>
+                    {entry.order.customerNote?.trim() ? (
+                      <p className="order-management-page__packingSlipNote">
+                        <strong>{t('pages.adminOrders.customerNote')}:</strong> {entry.order.customerNote.trim()}
+                      </p>
+                    ) : null}
+                  </div>
+                </section>
+                <section className="order-management-page__packingSlipSection">
+                  <div className="order-management-page__packingSlipSectionTitle">
+                    {t('pages.adminOrders.packingSlipItems')}
+                  </div>
+                  <table className="order-management-page__packingSlipTable">
+                    <thead>
+                      <tr>
+                        <th>{t('pages.adminOrders.product')}</th>
+                        <th>{t('pages.adminOrders.specs')}</th>
+                        <th className="order-management-page__packingSlipQtyCol">{t('pages.adminOrders.packingSlipQty')}</th>
+                        <th className="order-management-page__packingSlipAmountCol">{t('common.subtotal')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {packingSlipsLoading && entry.items.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="order-management-page__packingSlipMuted">
+                            {t('common.loading')}
+                          </td>
+                        </tr>
+                      ) : entry.items.length > 0 ? (
+                        entry.items.map((item) => (
+                          <tr key={item.id}>
+                            <td>{orderItemProductName(item)}</td>
+                            <td>{formatLabelSpecs(item.selectedSpecs) || '-'}</td>
+                            <td className="order-management-page__packingSlipQtyCol">{item.quantity}</td>
+                            <td className="order-management-page__packingSlipAmountCol commerce-money">
+                              {formatMoney(Number(item.price || 0) * Number(item.quantity || 0))}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="order-management-page__packingSlipMuted">
+                            {t('pages.adminOrders.noItemData')}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </section>
+                <footer className="order-management-page__packingSlipSummary">
+                  <span>
+                    {t('pages.adminOrders.packingSlipTotal')}
+                    {totalUnits > 0 ? ` (${totalUnits})` : ''}
+                  </span>
+                  <strong className="commerce-money">{formatMoney(entry.order.totalAmount)}</strong>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+      </ShopModal>
     </div>
   );
 };

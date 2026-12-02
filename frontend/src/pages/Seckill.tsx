@@ -29,6 +29,7 @@ import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { filterPaymentChannelsForMarket, resolvePaymentChannelTitle } from '../utils/paymentMethods';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { buildBreadcrumbStructuredData, buildItemListStructuredData } from '../utils/structuredData';
+import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import './Seckill.css';
 
 type PurchaseForm = {
@@ -41,6 +42,20 @@ type PurchaseForm = {
 };
 
 const SECKILL_PURCHASE_BODY_CLASS = 'shop-seckill-purchase-open';
+const SECKILL_CAMPAIGN_TAB_KEYS = ['ALL', 'LIVE', 'UPCOMING'] as const;
+const SECKILL_TABPANEL_ID = 'seckill-campaigns-tabpanel';
+const getSeckillTabId = (key: string) => `seckill-tab-${key.toLowerCase()}`;
+
+const createSeckillIdempotencyKey = () => (
+  typeof window !== 'undefined' && window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `seckill-${Date.now()}-${Math.random().toString(36).slice(2)}`
+);
+
+const isTerminalSeckillPurchaseError = (error: unknown): boolean => {
+  const status = Number((error as { response?: { status?: number } } | null | undefined)?.response?.status);
+  return Number.isFinite(status) && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 
 const initialForm: PurchaseForm = {
   quantity: 1,
@@ -99,6 +114,7 @@ const Seckill: React.FC = () => {
   const paymentChannelsAbortRef = useRef<AbortController | null>(null);
   const accountPrefillAbortRef = useRef<AbortController | null>(null);
   const purchaseAbortRef = useRef<AbortController | null>(null);
+  const purchaseIdempotencyKeysRef = useRef<Map<string, string>>(new Map());
 
   submitLoadingRef.current = submitLoading;
 
@@ -673,9 +689,12 @@ const Seckill: React.FC = () => {
     purchaseAbortRef.current?.abort();
     const abortController = createApiAbortController();
     purchaseAbortRef.current = abortController;
-    const key = typeof window !== 'undefined' && window.crypto?.randomUUID
-      ? window.crypto.randomUUID()
-      : `seckill-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const purchaseKeySlot = `${selected.campaign.id}:${selected.item.id}`;
+    let key = purchaseIdempotencyKeysRef.current.get(purchaseKeySlot);
+    if (!key) {
+      key = createSeckillIdempotencyKey();
+      purchaseIdempotencyKeysRef.current.set(purchaseKeySlot, key);
+    }
     try {
       const response = await seckillApi.purchase(selected.campaign.id, {
         itemId: selected.item.id,
@@ -684,6 +703,7 @@ const Seckill: React.FC = () => {
         selectedSpecs: Object.keys(selectedOptions).length > 0 ? JSON.stringify(selectedOptions) : undefined,
       }, key, { signal: abortController.signal });
       if (abortController.signal.aborted || !mountedRef.current) return;
+      purchaseIdempotencyKeysRef.current.delete(purchaseKeySlot);
       const message = t('pages.seckill.orderCreated');
       announceAccessibleMessage(message, 'success');
       if (response.data.orderNo) {
@@ -692,6 +712,9 @@ const Seckill: React.FC = () => {
       }
     } catch (requestError) {
       if (abortController.signal.aborted || !mountedRef.current) return;
+      if (isTerminalSeckillPurchaseError(requestError)) {
+        purchaseIdempotencyKeysRef.current.delete(purchaseKeySlot);
+      }
       const message = getApiErrorMessage(requestError, t('pages.seckill.purchaseFailed'), language);
       announceAccessibleMessage(message, 'error');
       setPurchaseError(message);
@@ -826,11 +849,22 @@ const Seckill: React.FC = () => {
               return (
                 <button
                   key={tab.key}
+                  id={getSeckillTabId(tab.key)}
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  aria-controls={SECKILL_TABPANEL_ID}
+                  tabIndex={active ? 0 : -1}
                   className={`seckill-page__tab${active ? ' seckill-page__tab--active' : ''}`}
                   onClick={() => setCampaignTab(tab.key)}
+                  onKeyDown={(event) => {
+                    handleRovingTablistKeyDown(event, {
+                      tabKeys: [...SECKILL_CAMPAIGN_TAB_KEYS],
+                      activeKey: campaignTab,
+                      onActivate: (nextKey) => setCampaignTab(nextKey as 'ALL' | 'LIVE' | 'UPCOMING'),
+                      getTabElementId: getSeckillTabId,
+                    });
+                  }}
                 >
                   <span>{tab.label}</span>
                   <span className="seckill-page__tabCount">{tab.count}</span>
@@ -838,6 +872,11 @@ const Seckill: React.FC = () => {
               );
             })}
           </div>
+          <div
+            id={SECKILL_TABPANEL_ID}
+            role="tabpanel"
+            aria-labelledby={getSeckillTabId(campaignTab)}
+          >
           {visibleCampaigns.length === 0 ? (
             <PageEmpty
               className="seckill-page__emptyState seckill-page__emptyTabState"
@@ -962,6 +1001,7 @@ const Seckill: React.FC = () => {
           })}
         </div>
           )}
+          </div>
         </>
       )}
 

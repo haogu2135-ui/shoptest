@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { auditActionOptions } from './SecurityAuditLogManagement';
+import { auditActionOptions, auditResourceTypeOptions } from './SecurityAuditLogManagement';
 
 jest.mock('../api/admin', () => ({
   adminApi: {},
@@ -51,6 +51,20 @@ describe('SecurityAuditLogManagement i18n labels', () => {
     expect(auditActionOptions).toContain('BUG_SCAN');
     expect(auditActionOptions).not.toContain('SECKILL_ACTIVITY_CREATE');
     expect(auditActionOptions).not.toContain('INVENTORY_EXPORT');
+    expect(auditResourceTypeOptions).toContain('DOCKER_CONTAINER');
+    expect(auditResourceTypeOptions).toContain('SECKILL_CAMPAIGN');
+    expect(auditResourceTypeOptions).toContain('ADMIN_BUG_REPORT');
+    expect(auditResourceTypeOptions).not.toContain('DOCKER');
+    expect(auditResourceTypeOptions).not.toContain('SECKILL');
+    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
+    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
+    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
+    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
+    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
+    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
+    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
+    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
+    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
     expect(pageSource).not.toContain('ShopTextArea');
     expect(pageSource).not.toContain(' - start`');
     expect(pageSource).not.toContain(' - end`');

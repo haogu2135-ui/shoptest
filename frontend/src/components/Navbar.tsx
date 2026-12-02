@@ -981,8 +981,8 @@ const Navbar: React.FC = () => {
     const handleGlobalSearchShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target) {
+      const target = event.target;
+      if (target instanceof HTMLElement) {
         const tagName = target.tagName;
         if (
           tagName === 'INPUT'

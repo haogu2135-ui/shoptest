@@ -18,6 +18,10 @@ import {
   type ProductListUrlOverrides,
 } from '../pages/productListHelpers';
 
+type ProductListNavigationUrlOverrides = ProductListUrlOverrides & {
+  maxPrice?: number | null;
+};
+
 type UseProductListNavigationArgs = {
   navigate: NavigateFunction;
   categoryId: number | undefined;
@@ -32,6 +36,7 @@ type UseProductListNavigationArgs = {
   petSizes: string[];
   priceFilterTouched: boolean;
   priceRange: [number, number];
+  priceMax?: number | null;
   sortBy: string;
   searchHistory: string[];
   maxCatalogPrice: number;
@@ -50,6 +55,7 @@ type UseProductListNavigationArgs = {
   setPetSizes: Dispatch<SetStateAction<string[]>>;
   setPriceFilterTouched: Dispatch<SetStateAction<boolean>>;
   setPriceRange: Dispatch<SetStateAction<[number, number]>>;
+  setPriceMax?: Dispatch<SetStateAction<number | null>>;
   setSearchHistory: Dispatch<SetStateAction<string[]>>;
   setShowBackToTop: Dispatch<SetStateAction<boolean>>;
   setSortBy: Dispatch<SetStateAction<string>>;
@@ -69,6 +75,7 @@ export const useProductListNavigation = ({
   petSizes,
   priceFilterTouched,
   priceRange,
+  priceMax,
   sortBy,
   searchHistory,
   maxCatalogPrice,
@@ -87,11 +94,12 @@ export const useProductListNavigation = ({
   setPetSizes,
   setPriceFilterTouched,
   setPriceRange,
+  setPriceMax,
   setSearchHistory,
   setShowBackToTop,
   setSortBy,
 }: UseProductListNavigationArgs) => {
-  const buildProductsUrl = useCallback((overrides: ProductListUrlOverrides = {}) => {
+  const buildProductsUrl = useCallback((overrides: ProductListNavigationUrlOverrides = {}) => {
     const nextCollection = normalizeCollectionValue(overrides.collection ?? collection);
     const nextKeyword = normalizeSearchValue(overrides.keyword ?? keyword);
     const nextCategoryId = Object.prototype.hasOwnProperty.call(overrides, 'categoryId')
@@ -111,6 +119,11 @@ export const useProductListNavigation = ({
     const nextColors = normalizeOptionValues(overrides.colors ?? colors, VALID_COLORS);
     const nextPriceFilterTouched = overrides.priceFilterTouched ?? priceFilterTouched;
     const nextPriceRange = overrides.priceRange ?? priceRange;
+    const nextMaxPrice = Object.prototype.hasOwnProperty.call(overrides, 'maxPrice')
+      ? overrides.maxPrice
+      : Object.prototype.hasOwnProperty.call(overrides, 'priceRange')
+        ? (overrides.priceRange ? overrides.priceRange[1] : null)
+        : (priceMax !== undefined ? priceMax : nextPriceRange[1]);
     const nextPage = normalizePageNumber(overrides.page ?? 1);
     const params = new URLSearchParams();
     if (nextCollection) params.set('collection', nextCollection);
@@ -126,11 +139,13 @@ export const useProductListNavigation = ({
     nextColors.forEach((color) => params.append('color', color));
     if (nextPriceFilterTouched) {
       if (nextPriceRange[0] > 0) params.set('minPrice', String(nextPriceRange[0]));
-      if (nextPriceRange[1] > 0) params.set('maxPrice', String(nextPriceRange[1]));
+      if (nextMaxPrice !== null && nextMaxPrice !== undefined && nextMaxPrice > 0) {
+        params.set('maxPrice', String(nextMaxPrice));
+      }
     }
     if (nextPage > 1) params.set('page', String(nextPage));
     return `/products${params.toString() ? '?' + params.toString() : ''}`;
-  }, [brand, categoryId, collection, colors, discount, inStockOnly, keyword, materials, minRating, petSizes, priceFilterTouched, priceRange, sortBy]);
+  }, [brand, categoryId, collection, colors, discount, inStockOnly, keyword, materials, minRating, petSizes, priceFilterTouched, priceMax, priceRange, sortBy]);
 
   const updateBrand = useCallback((nextBrand: string) => {
     const normalizedBrand = normalizeBrandValue(nextBrand);
@@ -173,21 +188,36 @@ export const useProductListNavigation = ({
     navigate(buildProductsUrl({ colors: normalizedColors }));
   }, [buildProductsUrl, navigate, setColors, setCurrentPage]);
 
-  const commitPriceRange = useCallback((nextRange: [number, number]) => {
-    const normalizedRange: [number, number] = [
-      Math.max(0, Math.min(nextRange[0], nextRange[1])),
-      Math.max(nextRange[0], nextRange[1]),
-    ];
+  const commitPriceRange = useCallback((nextRange: [number, number | null]) => {
+    const normalizedMin = Math.max(0, Number.isFinite(nextRange[0]) ? nextRange[0] : 0);
+    const hasUpperBound = nextRange[1] !== null && Number.isFinite(nextRange[1]);
+    const normalizedMax = hasUpperBound ? Math.max(normalizedMin, nextRange[1] as number) : null;
+    const sliderRange: [number, number] = normalizedMax !== null
+      ? [Math.min(normalizedMin, normalizedMax), normalizedMax]
+      : [normalizedMin, Math.max(maxCatalogPrice, normalizedMin)];
     setPriceFilterTouched(true);
-    setPriceRange(normalizedRange);
+    setPriceRange(sliderRange);
+    setPriceMax?.(normalizedMax);
     setCurrentPage(1);
-    navigate(buildProductsUrl({ priceRange: normalizedRange, priceFilterTouched: true }));
-  }, [buildProductsUrl, navigate, setCurrentPage, setPriceFilterTouched, setPriceRange]);
+    navigate(buildProductsUrl({
+      priceRange: sliderRange,
+      maxPrice: normalizedMax,
+      priceFilterTouched: true,
+    }));
+  }, [buildProductsUrl, maxCatalogPrice, navigate, setCurrentPage, setPriceFilterTouched, setPriceMax, setPriceRange]);
 
   useEffect(() => {
     setPriceRange((currentRange) => {
       if (!priceFilterTouched) {
         const normalizedRange: [number, number] = [0, maxCatalogPrice];
+        return normalizedRange[0] === currentRange[0] && normalizedRange[1] === currentRange[1]
+          ? currentRange
+          : normalizedRange;
+      }
+      if (priceMax === null) {
+        const nextMin = Math.max(0, currentRange[0]);
+        const nextMax = Math.max(maxCatalogPrice, nextMin);
+        const normalizedRange: [number, number] = [nextMin, nextMax];
         return normalizedRange[0] === currentRange[0] && normalizedRange[1] === currentRange[1]
           ? currentRange
           : normalizedRange;
@@ -205,7 +235,7 @@ export const useProductListNavigation = ({
     priceRangeMaxRef.current = priceFilterTouched
       ? Math.max(priceRangeMaxRef.current, maxCatalogPrice)
       : maxCatalogPrice;
-  }, [maxCatalogPrice, priceFilterTouched, priceRangeMaxRef, setPriceRange]);
+  }, [maxCatalogPrice, priceFilterTouched, priceMax, priceRangeMaxRef, setPriceRange]);
 
   const applySort = useCallback((nextSort: string) => {
     const normalizedSort = normalizeSortValue(nextSort);
@@ -237,6 +267,7 @@ export const useProductListNavigation = ({
 
   const resetFilters = useCallback(() => {
     setPriceRange([0, maxCatalogPrice]);
+    setPriceMax?.(null);
     setPriceFilterTouched(false);
     setBrand('');
     setInStockOnly(false);
@@ -253,6 +284,7 @@ export const useProductListNavigation = ({
       materials: [],
       colors: [],
       priceRange: [0, maxCatalogPrice],
+      maxPrice: null,
       priceFilterTouched: false,
     }));
   }, [
@@ -267,6 +299,7 @@ export const useProductListNavigation = ({
     setMinRating,
     setPetSizes,
     setPriceFilterTouched,
+    setPriceMax,
     setPriceRange,
   ]);
 

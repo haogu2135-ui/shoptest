@@ -21,6 +21,15 @@ export const normalizeReorderSummary = (data?: Partial<OrderReorderResponse> | n
   };
 };
 
+export const hasReorderSummaryDiffs = (summary?: Partial<OrderReorderResponse> | null): boolean => Boolean(
+  summary
+  && (
+    (Array.isArray(summary.adjustedItems) && summary.adjustedItems.length > 0)
+    || (Array.isArray(summary.unavailableItems) && summary.unavailableItems.length > 0)
+    || (Array.isArray(summary.priceChanges) && summary.priceChanges.length > 0)
+  ),
+);
+
 export type ReorderSummaryModalProps = {
   summary: OrderReorderResponse | null;
   onClose: () => void;
@@ -38,14 +47,7 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
   t,
   className = 'profile-mobile-safe-modal profile-reorder-summary-modal',
 }) => {
-  const reorderHasChanges = Boolean(
-    summary
-    && (
-      summary.adjustedItems.length > 0
-      || summary.unavailableItems.length > 0
-      || summary.priceChanges.length > 0
-    ),
-  );
+  const reorderHasChanges = hasReorderSummaryDiffs(summary);
 
   return (
     <ShopModal

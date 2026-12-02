@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fs from 'fs';
 import path from 'path';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ensureAdminSpanishPack, ensureLanguagePack, LanguageProvider } from '../i18n';
 
 const mockGetSessions = jest.fn();
@@ -12,11 +12,17 @@ const mockMarkRead = jest.fn();
 const mockGetAppConfig = jest.fn();
 const mockCreateWebSocketTicket = jest.fn();
 
+const mockGetMyPermissions = jest.fn();
+const mockGetOrdersPage = jest.fn();
+const mockGetUserLoyalty = jest.fn();
+
 jest.mock('../api/admin', () => ({
   adminApi: {
-    getMyPermissions: jest.fn(),
+    getMyPermissions: (...args: unknown[]) => mockGetMyPermissions(...args),
     getOrder: jest.fn(),
     getOrderItems: jest.fn(),
+    getOrdersPage: (...args: unknown[]) => mockGetOrdersPage(...args),
+    getUserLoyalty: (...args: unknown[]) => mockGetUserLoyalty(...args),
   },
   adminSupportApi: {
     getSessions: (...args: unknown[]) => mockGetSessions(...args),
@@ -31,7 +37,10 @@ jest.mock('../api/admin', () => ({
   },
 }));
 
+const mockGetProfile = jest.fn();
+
 jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
   appConfigApi: {
     get: (...args: unknown[]) => mockGetAppConfig(...args),
   },
@@ -41,7 +50,7 @@ jest.mock('../api', () => ({
   supportWebSocketProtocols: jest.fn(),
   supportWebSocketUrl: jest.fn(),
   userApi: {
-    getProfile: jest.fn(),
+    getProfile: (...args: unknown[]) => mockGetProfile(...args),
   },
 }));
 
@@ -119,6 +128,10 @@ describe('SupportManagement', () => {
     mockMarkRead.mockResolvedValue({ data: {} });
     mockGetAppConfig.mockResolvedValue({ data: { runtimeMode: 'production' } });
     mockCreateWebSocketTicket.mockResolvedValue({ data: { ticket: 'ws-ticket-1', expiresInMillis: 60000 } });
+    mockGetMyPermissions.mockResolvedValue({ data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: [] } });
+    mockGetProfile.mockResolvedValue({ data: { id: 99 } });
+    mockGetOrdersPage.mockResolvedValue({ data: { items: [], page: 1, size: 5, total: 0, totalPages: 0 } });
+    mockGetUserLoyalty.mockResolvedValue({ data: null });
   });
 
   it('keeps the reply input visible after an admin selects a conversation without loaded reply permissions', async () => {
@@ -381,5 +394,126 @@ describe('SupportManagement', () => {
     expect(source).toContain("t('pages.adminSupport.openInOrderManagement')");
     expect(source).toContain('navigate(`/admin/orders?keyword=${encodeURIComponent(targetKeyword)}`)');
     expect(css).toContain('.support-management__replyReadiness--compact');
+  });
+
+  it('loads Customer 360 orders and loyalty for registered customers, inserts order snippet, links to orders, and toggles panel', async () => {
+    jest.setTimeout(15000);
+    window.localStorage.setItem('token', 'test-admin-token');
+    mockGetMyPermissions.mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'ADMIN',
+        permissions: ['support', 'support:reply', 'orders', 'loyalty'],
+      },
+    });
+    mockGetOrdersPage.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 9001,
+            orderNo: 'ORD-9001',
+            status: 'SHIPPED',
+            totalAmount: 420.5,
+            createdAt: '2026-06-05T10:00:00Z',
+          },
+        ],
+        page: 1,
+        size: 5,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    mockGetUserLoyalty.mockResolvedValue({
+      data: {
+        user: { id: 7, username: 'Customer A', email: 'customera@example.com', status: 'ACTIVE' },
+        account: {
+          userId: 7,
+          pointsBalance: 880,
+          lifetimePoints: 1200,
+          lifetimeSpend: 1540.0,
+          tier: 'GOLD',
+          tierMultiplier: 1.5,
+          nextTier: 'PAW_VIP',
+          spendToNextTier: 460,
+        },
+        ledger: { items: [], page: 0, size: 5, total: 0, totalPages: 0 },
+      },
+    });
+
+    const LocationEcho: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="support-location-echo">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/support']}>
+        <LanguageProvider>
+          <Routes>
+            <Route path="/admin/support" element={<SupportManagement />} />
+            <Route path="/admin/orders" element={<LocationEcho />} />
+          </Routes>
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /Customer A/i }, { timeout: 6000 }));
+
+    expect(await screen.findByTestId('support-customer-360-panel')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockGetOrdersPage).toHaveBeenCalledWith(
+        { search: 'Customer A', size: 5 },
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(mockGetUserLoyalty).toHaveBeenCalledWith(
+        7,
+        { page: 0, size: 5 },
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+
+    expect(await screen.findByText('ORD-9001')).toBeInTheDocument();
+    expect(screen.getByTestId('support-customer360-points')).toHaveTextContent('880');
+    expect(screen.getByText(/GOLD \(1\.5x\)/)).toBeInTheDocument();
+
+    const insertSnippetBtn = screen.getByRole('button', { name: /Insert Status: ORD-9001/i });
+    await userEvent.click(insertSnippetBtn);
+
+    const replyInput = await screen.findByRole('textbox', { name: /Customer A/i });
+    expect((replyInput as HTMLTextAreaElement).value).toContain('ORD-9001');
+
+    const toggleButtons = screen.getAllByRole('button', { name: /Toggle Customer 360° panel/i });
+    await userEvent.click(toggleButtons[0]);
+    expect(screen.queryByTestId('support-customer-360-panel')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Toggle Customer 360° panel/i }));
+    expect(await screen.findByTestId('support-customer-360-panel')).toBeInTheDocument();
+
+    const viewOrderBtn = await screen.findByRole('button', { name: /View Order: ORD-9001/i });
+    await userEvent.click(viewOrderBtn);
+    expect(await screen.findByTestId('support-location-echo')).toHaveTextContent('/admin/orders?keyword=ORD-9001');
+  });
+
+  it('shows Customer 360 permission notice and skips order/loyalty fetches when operator lacks permissions', async () => {
+    jest.setTimeout(15000);
+    window.localStorage.setItem('token', 'test-admin-token');
+    mockGetMyPermissions.mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['support'] },
+    });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /Customer A/i }, { timeout: 6000 }));
+
+    expect(await screen.findByTestId('support-customer360-no-permission')).toBeInTheDocument();
+    expect(mockGetOrdersPage).not.toHaveBeenCalled();
+    expect(mockGetUserLoyalty).not.toHaveBeenCalled();
   });
 });

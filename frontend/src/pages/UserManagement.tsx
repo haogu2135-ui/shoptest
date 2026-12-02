@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
@@ -12,7 +12,9 @@ import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminLoyaltyLedgerEntry, AdminRole, AdminUserLoyaltyResponse, User, UserAdminSummary } from '../types';
 import { useLanguage } from '../i18n';
+import { useMarket } from '../hooks/useMarket';
 import {
+  LOYALTY_ADJUST_PERMISSION,
   USERS_DELETE_PERMISSION,
   USERS_EXPORT_PERMISSION,
   USERS_STATUS_PERMISSION,
@@ -47,7 +49,6 @@ const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 type UserAccountStatus = 'ACTIVE' | 'BANNED' | 'GUEST';
 const DEFAULT_USER_PAGE_SIZE = 20;
-const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';
 const LOYALTY_LEDGER_PAGE_SIZE = 10;
 const LOYALTY_EVENT_LABEL_KEYS = new Set(['ORDER_EARN', 'ORDER_CLAWBACK', 'REDEEM_COUPON', 'ADMIN_ADJUST']);
 const LOYALTY_TIER_COLORS: Record<string, string> = {
@@ -92,6 +93,8 @@ const userStatusColors: Record<UserAccountStatus, string> = {
 
 const UserManagement: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialKeyword = (searchParams.get('keyword') || '').trim();
   const [users, setUsers] = useState<User[]>([]);
   const [summary, setSummary] = useState<UserAdminSummary | null>(null);
   const [roles, setRoles] = useState<AdminRole[]>([]);
@@ -99,7 +102,8 @@ const UserManagement: React.FC = () => {
   const [userLoadError, setUserLoadError] = useState<string | null>(null);
   const [userSnapshotLoaded, setUserSnapshotLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(initialKeyword);
+  const lastSyncedUrlKeywordRef = useRef(initialKeyword);
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [roleFilter, setRoleFilter] = useState<string | undefined>();
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -141,6 +145,7 @@ const UserManagement: React.FC = () => {
   const canExportUsers = hasAdminPermission(adminPermissions, currentRole, USERS_EXPORT_PERMISSION);
   const canAdjustLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_ADJUST_PERMISSION);
   const { t, language } = useLanguage();
+  const { formatMoney } = useMarket();
   const userActionDisabled = loading || Boolean(userLoadError) || !userSnapshotLoaded;
   const userActionUnavailableMessage = userLoadError || (loading ? t('common.loading') : t('pages.adminUsers.fetchFailed'));
   const formatRoleLabel = useCallback((roleValue?: string | null, fallbackName?: string | null) => {
@@ -290,6 +295,14 @@ const UserManagement: React.FC = () => {
       loyaltyAbortRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const nextUrlKeyword = (searchParams.get('keyword') || '').trim();
+    if (nextUrlKeyword !== lastSyncedUrlKeywordRef.current) {
+      lastSyncedUrlKeywordRef.current = nextUrlKeyword;
+      setKeyword(nextUrlKeyword);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     // Filter changes reset to the first page but must keep the page size the
@@ -1131,7 +1144,9 @@ const UserManagement: React.FC = () => {
               </div>
               <div className="user-management-page__loyaltyStat">
                 <span>{t('pages.adminLoyalty.lifetimeSpend')}</span>
-                <strong>{`${t('common.currencySymbol')}${Number(loyaltyData.account.lifetimeSpend || 0).toFixed(2)}`}</strong>
+                <strong className="commerce-money" data-testid="admin-loyalty-lifetime-spend">
+                  {formatMoney(Number(loyaltyData.account.lifetimeSpend || 0))}
+                </strong>
               </div>
             </div>
           ) : null}
@@ -1267,7 +1282,7 @@ const UserManagement: React.FC = () => {
                   ),
                 },
                 {
-                  title: t('pages.adminLoyalty.lifetimePointsColumn'),
+                  title: t('pages.adminLoyalty.balanceAfterColumn'),
                   dataIndex: 'balanceAfter',
                   key: 'balanceAfter',
                   width: 90,

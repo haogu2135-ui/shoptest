@@ -16,6 +16,8 @@ import {
   ADMIN_NAV_PAGE_PERMISSIONS,
   ADMIN_PAGE_PERMISSIONS,
   ADMIN_PERMISSION_FALLBACK_LABELS,
+  LOYALTY_ADJUST_PERMISSION,
+  LOYALTY_PAGE_PERMISSION,
   PERMISSIONS_PAGE_PERMISSION,
   adminPermissionLabelKey,
   getEffectiveRole,
@@ -36,8 +38,6 @@ import './PermissionManagement.css';
 const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 const RESERVED_ROLE_CODES = new Set(['USER', 'ADMIN', 'SUPER_ADMIN']);
-const LOYALTY_PAGE_PERMISSION = 'loyalty';
-const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';
 const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>([PERMISSIONS_PAGE_PERMISSION]);
 const EXTRA_CUSTOM_ROLE_PERMISSIONS = [LOYALTY_PAGE_PERMISSION, LOYALTY_ADJUST_PERMISSION] as const;
 const EXTRA_PERMISSION_LABEL_KEYS: Record<string, string> = {

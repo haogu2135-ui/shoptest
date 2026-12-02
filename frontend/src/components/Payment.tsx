@@ -7,6 +7,7 @@ import { createApiAbortController, paymentApi } from '../api';
 import { useLanguage } from '../i18n';
 import { createPaymentMethodOptions, filterPaymentChannelsForMarket, PaymentMethod, paymentMethodLabel } from '../utils/paymentMethods';
 import { useMarket } from '../hooks/useMarket';
+import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
 import { getApiErrorMessage } from '../utils/apiError';
 import type { PaymentChannel } from '../types';
 import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
@@ -187,6 +188,19 @@ export const Payment: React.FC<PaymentProps> = ({
                         {currency ? <ShopTag>{`${t('nav.currency')}: ${currency}`}</ShopTag> : null}
                     </div>
                 </div>
+                {currency && isNonBaseCurrency(currency) ? (
+                    <ShopAlert
+                        type="info"
+                        showIcon
+                        className="payment-modal__mxnDisclosure"
+                        data-payment-mxn-disclosure="true"
+                        message={t('pages.checkout.mxnBillingDisclosure', {
+                            currency,
+                            amount: formatMarketMoney(amount, 'MXN'),
+                        })}
+                        description={t('pages.cart.fxRateNotice')}
+                    />
+                ) : null}
                 <div
                     className="payment-modal__methodGroup"
                     role="radiogroup"

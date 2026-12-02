@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
 import message from '../components/ShopMessage';
@@ -1197,6 +1197,105 @@ describe('AdminDashboard chart accessibility', () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it('links Loyalty tile to /admin/loyalty with loyalty permission, falls back to /admin/users with users-only permission, and refreshes non-default abandoned-cart window on range change', async () => {
+    const baseDashboard = {
+      totalProducts: 12,
+      totalOrders: 50,
+      totalUsers: 30,
+      totalRevenue: 9999,
+      paidOrders: 45,
+      recentOrders: [],
+      orderStatusBreakdown: { COMPLETED: 40 },
+      salesTrend: [{ date: '2026-05-01', orders: 4, revenue: 400 }],
+      topProducts: [],
+      lowStockList: [],
+      abandonedCartInsights: {
+        staleHours: 24,
+        abandonedCartCount: 3,
+        abandonedItemCount: 6,
+        abandonedValue: 780,
+        topProducts: [],
+      },
+    };
+
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValueOnce({
+      data: { role: 'ADMIN', permissions: ['dashboard', 'loyalty'] },
+    });
+    (adminApi.getDashboard as jest.Mock)
+      .mockResolvedValueOnce({ data: baseDashboard })
+      .mockResolvedValueOnce({ data: baseDashboard });
+    (adminApi.getAbandonedCarts as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          staleHours: 72,
+          abandonedCartCount: 2,
+          abandonedItemCount: 4,
+          abandonedValue: 640,
+          topProducts: [{ productId: 91, productName: 'Stale Wand v1', sku: 'W1', stock: 5, price: 160, cartUsers: 2, totalQuantity: 4, potentialRevenue: 640 }],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          staleHours: 72,
+          abandonedCartCount: 4,
+          abandonedItemCount: 8,
+          abandonedValue: 1280,
+          topProducts: [{ productId: 92, productName: 'Fresh Wand v2', sku: 'W2', stock: 9, price: 160, cartUsers: 4, totalQuantity: 8, potentialRevenue: 1280 }],
+        },
+      });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <Routes>
+          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/loyalty" element={<div data-testid="route-admin-loyalty">Loyalty Page</div>} />
+          <Route path="/admin/users" element={<div data-testid="route-admin-users">Users Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const loyaltyTile = await screen.findByTestId('admin-dashboard-loyalty-tile', {}, { timeout: 10000 });
+    const abandonedSection = screen.getByTestId('admin-dashboard-abandoned-carts');
+
+    // Switch abandoned cart window to 72h+
+    fireEvent.click(within(abandonedSection).getByRole('button', { name: '72h+' }));
+    expect(await within(abandonedSection).findByText('Stale Wand v1', {}, { timeout: 10000 })).toBeInTheDocument();
+
+    // Change date range from 7d -> 14d: must re-fetch 72h abandoned carts instead of keeping stale data
+    fireEvent.click(screen.getByRole('button', { name: '14d' }));
+    await waitFor(() => {
+      expect(adminApi.getAbandonedCarts).toHaveBeenCalledTimes(2);
+      expect(adminApi.getAbandonedCarts).toHaveBeenLastCalledWith(72, 10, expect.any(Object));
+    }, { timeout: 10000 });
+    expect(await within(abandonedSection).findByText('Fresh Wand v2', {}, { timeout: 10000 })).toBeInTheDocument();
+
+    // Loyalty permission navigates to /admin/loyalty (even without users permission)
+    fireEvent.click(within(loyaltyTile).getByRole('button', { name: 'Manage Loyalty' }));
+    expect(await screen.findByTestId('route-admin-loyalty')).toBeInTheDocument();
+
+    unmount();
+
+    // Users-only permission (no loyalty permission) falls back to /admin/users
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValueOnce({
+      data: { role: 'ADMIN', permissions: ['dashboard', 'users'] },
+    });
+    (adminApi.getDashboard as jest.Mock).mockResolvedValueOnce({ data: baseDashboard });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <Routes>
+          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/loyalty" element={<div data-testid="route-admin-loyalty">Loyalty Page</div>} />
+          <Route path="/admin/users" element={<div data-testid="route-admin-users">Users Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const fallbackTile = await screen.findByTestId('admin-dashboard-loyalty-tile', {}, { timeout: 10000 });
+    fireEvent.click(within(fallbackTile).getByRole('button', { name: 'Manage Loyalty' }));
+    expect(await screen.findByTestId('route-admin-users')).toBeInTheDocument();
   });
 });
 
