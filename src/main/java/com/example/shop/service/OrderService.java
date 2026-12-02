@@ -10,6 +10,7 @@ import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.dto.OrderCustomerResponse;
 import com.example.shop.dto.OrderItemCustomerResponse;
 import com.example.shop.dto.OrderTrackResponse;
+import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
@@ -2969,11 +2970,175 @@ public class OrderService implements OrderModule {
         return cleaned;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public ReturnPreviewResponse previewReturn(Long id, List<ReturnItemSelection> items) {
+        if (id == null || id <= 0) {
+            return null;
+        }
+        Order order = orderRepository.findById(id);
+        if (order == null) {
+            return null;
+        }
+        List<OrderItem> orderItems = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(id);
+        if (orderItems == null) {
+            orderItems = List.of();
+        }
+        Map<Long, Integer> selectedItemQuantities = validateReturnItemSelections(orderItems, items);
+        boolean implicitFullReturn = selectedItemQuantities.isEmpty();
+
+        List<OrderItem> previewItems = new ArrayList<>(orderItems.size());
+        boolean allItemsReturned = true;
+        int totalRequestedUnits = 0;
+        for (OrderItem item : orderItems) {
+            if (item == null) {
+                continue;
+            }
+            int maxQty = item.getQuantity() == null ? 0 : Math.max(0, item.getQuantity());
+            int requestedQty = implicitFullReturn
+                    ? maxQty
+                    : selectedItemQuantities.getOrDefault(item.getId(), 0);
+            if (maxQty > 0 && requestedQty < maxQty) {
+                allItemsReturned = false;
+            }
+            totalRequestedUnits += requestedQty;
+
+            OrderItem copy = new OrderItem();
+            copy.setId(item.getId());
+            copy.setOrderId(item.getOrderId());
+            copy.setProductId(item.getProductId());
+            copy.setQuantity(maxQty);
+            copy.setReturnedQuantity(requestedQty);
+            copy.setPrice(item.getPrice());
+            copy.setProductNameSnapshot(item.getProductNameSnapshot());
+            copy.setProductName(item.getProductName());
+            previewItems.add(copy);
+        }
+
+        BigDecimal orderTotal = normalizeMoney(order.getTotalAmount());
+        BigDecimal alreadyRefunded = normalizeMoney(order.getRefundedAmount());
+        BigDecimal remainingRefundable = orderTotal.subtract(alreadyRefunded)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal scopedReturnAmount = implicitFullReturn
+                ? null
+                : computeProportionalReturnRefundAmount(order, previewItems);
+        BigDecimal estimatedRefundAmount;
+        if (totalRequestedUnits <= 0 && !implicitFullReturn) {
+            estimatedRefundAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        } else if (scopedReturnAmount == null) {
+            estimatedRefundAmount = remainingRefundable;
+        } else {
+            estimatedRefundAmount = scopedReturnAmount.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        boolean isFullReturn = implicitFullReturn || allItemsReturned;
+        boolean willReleaseCoupon = order.getUserCouponId() != null
+                && (isFullReturn || scopedReturnAmount == null);
+
+        LocalDateTime returnDeadline = calculateReturnDeadline(order);
+        boolean withinReturnWindow = returnDeadline != null && !LocalDateTime.now().isAfter(returnDeadline);
+
+        int estimatedLoyaltyClawbackPoints = 0;
+        if (loyaltyService != null && estimatedRefundAmount.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal projectedCumulative = scopedReturnAmount == null
+                    ? null
+                    : capRefundAmountToOrderTotal(
+                            order,
+                            alreadyRefunded.add(estimatedRefundAmount).setScale(2, RoundingMode.HALF_UP));
+            estimatedLoyaltyClawbackPoints = loyaltyService.estimateClawbackPointsForRefundOrReturn(
+                    order, projectedCumulative);
+        }
+
+        List<ReturnPreviewResponse.LineBreakdown> lineBreakdown = buildReturnPreviewLineBreakdown(
+                previewItems, estimatedRefundAmount);
+
+        return new ReturnPreviewResponse(
+                estimatedRefundAmount,
+                remainingRefundable,
+                isFullReturn,
+                withinReturnWindow,
+                returnDeadline,
+                willReleaseCoupon,
+                estimatedLoyaltyClawbackPoints,
+                lineBreakdown
+        );
+    }
+
+    private List<ReturnPreviewResponse.LineBreakdown> buildReturnPreviewLineBreakdown(List<OrderItem> previewItems,
+                                                                                      BigDecimal estimatedRefundAmount) {
+        if (previewItems == null || previewItems.isEmpty()) {
+            return List.of();
+        }
+        BigDecimal totalRequestedSubtotal = BigDecimal.ZERO;
+        int lastRequestedIndex = -1;
+        BigDecimal[] lineSubtotals = new BigDecimal[previewItems.size()];
+        for (int i = 0; i < previewItems.size(); i++) {
+            OrderItem item = previewItems.get(i);
+            int requestedQty = item.getReturnedQuantity() == null ? 0 : Math.max(0, item.getReturnedQuantity());
+            BigDecimal price = item.getPrice() == null ? BigDecimal.ZERO : item.getPrice();
+            if (requestedQty > 0) {
+                BigDecimal sub = price.multiply(BigDecimal.valueOf(requestedQty));
+                lineSubtotals[i] = sub;
+                totalRequestedSubtotal = totalRequestedSubtotal.add(sub);
+                lastRequestedIndex = i;
+            } else {
+                lineSubtotals[i] = BigDecimal.ZERO;
+            }
+        }
+
+        BigDecimal allocated = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        List<ReturnPreviewResponse.LineBreakdown> lines = new ArrayList<>(previewItems.size());
+        for (int i = 0; i < previewItems.size(); i++) {
+            OrderItem item = previewItems.get(i);
+            int maxQty = item.getQuantity() == null ? 0 : Math.max(0, item.getQuantity());
+            int requestedQty = item.getReturnedQuantity() == null ? 0 : Math.max(0, item.getReturnedQuantity());
+            BigDecimal lineRefund;
+            if (requestedQty <= 0 || estimatedRefundAmount.compareTo(BigDecimal.ZERO) <= 0
+                    || totalRequestedSubtotal.compareTo(BigDecimal.ZERO) <= 0) {
+                lineRefund = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else if (i == lastRequestedIndex) {
+                lineRefund = estimatedRefundAmount.subtract(allocated)
+                        .max(BigDecimal.ZERO)
+                        .setScale(2, RoundingMode.HALF_UP);
+            } else {
+                lineRefund = estimatedRefundAmount
+                        .multiply(lineSubtotals[i])
+                        .divide(totalRequestedSubtotal, 2, RoundingMode.HALF_UP);
+                BigDecimal maxRemaining = estimatedRefundAmount.subtract(allocated).max(BigDecimal.ZERO);
+                if (lineRefund.compareTo(maxRemaining) > 0) {
+                    lineRefund = maxRemaining.setScale(2, RoundingMode.HALF_UP);
+                }
+                allocated = allocated.add(lineRefund);
+            }
+            String productName = firstNonBlank(
+                    item.getProductNameSnapshot(),
+                    item.getProductName(),
+                    item.getProductId() == null ? "" : "#" + item.getProductId());
+            lines.add(new ReturnPreviewResponse.LineBreakdown(
+                    item.getId(),
+                    productName == null ? "" : productName,
+                    maxQty,
+                    requestedQty,
+                    lineRefund
+            ));
+        }
+        return lines;
+    }
+
     private Map<Long, Integer> validateReturnItemSelections(Long orderId, List<ReturnItemSelection> selections) {
         if (selections == null || selections.isEmpty()) {
             return Collections.emptyMap();
         }
         List<OrderItem> orderItems = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(orderId);
+        return validateReturnItemSelections(orderItems, selections);
+    }
+
+    private Map<Long, Integer> validateReturnItemSelections(List<OrderItem> orderItems, List<ReturnItemSelection> selections) {
+        if (selections == null || selections.isEmpty()) {
+            return Collections.emptyMap();
+        }
         Map<Long, OrderItem> itemById = new LinkedHashMap<>();
         if (orderItems != null) {
             for (OrderItem item : orderItems) {
@@ -3114,6 +3279,11 @@ public class OrderService implements OrderModule {
             return true;
         }
         Order order = claim.order;
+        if (isZeroPayableWithoutRefundablePayment(order)) {
+            log.info("Completing zero-payable return without external payment refund: orderId={}, orderNo={}",
+                    order.getId(), safeOrderNo(order));
+            return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, null, null));
+        }
         List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(order.getId());
         BigDecimal scopedReturnAmount = computeProportionalReturnRefundAmount(order, items);
         Payment refundedPayment = null;
@@ -3165,6 +3335,17 @@ public class OrderService implements OrderModule {
         }
         final Payment finalizedPayment = refundedPayment;
         return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, scopedReturnAmount, finalizedPayment));
+    }
+
+    private boolean isZeroPayableWithoutRefundablePayment(Order order) {
+        if (order == null || order.getTotalAmount() == null || order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+            return false;
+        }
+        if (paymentRepository == null || order.getId() == null) {
+            return true;
+        }
+        return paymentRepository.findLatestPaidByOrderId(order.getId()) == null
+                && paymentRepository.findLatestReconcileRequiredByOrderId(order.getId()) == null;
     }
 
     private Payment findLivePaymentForReturnRecovery(Long orderId) {
@@ -3257,7 +3438,7 @@ public class OrderService implements OrderModule {
             }
             throw new IllegalStateException("Return refund finalization failed");
         }
-        List<OrderItem> items = orderItemRepository.findByOrderId(id);
+        List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(id);
         restoreStockForRefundOrReturn(items, scopedReturnAmount == null);
         if (fullyRefundedAfterSync) {
             releaseOrderCoupon(order);
@@ -3294,23 +3475,49 @@ public class OrderService implements OrderModule {
             return claim.alreadyRefundedPayment;
         }
         Order order = claim.order;
-        Payment refundedPayment;
-        try {
-            refundedPayment = normalizedAmount == null
-                    ? refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference)
-                    : refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference, normalizedAmount);
-        } catch (RuntimeException refundError) {
-            if (claim.transitionedToRefunding
-                    && (refundError instanceof IllegalArgumentException
-                            || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
-                executeInNewTransaction(() -> {
-                    orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, claim.previousStatus);
-                    return null;
-                });
-                invalidateOrderReadCaches();
+        Payment refundedPayment = null;
+        BigDecimal refundRequestAmount = normalizedAmount;
+        if (!claim.transitionedToRefunding && !claim.reconciliationRefund && normalizedAmount != null) {
+            BigDecimal existingOrderRefunded = order.getRefundedAmount() == null
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : order.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal targetRefundedTotal = capRefundAmountToOrderTotal(
+                    order,
+                    existingOrderRefunded.add(normalizedAmount).setScale(2, RoundingMode.HALF_UP));
+            Payment livePayment = findLivePaymentForReturnRecovery(order.getId());
+            if (livePayment != null) {
+                BigDecimal liveRefunded = livePayment.getRefundedAmount() == null
+                        ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                        : livePayment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+                if ("REFUNDED".equals(livePayment.getStatus())
+                        || liveRefunded.compareTo(targetRefundedTotal) >= 0) {
+                    log.info("Skipping duplicate partial direct provider refund during RETURN_REFUNDING recovery: orderId={}, paymentId={}, paymentStatus={}, liveRefunded={}, targetRefunded={}",
+                            order.getId(), livePayment.getId(), livePayment.getStatus(), liveRefunded, targetRefundedTotal);
+                    refundedPayment = livePayment;
+                } else if (liveRefunded.compareTo(existingOrderRefunded) > 0) {
+                    refundRequestAmount = targetRefundedTotal.subtract(liveRefunded).setScale(2, RoundingMode.HALF_UP);
+                }
             }
-            throw refundError;
         }
+        if (refundedPayment == null) {
+            try {
+                refundedPayment = refundRequestAmount == null
+                        ? refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference)
+                        : refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference, refundRequestAmount);
+            } catch (RuntimeException refundError) {
+                if (claim.transitionedToRefunding
+                        && (refundError instanceof IllegalArgumentException
+                                || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
+                    executeInNewTransaction(() -> {
+                        orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, claim.previousStatus);
+                        return null;
+                    });
+                    invalidateOrderReadCaches();
+                }
+                throw refundError;
+            }
+        }
+        final Payment finalizedPayment = refundedPayment;
         // Phase 2: short transaction to finalize REFUNDED (or partial refund), restore stock, release coupon, and notify.
         return executeInNewTransaction(() -> finalizeDirectOrderRefund(
                 order,
@@ -3319,7 +3526,7 @@ public class OrderService implements OrderModule {
                 claim.cleanedReason,
                 restock,
                 normalizedAmount,
-                refundedPayment));
+                finalizedPayment));
     }
 
     private BigDecimal normalizeOptionalRefundAmount(BigDecimal amount) {
@@ -5147,7 +5354,7 @@ public class OrderService implements OrderModule {
     }
 
     private LocalDateTime calculateReturnDeadline(Order order) {
-        long windowDays = runtimeConfig.getLong("order.return-window-days", 7);
+        long windowDays = runtimeConfig == null ? 7L : runtimeConfig.getLong("order.return-window-days", 7);
         if (order == null || windowDays <= 0) {
             return null;
         }

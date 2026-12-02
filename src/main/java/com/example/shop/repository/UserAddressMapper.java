@@ -22,6 +22,8 @@ public interface UserAddressMapper {
 
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
+    int deleteByUserId(Long userId);
+
     int clearDefault(Long userId);
 
     int setDefault(@Param("id") Long id, @Param("userId") Long userId);

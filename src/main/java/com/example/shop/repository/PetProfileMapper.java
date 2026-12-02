@@ -22,4 +22,5 @@ public interface PetProfileMapper {
     int insert(PetProfile petProfile);
     int update(PetProfile petProfile);
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
+    int deleteByUserId(Long userId);
 }

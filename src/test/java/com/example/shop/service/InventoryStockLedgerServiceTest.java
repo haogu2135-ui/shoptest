@@ -38,11 +38,12 @@ class InventoryStockLedgerServiceTest {
     @Test
     void recordMovementPersistsSanitizedEntryAndSkipsInvalidProductId() {
         service.recordMovement(null, "ORDER_RESERVE", -2, 10, 8, "ORDER", "100", "CHECKOUT", "Reserved");
+        verify(ledgerRepository, never()).saveAndFlush(any());
         verify(ledgerRepository, never()).save(any());
 
         service.recordMovement(42L, "ORDER_RESERVE", -2, 10, 8, "ORDER", "100", "CHECKOUT", "Reserved");
         ArgumentCaptor<InventoryStockLedger> captor = ArgumentCaptor.forClass(InventoryStockLedger.class);
-        verify(ledgerRepository).save(captor.capture());
+        verify(ledgerRepository).saveAndFlush(captor.capture());
 
         InventoryStockLedger saved = captor.getValue();
         assertEquals(42L, saved.getProductId());

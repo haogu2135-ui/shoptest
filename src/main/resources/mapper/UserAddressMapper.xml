@@ -57,6 +57,10 @@
         DELETE FROM user_addresses WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
+    <delete id="deleteByUserId">
+        DELETE FROM user_addresses WHERE user_id = #{userId}
+    </delete>
+
     <update id="clearDefault">
         UPDATE user_addresses SET is_default = FALSE, updated_at = NOW() WHERE user_id = #{userId}
     </update>

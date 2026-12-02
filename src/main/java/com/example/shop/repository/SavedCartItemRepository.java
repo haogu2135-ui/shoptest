@@ -23,4 +23,8 @@ public interface SavedCartItemRepository extends JpaRepository<SavedCartItem, Lo
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM SavedCartItem s WHERE s.id = :id AND s.userId = :userId")
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM SavedCartItem s WHERE s.userId = :userId")
+    int deleteByUserId(@Param("userId") Long userId);
 }

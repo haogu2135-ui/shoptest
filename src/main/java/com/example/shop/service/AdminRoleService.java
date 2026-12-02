@@ -3,6 +3,7 @@ package com.example.shop.service;
 import com.example.shop.entity.AdminRole;
 import com.example.shop.entity.User;
 import com.example.shop.repository.UserMapper;
+import com.example.shop.security.UserAccountStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -304,6 +305,9 @@ public class AdminRoleService {
     }
 
     public List<String> getPermissionsForUser(User user) {
+        if (!UserAccountStatusPolicy.canIssueUserSession(user)) {
+            return List.of();
+        }
         String role = normalize(user.getRole());
         String roleCode = normalize(user.getRoleCode());
         if (SUPER_ADMIN.equals(role)) {

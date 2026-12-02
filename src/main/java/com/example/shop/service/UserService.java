@@ -20,6 +20,7 @@ import com.example.shop.entity.UserAddress;
 import com.example.shop.entity.UserCoupon;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.module.user.UserModule;
+import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.LoyaltyAccountRepository;
 import com.example.shop.repository.LoyaltyLedgerRepository;
 import com.example.shop.repository.NotificationMapper;
@@ -129,6 +130,9 @@ public class UserService implements UserModule {
 
     @Autowired(required = false)
     private SavedCartItemRepository savedCartItemRepository;
+
+    @Autowired(required = false)
+    private CartItemMapper cartItemMapper;
 
     @Autowired(required = false)
     private JdbcTemplate jdbcTemplate;
@@ -468,9 +472,31 @@ public class UserService implements UserModule {
         anonymized.setUpdatedAt(now);
         userMapper.update(anonymized);
         userMapper.updateProfileContact(id, null, null, now);
+        purgeDeactivatedUserOwnedData(id);
         invalidateCountCache();
         User updated = userMapper.findById(id);
         return updated != null ? updated : anonymized;
+    }
+
+    private void purgeDeactivatedUserOwnedData(Long userId) {
+        if (stockAlertRepository != null) {
+            stockAlertRepository.deleteByUserId(userId);
+        }
+        if (userAddressMapper != null) {
+            userAddressMapper.deleteByUserId(userId);
+        }
+        if (petProfileMapper != null) {
+            petProfileMapper.deleteByUserId(userId);
+        }
+        if (cartItemMapper != null) {
+            cartItemMapper.deleteByUserId(userId);
+        }
+        if (savedCartItemRepository != null) {
+            savedCartItemRepository.deleteByUserId(userId);
+        }
+        if (wishlistMapper != null) {
+            wishlistMapper.deleteByUserId(userId);
+        }
     }
 
     @Override

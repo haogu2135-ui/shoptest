@@ -510,7 +510,7 @@ class Round9CommerceTxHardeningTest {
                     + "tracking_number VARCHAR(80), shipped_at TIMESTAMP NULL, completed_at TIMESTAMP NULL, "
                     + "return_approved_at TIMESTAMP NULL, return_shipped_at TIMESTAMP NULL, "
                     + "refunded_at TIMESTAMP NULL, created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL)");
-            stmt.execute("CREATE TABLE order_items (id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, price DECIMAL(10,2))");
+            stmt.execute("CREATE TABLE order_items (id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, returned_quantity INT DEFAULT 0, price DECIMAL(10,2))");
             stmt.execute("CREATE TABLE user_coupons (id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT, status VARCHAR(20), claimed_at TIMESTAMP NOT NULL)");
             stmt.execute("CREATE TABLE payments (id BIGINT PRIMARY KEY, order_id BIGINT, status VARCHAR(30))");
 
@@ -534,7 +534,7 @@ class Round9CommerceTxHardeningTest {
             stmt.execute("INSERT INTO orders (id, order_no, user_id, coupon_id, status, original_amount, total_amount, discount_amount, refunded_amount, payment_method, invoice_requested, refunded_at, created_at, updated_at) VALUES "
                     + "(4, 'SO-4', 2, NULL, 'RETURNED', 150.00, 150.00, 0.00, 0.00, 'OXXO', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
 
-            stmt.execute("INSERT INTO order_items VALUES "
+            stmt.execute("INSERT INTO order_items (id, order_id, product_id, quantity, price) VALUES "
                     + "(1, 1, 10, 2, 500.00), "
                     + "(2, 2, 10, 1, 300.00), "
                     + "(3, 3, 10, 1, 200.00), "
@@ -750,11 +750,17 @@ class Round9CommerceTxHardeningTest {
         eligibleAlert.setEmail("buyer@example.com");
         eligibleAlert.setStatus(StockAlert.STATUS_ACTIVE);
 
+        User activeUser = new User();
+        activeUser.setId(5L);
+        activeUser.setEmail("buyer@example.com");
+        activeUser.setStatus("ACTIVE");
+
         when(productRepo.findAllById(List.of(10L, 11L, 12L, 13L)))
                 .thenReturn(List.of(activeInStock, inactiveInStock, activeZeroStock));
         when(alertRepo.findByProductIdInAndStatus(List.of(10L), StockAlert.STATUS_ACTIVE))
                 .thenReturn(List.of(eligibleAlert));
         when(alertRepo.markNotifiedIfActive(eq(301L), any(LocalDateTime.class))).thenReturn(1);
+        when(userRepo.findAllById(anyCollection())).thenReturn(List.of(activeUser));
 
         int notified = service.notifyRestockedProducts(List.of(10L, 11L, 12L, 13L));
 

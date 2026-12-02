@@ -43,6 +43,10 @@
         DELETE FROM wishlist WHERE user_id = #{userId} AND product_id = #{productId}
     </delete>
 
+    <delete id="deleteByUserId">
+        DELETE FROM wishlist WHERE user_id = #{userId}
+    </delete>
+
     <select id="countByUserId" resultType="int">
         SELECT COUNT(*) FROM wishlist WHERE user_id = #{userId}
     </select>

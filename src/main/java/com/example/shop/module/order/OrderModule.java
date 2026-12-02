@@ -1,6 +1,7 @@
 package com.example.shop.module.order;
 
 import com.example.shop.dto.OrderTrackResponse;
+import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.Payment;
 
@@ -78,6 +79,10 @@ public interface OrderModule extends CheckoutModule {
 
     default boolean requestReturn(Long id, Long userId, String reason, List<String> imageUrls, List<ReturnItemSelection> items) {
         return requestReturn(id, userId, reason);
+    }
+
+    default ReturnPreviewResponse previewReturn(Long id, List<ReturnItemSelection> items) {
+        throw new UnsupportedOperationException("Return preview is not supported");
     }
 
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);

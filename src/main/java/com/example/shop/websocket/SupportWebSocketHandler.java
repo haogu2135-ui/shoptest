@@ -126,7 +126,7 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
 
     @Override
     protected void handleTextMessage(WebSocketSession socket, TextMessage textMessage) throws Exception {
-        if (closeIfTokenRevoked(socket)) {
+        if (!isSessionStillAuthorized(socket)) {
             return;
         }
         markSessionActivity(socket);
@@ -428,6 +428,15 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
         }
     }
 
+    private boolean isSessionStillAuthorized(WebSocketSession socket) {
+        if (socket == null || !socket.isOpen()) {
+            return false;
+        }
+        return isAdminRole(socketRole(socket))
+                ? isAdminSessionStillAuthorized(socket)
+                : isCustomerSessionStillAuthorized(socket);
+    }
+
     private boolean isCustomerSessionStillAuthorized(WebSocketSession socket) {
         if (socket == null || !socket.isOpen()) {
             return false;
@@ -437,7 +446,9 @@ public class SupportWebSocketHandler extends TextWebSocketHandler implements Sub
         }
         Long userId = toLong(socket.getAttributes().get("userId"));
         if (userId == null) {
-            return true;
+            removeSession(socket);
+            closeSocketQuietly(socket, TOKEN_REVOKED);
+            return false;
         }
         User user = userMapper.findById(userId);
         if (!UserAccountStatusPolicy.canIssueUserSession(user) || isPasswordChangedAfterSocketAuth(user, socket)) {

@@ -58,7 +58,7 @@ class AdminAnalyticsRepositoryIntegrationTest {
                     + "id BIGINT PRIMARY KEY, order_id BIGINT, status VARCHAR(30), "
                     + "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NULL)");
             statement.execute("CREATE TABLE order_items ("
-                    + "id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, price DECIMAL(10,2))");
+                    + "id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, returned_quantity INT DEFAULT 0, price DECIMAL(10,2))");
             statement.execute("CREATE TABLE user_coupons ("
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT, status VARCHAR(20), claimed_at TIMESTAMP NOT NULL)");
             statement.execute("CREATE TABLE stock_alerts ("
@@ -171,11 +171,11 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals(1L, ((Number) stockDemand.get(1).get("activealerts")).longValue());
 
             LocalDateTime staleCutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
-            // Users 1, 2, and 5 have MAX(updated_at) <= cutoff. User 4 has an old item + fresh item so must NOT be counted!
+            // Active users 1 and 2 have MAX(updated_at) <= cutoff. User 4 has a fresh item and user 5 is GUEST (non-ACTIVE), so both are excluded!
             Map<String, Object> abandonedOverview = repo.abandonedCartOverview(staleCutoff);
-            assertEquals(3L, ((Number) abandonedOverview.get("abandonedcartcount")).longValue());
-            assertEquals(5L, ((Number) abandonedOverview.get("abandoneditemcount")).longValue());
-            assertEquals(0, new BigDecimal("350.00").compareTo(new BigDecimal(String.valueOf(abandonedOverview.get("abandonedvalue")))));
+            assertEquals(2L, ((Number) abandonedOverview.get("abandonedcartcount")).longValue());
+            assertEquals(4L, ((Number) abandonedOverview.get("abandoneditemcount")).longValue());
+            assertEquals(0, new BigDecimal("325.00").compareTo(new BigDecimal(String.valueOf(abandonedOverview.get("abandonedvalue")))));
 
             List<Map<String, Object>> abandonedProducts = repo.topAbandonedCartProducts(staleCutoff, 10);
             assertEquals(2, abandonedProducts.size());
@@ -186,8 +186,8 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals(3L, ((Number) abandonedProducts.get(0).get("totalquantity")).longValue());
             assertEquals(0, new BigDecimal("300.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(0).get("potentialrevenue")))));
             assertEquals(11L, ((Number) abandonedProducts.get(1).get("productid")).longValue());
-            assertEquals(2L, ((Number) abandonedProducts.get(1).get("cartusers")).longValue());
-            assertEquals(0, new BigDecimal("50.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(1).get("potentialrevenue")))));
+            assertEquals(1L, ((Number) abandonedProducts.get(1).get("cartusers")).longValue());
+            assertEquals(0, new BigDecimal("25.00").compareTo(new BigDecimal(String.valueOf(abandonedProducts.get(1).get("potentialrevenue")))));
 
             // Stale registered users excludes user 4 (recently active) and user 5 (GUEST)
             List<Map<String, Object>> staleUsers = repo.findStaleAbandonedCartUsers(staleCutoff, 10);

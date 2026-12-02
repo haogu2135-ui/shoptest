@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -53,7 +54,7 @@ public class InventoryStockLedgerService {
         this.productRepository = productRepository;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void recordMovement(Long productId,
                                String eventType,
                                int delta,
@@ -78,7 +79,7 @@ public class InventoryStockLedgerService {
         entry.setActorName(truncateNullable(actorName, MAX_ACTOR_NAME_LENGTH));
         entry.setReason(truncateNullable(reason, MAX_REASON_LENGTH));
         entry.setCreatedAt(LocalDateTime.now());
-        inventoryStockLedgerRepository.save(entry);
+        inventoryStockLedgerRepository.saveAndFlush(entry);
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)

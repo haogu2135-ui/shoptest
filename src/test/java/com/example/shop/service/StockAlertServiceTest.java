@@ -207,7 +207,7 @@ class StockAlertServiceTest {
         when(productRepository.findAllById(anyCollection()))
                 .thenReturn(List.of(product(10L, "Smart Feeder", 15, "ACTIVE")));
         when(userRepository.findAllById(anyCollection()))
-                .thenReturn(List.of(user(6L, "fallback@example.com")));
+                .thenReturn(List.of(user(5L, "stored@example.com"), user(6L, "fallback@example.com")));
 
         int notified = service.notifyRestockedProducts(List.of(10L, 10L));
 

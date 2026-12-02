@@ -145,7 +145,7 @@ public class RefundService {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
                 if (requestedAmount != null) {
-                    throw new IllegalStateException("Payment has already been fully refunded");
+                    throw new DeterministicRefundRejectionException("Payment has already been fully refunded");
                 }
                 return RefundClaim.alreadyRefunded(refunded);
             }
@@ -158,7 +158,7 @@ public class RefundService {
                 String inferredStatus = inferExistingRefundingStatus(order, latest);
                 return RefundClaim.existingRefunding(latest, inferredStatus, effective, already, partial);
             }
-            throw new IllegalStateException("No paid payment found for refund");
+            throw new DeterministicRefundRejectionException("No paid payment found for refund");
         }
         BigDecimal alreadyRefunded = safeRefundedAmount(payment);
         BigDecimal effectiveAmount = resolveEffectiveRefundAmount(payment, alreadyRefunded, requestedAmount);
@@ -168,6 +168,9 @@ public class RefundService {
         if (claimed == 0) {
             String latestStatus = resolveLatestPaymentStatus(payment.getId());
             if (STATUS_REFUNDED.equals(latestStatus)) {
+                if (requestedAmount != null) {
+                    throw new DeterministicRefundRejectionException("Payment has already been fully refunded");
+                }
                 return RefundClaim.alreadyRefunded(paymentRepository.findById(payment.getId()));
             }
             if (STATUS_REFUNDING.equals(latestStatus)) {
@@ -182,7 +185,7 @@ public class RefundService {
                         : inferExistingRefundingStatus(order, target);
                 return RefundClaim.existingRefunding(target, inferredStatus, latestEffective, latestAlready, latestPartial);
             }
-            throw new IllegalStateException("Refund state claim failed");
+            throw new DeterministicRefundRejectionException("Refund state claim failed");
         }
         return RefundClaim.newlyClaimed(payment, claimedStatus, effectiveAmount, alreadyRefunded, partialRefund);
     }
@@ -197,11 +200,11 @@ public class RefundService {
     private BigDecimal resolveEffectiveRefundAmount(Payment payment, BigDecimal alreadyRefunded, BigDecimal requestedAmount) {
         BigDecimal paymentAmount = payment == null ? null : payment.getAmount();
         if (paymentAmount == null || paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException("Payment amount is invalid");
+            throw new DeterministicRefundRejectionException("Payment amount is invalid");
         }
         BigDecimal remaining = paymentAmount.subtract(alreadyRefunded).setScale(2, RoundingMode.HALF_UP);
         if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException("No refundable balance remains for this payment");
+            throw new DeterministicRefundRejectionException("No refundable balance remains for this payment");
         }
         if (requestedAmount == null) {
             return remaining;

@@ -34,8 +34,8 @@
             p.category_id AS categoryId,
             COALESCE(NULLIF(TRIM(MAX(c.name)), ''), CASE WHEN p.category_id IS NULL THEN 'Uncategorized' ELSE CONCAT('#', p.category_id) END) AS categoryName,
             COUNT(DISTINCT oi.order_id) AS orders,
-            COALESCE(SUM(oi.quantity), 0) AS quantity,
-            COALESCE(SUM(oi.price * oi.quantity), 0) AS revenue
+            COALESCE(SUM(GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0)), 0) AS quantity,
+            COALESCE(SUM(oi.price * GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0)), 0) AS revenue
         FROM order_items oi
         INNER JOIN orders o ON o.id = oi.order_id
         LEFT JOIN products p ON p.id = oi.product_id
@@ -44,6 +44,7 @@
           AND o.created_at &lt; #{endExclusive}
           AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
                OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
+          AND GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0) &gt; 0
         GROUP BY p.category_id
         ORDER BY revenue DESC, quantity DESC, categoryId ASC
         LIMIT #{limit}
@@ -53,8 +54,8 @@
         SELECT
             COALESCE(NULLIF(TRIM(p.brand), ''), 'Unbranded') AS brand,
             COUNT(DISTINCT oi.order_id) AS orders,
-            COALESCE(SUM(oi.quantity), 0) AS quantity,
-            COALESCE(SUM(oi.price * oi.quantity), 0) AS revenue
+            COALESCE(SUM(GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0)), 0) AS quantity,
+            COALESCE(SUM(oi.price * GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0)), 0) AS revenue
         FROM order_items oi
         INNER JOIN orders o ON o.id = oi.order_id
         LEFT JOIN products p ON p.id = oi.product_id
@@ -62,6 +63,7 @@
           AND o.created_at &lt; #{endExclusive}
           AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
                OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
+          AND GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0) &gt; 0
         GROUP BY COALESCE(NULLIF(TRIM(p.brand), ''), 'Unbranded')
         ORDER BY revenue DESC, quantity DESC, brand ASC
         LIMIT #{limit}
@@ -167,8 +169,10 @@
             GROUP BY user_id
             HAVING MAX(updated_at) &lt;= #{cutoff}
         ) stale_carts ON stale_carts.user_id = ci.user_id
+        INNER JOIN users u ON u.id = ci.user_id
         INNER JOIN products p ON p.id = ci.product_id
         WHERE ci.quantity &gt; 0
+          AND u.status = 'ACTIVE'
     </select>
 
     <select id="topAbandonedCartProducts" resultType="java.util.HashMap">
@@ -190,8 +194,10 @@
             GROUP BY user_id
             HAVING MAX(updated_at) &lt;= #{cutoff}
         ) stale_carts ON stale_carts.user_id = ci.user_id
+        INNER JOIN users u ON u.id = ci.user_id
         INNER JOIN products p ON p.id = ci.product_id
         WHERE ci.quantity &gt; 0
+          AND u.status = 'ACTIVE'
         GROUP BY ci.product_id, p.name, p.brand, p.stock, p.price
         ORDER BY potentialRevenue DESC, cartUsers DESC, totalQuantity DESC, ci.product_id ASC
         LIMIT #{limit}

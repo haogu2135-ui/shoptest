@@ -16,5 +16,7 @@ public interface WishlistMapper {
 
     int deleteByUserAndProduct(@Param("userId") Long userId, @Param("productId") Long productId);
 
+    int deleteByUserId(Long userId);
+
     int countByUserId(Long userId);
 }

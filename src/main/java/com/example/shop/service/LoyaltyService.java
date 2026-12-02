@@ -414,6 +414,43 @@ public class LoyaltyService {
         }
     }
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public int estimateClawbackPointsForRefundOrReturn(Order order, BigDecimal projectedCumulativeRefunded) {
+        if (order == null || order.getId() == null || order.getUserId() == null || order.getUserId() <= 0) {
+            return 0;
+        }
+        if (Boolean.TRUE.equals(order.getGuestOrder()) || isGuestUser(order.getUserId())) {
+            return 0;
+        }
+        Optional<LoyaltyLedger> earnLedgerOpt = loyaltyLedgerRepository.findByEventTypeAndReferenceTypeAndReferenceId(
+                EVENT_ORDER_EARN, REF_ORDER, order.getId());
+        if (earnLedgerOpt.isEmpty()) {
+            return 0;
+        }
+        LoyaltyLedger earnLedger = earnLedgerOpt.get();
+        int earnedPoints = earnLedger.getDeltaPoints() == null ? 0 : Math.max(0, earnLedger.getDeltaPoints());
+        if (earnedPoints <= 0) {
+            return 0;
+        }
+        List<LoyaltyLedger> priorClawbacks = loyaltyLedgerRepository
+                .findAllByEventTypeAndReferenceTypeAndReferenceIdOrderByIdAsc(
+                        EVENT_ORDER_CLAWBACK, REF_ORDER, order.getId());
+        ClawbackCalculation calc = calculateClawbackDelta(
+                order,
+                earnLedger,
+                priorClawbacks == null ? List.of() : priorClawbacks,
+                projectedCumulativeRefunded);
+        if (calc.targetDeltaPoints <= 0) {
+            return 0;
+        }
+        Optional<LoyaltyAccount> accountOpt = loyaltyAccountRepository.findById(order.getUserId());
+        if (accountOpt.isEmpty()) {
+            return 0;
+        }
+        int currentBalance = safeNonNegative(accountOpt.get().getPointsBalance());
+        return Math.min(currentBalance, calc.targetDeltaPoints);
+    }
+
     private int clawbackPointsInTx(Order order, BigDecimal refundedAmount, String stepKey) {
         if (Boolean.TRUE.equals(order.getGuestOrder()) || isGuestUser(order.getUserId())) {
             return 0;
@@ -429,7 +466,6 @@ public class LoyaltyService {
             return 0;
         }
 
-        BigDecimal qualifyingSpend = resolveEarnedQualifyingSpend(earnLedger, order);
         Optional<LoyaltyAccount> accountOpt = loyaltyAccountRepository.findByUserIdForUpdate(order.getUserId());
         if (accountOpt.isEmpty()) {
             return 0;
@@ -453,60 +489,9 @@ public class LoyaltyService {
             return 0;
         }
 
-        int priorClawedPoints = 0;
-        BigDecimal priorClawedSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        for (LoyaltyLedger prior : priorClawbacks) {
-            if (prior == null) {
-                continue;
-            }
-            int priorPts = prior.getDeltaPoints() == null ? 0 : Math.max(0, -prior.getDeltaPoints());
-            priorClawedPoints += priorPts;
-            if (prior.getSpendDelta() != null) {
-                priorClawedSpend = priorClawedSpend.add(prior.getSpendDelta().abs());
-            } else if (earnedPoints > 0 && qualifyingSpend.compareTo(BigDecimal.ZERO) > 0 && priorPts > 0) {
-                priorClawedSpend = priorClawedSpend.add(
-                        qualifyingSpend.multiply(BigDecimal.valueOf(priorPts))
-                                .divide(BigDecimal.valueOf(earnedPoints), 2, RoundingMode.HALF_UP)
-                );
-            }
-        }
-        priorClawedPoints = Math.min(earnedPoints, priorClawedPoints);
-        priorClawedSpend = priorClawedSpend.min(qualifyingSpend).setScale(2, RoundingMode.HALF_UP);
-
-        int remainingPoints = Math.max(0, earnedPoints - priorClawedPoints);
-        BigDecimal remainingSpend = qualifyingSpend.subtract(priorClawedSpend)
-                .max(BigDecimal.ZERO)
-                .setScale(2, RoundingMode.HALF_UP);
-        if (remainingPoints <= 0 && remainingSpend.compareTo(BigDecimal.ZERO) <= 0) {
-            return 0;
-        }
-
-        int targetDeltaPoints;
-        BigDecimal spendReduction;
-        if (refundedAmount == null || qualifyingSpend.compareTo(BigDecimal.ZERO) <= 0) {
-            targetDeltaPoints = remainingPoints;
-            spendReduction = remainingSpend;
-        } else {
-            BigDecimal cumulativeRefunded = normalizeMoney(refundedAmount);
-            if (cumulativeRefunded.compareTo(BigDecimal.ZERO) <= 0) {
-                return 0;
-            }
-            BigDecimal targetCumulativeSpend = qualifyingSpend.min(cumulativeRefunded)
-                    .setScale(2, RoundingMode.HALF_UP);
-            spendReduction = targetCumulativeSpend.subtract(priorClawedSpend)
-                    .max(BigDecimal.ZERO)
-                    .setScale(2, RoundingMode.HALF_UP);
-            int targetCumulativePoints = targetCumulativeSpend.compareTo(qualifyingSpend) >= 0
-                    ? earnedPoints
-                    : Math.min(
-                            earnedPoints,
-                            BigDecimal.valueOf(earnedPoints)
-                                    .multiply(targetCumulativeSpend)
-                                    .divide(qualifyingSpend, 0, RoundingMode.HALF_UP)
-                                    .intValue()
-                    );
-            targetDeltaPoints = Math.max(0, targetCumulativePoints - priorClawedPoints);
-        }
+        ClawbackCalculation calc = calculateClawbackDelta(order, earnLedger, priorClawbacks, refundedAmount);
+        int targetDeltaPoints = calc.targetDeltaPoints;
+        BigDecimal spendReduction = calc.spendReduction;
 
         if (targetDeltaPoints <= 0 && spendReduction.compareTo(BigDecimal.ZERO) <= 0) {
             return 0;
@@ -546,6 +531,90 @@ public class LoyaltyService {
         log.info("Clawed back loyalty points: userId={}, orderId={}, stepKey={}, clawbackPoints={}, spendReduction={}, balanceAfter={}, tier={}",
                 order.getUserId(), order.getId(), normalizedStepKey, actualClawback, spendReduction, updatedBalance, updatedTier.name());
         return actualClawback;
+    }
+
+    private ClawbackCalculation calculateClawbackDelta(Order order,
+                                                       LoyaltyLedger earnLedger,
+                                                       List<LoyaltyLedger> priorClawbacks,
+                                                       BigDecimal refundedAmount) {
+        int earnedPoints = earnLedger.getDeltaPoints() == null ? 0 : Math.max(0, earnLedger.getDeltaPoints());
+        BigDecimal qualifyingSpend = resolveEarnedQualifyingSpend(earnLedger, order);
+        int priorClawedPoints = 0;
+        BigDecimal priorClawedSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (LoyaltyLedger prior : priorClawbacks) {
+            if (prior == null) {
+                continue;
+            }
+            int priorPts = prior.getDeltaPoints() == null ? 0 : Math.max(0, -prior.getDeltaPoints());
+            priorClawedPoints += priorPts;
+            if (prior.getSpendDelta() != null) {
+                priorClawedSpend = priorClawedSpend.add(prior.getSpendDelta().abs());
+            } else if (earnedPoints > 0 && qualifyingSpend.compareTo(BigDecimal.ZERO) > 0 && priorPts > 0) {
+                priorClawedSpend = priorClawedSpend.add(
+                        qualifyingSpend.multiply(BigDecimal.valueOf(priorPts))
+                                .divide(BigDecimal.valueOf(earnedPoints), 2, RoundingMode.HALF_UP)
+                );
+            }
+        }
+        priorClawedPoints = Math.min(earnedPoints, priorClawedPoints);
+        priorClawedSpend = priorClawedSpend.min(qualifyingSpend).setScale(2, RoundingMode.HALF_UP);
+
+        int remainingPoints = Math.max(0, earnedPoints - priorClawedPoints);
+        BigDecimal remainingSpend = qualifyingSpend.subtract(priorClawedSpend)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        if (remainingPoints <= 0 && remainingSpend.compareTo(BigDecimal.ZERO) <= 0) {
+            return ClawbackCalculation.ZERO;
+        }
+
+        if (refundedAmount == null || qualifyingSpend.compareTo(BigDecimal.ZERO) <= 0) {
+            return new ClawbackCalculation(remainingPoints, remainingSpend);
+        }
+
+        BigDecimal cumulativeRefunded = normalizeMoney(refundedAmount);
+        if (cumulativeRefunded.compareTo(BigDecimal.ZERO) <= 0) {
+            return ClawbackCalculation.ZERO;
+        }
+        BigDecimal orderTotal = normalizeMoney(order.getTotalAmount());
+        BigDecimal preEarnRefunded = orderTotal.subtract(qualifyingSpend)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal postEarnRefunded = cumulativeRefunded.subtract(preEarnRefunded)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        if (postEarnRefunded.compareTo(BigDecimal.ZERO) <= 0) {
+            return ClawbackCalculation.ZERO;
+        }
+
+        BigDecimal targetCumulativeSpend = qualifyingSpend.min(postEarnRefunded)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal spendReduction = targetCumulativeSpend.subtract(priorClawedSpend)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        int targetCumulativePoints = targetCumulativeSpend.compareTo(qualifyingSpend) >= 0
+                ? earnedPoints
+                : Math.min(
+                        earnedPoints,
+                        BigDecimal.valueOf(earnedPoints)
+                                .multiply(targetCumulativeSpend)
+                                .divide(qualifyingSpend, 0, RoundingMode.HALF_UP)
+                                .intValue()
+                );
+        int targetDeltaPoints = Math.max(0, targetCumulativePoints - priorClawedPoints);
+        return new ClawbackCalculation(targetDeltaPoints, spendReduction);
+    }
+
+    private static final class ClawbackCalculation {
+        private static final ClawbackCalculation ZERO = new ClawbackCalculation(
+                0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+
+        private final int targetDeltaPoints;
+        private final BigDecimal spendReduction;
+
+        private ClawbackCalculation(int targetDeltaPoints, BigDecimal spendReduction) {
+            this.targetDeltaPoints = targetDeltaPoints;
+            this.spendReduction = spendReduction;
+        }
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)

@@ -27,13 +27,15 @@
     </select>
 
     <select id="findBirthdayPetsAfterId" resultMap="petProfileMap">
-        SELECT *
-        FROM pet_profiles
-        WHERE birthday IS NOT NULL
-          AND MONTH(birthday) = #{month}
-          AND DAYOFMONTH(birthday) = #{day}
-          AND id &gt; #{afterId}
-        ORDER BY id ASC
+        SELECT p.*
+        FROM pet_profiles p
+        INNER JOIN users u ON u.id = p.user_id
+        WHERE p.birthday IS NOT NULL
+          AND u.status = 'ACTIVE'
+          AND MONTH(p.birthday) = #{month}
+          AND DAYOFMONTH(p.birthday) = #{day}
+          AND p.id &gt; #{afterId}
+        ORDER BY p.id ASC
         LIMIT #{limit}
     </select>
 
@@ -68,5 +70,9 @@
 
     <delete id="deleteByIdAndUserId">
         DELETE FROM pet_profiles WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteByUserId">
+        DELETE FROM pet_profiles WHERE user_id = #{userId}
     </delete>
 </mapper>

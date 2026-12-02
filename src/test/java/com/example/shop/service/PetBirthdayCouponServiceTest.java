@@ -47,8 +47,10 @@ class PetBirthdayCouponServiceTest {
         String mapper = Files.readString(
                 Path.of("src/main/resources/mapper/PetProfileMapper.xml"), StandardCharsets.UTF_8);
         assertTrue(mapper.contains("id=\"findBirthdayPetsAfterId\""));
-        assertTrue(mapper.contains("AND id &gt; #{afterId}"));
-        assertTrue(mapper.contains("ORDER BY id ASC"));
+        assertTrue(mapper.contains("INNER JOIN users u ON u.id = p.user_id"));
+        assertTrue(mapper.contains("AND u.status = 'ACTIVE'"));
+        assertTrue(mapper.contains("AND p.id &gt; #{afterId}"));
+        assertTrue(mapper.contains("ORDER BY p.id ASC"));
         assertTrue(mapper.contains("LIMIT #{limit}"));
         assertTrue(mapper.contains("id=\"findBirthdayPetsByUserId\""));
         String grantMapper = Files.readString(

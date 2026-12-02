@@ -9,6 +9,7 @@ import com.example.shop.dto.OrderItemCustomerResponse;
 import com.example.shop.dto.OrderTrackRequest;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.dto.PaymentResponse;
+import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
@@ -690,6 +691,35 @@ public class OrderController {
                     e.getMessage(), null);
             throw e;
         }
+    }
+
+    @PostMapping("/{id}/return-preview")
+    public ResponseEntity<ReturnPreviewResponse> previewReturn(@PathVariable Long id,
+                                                               @RequestBody(required = false) Map<String, ?> body,
+                                                               Authentication authentication) {
+        requireVisibleOrder(id, authentication);
+        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+        ReturnPreviewResponse preview = orderService.previewReturn(id, items);
+        if (preview == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        return ResponseEntity.ok(preview);
+    }
+
+    @PostMapping("/guest/{id}/return-preview")
+    public ResponseEntity<ReturnPreviewResponse> previewGuestReturn(@PathVariable Long id,
+                                                                    @RequestBody(required = false) Map<String, ?> body,
+                                                                    HttpServletRequest request) {
+        String guestEmail = mapStringValue(body, "guestEmail");
+        String orderNo = mapStringValue(body, "orderNo");
+        String guestAccessToken = mapStringValue(body, "guestAccessToken");
+        requireGuestVisibleOrder(id, guestEmail, orderNo, guestAccessToken, request);
+        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+        ReturnPreviewResponse preview = orderService.previewReturn(id, items);
+        if (preview == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        return ResponseEntity.ok(preview);
     }
 
     @PostMapping("/{id}/return")

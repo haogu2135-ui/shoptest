@@ -184,6 +184,7 @@ class SupportWebSocketHandlerAuthenticationTest {
     @Test
     void rateLimitsPerSessionWebSocketFramesAndClosesOnSustainedFlood() throws Exception {
         when(runtimeConfig.getInt("support.websocket.max-frames-per-minute", 120)).thenReturn(2);
+        when(userMapper.findById(12L)).thenReturn(activeCustomer());
         TestWebSocketSession session = new TestWebSocketSession();
         session.getAttributes().put("userId", 12L);
         session.getAttributes().put("role", "USER");
@@ -203,6 +204,7 @@ class SupportWebSocketHandlerAuthenticationTest {
     @Test
     void rateLimitsCustomerReadFramesBeforeBroadcasting() throws Exception {
         when(runtimeConfig.getInt("support.websocket.max-read-frames-per-minute", 30)).thenReturn(1);
+        when(userMapper.findById(12L)).thenReturn(activeCustomer());
         TestWebSocketSession session = new TestWebSocketSession();
         session.getAttributes().put("userId", 12L);
         session.getAttributes().put("role", "USER");

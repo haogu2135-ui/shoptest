@@ -9,6 +9,7 @@ import com.example.shop.repository.NotificationMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.StockAlertRepository;
 import com.example.shop.repository.UserRepository;
+import com.example.shop.security.UserAccountStatusPolicy;
 import com.example.shop.util.ProductStatusUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -255,23 +256,28 @@ public class StockAlertService {
             return 0;
         }
 
-        Set<Long> fallbackUserIds = claimedAlerts.stream()
-                .filter(alert -> normalizeEmail(alert.getEmail()) == null)
+        Set<Long> alertUserIds = claimedAlerts.stream()
                 .map(StockAlert::getUserId)
                 .filter(id -> id != null && id > 0)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<Long, User> usersById = loadUsersById(fallbackUserIds);
+        Map<Long, User> usersById = loadUsersById(alertUserIds);
 
         int notifiedCount = 0;
         for (StockAlert alert : claimedAlerts) {
+            Long alertUserId = alert.getUserId();
+            User user = (alertUserId != null && alertUserId > 0) ? usersById.get(alertUserId) : null;
+            if (alertUserId != null && alertUserId > 0 && !UserAccountStatusPolicy.canIssueUserSession(user)) {
+                log.debug("Skipping restock alert notification for non-active user: alertId={} userId={} productId={}",
+                        alert.getId(), alertUserId, alert.getProductId());
+                continue;
+            }
             Product product = productsById.get(alert.getProductId());
             String productName = resolveProductName(product, alert.getProductId());
-            createStockAlertNotification(alert.getUserId(), productName);
+            createStockAlertNotification(alertUserId, productName);
 
             String recipientEmail = normalizeEmail(alert.getEmail());
-            if (recipientEmail == null) {
-                User user = usersById.get(alert.getUserId());
-                recipientEmail = user == null ? null : normalizeEmail(user.getEmail());
+            if (recipientEmail == null && user != null) {
+                recipientEmail = normalizeEmail(user.getEmail());
             }
             if (recipientEmail != null && orderEmailNotificationService != null) {
                 try {

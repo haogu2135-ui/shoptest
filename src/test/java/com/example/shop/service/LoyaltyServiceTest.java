@@ -368,21 +368,24 @@ class LoyaltyServiceTest {
             return saved;
         });
 
-        // Step 1: $300 cumulative partial refund out of $800 qualifyingSpend -> 300 pts & $300 spend
-        int step1 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("300.00"), "refund-1");
+        // Pre-completion refund alone ($200 cumulative) never earned points -> 0 clawback
+        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("200.00"), "refund-pre"));
+
+        // Step 1: $300 post-completion partial refund ($200 pre + $300 post = $500 cumulative) -> 300 pts & $300 spend
+        int step1 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("500.00"), "refund-1");
         assertEquals(300, step1);
         assertEquals(700, account.getPointsBalance());
         assertEquals(new BigDecimal("2100.00"), account.getLifetimeSpend());
         assertEquals("SILVER", account.getTier());
 
         // Duplicate retry of step 1 -> idempotent 0
-        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("300.00"), "refund-1"));
+        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("500.00"), "refund-1"));
 
-        // Overlapping webhook/return path with DIFFERENT stepKey for the same $300 cumulative refund -> idempotent 0!
-        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("300.00"), "ext-re_1"));
+        // Overlapping webhook/return path with DIFFERENT stepKey for the same $500 cumulative refund -> idempotent 0!
+        assertEquals(0, loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("500.00"), "ext-re_1"));
 
-        // Step 2: $500 cumulative partial refund (+$200) -> 200 pts & $200 spend (spend -> 1900 -> BRONZE)
-        int step2 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("500.00"), "refund-2");
+        // Step 2: another $200 post-completion refund ($700 cumulative = $500 post-earn) -> +200 pts & +$200 spend (spend -> 1900 -> BRONZE)
+        int step2 = loyaltyService.clawbackPointsForRefundOrReturn(order, new BigDecimal("700.00"), "refund-2");
         assertEquals(200, step2);
         assertEquals(500, account.getPointsBalance());
         assertEquals(new BigDecimal("1900.00"), account.getLifetimeSpend());
