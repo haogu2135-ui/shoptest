@@ -1347,6 +1347,31 @@ describe('AdminDashboard mobile layout regression guards', () => {
   });
 
   it('wires actionable drilldowns for low-stock KPI, recent orders, low-stock list, and stock-alert demand, plus in-place retry on load failure', async () => {
+    jest.clearAllMocks();
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 1, username: 'admin', role: 'ADMIN' },
+      token: 'admin-token',
+      loading: false,
+      login: jest.fn(),
+      logout: jest.fn(),
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        permissions: ['dashboard', 'orders', 'products', 'users', 'audit-logs', 'loyalty'],
+      },
+    });
+    (adminApi.getLoyaltySummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalAccounts: 0,
+        tierCounts: {},
+        activePointsTotal: 0,
+        lifetimePointsTotal: 0,
+        lifetimeIssuedPoints: 0,
+        lifetimeRedeemedPoints: 0,
+        lifetimeSpendTotal: 0,
+      },
+    });
     const dashboardData = {
       totalRevenue: 1200,
       netRevenue: 1100,

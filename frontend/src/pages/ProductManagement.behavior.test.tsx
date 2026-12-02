@@ -124,7 +124,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
       },
     });
     (adminApi.getProducts as jest.Mock).mockResolvedValue({
-      data: { items: [SAMPLE_PRODUCT], total: 1, page: 0, size: 20, totalPages: 1 },
+      data: { items: [SAMPLE_PRODUCT], total: 1, page: 0, size: 50, totalPages: 1 },
     });
     (adminApi.getProductCategories as jest.Mock).mockResolvedValue({
       data: [{ id: 1, name: 'Dog Food', level: 1 }],
@@ -204,9 +204,11 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
 
     // Activate local 'ready' quality filter chip
     const readyChip = screen.getByRole('button', { name: /^Ready:/i });
+    await waitFor(() => expect(readyChip).not.toBeDisabled());
     fireEvent.click(readyChip);
 
     const exportBtn = screen.getByRole('button', { name: /Export products/i });
+    await waitFor(() => expect(exportBtn).not.toBeDisabled());
     await act(async () => {
       fireEvent.click(exportBtn);
     });

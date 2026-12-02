@@ -1114,7 +1114,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
   });
 
   it('prevents duplicate concurrent refunds when Refund submit is double-clicked', async () => {
-    let resolveRefund: ((value: unknown) => void) | null = null;
+    let resolveRefund: (value: unknown) => void = () => undefined;
     (adminApi.refundOrder as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
       resolveRefund = resolve;
     }));
@@ -1140,7 +1140,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
 
     expect(adminApi.refundOrder).toHaveBeenCalledTimes(1);
 
-    resolveRefund?.({
+    resolveRefund({
       data: { message: 'ok', payment: { id: 501, refundReference: 're_single_1' } },
     });
     await waitFor(() => {
