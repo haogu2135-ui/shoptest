@@ -86,6 +86,49 @@ class EmailDeliveryLogRepositoryTest {
 
         List<Object[]> counts = repository.countByStatus();
         assertTrue(counts.size() >= 2);
+
+        // Atomic claim transitions PENDING_RETRY -> RETRYING once and blocks concurrent second claim
+        int firstClaim = repository.claimForAutoRetry(
+                due.getId(),
+                EmailDeliveryLog.STATUS_PENDING_RETRY,
+                EmailDeliveryLog.STATUS_RETRYING,
+                now);
+        assertEquals(1, firstClaim);
+        int secondClaim = repository.claimForAutoRetry(
+                due.getId(),
+                EmailDeliveryLog.STATUS_PENDING_RETRY,
+                EmailDeliveryLog.STATUS_RETRYING,
+                now);
+        assertEquals(0, secondClaim);
+
+        // Manual replay claim refuses SENT and RETRYING rows
+        assertEquals(0, repository.claimForManualReplay(
+                sent.getId(),
+                List.of(EmailDeliveryLog.STATUS_PENDING_RETRY, EmailDeliveryLog.STATUS_FAILED),
+                EmailDeliveryLog.STATUS_RETRYING,
+                now));
+        assertEquals(0, repository.claimForManualReplay(
+                due.getId(),
+                List.of(EmailDeliveryLog.STATUS_PENDING_RETRY, EmailDeliveryLog.STATUS_FAILED),
+                EmailDeliveryLog.STATUS_RETRYING,
+                now));
+
+        // Stale RETRYING recovery resets crashed rows back to PENDING_RETRY
+        int recovered = repository.recoverStaleRetryingToPending(
+                EmailDeliveryLog.STATUS_RETRYING,
+                EmailDeliveryLog.STATUS_PENDING_RETRY,
+                now.plusMinutes(1),
+                now.plusMinutes(2));
+        assertEquals(1, recovered);
+        assertEquals(EmailDeliveryLog.STATUS_PENDING_RETRY, repository.findById(due.getId()).orElseThrow().getStatus());
+
+        // Purge deletes only matching terminal statuses older than cutoff
+        int deleted = repository.deleteByStatusInAndUpdatedAtBefore(
+                List.of(EmailDeliveryLog.STATUS_SENT),
+                now.plusDays(1));
+        assertEquals(1, deleted);
+        assertTrue(repository.findById(sent.getId()).isEmpty());
+        assertTrue(repository.findById(due.getId()).isPresent());
     }
 
     @SpringBootApplication

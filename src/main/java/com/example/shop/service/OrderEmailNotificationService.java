@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,6 +44,7 @@ import java.util.regex.Pattern;
 public class OrderEmailNotificationService {
     private static final String DEFAULT_STOREFRONT_BASE_URL = "https://petsanything.com";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    static final String OUTBOX_RETRY_LEASE_KEY = "email-delivery-outbox-retry";
     private final MailAccountProperties mailAccountProperties;
     private final Executor emailTaskExecutor;
     private final Map<String, JavaMailSenderImpl> mailSenderCache = new ConcurrentHashMap<>();
@@ -49,8 +52,23 @@ public class OrderEmailNotificationService {
     @Autowired(required = false)
     private EmailDeliveryOutboxService emailDeliveryOutboxService;
 
+    @Autowired(required = false)
+    private SchedulerLeaseService schedulerLeaseService;
+
     @Value("${app.storefront-base-url:https://petsanything.com}")
     private String storefrontBaseUrlConfig = "https://petsanything.com";
+
+    @Value("${app.mail.outbox-retry-enabled:true}")
+    private boolean outboxRetryEnabled = true;
+
+    @Value("${app.mail.outbox-retry-batch-size:20}")
+    private int outboxRetryBatchSize = 20;
+
+    @Value("${app.mail.outbox-retry-lease-seconds:90}")
+    private long outboxRetryLeaseSeconds = 90L;
+
+    @Value("${app.mail.outbox-retry-stale-minutes:10}")
+    private long outboxRetryStaleMinutes = 10L;
 
     public OrderEmailNotificationService(MailAccountProperties mailAccountProperties) {
         this(mailAccountProperties, null);
@@ -66,6 +84,28 @@ public class OrderEmailNotificationService {
 
     void setEmailDeliveryOutboxService(EmailDeliveryOutboxService emailDeliveryOutboxService) {
         this.emailDeliveryOutboxService = emailDeliveryOutboxService;
+    }
+
+    void setSchedulerLeaseService(SchedulerLeaseService schedulerLeaseService) {
+        this.schedulerLeaseService = schedulerLeaseService;
+    }
+
+    @Data
+    @AllArgsConstructor
+    public static class EmailReplayResult {
+        private final boolean succeeded;
+        private final String errorMessage;
+
+        public static EmailReplayResult ok() {
+            return new EmailReplayResult(true, null);
+        }
+
+        public static EmailReplayResult failed(String errorMessage) {
+            String normalized = errorMessage == null || errorMessage.trim().isEmpty()
+                    ? "SMTP delivery replay failed"
+                    : errorMessage.trim();
+            return new EmailReplayResult(false, normalized);
+        }
     }
 
     @Data
@@ -302,18 +342,21 @@ public class OrderEmailNotificationService {
     }
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
-    public boolean replayEmailDelivery(EmailDeliveryLog entry) {
+    public EmailReplayResult replayEmailDelivery(EmailDeliveryLog entry) {
         if (entry == null) {
-            return false;
+            return EmailReplayResult.failed("Email delivery log entry is required");
         }
         String normalizedEmail = normalizeEmail(entry.getRecipientEmail());
+        if (normalizedEmail == null) {
+            return EmailReplayResult.failed("Invalid recipient email address");
+        }
         String subject = trimmedOrNull(entry.getSubject());
-        if (normalizedEmail == null || subject == null) {
-            return false;
+        if (subject == null) {
+            return EmailReplayResult.failed("Email subject is required");
         }
         List<MailAccountProperties.Account> accounts = randomizedConfiguredAccounts();
         if (accounts.isEmpty()) {
-            return false;
+            return EmailReplayResult.failed("No configured SMTP accounts available");
         }
         EmailDeliveryPayload payload = new EmailDeliveryPayload(
                 entry.getTemplateType(),
@@ -323,8 +366,80 @@ public class OrderEmailNotificationService {
                 trimmedOrNull(entry.getBodyHtml()),
                 entry.getReferenceType(),
                 entry.getReferenceId());
-        String failure = sendRenderedPayloadWithAccounts("email-replay", accounts, payload);
-        return failure == null;
+        try {
+            String failure = sendRenderedPayloadWithAccounts("email-replay", accounts, payload);
+            return failure == null ? EmailReplayResult.ok() : EmailReplayResult.failed(failure);
+        } catch (RuntimeException ex) {
+            log.warn("Unexpected error replaying email delivery id={} to {}", entry.getId(), maskEmail(normalizedEmail), ex);
+            return EmailReplayResult.failed(formatFailureMessage(ex));
+        }
+    }
+
+    @Scheduled(
+            fixedDelayString = "${app.mail.outbox-retry-interval-ms:120000}",
+            initialDelayString = "${app.mail.outbox-retry-initial-delay-ms:60000}")
+    public void scheduledRetryDueEmailDeliveries() {
+        if (!outboxRetryEnabled || emailDeliveryOutboxService == null) {
+            return;
+        }
+        Runnable task = this::processDueEmailDeliveries;
+        if (schedulerLeaseService != null) {
+            schedulerLeaseService.runWithLease(
+                    OUTBOX_RETRY_LEASE_KEY,
+                    Duration.ofSeconds(Math.max(10L, outboxRetryLeaseSeconds)),
+                    task);
+            return;
+        }
+        task.run();
+    }
+
+    public int processDueEmailDeliveries() {
+        return processDueEmailDeliveries(outboxRetryBatchSize);
+    }
+
+    public int processDueEmailDeliveries(int batchLimit) {
+        if (emailDeliveryOutboxService == null) {
+            return 0;
+        }
+        if (randomizedConfiguredAccounts().isEmpty()) {
+            return 0;
+        }
+        emailDeliveryOutboxService.recoverStaleRetrying(Duration.ofMinutes(Math.max(1L, outboxRetryStaleMinutes)));
+        List<EmailDeliveryLog> dueRows = emailDeliveryOutboxService.findDueRetries(batchLimit);
+        if (dueRows == null || dueRows.isEmpty()) {
+            return 0;
+        }
+        int processed = 0;
+        int sent = 0;
+        int failed = 0;
+        for (EmailDeliveryLog entry : dueRows) {
+            if (entry == null || entry.getId() == null) {
+                continue;
+            }
+            if (!emailDeliveryOutboxService.claimForAutoRetry(entry.getId())) {
+                continue;
+            }
+            EmailReplayResult result;
+            try {
+                result = replayEmailDelivery(entry);
+            } catch (RuntimeException ex) {
+                result = EmailReplayResult.failed(formatFailureMessage(ex));
+            }
+            boolean succeeded = result != null && result.isSucceeded();
+            String errorMessage = succeeded ? null : (result == null ? "SMTP delivery replay failed" : result.getErrorMessage());
+            emailDeliveryOutboxService.markReplayed(entry.getId(), succeeded, errorMessage);
+            processed++;
+            if (succeeded) {
+                sent++;
+            } else {
+                failed++;
+            }
+        }
+        if (processed > 0) {
+            log.info("Email delivery outbox retry batch finished: processed={}, sent={}, failed={}",
+                    processed, sent, failed);
+        }
+        return processed;
     }
 
     private String buildAbandonedCartPlainText(
@@ -433,8 +548,10 @@ public class OrderEmailNotificationService {
                 log.warn("Unexpected failure during {} email delivery to {}", category, maskEmail(payload.recipientEmail), ex);
             }
             if (failure != null) {
-                recordOutboxFailure(payload, failure);
-                invokeFailureCallback(category, payload.recipientEmail, onFailure);
+                boolean queuedForRetry = recordOutboxFailure(payload, failure);
+                if (!queuedForRetry) {
+                    invokeFailureCallback(category, payload.recipientEmail, onFailure);
+                }
                 return false;
             }
             return true;
@@ -449,15 +566,19 @@ public class OrderEmailNotificationService {
                     log.warn("Unexpected failure during async {} email delivery to {}", category, maskEmail(payload.recipientEmail), ex);
                 }
                 if (failure != null) {
-                    recordOutboxFailure(payload, failure);
-                    invokeFailureCallback(category, payload.recipientEmail, onFailure);
+                    boolean queuedForRetry = recordOutboxFailure(payload, failure);
+                    if (!queuedForRetry) {
+                        invokeFailureCallback(category, payload.recipientEmail, onFailure);
+                    }
                 }
             });
             return true;
         } catch (RejectedExecutionException ex) {
             log.warn("Async email executor saturated; recording {} email failure for {}", category, maskEmail(payload.recipientEmail), ex);
-            recordOutboxFailure(payload, "Async email executor rejected task: " + formatFailureMessage(ex));
-            invokeFailureCallback(category, payload.recipientEmail, onFailure);
+            boolean queuedForRetry = recordOutboxFailure(payload, "Async email executor rejected task: " + formatFailureMessage(ex));
+            if (!queuedForRetry) {
+                invokeFailureCallback(category, payload.recipientEmail, onFailure);
+            }
             return false;
         }
     }
@@ -512,12 +633,12 @@ public class OrderEmailNotificationService {
         }
     }
 
-    private void recordOutboxFailure(EmailDeliveryPayload payload, String errorMessage) {
+    private boolean recordOutboxFailure(EmailDeliveryPayload payload, String errorMessage) {
         if (emailDeliveryOutboxService == null || payload == null) {
-            return;
+            return false;
         }
         try {
-            emailDeliveryOutboxService.recordFailure(
+            EmailDeliveryLog saved = emailDeliveryOutboxService.recordFailure(
                     payload.templateType,
                     payload.recipientEmail,
                     payload.subject,
@@ -526,9 +647,11 @@ public class OrderEmailNotificationService {
                     payload.referenceType,
                     payload.referenceId,
                     errorMessage);
+            return saved != null && EmailDeliveryLog.STATUS_PENDING_RETRY.equalsIgnoreCase(saved.getStatus());
         } catch (RuntimeException ex) {
             log.warn("Unable to persist email delivery failure outbox entry for templateType={}, recipient={}",
                     payload.templateType, maskEmail(payload.recipientEmail), ex);
+            return false;
         }
     }
 

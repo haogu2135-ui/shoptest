@@ -269,6 +269,7 @@ class AdminControllerOrderPageTest {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/email-deliveries/11/replay");
 
         when(adminRoleService.hasPermission(3L, AdminRoleService.ALERTS_PAGE_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(3L, AdminRoleService.ALERTS_RESOLVE_PERMISSION)).thenReturn(false);
         assertThrows(ResponseStatusException.class,
                 () -> controller.listEmailDeliveries("FAILED", "ORDER_STATUS", 0, 20, auth, request));
         assertThrows(ResponseStatusException.class,
@@ -282,6 +283,11 @@ class AdminControllerOrderPageTest {
         assertEquals(200, listResp.getStatusCodeValue());
         verify(outboxService).listDeliveries("FAILED", "ORDER_STATUS", 0, 20);
 
+        // Read-only alerts permission is NOT enough for replay; requires alerts:resolve
+        assertThrows(ResponseStatusException.class,
+                () -> controller.replayEmailDelivery(11L, auth, request));
+
+        when(adminRoleService.hasPermission(3L, AdminRoleService.ALERTS_RESOLVE_PERMISSION)).thenReturn(true);
         when(outboxService.findById(99L)).thenReturn(Optional.empty());
         assertEquals(404, controller.replayEmailDelivery(99L, auth, request).getStatusCodeValue());
 
@@ -302,7 +308,9 @@ class AdminControllerOrderPageTest {
         updated.setAttemptCount(2);
 
         when(outboxService.findById(11L)).thenReturn(Optional.of(entry));
-        when(emailService.replayEmailDelivery(entry)).thenReturn(true);
+        when(outboxService.claimForManualReplay(11L)).thenReturn(true);
+        when(emailService.replayEmailDelivery(entry))
+                .thenReturn(com.example.shop.service.OrderEmailNotificationService.EmailReplayResult.ok());
         when(outboxService.markReplayed(11L, true, null)).thenReturn(updated);
         when(outboxService.toDeliveryItem(updated)).thenReturn(Map.of(
                 "id", 11L, "status", "SENT", "attemptCount", 2));

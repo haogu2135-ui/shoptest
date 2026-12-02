@@ -433,7 +433,7 @@ public class OrderService implements OrderModule {
         Long guestUserCouponId = null;
         if (!isBlank(request.getCouponCode()) && couponService != null) {
             com.example.shop.entity.UserCoupon guestCoupon = couponService.resolveOrRedeemCodeForCheckout(
-                    request.getCouponCode(), guestUserId);
+                    request.getCouponCode(), guestUserId, true);
             if (guestCoupon != null) {
                 guestUserCouponId = guestCoupon.getId();
             }
@@ -3116,27 +3116,84 @@ public class OrderService implements OrderModule {
         Order order = claim.order;
         List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(order.getId());
         BigDecimal scopedReturnAmount = computeProportionalReturnRefundAmount(order, items);
-        try {
-            if (scopedReturnAmount != null) {
-                refundService.refundPaidPayment(order, order.getReturnReason(), manualRefundReference, scopedReturnAmount);
-            } else if (manualRefundReference != null) {
-                refundService.refundPaidPayment(order, order.getReturnReason(), manualRefundReference);
-            } else {
-                refundService.refundPaidPayment(order, order.getReturnReason());
+        Payment refundedPayment = null;
+        BigDecimal refundRequestAmount = scopedReturnAmount;
+        if (!claim.transitionedToRefunding && scopedReturnAmount != null) {
+            BigDecimal existingOrderRefunded = order.getRefundedAmount() == null
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : order.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal targetRefundedTotal = capRefundAmountToOrderTotal(
+                    order,
+                    existingOrderRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP));
+            Payment livePayment = findLivePaymentForReturnRecovery(order.getId());
+            if (livePayment != null) {
+                BigDecimal liveRefunded = livePayment.getRefundedAmount() == null
+                        ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                        : livePayment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+                if ("REFUNDED".equals(livePayment.getStatus())
+                        || liveRefunded.compareTo(targetRefundedTotal) >= 0) {
+                    log.info("Skipping duplicate partial-return provider refund during RETURN_REFUNDING recovery: orderId={}, paymentId={}, paymentStatus={}, liveRefunded={}, targetRefunded={}",
+                            order.getId(), livePayment.getId(), livePayment.getStatus(), liveRefunded, targetRefundedTotal);
+                    refundedPayment = livePayment;
+                } else if (liveRefunded.compareTo(existingOrderRefunded) > 0) {
+                    refundRequestAmount = targetRefundedTotal.subtract(liveRefunded).setScale(2, RoundingMode.HALF_UP);
+                }
             }
-        } catch (RuntimeException refundError) {
-            if (claim.transitionedToRefunding
-                    && (refundError instanceof IllegalArgumentException
-                            || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
-                executeInNewTransaction(() -> {
-                    orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, "RETURN_SHIPPED");
-                    return null;
-                });
-                invalidateOrderReadCaches();
-            }
-            throw refundError;
         }
-        return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, scopedReturnAmount));
+        if (refundedPayment == null) {
+            try {
+                if (refundRequestAmount != null) {
+                    refundedPayment = refundService.refundPaidPayment(
+                            order, order.getReturnReason(), manualRefundReference, refundRequestAmount);
+                } else if (manualRefundReference != null) {
+                    refundedPayment = refundService.refundPaidPayment(order, order.getReturnReason(), manualRefundReference);
+                } else {
+                    refundedPayment = refundService.refundPaidPayment(order, order.getReturnReason());
+                }
+            } catch (RuntimeException refundError) {
+                if (claim.transitionedToRefunding
+                        && (refundError instanceof IllegalArgumentException
+                                || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
+                    executeInNewTransaction(() -> {
+                        orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, "RETURN_SHIPPED");
+                        return null;
+                    });
+                    invalidateOrderReadCaches();
+                }
+                throw refundError;
+            }
+        }
+        final Payment finalizedPayment = refundedPayment;
+        return executeInNewTransaction(() -> finalizeCompletedReturnRefund(order, scopedReturnAmount, finalizedPayment));
+    }
+
+    private Payment findLivePaymentForReturnRecovery(Long orderId) {
+        if (paymentRepository == null || orderId == null) {
+            return null;
+        }
+        Payment payment = paymentRepository.findLatestPaidByOrderId(orderId);
+        if (payment != null) {
+            return payment;
+        }
+        payment = paymentRepository.findLatestReconcileRequiredByOrderId(orderId);
+        if (payment != null) {
+            return payment;
+        }
+        return paymentRepository.findLatestRefundedByOrderId(orderId);
+    }
+
+    private BigDecimal capRefundAmountToOrderTotal(Order order, BigDecimal amount) {
+        if (amount == null) {
+            return null;
+        }
+        BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
+        if (order != null && order.getTotalAmount() != null) {
+            BigDecimal orderTotal = order.getTotalAmount().setScale(2, RoundingMode.HALF_UP);
+            if (scaled.compareTo(orderTotal) > 0) {
+                return orderTotal;
+            }
+        }
+        return scaled;
     }
 
     private ReturnRefundClaim claimOrderForReturnRefund(Long id) {
@@ -3162,13 +3219,30 @@ public class OrderService implements OrderModule {
         return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order, true);
     }
 
-    private boolean finalizeCompletedReturnRefund(Order order, BigDecimal scopedReturnAmount) {
+    private boolean finalizeCompletedReturnRefund(Order order, BigDecimal scopedReturnAmount, Payment refundedPayment) {
         Long id = order.getId();
         int updated;
         BigDecimal cumulativeRefunded = null;
+        boolean fullyRefundedAfterSync = scopedReturnAmount == null;
         if (scopedReturnAmount != null) {
-            BigDecimal existingRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
-            cumulativeRefunded = existingRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal existingRefunded = order.getRefundedAmount() == null
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : order.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal resolvedCumulative;
+            if (refundedPayment != null
+                    && "REFUNDED".equals(refundedPayment.getStatus())
+                    && order.getTotalAmount() != null) {
+                resolvedCumulative = order.getTotalAmount().setScale(2, RoundingMode.HALF_UP);
+            } else if (refundedPayment != null && refundedPayment.getRefundedAmount() != null) {
+                resolvedCumulative = refundedPayment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+            } else {
+                resolvedCumulative = existingRefunded.add(scopedReturnAmount).setScale(2, RoundingMode.HALF_UP);
+            }
+            cumulativeRefunded = capRefundAmountToOrderTotal(order, resolvedCumulative);
+            if (order.getTotalAmount() != null
+                    && cumulativeRefunded.compareTo(order.getTotalAmount().setScale(2, RoundingMode.HALF_UP)) >= 0) {
+                fullyRefundedAfterSync = true;
+            }
             updated = orderRepository.recordPartialRefund(id, RETURN_REFUNDING, "RETURNED", order.getReturnReason(), cumulativeRefunded);
         } else {
             updated = orderRepository.completeReturnAndRefundIfCurrent(id, RETURN_REFUNDING);
@@ -3176,14 +3250,16 @@ public class OrderService implements OrderModule {
         if (updated == 0) {
             Order latest = orderRepository.findById(id);
             if (latest != null && "RETURNED".equals(latest.getStatus())) {
-                releaseOrderCoupon(order);
+                if (fullyRefundedAfterSync) {
+                    releaseOrderCoupon(order);
+                }
                 return true;
             }
             throw new IllegalStateException("Return refund finalization failed");
         }
         List<OrderItem> items = orderItemRepository.findByOrderId(id);
         restoreStockForRefundOrReturn(items, scopedReturnAmount == null);
-        if (scopedReturnAmount == null) {
+        if (fullyRefundedAfterSync) {
             releaseOrderCoupon(order);
         }
         invalidateOrderReadCaches();
@@ -3808,9 +3884,14 @@ public class OrderService implements OrderModule {
     }
 
     private boolean isReconciliationRefund(Order order) {
-        return order != null
-                && RECONCILIATION_REFUNDABLE_STATUSES.contains(order.getStatus())
-                && paymentRepository.findLatestReconcileRequiredByOrderId(order.getId()) != null;
+        if (order == null || !RECONCILIATION_REFUNDABLE_STATUSES.contains(order.getStatus())) {
+            return false;
+        }
+        if (paymentRepository.findLatestReconcileRequiredByOrderId(order.getId()) != null) {
+            return true;
+        }
+        Payment latest = paymentRepository.findLatestByOrderId(order.getId());
+        return latest != null && "REFUNDING".equals(latest.getStatus());
     }
 
     private void releaseOrderCoupon(Order order) {

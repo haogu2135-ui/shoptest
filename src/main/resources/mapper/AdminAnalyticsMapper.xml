@@ -4,8 +4,8 @@
 
     <select id="periodMetrics" resultType="java.util.HashMap">
         SELECT
-            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN 1 END) AS paidOrders,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
+            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN 1 END) AS paidOrders,
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
             COALESCE(SUM(CASE
                 WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN
                     CASE WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount ELSE COALESCE(total_amount, 0) END
@@ -21,7 +21,7 @@
         SELECT
             DATE(created_at) AS trendDate,
             COUNT(*) AS orderCount,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
         FROM orders
         WHERE created_at &gt;= #{start}
           AND created_at &lt; #{endExclusive}
@@ -42,7 +42,8 @@
         LEFT JOIN categories c ON c.id = p.category_id
         WHERE o.created_at &gt;= #{start}
           AND o.created_at &lt; #{endExclusive}
-          AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+          AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+               OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
         GROUP BY p.category_id
         ORDER BY revenue DESC, quantity DESC, categoryId ASC
         LIMIT #{limit}
@@ -59,7 +60,8 @@
         LEFT JOIN products p ON p.id = oi.product_id
         WHERE o.created_at &gt;= #{start}
           AND o.created_at &lt; #{endExclusive}
-          AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+          AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+               OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
         GROUP BY COALESCE(NULLIF(TRIM(p.brand), ''), 'Unbranded')
         ORDER BY revenue DESC, quantity DESC, brand ASC
         LIMIT #{limit}
@@ -75,7 +77,8 @@
             WHERE o.user_id IS NOT NULL
               AND o.created_at &gt;= #{start}
               AND o.created_at &lt; #{endExclusive}
-              AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+              AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+                   OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
             GROUP BY o.user_id
         ) buyer_orders
     </select>
@@ -125,7 +128,8 @@
             WHERE o.coupon_id IS NOT NULL
               AND o.created_at &gt;= #{start}
               AND o.created_at &lt; #{endExclusive}
-              AND o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+              AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+                   OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
             GROUP BY o.coupon_id
         ) ord_stats ON ord_stats.coupon_id = c.id
         WHERE COALESCE(uc_stats.claimed, 0) &gt; 0

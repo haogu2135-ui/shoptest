@@ -11,12 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -31,6 +33,14 @@ public class EmailDeliveryOutboxService {
     private static final int MAX_REFERENCE_TYPE_LENGTH = 40;
     private static final int MAX_REFERENCE_ID_LENGTH = 80;
     private static final int MAX_ERROR_LENGTH = 500;
+    private static final int MAX_DETAIL_BODY_PREVIEW_LENGTH = 65_536;
+    private static final int MAX_PURGE_DAYS = 36_500;
+    private static final List<String> MANUAL_REPLAY_CLAIMABLE_STATUSES = List.of(
+            EmailDeliveryLog.STATUS_PENDING_RETRY,
+            EmailDeliveryLog.STATUS_FAILED);
+    private static final Set<String> PURGEABLE_STATUSES = Set.of(
+            EmailDeliveryLog.STATUS_SENT,
+            EmailDeliveryLog.STATUS_FAILED);
 
     @Autowired
     private EmailDeliveryLogRepository emailDeliveryLogRepository;
@@ -159,6 +169,85 @@ public class EmailDeliveryOutboxService {
         return saved;
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public boolean claimForAutoRetry(Long id) {
+        if (id == null || id <= 0 || emailDeliveryLogRepository == null) {
+            return false;
+        }
+        int updated = emailDeliveryLogRepository.claimForAutoRetry(
+                id,
+                EmailDeliveryLog.STATUS_PENDING_RETRY,
+                EmailDeliveryLog.STATUS_RETRYING,
+                LocalDateTime.now());
+        return updated > 0;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public boolean claimForManualReplay(Long id) {
+        if (id == null || id <= 0 || emailDeliveryLogRepository == null) {
+            return false;
+        }
+        int updated = emailDeliveryLogRepository.claimForManualReplay(
+                id,
+                MANUAL_REPLAY_CLAIMABLE_STATUSES,
+                EmailDeliveryLog.STATUS_RETRYING,
+                LocalDateTime.now());
+        return updated > 0;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int recoverStaleRetrying(Duration staleThreshold) {
+        if (emailDeliveryLogRepository == null) {
+            return 0;
+        }
+        Duration effectiveThreshold = staleThreshold == null || staleThreshold.isNegative() || staleThreshold.isZero()
+                ? Duration.ofMinutes(10)
+                : staleThreshold;
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime staleBefore = now.minus(effectiveThreshold);
+        int toPending = emailDeliveryLogRepository.recoverStaleRetryingToPending(
+                EmailDeliveryLog.STATUS_RETRYING,
+                EmailDeliveryLog.STATUS_PENDING_RETRY,
+                staleBefore,
+                now);
+        int toFailed = emailDeliveryLogRepository.recoverStaleRetryingToFailed(
+                EmailDeliveryLog.STATUS_RETRYING,
+                EmailDeliveryLog.STATUS_FAILED,
+                staleBefore,
+                now);
+        int totalRecovered = Math.max(0, toPending) + Math.max(0, toFailed);
+        if (totalRecovered > 0) {
+            log.warn("Recovered {} stale RETRYING email delivery log(s) (toPending={}, toFailed={})",
+                    totalRecovered, toPending, toFailed);
+        }
+        return totalRecovered;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int purgeDeliveries(int olderThanDays, String status) {
+        if (olderThanDays < 1) {
+            throw new IllegalArgumentException("olderThanDays must be at least 1");
+        }
+        int safeDays = Math.min(olderThanDays, MAX_PURGE_DAYS);
+        String normalizedStatus = normalizeUpperNullable(status, 24);
+        List<String> targetStatuses;
+        if (normalizedStatus == null) {
+            targetStatuses = List.of(EmailDeliveryLog.STATUS_SENT, EmailDeliveryLog.STATUS_FAILED);
+        } else if (PURGEABLE_STATUSES.contains(normalizedStatus)) {
+            targetStatuses = List.of(normalizedStatus);
+        } else {
+            throw new IllegalArgumentException("status must be SENT or FAILED");
+        }
+        if (emailDeliveryLogRepository == null) {
+            return 0;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(safeDays);
+        int deleted = emailDeliveryLogRepository.deleteByStatusInAndUpdatedAtBefore(targetStatuses, cutoff);
+        log.info("Purged {} email delivery log(s) olderThanDays={}, statuses={}, cutoff={}",
+                deleted, safeDays, targetStatuses, cutoff);
+        return Math.max(0, deleted);
+    }
+
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<EmailDeliveryLog> findDueRetries(int limit) {
         if (emailDeliveryLogRepository == null) {
@@ -189,8 +278,26 @@ public class EmailDeliveryOutboxService {
         return item;
     }
 
+    public Map<String, Object> toDeliveryDetail(EmailDeliveryLog entry) {
+        Map<String, Object> detail = toDeliveryItem(entry);
+        String rawText = entry.getBodyText();
+        String rawHtml = entry.getBodyHtml();
+        int textLength = rawText == null ? 0 : rawText.length();
+        int htmlLength = rawHtml == null ? 0 : rawHtml.length();
+        boolean textTruncated = textLength > MAX_DETAIL_BODY_PREVIEW_LENGTH;
+        boolean htmlTruncated = htmlLength > MAX_DETAIL_BODY_PREVIEW_LENGTH;
+        detail.put("hasText", rawText != null && !rawText.isBlank());
+        detail.put("bodyTextLength", textLength);
+        detail.put("bodyHtmlLength", htmlLength);
+        detail.put("bodyTruncated", textTruncated || htmlTruncated);
+        detail.put("bodyText", truncate(rawText, MAX_DETAIL_BODY_PREVIEW_LENGTH));
+        detail.put("bodyHtml", truncate(rawHtml, MAX_DETAIL_BODY_PREVIEW_LENGTH));
+        return detail;
+    }
+
     private Map<String, Long> buildSummary() {
         long pendingRetry = 0L;
+        long retrying = 0L;
         long failed = 0L;
         long sent = 0L;
         long total = 0L;
@@ -205,6 +312,8 @@ public class EmailDeliveryOutboxService {
                 total += count;
                 if (EmailDeliveryLog.STATUS_PENDING_RETRY.equals(key)) {
                     pendingRetry += count;
+                } else if (EmailDeliveryLog.STATUS_RETRYING.equals(key)) {
+                    retrying += count;
                 } else if (EmailDeliveryLog.STATUS_FAILED.equals(key)) {
                     failed += count;
                 } else if (EmailDeliveryLog.STATUS_SENT.equals(key)) {
@@ -215,6 +324,7 @@ public class EmailDeliveryOutboxService {
         Map<String, Long> summary = new LinkedHashMap<>();
         summary.put("total", total);
         summary.put("pendingRetry", pendingRetry);
+        summary.put("retrying", retrying);
         summary.put("failed", failed);
         summary.put("sent", sent);
         return summary;

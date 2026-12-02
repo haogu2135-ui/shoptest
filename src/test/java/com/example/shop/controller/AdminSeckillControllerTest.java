@@ -139,6 +139,62 @@ class AdminSeckillControllerTest {
     }
 
     @Test
+    void createAndUpdateEnforceSeckillStatusPermissionWhenNonDraftOrChangingStatus() throws Exception {
+        String publishedJson = VALID_CAMPAIGN_JSON.replace("\"status\":\"DRAFT\"", "\"status\":\"PUBLISHED\"");
+        String pausedJson = VALID_CAMPAIGN_JSON.replace("\"status\":\"DRAFT\"", "\"status\":\"PAUSED\"");
+
+        when(adminRoleService.hasPermission(1L, AdminRoleService.SECKILL_WRITE_PERMISSION)).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.SECKILL_STATUS_PERMISSION)).thenReturn(false);
+
+        // Creating PUBLISHED without seckill:status is forbidden
+        mockMvc.perform(post("/admin/seckill/campaigns")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(publishedJson))
+                .andExpect(status().isForbidden());
+        verify(seckillService, never()).createCampaign(any());
+        verify(auditLogService).record(eq("SECKILL_CAMPAIGN_CREATE"), eq("FAILURE"), any(),
+                eq("SECKILL_CAMPAIGN"), isNull(), any(), eq("Missing admin action permission"),
+                contains(AdminRoleService.SECKILL_STATUS_PERMISSION));
+
+        // Updating DRAFT -> PAUSED without seckill:status is forbidden
+        SeckillCampaignResponse existingDraft = new SeckillCampaignResponse();
+        existingDraft.setId(21L);
+        existingDraft.setStatus("DRAFT");
+        when(seckillService.findAdminCampaigns()).thenReturn(List.of(existingDraft));
+
+        mockMvc.perform(put("/admin/seckill/campaigns/21")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(pausedJson))
+                .andExpect(status().isForbidden());
+        verify(seckillService, never()).updateCampaign(eq(21L), any());
+
+        // Updating DRAFT -> DRAFT without seckill:status succeeds with seckill:write
+        when(seckillService.updateCampaign(eq(21L), any(SeckillCampaignWriteRequest.class))).thenReturn(existingDraft);
+        mockMvc.perform(put("/admin/seckill/campaigns/21")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CAMPAIGN_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(21));
+
+        // With seckill:status granted, creating PUBLISHED succeeds
+        when(adminRoleService.hasPermission(1L, AdminRoleService.SECKILL_STATUS_PERMISSION)).thenReturn(true);
+        SeckillCampaignResponse createdPublished = new SeckillCampaignResponse();
+        createdPublished.setId(22L);
+        createdPublished.setStatus("PUBLISHED");
+        when(seckillService.createCampaign(any(SeckillCampaignWriteRequest.class))).thenReturn(createdPublished);
+
+        mockMvc.perform(post("/admin/seckill/campaigns")
+                        .principal(adminAuth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(publishedJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
+    }
+
+    @Test
     void updateStatusRequiresSeckillStatusPermissionAndAuditsSuccess() throws Exception {
         when(adminRoleService.hasPermission(1L, AdminRoleService.SECKILL_STATUS_PERMISSION)).thenReturn(false);
 

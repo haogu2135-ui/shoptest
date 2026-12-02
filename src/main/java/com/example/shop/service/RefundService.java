@@ -51,6 +51,7 @@ public class RefundService {
     private static final String STATUS_RECONCILE_REQUIRED = "RECONCILE_REQUIRED";
     private static final String STATUS_REFUNDED = "REFUNDED";
     private static final String STATUS_REFUNDING = "REFUNDING";
+    private static final Set<String> RECONCILE_ORDER_STATUSES = Set.of("CANCELLED", "PENDING_PAYMENT");
     private static final long DEFAULT_REFUND_IN_FLIGHT_GUARD_SECONDS = 120L;
 
     @Autowired
@@ -154,7 +155,8 @@ public class RefundService {
                 BigDecimal already = safeRefundedAmount(latest);
                 BigDecimal effective = resolveEffectiveRefundAmount(latest, already, requestedAmount);
                 boolean partial = already.add(effective).compareTo(latest.getAmount()) < 0;
-                return RefundClaim.existingRefunding(latest, effective, already, partial);
+                String inferredStatus = inferExistingRefundingStatus(order, latest);
+                return RefundClaim.existingRefunding(latest, inferredStatus, effective, already, partial);
             }
             throw new IllegalStateException("No paid payment found for refund");
         }
@@ -175,7 +177,10 @@ public class RefundService {
                 BigDecimal latestAlready = safeRefundedAmount(target);
                 BigDecimal latestEffective = resolveEffectiveRefundAmount(target, latestAlready, requestedAmount);
                 boolean latestPartial = latestAlready.add(latestEffective).compareTo(target.getAmount()) < 0;
-                return RefundClaim.existingRefunding(target, latestEffective, latestAlready, latestPartial);
+                String inferredStatus = STATUS_RECONCILE_REQUIRED.equals(claimedStatus)
+                        ? STATUS_RECONCILE_REQUIRED
+                        : inferExistingRefundingStatus(order, target);
+                return RefundClaim.existingRefunding(target, inferredStatus, latestEffective, latestAlready, latestPartial);
             }
             throw new IllegalStateException("Refund state claim failed");
         }
@@ -360,10 +365,14 @@ public class RefundService {
         }
 
         private static RefundClaim existingRefunding(Payment payment,
+                                                     String claimedStatus,
                                                      BigDecimal effectiveRefundAmount,
                                                      BigDecimal alreadyRefundedAmount,
                                                      boolean partialRefund) {
-            return new RefundClaim(payment, false, false, STATUS_PAID, effectiveRefundAmount, alreadyRefundedAmount, partialRefund);
+            String normalizedStatus = STATUS_RECONCILE_REQUIRED.equals(claimedStatus)
+                    ? STATUS_RECONCILE_REQUIRED
+                    : STATUS_PAID;
+            return new RefundClaim(payment, false, false, normalizedStatus, effectiveRefundAmount, alreadyRefundedAmount, partialRefund);
         }
 
         private static RefundClaim newlyClaimed(Payment payment,
@@ -425,6 +434,16 @@ public class RefundService {
 
     private String refundClaimRevertStatus(Payment payment) {
         return STATUS_RECONCILE_REQUIRED.equals(payment.getStatus()) ? STATUS_RECONCILE_REQUIRED : STATUS_PAID;
+    }
+
+    private String inferExistingRefundingStatus(Order order, Payment payment) {
+        if (payment != null && STATUS_RECONCILE_REQUIRED.equals(payment.getStatus())) {
+            return STATUS_RECONCILE_REQUIRED;
+        }
+        if (order != null && order.getStatus() != null && RECONCILE_ORDER_STATUSES.contains(order.getStatus())) {
+            return STATUS_RECONCILE_REQUIRED;
+        }
+        return STATUS_PAID;
     }
 
     private boolean shouldRefundViaStripe(Payment payment, PaymentChannelConfig.Channel channel) {

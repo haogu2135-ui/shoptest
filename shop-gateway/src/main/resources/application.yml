@@ -52,9 +52,18 @@ spring:
               - X-RateLimit-Remaining
               - X-RateLimit-Reset
               - Retry-After
+              - Content-Disposition
+              - X-Template-Sample
+              - X-Template-Row-Count
+              - X-Export-Truncated
+              - X-Export-Row-Count
+              - X-Export-Total
+              - X-Export-Returned
+              - X-Export-Limit
             allowCredentials: true
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy Content-Security-Policy Permissions-Policy Strict-Transport-Security Cache-Control, RETAIN_FIRST
+        - DedupeResponseHeader=Access-Control-Expose-Headers, RETAIN_UNIQUE
       routes:
         # Nginx serves the static storefront at / and proxies /api/* to this gateway
         # with the /api prefix stripped. Keep these direct paths alongside the

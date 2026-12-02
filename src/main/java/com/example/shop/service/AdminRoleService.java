@@ -210,6 +210,7 @@ public class AdminRoleService {
             Map.entry("/dashboard", "dashboard"),
             Map.entry("/analytics", "dashboard"),
             Map.entry("/products", "products"),
+            Map.entry("/inventory", PRODUCTS_PAGE_PERMISSION),
             Map.entry("/brands", "brands"),
             Map.entry("/categories", "categories"),
             Map.entry("/orders", "orders"),

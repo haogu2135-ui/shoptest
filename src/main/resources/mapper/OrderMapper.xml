@@ -91,7 +91,7 @@
     </select>
 
     <select id="sumTotalAmount" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0)
+        SELECT COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0)
         FROM orders
     </select>
 
@@ -105,8 +105,8 @@
     <select id="dashboardOrderStats" resultType="java.util.HashMap">
         SELECT
             COUNT(*) AS totalOrders,
-            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN 1 END) AS paidOrders,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
+            COUNT(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN 1 END) AS paidOrders,
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS netRevenue,
             COUNT(CASE WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL OR COALESCE(refunded_amount, 0) &gt; 0 THEN 1 END) AS refundedOrders,
             COALESCE(SUM(CASE
                 WHEN status IN ('REFUNDED', 'RETURNED') OR refunded_at IS NOT NULL THEN
@@ -136,7 +136,7 @@
         SELECT
             DATE(created_at) AS trendDate,
             COUNT(*) AS orderCount,
-            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
+            COALESCE(SUM(CASE WHEN status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING') OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)) THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(refunded_amount, 0), 0) ELSE 0 END), 0) AS revenue
         FROM orders
         WHERE created_at &gt;= #{start}
           AND created_at &lt; #{endExclusive}
@@ -147,7 +147,8 @@
     <select id="dashboardPaymentMethodBreakdown" resultType="java.util.HashMap">
         SELECT payment_method AS paymentMethod, COUNT(*) AS orderCount
         FROM orders
-        WHERE status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+        WHERE (status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+               OR (status = 'RETURNED' AND COALESCE(refunded_amount, 0) &gt; 0 AND COALESCE(total_amount, 0) &gt; COALESCE(refunded_amount, 0)))
           AND payment_method IS NOT NULL
           AND payment_method != ''
         GROUP BY payment_method
@@ -253,7 +254,7 @@
                 </choose>
             </if>
             <if test="_parameter != null and _parameter.containsKey('invoiceRequested') and invoiceRequested != null">
-                AND COALESCE(orders.invoice_requested, FALSE) = #{invoiceRequested}
+                AND orders.invoice_requested = #{invoiceRequested}
             </if>
             <if test="_parameter != null and _parameter.containsKey('userId') and userId != null">
                 AND orders.user_id = #{userId}

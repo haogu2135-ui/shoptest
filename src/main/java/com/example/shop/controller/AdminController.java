@@ -29,6 +29,7 @@ import com.example.shop.entity.AdminRole;
 import com.example.shop.entity.Brand;
 import com.example.shop.entity.Category;
 import com.example.shop.entity.EmailDeliveryLog;
+import com.example.shop.entity.InventoryStockLedger;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Payment;
@@ -104,11 +105,16 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -129,6 +135,8 @@ public class AdminController {
     private static final int HARD_ADMIN_BATCH_LIMIT = 1000;
     private static final int HARD_ADMIN_PAGE_SIZE_LIMIT = 500;
     private static final int DEFAULT_ADMIN_COUPON_PAGE_SIZE = 50;
+    private static final int EMAIL_BATCH_REPLAY_MAX_IDS = 50;
+    private static final int INVENTORY_LEDGER_EXPORT_MAX_ROWS = 5000;
 
     private final UserService userService;
     private final OrderService orderService;
@@ -2417,6 +2425,194 @@ public class AdminController {
         return ResponseEntity.ok(inventoryStockLedgerService.getProductLedgerPage(id, page, size));
     }
 
+    @GetMapping("/inventory/ledger")
+    public ResponseEntity<Map<String, Object>> getInventoryStockLedger(
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) Long productId,
+            @RequestParam(required = false) String startAt,
+            @RequestParam(required = false) String endAt,
+            @RequestParam(required = false, defaultValue = "0") int page,
+            @RequestParam(required = false, defaultValue = "20") int size,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeEventType = normalizeAdminFilter(eventType, 40);
+        String metadata = inventoryLedgerMetadata(safeEventType, productId, startAt, endAt);
+        requireAdminActionPermission(authentication,
+                AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "INVENTORY_LEDGER_VIEW", "INVENTORY", productId, request, metadata,
+                "Missing admin products permission");
+        if (productId != null && productId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "productId must be greater than 0");
+        }
+        LocalDateTime parsedStartAt = parseLedgerDateTime(startAt, false, "startAt");
+        LocalDateTime parsedEndAt = parseLedgerDateTime(endAt, true, "endAt");
+        if (parsedStartAt != null && parsedEndAt != null && parsedStartAt.isAfter(parsedEndAt)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startAt must not be after endAt");
+        }
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size <= 0 ? 20 : size, 100));
+        if (inventoryStockLedgerService == null) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("items", List.of());
+            empty.put("total", 0L);
+            empty.put("page", safePage);
+            empty.put("size", safeSize);
+            empty.put("totalPages", 0);
+            return ResponseEntity.ok(empty);
+        }
+        return ResponseEntity.ok(inventoryStockLedgerService.searchLedgerPage(
+                safeEventType, productId, parsedStartAt, parsedEndAt, safePage, safeSize));
+    }
+
+    @GetMapping("/inventory/ledger/export")
+    public ResponseEntity<StreamingResponseBody> exportInventoryStockLedger(
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) Long productId,
+            @RequestParam(required = false) String startAt,
+            @RequestParam(required = false) String endAt,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeEventType = normalizeAdminFilter(eventType, 40);
+        String metadata = inventoryLedgerMetadata(safeEventType, productId, startAt, endAt);
+        requireAdminActionPermission(authentication,
+                AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "INVENTORY_LEDGER_EXPORT", "INVENTORY", productId, request, metadata,
+                "Missing admin products permission");
+        try {
+            if (productId != null && productId <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "productId must be greater than 0");
+            }
+            LocalDateTime parsedStartAt = parseLedgerDateTime(startAt, false, "startAt");
+            LocalDateTime parsedEndAt = parseLedgerDateTime(endAt, true, "endAt");
+            if (parsedStartAt != null && parsedEndAt != null && parsedStartAt.isAfter(parsedEndAt)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startAt must not be after endAt");
+            }
+            int configuredLimit = runtimeConfig == null
+                    ? INVENTORY_LEDGER_EXPORT_MAX_ROWS
+                    : runtimeConfig.getInt("admin.inventory.ledger-export-max-rows", INVENTORY_LEDGER_EXPORT_MAX_ROWS);
+            int exportLimit = configuredLimit <= 0
+                    ? INVENTORY_LEDGER_EXPORT_MAX_ROWS
+                    : Math.min(configuredLimit, INVENTORY_LEDGER_EXPORT_MAX_ROWS);
+            int batchSize = Math.min(CSV_EXPORT_BATCH_SIZE, exportLimit);
+
+            Page<InventoryStockLedger> firstPage = inventoryStockLedgerService == null
+                    ? Page.empty()
+                    : inventoryStockLedgerService.queryLedgerExportPage(
+                            safeEventType, productId, parsedStartAt, parsedEndAt, 0, batchSize);
+            long total = firstPage == null ? 0L : firstPage.getTotalElements();
+            int expectedReturned = (int) Math.min(Math.max(0L, total), exportLimit);
+            boolean truncated = total > expectedReturned;
+
+            auditLogService.record("INVENTORY_LEDGER_EXPORT", "SUCCESS", authentication, "INVENTORY", productId, request,
+                    "Inventory stock ledger exported",
+                    metadata + ",count=" + expectedReturned + ",total=" + total
+                            + ",truncated=" + truncated + ",limit=" + exportLimit);
+
+            final Page<InventoryStockLedger> initialPage = firstPage;
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "ID", "CreatedAt", "ProductId", "ProductName", "SKU", "EventType",
+                        "Delta", "StockBefore", "StockAfter", "ReferenceType", "ReferenceId",
+                        "ActorName", "Reason"
+                )));
+                writer.write("\r\n");
+
+                int remaining = expectedReturned;
+                Page<InventoryStockLedger> currentPage = initialPage;
+                for (int pageIndex = 0; remaining > 0; pageIndex++) {
+                    if (pageIndex > 0) {
+                        currentPage = inventoryStockLedgerService == null
+                                ? Page.empty()
+                                : inventoryStockLedgerService.queryLedgerExportPage(
+                                        safeEventType, productId, parsedStartAt, parsedEndAt, pageIndex, batchSize);
+                    }
+                    if (currentPage == null || currentPage.isEmpty()) {
+                        break;
+                    }
+                    List<Map<String, Object>> enriched = inventoryStockLedgerService == null
+                            ? List.of()
+                            : inventoryStockLedgerService.enrichLedgerItems(currentPage.getContent());
+                    for (Map<String, Object> item : enriched) {
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                item.get("id"),
+                                item.get("createdAt"),
+                                item.get("productId"),
+                                item.get("productName"),
+                                item.get("sku"),
+                                item.get("eventType"),
+                                item.get("delta"),
+                                item.get("stockBefore"),
+                                item.get("stockAfter"),
+                                item.get("referenceType"),
+                                item.get("referenceId"),
+                                item.get("actorName"),
+                                item.get("reason")
+                        )));
+                        writer.write("\r\n");
+                        remaining--;
+                        if (remaining <= 0) {
+                            break;
+                        }
+                    }
+                    writer.flush();
+                    if (!currentPage.hasNext()) {
+                        break;
+                    }
+                }
+                writer.flush();
+            };
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inventory-ledger-export.csv\"")
+                    .header("X-Export-Row-Count", String.valueOf(expectedReturned))
+                    .header("X-Export-Truncated", String.valueOf(truncated))
+                    .header("X-Export-Total", String.valueOf(total))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
+                    .header("X-Export-Limit", String.valueOf(exportLimit))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (RuntimeException e) {
+            auditLogService.record("INVENTORY_LEDGER_EXPORT", "FAILURE", authentication, "INVENTORY", productId, request,
+                    e.getMessage(), metadata);
+            throw e;
+        }
+    }
+
+    private String inventoryLedgerMetadata(String eventType, Long productId, String startAt, String endAt) {
+        return "eventType=" + safeAuditFilter(eventType)
+                + ",productId=" + productId
+                + ",startAt=" + safeAuditFilter(startAt)
+                + ",endAt=" + safeAuditFilter(endAt);
+    }
+
+    private LocalDateTime parseLedgerDateTime(String value, boolean endOfDay, String paramName) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        try {
+            return LocalDateTime.parse(trimmed);
+        } catch (DateTimeParseException ignored) {
+            // Try offset datetime or date-only formats below
+        }
+        try {
+            return OffsetDateTime.parse(trimmed).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        } catch (DateTimeParseException ignored) {
+            // Try date-only format below
+        }
+        try {
+            LocalDate date = LocalDate.parse(trimmed);
+            return endOfDay ? date.atTime(23, 59, 59, 999_999_000) : date.atStartOfDay();
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid " + paramName + " timestamp format; expected ISO-8601 date or date-time");
+        }
+    }
+
     private Object resolveBatchUpdateValue(Map<String, Object> body, String normalizedMode) {
         if (body == null) {
             return null;
@@ -3739,7 +3935,7 @@ public class AdminController {
             empty.put("size", safeSize);
             empty.put("total", 0L);
             empty.put("totalPages", 0);
-            empty.put("summary", Map.of("total", 0L, "pendingRetry", 0L, "failed", 0L, "sent", 0L));
+            empty.put("summary", Map.of("total", 0L, "pendingRetry", 0L, "retrying", 0L, "failed", 0L, "sent", 0L));
             return ResponseEntity.ok(empty);
         }
         String safeStatus = normalizeAdminFilter(status, 40);
@@ -3747,13 +3943,35 @@ public class AdminController {
         return ResponseEntity.ok(emailDeliveryOutboxService.listDeliveries(safeStatus, safeTemplateType, safePage, safeSize));
     }
 
+    @GetMapping("/email-deliveries/{id}")
+    public ResponseEntity<?> getEmailDeliveryDetail(@PathVariable Long id,
+                                                    Authentication authentication,
+                                                    HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_PAGE_PERMISSION,
+                "EMAIL_DELIVERY_VIEW", "EMAIL_DELIVERY", id, request, null,
+                "Missing admin alerts permission");
+        if (id == null || id <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid email delivery ID"));
+        }
+        if (emailDeliveryOutboxService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Email delivery outbox service unavailable"));
+        }
+        EmailDeliveryLog entry = emailDeliveryOutboxService.findById(id).orElse(null);
+        if (entry == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Email delivery log not found"));
+        }
+        return ResponseEntity.ok(emailDeliveryOutboxService.toDeliveryDetail(entry));
+    }
+
     @PostMapping("/email-deliveries/{id}/replay")
     public ResponseEntity<?> replayEmailDelivery(@PathVariable Long id,
                                                  Authentication authentication,
                                                  HttpServletRequest request) {
-        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_PAGE_PERMISSION,
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_RESOLVE_PERMISSION,
                 "EMAIL_DELIVERY_REPLAY", "EMAIL_DELIVERY", id, request, null,
-                "Missing admin alerts permission");
+                "Missing admin alerts resolve permission");
         if (id == null || id <= 0) {
             auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
                     "Invalid email delivery ID", null);
@@ -3771,9 +3989,29 @@ public class AdminController {
                     "Email delivery log not found", null);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Email delivery log not found"));
         }
-        boolean replayed = orderEmailNotificationService.replayEmailDelivery(entry);
+        if (EmailDeliveryLog.STATUS_SENT.equalsIgnoreCase(entry.getStatus())) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Email delivery has already been sent", "status=SENT");
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Email delivery has already been sent"));
+        }
+        if (EmailDeliveryLog.STATUS_RETRYING.equalsIgnoreCase(entry.getStatus())) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Email delivery is currently being retried", "status=RETRYING");
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Email delivery is currently being retried"));
+        }
+        if (!emailDeliveryOutboxService.claimForManualReplay(id)) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Email delivery is already sent or currently being retried",
+                    "status=" + entry.getStatus());
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Email delivery is already sent or currently being retried"));
+        }
+        OrderEmailNotificationService.EmailReplayResult replayResult = executeSafeEmailReplay(entry);
+        boolean replayed = replayResult.isSucceeded();
         EmailDeliveryLog updated = emailDeliveryOutboxService.markReplayed(
-                id, replayed, replayed ? null : "SMTP delivery replay failed");
+                id, replayed, replayed ? null : replayResult.getErrorMessage());
         Map<String, Object> item = emailDeliveryOutboxService.toDeliveryItem(updated);
         Map<String, Object> response = new LinkedHashMap<>(item);
         response.put("replayed", replayed);
@@ -3786,6 +4024,206 @@ public class AdminController {
                         + ",attemptCount=" + updated.getAttemptCount()
                         + ",replayed=" + replayed);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/email-deliveries/batch-replay")
+    public ResponseEntity<?> batchReplayEmailDeliveries(@RequestBody(required = false) Map<String, Object> body,
+                                                        Authentication authentication,
+                                                        HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_RESOLVE_PERMISSION,
+                "EMAIL_DELIVERY_BATCH_REPLAY", "EMAIL_DELIVERY", null, request, null,
+                "Missing admin alerts resolve permission");
+        if (body == null || !(body.get("ids") instanceof Collection<?>)) {
+            auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", null,
+                    request, "ids list is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "ids list is required"));
+        }
+        Collection<?> rawIds = (Collection<?>) body.get("ids");
+        if (rawIds.isEmpty()) {
+            auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", null,
+                    request, "ids list must not be empty", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "ids list must not be empty"));
+        }
+        if (rawIds.size() > EMAIL_BATCH_REPLAY_MAX_IDS) {
+            String message = "Batch replay accepts at most " + EMAIL_BATCH_REPLAY_MAX_IDS + " IDs per request";
+            auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", null,
+                    request, message, "requested=" + rawIds.size());
+            return ResponseEntity.badRequest().body(Map.of("error", message));
+        }
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Object rawId : rawIds) {
+            Long parsedId = parsePositiveLongId(rawId);
+            if (parsedId == null) {
+                auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", null,
+                        request, "All email delivery IDs must be positive integers", null);
+                return ResponseEntity.badRequest().body(Map.of("error", "All email delivery IDs must be positive integers"));
+            }
+            uniqueIds.add(parsedId);
+        }
+        if (emailDeliveryOutboxService == null || orderEmailNotificationService == null) {
+            auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", null,
+                    request, "Email delivery outbox service unavailable", "requested=" + uniqueIds.size());
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Email delivery outbox service unavailable"));
+        }
+
+        int replayedCount = 0;
+        int skippedCount = 0;
+        int failedCount = 0;
+        List<Map<String, Object>> results = new ArrayList<>(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            EmailDeliveryLog entry = emailDeliveryOutboxService.findById(id).orElse(null);
+            if (entry == null) {
+                skippedCount++;
+                results.add(buildBatchReplayItemResult(id, "SKIPPED", "NOT_FOUND", null, "Email delivery log not found"));
+                continue;
+            }
+            if (EmailDeliveryLog.STATUS_SENT.equalsIgnoreCase(entry.getStatus())) {
+                skippedCount++;
+                results.add(buildBatchReplayItemResult(id, "SKIPPED", EmailDeliveryLog.STATUS_SENT,
+                        entry.getAttemptCount(), "Email delivery has already been sent"));
+                continue;
+            }
+            if (EmailDeliveryLog.STATUS_RETRYING.equalsIgnoreCase(entry.getStatus())) {
+                skippedCount++;
+                results.add(buildBatchReplayItemResult(id, "SKIPPED", EmailDeliveryLog.STATUS_RETRYING,
+                        entry.getAttemptCount(), "Email delivery is currently being retried"));
+                continue;
+            }
+            if (!emailDeliveryOutboxService.claimForManualReplay(id)) {
+                skippedCount++;
+                results.add(buildBatchReplayItemResult(id, "SKIPPED", entry.getStatus(),
+                        entry.getAttemptCount(), "Email delivery is already sent or currently being retried"));
+                continue;
+            }
+            OrderEmailNotificationService.EmailReplayResult replayResult = executeSafeEmailReplay(entry);
+            boolean succeeded = replayResult.isSucceeded();
+            EmailDeliveryLog updated = emailDeliveryOutboxService.markReplayed(
+                    id, succeeded, succeeded ? null : replayResult.getErrorMessage());
+            if (succeeded) {
+                replayedCount++;
+                results.add(buildBatchReplayItemResult(id, "REPLAYED", updated.getStatus(),
+                        updated.getAttemptCount(), null));
+            } else {
+                failedCount++;
+                results.add(buildBatchReplayItemResult(id, "FAILED", updated.getStatus(),
+                        updated.getAttemptCount(), updated.getLastError()));
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("requested", uniqueIds.size());
+        response.put("replayed", replayedCount);
+        response.put("skipped", skippedCount);
+        response.put("failed", failedCount);
+        response.put("results", results);
+        auditLogService.record("EMAIL_DELIVERY_BATCH_REPLAY", "SUCCESS", authentication, "EMAIL_DELIVERY", null, request,
+                "Batch email delivery replay completed",
+                "requested=" + uniqueIds.size()
+                        + ",replayed=" + replayedCount
+                        + ",skipped=" + skippedCount
+                        + ",failed=" + failedCount);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/email-deliveries/purge")
+    public ResponseEntity<?> purgeEmailDeliveries(
+            @RequestParam(required = false, defaultValue = "30") int olderThanDays,
+            @RequestParam(required = false) String status,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeStatusParam = normalizeAdminFilter(status, 24);
+        String requestMetadata = "olderThanDays=" + olderThanDays + ",status=" + safeAuditFilter(safeStatusParam);
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_PURGE_PERMISSION,
+                "EMAIL_DELIVERY_PURGE", "EMAIL_DELIVERY", null, request, requestMetadata,
+                "Missing admin alerts purge permission");
+        if (olderThanDays < 1) {
+            auditLogService.record("EMAIL_DELIVERY_PURGE", "FAILURE", authentication, "EMAIL_DELIVERY", null, request,
+                    "olderThanDays must be at least 1", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "olderThanDays must be at least 1"));
+        }
+        String normalizedStatus = safeStatusParam == null ? null : safeStatusParam.toUpperCase(Locale.ROOT);
+        if (normalizedStatus != null
+                && !EmailDeliveryLog.STATUS_SENT.equals(normalizedStatus)
+                && !EmailDeliveryLog.STATUS_FAILED.equals(normalizedStatus)) {
+            auditLogService.record("EMAIL_DELIVERY_PURGE", "FAILURE", authentication, "EMAIL_DELIVERY", null, request,
+                    "status must be SENT or FAILED", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "status must be SENT or FAILED"));
+        }
+        if (emailDeliveryOutboxService == null) {
+            auditLogService.record("EMAIL_DELIVERY_PURGE", "FAILURE", authentication, "EMAIL_DELIVERY", null, request,
+                    "Email delivery outbox service unavailable", requestMetadata);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Email delivery outbox service unavailable"));
+        }
+        int deleted = emailDeliveryOutboxService.purgeDeliveries(olderThanDays, normalizedStatus);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("deleted", deleted);
+        response.put("olderThanDays", olderThanDays);
+        response.put("status", normalizedStatus);
+        auditLogService.record("EMAIL_DELIVERY_PURGE", "SUCCESS", authentication, "EMAIL_DELIVERY", null, request,
+                "Email delivery logs purged",
+                "olderThanDays=" + olderThanDays
+                        + ",status=" + (normalizedStatus == null ? "ALL_TERMINAL" : normalizedStatus)
+                        + ",deleted=" + deleted);
+        return ResponseEntity.ok(response);
+    }
+
+    private OrderEmailNotificationService.EmailReplayResult executeSafeEmailReplay(EmailDeliveryLog entry) {
+        try {
+            OrderEmailNotificationService.EmailReplayResult result = orderEmailNotificationService.replayEmailDelivery(entry);
+            return result == null
+                    ? OrderEmailNotificationService.EmailReplayResult.failed("SMTP delivery replay failed")
+                    : result;
+        } catch (RuntimeException ex) {
+            String message = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? ex.getClass().getSimpleName()
+                    : ex.getClass().getSimpleName() + ": " + ex.getMessage().trim();
+            return OrderEmailNotificationService.EmailReplayResult.failed(message);
+        }
+    }
+
+    private Long parsePositiveLongId(Object rawId) {
+        if (rawId == null) {
+            return null;
+        }
+        try {
+            long value;
+            if (rawId instanceof Number) {
+                double d = ((Number) rawId).doubleValue();
+                if (Double.isNaN(d) || Double.isInfinite(d) || Math.floor(d) != d) {
+                    return null;
+                }
+                value = ((Number) rawId).longValue();
+            } else {
+                String str = String.valueOf(rawId).trim();
+                if (str.isEmpty()) {
+                    return null;
+                }
+                value = Long.parseLong(str);
+            }
+            return value > 0 ? value : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> buildBatchReplayItemResult(Long id,
+                                                           String outcome,
+                                                           String status,
+                                                           Integer attemptCount,
+                                                           String message) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", id);
+        item.put("outcome", outcome);
+        item.put("status", status);
+        if (attemptCount != null) {
+            item.put("attemptCount", attemptCount);
+        }
+        if (message != null && !message.isBlank()) {
+            item.put("FAILED".equals(outcome) ? "error" : "reason", message);
+        }
+        return item;
     }
 
     @GetMapping("/pet-gallery")

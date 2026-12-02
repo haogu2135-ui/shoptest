@@ -236,16 +236,24 @@ public class StockAlertService {
             return 0;
         }
 
-        List<StockAlert> claimedAlerts = claimActiveAlertsForRestock(validProductIds);
-        if (claimedAlerts.isEmpty()) {
+        Map<Long, Product> productsById = loadProductsById(validProductIds);
+        List<Long> eligibleProductIds = validProductIds.stream()
+                .filter(id -> {
+                    Product product = productsById.get(id);
+                    return product != null
+                            && ProductStatusUtils.isPublicProduct(product)
+                            && product.getStock() != null
+                            && product.getStock() > 0;
+                })
+                .collect(Collectors.toList());
+        if (eligibleProductIds.isEmpty()) {
             return 0;
         }
 
-        Set<Long> productIds = claimedAlerts.stream()
-                .map(StockAlert::getProductId)
-                .filter(id -> id != null && id > 0)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<Long, Product> productsById = loadProductsById(productIds);
+        List<StockAlert> claimedAlerts = claimActiveAlertsForRestock(eligibleProductIds);
+        if (claimedAlerts.isEmpty()) {
+            return 0;
+        }
 
         Set<Long> fallbackUserIds = claimedAlerts.stream()
                 .filter(alert -> normalizeEmail(alert.getEmail()) == null)
@@ -275,7 +283,7 @@ public class StockAlertService {
             }
             notifiedCount++;
         }
-        log.info("Processed {} restock alert notification(s) for productIds={}", notifiedCount, validProductIds);
+        log.info("Processed {} restock alert notification(s) for productIds={}", notifiedCount, eligibleProductIds);
         return notifiedCount;
     }
 

@@ -13,7 +13,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -30,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 @Service
 @Slf4j
@@ -48,6 +52,8 @@ public class SavedCartItemService {
     private final ProductVariantService productVariantService;
     private final CartModule cartService;
     private final RuntimeConfigService runtimeConfig;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     public SavedCartItemService(SavedCartItemRepository savedCartItemRepository,
@@ -69,12 +75,19 @@ public class SavedCartItemService {
         return toResponses(items);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public SavedCartItemResponse saveItem(Long userId, Long productId, Integer quantity, String selectedSpecs) {
         requirePositiveId(userId, "User");
         requirePositiveId(productId, "Product");
         int normalizedQuantity = normalizeQuantity(quantity == null ? 1 : quantity);
+        try {
+            return executeInNewTransaction(() -> saveItemInTx(userId, productId, normalizedQuantity, selectedSpecs));
+        } catch (DataIntegrityViolationException ex) {
+            log.debug("Recovering concurrent duplicate saved cart insert for userId={}, productId={}", userId, productId, ex);
+            return executeInNewTransaction(() -> mergeRacedSavedItemInTx(userId, productId, normalizedQuantity, selectedSpecs, ex));
+        }
+    }
 
+    private SavedCartItemResponse saveItemInTx(Long userId, Long productId, int normalizedQuantity, String selectedSpecs) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         if (!ProductStatusUtils.isPublicProduct(product)) {
@@ -94,6 +107,7 @@ public class SavedCartItemService {
             existing.setSelectedSpecs(normalizedSpecs);
             existing.setUpdatedAt(now);
             SavedCartItem saved = savedCartItemRepository.save(existing);
+            savedCartItemRepository.flush();
             return hydrate(saved, product);
         }
 
@@ -110,23 +124,32 @@ public class SavedCartItemService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
 
-        try {
-            SavedCartItem saved = savedCartItemRepository.save(entity);
-            return hydrate(saved, product);
-        } catch (DataIntegrityViolationException ex) {
-            log.debug("Recovering concurrent duplicate saved cart insert for userId={}, productId={}", userId, productId, ex);
-            SavedCartItem raced = savedCartItemRepository
-                    .findByUserIdAndProductIdAndSelectedSpecsHash(userId, productId, specsHash)
-                    .orElseThrow(() -> new IllegalStateException("Unable to save item for later", ex));
-            int currentQuantity = raced.getQuantity() == null ? 0 : raced.getQuantity();
-            raced.setQuantity(Math.min(maxQuantityPerLine(), Math.max(1, currentQuantity + normalizedQuantity)));
-            raced.setSelectedSpecs(normalizedSpecs);
-            raced.setUpdatedAt(LocalDateTime.now());
-            return hydrate(savedCartItemRepository.save(raced), product);
-        }
+        SavedCartItem saved = savedCartItemRepository.save(entity);
+        savedCartItemRepository.flush();
+        return hydrate(saved, product);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    private SavedCartItemResponse mergeRacedSavedItemInTx(Long userId,
+                                                          Long productId,
+                                                          int normalizedQuantity,
+                                                          String selectedSpecs,
+                                                          DataIntegrityViolationException cause) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        String normalizedSpecs = normalizeSelectedSpecs(selectedSpecs);
+        String specsHash = hashSelectedSpecs(normalizedSpecs);
+        SavedCartItem raced = savedCartItemRepository
+                .findByUserIdAndProductIdAndSelectedSpecsHash(userId, productId, specsHash)
+                .orElseThrow(() -> new IllegalStateException("Unable to save item for later", cause));
+        int currentQuantity = raced.getQuantity() == null ? 0 : raced.getQuantity();
+        raced.setQuantity(Math.min(maxQuantityPerLine(), Math.max(1, currentQuantity + normalizedQuantity)));
+        raced.setSelectedSpecs(normalizedSpecs);
+        raced.setUpdatedAt(LocalDateTime.now());
+        SavedCartItem saved = savedCartItemRepository.save(raced);
+        savedCartItemRepository.flush();
+        return hydrate(saved, product);
+    }
+
     public List<SavedCartItemResponse> syncItems(Long userId, List<SavedItemInput> items) {
         requirePositiveId(userId, "User");
         if (items == null) {
@@ -192,9 +215,14 @@ public class SavedCartItemService {
                 int existingQty = existing.getQuantity() == null ? 1 : existing.getQuantity();
                 int nextQty = Math.min(maxQty, Math.max(existingQty, clampedQty));
                 if (nextQty != existingQty) {
-                    existing.setQuantity(nextQty);
-                    existing.setUpdatedAt(now);
-                    savedCartItemRepository.save(existing);
+                    SavedCartItem updated = executeInNewTransaction(() -> {
+                        existing.setQuantity(nextQty);
+                        existing.setUpdatedAt(now);
+                        SavedCartItem persisted = savedCartItemRepository.save(existing);
+                        savedCartItemRepository.flush();
+                        return persisted;
+                    });
+                    existingByKey.put(key, updated);
                 }
                 continue;
             }
@@ -211,7 +239,11 @@ public class SavedCartItemService {
             created.setCreatedAt(now);
             created.setUpdatedAt(now);
             try {
-                SavedCartItem saved = savedCartItemRepository.save(created);
+                SavedCartItem saved = executeInNewTransaction(() -> {
+                    SavedCartItem persisted = savedCartItemRepository.save(created);
+                    savedCartItemRepository.flush();
+                    return persisted;
+                });
                 existingByKey.put(key, saved);
                 remainingSlots--;
             } catch (DataIntegrityViolationException ex) {
@@ -221,6 +253,15 @@ public class SavedCartItemService {
         }
 
         return getSavedItems(userId);
+    }
+
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
     }
 
     @Transactional(rollbackFor = Exception.class)

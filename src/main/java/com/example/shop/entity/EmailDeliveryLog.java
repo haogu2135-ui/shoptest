@@ -30,6 +30,7 @@ public class EmailDeliveryLog implements Serializable {
     private static final long serialVersionUID = 1L;
 
     public static final String STATUS_PENDING_RETRY = "PENDING_RETRY";
+    public static final String STATUS_RETRYING = "RETRYING";
     public static final String STATUS_FAILED = "FAILED";
     public static final String STATUS_SENT = "SENT";
 

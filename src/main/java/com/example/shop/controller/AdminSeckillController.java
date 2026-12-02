@@ -2,11 +2,14 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.SeckillCampaignResponse;
 import com.example.shop.dto.SeckillCampaignWriteRequest;
+import com.example.shop.entity.SeckillCampaign;
+import com.example.shop.repository.SeckillCampaignRepository;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.service.AdminRoleService;
 import com.example.shop.service.SeckillService;
 import com.example.shop.service.SecurityAuditLogService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -32,9 +36,18 @@ import java.util.Map;
 @PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminSeckillController {
+    private static final String DRAFT_STATUS = "DRAFT";
+
     private final SeckillService seckillService;
     private final AdminRoleService adminRoleService;
     private final SecurityAuditLogService auditLogService;
+
+    @Autowired(required = false)
+    private SeckillCampaignRepository seckillCampaignRepository;
+
+    void setSeckillCampaignRepository(SeckillCampaignRepository seckillCampaignRepository) {
+        this.seckillCampaignRepository = seckillCampaignRepository;
+    }
 
     @GetMapping
     public ResponseEntity<List<SeckillCampaignResponse>> list() {
@@ -51,6 +64,11 @@ public class AdminSeckillController {
             auditLogService.record("SECKILL_CAMPAIGN_CREATE", "FAILURE", authentication, "SECKILL_CAMPAIGN", null,
                     httpRequest, "Seckill campaign payload is required", null);
             return ResponseEntity.badRequest().body(Map.of("error", "Seckill campaign payload is required"));
+        }
+        String requestedStatus = normalizeRequestedStatus(request.getStatus());
+        if (requestedStatus != null && !DRAFT_STATUS.equals(requestedStatus)) {
+            requireAdminActionPermission(authentication, AdminRoleService.SECKILL_STATUS_PERMISSION,
+                    "SECKILL_CAMPAIGN_CREATE", null, httpRequest, campaignAuditMetadata(request));
         }
         try {
             SeckillCampaignResponse saved = seckillService.createCampaign(request);
@@ -77,6 +95,11 @@ public class AdminSeckillController {
             auditLogService.record("SECKILL_CAMPAIGN_UPDATE", "FAILURE", authentication, "SECKILL_CAMPAIGN", campaignId,
                     httpRequest, "Seckill campaign payload is required", null);
             return ResponseEntity.badRequest().body(Map.of("error", "Seckill campaign payload is required"));
+        }
+        String existingStatus = resolveExistingCampaignStatus(campaignId);
+        if (requiresSeckillStatusPermissionForUpdate(request.getStatus(), existingStatus)) {
+            requireAdminActionPermission(authentication, AdminRoleService.SECKILL_STATUS_PERMISSION,
+                    "SECKILL_CAMPAIGN_UPDATE", campaignId, httpRequest, campaignAuditMetadata(request));
         }
         try {
             SeckillCampaignResponse response = seckillService.updateCampaign(campaignId, request);
@@ -177,6 +200,45 @@ public class AdminSeckillController {
         }
         int itemCount = response.getItems() == null ? 0 : response.getItems().size();
         return "title=" + response.getTitle() + ",status=" + response.getStatus() + ",items=" + itemCount;
+    }
+
+    private String resolveExistingCampaignStatus(Long campaignId) {
+        if (campaignId == null || campaignId <= 0) {
+            return null;
+        }
+        if (seckillCampaignRepository != null) {
+            SeckillCampaign existing = seckillCampaignRepository.findById(campaignId).orElse(null);
+            return existing == null ? null : normalizeRequestedStatus(existing.getStatus());
+        }
+        List<SeckillCampaignResponse> campaigns = seckillService.findAdminCampaigns();
+        if (campaigns != null) {
+            for (SeckillCampaignResponse campaign : campaigns) {
+                if (campaign != null && campaignId.equals(campaign.getId())) {
+                    return normalizeRequestedStatus(campaign.getStatus());
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean requiresSeckillStatusPermissionForUpdate(String rawRequestedStatus, String existingStatus) {
+        String requestedStatus = normalizeRequestedStatus(rawRequestedStatus);
+        if (requestedStatus == null) {
+            // SeckillService.applyCampaignFields defaults null status to DRAFT, which would unpublish a non-DRAFT campaign.
+            return existingStatus != null && !DRAFT_STATUS.equals(existingStatus);
+        }
+        if (existingStatus != null) {
+            return !requestedStatus.equals(existingStatus);
+        }
+        return !DRAFT_STATUS.equals(requestedStatus);
+    }
+
+    private String normalizeRequestedStatus(String rawStatus) {
+        if (rawStatus == null) {
+            return null;
+        }
+        String trimmed = rawStatus.trim();
+        return trimmed.isEmpty() ? null : trimmed.toUpperCase(Locale.ROOT);
     }
 
     private String safeMessage(RuntimeException exception) {

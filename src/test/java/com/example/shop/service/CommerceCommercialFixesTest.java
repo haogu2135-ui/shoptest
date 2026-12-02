@@ -465,7 +465,7 @@ class CommerceCommercialFixesTest {
         UserCoupon guestCoupon = new UserCoupon();
         guestCoupon.setId(88L);
         guestCoupon.setCouponId(8L);
-        when(couponService.resolveOrRedeemCodeForCheckout("WELCOME20", 77L)).thenReturn(guestCoupon);
+        when(couponService.resolveOrRedeemCodeForCheckout("WELCOME20", 77L, true)).thenReturn(guestCoupon);
         doAnswer(invocation -> {
             invocation.getArgument(0, Order.class).setId(901L);
             return 1;
@@ -500,7 +500,7 @@ class CommerceCommercialFixesTest {
         assertEquals("PENDING_PAYMENT", order.getStatus());
         assertEquals(new BigDecimal("20.00"), order.getDiscountAmount());
         assertEquals(new BigDecimal("110.00"), order.getTotalAmount());
-        verify(couponService).resolveOrRedeemCodeForCheckout("WELCOME20", 77L);
+        verify(couponService).resolveOrRedeemCodeForCheckout("WELCOME20", 77L, true);
         verify(emailService).trySendOrderStatusEmail(
                 eq("guest@example.com"),
                 contains("Order created"),

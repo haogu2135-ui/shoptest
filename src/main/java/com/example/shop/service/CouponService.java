@@ -331,6 +331,10 @@ public class CouponService implements CouponModule {
 
     @Transactional(rollbackFor = Exception.class)
     public UserCoupon redeemByCode(String rawCode, Long userId) {
+        return redeemByCodeInternal(rawCode, userId, false);
+    }
+
+    private UserCoupon redeemByCodeInternal(String rawCode, Long userId, boolean publicOnly) {
         requirePositiveId(userId, "User");
         String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
         if (code.isEmpty()) {
@@ -341,12 +345,12 @@ public class CouponService implements CouponModule {
         }
         Coupon found = couponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!isRedeemableByCodeScope(found.getScope())) {
+        if (!isAllowedCodeScope(found.getScope(), publicOnly)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         Coupon coupon = couponRepository.findByIdForUpdate(found.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!isRedeemableByCodeScope(coupon.getScope())) {
+        if (!isAllowedCodeScope(coupon.getScope(), publicOnly)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         if (!"ACTIVE".equals(coupon.getStatus())) {
@@ -408,6 +412,16 @@ public class CouponService implements CouponModule {
 
     @Transactional(rollbackFor = Exception.class)
     public UserCoupon resolveOrRedeemCodeForCheckout(String rawCode, Long userId) {
+        return resolveOrRedeemCodeForCheckout(rawCode, userId, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public UserCoupon resolveOrRedeemPublicCodeForGuestCheckout(String rawCode, Long userId) {
+        return resolveOrRedeemCodeForCheckout(rawCode, userId, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public UserCoupon resolveOrRedeemCodeForCheckout(String rawCode, Long userId, boolean publicOnly) {
         requirePositiveId(userId, "User");
         String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
         if (code.isEmpty()) {
@@ -418,7 +432,7 @@ public class CouponService implements CouponModule {
         }
         Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
-        if (!isRedeemableByCodeScope(coupon.getScope())) {
+        if (!isAllowedCodeScope(coupon.getScope(), publicOnly)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
         }
         UserCoupon unused = userCouponMapper.findUnusedByCouponIdAndUserId(coupon.getId(), userId);
@@ -440,7 +454,7 @@ public class CouponService implements CouponModule {
             }
         }
         try {
-            return redeemByCode(code, userId);
+            return redeemByCodeInternal(code, userId, publicOnly);
         } catch (ResponseStatusException e) {
             if (e.getStatus() == HttpStatus.NOT_FOUND) {
                 throw e;
@@ -1176,6 +1190,13 @@ public class CouponService implements CouponModule {
 
     private boolean isRedeemableByCodeScope(String scope) {
         return PUBLIC.equalsIgnoreCase(scope) || PRIVATE.equalsIgnoreCase(scope);
+    }
+
+    private boolean isAllowedCodeScope(String scope, boolean publicOnly) {
+        if (publicOnly) {
+            return PUBLIC.equalsIgnoreCase(scope);
+        }
+        return isRedeemableByCodeScope(scope);
     }
 
     private String normalizeStatus(String value) {

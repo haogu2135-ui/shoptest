@@ -177,12 +177,20 @@ class GatewayRouteConfigTest {
         assertThat(cors.getAllowedOriginPatterns()).containsExactly("https://petsanything.com");
         assertThat(cors.getAllowedHeaders()).doesNotContain("*");
         assertThat(cors.getAllowedHeaders()).contains("Authorization", "Content-Type", "Idempotency-Key", "X-Guest-Access-Token");
-        assertThat(cors.getExposedHeaders()).contains(
+        assertThat(cors.getExposedHeaders()).containsExactlyInAnyOrder(
             "X-Request-Id",
             "X-RateLimit-Limit",
             "X-RateLimit-Remaining",
             "X-RateLimit-Reset",
-            "Retry-After"
+            "Retry-After",
+            "Content-Disposition",
+            "X-Template-Sample",
+            "X-Template-Row-Count",
+            "X-Export-Truncated",
+            "X-Export-Row-Count",
+            "X-Export-Total",
+            "X-Export-Returned",
+            "X-Export-Limit"
         );
         assertThat(environment.getProperty("server.error.include-stacktrace")).isEqualTo("never");
         assertThat(environment.getProperty("server.error.include-message")).isEqualTo("never");
@@ -197,6 +205,11 @@ class GatewayRouteConfigTest {
             .contains("X-Frame-Options")
             .contains("Cache-Control")
             .contains("RETAIN_FIRST");
+        String exposeHeadersDedupeFilter = environment.getProperty("spring.cloud.gateway.default-filters[1]");
+        assertThat(exposeHeadersDedupeFilter)
+            .contains("DedupeResponseHeader")
+            .contains(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS)
+            .contains("RETAIN_UNIQUE");
         assertThat(environment.getProperty("management.endpoint.health.probes.enabled")).isEqualTo("true");
         assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
             .contains("readinessState")
@@ -323,6 +336,32 @@ class GatewayRouteConfigTest {
 
         assertThat(exchange.getResponse().getHeaders().get(HttpHeaders.CACHE_CONTROL))
             .containsExactly("no-store");
+    }
+
+    @Test
+    void defaultDedupeFilterRetainsUniqueAccessControlExposeHeadersAcrossGatewayAndDownstream() {
+        Route adminRoute = routeLocator.getRoutes()
+            .filter(route -> "shop-admin".equals(route.getId()))
+            .next()
+            .block();
+        assertThat(adminRoute).isNotNull();
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/gateway/admin/admin/products/export").build()
+        );
+        String gatewayExposed = "X-Request-Id, Content-Disposition, X-Export-Truncated, X-Export-Row-Count";
+        String downstreamExposed = "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit";
+        exchange.getResponse().getHeaders().add(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, gatewayExposed);
+
+        executeRouteFilters(adminRoute.getFilters(), exchange, (ex) -> {
+            ex.getResponse().getHeaders().add(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, downstreamExposed);
+            ex.getResponse().getHeaders().add(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, gatewayExposed);
+            ex.getResponse().setStatusCode(HttpStatus.OK);
+            return Mono.empty();
+        }).block();
+
+        assertThat(exchange.getResponse().getHeaders().get(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
+            .containsExactly(gatewayExposed, downstreamExposed);
     }
 
     private static Mono<Void> executeRouteFilters(

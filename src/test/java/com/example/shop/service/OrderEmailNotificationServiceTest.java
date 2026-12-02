@@ -27,6 +27,8 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OrderEmailNotificationServiceTest {
@@ -449,10 +451,15 @@ class OrderEmailNotificationServiceTest {
         logEntry.setSubject("ShopMX - Order paid");
         logEntry.setBodyText("Thanks!");
         logEntry.setBodyHtml("<html><body>Thanks!</body></html>");
-        assertTrue(replayService.replayEmailDelivery(logEntry));
+        OrderEmailNotificationService.EmailReplayResult okResult = replayService.replayEmailDelivery(logEntry);
+        assertTrue(okResult.isSucceeded());
+        assertNull(okResult.getErrorMessage());
         assertEquals(1, sentCount.get());
 
-        // Replay with failing SMTP returns false
-        assertFalse(syncFailing.replayEmailDelivery(logEntry));
+        // Replay with failing SMTP returns failed result containing real SMTP error message
+        OrderEmailNotificationService.EmailReplayResult failResult = syncFailing.replayEmailDelivery(logEntry);
+        assertFalse(failResult.isSucceeded());
+        assertNotNull(failResult.getErrorMessage());
+        assertTrue(failResult.getErrorMessage().contains("SMTP down"));
     }
 }

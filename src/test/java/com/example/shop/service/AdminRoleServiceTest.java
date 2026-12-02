@@ -268,5 +268,7 @@ class AdminRoleServiceTest {
         assertTrue(persistedPermissions.contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));
         assertEquals(AdminRoleService.ALERTS_PAGE_PERMISSION, service.permissionForPath("/admin/email-deliveries"));
         assertEquals(AdminRoleService.ALERTS_PAGE_PERMISSION, service.permissionForPath("/admin/email-deliveries/42/replay"));
+        assertEquals(AdminRoleService.PRODUCTS_PAGE_PERMISSION, service.permissionForPath("/admin/inventory/ledger"));
+        assertEquals(AdminRoleService.PRODUCTS_PAGE_PERMISSION, service.permissionForPath("/admin/inventory/ledger/export"));
     }
 }
