@@ -66,6 +66,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -77,9 +78,11 @@ class Round7CommercialIntegrityTest {
     void couponServicePreservesPrivateScopeOnCreateFilterAndAuthenticatedCodeRedemptionOnly() {
         CouponRepository couponRepository = mock(CouponRepository.class);
         UserCouponMapper userCouponMapper = mock(UserCouponMapper.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
         CouponService couponService = new CouponService(
                 couponRepository, userCouponMapper, mock(UserMapper.class),
-                mock(PetBirthdayCouponService.class), mock(RuntimeConfigService.class));
+                mock(PetBirthdayCouponService.class), runtimeConfig);
 
         CouponUpsertRequest draft = new CouponUpsertRequest();
         draft.setName("VIP Influencer 20%");
@@ -196,9 +199,18 @@ class Round7CommercialIntegrityTest {
     void mercadoPagoApprovedPartiallyRefundedReconcilesFirstAndSecondPartialRefunds() throws Exception {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         OrderModule orderModule = mock(OrderModule.class);
+        PaymentChannelConfig mpChannelConfig = new PaymentChannelConfig();
+        PaymentChannelConfig.Channel mpChannel = new PaymentChannelConfig.Channel();
+        mpChannel.setCode("MERCADO_PAGO");
+        mpChannel.setEnabled(true);
+        mpChannel.setProvider("MERCADO_PAGO");
+        mpChannel.setCurrency("MXN");
+        mpChannelConfig.setChannels(List.of(mpChannel));
+
         PaymentService paymentService = new PaymentService();
         ReflectionTestUtils.setField(paymentService, "paymentRepository", paymentRepository);
         ReflectionTestUtils.setField(paymentService, "orderService", orderModule);
+        ReflectionTestUtils.setField(paymentService, "paymentChannelConfig", mpChannelConfig);
 
         Payment paid = new Payment();
         paid.setId(720L);
@@ -237,12 +249,16 @@ class Round7CommercialIntegrityTest {
                 .thenReturn(1);
         when(paymentRepository.findById(720L)).thenReturn(afterFirst, afterSecond);
 
+        java.lang.reflect.Method processMpMethod = PaymentService.class.getDeclaredMethod(
+                "processMercadoPagoPaymentPayload", Payment.class, JsonNode.class, String.class, String.class);
+        processMpMethod.setAccessible(true);
+
         JsonNode mpPayload1 = OBJECT_MAPPER.readTree(
                 "{\"id\":\"mp_pay_920\",\"status\":\"approved\",\"status_detail\":\"partially_refunded\","
                         + "\"external_reference\":\"SO-R7-920\",\"currency_id\":\"MXN\","
                         + "\"transaction_amount\":200.00,\"transaction_amount_refunded\":50.00}");
-        Payment res1 = ReflectionTestUtils.invokeMethod(
-                paymentService, "reconcileMercadoPagoPaymentPayload", paid, mpPayload1, "mp_pay_920", "Mercado Pago webhook");
+        Payment res1 = (Payment) processMpMethod.invoke(
+                paymentService, paid, mpPayload1, "mp_pay_920", "Mercado Pago webhook");
         assertNotNull(res1);
         assertEquals(new BigDecimal("50.00"), res1.getRefundedAmount());
         verify(orderModule).finalizeExternalProviderRefund(
@@ -252,8 +268,8 @@ class Round7CommercialIntegrityTest {
                 "{\"id\":\"mp_pay_920\",\"status\":\"approved\",\"status_detail\":\"partially_refunded\","
                         + "\"external_reference\":\"SO-R7-920\",\"currency_id\":\"MXN\","
                         + "\"transaction_amount\":200.00,\"transaction_amount_refunded\":120.00}");
-        Payment res2 = ReflectionTestUtils.invokeMethod(
-                paymentService, "reconcileMercadoPagoPaymentPayload", afterFirst, mpPayload2, "mp_pay_920", "Mercado Pago webhook");
+        Payment res2 = (Payment) processMpMethod.invoke(
+                paymentService, afterFirst, mpPayload2, "mp_pay_920", "Mercado Pago webhook");
         assertNotNull(res2);
         assertEquals(new BigDecimal("120.00"), res2.getRefundedAmount());
         verify(orderModule).finalizeExternalProviderRefund(
@@ -264,12 +280,20 @@ class Round7CommercialIntegrityTest {
     void refundServicePartialFinalizeIsIdempotentOnConcurrentWebhookAndAlertsOnStaleRetryFailure() {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         SystemAlertService systemAlertService = mock(SystemAlertService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getBoolean(anyString(), eq(false))).thenReturn(false);
+        when(runtimeConfig.getBoolean(anyString(), eq(true))).thenReturn(true);
+        when(runtimeConfig.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
+        when(runtimeConfig.getLong(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer(inv -> inv.getArgument(1));
+        CircuitBreakerService circuitBreakerService = new CircuitBreakerService(runtimeConfig);
         PaymentChannelConfig channelConfig = new PaymentChannelConfig();
 
         RefundService refundService = new RefundService();
         ReflectionTestUtils.setField(refundService, "paymentRepository", paymentRepository);
         ReflectionTestUtils.setField(refundService, "paymentChannelConfig", channelConfig);
         ReflectionTestUtils.setField(refundService, "systemAlertService", systemAlertService);
+        ReflectionTestUtils.setField(refundService, "runtimeConfig", runtimeConfig);
+        ReflectionTestUtils.setField(refundService, "circuitBreakerService", circuitBreakerService);
 
         // 1. finalizePartialRefundedPayment treats updated==0 as idempotent when latest.refundedAmount >= target
         Payment alreadyFinalizedByWebhook = new Payment();
@@ -301,6 +325,7 @@ class Round7CommercialIntegrityTest {
         genericChannel.setCode("CUSTOM_API");
         genericChannel.setEnabled(true);
         genericChannel.setProvider("GENERIC_API");
+        genericChannel.setRefundMode("GENERIC_API");
         genericChannel.setRefundUrl("https://api.example.test/refund");
         channelConfig.setChannels(List.of(genericChannel));
 
@@ -383,8 +408,8 @@ class Round7CommercialIntegrityTest {
         when(orderRepository.findByIdForUpdate(950L)).thenReturn(returnShipped);
         when(orderRepository.markReturnRefundingIfCurrent(950L, "RETURN_SHIPPED", "RETURN_REFUNDING")).thenReturn(1);
         when(orderItemRepository.findByOrderId(950L)).thenReturn(List.of());
-        when(refundService.refundPaidPayment(returnShipped, "Damaged box"))
-                .thenThrow(new IllegalArgumentException("Manual refund reference is required"));
+        doThrow(new IllegalArgumentException("Manual refund reference is required"))
+                .when(refundService).refundPaidPayment(returnShipped, "Damaged box");
 
         assertThrows(IllegalArgumentException.class, () -> orderService.completeReturn(950L));
         verify(orderRepository).markReturnRefundingIfCurrent(950L, "RETURN_REFUNDING", "RETURN_SHIPPED");
@@ -494,10 +519,14 @@ class Round7CommercialIntegrityTest {
         ds.setPassword("");
 
         try (Connection conn = ds.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE ALIAS IF NOT EXISTS SUBSTRING_INDEX AS $$ "
+                    + "String subIdx(String str, String delim, int count) { "
+                    + "if (str == null || delim == null) return str; "
+                    + "int idx = str.indexOf(delim); return idx >= 0 ? str.substring(0, idx) : str; } $$");
             stmt.execute("DROP TABLE IF EXISTS orders");
             stmt.execute("DROP TABLE IF EXISTS users");
             stmt.execute("CREATE TABLE users ("
-                    + "id BIGINT PRIMARY KEY, username VARCHAR(100), email VARCHAR(120), phone VARCHAR(50))");
+                    + "id BIGINT PRIMARY KEY, username VARCHAR(100), email VARCHAR(120), phone VARCHAR(50), status VARCHAR(20))");
             stmt.execute("CREATE TABLE orders ("
                     + "id BIGINT PRIMARY KEY, order_no VARCHAR(32), user_id BIGINT NOT NULL, "
                     + "total_amount DECIMAL(10,2), original_amount DECIMAL(10,2), discount_amount DECIMAL(10,2), "
