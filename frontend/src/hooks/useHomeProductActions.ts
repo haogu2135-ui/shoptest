@@ -22,6 +22,11 @@ import {
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
+export type HomeQuickAddOptions = {
+  selectedSpecs?: Record<string, string>;
+  productDetailPath?: string;
+};
+
 type UseHomeProductActionsArgs = {
   navigate: NavigateFunction;
   t: Translate;
@@ -248,16 +253,27 @@ export const useHomeProductActions = ({
     }
   }, [language, refreshPetGallery, setPetGalleryPhotos, t]);
 
-  const handleQuickAddToCart = useCallback(async (event: React.MouseEvent | undefined, product: Product) => {
+  const handleQuickAddToCart = useCallback(async (
+    event: React.MouseEvent | undefined,
+    product: Product,
+    options?: HomeQuickAddOptions,
+  ) => {
     event?.stopPropagation();
     if (!mountedRef.current || quickAddingProductIdsRef.current.has(product.id)) return;
     if (product.stock !== undefined && product.stock <= 0) {
       announceAccessibleMessage(t('pages.productList.soldOut'), 'warning');
       return;
     }
-    if (needsOptionSelection(product)) {
+    const selectedSpecsRecord = options?.selectedSpecs;
+    const hasSelectedSpecs = Boolean(selectedSpecsRecord && Object.keys(selectedSpecsRecord).length > 0);
+    const serializedSelectedSpecs = hasSelectedSpecs ? JSON.stringify(selectedSpecsRecord) : undefined;
+    if (needsOptionSelection(product) && !hasSelectedSpecs) {
       announceAccessibleMessage(t('pages.wishlist.selectOptions'), 'info');
-      openProduct(product.id);
+      if (options?.productDetailPath) {
+        navigate(options.productDetailPath);
+      } else {
+        openProduct(product.id);
+      }
       return;
     }
 
@@ -265,9 +281,15 @@ export const useHomeProductActions = ({
     const abortController = createCartSnapshotAbortController();
     try {
       if (isAuthenticated) {
-        await cartApi.addItem(0, product.id, 1);
+        if (serializedSelectedSpecs) {
+          await cartApi.addItem(0, product.id, 1, serializedSelectedSpecs);
+        } else {
+          await cartApi.addItem(0, product.id, 1);
+        }
         if (!mountedRef.current) return;
         dispatchDomEvent('shop:cart-updated');
+      } else if (serializedSelectedSpecs) {
+        addGuestCartItem(product, 1, serializedSelectedSpecs);
       } else {
         addGuestCartItem(product, 1);
       }
@@ -283,7 +305,7 @@ export const useHomeProductActions = ({
       quickAddingProductIdsRef.current.delete(product.id);
       releaseCartSnapshotAbortController(abortController);
     }
-  }, [createCartSnapshotAbortController, isAuthenticated, language, openCartWithSnapshot, openProduct, releaseCartSnapshotAbortController, t]);
+  }, [createCartSnapshotAbortController, isAuthenticated, language, navigate, openCartWithSnapshot, openProduct, releaseCartSnapshotAbortController, t]);
 
   const handleQuickWishlist = useCallback(async (event: React.MouseEvent, product: Product) => {
     event.stopPropagation();

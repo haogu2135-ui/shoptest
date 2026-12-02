@@ -40,6 +40,8 @@ describe('SecurityAuditLogManagement i18n labels', () => {
     expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_STATUS');
     expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_DELETE');
     expect(auditActionOptions).toContain('PRODUCT_BATCH_STOCK_UPDATE');
+    expect(auditActionOptions).toContain('PRODUCT_BATCH_UPDATE');
+    expect(auditActionOptions).toContain('ORDER_INTERNAL_NOTE_ADD');
     expect(auditActionOptions).toContain('PRODUCT_INVENTORY_EXPORT');
     expect(auditActionOptions).toContain('ORDER_BATCH_SHIP_CSV');
     expect(auditActionOptions).toContain('ORDER_BATCH_SHIP_TEMPLATE');

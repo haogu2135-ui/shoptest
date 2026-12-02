@@ -17,6 +17,7 @@ import type { ApiRequestOptions } from '../api';
 import type { Category, Coupon, CouponAdminSummary, PetBirthdayCouponConfig, Product, User } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { BASE_CURRENCY } from '../utils/market';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -45,6 +46,7 @@ const Title = ShopTypography.Title;
 const DEFAULT_COUPON_PAGE_SIZE = 10;
 const validRangeStartInputId = 'coupon-management-valid-range-start';
 const validRangeEndInputId = 'coupon-management-valid-range-end';
+const formatBaseMxn = (value?: number | null) => `${BASE_CURRENCY} ${Number(value || 0).toFixed(2)}`;
 type FormValidationError = { errorFields: unknown[] };
 
 const isFormValidationError = (error: unknown): error is FormValidationError => {
@@ -1332,7 +1334,7 @@ const CouponManagement: React.FC = () => {
               />
             </Form.Item>
             <Form.Item name="thresholdAmount" label={t('pages.adminCoupons.minimumSpend')} rules={[{ required: true, message: t('pages.adminCoupons.minimumSpendRequired') }]}>
-              <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.minimumSpend')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.minimumSpend')}`} />
+              <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.minimumSpend')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.minimumSpend')}`} />
             </Form.Item>
           </div>
           {birthdayCouponType === 'DISCOUNT' ? (
@@ -1342,9 +1344,10 @@ const CouponManagement: React.FC = () => {
                   <ShopInputNumber min={1} max={99} suffix="%" placeholder={t('pages.adminCoupons.discountPlaceholder')} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.discountPayablePercent')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.discountPayablePercent')}`} />
                 </Form.Item>
                 <Form.Item name="maxDiscountAmount" label={t('pages.adminCoupons.maxDiscountLabel')}>
-                  <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} />
+                  <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} />
                 </Form.Item>
               </div>
+              <span className="admin-ops-mxn-hint">{t('pages.adminCoupons.baseMxnInputHint')}</span>
               <div className="coupon-management-page__formRow">
                 <Form.Item name="validDays" label={t('pages.adminCoupons.birthdayValidDays')} rules={[{ required: true, message: t('pages.adminCoupons.birthdayValidDaysRequired') }]}>
                   <ShopInputNumber min={1} max={365} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayValidDays')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayValidDays')}`} />
@@ -1364,12 +1367,13 @@ const CouponManagement: React.FC = () => {
             <>
               <div className="coupon-management-page__formRow">
                 <Form.Item name="reductionAmount" label={t('pages.adminCoupons.reductionAmount')} rules={[{ required: true, message: t('pages.adminCoupons.reductionAmountRequired') }]}>
-                  <ShopInputNumber min={0.01} precision={2} prefix={t('common.currencySymbol')} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.reductionAmount')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.reductionAmount')}`} />
+                  <ShopInputNumber min={0.01} precision={2} prefix={BASE_CURRENCY} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.reductionAmount')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.reductionAmount')}`} />
                 </Form.Item>
                 <Form.Item name="validDays" label={t('pages.adminCoupons.birthdayValidDays')} rules={[{ required: true, message: t('pages.adminCoupons.birthdayValidDaysRequired') }]}>
                   <ShopInputNumber min={1} max={365} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayValidDays')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayValidDays')}`} />
                 </Form.Item>
               </div>
+              <span className="admin-ops-mxn-hint">{t('pages.adminCoupons.baseMxnInputHint')}</span>
               <div className="coupon-management-page__formRow">
                 <Form.Item name="maxBenefitsPerUser" label={t('pages.adminCoupons.birthdayMaxPerUser')} rules={[{ required: true, message: t('pages.adminCoupons.birthdayMaxPerUserRequired') }]}>
                   <ShopInputNumber min={0} aria-label={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayMaxPerUser')}`} title={`${birthdayConfigLabel}: ${t('pages.adminCoupons.birthdayMaxPerUser')}`} />
@@ -1432,7 +1436,7 @@ const CouponManagement: React.FC = () => {
           </Form.Item>
           <div className="coupon-management-page__formRow">
             <Form.Item name="thresholdAmount" label={t('pages.adminCoupons.minimumSpend')} rules={[{ required: true, message: t('pages.adminCoupons.minimumSpendRequired') }]}>
-              <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.minimumSpend')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.minimumSpend')}`} />
+              <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.minimumSpend')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.minimumSpend')}`} />
             </Form.Item>
             {couponType === 'DISCOUNT' ? (
               <Form.Item name="discountPercent" label={t('pages.adminCoupons.discountPayablePercent')} rules={[{ required: true, message: t('pages.adminCoupons.discountPercentRequired') }]}>
@@ -1440,7 +1444,7 @@ const CouponManagement: React.FC = () => {
               </Form.Item>
             ) : (
               <Form.Item name="reductionAmount" label={t('pages.adminCoupons.reductionAmount')} rules={[{ required: true, message: t('pages.adminCoupons.reductionAmountRequired') }]}>
-                <ShopInputNumber min={0.01} precision={2} prefix={t('common.currencySymbol')} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.reductionAmount')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.reductionAmount')}`} />
+                <ShopInputNumber min={0.01} precision={2} prefix={BASE_CURRENCY} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.reductionAmount')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.reductionAmount')}`} />
               </Form.Item>
             )}
           </div>
@@ -1448,7 +1452,7 @@ const CouponManagement: React.FC = () => {
             {couponType === 'DISCOUNT' ? (
               <>
                 <Form.Item name="maxDiscountAmount" label={t('pages.adminCoupons.maxDiscountLabel')}>
-                  <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} />
+                  <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.maxDiscountLabel')}`} />
                 </Form.Item>
                 <Form.Item name="totalQuantity" label={t('pages.adminCoupons.issueQuantity')} rules={[{ type: 'number', max: totalQuantityMax, message: t('pages.adminCoupons.issueQuantityMax', { count: totalQuantityMax }) }]}>
                   <ShopInputNumber min={1} max={totalQuantityMax} aria-label={`${couponEditorLabel}: ${t('pages.adminCoupons.issueQuantity')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.issueQuantity')}`} />
@@ -1463,11 +1467,12 @@ const CouponManagement: React.FC = () => {
               </>
             )}
           </div>
+          <span className="admin-ops-mxn-hint">{t('pages.adminCoupons.baseMxnInputHint')}</span>
           {discountPreviewInfo ? (
             <div className="coupon-management-page__discountPreview" role="status" aria-live="polite">
               {t('pages.adminCoupons.discountPreview', {
-                orderAmount: formatMoney(discountPreviewInfo.orderAmount),
-                savings: formatMoney(discountPreviewInfo.savings),
+                orderAmount: `${formatBaseMxn(discountPreviewInfo.orderAmount)} (${formatMoney(discountPreviewInfo.orderAmount)})`,
+                savings: `${formatBaseMxn(discountPreviewInfo.savings)} (${formatMoney(discountPreviewInfo.savings)})`,
               })}
             </div>
           ) : null}

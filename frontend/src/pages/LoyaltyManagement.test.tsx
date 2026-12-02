@@ -23,18 +23,23 @@ jest.mock('../hooks/useMarket', () => ({
   }),
 }));
 
-jest.mock('../i18n', () => {
-  const t = (key: string, params?: Record<string, string | number>) => {
-    let label = key;
-    Object.entries(params || {}).forEach(([name, value]) => {
-      label = label.replace(`{${name}}`, String(value));
-    });
-    return label;
-  };
-  return {
-    useLanguage: () => ({ language: 'en', t }),
-  };
-});
+let mockLanguage = 'en';
+let mockTVersion = 0;
+
+jest.mock('../i18n', () => ({
+  useLanguage: () => {
+    const version = mockTVersion;
+    const t = (key: string, params?: Record<string, string | number>) => {
+      void version;
+      let label = key;
+      Object.entries(params || {}).forEach(([name, value]) => {
+        label = label.replace(`{${name}}`, String(value));
+      });
+      return label;
+    };
+    return { language: mockLanguage, t };
+  },
+}));
 
 const LoyaltyManagement = require('./LoyaltyManagement').default as typeof import('./LoyaltyManagement').default;
 const { adminApi: mockAdminApi } = require('../api/admin');
@@ -105,8 +110,10 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLanguage = 'en';
+  mockTVersion = 0;
   (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
-    data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['loyalty', 'loyalty:adjust'] },
+    data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['loyalty', 'loyalty:adjust', 'users'] },
   });
   (mockAdminApi.getLoyaltySummary as jest.Mock).mockResolvedValue({ data: summaryFixture });
   (mockAdminApi.getLoyaltyAccounts as jest.Mock).mockResolvedValue({
@@ -341,6 +348,63 @@ describe('LoyaltyManagement', () => {
     expect(await screen.findByTestId('loyalty-no-page-permission')).toBeInTheDocument();
     expect(mockAdminApi.getLoyaltySummary).not.toHaveBeenCalled();
     expect(mockAdminApi.getLoyaltyAccounts).not.toHaveBeenCalled();
+  });
+
+  it('hides row View user button and error-recovery users link when operator lacks users permission', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['loyalty', 'loyalty:adjust'] },
+    });
+
+    const { unmount } = renderPage();
+    expect(await screen.findByText('luna_vip')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'pages.adminLoyalty.viewUserButton: luna_vip' })).not.toBeInTheDocument();
+    unmount();
+
+    (mockAdminApi.getLoyaltyAccounts as jest.Mock).mockRejectedValueOnce(new Error('accounts unavailable'));
+    renderPage();
+    expect(await screen.findByText('pages.adminLoyalty.loadFailed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'adminLayout.users' })).not.toBeInTheDocument();
+  });
+
+  it('keeps permission state and open loyalty modal intact when language changes', async () => {
+    (mockAdminApi.getUserLoyalty as jest.Mock).mockResolvedValueOnce({
+      data: {
+        user: { id: 101, username: 'luna_vip', email: 'luna@example.com', status: 'ACTIVE' },
+        account: {
+          userId: 101,
+          pointsBalance: 1450,
+          lifetimePoints: 3200,
+          lifetimeSpend: 6850.25,
+          tier: 'PAW_VIP',
+          tierMultiplier: 2,
+          nextTier: null,
+          spendToNextTier: 0,
+        },
+        ledger: { items: [], page: 0, size: 10, total: 0, totalPages: 0 },
+      },
+    });
+
+    const { rerender } = renderPage();
+    await screen.findByText('luna_vip');
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustButton: luna_vip' }));
+    expect(await screen.findByTestId('loyalty-console-modal')).toBeInTheDocument();
+    expect(mockAdminApi.getMyPermissions).toHaveBeenCalledTimes(1);
+
+    mockLanguage = 'es';
+    mockTVersion += 1;
+    rerender(
+      <MemoryRouter initialEntries={['/admin/loyalty']}>
+        <Routes>
+          <Route path="/admin/loyalty" element={<LoyaltyManagement />} />
+          <Route path="/admin/users" element={<LocationEcho />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('loyalty-console-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('loyalty-console-modal-balance')).toHaveTextContent('1,450');
+    expect(mockAdminApi.getMyPermissions).toHaveBeenCalledTimes(1);
   });
 
   it('keeps CSS font sizes >= 12px and source free of broad any types', () => {

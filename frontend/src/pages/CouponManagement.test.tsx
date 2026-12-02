@@ -371,4 +371,11 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain("{ value: 'PRIVATE', label: t('pages.adminCoupons.privateScope') }");
     expect(pageSource).toContain("normalizedScope === 'PRIVATE' ? 'purple'");
   });
+
+  it('enforces explicit BASE_CURRENCY (MXN) prefixes and hints on coupon amount inputs', () => {
+    expect(pageSource).toContain("import { BASE_CURRENCY } from '../utils/market';");
+    expect(pageSource).toContain('prefix={BASE_CURRENCY}');
+    expect(pageSource).not.toContain("prefix={t('common.currencySymbol')}");
+    expect(pageSource).toContain("t('pages.adminCoupons.baseMxnInputHint')");
+  });
 });

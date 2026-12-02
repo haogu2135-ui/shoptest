@@ -412,6 +412,7 @@ describe('SupportManagement', () => {
           {
             id: 9001,
             orderNo: 'ORD-9001',
+            userId: 7,
             status: 'SHIPPED',
             totalAmount: 420.5,
             createdAt: '2026-06-05T10:00:00Z',
@@ -462,7 +463,7 @@ describe('SupportManagement', () => {
     expect(await screen.findByTestId('support-customer-360-panel')).toBeInTheDocument();
     await waitFor(() => {
       expect(mockGetOrdersPage).toHaveBeenCalledWith(
-        { search: 'Customer A', size: 5 },
+        { userId: 7, size: 5 },
         { signal: expect.any(AbortSignal) },
       );
       expect(mockGetUserLoyalty).toHaveBeenCalledWith(
@@ -515,5 +516,99 @@ describe('SupportManagement', () => {
     expect(await screen.findByTestId('support-customer360-no-permission')).toBeInTheDocument();
     expect(mockGetOrdersPage).not.toHaveBeenCalled();
     expect(mockGetUserLoyalty).not.toHaveBeenCalled();
+  });
+
+  it('queries Customer 360 orders by exact userId and defensively filters out other customers orders to prevent PII leaks', async () => {
+    jest.setTimeout(15000);
+    window.localStorage.setItem('token', 'test-admin-token');
+    mockGetSessions.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 42,
+            userId: 7,
+            username: 'ana',
+            status: 'OPEN',
+            assignedAdminName: '',
+            lastMessage: 'Where is my order?',
+            updatedAt: '2026-06-06T07:00:00Z',
+            unreadByAdmin: 1,
+          },
+        ],
+        total: 1,
+        page: 1,
+        size: 20,
+        totalPages: 1,
+      },
+    });
+    mockGetMyPermissions.mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'ADMIN',
+        permissions: ['support', 'support:reply', 'orders'],
+      },
+    });
+    mockGetOrdersPage.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 9001,
+            orderNo: 'ORD-OWN-7',
+            userId: 7,
+            status: 'SHIPPED',
+            totalAmount: 310.0,
+            createdAt: '2026-06-05T10:00:00Z',
+          },
+          {
+            id: 9002,
+            orderNo: 'ORD-OTHER-99',
+            userId: 99,
+            status: 'COMPLETED',
+            totalAmount: 999.0,
+            createdAt: '2026-06-06T10:00:00Z',
+          },
+          {
+            id: 9003,
+            orderNo: 'ORD-NO-USER',
+            status: 'PENDING_SHIPMENT',
+            totalAmount: 120.0,
+            createdAt: '2026-06-04T10:00:00Z',
+          },
+        ],
+        page: 1,
+        size: 5,
+        total: 3,
+        totalPages: 1,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /ana/i }, { timeout: 6000 }));
+
+    await waitFor(() => {
+      expect(mockGetOrdersPage).toHaveBeenCalledWith(
+        { userId: 7, size: 5 },
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+    expect(mockGetOrdersPage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ search: expect.anything() }),
+      expect.anything(),
+    );
+
+    expect(await screen.findByText('ORD-OWN-7')).toBeInTheDocument();
+    expect(screen.queryByText('ORD-OTHER-99')).not.toBeInTheDocument();
+    expect(screen.queryByText('ORD-NO-USER')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Insert Status: ORD-OWN-7/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Insert Status: ORD-OTHER-99/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Insert Status: ORD-NO-USER/i })).not.toBeInTheDocument();
   });
 });

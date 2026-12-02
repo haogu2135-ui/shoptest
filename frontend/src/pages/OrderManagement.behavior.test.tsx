@@ -12,6 +12,9 @@ jest.mock('../api/admin', () => ({
     getMyPermissions: jest.fn(),
     getOrderItems: jest.fn(),
     getOrderPayments: jest.fn(),
+    getOrderNotes: jest.fn(),
+    addOrderNote: jest.fn(),
+    getOrderTimeline: jest.fn(),
     refundOrder: jest.fn(),
     updateOrderStatus: jest.fn(),
     batchShipOrdersCsv: jest.fn(),
@@ -118,6 +121,16 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.packingSlipTotal': 'Total',
       'pages.adminOrders.returnApproved': 'Return Approved',
       'pages.adminOrders.returnRefunding': 'Return Refunding',
+      'pages.adminOrders.internalNotesTitle': 'Internal ops notes',
+      'pages.adminOrders.internalNotesPlaceholder': 'Add an internal handoff note for warehouse, support, or finance...',
+      'pages.adminOrders.internalNotesAdd': 'Add note',
+      'pages.adminOrders.internalNotesEmpty': 'No internal notes yet.',
+      'pages.adminOrders.internalNotesAdded': 'Internal note added',
+      'pages.adminOrders.internalNotesFailed': 'Failed to load or save internal notes',
+      'pages.adminOrders.timelineTitle': 'Order event timeline',
+      'pages.adminOrders.timelineEmpty': 'No timeline events recorded yet.',
+      'pages.adminOrders.timelineFailed': 'Failed to load order timeline',
+      'common.loading': 'Loading...',
       'common.cancel': 'Cancel',
       'common.confirm': 'Confirm',
       'common.close': 'Close',
@@ -187,6 +200,18 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     (adminApi.getOrderPayments as jest.Mock).mockResolvedValue({
       data: [{ id: 501, orderId: 101, orderNo: 'ORD-101', channel: 'STRIPE', status: 'PAID', amount: 199.5 }],
     });
+    (adminApi.getOrderNotes as jest.Mock).mockResolvedValue({ data: [] });
+    (adminApi.addOrderNote as jest.Mock).mockResolvedValue({
+      data: {
+        id: 1,
+        orderId: 101,
+        authorId: 1,
+        authorName: 'OpsAdmin',
+        content: 'Default note',
+        createdAt: '2026-06-12T12:00:00Z',
+      },
+    });
+    (adminApi.getOrderTimeline as jest.Mock).mockResolvedValue({ data: [] });
     (adminApi.refundOrder as jest.Mock).mockResolvedValue({
       data: { message: 'ok', payment: { id: 501, refundReference: 're_test_123' } },
     });
@@ -881,5 +906,175 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     } finally {
       printSpy.mockRestore();
     }
+  });
+
+  it('syncs invoiceRequested query parameter from URL searchParams on initial load and subsequent navigation', async () => {
+    const InvoiceNavDriver: React.FC = () => {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="nav-invoice-false"
+            onClick={() => navigate('/admin/orders?invoiceRequested=false')}
+          >
+            Nav Invoice False
+          </button>
+          <button
+            type="button"
+            data-testid="nav-invoice-clear"
+            onClick={() => navigate('/admin/orders')}
+          >
+            Nav Invoice Clear
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders?invoiceRequested=true']}>
+        <InvoiceNavDriver />
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceRequested: true }),
+        expect.any(Object),
+      );
+    });
+    expect(document.querySelector('button[aria-label="All invoices: CFDI requested"]')).not.toBeNull();
+
+    // Navigate to ?invoiceRequested=false while mounted
+    fireEvent.click(screen.getByTestId('nav-invoice-false'));
+    await waitFor(() => {
+      expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceRequested: false }),
+        expect.any(Object),
+      );
+    });
+    expect(document.querySelector('button[aria-label="All invoices: No invoice"]')).not.toBeNull();
+
+    // Navigate to /admin/orders (clearing invoiceRequested)
+    (adminApi.getOrdersPage as jest.Mock).mockClear();
+    fireEvent.click(screen.getByTestId('nav-invoice-clear'));
+    await waitFor(() => {
+      expect(adminApi.getOrdersPage).toHaveBeenCalled();
+    });
+    const lastCallParams = (adminApi.getOrdersPage as jest.Mock).mock.calls[
+      (adminApi.getOrdersPage as jest.Mock).mock.calls.length - 1
+    ][0];
+    expect(lastCallParams.invoiceRequested).toBeUndefined();
+    expect(document.querySelector('button[aria-label="All invoices: All invoices"]')).not.toBeNull();
+  });
+
+  it('loads collapsible Internal Ops Notes & Event Timeline in Order Detail, appends new notes immediately, and refreshes timeline', async () => {
+    (adminApi.getOrderNotes as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 11,
+          orderId: 101,
+          authorId: 2,
+          authorName: 'WarehouseLead',
+          content: 'Inspect outer carton before issuing refund',
+          createdAt: '2026-06-11T09:30:00Z',
+        },
+      ],
+    });
+    (adminApi.getOrderTimeline as jest.Mock)
+      .mockResolvedValueOnce({
+        data: [
+          {
+            type: 'ORDER_CREATED',
+            source: 'ORDER',
+            title: 'Order created',
+            detail: 'Order ORD-101 placed',
+            actor: 'Customer7',
+            timestamp: '2026-06-10T10:00:00Z',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            type: 'ORDER_CREATED',
+            source: 'ORDER',
+            title: 'Order created',
+            detail: 'Order ORD-101 placed',
+            actor: 'Customer7',
+            timestamp: '2026-06-10T10:00:00Z',
+          },
+          {
+            type: 'ORDER_INTERNAL_NOTE_ADD',
+            source: 'NOTE',
+            title: 'Internal note added',
+            detail: 'Finance approved partial credit',
+            actor: 'FinanceOps',
+            timestamp: '2026-06-12T11:00:00Z',
+          },
+        ],
+      });
+    (adminApi.addOrderNote as jest.Mock).mockResolvedValue({
+      data: {
+        id: 12,
+        orderId: 101,
+        authorId: 3,
+        authorName: 'FinanceOps',
+        content: 'Finance approved partial credit',
+        createdAt: '2026-06-12T11:00:00Z',
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+    const itemsBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-101"]');
+    expect(itemsBtn).not.toBeNull();
+    fireEvent.click(itemsBtn as HTMLButtonElement);
+
+    const toggleBtn = await screen.findByTestId('admin-order-ops-toggle');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(adminApi.getOrderNotes).not.toHaveBeenCalled();
+    expect(adminApi.getOrderTimeline).not.toHaveBeenCalled();
+
+    // Expand section -> fetches notes and timeline
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    await waitFor(() => {
+      expect(adminApi.getOrderNotes).toHaveBeenCalledWith(101, { signal: expect.any(AbortSignal) });
+      expect(adminApi.getOrderTimeline).toHaveBeenCalledWith(101, { signal: expect.any(AbortSignal) });
+    });
+
+    const notesList = await screen.findByTestId('admin-order-notes-list');
+    expect(notesList).toHaveTextContent('WarehouseLead');
+    expect(notesList).toHaveTextContent('Inspect outer carton before issuing refund');
+
+    const timelineList = await screen.findByTestId('admin-order-timeline-list');
+    expect(timelineList).toHaveTextContent('Order created');
+    expect(timelineList).toHaveTextContent('Order ORD-101 placed');
+
+    // Add a new internal note -> appends note and refreshes timeline
+    const noteInput = screen.getByRole('textbox', { name: 'Internal ops notes' });
+    fireEvent.change(noteInput, { target: { value: 'Finance approved partial credit' } });
+    fireEvent.click(screen.getByTestId('admin-order-add-note-btn'));
+
+    await waitFor(() => {
+      expect(adminApi.addOrderNote).toHaveBeenCalledWith(101, 'Finance approved partial credit');
+    });
+    expect(message.success).toHaveBeenCalledWith('Internal note added');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-order-notes-list')).toHaveTextContent('FinanceOps');
+      expect(screen.getByTestId('admin-order-notes-list')).toHaveTextContent('Finance approved partial credit');
+      expect(screen.getByTestId('admin-order-timeline-list')).toHaveTextContent('Internal note added');
+    });
+    expect(adminApi.getOrderTimeline).toHaveBeenCalledTimes(2);
+    expect((noteInput as HTMLTextAreaElement).value).toBe('');
   });
 });

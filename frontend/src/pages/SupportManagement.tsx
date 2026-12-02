@@ -742,8 +742,7 @@ const SupportManagement: React.FC = () => {
       && customer360SeqRef.current === requestSeq
       && !abortController.signal.aborted;
 
-    const searchQuery = customerEmail || customerName;
-    const shouldFetchOrders = canViewOrders && Boolean(searchQuery) && typeof adminApi.getOrdersPage === 'function';
+    const shouldFetchOrders = canViewOrders && customerUserId > 0 && typeof adminApi.getOrdersPage === 'function';
     const shouldFetchLoyalty = canViewLoyalty && typeof adminApi.getUserLoyalty === 'function';
 
     if (!shouldFetchOrders && !shouldFetchLoyalty) {
@@ -755,7 +754,7 @@ const SupportManagement: React.FC = () => {
 
     setCustomer360Loading(true);
     const ordersPromise = shouldFetchOrders
-      ? adminApi.getOrdersPage({ search: searchQuery, size: 5 }, { signal: abortController.signal })
+      ? adminApi.getOrdersPage({ userId: customerUserId, size: 5 }, { signal: abortController.signal })
       : Promise.resolve(null);
     const loyaltyPromise = shouldFetchLoyalty
       ? adminApi.getUserLoyalty(customerUserId, { page: 0, size: 5 }, { signal: abortController.signal })
@@ -766,7 +765,10 @@ const SupportManagement: React.FC = () => {
         if (!isCurrent()) return;
         if (ordersResult.status === 'fulfilled') {
           const items = ordersResult.value?.data?.items;
-          setCustomer360Orders(Array.isArray(items) ? items.slice(0, 5) : []);
+          const ownOrders = Array.isArray(items)
+            ? items.filter((order) => Number(order?.userId) === customerUserId).slice(0, 5)
+            : [];
+          setCustomer360Orders(ownOrders);
         } else {
           setCustomer360Orders([]);
           reportNonBlockingError('SupportManagement.loadCustomer360Orders', ordersResult.reason);
@@ -790,7 +792,7 @@ const SupportManagement: React.FC = () => {
     return () => {
       abortController.abort();
     };
-  }, [canViewLoyalty, canViewOrders, customer360Open, customerEmail, customerName, customerUserId, isRegisteredCustomer]);
+  }, [canViewLoyalty, canViewOrders, customer360Open, customerUserId, isRegisteredCustomer]);
 
   useEffect(() => {
 
@@ -1084,6 +1086,9 @@ const SupportManagement: React.FC = () => {
   };
 
   const insertCustomer360OrderSnippet = (order: Order) => {
+    if (!isRegisteredCustomer || Number(order.userId) !== customerUserId) {
+      return;
+    }
     const orderCode = order.orderNo || `#${order.id}`;
     const statusText = formatOrderStatus(order.status);
     applyQuickReply(`${t('pages.support.order')} ${orderCode} (${statusText})`);

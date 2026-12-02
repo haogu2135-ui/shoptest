@@ -68,5 +68,8 @@ describe('SeckillManagement', () => {
     expect(pageSource).toContain('resolveProductImage(item.imageUrl)');
     expect(pageSource).toContain('productImageFallback');
     expect(pageSource).toContain('role="status" aria-live="polite" aria-busy="true"');
+    expect(pageSource).toContain("import { BASE_CURRENCY } from '../utils/market';");
+    expect(pageSource).toContain('prefix={BASE_CURRENCY}');
+    expect(pageSource).toContain("t('pages.adminSeckill.baseMxnInputHint')");
   });
 });

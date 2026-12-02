@@ -16,6 +16,8 @@ import { adminApi } from '../api/admin';
 import type {
   AdminOrderBatchShipCsvResponse,
   AdminOrderBatchShipCsvRowError,
+  AdminOrderInternalNote,
+  AdminOrderTimelineEvent,
   AdminPayment,
   LogisticsCarrier,
   Order,
@@ -280,6 +282,15 @@ const OrderManagement: React.FC = () => {
   const [refundConfirmed, setRefundConfirmed] = useState(false);
   const [orderPayments, setOrderPayments] = useState<AdminPayment[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [opsPanelOpen, setOpsPanelOpen] = useState(false);
+  const [orderNotes, setOrderNotes] = useState<AdminOrderInternalNote[]>([]);
+  const [orderTimeline, setOrderTimeline] = useState<AdminOrderTimelineEvent[]>([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [newNoteContent, setNewNoteContent] = useState('');
+  const [addingNote, setAddingNote] = useState(false);
   const [syncingPaymentIds, setSyncingPaymentIds] = useState<React.Key[]>([]);
   const [carriers, setCarriers] = useState<LogisticsCarrier[]>([]);
   const [statusUpdatingIds, setStatusUpdatingIds] = useState<React.Key[]>([]);
@@ -300,6 +311,10 @@ const OrderManagement: React.FC = () => {
   const pageSizeRef = useRef(20);
   const detailRequestSeqRef = useRef(0);
   const detailRequestAbortRef = useRef<AbortController | null>(null);
+  const detailOrderIdRef = useRef<number | null>(null);
+  const opsRequestSeqRef = useRef(0);
+  const opsRequestAbortRef = useRef<AbortController | null>(null);
+  const opsLoadedOrderIdRef = useRef<number | null>(null);
   const refundPaymentSeqRef = useRef(0);
   const refundPaymentAbortRef = useRef<AbortController | null>(null);
   const fetchOrdersRequestSeqRef = useRef(0);
@@ -344,6 +359,21 @@ const OrderManagement: React.FC = () => {
   const syncRouteFilters = useCallback((filters: { status?: string; quick?: string }) => {
     const nextParams = buildOrderFilterSearchParams(searchParams, filters);
     setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const handleInvoiceFilterChange = useCallback((nextValue: InvoiceFilterValue) => {
+    setInvoiceFilter(nextValue);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextValue === 'REQUESTED') {
+      nextParams.set('invoiceRequested', 'true');
+    } else if (nextValue === 'NOT_REQUESTED') {
+      nextParams.set('invoiceRequested', 'false');
+    } else {
+      nextParams.delete('invoiceRequested');
+    }
+    if (nextParams.toString() !== searchParams.toString()) {
+      setSearchParams(nextParams, { replace: true });
+    }
   }, [searchParams, setSearchParams]);
 
   const fetchOrders = useCallback(async (params: {
@@ -402,6 +432,11 @@ const OrderManagement: React.FC = () => {
     detailRequestSeqRef.current += 1;
     detailRequestAbortRef.current?.abort();
     detailRequestAbortRef.current = null;
+    detailOrderIdRef.current = null;
+    opsRequestSeqRef.current += 1;
+    opsRequestAbortRef.current?.abort();
+    opsRequestAbortRef.current = null;
+    opsLoadedOrderIdRef.current = null;
     refundPaymentSeqRef.current += 1;
     refundPaymentAbortRef.current?.abort();
     refundPaymentAbortRef.current = null;
@@ -440,6 +475,8 @@ const OrderManagement: React.FC = () => {
     }
     setFilterStatus((current) => current === nextStatus ? current : nextStatus);
     setQuickFilter((current) => current === nextQuick ? current : nextQuick);
+    const nextInvoiceFilter = parseInitialInvoiceFilter(searchParams.get('invoiceRequested'));
+    setInvoiceFilter((current) => (current === nextInvoiceFilter ? current : nextInvoiceFilter));
     const nextUrlKeyword = (searchParams.get('keyword') || searchParams.get('search') || '').trim();
     if (nextUrlKeyword !== lastUrlKeywordRef.current) {
       lastUrlKeywordRef.current = nextUrlKeyword;
@@ -744,12 +781,135 @@ const OrderManagement: React.FC = () => {
     setTrackingCarrierCode(undefined);
   };
 
+  const resetOrderOpsState = useCallback(() => {
+    opsRequestSeqRef.current += 1;
+    opsRequestAbortRef.current?.abort();
+    opsRequestAbortRef.current = null;
+    opsLoadedOrderIdRef.current = null;
+    setOpsPanelOpen(false);
+    setOrderNotes([]);
+    setOrderTimeline([]);
+    setNotesLoading(false);
+    setTimelineLoading(false);
+    setNotesError(null);
+    setTimelineError(null);
+    setNewNoteContent('');
+    setAddingNote(false);
+  }, []);
+
+  const loadOrderOpsData = useCallback(async (orderId: number) => {
+    const requestSeq = opsRequestSeqRef.current + 1;
+    opsRequestSeqRef.current = requestSeq;
+    opsRequestAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    opsRequestAbortRef.current = abortController;
+    setNotesLoading(true);
+    setTimelineLoading(true);
+    setNotesError(null);
+    setTimelineError(null);
+    const notesPromise = typeof adminApi.getOrderNotes === 'function'
+      ? adminApi.getOrderNotes(orderId, { signal: abortController.signal })
+      : Promise.resolve({ data: [] as AdminOrderInternalNote[] });
+    const timelinePromise = typeof adminApi.getOrderTimeline === 'function'
+      ? adminApi.getOrderTimeline(orderId, { signal: abortController.signal })
+      : Promise.resolve({ data: [] as AdminOrderTimelineEvent[] });
+    try {
+      const [notesResult, timelineResult] = await Promise.allSettled([notesPromise, timelinePromise]);
+      if (!mountedRef.current || opsRequestSeqRef.current !== requestSeq || abortController.signal.aborted) return;
+      if (notesResult.status === 'fulfilled') {
+        setOrderNotes(Array.isArray(notesResult.value.data) ? notesResult.value.data : []);
+        setNotesError(null);
+      } else {
+        setOrderNotes([]);
+        setNotesError(getApiErrorMessage(notesResult.reason, t('pages.adminOrders.internalNotesFailed'), language));
+      }
+      if (timelineResult.status === 'fulfilled') {
+        setOrderTimeline(Array.isArray(timelineResult.value.data) ? timelineResult.value.data : []);
+        setTimelineError(null);
+      } else {
+        setOrderTimeline([]);
+        setTimelineError(getApiErrorMessage(timelineResult.reason, t('pages.adminOrders.timelineFailed'), language));
+      }
+      if (notesResult.status === 'fulfilled' && timelineResult.status === 'fulfilled') {
+        opsLoadedOrderIdRef.current = orderId;
+      }
+    } finally {
+      if (opsRequestAbortRef.current === abortController) {
+        opsRequestAbortRef.current = null;
+      }
+      if (mountedRef.current && opsRequestSeqRef.current === requestSeq && !abortController.signal.aborted) {
+        setNotesLoading(false);
+        setTimelineLoading(false);
+      }
+    }
+  }, [language, t]);
+
+  const handleToggleOpsPanel = (orderId: number) => {
+    const nextOpen = !opsPanelOpen;
+    setOpsPanelOpen(nextOpen);
+    if (nextOpen && opsLoadedOrderIdRef.current !== orderId) {
+      void loadOrderOpsData(orderId);
+    }
+  };
+
+  const handleAddOrderNote = async () => {
+    if (!detailOrder || addingNote || orderActionDisabled) return;
+    const trimmed = newNoteContent.trim();
+    if (!trimmed) return;
+    const targetOrderId = detailOrder.id;
+    setAddingNote(true);
+    try {
+      const res = await adminApi.addOrderNote(targetOrderId, trimmed);
+      if (!mountedRef.current || detailOrderIdRef.current !== targetOrderId) return;
+      if (res.data) {
+        setOrderNotes((current) => [...current, res.data]);
+      }
+      setNewNoteContent('');
+      setNotesError(null);
+      message.success(t('pages.adminOrders.internalNotesAdded'));
+      if (typeof adminApi.getOrderTimeline === 'function') {
+        const refreshSeq = opsRequestSeqRef.current + 1;
+        opsRequestSeqRef.current = refreshSeq;
+        opsRequestAbortRef.current?.abort();
+        const abortController = createApiAbortController();
+        opsRequestAbortRef.current = abortController;
+        setTimelineLoading(true);
+        try {
+          const timelineRes = await adminApi.getOrderTimeline(targetOrderId, { signal: abortController.signal });
+          if (!mountedRef.current || opsRequestSeqRef.current !== refreshSeq || abortController.signal.aborted) return;
+          setOrderTimeline(Array.isArray(timelineRes.data) ? timelineRes.data : []);
+          setTimelineError(null);
+        } catch (timelineErr: unknown) {
+          if (!mountedRef.current || opsRequestSeqRef.current !== refreshSeq || abortController.signal.aborted) return;
+          reportNonBlockingError('OrderManagement.refreshOrderTimeline', timelineErr);
+          setTimelineError(getApiErrorMessage(timelineErr, t('pages.adminOrders.timelineFailed'), language));
+        } finally {
+          if (opsRequestAbortRef.current === abortController) {
+            opsRequestAbortRef.current = null;
+          }
+          if (mountedRef.current && opsRequestSeqRef.current === refreshSeq && !abortController.signal.aborted) {
+            setTimelineLoading(false);
+          }
+        }
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(err, t('pages.adminOrders.internalNotesFailed'), language));
+    } finally {
+      if (mountedRef.current) {
+        setAddingNote(false);
+      }
+    }
+  };
+
   const handleViewItems = async (order: Order) => {
     const requestSeq = detailRequestSeqRef.current + 1;
     detailRequestSeqRef.current = requestSeq;
     detailRequestAbortRef.current?.abort();
     const abortController = createApiAbortController();
     detailRequestAbortRef.current = abortController;
+    detailOrderIdRef.current = order.id;
+    resetOrderOpsState();
     setInvoiceModalOpen(false);
     setDetailOrder(order);
     setItemsLoading(true);
@@ -1202,6 +1362,8 @@ const OrderManagement: React.FC = () => {
     detailRequestSeqRef.current += 1;
     detailRequestAbortRef.current?.abort();
     detailRequestAbortRef.current = null;
+    detailOrderIdRef.current = null;
+    resetOrderOpsState();
     setInvoiceModalOpen(false);
     setDetailOrder(null);
     setOrderItems([]);
@@ -2094,7 +2256,7 @@ const OrderManagement: React.FC = () => {
                   title={orderInvoiceFilterLabel}
                   onChange={(value) => {
                     const nextValue: InvoiceFilterValue = value === 'REQUESTED' || value === 'NOT_REQUESTED' ? value : 'ALL';
-                    setInvoiceFilter(nextValue);
+                    handleInvoiceFilterChange(nextValue);
                   }}
                   disabled={orderActionDisabled}
                   options={[
@@ -3038,6 +3200,120 @@ const OrderManagement: React.FC = () => {
                 ]}
               />
             </div>
+          ) : null}
+          {detailOrder ? (
+            <section
+              className="admin-ops-panel order-management-page__opsPanel"
+              data-testid="admin-order-ops-panel"
+            >
+              <div className="admin-ops-panel__header">
+                <button
+                  type="button"
+                  className="order-management-page__opsToggle"
+                  data-testid="admin-order-ops-toggle"
+                  aria-expanded={opsPanelOpen}
+                  aria-controls="admin-order-ops-panel-body"
+                  onClick={() => handleToggleOpsPanel(detailOrder.id)}
+                >
+                  <span className="admin-ops-panel__title">
+                    {t('pages.adminOrders.internalNotesTitle')} · {t('pages.adminOrders.timelineTitle')}
+                  </span>
+                  <span className="order-management-page__opsToggleIndicator" aria-hidden="true">
+                    {opsPanelOpen ? '−' : '+'}
+                  </span>
+                </button>
+              </div>
+              {opsPanelOpen ? (
+                <div
+                  id="admin-order-ops-panel-body"
+                  className="order-management-page__opsBody"
+                  data-testid="admin-order-ops-body"
+                >
+                  <div className="order-management-page__opsSubsection" data-testid="admin-order-notes-section">
+                    <div className="admin-ops-panel__header">
+                      <h5 className="admin-ops-panel__title">{t('pages.adminOrders.internalNotesTitle')}</h5>
+                    </div>
+                    {notesError ? (
+                      <ShopAlert type="error" showIcon message={notesError} />
+                    ) : null}
+                    {notesLoading ? (
+                      <ShopTypography.Text type="secondary">{t('common.loading')}</ShopTypography.Text>
+                    ) : orderNotes.length === 0 ? (
+                      <ShopTypography.Text type="secondary">{t('pages.adminOrders.internalNotesEmpty')}</ShopTypography.Text>
+                    ) : (
+                      <ul className="admin-ops-list" data-testid="admin-order-notes-list">
+                        {orderNotes.map((note) => (
+                          <li key={note.id} className="admin-ops-item">
+                            <div className="admin-ops-item__meta">
+                              <strong>{note.authorName || '-'}</strong>
+                              <span>{note.createdAt ? new Date(note.createdAt).toLocaleString(dateLocale) : '-'}</span>
+                            </div>
+                            <div className="admin-ops-item__body">{note.content}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="order-management-page__noteComposer">
+                      <ShopTextArea
+                        value={newNoteContent}
+                        onChange={(event) => setNewNoteContent(event.target.value)}
+                        disabled={addingNote || orderActionDisabled}
+                        placeholder={t('pages.adminOrders.internalNotesPlaceholder')}
+                        maxLength={1000}
+                        showCount
+                        rows={2}
+                        aria-label={t('pages.adminOrders.internalNotesTitle')}
+                      />
+                      <div className="order-management-page__noteComposerActions">
+                        <ShopButton
+                          type="primary"
+                          size="small"
+                          loading={addingNote}
+                          disabled={addingNote || orderActionDisabled || !newNoteContent.trim()}
+                          data-testid="admin-order-add-note-btn"
+                          onClick={() => { void handleAddOrderNote(); }}
+                        >
+                          {t('pages.adminOrders.internalNotesAdd')}
+                        </ShopButton>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="order-management-page__opsSubsection" data-testid="admin-order-timeline-section">
+                    <div className="admin-ops-panel__header">
+                      <h5 className="admin-ops-panel__title">{t('pages.adminOrders.timelineTitle')}</h5>
+                    </div>
+                    {timelineError ? (
+                      <ShopAlert type="error" showIcon message={timelineError} />
+                    ) : null}
+                    {timelineLoading ? (
+                      <ShopTypography.Text type="secondary">{t('common.loading')}</ShopTypography.Text>
+                    ) : orderTimeline.length === 0 ? (
+                      <ShopTypography.Text type="secondary">{t('pages.adminOrders.timelineEmpty')}</ShopTypography.Text>
+                    ) : (
+                      <ol className="admin-ops-list" data-testid="admin-order-timeline-list">
+                        {orderTimeline.map((event, index) => (
+                          <li
+                            key={`${event.type}-${event.timestamp || index}-${index}`}
+                            className="admin-ops-item"
+                          >
+                            <div className="admin-ops-item__meta">
+                              <span>
+                                <strong>{event.title || event.type}</strong>
+                                {event.actor ? ` · ${event.actor}` : ''}
+                              </span>
+                              <span>{event.timestamp ? new Date(event.timestamp).toLocaleString(dateLocale) : '-'}</span>
+                            </div>
+                            {event.detail ? (
+                              <div className="admin-ops-item__body">{event.detail}</div>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </section>
           ) : null}
         </ShopSpace>
       </ShopModal>

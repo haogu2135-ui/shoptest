@@ -2217,3 +2217,62 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
     page-break-after: auto;
   }
 }
+
+/* Order detail collapsible Internal Ops Notes & Event Timeline */
+.order-management-page__opsPanel {
+  width: 100%;
+  min-width: 0;
+}
+
+.order-management-page__opsToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-management-page__opsToggleIndicator {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #e9f3ed;
+  color: #124734;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.order-management-page__opsBody {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid #d8eadf;
+}
+
+.order-management-page__opsSubsection {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.order-management-page__noteComposer {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.order-management-page__noteComposerActions {
+  display: flex;
+  justify-content: flex-end;
+}

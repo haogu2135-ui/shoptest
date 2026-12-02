@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { addressApi, createApiAbortController, paymentApi, seckillApi, userApi } from '../api';
+import { addressApi, createApiAbortController, paymentApi, productApi, seckillApi, userApi } from '../api';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import ShopAlert from '../components/ShopAlert';
@@ -19,7 +19,7 @@ import { useMarket } from '../hooks/useMarket';
 import { convertMxnToMarketAmount } from '../utils/market';
 import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
 import { usePageTitle } from '../hooks/usePageTitle';
-import type { PaymentChannel, SeckillCampaign, SeckillItem, UserAddress, UserProfile } from '../types';
+import type { PaymentChannel, ProductVariant, SeckillCampaign, SeckillItem, UserAddress, UserProfile } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -30,7 +30,12 @@ import { filterPaymentChannelsForMarket, resolvePaymentChannelTitle } from '../u
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { buildBreadcrumbStructuredData, buildItemListStructuredData } from '../utils/structuredData';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
+import { buildVariantSelectedSpecs } from '../utils/variantSwatches';
 import './Seckill.css';
+
+type SeckillItemWithVariants = SeckillItem & {
+  variants?: ProductVariant[];
+};
 
 type PurchaseForm = {
   quantity: number;
@@ -56,6 +61,70 @@ const isTerminalSeckillPurchaseError = (error: unknown): boolean => {
   const status = Number((error as { response?: { status?: number } } | null | undefined)?.response?.status);
   return Number.isFinite(status) && status >= 400 && status < 500 && status !== 408 && status !== 429;
 };
+
+const canonicalizeSeckillSpecs = (specs: Record<string, string>): Record<string, string> => {
+  const entries = Object.entries(specs)
+    .map(([key, value]) => [String(key || '').trim(), String(value || '').trim()] as const)
+    .filter(([key, value]) => Boolean(key) && Boolean(value))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return Object.fromEntries(entries);
+};
+
+const findMatchingSeckillVariant = (
+  variants: readonly ProductVariant[] | undefined,
+  selectedOptions: Record<string, string>,
+): ProductVariant | null => {
+  if (!Array.isArray(variants) || variants.length === 0) return null;
+  const normalizedSelected = canonicalizeSeckillSpecs(selectedOptions);
+  if (Object.keys(normalizedSelected).length === 0) return null;
+  for (const variant of variants) {
+    const variantOptions = canonicalizeSeckillSpecs(variant.options || {});
+    const variantKeys = Object.keys(variantOptions);
+    if (variantKeys.length === 0) continue;
+    if (variantKeys.every((key) => normalizedSelected[key] === variantOptions[key])) {
+      return variant;
+    }
+  }
+  return null;
+};
+
+const buildSeckillSelectedSpecsPayload = (
+  selectedOptions: Record<string, string>,
+  variants?: readonly ProductVariant[],
+): string | undefined => {
+  const normalizedSelected = canonicalizeSeckillSpecs(selectedOptions);
+  if (Object.keys(normalizedSelected).length === 0) return undefined;
+  const matchedVariant = findMatchingSeckillVariant(variants, normalizedSelected);
+  const merged = matchedVariant
+    ? { ...normalizedSelected, ...buildVariantSelectedSpecs(matchedVariant) }
+    : normalizedSelected;
+  const canonical = canonicalizeSeckillSpecs(merged);
+  return Object.keys(canonical).length > 0 ? JSON.stringify(canonical) : undefined;
+};
+
+const buildSeckillPurchaseFingerprint = (params: {
+  campaignId: number;
+  itemId: number;
+  quantity: number;
+  selectedSpecs?: string;
+  addressId: string;
+  shippingAddress: string;
+  recipientName: string;
+  recipientPhone: string;
+  contactEmail: string;
+  paymentMethod: string;
+}): string => JSON.stringify([
+  params.campaignId,
+  params.itemId,
+  params.quantity,
+  params.selectedSpecs || '',
+  params.addressId,
+  params.shippingAddress.trim(),
+  params.recipientName.trim(),
+  params.recipientPhone.trim(),
+  params.contactEmail.trim(),
+  params.paymentMethod.trim(),
+]);
 
 const initialForm: PurchaseForm = {
   quantity: 1,
@@ -103,6 +172,7 @@ const Seckill: React.FC = () => {
   const [campaignTab, setCampaignTab] = useState<'ALL' | 'LIVE' | 'UPCOMING'>('ALL');
   const [selected, setSelected] = useState<{ campaign: SeckillCampaign; item: SeckillItem } | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [productVariantsById, setProductVariantsById] = useState<Record<number, ProductVariant[]>>({});
   const [form, setForm] = useState<PurchaseForm>(initialForm);
   const documentVisible = useDocumentVisibility();
   const [submitLoading, setSubmitLoading] = useState(false);
@@ -113,6 +183,7 @@ const Seckill: React.FC = () => {
   const campaignsAbortRef = useRef<AbortController | null>(null);
   const paymentChannelsAbortRef = useRef<AbortController | null>(null);
   const accountPrefillAbortRef = useRef<AbortController | null>(null);
+  const productVariantsAbortRef = useRef<AbortController | null>(null);
   const purchaseAbortRef = useRef<AbortController | null>(null);
   const purchaseIdempotencyKeysRef = useRef<Map<string, string>>(new Map());
 
@@ -120,6 +191,7 @@ const Seckill: React.FC = () => {
 
   const closePurchase = useCallback(() => {
     if (submitLoadingRef.current) return;
+    purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     setSelected(null);
   }, []);
@@ -192,9 +264,55 @@ const Seckill: React.FC = () => {
       campaignsAbortRef.current?.abort();
       paymentChannelsAbortRef.current?.abort();
       accountPrefillAbortRef.current?.abort();
+      productVariantsAbortRef.current?.abort();
       purchaseAbortRef.current?.abort();
     };
   }, []);
+
+  const selectedProductId = selected?.item.productId ?? null;
+  const selectedItemHasInlineVariants = Array.isArray((selected?.item as SeckillItemWithVariants | undefined)?.variants);
+  const selectedItemHasOptionGroups = Boolean(selected?.item.optionGroups && selected.item.optionGroups.length > 0);
+
+  useEffect(() => {
+    if (
+      !selectedProductId
+      || selectedItemHasInlineVariants
+      || !selectedItemHasOptionGroups
+      || productVariantsById[selectedProductId]
+      || typeof productApi?.getById !== 'function'
+    ) {
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    productVariantsAbortRef.current?.abort();
+    productVariantsAbortRef.current = abortController;
+    productApi.getById(selectedProductId, { signal: abortController.signal })
+      .then((response) => {
+        if (disposed || !mountedRef.current || abortController.signal.aborted) return;
+        const variants = Array.isArray(response?.data?.variants) ? response.data.variants : [];
+        setProductVariantsById((current) => (
+          current[selectedProductId] ? current : { ...current, [selectedProductId]: variants }
+        ));
+      })
+      .catch((requestError: unknown) => {
+        if (!abortController.signal.aborted) {
+          reportNonBlockingError('Seckill.loadProductVariants', requestError);
+        }
+      })
+      .finally(() => {
+        if (productVariantsAbortRef.current === abortController) {
+          productVariantsAbortRef.current = null;
+        }
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+      if (productVariantsAbortRef.current === abortController) {
+        productVariantsAbortRef.current = null;
+      }
+    };
+  }, [productVariantsById, selectedItemHasInlineVariants, selectedItemHasOptionGroups, selectedProductId]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === 'test' || campaigns.length === 0 || !documentVisible) return;
@@ -517,6 +635,7 @@ const Seckill: React.FC = () => {
       return;
     }
     if (resolveCampaignState(campaign) !== 'ONGOING' || item.remaining <= 0) return;
+    purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     setSelected({ campaign, item });
     setSelectedOptions({});
@@ -548,6 +667,7 @@ const Seckill: React.FC = () => {
   };
 
   const handleSavedAddressChange = (value: string) => {
+    purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     setSelectedAddressId(value);
     if (value === 'custom') {
@@ -570,6 +690,7 @@ const Seckill: React.FC = () => {
   };
 
   const updateForm = (field: keyof PurchaseForm, value: string) => {
+    purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     if (field === 'recipientName' || field === 'recipientPhone' || field === 'shippingAddress') {
       setSelectedAddressId('custom');
@@ -689,7 +810,21 @@ const Seckill: React.FC = () => {
     purchaseAbortRef.current?.abort();
     const abortController = createApiAbortController();
     purchaseAbortRef.current = abortController;
-    const purchaseKeySlot = `${selected.campaign.id}:${selected.item.id}`;
+    const itemVariants = (selected.item as SeckillItemWithVariants).variants
+      ?? productVariantsById[selected.item.productId];
+    const selectedSpecsPayload = buildSeckillSelectedSpecsPayload(selectedOptions, itemVariants);
+    const purchaseKeySlot = buildSeckillPurchaseFingerprint({
+      campaignId: selected.campaign.id,
+      itemId: selected.item.id,
+      quantity,
+      selectedSpecs: selectedSpecsPayload,
+      addressId: selectedAddressId,
+      shippingAddress: form.shippingAddress,
+      recipientName: form.recipientName,
+      recipientPhone: form.recipientPhone,
+      contactEmail: form.contactEmail,
+      paymentMethod: form.paymentMethod,
+    });
     let key = purchaseIdempotencyKeysRef.current.get(purchaseKeySlot);
     if (!key) {
       key = createSeckillIdempotencyKey();
@@ -700,7 +835,7 @@ const Seckill: React.FC = () => {
         itemId: selected.item.id,
         ...form,
         quantity,
-        selectedSpecs: Object.keys(selectedOptions).length > 0 ? JSON.stringify(selectedOptions) : undefined,
+        selectedSpecs: selectedSpecsPayload,
       }, key, { signal: abortController.signal });
       if (abortController.signal.aborted || !mountedRef.current) return;
       purchaseIdempotencyKeysRef.current.delete(purchaseKeySlot);
@@ -1047,6 +1182,7 @@ const Seckill: React.FC = () => {
                     <ShopSelect
                       value={selectedOptions[group.name] || ''}
                       onChange={(value) => {
+                        purchaseIdempotencyKeysRef.current.clear();
                         setPurchaseError('');
                         setSelectedOptions((current) => ({ ...current, [group.name]: value || '' }));
                       }}

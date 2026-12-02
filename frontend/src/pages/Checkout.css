@@ -5319,14 +5319,62 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
   font-size: 14px;
 }
 
+.checkout-page__loyaltyRedeemGroups {
+  display: grid;
+  gap: 8px;
+}
+
 .checkout-page__loyaltyRedeemActions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.checkout-page__loyaltyRedeemOption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #d7e9dc;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.checkout-page__loyaltyRedeemOption--best {
+  border-color: #2d6a4f;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(18, 71, 52, 0.08);
+}
+
+.checkout-page__loyaltyRedeemOption--locked {
+  border-style: dashed;
+  border-color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.68);
+}
+
 .checkout-page__loyaltyRedeemBtn {
   font-size: 12px;
+}
+
+.checkout-page__loyaltyRedeemMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.checkout-page__loyaltyRedeemMeta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #2f5442;
+}
+
+.checkout-page__loyaltyRedeemAddMore {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #874d00;
 }
 
 .checkout-page__loyaltyRedeemInsufficient {

@@ -2,17 +2,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
-import ShopInputNumber from '../components/ShopInputNumber';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
-import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, PhoneOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined, ReloadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, PhoneOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
-import type { AdminLoyaltyLedgerEntry, AdminRole, AdminUserLoyaltyResponse, User, UserAdminSummary } from '../types';
+import type { AdminRole, User, UserAdminSummary } from '../types';
 import { useLanguage } from '../i18n';
-import { useMarket } from '../hooks/useMarket';
 import {
   LOYALTY_ADJUST_PERMISSION,
   USERS_DELETE_PERMISSION,
@@ -29,6 +27,7 @@ import {
 } from '../utils/roles';
 import { useDebounce } from '../hooks/useDebounce';
 import { hasStoredValue } from '../utils/safeStorage';
+import AdminUserLoyaltyModal from '../components/AdminUserLoyaltyModal';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -49,14 +48,6 @@ const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 type UserAccountStatus = 'ACTIVE' | 'BANNED' | 'GUEST';
 const DEFAULT_USER_PAGE_SIZE = 20;
-const LOYALTY_LEDGER_PAGE_SIZE = 10;
-const LOYALTY_EVENT_LABEL_KEYS = new Set(['ORDER_EARN', 'ORDER_CLAWBACK', 'REDEEM_COUPON', 'ADMIN_ADJUST']);
-const LOYALTY_TIER_COLORS: Record<string, string> = {
-  BRONZE: 'default',
-  SILVER: 'cyan',
-  GOLD: 'gold',
-  PAW_VIP: 'purple',
-};
 const mobilePopupClassNames = { popup: { root: 'shop-mobile-popup-layer' } };
 const userAdminTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
   'data-label': label,
@@ -66,11 +57,6 @@ type UserProfileFormValues = {
   email?: string;
   phone?: string;
   address?: string;
-};
-
-type LoyaltyAdjustFormValues = {
-  pointsDelta?: number | null;
-  reason?: string;
 };
 
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
@@ -113,11 +99,6 @@ const UserManagement: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [profileSubmitting, setProfileSubmitting] = useState(false);
   const [loyaltyTarget, setLoyaltyTarget] = useState<User | null>(null);
-  const [loyaltyData, setLoyaltyData] = useState<AdminUserLoyaltyResponse | null>(null);
-  const [loyaltyLoading, setLoyaltyLoading] = useState(false);
-  const [loyaltyError, setLoyaltyError] = useState<string | null>(null);
-  const [loyaltyLedgerPage, setLoyaltyLedgerPage] = useState(1);
-  const [loyaltyAdjusting, setLoyaltyAdjusting] = useState(false);
   const [roleConfirm, setRoleConfirm] = useState<{
     userId: number;
     nextRoleCode: string;
@@ -129,15 +110,11 @@ const UserManagement: React.FC = () => {
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_USER_PAGE_SIZE, total: 0 });
   const fetchUsersRequestSeqRef = useRef(0);
   const fetchUsersAbortRef = useRef<AbortController | null>(null);
-  const loyaltyFetchSeqRef = useRef(0);
-  const loyaltyAbortRef = useRef<AbortController | null>(null);
-  const loyaltyAdjustKeyRef = useRef('');
   const mountedRef = useRef(true);
   // Filter edits refetch from page 1, but the operator's chosen page size must
   // survive that reset rather than snapping back to the default.
   const pageSizeRef = useRef(DEFAULT_USER_PAGE_SIZE);
   const [profileForm] = Form.useForm<UserProfileFormValues>();
-  const [loyaltyForm] = Form.useForm<LoyaltyAdjustFormValues>();
   const canManageRoles = isSuperAdminRole(currentRole);
   const canWriteUsers = hasAdminPermission(adminPermissions, currentRole, USERS_WRITE_PERMISSION);
   const canChangeUserStatus = hasAdminPermission(adminPermissions, currentRole, USERS_STATUS_PERMISSION);
@@ -145,7 +122,6 @@ const UserManagement: React.FC = () => {
   const canExportUsers = hasAdminPermission(adminPermissions, currentRole, USERS_EXPORT_PERMISSION);
   const canAdjustLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_ADJUST_PERMISSION);
   const { t, language } = useLanguage();
-  const { formatMoney } = useMarket();
   const userActionDisabled = loading || Boolean(userLoadError) || !userSnapshotLoaded;
   const userActionUnavailableMessage = userLoadError || (loading ? t('common.loading') : t('pages.adminUsers.fetchFailed'));
   const formatRoleLabel = useCallback((roleValue?: string | null, fallbackName?: string | null) => {
@@ -290,9 +266,6 @@ const UserManagement: React.FC = () => {
       fetchUsersRequestSeqRef.current += 1;
       fetchUsersAbortRef.current?.abort();
       fetchUsersAbortRef.current = null;
-      loyaltyFetchSeqRef.current += 1;
-      loyaltyAbortRef.current?.abort();
-      loyaltyAbortRef.current = null;
     };
   }, []);
 
@@ -519,127 +492,26 @@ const UserManagement: React.FC = () => {
     profileForm.resetFields();
   };
 
-  const loadUserLoyalty = useCallback(async (userId: number, page = 1) => {
-    const requestSeq = loyaltyFetchSeqRef.current + 1;
-    loyaltyFetchSeqRef.current = requestSeq;
-    loyaltyAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    loyaltyAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && loyaltyFetchSeqRef.current === requestSeq
-      && !abortController.signal.aborted;
-    setLoyaltyLoading(true);
-    setLoyaltyError(null);
-    try {
-      const response = await adminApi.getUserLoyalty(
-        userId,
-        { page: Math.max(0, page - 1), size: LOYALTY_LEDGER_PAGE_SIZE },
-        { signal: abortController.signal },
-      );
-      if (!isCurrentRequest()) return;
-      setLoyaltyData(response.data);
-      setLoyaltyLedgerPage(page);
-    } catch (error: unknown) {
-      if (!isCurrentRequest()) return;
-      const errorMessage = getApiErrorMessage(error, t('pages.adminLoyalty.loadFailed'), language);
-      setLoyaltyError(errorMessage);
-      message.error(errorMessage);
-    } finally {
-      const shouldUpdateLoading = isCurrentRequest();
-      if (loyaltyAbortRef.current === abortController) {
-        loyaltyAbortRef.current = null;
-      }
-      if (shouldUpdateLoading) {
-        setLoyaltyLoading(false);
-      }
-    }
-  }, [language, t]);
-
   const openLoyaltyModal = (user: User) => {
     if (userActionDisabled) {
       message.warning(userActionUnavailableMessage);
       return;
     }
     setLoyaltyTarget(user);
-    setLoyaltyData(null);
-    setLoyaltyError(null);
-    setLoyaltyLedgerPage(1);
-    loyaltyAdjustKeyRef.current = '';
-    loyaltyForm.resetFields();
-    void loadUserLoyalty(user.id, 1);
   };
 
-  const closeLoyaltyModal = () => {
-    if (loyaltyAdjusting) return;
-    loyaltyFetchSeqRef.current += 1;
-    loyaltyAbortRef.current?.abort();
-    loyaltyAbortRef.current = null;
-    loyaltyAdjustKeyRef.current = '';
+  const closeLoyaltyModal = useCallback(() => {
     setLoyaltyTarget(null);
-    setLoyaltyData(null);
-    setLoyaltyError(null);
-    setLoyaltyLoading(false);
-    loyaltyForm.resetFields();
-  };
+  }, []);
 
-  const handleLoyaltyAdjust = async () => {
-    if (!loyaltyTarget || loyaltyAdjusting) return;
-    if (!canAdjustLoyalty) {
-      message.error(t('pages.adminLoyalty.noAdjustPermission'));
-      return;
-    }
-    try {
-      const values = await loyaltyForm.validateFields();
-      const rawDelta = Number(values.pointsDelta);
-      if (!Number.isInteger(rawDelta) || rawDelta === 0) {
-        message.error(t('pages.adminLoyalty.pointsDeltaRequired'));
-        return;
-      }
-      const trimmedReason = String(values.reason || '').trim();
-      if (!trimmedReason) {
-        message.error(t('pages.adminLoyalty.reasonRequired'));
-        return;
-      }
-      if (!loyaltyAdjustKeyRef.current) {
-        loyaltyAdjustKeyRef.current = `adm-${loyaltyTarget.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      }
-      setLoyaltyAdjusting(true);
-      const response = await adminApi.adjustUserLoyalty(loyaltyTarget.id, {
-        pointsDelta: rawDelta,
-        reason: trimmedReason,
-        idempotencyKey: loyaltyAdjustKeyRef.current,
-      });
-      if (!mountedRef.current) return;
-      loyaltyAdjustKeyRef.current = '';
-      loyaltyForm.resetFields();
-      if (response.data?.idempotentReplay) {
-        message.info(t('pages.adminLoyalty.adjustReplayNotice'));
-      } else {
-        const signedDelta = rawDelta > 0 ? `+${rawDelta}` : String(rawDelta);
-        message.success(t('pages.adminLoyalty.adjustSuccess', {
-          delta: signedDelta,
-          balance: response.data?.account?.pointsBalance ?? 0,
-        }));
-      }
-      await loadUserLoyalty(loyaltyTarget.id, 1);
-    } catch (error: unknown) {
-      if (isFormValidationError(error)) return;
-      if (!mountedRef.current) return;
-      message.error(getApiErrorMessage(error, t('pages.adminLoyalty.adjustFailed'), language));
-    } finally {
-      if (mountedRef.current) {
-        setLoyaltyAdjusting(false);
-      }
-    }
-  };
-
-  const formatLoyaltyEventLabel = useCallback((eventType?: string) => {
-    const normalized = String(eventType || '').trim().toUpperCase();
-    if (LOYALTY_EVENT_LABEL_KEYS.has(normalized)) {
-      return t(`pages.adminLoyalty.eventLabels.${normalized}`);
-    }
-    return normalized || '-';
-  }, [t]);
+  const loyaltyModalUser = useMemo(() => (
+    loyaltyTarget
+      ? {
+          id: loyaltyTarget.id,
+          username: loyaltyTarget.username || loyaltyTarget.email || `#${loyaltyTarget.id}`,
+        }
+      : null
+  ), [loyaltyTarget]);
 
   const handleDelete = async (id: number) => {
     if (!canDeleteUsers) {
@@ -859,9 +731,6 @@ const UserManagement: React.FC = () => {
   const searchActionLabel = `${pageLabel}: ${t('common.search')}`;
   const exportActionLabel = `${pageLabel}: ${t('pages.adminUsers.export')}`;
   const editingUserLabel = editingUser?.username || editingUser?.email || (editingUser ? `#${editingUser.id}` : t('pages.adminUsers.editProfile'));
-  const loyaltyTargetLabel = loyaltyTarget?.username || loyaltyTarget?.email || (loyaltyTarget ? `#${loyaltyTarget.id}` : '');
-  const loyaltyModalTitle = t('pages.adminLoyalty.modalTitle', { user: loyaltyTargetLabel });
-  const loyaltyDateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const saveProfileActionLabel = `${t('common.save')}: ${editingUserLabel}`;
   const cancelProfileActionLabel = `${t('common.cancel')}: ${editingUserLabel}`;
   const userPaginationItemRender = useMemo(() => buildPaginationItemRender(
@@ -1101,211 +970,19 @@ const UserManagement: React.FC = () => {
           </Form.Item>
         </Form>
       </ShopModal>
-      <ShopModal
-        className="profile-mobile-safe-modal user-management-page__loyaltyModal"
-        title={loyaltyModalTitle}
-        open={Boolean(loyaltyTarget)}
+      <AdminUserLoyaltyModal
+        open={Boolean(loyaltyModalUser)}
+        user={loyaltyModalUser}
+        canAdjust={canAdjustLoyalty}
         onClose={closeLoyaltyModal}
-        footer={null}
-        width={760}
-        maskClosable={!loyaltyAdjusting}
-        closable={!loyaltyAdjusting}
-        closeLabel={t('common.close', { defaultValue: 'Close' })}
-      >
-        <div className="user-management-page__loyaltyBody" data-testid="admin-loyalty-modal">
-          {loyaltyError ? (
-            <ShopAlert
-              type="error"
-              showIcon
-              message={loyaltyError}
-              action={loyaltyTarget ? (
-                <ShopButton size="small" icon={<ReloadOutlined />} onClick={() => { void loadUserLoyalty(loyaltyTarget.id, loyaltyLedgerPage); }}>
-                  {t('common.retry')}
-                </ShopButton>
-              ) : undefined}
-            />
-          ) : null}
-
-          {loyaltyData?.account ? (
-            <div className="user-management-page__loyaltySummary">
-              <div className="user-management-page__loyaltyStat">
-                <span>{t('pages.adminLoyalty.tierColumn')}</span>
-                <ShopTag color={LOYALTY_TIER_COLORS[loyaltyData.account.tier] || 'default'}>
-                  {loyaltyData.account.tier} ({loyaltyData.account.tierMultiplier}x)
-                </ShopTag>
-              </div>
-              <div className="user-management-page__loyaltyStat">
-                <span>{t('pages.adminLoyalty.pointsColumn')}</span>
-                <strong data-testid="admin-loyalty-points-balance">{loyaltyData.account.pointsBalance}</strong>
-              </div>
-              <div className="user-management-page__loyaltyStat">
-                <span>{t('pages.adminLoyalty.lifetimePointsColumn')}</span>
-                <strong>{loyaltyData.account.lifetimePoints}</strong>
-              </div>
-              <div className="user-management-page__loyaltyStat">
-                <span>{t('pages.adminLoyalty.lifetimeSpend')}</span>
-                <strong className="commerce-money" data-testid="admin-loyalty-lifetime-spend">
-                  {formatMoney(Number(loyaltyData.account.lifetimeSpend || 0))}
-                </strong>
-              </div>
-            </div>
-          ) : null}
-
-          <section className="user-management-page__loyaltySection">
-            <div className="user-management-page__loyaltySectionHeader">
-              <Title level={5}>{t('pages.adminLoyalty.adjustTitle')}</Title>
-            </div>
-            {canAdjustLoyalty ? (
-              <Form
-                form={loyaltyForm}
-                layout="vertical"
-                className="user-management-page__loyaltyAdjustForm"
-                onValuesChange={() => { loyaltyAdjustKeyRef.current = ''; }}
-              >
-                <div className="user-management-page__loyaltyAdjustGrid">
-                  <Form.Item
-                    name="pointsDelta"
-                    label={t('pages.adminLoyalty.pointsDeltaLabel')}
-                    rules={[
-                      {
-                        validator: async (_, value) => {
-                          if (value === null || value === undefined || value === '') {
-                            throw new Error(t('pages.adminLoyalty.pointsDeltaRequired'));
-                          }
-                          const parsed = Number(value);
-                          if (!Number.isInteger(parsed) || parsed === 0) {
-                            throw new Error(t('pages.adminLoyalty.pointsDeltaRequired'));
-                          }
-                        },
-                      },
-                    ]}
-                  >
-                    <ShopInputNumber
-                      precision={0}
-                      placeholder="100"
-                      aria-label={`${loyaltyModalTitle}: ${t('pages.adminLoyalty.pointsDeltaLabel')}`}
-                      title={`${loyaltyModalTitle}: ${t('pages.adminLoyalty.pointsDeltaLabel')}`}
-                    />
-                  </Form.Item>
-                  <Form.Item
-                    name="reason"
-                    label={t('pages.adminLoyalty.reasonLabel')}
-                    rules={[
-                      {
-                        validator: async (_, value) => {
-                          if (!String(value || '').trim()) {
-                            throw new Error(t('pages.adminLoyalty.reasonRequired'));
-                          }
-                        },
-                      },
-                    ]}
-                  >
-                    <ShopInput
-                      maxLength={200}
-                      showCount
-                      placeholder={t('pages.adminLoyalty.reasonPlaceholder')}
-                      aria-label={`${loyaltyModalTitle}: ${t('pages.adminLoyalty.reasonLabel')}`}
-                      title={`${loyaltyModalTitle}: ${t('pages.adminLoyalty.reasonLabel')}`}
-                    />
-                  </Form.Item>
-                </div>
-                <ShopButton
-                  type="primary"
-                  loading={loyaltyAdjusting}
-                  disabled={loyaltyLoading || loyaltyAdjusting}
-                  onClick={() => { void handleLoyaltyAdjust(); }}
-                >
-                  {t('pages.adminLoyalty.adjustSubmit')}
-                </ShopButton>
-              </Form>
-            ) : (
-              <ShopAlert
-                type="info"
-                showIcon
-                data-testid="loyalty-no-adjust-permission"
-                message={t('pages.adminLoyalty.noAdjustPermission')}
-              />
-            )}
-          </section>
-
-          <section className="user-management-page__loyaltySection">
-            <div className="user-management-page__loyaltySectionHeader">
-              <Title level={5}>{t('pages.adminLoyalty.ledgerTitle')}</Title>
-              {loyaltyTarget ? (
-                <ShopButton
-                  size="small"
-                  icon={<ReloadOutlined />}
-                  loading={loyaltyLoading}
-                  onClick={() => { void loadUserLoyalty(loyaltyTarget.id, loyaltyLedgerPage); }}
-                >
-                  {t('common.refresh')}
-                </ShopButton>
-              ) : null}
-            </div>
-            <Table
-              rowKey="id"
-              size="small"
-              bordered
-              loading={loyaltyLoading}
-              dataSource={loyaltyData?.ledger?.items || []}
-              locale={{ emptyText: t('pages.adminLoyalty.ledgerEmpty') }}
-              scroll={{ x: 560 }}
-              pagination={{
-                current: loyaltyLedgerPage,
-                pageSize: LOYALTY_LEDGER_PAGE_SIZE,
-                total: loyaltyData?.ledger?.total || 0,
-                hideOnSinglePage: true,
-                onChange: (nextPage) => {
-                  if (loyaltyTarget) {
-                    void loadUserLoyalty(loyaltyTarget.id, nextPage);
-                  }
-                },
-              }}
-              columns={[
-                {
-                  title: t('pages.auditLogs.action'),
-                  dataIndex: 'eventType',
-                  key: 'eventType',
-                  width: 150,
-                  render: (value: string) => <ShopTag>{formatLoyaltyEventLabel(value)}</ShopTag>,
-                },
-                {
-                  title: t('pages.adminLoyalty.pointsColumn'),
-                  dataIndex: 'deltaPoints',
-                  key: 'deltaPoints',
-                  width: 90,
-                  align: 'right' as const,
-                  render: (delta: number) => (
-                    <strong className={delta >= 0 ? 'user-management-page__loyaltyDelta--pos' : 'user-management-page__loyaltyDelta--neg'}>
-                      {delta > 0 ? `+${delta}` : delta}
-                    </strong>
-                  ),
-                },
-                {
-                  title: t('pages.adminLoyalty.balanceAfterColumn'),
-                  dataIndex: 'balanceAfter',
-                  key: 'balanceAfter',
-                  width: 90,
-                  align: 'right' as const,
-                },
-                {
-                  title: t('pages.adminLoyalty.reasonLabel'),
-                  dataIndex: 'description',
-                  key: 'description',
-                  render: (value: string | null | undefined, entry: AdminLoyaltyLedgerEntry) => value || entry.referenceKey || '-',
-                },
-                {
-                  title: t('common.time'),
-                  dataIndex: 'createdAt',
-                  key: 'createdAt',
-                  width: 150,
-                  render: (value: string) => formatSafeDateTime(value, loyaltyDateLocale, '-'),
-                },
-              ]}
-            />
-          </section>
-        </div>
-      </ShopModal>
+        testIds={{
+          body: 'admin-loyalty-modal',
+          pointsBalance: 'admin-loyalty-points-balance',
+          lifetimeSpend: 'admin-loyalty-lifetime-spend',
+          noAdjustPermission: 'loyalty-no-adjust-permission',
+        }}
+        formatPointsWithLocale={false}
+      />
 
       <ShopConfirm
         open={Boolean(roleConfirm)}

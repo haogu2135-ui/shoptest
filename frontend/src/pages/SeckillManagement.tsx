@@ -21,6 +21,7 @@ import ShopTypography from '../components/ShopTypography';
 import PageError from '../components/PageError';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { BASE_CURRENCY } from '../utils/market';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -63,6 +64,8 @@ const parseDate = (value?: string) => {
 };
 
 const normalizeDate = (value?: Dayjs | null) => value?.isValid() ? value.format('YYYY-MM-DDTHH:mm:ss') : '';
+
+const formatBaseMxn = (value?: number | null) => `${BASE_CURRENCY} ${Number(value || 0).toFixed(2)}`;
 
 const isValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
@@ -180,7 +183,7 @@ const SeckillManagement: React.FC = () => {
       for (const product of products) {
         result.push({
           value: String(product.id),
-          label: `${product.name} · ${formatMoney(product.price)}`,
+          label: `${product.name} · ${formatBaseMxn(product.price)} (${formatMoney(product.price)})`,
           disabled: product.status != null && product.status.toUpperCase() !== 'ACTIVE',
         });
       }
@@ -661,7 +664,11 @@ const SeckillManagement: React.FC = () => {
           </div>
 
           <div className="admin-seckill__itemsHeader">
-            <div><strong>{t('pages.adminSeckill.items')}</strong><Text type="secondary">{t('pages.adminSeckill.itemsHint')}</Text></div>
+            <div>
+              <strong>{t('pages.adminSeckill.items')}</strong>
+              <Text type="secondary">{t('pages.adminSeckill.itemsHint')}</Text>
+              <span className="admin-ops-mxn-hint">{t('pages.adminSeckill.baseMxnInputHint')}</span>
+            </div>
             <ShopButton size="small" icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>{t('pages.adminSeckill.addItem')}</ShopButton>
           </div>
           {productsLoading ? <ShopSpin tip={t('pages.adminSeckill.loadingProducts')} /> : null}
@@ -682,12 +689,12 @@ const SeckillManagement: React.FC = () => {
                     ariaLabel={t('pages.adminSeckill.chooseProduct')}
                   />
                   <div className="admin-seckill__draftNumbers">
-                    <label>{t('pages.adminSeckill.price')}<ShopInputNumber value={item.seckillPrice} min={0.01} precision={2} onChange={(value) => updateItem(index, { seckillPrice: value || 0 })} aria-label={t('pages.adminSeckill.price')} /></label>
+                    <label>{`${t('pages.adminSeckill.price')} (${BASE_CURRENCY})`}<ShopInputNumber prefix={BASE_CURRENCY} value={item.seckillPrice} min={0.01} precision={2} onChange={(value) => updateItem(index, { seckillPrice: value || 0 })} aria-label={t('pages.adminSeckill.price')} /></label>
                     <label>{t('pages.adminSeckill.quota')}<ShopInputNumber value={item.quota} min={1} precision={0} onChange={(value) => updateItem(index, { quota: value || 0 })} aria-label={t('pages.adminSeckill.quota')} /></label>
                     <label>{t('pages.adminSeckill.limit')}<ShopInputNumber value={item.limitPerUser} min={1} precision={0} onChange={(value) => updateItem(index, { limitPerUser: value || 0 })} aria-label={t('pages.adminSeckill.limit')} /></label>
                   </div>
                   <div className="admin-seckill__draftItemFooter">
-                    <Text type="secondary">{product ? `${product.name} · ${formatMoney(product.price)} · ${t('pages.adminSeckill.stock')}: ${product.stock}` : t('pages.adminSeckill.productRequired')}</Text>
+                    <Text type="secondary">{product ? `${product.name} · ${formatBaseMxn(product.price)} (${formatMoney(product.price)}) · ${t('pages.adminSeckill.stock')}: ${product.stock}` : t('pages.adminSeckill.productRequired')}</Text>
                     <ShopButton type="text" danger disabled={items.length <= 1} onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={t('pages.adminSeckill.removeItem')} title={t('pages.adminSeckill.removeItem')}>{t('pages.adminSeckill.removeItem')}</ShopButton>
                   </div>
                 </div>
