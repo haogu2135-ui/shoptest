@@ -281,7 +281,7 @@ class Round7CommercialIntegrityTest {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         SystemAlertService systemAlertService = mock(SystemAlertService.class);
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
-        when(runtimeConfig.getBoolean(anyString(), eq(false))).thenReturn(false);
+        when(runtimeConfig.getBoolean(eq("payment.gateway-allow-local"), eq(false))).thenReturn(true);
         when(runtimeConfig.getBoolean(anyString(), eq(true))).thenReturn(true);
         when(runtimeConfig.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
         when(runtimeConfig.getLong(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer(inv -> inv.getArgument(1));
@@ -326,7 +326,7 @@ class Round7CommercialIntegrityTest {
         genericChannel.setEnabled(true);
         genericChannel.setProvider("GENERIC_API");
         genericChannel.setRefundMode("GENERIC_API");
-        genericChannel.setRefundUrl("https://api.example.test/refund");
+        genericChannel.setRefundUrl("http://127.0.0.1:9999/refund");
         channelConfig.setChannels(List.of(genericChannel));
 
         when(paymentRepository.findLatestPaidByOrderId(931L)).thenReturn(null);
@@ -336,14 +336,18 @@ class Round7CommercialIntegrityTest {
 
         // RestTemplate throws timeout/5xx -> non-deterministic failure while newlyClaimed==false
         org.springframework.web.client.RestTemplate restTemplate = mock(org.springframework.web.client.RestTemplate.class);
-        when(restTemplate.postForEntity(anyString(), any(), eq(String.class)))
+        when(restTemplate.exchange(
+                anyString(),
+                eq(org.springframework.http.HttpMethod.POST),
+                any(org.springframework.http.HttpEntity.class),
+                eq(String.class)))
                 .thenThrow(new org.springframework.web.client.ResourceAccessException("Read timed out"));
         ReflectionTestUtils.setField(refundService, "restTemplate", restTemplate);
 
         assertThrows(IllegalStateException.class, () -> refundService.refundPaidPayment(order, "Retry after timeout"));
         verify(systemAlertService).recordSecurityEvent(
-                eq("ERROR"), eq("PAYMENT_REFUND"), anyString(), anyString(),
-                eq("payment:refund:ambiguous:731"), anyString());
+                eq("ERROR"), eq("PAYMENT_RECONCILIATION"), anyString(), anyString(),
+                eq("refund:ambiguous:payment:731"), anyString());
     }
 
     @Test
