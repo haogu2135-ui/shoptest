@@ -372,11 +372,12 @@
                 WHEN 'RETURN_REQUESTED' THEN 3
                 WHEN 'RETURN_APPROVED' THEN 4
                 WHEN 'RETURN_SHIPPED' THEN 5
-                WHEN 'SHIPPED' THEN 6
-                WHEN 'COMPLETED' THEN 7
-                WHEN 'RETURNED' THEN 8
-                WHEN 'REFUNDED' THEN 9
-                WHEN 'CANCELLED' THEN 10
+                WHEN 'RETURN_REFUNDING' THEN 6
+                WHEN 'SHIPPED' THEN 7
+                WHEN 'COMPLETED' THEN 8
+                WHEN 'RETURNED' THEN 9
+                WHEN 'REFUNDED' THEN 10
+                WHEN 'CANCELLED' THEN 11
                 ELSE 99
             END,
             orders.created_at DESC,
@@ -397,11 +398,12 @@
                 WHEN 'RETURN_REQUESTED' THEN 3
                 WHEN 'RETURN_APPROVED' THEN 4
                 WHEN 'RETURN_SHIPPED' THEN 5
-                WHEN 'SHIPPED' THEN 6
-                WHEN 'COMPLETED' THEN 7
-                WHEN 'RETURNED' THEN 8
-                WHEN 'REFUNDED' THEN 9
-                WHEN 'CANCELLED' THEN 10
+                WHEN 'RETURN_REFUNDING' THEN 6
+                WHEN 'SHIPPED' THEN 7
+                WHEN 'COMPLETED' THEN 8
+                WHEN 'RETURNED' THEN 9
+                WHEN 'REFUNDED' THEN 10
+                WHEN 'CANCELLED' THEN 11
                 ELSE 99
             END,
             orders.created_at DESC,
@@ -452,7 +454,9 @@
             COUNT(CASE WHEN orders.status = 'SHIPPED' AND (orders.tracking_number IS NULL OR TRIM(orders.tracking_number) = '') THEN 1 END) AS MISSING_TRACKING,
             COUNT(CASE WHEN orders.status = 'PENDING_SHIPMENT' THEN 1 END) AS PENDING_SHIPMENT,
             COUNT(CASE WHEN orders.status = 'RETURN_REQUESTED' THEN 1 END) AS RETURN_REQUESTED,
+            COUNT(CASE WHEN orders.status = 'RETURN_APPROVED' THEN 1 END) AS RETURN_APPROVED,
             COUNT(CASE WHEN orders.status = 'RETURN_SHIPPED' THEN 1 END) AS RETURN_SHIPPED,
+            COUNT(CASE WHEN orders.status = 'RETURN_REFUNDING' THEN 1 END) AS RETURN_REFUNDING,
             COUNT(CASE WHEN (
                 orders.status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
                 OR EXISTS (
@@ -770,10 +774,7 @@
     <update id="completeReturnAndRefundIfCurrent">
         UPDATE orders
         SET status = 'RETURNED',
-            refunded_amount = CASE
-                WHEN refunded_amount IS NULL OR refunded_amount &lt;= 0 THEN total_amount
-                ELSE refunded_amount
-            END,
+            refunded_amount = total_amount,
             returned_at = NOW(),
             refunded_at = NOW(),
             updated_at = NOW()

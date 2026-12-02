@@ -355,6 +355,7 @@ class RefundServiceTest {
         when(paymentRepository.findLatestReconcileRequiredByOrderId(108L)).thenReturn(null);
         when(paymentRepository.findLatestRefundedByOrderId(108L)).thenReturn(null);
         when(paymentRepository.findLatestByOrderId(108L)).thenReturn(staleRefunding);
+        when(paymentRepository.claimExpiredRefundingPayment(eq(208L), any(LocalDateTime.class))).thenReturn(1);
         when(paymentRepository.markRefunded(208L, "987654322")).thenReturn(1);
         when(paymentRepository.findById(208L)).thenReturn(refunded);
         when(runtimeConfig.getLong("refund.in-flight-guard-seconds", 120L)).thenReturn(120L);

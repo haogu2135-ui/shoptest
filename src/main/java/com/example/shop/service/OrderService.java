@@ -130,7 +130,9 @@ public class OrderService implements OrderModule {
             "MISSING_TRACKING",
             "PENDING_SHIPMENT",
             "RETURN_REQUESTED",
+            "RETURN_APPROVED",
             "RETURN_SHIPPED",
+            "RETURN_REFUNDING",
             "AFTER_SALES",
             "REFUNDING",
             "REFUNDED");
@@ -374,6 +376,7 @@ public class OrderService implements OrderModule {
         insertCheckoutOrderItems(order.getId(), selectedItems);
 
         cartItemMapper.deleteByIds(request.getCartItemIds());
+        invalidateOrderReadCaches();
         notifyOrderCreated(order);
         return order;
     }
@@ -467,6 +470,7 @@ public class OrderService implements OrderModule {
         }
 
         insertCheckoutOrderItems(order.getId(), selectedItems);
+        invalidateOrderReadCaches();
         notifyOrderCreated(order);
         return order;
     }
@@ -1622,6 +1626,11 @@ public class OrderService implements OrderModule {
         return Math.max(0L, Math.min(configured, HARD_ADMIN_ORDER_SUMMARY_CACHE_MS));
     }
 
+    private void invalidateOrderReadCaches() {
+        dashboardOrderStatsCache.clear();
+        adminOrderSummaryCache = null;
+    }
+
     private long mapLong(Map<String, Object> row, String key) {
         Object value = mapValue(row, key);
         if (value instanceof Number) {
@@ -1853,7 +1862,11 @@ public class OrderService implements OrderModule {
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean updateOrder(Order order) {
-        return orderRepository.update(order) > 0;
+        boolean updated = orderRepository.update(order) > 0;
+        if (updated) {
+            invalidateOrderReadCaches();
+        }
+        return updated;
     }
 
     /**
@@ -1869,7 +1882,11 @@ public class OrderService implements OrderModule {
             return false;
         }
         requireDeletableOrder(order);
-        return orderRepository.deleteById(id) > 0;
+        boolean deleted = orderRepository.deleteById(id) > 0;
+        if (deleted) {
+            invalidateOrderReadCaches();
+        }
+        return deleted;
     }
 
     private void requireDeletableOrder(Order order) {
@@ -1921,6 +1938,7 @@ public class OrderService implements OrderModule {
         assertNextStatus(order.getStatus(), status);
         boolean updated = orderRepository.updateStatusIfCurrent(id, order.getStatus(), status) > 0;
         if (updated) {
+            invalidateOrderReadCaches();
             order.setStatus(status);
             if ("COMPLETED".equals(status)) {
                 triggerLoyaltyEarnAfterCommit(order);
@@ -1941,6 +1959,7 @@ public class OrderService implements OrderModule {
             if ("PENDING_PAYMENT".equals(order.getStatus())) {
                 if (orderRepository.updateStatusIfCurrent(id, "PENDING_PAYMENT", "PENDING_SHIPMENT") > 0) {
                     paymentRepository.markPendingCancelledByOrderId(id);
+                    invalidateOrderReadCaches();
                     notifyPaymentConfirmed(order, paidPayment);
                 }
             }
@@ -2005,6 +2024,7 @@ public class OrderService implements OrderModule {
             }
         }
         paymentRepository.markPendingCancelledByOrderId(order.getId());
+        invalidateOrderReadCaches();
         Payment latest = paymentRepository.findById(payment.getId());
         notifyPaymentConfirmed(order, latest != null ? latest : payment);
         return latest != null ? latest : payment;
@@ -2086,8 +2106,7 @@ public class OrderService implements OrderModule {
         }
         restoreUnrestockedStock(items);
         releaseOrderCoupon(order);
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCancelled(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2148,8 +2167,7 @@ public class OrderService implements OrderModule {
                     HttpStatus.CONFLICT,
                     "Shipping address can only be updated before shipment");
         }
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         Order refreshed = orderRepository.findById(id);
         return refreshed != null ? refreshed : order;
     }
@@ -2187,6 +2205,7 @@ public class OrderService implements OrderModule {
                     HttpStatus.CONFLICT,
                     "Invoice details cannot be updated for cancelled or refunded orders");
         }
+        invalidateOrderReadCaches();
         Order refreshed = orderRepository.findById(id);
         return refreshed != null ? refreshed : order;
     }
@@ -2221,6 +2240,7 @@ public class OrderService implements OrderModule {
         if ("PENDING_PAYMENT".equals(previousStatus)) {
             releaseOrderCoupon(order);
         }
+        invalidateOrderReadCaches();
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCancelled(
                 OrderLifecycleNotificationCopy.resolveLocale(),
                 safeOrderNo(order)
@@ -2552,8 +2572,7 @@ public class OrderService implements OrderModule {
         if (updated == 0) {
             return AutoCompleteOrderStatus.SKIPPED;
         }
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         order.setStatus("COMPLETED");
         triggerLoyaltyEarnAfterCommit(order);
         notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.orderCompleted(
@@ -2670,6 +2689,7 @@ public class OrderService implements OrderModule {
                     orderItemRepository.updateReturnedQuantity(entry.getKey(), entry.getValue());
                 }
             }
+            invalidateOrderReadCaches();
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnRequested(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
@@ -2743,6 +2763,7 @@ public class OrderService implements OrderModule {
         }
         boolean updated = orderRepository.approveReturnIfCurrent(id, "RETURN_REQUESTED") > 0;
         if (updated) {
+            invalidateOrderReadCaches();
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnApproved(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order)
@@ -2774,6 +2795,7 @@ public class OrderService implements OrderModule {
             if (orderItemRepository != null) {
                 orderItemRepository.resetReturnedQuantitiesByOrderId(id);
             }
+            invalidateOrderReadCaches();
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnRejected(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order),
@@ -2795,8 +2817,7 @@ public class OrderService implements OrderModule {
         }
         boolean updated = orderRepository.updatePaymentMethodIfCurrent(id, "PENDING_PAYMENT", normalizedMethod) > 0;
         if (updated) {
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
         }
         return updated;
     }
@@ -2816,6 +2837,7 @@ public class OrderService implements OrderModule {
         String cleanedTrackingNumber = normalizeRequiredText(returnTrackingNumber, "Return tracking number", runtimeConfig.getInt("order.tracking-number-max-chars", 120));
         boolean updated = orderRepository.updateReturnTrackingIfCurrent(id, "RETURN_APPROVED", "RETURN_SHIPPED", cleanedTrackingNumber) > 0;
         if (updated) {
+            invalidateOrderReadCaches();
             notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnShipped(
                     OrderLifecycleNotificationCopy.resolveLocale(),
                     safeOrderNo(order),
@@ -2866,6 +2888,7 @@ public class OrderService implements OrderModule {
             }
             return ReturnRefundClaim.of(ReturnRefundClaimOutcome.FAILED, null);
         }
+        invalidateOrderReadCaches();
         return ReturnRefundClaim.of(ReturnRefundClaimOutcome.READY, order);
     }
 
@@ -2892,8 +2915,7 @@ public class OrderService implements OrderModule {
         if (scopedReturnAmount == null) {
             releaseOrderCoupon(order);
         }
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         order.setStatus("RETURNED");
         String returnStepKey = "return-" + order.getId()
                 + (scopedReturnAmount == null ? "-full" : "-" + scopedReturnAmount.setScale(2, RoundingMode.HALF_UP).toPlainString());
@@ -2927,14 +2949,17 @@ public class OrderService implements OrderModule {
             refundedPayment = normalizedAmount == null
                     ? refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference)
                     : refundService.refundPaidPayment(order, claim.cleanedReason, manualRefundReference, normalizedAmount);
-        } catch (IllegalArgumentException validationError) {
-            if (claim.transitionedToRefunding) {
+        } catch (RuntimeException refundError) {
+            if (claim.transitionedToRefunding
+                    && (refundError instanceof IllegalArgumentException
+                            || (refundService != null && refundService.isDeterministicRefundRejection(refundError)))) {
                 executeInNewTransaction(() -> {
                     orderRepository.markReturnRefundingIfCurrent(order.getId(), RETURN_REFUNDING, claim.previousStatus);
                     return null;
                 });
+                invalidateOrderReadCaches();
             }
-            throw validationError;
+            throw refundError;
         }
         // Phase 2: short transaction to finalize REFUNDED (or partial refund), restore stock, release coupon, and notify.
         return executeInNewTransaction(() -> finalizeDirectOrderRefund(
@@ -3102,6 +3127,7 @@ public class OrderService implements OrderModule {
                 throw new IllegalStateException("Order refund claim failed");
             }
             transitionedToRefunding = true;
+            invalidateOrderReadCaches();
         }
         return DirectRefundClaim.claimed(order, previousStatus, reconciliationRefund, transitionedToRefunding, cleanedReason);
     }
@@ -3140,8 +3166,7 @@ public class OrderService implements OrderModule {
                     restoreStockForRefundOrReturn(items, false);
                 }
             }
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
             order.setStatus(nextStatus);
             order.setRefundedAmount(cumulativeRefunded);
             String partialStepKey = "refund-"
@@ -3170,11 +3195,11 @@ public class OrderService implements OrderModule {
         boolean shouldRestock = shouldRestockRefundStatus(previousStatus, restock);
         if (shouldRestock) {
             List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
-            restoreStockForRefundOrReturn(items, true);
             if (("PENDING_PAYMENT".equals(previousStatus) || "PENDING_SHIPMENT".equals(previousStatus))
                     && seckillService != null) {
                 seckillService.releaseClaimForOrder(order.getId());
             }
+            restoreStockForRefundOrReturn(items, true);
         } else {
             log.warn(
                     "Refund completed without stock restoration: orderId={}, orderNo={}, status={}, requestedRestock={}",
@@ -3185,8 +3210,7 @@ public class OrderService implements OrderModule {
             );
         }
         releaseOrderCoupon(order);
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         order.setStatus("REFUNDED");
         String fullStepKey = "refund-"
                 + (refundedPayment != null && refundedPayment.getId() != null ? refundedPayment.getId() : order.getId())
@@ -3245,8 +3269,7 @@ public class OrderService implements OrderModule {
                 order.setRefundedAmount(effectiveTotalRefunded);
             }
             releaseOrderCoupon(order);
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
             return true;
         }
 
@@ -3268,14 +3291,13 @@ public class OrderService implements OrderModule {
                     return false;
                 }
                 List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
-                restoreStockForRefundOrReturn(items, true);
                 if (("PENDING_PAYMENT".equals(currentStatus) || "PENDING_SHIPMENT".equals(currentStatus))
                         && seckillService != null) {
                     seckillService.releaseClaimForOrder(order.getId());
                 }
+                restoreStockForRefundOrReturn(items, true);
                 releaseOrderCoupon(order);
-                dashboardOrderStatsCache.clear();
-                adminOrderSummaryCache = null;
+                invalidateOrderReadCaches();
                 order.setStatus("REFUNDED");
                 order.setRefundedAmount(total);
                 triggerLoyaltyClawbackAfterCommit(order, null, stepKey);
@@ -3292,8 +3314,7 @@ public class OrderService implements OrderModule {
             if (updated == 0) {
                 return false;
             }
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
             order.setRefundedAmount(effectiveTotalRefunded);
             if (incrementalRefund.compareTo(BigDecimal.ZERO) > 0) {
                 triggerLoyaltyClawbackAfterCommit(order, incrementalRefund, stepKey);
@@ -3317,8 +3338,7 @@ public class OrderService implements OrderModule {
                     order.getId(), currentStatus);
             return false;
         }
-        dashboardOrderStatsCache.clear();
-        adminOrderSummaryCache = null;
+        invalidateOrderReadCaches();
         order.setRefundedAmount(effectiveTotalRefunded);
         triggerLoyaltyClawbackAfterCommit(order, fullRefund ? null : incrementalRefund, stepKey);
         raiseExternalRefundReconciliationAlert(
@@ -3626,8 +3646,7 @@ public class OrderService implements OrderModule {
         assertNextStatus(order.getStatus(), "SHIPPED");
         boolean updated = orderRepository.updateShipping(id, order.getStatus(), "SHIPPED", cleanedTrackingNumber, carrierCode, carrierName) > 0;
         if (updated) {
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
             order.setStatus("SHIPPED");
             order.setTrackingNumber(cleanedTrackingNumber);
             order.setTrackingCarrierCode(carrierCode);
@@ -4090,8 +4109,7 @@ public class OrderService implements OrderModule {
         }
 
         if (!preview && shipped > 0) {
-            dashboardOrderStatsCache.clear();
-            adminOrderSummaryCache = null;
+            invalidateOrderReadCaches();
         }
         log.info("CSV bulk shipment completed: actor={}, preview={}, totalRows={}, shipped={}, failed={}",
                 actorUsername, preview, parsedRows.size(), shipped, failed);

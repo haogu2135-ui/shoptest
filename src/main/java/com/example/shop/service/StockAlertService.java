@@ -15,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,6 +46,8 @@ public class StockAlertService {
     private final NotificationMapper notificationMapper;
     private final OrderEmailNotificationService orderEmailNotificationService;
     private final TransactionTemplate transactionTemplate;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     public StockAlertService(StockAlertRepository stockAlertRepository,
@@ -66,11 +71,19 @@ public class StockAlertService {
         return toResponses(alerts);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public StockAlertResponse subscribe(Long userId, Long productId) {
         requirePositiveId(userId, "User");
         requirePositiveId(productId, "Product");
+        try {
+            return executeInNewTransaction(() -> subscribeInTx(userId, productId));
+        } catch (DataIntegrityViolationException ex) {
+            log.debug("Concurrent stock alert insert for user {} and product {}, reloading existing record in new transaction",
+                    userId, productId, ex);
+            return executeInNewTransaction(() -> reactivateRacedAlertInTx(userId, productId, ex));
+        }
+    }
 
+    private StockAlertResponse subscribeInTx(Long userId, Long productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         if (!ProductStatusUtils.isPublicProduct(product)) {
@@ -89,7 +102,9 @@ public class StockAlertService {
             if (userEmail != null) {
                 existing.setEmail(userEmail);
             }
-            return StockAlertResponse.from(stockAlertRepository.save(existing), product);
+            StockAlert saved = stockAlertRepository.save(existing);
+            stockAlertRepository.flush();
+            return StockAlertResponse.from(saved, product);
         }
 
         if (stockAlertRepository.countByUserId(userId) >= MAX_ALERTS_PER_USER) {
@@ -102,19 +117,25 @@ public class StockAlertService {
         alert.setEmail(userEmail);
         alert.setStatus(StockAlert.STATUS_ACTIVE);
         alert.setCreatedAt(LocalDateTime.now());
-        try {
-            return StockAlertResponse.from(stockAlertRepository.save(alert), product);
-        } catch (DataIntegrityViolationException ex) {
-            log.debug("Concurrent stock alert insert for user {} and product {}, reloading existing record", userId, productId, ex);
-            StockAlert raced = stockAlertRepository.findByUserIdAndProductId(userId, productId)
-                    .orElseThrow(() -> new IllegalStateException("Unable to save stock alert", ex));
-            raced.setStatus(StockAlert.STATUS_ACTIVE);
-            raced.setNotifiedAt(null);
-            if (userEmail != null) {
-                raced.setEmail(userEmail);
-            }
-            return StockAlertResponse.from(stockAlertRepository.save(raced), product);
+        StockAlert saved = stockAlertRepository.save(alert);
+        stockAlertRepository.flush();
+        return StockAlertResponse.from(saved, product);
+    }
+
+    private StockAlertResponse reactivateRacedAlertInTx(Long userId, Long productId, DataIntegrityViolationException cause) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        String userEmail = resolveUserEmail(userId);
+        StockAlert raced = stockAlertRepository.findByUserIdAndProductId(userId, productId)
+                .orElseThrow(() -> new IllegalStateException("Unable to save stock alert", cause));
+        raced.setStatus(StockAlert.STATUS_ACTIVE);
+        raced.setNotifiedAt(null);
+        if (userEmail != null) {
+            raced.setEmail(userEmail);
         }
+        StockAlert saved = stockAlertRepository.save(raced);
+        stockAlertRepository.flush();
+        return StockAlertResponse.from(saved, product);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -124,7 +145,6 @@ public class StockAlertService {
         stockAlertRepository.deleteByUserIdAndProductId(userId, productId);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public List<StockAlertResponse> syncAlerts(Long userId, List<Long> productIds) {
         requirePositiveId(userId, "User");
         List<Long> candidateIds = normalizeSyncProductIds(productIds);
@@ -155,12 +175,16 @@ public class StockAlertService {
             StockAlert existing = existingByProductId.get(productId);
             if (existing != null) {
                 if (!StockAlert.STATUS_ACTIVE.equalsIgnoreCase(existing.getStatus())) {
-                    existing.setStatus(StockAlert.STATUS_ACTIVE);
-                    existing.setNotifiedAt(null);
-                    if (userEmail != null) {
-                        existing.setEmail(userEmail);
-                    }
-                    stockAlertRepository.save(existing);
+                    executeInNewTransaction(() -> {
+                        existing.setStatus(StockAlert.STATUS_ACTIVE);
+                        existing.setNotifiedAt(null);
+                        if (userEmail != null) {
+                            existing.setEmail(userEmail);
+                        }
+                        StockAlert saved = stockAlertRepository.save(existing);
+                        stockAlertRepository.flush();
+                        return saved;
+                    });
                 }
                 continue;
             }
@@ -174,7 +198,11 @@ public class StockAlertService {
             alert.setStatus(StockAlert.STATUS_ACTIVE);
             alert.setCreatedAt(now);
             try {
-                StockAlert saved = stockAlertRepository.save(alert);
+                StockAlert saved = executeInNewTransaction(() -> {
+                    StockAlert persisted = stockAlertRepository.save(alert);
+                    stockAlertRepository.flush();
+                    return persisted;
+                });
                 existingByProductId.put(productId, saved);
                 remainingSlots--;
             } catch (DataIntegrityViolationException ex) {
@@ -182,6 +210,18 @@ public class StockAlertService {
             }
         }
         return getMyAlerts(userId);
+    }
+
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        PlatformTransactionManager manager = transactionManager != null
+                ? transactionManager
+                : (transactionTemplate == null ? null : transactionTemplate.getTransactionManager());
+        if (manager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(manager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
     }
 
     public int notifyRestockedProducts(Collection<Long> restockedProductIds) {

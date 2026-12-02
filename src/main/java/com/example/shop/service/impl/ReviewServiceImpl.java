@@ -29,8 +29,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -46,6 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @Service
@@ -83,6 +87,8 @@ public class ReviewServiceImpl implements ReviewService {
     private RuntimeConfigService runtimeConfig;
     @Autowired(required = false)
     private ReviewHelpfulVoteRepository reviewHelpfulVoteRepository;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
@@ -183,7 +189,6 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public ReviewHelpfulResponse toggleHelpful(Long reviewId, Long userId) {
         if (reviewId == null || reviewId <= 0) {
             throw new IllegalArgumentException("Review ID must be positive");
@@ -191,6 +196,19 @@ public class ReviewServiceImpl implements ReviewService {
         if (userId == null || userId <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
+        try {
+            return executeInNewTransaction(() -> toggleHelpfulInTx(reviewId, userId));
+        } catch (DataIntegrityViolationException ex) {
+            log.debug("Concurrent helpful vote insert for reviewId={} userId={}, reading current count in fresh transaction",
+                    reviewId, userId, ex);
+            int currentCount = executeInNewTransaction(() -> reviewRepository.findById(reviewId)
+                    .map(r -> Math.max(0, r.getHelpfulCount()))
+                    .orElse(0));
+            return new ReviewHelpfulResponse(reviewId, currentCount, true);
+        }
+    }
+
+    private ReviewHelpfulResponse toggleHelpfulInTx(Long reviewId, Long userId) {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
         boolean visible = "APPROVED".equalsIgnoreCase(review.getStatus())
@@ -220,14 +238,19 @@ public class ReviewServiceImpl implements ReviewService {
         ReviewHelpfulVote vote = new ReviewHelpfulVote();
         vote.setReviewId(reviewId);
         vote.setUserId(userId);
-        try {
-            reviewHelpfulVoteRepository.saveAndFlush(vote);
-        } catch (DataIntegrityViolationException ex) {
-            return new ReviewHelpfulResponse(reviewId, Math.max(0, review.getHelpfulCount()), true);
-        }
+        reviewHelpfulVoteRepository.saveAndFlush(vote);
         int updated = reviewRepository.incrementHelpfulCount(reviewId);
         int next = resolveUpdatedHelpfulCount(reviewId, updated, Math.max(0, review.getHelpfulCount()) + 1);
         return new ReviewHelpfulResponse(reviewId, next, true);
+    }
+
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
     }
 
     private int resolveUpdatedHelpfulCount(Long reviewId, int updatedRows, int fallbackCount) {

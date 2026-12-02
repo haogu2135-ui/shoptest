@@ -2141,6 +2141,7 @@ class PaymentFlowServiceTest {
         when(paymentRepository.findLatestPaidByOrderId(42L)).thenReturn(null);
         when(paymentRepository.findLatestRefundedByOrderId(42L)).thenReturn(null);
         when(paymentRepository.findLatestByOrderId(42L)).thenReturn(refundingPayment);
+        when(paymentRepository.claimExpiredRefundingPayment(eq(9L), any(LocalDateTime.class))).thenReturn(1);
         when(paymentRepository.markRefunded(9L, "BANK-REF-20260518")).thenReturn(1);
         when(paymentRepository.findById(9L)).thenReturn(refundedPayment);
 
@@ -2187,6 +2188,7 @@ class PaymentFlowServiceTest {
         when(paymentRepository.findLatestPaidByOrderId(42L)).thenReturn(payment);
         when(paymentRepository.markRefunding(9L)).thenReturn(0);
         when(paymentRepository.findById(9L)).thenReturn(refundingPayment, refundingPayment, refundedPayment);
+        when(paymentRepository.claimExpiredRefundingPayment(eq(9L), any(LocalDateTime.class))).thenReturn(1);
         when(paymentRepository.markRefunded(9L, "OXXO-MANUAL-42")).thenReturn(1);
 
         RefundService service = new RefundService();

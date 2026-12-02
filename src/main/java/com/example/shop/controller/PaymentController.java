@@ -638,7 +638,12 @@ public class PaymentController {
 
     @GetMapping("/webhook-evidence")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> webhookEvidence() {
+    public ResponseEntity<?> webhookEvidence(Authentication authentication) {
+        UserDetailsImpl user = SecurityUtils.requireUser(authentication);
+        if (adminRoleService == null
+                || !adminRoleService.hasPermission(user.getId(), AdminRoleService.ORDER_PAYMENT_PERMISSION)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
+        }
         if (webhookEvidenceService == null) {
             return noStore(Map.of(
                     "stripe", Map.of("successCount", 0),
