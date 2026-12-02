@@ -737,6 +737,61 @@ export interface AdminProductBatchStockResponse {
     failedIds: number[];
 }
 
+export type AdminProductBatchUpdateMode =
+    | 'SET_PRICE'
+    | 'PRICE_PERCENT_DELTA'
+    | 'SET_ORIGINAL_PRICE'
+    | 'SET_CATEGORY'
+    | 'SET_FEATURED';
+
+export interface AdminProductBatchUpdateRequest {
+    productIds: number[];
+    mode: AdminProductBatchUpdateMode;
+    value: number | boolean | null;
+}
+
+export interface AdminProductBatchUpdateResponse {
+    mode: AdminProductBatchUpdateMode | string;
+    updatedCount: number;
+    requestedCount: number;
+    updatedIds: number[];
+    failedIds: number[];
+    max: number;
+}
+
+export type InventoryStockLedgerEventType =
+    | 'CHECKOUT'
+    | 'CANCEL'
+    | 'RETURN'
+    | 'REFUND'
+    | 'SECKILL'
+    | 'ADMIN_EDIT'
+    | 'BATCH_ADJUST'
+    | 'IMPORT'
+    | string;
+
+export interface InventoryStockLedgerEntry {
+    id: number;
+    productId: number;
+    eventType: InventoryStockLedgerEventType;
+    delta: number;
+    stockBefore: number;
+    stockAfter: number;
+    referenceType?: string | null;
+    referenceId?: number | null;
+    actorName?: string | null;
+    reason?: string | null;
+    createdAt: string;
+}
+
+export interface AdminProductStockLedgerPage {
+    items: InventoryStockLedgerEntry[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+}
+
 export interface ProductPublic {
     id: number;
     name: string;
@@ -1234,6 +1289,25 @@ export interface AdminOrderBatchShipCsvResponse {
     rowErrors: AdminOrderBatchShipCsvRowError[];
 }
 
+export interface AdminOrderInternalNote {
+    id: number;
+    orderId: number;
+    authorId?: number | null;
+    authorName: string;
+    content: string;
+    createdAt: string;
+}
+
+export interface AdminOrderTimelineEvent {
+    type: string;
+    source: string;
+    title: string;
+    detail?: string | null;
+    actor?: string | null;
+    timestamp: string;
+    metadata?: Record<string, unknown> | string | null;
+}
+
 export interface OrderReorderAdjustedItem {
     productId: number;
     productName: string;
@@ -1533,6 +1607,7 @@ export interface Review {
     rating: number;
     comment: string;
     imageUrls?: string[];
+    selectedSpecs?: string | null;
     status?: string;
     username: string;
     createdAt: string;
@@ -1552,6 +1627,7 @@ export interface PublicReview {
     rating: number;
     comment: string;
     imageUrls?: string[];
+    selectedSpecs?: string | null;
     status?: 'APPROVED' | 'PENDING' | 'HIDDEN' | string;
     username: string;
     createdAt: string;
@@ -1561,6 +1637,14 @@ export interface PublicReview {
     helpfulCount?: number;
     userHasVoted?: boolean;
     editableByCurrentUser?: boolean;
+}
+
+export interface ReviewRecentPhoto {
+    url: string;
+    reviewId: number;
+    username: string;
+    rating: number;
+    commentSnippet?: string | null;
 }
 
 export interface ReviewRatingDistribution {
@@ -1578,6 +1662,7 @@ export interface ReviewStatsSummary {
     averageRating: number;
     withPhotosCount: number;
     distribution: ReviewRatingDistribution;
+    recentPhotos?: ReviewRecentPhoto[];
 }
 
 export interface ReviewHelpfulToggleResponse {

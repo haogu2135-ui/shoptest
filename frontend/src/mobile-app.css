@@ -17,11 +17,6 @@ body.shop-mobile-app .shop-app-shell {
   background: #f4f7f5;
 }
 
-body.shop-mobile-app .shop-app-shell .ant-layout-content {
-  padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
-  background: #f4f7f5;
-}
-
 body.shop-mobile-app .shop-footer,
 body.shop-mobile-app .shop-nav__announcement,
 body.shop-mobile-app .shop-nav__top,
@@ -51,10 +46,6 @@ body.shop-mobile-app .shop-nav button {
   color: #173f2b;
 }
 
-body.shop-mobile-app .shop-nav__main {
-  padding: 8px 0 10px;
-}
-
 body.shop-mobile-app .shop-nav__inner {
   width: min(100% - 20px, 720px);
 }
@@ -78,27 +69,12 @@ body.shop-mobile-app .shop-nav__brand {
   text-shadow: none;
 }
 
-body.shop-mobile-app .shop-nav__brandIcon {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-  background: #eaf4ef;
-  color: #124734;
-  box-shadow: inset 0 0 0 1px rgba(18, 71, 52, 0.08);
-}
-
 body.shop-mobile-app .shop-nav__brand .anticon {
   font-size: 21px;
 }
 
 body.shop-mobile-app .shop-nav__brandCopy {
   gap: 1px;
-}
-
-body.shop-mobile-app .shop-nav__brandCopy strong {
-  color: #173f2b;
-  font-size: 18px;
-  line-height: 1.05;
 }
 
 body.shop-mobile-app .shop-nav__brandCopy small {
@@ -179,10 +155,6 @@ body.shop-mobile-app .shop-nav__search .shop-search-field__control {
   box-shadow: none !important;
 }
 
-body.shop-mobile-app .shop-nav__search .shop-search-field__input {
-  font-size: 16px;
-}
-
 body.shop-mobile-app .shop-nav__search .shop-search-field__submit,
 body.shop-mobile-app .shop-nav__search .shop-search-field__submit {
   width: 44px;
@@ -250,39 +222,12 @@ body.shop-mobile-app .shop-nav__bottomBar {
   box-shadow: 0 -10px 28px rgba(18, 71, 52, 0.1);
 }
 
-body.shop-mobile-app .shop-nav__bottomItem {
-  min-height: 50px;
-  border-radius: 8px;
-  color: #68776d !important;
-  font-size: 12px;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem .anticon,
-body.shop-mobile-app .shop-nav__bottomItem .ant-badge {
-  font-size: 20px;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--active {
-  background: #eaf4ef;
-  color: #124734 !important;
-}
-
-body.shop-mobile-app .app-support-launcher,
-body.shop-mobile-app .customer-support-widget__button {
-  display: none !important;
-}
-
 body.shop-mobile-app .shopee-home {
   background: #f4f7f5;
 }
 
 body.shop-mobile-app .shopee-container {
   width: min(100% - 20px, 720px);
-}
-
-body.shop-mobile-app .shopee-hero {
-  padding: 10px 0 12px;
-  background: transparent;
 }
 
 body.shop-mobile-app .shopee-hero__grid {
@@ -299,12 +244,6 @@ body.shop-mobile-app .shopee-hero__main {
   background-position: center right;
   background-size: cover;
   box-shadow: 0 12px 26px rgba(18, 71, 52, 0.14);
-}
-
-body.shop-mobile-app .shopee-hero h1 {
-  max-width: 82%;
-  font-size: 24px;
-  line-height: 1.15;
 }
 
 body.shop-mobile-app .shopee-hero p {
@@ -382,70 +321,12 @@ body.shop-mobile-app .ant-modal-content {
 
 /* Native home buttons use the lightweight home-btn primitive rather than
    Ant Button. Keep them readable before the runtime contrast guard arrives. */
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn,
-  .shopee-hero__authActions .home-btn,
-  .shopee-hero__featuredActions .home-btn,
-  .shopee-hero__spotlight .home-btn
-) {
-  border-color: rgba(18, 71, 52, 0.22) !important;
-  background: #ffffff !important;
-  color: #173f2b !important;
-  -webkit-text-fill-color: #173f2b !important;
-  opacity: 1 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn:first-child,
-  .shopee-hero__featuredActions .home-btn--primary,
-  .shopee-hero__spotlight .home-btn--primary
-) {
-  border-color: #124734 !important;
-  background: #124734 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
 
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__authActions .home-btn--primary {
   border-color: #ee4d2d !important;
   background: #ee4d2d !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn,
-  .shopee-hero__authActions .home-btn,
-  .shopee-hero__featuredActions .home-btn,
-  .shopee-hero__spotlight .home-btn
-) :where(span, strong, small, .anticon, svg, svg *) {
-  color: inherit !important;
-  -webkit-text-fill-color: inherit !important;
-  fill: currentColor !important;
-  stroke: currentColor !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-list__actionButton.ant-btn-primary {
-  border-color: #124734 !important;
-  background: #124734 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  opacity: 1 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-list__actionButton.ant-btn-primary :where(
-  .ant-btn-icon,
-  .shop-button__icon,
-  .shop-button__label,
-  .product-list__actionLabel,
-  .anticon,
-  svg,
-  svg *
-) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  fill: currentColor !important;
-  stroke: currentColor !important;
 }
 
 /* App-specific refinements: keep ShopMX web branding, but use native-screen spacing and touch targets. */
@@ -463,10 +344,6 @@ body.shop-mobile-app {
   background: #f4f7f5;
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
-}
-
-body.shop-mobile-app .shop-app-shell .ant-layout-content {
-  min-height: calc(100svh - var(--shop-mobile-bottom-nav-height, 72px));
 }
 
 body.shop-mobile-app .shopee-container,
@@ -555,10 +432,6 @@ body.shop-mobile-app :where(.ant-input, .ant-input-affix-wrapper, .ant-select-se
 
 body.shop-mobile-app .shop-nav {
   padding-top: env(safe-area-inset-top, 0px);
-}
-
-body.shop-mobile-app .shop-nav__bottomBar {
-  --shop-mobile-bottom-nav-height: 72px;
 }
 
 body.shop-mobile-app .shop-nav__bottomItem {
@@ -813,12 +686,6 @@ body.shop-mobile-app .shopee-mobile-quick-panel {
   backdrop-filter: blur(14px);
 }
 
-body.shop-mobile-app .shopee-mobile-quick-panel button {
-  min-height: 62px;
-  border-radius: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-}
-
 body.shop-mobile-app .shopee-mobile-quick-panel__icon {
   border-radius: 8px;
 }
@@ -957,15 +824,6 @@ body.shop-mobile-app .shop-nav {
   backdrop-filter: blur(20px);
 }
 
-body.shop-mobile-app .shop-nav__main {
-  padding: 8px 0 9px;
-}
-
-body.shop-mobile-app .shop-nav__inner,
-body.shop-mobile-app .shop-nav__inner--main {
-  width: calc(100% - 24px) !important;
-}
-
 body.shop-mobile-app .shop-nav__inner--main {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -999,10 +857,6 @@ body.shop-mobile-app .shop-nav__brandCopy small {
   color: var(--app-muted);
   font-size: 12px;
   font-weight: 700;
-}
-
-body.shop-mobile-app .shop-nav__actions {
-  gap: 5px;
 }
 
 body.shop-mobile-app .shop-nav__actions button,
@@ -1093,11 +947,6 @@ body.shop-mobile-app .shop-nav__bottomItem span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--active {
-  background: #eaf4ee;
-  color: var(--app-primary) !important;
 }
 
 body.shop-mobile-app .shop-nav__bottomItem--active .anticon {
@@ -1447,22 +1296,12 @@ body.shop-mobile-app .shop-nav__mobile-auth--primary {
   display: none !important;
 }
 
-body.shop-mobile-app .shop-nav__actions {
-  max-width: 46vw;
-  justify-content: flex-end;
-  overflow: hidden;
-}
-
 body.shop-mobile-app .shop-nav__actions :where(button, a) {
   flex: 0 0 36px;
 }
 
 body.shop-mobile-app .shop-nav__mobile-auth {
   overflow: hidden;
-}
-
-body.shop-mobile-app .shop-nav__bottomBar {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 body.shop-mobile-app .shop-nav__bottomBar .shop-nav__bottomItem--support {
@@ -1553,10 +1392,6 @@ body.shop-mobile-app .product-list__toolbar.ant-card {
   background: rgba(255, 255, 255, 0.96) !important;
   box-shadow: 0 8px 22px rgba(21, 40, 30, 0.09) !important;
   backdrop-filter: blur(16px);
-}
-
-body.shop-mobile-app .product-list__toolbar .ant-card-body {
-  padding: 8px !important;
 }
 
 body.shop-mobile-app .product-list__toolbar .ant-row {
@@ -1987,9 +1822,7 @@ body.shop-mobile-app :where(
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app {
-    --shop-mobile-bottom-nav-height: 72px;
-  }
+  
 
   body.shop-mobile-app .shop-nav__inner,
   body.shop-mobile-app .shop-nav__inner--main,
@@ -2026,9 +1859,7 @@ body.shop-mobile-app :where(
     font-size: 21px;
   }
 
-  body.shop-mobile-app .shop-nav__actions {
-    max-width: 42vw;
-  }
+  
 
   body.shop-mobile-app .shop-nav__actions :where(button, a) {
     flex-basis: 44px;
@@ -2038,9 +1869,7 @@ body.shop-mobile-app :where(
     min-height: 44px !important;
   }
 
-  body.shop-mobile-app .product-list__toolbar.ant-card {
-    top: calc(env(safe-area-inset-top, 0px) + 90px);
-  }
+  
 
   body.shop-mobile-app .product-list__mobileConversionActions {
     grid-template-columns: minmax(0, 1fr);
@@ -2076,19 +1905,6 @@ body.shop-mobile-app .shop-app-shell {
   background: linear-gradient(180deg, #ffffff 0, #f8fcf9 360px, #f4f8f5 100%);
 }
 
-body.shop-mobile-app {
-  --app-bg: #f4f8f5;
-  --app-surface: #fffdf8;
-  --app-surface-muted: #f8fcf9;
-  --app-ink: #173f2b;
-  --app-muted: #627064;
-  --app-line: rgba(18, 71, 52, 0.12);
-  --app-primary: #124734;
-  --app-accent: #ee4d2d;
-  background: linear-gradient(180deg, #ffffff 0, #f8fcf9 360px, #f4f8f5 100%);
-  color: var(--app-ink);
-}
-
 body.shop-mobile-app .shop-nav {
   background: linear-gradient(180deg, rgba(18, 71, 52, 0.99), rgba(16, 61, 44, 0.99)) !important;
   color: #ffffff !important;
@@ -2116,10 +1932,6 @@ body.shop-mobile-app .shop-nav__admin {
   box-shadow: none;
 }
 
-body.shop-mobile-app .shop-nav__search .shop-search-field {
-  background: #ffffff !important;
-}
-
 body.shop-mobile-app .shop-nav__search .shop-search-field__input,
 body.shop-mobile-app .shop-nav__search .shop-search-field__control {
   color: var(--app-ink) !important;
@@ -2135,15 +1947,6 @@ body.shop-mobile-app .shop-nav__bottomBar {
   border-top-color: rgba(18, 71, 52, 0.12);
   background: rgba(255, 255, 255, 0.98) !important;
   box-shadow: 0 -12px 28px rgba(18, 71, 52, 0.14);
-}
-
-body.shop-mobile-app .shop-nav__bottomItem {
-  color: #627064 !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--active {
-  background: #eaf4ef !important;
-  color: #124734 !important;
 }
 
 body.shop-mobile-app .shopee-hero__main {
@@ -2247,10 +2050,6 @@ body.shop-mobile-app .shop-app-shell .ant-layout-content {
   min-width: 0 !important;
   margin: 0 !important;
   overflow-x: hidden !important;
-}
-
-body.shop-mobile-app {
-  --app-screen-gutter: 12px;
 }
 
 body.shop-mobile-app .shop-nav,
@@ -2365,21 +2164,9 @@ body.shop-mobile-app .shop-nav__brandCopy small {
   color: rgba(255, 255, 255, 0.78) !important;
 }
 
-body.shop-mobile-app .shop-nav__search .shop-search-field {
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16) !important;
-}
-
 body.shop-mobile-app .shop-nav__bottomBar {
   min-height: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
   padding-top: 6px !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem {
-  min-height: 56px !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--active {
-  box-shadow: inset 0 0 0 1px rgba(18, 71, 52, 0.08);
 }
 
 body.shop-mobile-app :where(.shopee-section, .product-list__heroBand, .product-list__toolbar, .ant-card) {
@@ -3092,14 +2879,6 @@ body.shop-mobile-app .shop-nav__bottomBar {
   pointer-events: auto !important;
 }
 
-body.shop-mobile-app .shop-nav__bottomItem {
-  pointer-events: auto !important;
-}
-
-body.shop-mobile-app .shop-app-shell--cart .cart-page {
-  padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 142px + env(safe-area-inset-bottom, 0px)) !important;
-}
-
 body.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
   position: sticky !important;
   bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 14px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3110,24 +2889,9 @@ body.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
   pointer-events: auto !important;
 }
 
-body.shop-mobile-app .shop-app-shell--cart .cart-page__summary::before,
-body.shop-mobile-app .shop-app-shell--cart .cart-page__summary::after {
-  pointer-events: none !important;
-}
-
 body.shop-mobile-app .shop-app-shell--cart .app-support-launcher,
 body.shop-mobile-app .shop-app-shell--cart .customer-support-widget__button {
   z-index: var(--shop-z-support-over-cart) !important;
-}
-
-@media (max-width: 380px) {
-  body.shop-mobile-app .shop-app-shell--cart .cart-page {
-    padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 130px + env(safe-area-inset-bottom, 0px)) !important;
-  }
-
-  body.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
-    bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
-  }
 }
 
 /* Native App chroma correction: remove the growing pure-white component layer. */
@@ -3169,15 +2933,6 @@ body.shop-mobile-app .shop-nav__search .shop-search-field {
 body.shop-mobile-app .shop-nav__bottomBar {
   background: linear-gradient(180deg, rgba(255, 241, 223, 0.98), rgba(229, 243, 233, 0.98)) !important;
   border-top-color: rgba(18, 71, 52, 0.18) !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem {
-  color: #52685a !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--active {
-  background: #124734 !important;
-  color: #fff7f0 !important;
 }
 
 body.shop-mobile-app .shop-nav__bottomItem--active .anticon,
@@ -3974,14 +3729,6 @@ body.shop-mobile-app .shop-nav__bottomBar {
   transform: translateZ(0);
 }
 
-body.shop-mobile-app .shop-nav__bottomItem {
-  pointer-events: auto !important;
-}
-
-body.shop-mobile-app .shop-app-shell--cart .cart-page {
-  padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 164px + env(safe-area-inset-bottom, 0px)) !important;
-}
-
 body.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
   position: sticky !important;
   right: var(--app-screen-gutter, 12px) !important;
@@ -4006,13 +3753,9 @@ body.shop-mobile-app .shop-app-shell--cart .cart-page__summary::after {
     --shop-mobile-bottom-nav-height: 72px;
   }
 
-  body.shop-mobile-app .shop-app-shell--cart .cart-page {
-    padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 150px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 
-  body.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
-    bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 14px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 }
 
 /* Native App readability continuation: keep route-level fixes after page CSS overrides. */
@@ -4548,14 +4291,6 @@ body.shop-mobile-app :is(
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active
-) strong {
-  background: #fff7f0 !important;
-  color: var(--app-primary) !important;
-}
-
 body.shop-mobile-app :is(
   .cart-drawer,
   .profile-mobile-safe-modal,
@@ -4898,14 +4633,6 @@ body.shop-mobile-app :where(
   .cart-drawer__nextAction--ready .cart-drawer__nextActionIcon
 ) :where(span, strong, small, .anticon) {
   color: var(--app-on-dark) !important;
-}
-
-body.shop-mobile-app .shop-app-shell :is(
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active
-) strong {
-  background: var(--app-on-dark) !important;
-  color: var(--app-primary) !important;
 }
 
 body.shop-mobile-app :where(
@@ -5496,11 +5223,6 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__authActions .ant
 }
 
 /* Native App header hit-area guard: keep core icon actions at commercial tap size. */
-body.shop-mobile-app .shop-nav__actions {
-  max-width: 148px !important;
-  gap: 2px !important;
-  overflow: visible !important;
-}
 
 body.shop-mobile-app :where(
   .shop-nav__mobile-locale,
@@ -5516,13 +5238,6 @@ body.shop-mobile-app :where(
   height: 44px !important;
   min-height: 44px !important;
   padding-inline: 0 !important;
-}
-
-@media (max-width: 380px) {
-  body.shop-mobile-app .shop-nav__actions {
-    max-width: 142px !important;
-    gap: 1px !important;
-  }
 }
 
 /* Native App bottom rail: the floating support button replaces the footer
@@ -5600,11 +5315,6 @@ body.shop-mobile-app .shop-nav .shop-nav__actions > :where(.shop-nav__mobile-loc
 }
 
 /* App UI finishing pass: compact native controls without changing desktop/mobile web. */
-body.shop-mobile-app .shop-nav__actions {
-  max-width: min(188px, calc(100vw - 156px)) !important;
-  gap: 4px !important;
-  overflow: hidden !important;
-}
 
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-auth {
   box-sizing: border-box !important;
@@ -5758,37 +5468,8 @@ body.shop-mobile-app .shop-mobile-popup-layer.shop-cascader__popup .shop-cascade
 
 /* Final mobile UI audit closure: mobile support opens from navigation/More menus,
    while runtime controls retain 44px hit areas on WebView-sized screens. */
-body.shop-mobile-app .app-support-launcher,
-body.shop-mobile-app .customer-support-widget__button {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
 
 /* Absolute final submitted BUG overrides after the global contrast lock. */
-body.shop-mobile-app .shop-nav__inner--main {
-  grid-template-columns: minmax(0, calc(100% - 196px)) max-content !important;
-  column-gap: 8px !important;
-  overflow: visible !important;
-}
-
-body.shop-mobile-app .shop-nav__brand,
-body.shop-mobile-app .shop-nav__brandCopy {
-  min-width: 0 !important;
-  overflow: hidden !important;
-}
-
-body.shop-mobile-app .shop-nav__brandCopy {
-  max-width: 96px !important;
-}
-
-body.shop-mobile-app .shop-nav__brandCopy strong {
-  display: block !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
 
 body.shop-mobile-app .shop-nav__brandCopy small,
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-auth,
@@ -5796,165 +5477,9 @@ body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action-
   display: none !important;
 }
 
-body.shop-mobile-app .shop-nav__actions {
-  width: auto !important;
-  max-width: none !important;
-  display: inline-flex !important;
-  flex: 0 0 auto !important;
-  justify-content: flex-end !important;
-  gap: 4px !important;
-  overflow: visible !important;
-}
-
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale,
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications,
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action {
-  box-sizing: border-box !important;
-  flex: 0 0 44px !important;
-  width: 44px !important;
-  min-width: 44px !important;
-  max-width: 44px !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  max-height: 44px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 0 !important;
-}
-
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications {
   position: relative !important;
   z-index: var(--shop-z-raised) !important;
-}
-
-@media (max-width: 380px) {
-  body.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, calc(100% - 148px)) max-content !important;
-  }
-
-  body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale {
-    display: none !important;
-  }
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn {
-  border-color: rgba(18, 71, 52, 0.22) !important;
-  background: #ffffff !important;
-  color: #124734 !important;
-  -webkit-text-fill-color: #124734 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:first-child {
-  border-color: #124734 !important;
-  background: #124734 !important;
-  color: #fff7f0 !important;
-  -webkit-text-fill-color: #fff7f0 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:first-child :where(span, .anticon),
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:first-child svg {
-  color: #fff7f0 !important;
-  -webkit-text-fill-color: #fff7f0 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:not(:first-child) :where(span, .anticon),
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:not(:first-child) svg,
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry :where(strong, span:not(.shopee-coupon-entry__icon), .ant-typography),
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button :where(span, strong) {
-  color: #173f2b !important;
-  -webkit-text-fill-color: #173f2b !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button,
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry {
-  border-color: rgba(18, 71, 52, 0.14) !important;
-  background: #ffffff !important;
-  color: #173f2b !important;
-  -webkit-text-fill-color: #173f2b !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel__icon {
-  background: #eaf4ef !important;
-  color: #124734 !important;
-  -webkit-text-fill-color: #124734 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon {
-  background: #124734 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry--deal .shopee-coupon-entry__icon {
-  background: #8f2d17 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon :where(.anticon, svg) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 8px !important;
-  max-width: 100% !important;
-  overflow: visible !important;
-  scroll-snap-type: none !important;
-  -webkit-overflow-scrolling: auto !important;
-  -webkit-mask-image: none !important;
-  mask-image: none !important;
-  touch-action: manipulation !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option {
-  flex: 1 1 calc(50% - 8px) !important;
-  min-width: min(100%, 112px) !important;
-  max-width: 100% !important;
-  min-height: 44px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border-color: rgba(18, 71, 52, 0.18) !important;
-  background: #ffffff !important;
-  color: #173f2b !important;
-  -webkit-text-fill-color: #173f2b !important;
-  pointer-events: auto !important;
-  touch-action: manipulation !important;
-  user-select: none !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--selected:not(.product-option-radio__option--disabled) {
-  border-color: #8f2d17 !important;
-  background: #fff7f0 !important;
-  color: #8f2d17 !important;
-  -webkit-text-fill-color: #8f2d17 !important;
-  box-shadow: inset 0 0 0 1px rgba(143, 45, 23, 0.18), 0 8px 18px rgba(143, 45, 23, 0.12) !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option :where(span, .anticon),
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--selected :where(span, .anticon) {
-  color: inherit !important;
-  -webkit-text-fill-color: inherit !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option--disabled {
-  border-style: dashed !important;
-  border-color: #cbd5d0 !important;
-  background: #f4f6f5 !important;
-  color: #64746b !important;
-  -webkit-text-fill-color: #64746b !important;
-  text-decoration: line-through !important;
-  opacity: 0.62 !important;
-  box-shadow: none !important;
-}
-
-@media (max-width: 380px) {
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio__option {
-    flex-basis: 100% !important;
-  }
 }
 
 /* 2026-06 App polish pass: replace patchy WebView overrides with a calmer native commerce rhythm. */
@@ -6599,10 +6124,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--checkout-f
     max-width: 90px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    max-width: 136px !important;
-    gap: 2px !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list__mobileDiscovery {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -6643,30 +6165,6 @@ body.shop-mobile-app .shop-mobile-update-modal .shop-modal__content {
   -webkit-backdrop-filter: none !important;
 }
 
-body.shop-mobile-app .shop-nav__inner--main {
-  grid-template-columns: minmax(0, calc(100vw - 154px)) max-content !important;
-  column-gap: 8px !important;
-  overflow: visible !important;
-}
-
-body.shop-mobile-app .shop-nav__brandCopy {
-  max-width: 84px !important;
-}
-
-body.shop-mobile-app .shop-nav__brandCopy small {
-  display: none !important;
-}
-
-body.shop-mobile-app .shop-nav__actions {
-  width: 140px !important;
-  max-width: 140px !important;
-  flex: 0 0 140px !important;
-  display: inline-flex !important;
-  justify-content: flex-end !important;
-  gap: 4px !important;
-  overflow: visible !important;
-}
-
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale,
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-orders,
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-auth,
@@ -6675,23 +6173,6 @@ body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-logout,
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__admin,
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__guestCtas {
   display: none !important;
-}
-
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications,
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
-body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action {
-  box-sizing: border-box !important;
-  flex: 0 0 44px !important;
-  width: 44px !important;
-  min-width: 44px !important;
-  max-width: 44px !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  max-height: 44px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 0 !important;
 }
 
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications {
@@ -6779,24 +6260,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   -webkit-text-fill-color: #8f2d17 !important;
 }
 
-@media (max-width: 380px) {
-  body.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, calc(100vw - 154px)) max-content !important;
-  }
-
-  body.shop-mobile-app .shop-nav__actions {
-    width: 140px !important;
-    max-width: 140px !important;
-    flex-basis: 140px !important;
-  }
-}
-
 /* Submitted BUG closure: keep the native header actions fully visible. */
-body.shop-mobile-app .shop-nav__inner--main {
-  grid-template-columns: minmax(0, calc(100% - 196px)) max-content !important;
-  column-gap: 8px !important;
-  overflow: visible !important;
-}
 
 body.shop-mobile-app .shop-nav__brand {
   max-width: 100% !important;
@@ -6809,25 +6273,8 @@ body.shop-mobile-app .shop-nav__brandCopy {
   overflow: hidden !important;
 }
 
-body.shop-mobile-app .shop-nav__brandCopy strong {
-  display: block !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
-
 body.shop-mobile-app .shop-nav__brandCopy small {
   display: none !important;
-}
-
-body.shop-mobile-app .shop-nav__actions {
-  width: auto !important;
-  max-width: none !important;
-  display: inline-flex !important;
-  flex: 0 0 auto !important;
-  justify-content: flex-end !important;
-  gap: 4px !important;
-  overflow: visible !important;
 }
 
 body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-auth,
@@ -6861,9 +6308,7 @@ body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action-
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, calc(100% - 148px)) max-content !important;
-  }
+  
 
   body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale {
     display: none !important;
@@ -7908,33 +7353,13 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     --shop-mobile-bottom-nav-height: 72px;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .ant-layout-content {
-    padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 18px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action {
-    box-sizing: border-box !important;
-    flex: 0 0 44px !important;
-    width: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-    padding: 0 !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    min-width: 0 !important;
-    max-width: 54vw !important;
-    gap: 6px !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list {
-    padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__toolbar.ant-card,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list:not(.product-list--empty) .product-list__mobileConversionBar,
@@ -7963,12 +7388,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     box-shadow: 0 8px 20px rgba(18, 71, 52, 0.08) !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list:not(.product-list--empty) .product-list__mobileConversionBar {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    min-height: 0 !important;
-    padding: 10px !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page,
@@ -7989,16 +7409,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     border-radius: 8px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__quickNav button,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__quickNav button {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    min-height: 48px !important;
-    height: auto !important;
-    padding: 6px 8px !important;
-    white-space: normal !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__mobileActionBar,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__mobileActionBar {
@@ -8123,14 +7534,9 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    max-width: 48vw !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__quickNav,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__quickNav {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .browsing-history__mobileAction {
     grid-template-columns: minmax(0, 1fr) !important;
@@ -8139,18 +7545,9 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 
 /* 2026-06 APP navigation polish: keep the native top bar readable on every page. */
 @media (max-width: 860px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, 1fr) 144px !important;
-    column-gap: 8px !important;
-    align-items: center !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brand {
-    min-width: 0 !important;
-    max-width: 100% !important;
-    gap: 8px !important;
-    overflow: hidden !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandIcon {
     flex: 0 0 40px !important;
@@ -8159,79 +7556,15 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     height: 40px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy {
-    min-width: 0 !important;
-    max-width: calc(100vw - 210px) !important;
-    overflow: hidden !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy strong {
-    max-width: 100% !important;
-    display: block !important;
-    overflow: hidden !important;
-    color: #173f2b !important;
-    -webkit-text-fill-color: #173f2b !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy small,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-orders,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-auth,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--wishlist,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-logout,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__admin,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__guestCtas {
-    display: none !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    grid-area: actions !important;
-    width: 144px !important;
-    min-width: 144px !important;
-    max-width: 144px !important;
-    display: inline-flex !important;
-    flex: 0 0 144px !important;
-    justify-content: flex-end !important;
-    gap: 6px !important;
-    overflow: hidden !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action {
-    box-sizing: border-box !important;
-    flex: 0 0 44px !important;
-    width: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 0 !important;
-  }
-}
-
-@media (max-width: 380px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, 1fr) 138px !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    width: 138px !important;
-    min-width: 138px !important;
-    max-width: 138px !important;
-    flex-basis: 138px !important;
-    gap: 3px !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy {
-    max-width: calc(100vw - 204px) !important;
-  }
+  
 }
 
 /* 2026-06 APP route audit: catalog conversion rail and admin dashboard cards. */
@@ -8464,14 +7797,9 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     display: none !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list {
-    padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 34px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-detail-page {
-    padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
-    scroll-padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-mobile-buybar {
     position: fixed !important;
@@ -8582,13 +7910,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     display: none !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-mobile-buybar__cart > span:not(.anticon):not(.ant-btn-icon),
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-mobile-buybar__buy > span:not(.anticon):not(.ant-btn-icon) {
-    min-width: 0 !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-trust-card,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-detail .product-trust-card > span:last-child {
@@ -9678,25 +9000,9 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 /* 2026-06-07 App navigation locale restore: keep language/currency switching
    visible in the native header without dropping the existing action buttons. */
 @media (max-width: 860px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, 1fr) 188px !important;
-    column-gap: 8px !important;
-    align-items: center !important;
-    overflow: visible !important;
-  }
+  
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
-    grid-area: actions !important;
-    width: 188px !important;
-    min-width: 188px !important;
-    max-width: 188px !important;
-    flex: 0 0 188px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: flex-end !important;
-    gap: 4px !important;
-    overflow: visible !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__mobile-locale,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__secondary-action--notifications,
@@ -9722,15 +9028,11 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     pointer-events: auto !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy {
-    max-width: calc(100vw - 252px) !important;
-  }
+  
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__inner--main {
-    grid-template-columns: minmax(0, 1fr) 184px !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__actions {
     width: 184px !important;
@@ -9740,9 +9042,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     gap: 3px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__brandCopy {
-    max-width: calc(100vw - 246px) !important;
-  }
+  
 }
 
 /* 2026-06-07 App coupon rail closure: stack the coupon controls above the
@@ -9755,16 +9055,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     --shop-coupon-mobile-rail-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 12px + env(safe-area-inset-bottom, 0px));
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page {
-    padding-bottom: calc(
-      var(--shop-mobile-bottom-nav-height, 72px)
-      + var(--shop-coupon-mobile-action-height)
-      + var(--shop-coupon-mobile-quick-height)
-      + 52px
-      + env(safe-area-inset-bottom, 0px)
-    ) !important;
-  }
+  
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__mobileActionBar,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__mobileActionBar {

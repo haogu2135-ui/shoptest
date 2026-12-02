@@ -1,3 +1,5 @@
+import { reportNonBlockingError } from './utils/nonBlockingError';
+
 export interface RegionOption {
   value: string;
   label: string;
@@ -88,10 +90,12 @@ const buildMexicoRegionData = (mexicoMunicipalitiesData: MexicoMunicipalities): 
   return option('\u58a8\u897f\u54e5', states);
 };
 
+const CHINA_REGIONS_STATIC_URL = '/data/china-regions.json';
+
 let cachedMexicoRegion: RegionOption | null = null;
 let cachedChinaRegion: RegionOption | null = null;
 let mexicoRegionPromise: Promise<RegionOption> | null = null;
-let chinaRegionPromise: Promise<RegionOption> | null = null;
+let chinaRegionPromise: Promise<RegionOption | null> | null = null;
 let cachedLocalizedRegionData: Partial<Record<RegionLanguage, RegionOption[]>> = {};
 
 const assembledRegionData = (): RegionOption[] => {
@@ -130,20 +134,34 @@ const loadMexicoRegionOption = async (): Promise<RegionOption> => {
   return mexicoRegionPromise;
 };
 
-const loadChinaRegionOption = async (): Promise<RegionOption> => {
+const loadChinaRegionOption = async (): Promise<RegionOption | null> => {
   if (cachedChinaRegion) return cachedChinaRegion;
   if (!chinaRegionPromise) {
-    // Compact China province/city/district level only — never the multi-MB town catalog.
-    chinaRegionPromise = (import(/* webpackChunkName: "region-china-level" */ 'province-city-china/dist/level.min.json') as Promise<{ default: ChinaLevelItem[] }>)
-      .then((chinaLevelModule) => {
-        cachedChinaRegion = buildChinaRegionData(chinaLevelModule.default);
-        cachedLocalizedRegionData = {};
-        return cachedChinaRegion;
-      })
-      .catch((error) => {
-        chinaRegionPromise = null;
-        throw error;
-      });
+    // Compact China province/city/district level served as static public JSON
+    // (replaces the legacy 251 KB region-china-level JS chunk; never loads town catalog).
+    chinaRegionPromise = (async () => {
+      if (typeof fetch !== 'function') {
+        return null;
+      }
+      const response = await fetch(CHINA_REGIONS_STATIC_URL);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch China region catalog (${response.status})`);
+      }
+      const payload: unknown = await response.json();
+      if (!Array.isArray(payload)) {
+        throw new Error('Invalid China region catalog payload');
+      }
+      const chinaLevelModule: { default: ChinaLevelItem[] } = {
+        default: payload as ChinaLevelItem[],
+      };
+      cachedChinaRegion = buildChinaRegionData(chinaLevelModule.default);
+      cachedLocalizedRegionData = {};
+      return cachedChinaRegion;
+    })().catch((error: unknown) => {
+      chinaRegionPromise = null;
+      reportNonBlockingError('regionData.loadChinaRegionOption', error);
+      return null;
+    });
   }
   return chinaRegionPromise;
 };
@@ -161,13 +179,15 @@ export const loadRegionData = async (language?: string): Promise<RegionOption[]>
   let regions: RegionOption[];
   if (normalizedLanguage === 'zh') {
     const china = await loadChinaRegionOption();
-    regions = [mexico, china];
+    regions = china ? [mexico, china] : [mexico];
   } else {
     regions = [mexico];
   }
 
   const localizedData = localizeRegionData(regions, normalizedLanguage);
-  cachedLocalizedRegionData[normalizedLanguage] = localizedData;
+  if (normalizedLanguage !== 'zh' || cachedChinaRegion !== null) {
+    cachedLocalizedRegionData[normalizedLanguage] = localizedData;
+  }
   return localizedData;
 };
 
