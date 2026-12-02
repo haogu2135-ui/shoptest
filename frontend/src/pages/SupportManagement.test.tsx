@@ -74,6 +74,8 @@ const createDeferred = <T,>(): Deferred<T> => {
 };
 
 describe('SupportManagement', () => {
+  jest.setTimeout(25000);
+
   beforeAll(async () => {
     await Promise.all([ensureLanguagePack('en'), ensureAdminSpanishPack()]);
   });

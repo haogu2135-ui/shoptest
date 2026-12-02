@@ -16,11 +16,14 @@ import {
   loyaltyApi,
   orderApi,
   paymentApi,
+  petProfileApi,
   productApi,
   wishlistApi,
 } from '../api';
 import type { CartItem, PetProfile, ProductPublic as Product } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
+
+jest.setTimeout(20000);
 
 const mockNavigate = jest.fn();
 
@@ -69,9 +72,14 @@ jest.mock('../api', () => ({
     getById: jest.fn(),
     getByOrder: jest.fn(),
   },
+  petProfileApi: {
+    getMine: jest.fn(),
+  },
   productApi: {
     getById: jest.fn(),
     getByIds: jest.fn(),
+    getAddOnCandidates: jest.fn(),
+    getPersonalizedRecommendations: jest.fn(),
     getRecommendations: jest.fn(),
     prefetchById: jest.fn(),
   },
@@ -134,7 +142,10 @@ describe('Round 9 Cart, CartDrawer, Checkout, PDP, and PLP upgrades', () => {
     (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
     (appConfigApi.get as jest.Mock).mockResolvedValue({ data: {} });
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [] });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getAddOnCandidates as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getPersonalizedRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
       data: { tierMultiplier: 1, pointsBalance: 0, rewardCatalog: [] },

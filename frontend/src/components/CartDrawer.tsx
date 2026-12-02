@@ -508,6 +508,14 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   );
 
   useEffect(() => {
+    if (!open) return;
+    const storedCode = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase();
+    if (storedCode) {
+      setPromoCodeInput((current) => current || storedCode);
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (!open || checkoutItems.length === 0 || hasStaleCartData) {
       if (checkoutItems.length === 0) {
         setWalletCouponsCount(0);
@@ -515,10 +523,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setAppliedPromoPreview(null);
       }
       return;
-    }
-    const storedCode = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase();
-    if (storedCode && !promoCodeInput) {
-      setPromoCodeInput(storedCode);
     }
     if (!hasAuthenticatedCartSession() || typeof couponApi?.quote !== 'function') {
       setWalletCouponsCount(0);
@@ -548,7 +552,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       disposed = true;
       controller.abort();
     };
-  }, [checkoutItemIdsKey, checkoutItems.length, hasStaleCartData, open, promoCodeInput]);
+  }, [checkoutItemIdsKey, checkoutItems.length, hasStaleCartData, open]);
 
   const handleRemoveDrawerPromo = useCallback(() => {
     promoQuoteAbortRef.current?.abort();

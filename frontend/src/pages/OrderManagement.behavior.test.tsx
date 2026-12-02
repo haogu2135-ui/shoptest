@@ -135,6 +135,8 @@ jest.mock('../i18n', () => {
       'common.cancel': 'Cancel',
       'common.confirm': 'Confirm',
       'common.close': 'Close',
+      'common.permissionsLoadWarning': 'Could not verify admin permissions. Some actions are temporarily locked.',
+      'common.retryPermissions': 'Retry permissions',
       'status.RETURN_SHIPPED': 'Return shipped',
       'status.RETURN_REQUESTED': 'Return requested',
       'status.COMPLETED': 'Completed',
@@ -149,6 +151,7 @@ jest.mock('../i18n', () => {
       language: 'en',
       t,
     }),
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
   };
 });
 

@@ -18,7 +18,8 @@ describe('ProductManagement type-safety guard', () => {
     expect(source).toContain('type ProductMutationPayload = Omit<Partial<Product>');
     expect(source).toContain('const toProductVariantFormRows = (value: unknown): ProductVariantFormRow[] =>');
     expect(source).toContain('const importResultTranslationParams = (result: ProductImportResult): Record<string, string | number> =>');
-    expect(source).toContain('const values = await form.validateFields() as ProductFormValues;');
+    expect(source).toContain('const validatedValues = await form.validateFields() as ProductFormValues;');
+    expect(source).toContain('form.getFieldsValue(true)');
     expect(source).toContain('const payload: ProductMutationPayload = {');
     expect(source).toContain('} catch (error: unknown) {');
     expect(source).toContain('} catch (err: unknown) {');

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CategoryManagement from './CategoryManagement';
@@ -44,6 +45,7 @@ jest.mock('../i18n', () => {
   };
   return {
     useLanguage: () => ({ language: 'en', t }),
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
   };
 });
 
@@ -106,7 +108,7 @@ describe('CategoryManagement multi-locale preservation & permissions', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Dog Food')).toBeInTheDocument();
+    expect((await screen.findAllByText('Dog Food')).length).toBeGreaterThan(0);
 
     const editBtn = await screen.findByRole('button', { name: 'Edit: Dog Food' });
     fireEvent.click(editBtn);

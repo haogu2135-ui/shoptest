@@ -649,8 +649,11 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
       headers: {},
     });
 
-    const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ledger-csv');
-    const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:ledger-csv');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
@@ -697,7 +700,8 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
       'Exported 5000 rows (capped at export limit; narrow filters for complete history)',
     );
 
-    createObjectURLSpy.mockRestore();
-    revokeObjectURLSpy.mockRestore();
+    clickSpy.mockRestore();
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
   });
 });

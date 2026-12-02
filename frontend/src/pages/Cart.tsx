@@ -1040,11 +1040,15 @@ const Cart: React.FC = () => {
   }, [hasStaleCartData, language, mountedRef, t]);
 
   const optionSwitcherGroups = useMemo(
-    () => getProductOptionGroups(optionSwitcherProduct),
+    () => (optionSwitcherProduct && typeof getProductOptionGroups === 'function'
+      ? getProductOptionGroups(optionSwitcherProduct)
+      : []),
     [optionSwitcherProduct],
   );
   const optionSwitcherVariants = useMemo(
-    () => getProductVariants(optionSwitcherProduct),
+    () => (optionSwitcherProduct && typeof getProductVariants === 'function'
+      ? getProductVariants(optionSwitcherProduct)
+      : []),
     [optionSwitcherProduct],
   );
   const optionSwitcherMatchedVariant = useMemo<ProductVariant | null>(() => {

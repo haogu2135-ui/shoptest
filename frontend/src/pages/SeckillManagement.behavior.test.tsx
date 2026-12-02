@@ -171,16 +171,16 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
 
     expect(await screen.findByText('Publishing or pausing campaigns requires the seckill status permission.')).toBeInTheDocument();
 
-    const statusTrigger = screen.getByRole('combobox', { name: 'Status' });
+    const statusTrigger = screen.getByRole('button', { name: 'Status' });
     fireEvent.click(statusTrigger);
 
     const publishedOption = await screen.findByRole('option', { name: 'Published' });
     const pausedOption = screen.getByRole('option', { name: 'Paused' });
     const draftOption = screen.getByRole('option', { name: 'Draft' });
 
-    expect(publishedOption).toHaveAttribute('aria-disabled', 'true');
-    expect(pausedOption).toHaveAttribute('aria-disabled', 'true');
-    expect(draftOption).not.toHaveAttribute('aria-disabled', 'true');
+    expect(publishedOption).toBeDisabled();
+    expect(pausedOption).toBeDisabled();
+    expect(draftOption).not.toBeDisabled();
   });
 
   it('restores default product list when closing editor after a filtered product search', async () => {
@@ -209,7 +209,7 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
 
     // Reopen modal and open product select -> Cat Tower Deluxe must be back in options!
     fireEvent.click(createBtn);
-    const productSelect = await screen.findByRole('combobox', { name: /Choose product/i });
+    const productSelect = await screen.findByRole('button', { name: /Choose product/i });
     fireEvent.click(productSelect);
 
     expect(await screen.findByRole('option', { name: /Cat Tower Deluxe/i })).toBeInTheDocument();

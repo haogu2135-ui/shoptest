@@ -292,6 +292,7 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     expect(await screen.findByTestId('email-no-replay-permission')).toHaveTextContent(
       'Requires alerts resolve permission to replay email deliveries',
     );
+    expect(await screen.findByText('buyer@example.com')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replay: buyer@example.com' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Replay selected/i })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /Purge old logs/i })).not.toBeInTheDocument();
@@ -369,9 +370,9 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     expect(message.success).toHaveBeenCalledWith('Replayed 1 email deliveries');
 
     // Purge old logs via ShopPopconfirm
-    fireEvent.click(screen.getByRole('button', { name: /Purge old logs/i }));
-    const confirmBtn = await screen.findByRole('button', { name: 'Purge old logs: 30 days' });
-    fireEvent.click(confirmBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Purge old logs: 30 days' }));
+    const confirmLabel = await screen.findByText('Confirm');
+    fireEvent.click(confirmLabel.closest('button') || confirmLabel);
     await waitFor(() => {
       expect(adminApi.purgeEmailDeliveries).toHaveBeenCalledWith({ olderThanDays: 30, status: 'SENT' });
     });

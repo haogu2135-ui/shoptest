@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ProductManagement from './ProductManagement';
@@ -60,6 +61,7 @@ jest.mock('../i18n', () => {
   };
   return {
     useLanguage: () => ({ language: 'en', t }),
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
   };
 });
 
@@ -163,7 +165,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     expect(mxnHints.length).toBeGreaterThanOrEqual(4);
 
     // Edit Spanish title on the default active Spanish tab without ever opening the Chinese tab
-    const esTitleInput = await screen.findByLabelText('Spanish Title');
+    const esTitleInput = await screen.findByLabelText(/Spanish title/i);
     fireEvent.change(esTitleInput, { target: { value: 'Croquetas Premium de Salmón 5kg' } });
 
     const saveBtn = screen.getByRole('button', { name: 'Save: Salmon Kibble 5kg' });
@@ -184,8 +186,11 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
   });
 
   it('surfaces an info notice when exporting CSV while a local listing-quality chip is active', async () => {
-    const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:products-csv');
-    const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:products-csv');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     render(
       <MemoryRouter initialEntries={['/admin/products']}>
@@ -199,7 +204,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     const readyChip = screen.getByRole('button', { name: /Ready to sell/i });
     fireEvent.click(readyChip);
 
-    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
+    const exportBtn = screen.getByRole('button', { name: /Export products/i });
     await act(async () => {
       fireEvent.click(exportBtn);
     });
@@ -211,8 +216,9 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
       'Quality chip filter is client-side only; CSV export uses server catalog filters.',
     );
 
-    createObjectURLSpy.mockRestore();
-    revokeObjectURLSpy.mockRestore();
+    clickSpy.mockRestore();
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
   });
 
   it('shows a non-blocking retryable warning when admin permissions fail to load', async () => {
