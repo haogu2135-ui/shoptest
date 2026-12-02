@@ -14,4 +14,11 @@ public class LoyaltyRedeemRequest {
     @NotBlank(message = "rewardCode is required")
     @Size(max = 40)
     private String rewardCode;
+
+    @Size(max = 80)
+    private String idempotencyKey;
+
+    public LoyaltyRedeemRequest(String rewardCode) {
+        this.rewardCode = rewardCode;
+    }
 }

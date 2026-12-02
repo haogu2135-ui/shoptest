@@ -170,6 +170,35 @@ public class LoyaltyService {
 
     @Transactional(rollbackFor = Exception.class)
     public LoyaltyRedeemResponse redeemReward(Long userId, String rewardCode) {
+        return redeemRewardInTx(userId, rewardCode, null);
+    }
+
+    public LoyaltyRedeemResponse redeemReward(Long userId, String rewardCode, String idempotencyKey) {
+        String normalizedIdempotencyKey = trimToNull(idempotencyKey);
+        if (normalizedIdempotencyKey == null) {
+            return executeInNewTransaction(() -> redeemRewardInTx(userId, rewardCode, null));
+        }
+        if (normalizedIdempotencyKey.length() > MAX_IDEMPOTENCY_KEY_CHARS) {
+            throw new IllegalArgumentException("idempotencyKey must be " + MAX_IDEMPOTENCY_KEY_CHARS + " characters or fewer");
+        }
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        String redeemRefKey = truncateKey("REDEEM:" + userId + ":" + normalizedIdempotencyKey);
+        try {
+            return executeInNewTransaction(() -> redeemRewardInTx(userId, rewardCode, redeemRefKey));
+        } catch (DataIntegrityViolationException ex) {
+            Optional<LoyaltyLedger> existingLedger = loyaltyLedgerRepository
+                    .findByEventTypeAndReferenceKey(EVENT_REDEEM_COUPON, redeemRefKey);
+            if (existingLedger.isPresent()) {
+                log.info("Idempotent replay of loyalty reward redemption: userId={}, refKey={}", userId, redeemRefKey);
+                return buildIdempotentRedeemReplayResponse(userId, existingLedger.get());
+            }
+            throw ex;
+        }
+    }
+
+    private LoyaltyRedeemResponse redeemRewardInTx(Long userId, String rewardCode, String redeemRefKey) {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("User is required");
         }
@@ -179,8 +208,26 @@ public class LoyaltyService {
             throw new IllegalArgumentException("Unsupported reward code");
         }
 
+        if (redeemRefKey != null) {
+            Optional<LoyaltyLedger> existingLedger = loyaltyLedgerRepository
+                    .findByEventTypeAndReferenceKey(EVENT_REDEEM_COUPON, redeemRefKey);
+            if (existingLedger.isPresent()) {
+                log.info("Returning cached idempotent loyalty redemption: userId={}, refKey={}", userId, redeemRefKey);
+                return buildIdempotentRedeemReplayResponse(userId, existingLedger.get());
+            }
+        }
+
         LoyaltyAccount account = loyaltyAccountRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Insufficient loyalty points balance"));
+
+        if (redeemRefKey != null) {
+            Optional<LoyaltyLedger> existingLedger = loyaltyLedgerRepository
+                    .findByEventTypeAndReferenceKey(EVENT_REDEEM_COUPON, redeemRefKey);
+            if (existingLedger.isPresent()) {
+                log.info("Returning locked idempotent loyalty redemption: userId={}, refKey={}", userId, redeemRefKey);
+                return buildIdempotentRedeemReplayResponse(userId, existingLedger.get(), account);
+            }
+        }
 
         int currentBalance = safeNonNegative(account.getPointsBalance());
         if (currentBalance < reward.getPointsCost()) {
@@ -228,14 +275,38 @@ public class LoyaltyService {
         ledger.setEventType(EVENT_REDEEM_COUPON);
         ledger.setReferenceType(REF_COUPON);
         ledger.setReferenceId(savedCoupon.getId());
-        ledger.setReferenceKey(REF_COUPON + ":" + savedCoupon.getId());
+        ledger.setReferenceKey(redeemRefKey != null ? redeemRefKey : REF_COUPON + ":" + savedCoupon.getId());
         ledger.setDescription("Redeemed " + reward.getCode() + " (" + savedCoupon.getCode() + ")");
         ledger.setCreatedAt(now);
         loyaltyLedgerRepository.save(ledger);
+        if (redeemRefKey != null) {
+            loyaltyLedgerRepository.flush();
+        }
 
         log.info("Redeemed loyalty reward: userId={}, rewardCode={}, pointsCost={}, balanceAfter={}, couponId={}",
                 userId, reward.getCode(), reward.getPointsCost(), updatedBalance, savedCoupon.getId());
         return new LoyaltyRedeemResponse(updatedBalance, savedCoupon, userCoupon);
+    }
+
+    private LoyaltyRedeemResponse buildIdempotentRedeemReplayResponse(Long userId, LoyaltyLedger existingLedger) {
+        LoyaltyAccount account = loyaltyAccountRepository.findById(userId)
+                .orElseGet(() -> defaultTransientAccount(userId));
+        return buildIdempotentRedeemReplayResponse(userId, existingLedger, account);
+    }
+
+    private LoyaltyRedeemResponse buildIdempotentRedeemReplayResponse(Long userId,
+                                                                      LoyaltyLedger existingLedger,
+                                                                      LoyaltyAccount account) {
+        int balance = account != null && account.getPointsBalance() != null
+                ? safeNonNegative(account.getPointsBalance())
+                : safeNonNegative(existingLedger.getBalanceAfter());
+        Long couponId = existingLedger.getReferenceId();
+        Coupon coupon = couponId == null ? null : couponRepository.findById(couponId).orElse(null);
+        UserCoupon userCoupon = couponId == null ? null : userCouponMapper.findByCouponIdAndUserId(couponId, userId);
+        if (userCoupon != null && coupon != null) {
+            hydrateUserCouponMetadata(userCoupon, coupon);
+        }
+        return new LoyaltyRedeemResponse(balance, coupon, userCoupon);
     }
 
     /**

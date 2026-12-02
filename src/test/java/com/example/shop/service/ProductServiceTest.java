@@ -261,6 +261,82 @@ class ProductServiceTest {
                 eq("BATCH_STOCK"), eq("DECREASE"), any(), any());
     }
 
+    @Test
+    void newProductSaveAndCsvImportRecordStockLedgerMovements() {
+        ProductServiceImpl service = new ProductServiceImpl();
+        ProductRepository productRepository = mock(ProductRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        InventoryStockLedgerService ledgerService = mock(InventoryStockLedgerService.class);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "categoryRepository", categoryRepository);
+        ReflectionTestUtils.setField(service, "inventoryStockLedgerService", ledgerService);
+
+        Product created = product(null, "Fresh Toy", "Fun toy", 2L);
+        created.setStock(12);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product arg = inv.getArgument(0);
+            if (arg.getId() == null) {
+                arg.setId(55L);
+            }
+            return arg;
+        });
+
+        service.save(created);
+        verify(ledgerService).recordMovement(eq(55L), eq("ADMIN_EDIT"), eq(12), eq(0), eq(12),
+                eq("PRODUCT"), eq("55"), any(), any());
+
+        com.example.shop.entity.Category cat = new com.example.shop.entity.Category();
+        cat.setId(2L);
+        cat.setName("Toys");
+        when(categoryRepository.findAll()).thenReturn(List.of(cat));
+        Product existing = product(77L, "Old Rope", "Durable rope", 2L);
+        existing.setStock(4);
+        when(productRepository.findAllById(any())).thenReturn(List.of(existing));
+
+        String csv = "id,stock\n77,19\n";
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "import.csv", "text/csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        com.example.shop.dto.ProductImportResult importResult = service.importCsv(file);
+        assertTrue(importResult.isApplied());
+        verify(ledgerService).recordMovement(eq(77L), eq("IMPORT"), eq(15), eq(4), eq(19),
+                eq("CSV_IMPORT"), eq("77"), any(), any());
+    }
+
+    @Test
+    void searchCacheInvalidationDefersToAfterCommitWhenTransactionActive() {
+        ProductServiceImpl service = new ProductServiceImpl();
+        ProductRepository productRepository = mock(ProductRepository.class);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+
+        Product p = product(90L, "Dental Chew", "Healthy chew", 2L);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productRepository.updateStatusByIdIn(List.of(90L), "INACTIVE")).thenReturn(1);
+
+        java.util.concurrent.atomic.AtomicLong epoch =
+                (java.util.concurrent.atomic.AtomicLong) ReflectionTestUtils.getField(service, "productSearchCacheEpoch");
+
+        // When a transaction is active, both clearProductSearchCache and invalidateProductSearchCacheForProduct defer to afterCommit
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            long before = epoch.get();
+            service.updateStatusByIds(List.of(90L), "INACTIVE");
+            service.save(p);
+            assertEquals(before, epoch.get(), "Cache must not be invalidated before transaction commit");
+            for (org.springframework.transaction.support.TransactionSynchronization sync :
+                    org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            assertEquals(before + 2, epoch.get(), "Cache invalidations must execute on afterCommit");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        // Without active transaction synchronization, eviction runs immediately
+        long beforeNoTx = epoch.get();
+        service.updateStatusByIds(List.of(90L), "INACTIVE");
+        assertEquals(beforeNoTx + 1, epoch.get(), "Cache must clear immediately when no transaction is active");
+    }
+
     private boolean matchesKeyword(ProductServiceImpl service, Product product, String rawKeyword) {
         String normalized = (String) ReflectionTestUtils.invokeMethod(service, "normalizeSearchText", rawKeyword);
         Boolean matched = (Boolean) ReflectionTestUtils.invokeMethod(

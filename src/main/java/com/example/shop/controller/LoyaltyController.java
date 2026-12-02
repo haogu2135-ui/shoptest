@@ -15,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,21 +37,43 @@ public class LoyaltyController {
         return ResponseEntity.ok(loyaltyService.getMyLoyaltySummary(userDetails.getId()));
     }
 
+    public ResponseEntity<LoyaltyRedeemResponse> redeemReward(
+            LoyaltyRedeemRequest request,
+            Authentication authentication) {
+        return redeemReward(request, null, authentication);
+    }
+
     @PostMapping("/me/redeem")
     public ResponseEntity<LoyaltyRedeemResponse> redeemReward(
             @Valid @RequestBody(required = false) LoyaltyRedeemRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
             Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         if (request == null || request.getRewardCode() == null || request.getRewardCode().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "rewardCode is required");
         }
+        String effectiveIdempotencyKey = firstNonBlank(idempotencyKeyHeader, request.getIdempotencyKey());
         try {
-            LoyaltyRedeemResponse response = loyaltyService.redeemReward(userDetails.getId(), request.getRewardCode());
+            LoyaltyRedeemResponse response = effectiveIdempotencyKey == null
+                    ? loyaltyService.redeemReward(userDetails.getId(), request.getRewardCode())
+                    : loyaltyService.redeemReward(userDetails.getId(), request.getRewardCode(), effectiveIdempotencyKey);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             log.warn("Loyalty reward redemption rejected for userId={}, rewardCode={}: {}",
                     userDetails.getId(), request.getRewardCode(), ex.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        if (candidates == null) {
+            return null;
+        }
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.trim().isEmpty()) {
+                return candidate.trim();
+            }
+        }
+        return null;
     }
 }

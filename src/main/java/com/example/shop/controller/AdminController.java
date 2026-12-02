@@ -274,8 +274,9 @@ public class AdminController {
             int exportLimit = configuredLimit <= 0 ? 5000 : Math.min(configuredLimit, 5000);
             int batchSize = Math.min(200, exportLimit);
 
+            final String exportStatus = normalizedStatus;
             ProductListQuery firstQuery = buildAdminProductExportQuery(
-                    safeKeyword, categoryId, normalizedStatus, normalizedLevel, 0, batchSize);
+                    safeKeyword, categoryId, exportStatus, normalizedLevel, 0, batchSize);
             Page<Product> firstPage = productService.findAdminProductPage(firstQuery);
             long total = firstPage == null ? 0L : firstPage.getTotalElements();
             int expectedReturned = (int) Math.min(Math.max(0L, total), exportLimit);
@@ -300,7 +301,7 @@ public class AdminController {
                 for (int pageIndex = 0; remaining > 0; pageIndex++) {
                     if (pageIndex > 0) {
                         ProductListQuery nextQuery = buildAdminProductExportQuery(
-                                safeKeyword, categoryId, normalizedStatus, normalizedLevel, pageIndex, batchSize);
+                                safeKeyword, categoryId, exportStatus, normalizedLevel, pageIndex, batchSize);
                         currentPage = productService.findAdminProductPage(nextQuery);
                     }
                     if (currentPage == null || currentPage.isEmpty()) {

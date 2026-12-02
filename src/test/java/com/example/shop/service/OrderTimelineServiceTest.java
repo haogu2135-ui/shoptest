@@ -146,8 +146,25 @@ class OrderTimelineServiceTest {
         matchingAudit.setMessage("Shipped via DHL");
         matchingAudit.setCreatedAt(t5);
 
+        SecurityAuditLog duplicateNoteAudit = new SecurityAuditLog();
+        duplicateNoteAudit.setId(902L);
+        duplicateNoteAudit.setAction("ORDER_INTERNAL_NOTE_ADD");
+        duplicateNoteAudit.setResult("SUCCESS");
+        duplicateNoteAudit.setResourceType("ORDER");
+        duplicateNoteAudit.setResourceId("33");
+        duplicateNoteAudit.setMessage("Added internal note");
+        duplicateNoteAudit.setCreatedAt(t3);
+
+        SecurityAuditLog readOnlyViewAudit = new SecurityAuditLog();
+        readOnlyViewAudit.setId(903L);
+        readOnlyViewAudit.setAction("ORDER_TIMELINE_VIEW");
+        readOnlyViewAudit.setResult("SUCCESS");
+        readOnlyViewAudit.setResourceType("ORDER");
+        readOnlyViewAudit.setResourceId("33");
+        readOnlyViewAudit.setCreatedAt(t5);
+
         SecurityAuditLog otherOrderAudit = new SecurityAuditLog();
-        otherOrderAudit.setId(902L);
+        otherOrderAudit.setId(904L);
         otherOrderAudit.setAction("ORDER_SHIP");
         otherOrderAudit.setResult("SUCCESS");
         otherOrderAudit.setResourceType("ORDER");
@@ -157,8 +174,8 @@ class OrderTimelineServiceTest {
         when(orderRepository.findById(33L)).thenReturn(order);
         when(paymentRepository.findByOrderId(33L)).thenReturn(List.of(payment));
         when(noteRepository.findByOrderIdOrderByCreatedAtAscIdAsc(33L)).thenReturn(List.of(note));
-        when(auditLogMapper.search(isNull(), isNull(), isNull(), eq("ORDER"), isNull(), isNull(), eq(200)))
-                .thenReturn(List.of(matchingAudit, otherOrderAudit));
+        when(auditLogMapper.findByResource(eq("ORDER"), eq("33"), eq(200)))
+                .thenReturn(List.of(matchingAudit, duplicateNoteAudit, readOnlyViewAudit, otherOrderAudit));
 
         List<Map<String, Object>> timeline = service.getTimeline(33L);
         assertEquals(6, timeline.size());
@@ -168,6 +185,63 @@ class OrderTimelineServiceTest {
         assertEquals("INTERNAL_NOTE", timeline.get(3).get("type"));
         assertEquals("ORDER_SHIPPED", timeline.get(4).get("type"));
         assertEquals("ORDER_SHIP", timeline.get(5).get("type"));
+        assertTrue(timeline.stream().noneMatch(e -> "ORDER_INTERNAL_NOTE_ADD".equals(e.get("type"))));
+        assertTrue(timeline.stream().noneMatch(e -> "ORDER_TIMELINE_VIEW".equals(e.get("type"))));
         assertTrue(timeline.stream().noneMatch(e -> "999".equals(String.valueOf(e.get("detail")))));
+        verify(auditLogMapper).findByResource("ORDER", "33", 200);
+    }
+
+    @Test
+    void getTimelineRespectsRbacVisibilityFlagsForPaymentsAndAuditLogs() {
+        LocalDateTime t1 = LocalDateTime.of(2026, 12, 1, 9, 0);
+        Order order = new Order();
+        order.setId(44L);
+        order.setOrderNo("SO-44");
+        order.setStatus("PENDING_SHIPMENT");
+        order.setCreatedAt(t1);
+
+        Payment payment = new Payment();
+        payment.setId(744L);
+        payment.setOrderId(44L);
+        payment.setChannel("STRIPE");
+        payment.setStatus("PAID");
+        payment.setProviderReference("cs_secret_44");
+        payment.setCreatedAt(t1.plusMinutes(1));
+        payment.setPaidAt(t1.plusMinutes(2));
+
+        OrderInternalNote note = new OrderInternalNote();
+        note.setId(844L);
+        note.setOrderId(44L);
+        note.setAuthorName("Ops");
+        note.setContent("VIP customer");
+        note.setCreatedAt(t1.plusMinutes(3));
+
+        SecurityAuditLog audit = new SecurityAuditLog();
+        audit.setId(944L);
+        audit.setAction("ORDER_REFUND");
+        audit.setResourceType("ORDER");
+        audit.setResourceId("44");
+        audit.setActorUsername("finance_admin");
+        audit.setCreatedAt(t1.plusMinutes(4));
+
+        when(orderRepository.findById(44L)).thenReturn(order);
+        when(paymentRepository.findByOrderId(44L)).thenReturn(List.of(payment));
+        when(noteRepository.findByOrderIdOrderByCreatedAtAscIdAsc(44L)).thenReturn(List.of(note));
+        when(auditLogMapper.findByResource("ORDER", "44", 200)).thenReturn(List.of(audit));
+
+        List<Map<String, Object>> minimal = service.getTimeline(44L, false, false);
+        assertEquals(2, minimal.size());
+        assertTrue(minimal.stream().noneMatch(e -> "PAYMENT".equals(e.get("source"))));
+        assertTrue(minimal.stream().noneMatch(e -> "AUDIT".equals(e.get("source"))));
+
+        List<Map<String, Object>> withPaymentsOnly = service.getTimeline(44L, true, false);
+        assertEquals(4, withPaymentsOnly.size());
+        assertTrue(withPaymentsOnly.stream().anyMatch(e -> "PAYMENT".equals(e.get("source"))));
+        assertTrue(withPaymentsOnly.stream().noneMatch(e -> "AUDIT".equals(e.get("source"))));
+
+        List<Map<String, Object>> withAuditOnly = service.getTimeline(44L, false, true);
+        assertEquals(3, withAuditOnly.size());
+        assertTrue(withAuditOnly.stream().noneMatch(e -> "PAYMENT".equals(e.get("source"))));
+        assertTrue(withAuditOnly.stream().anyMatch(e -> "AUDIT".equals(e.get("source"))));
     }
 }

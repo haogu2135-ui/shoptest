@@ -656,4 +656,49 @@ class ReviewServiceTest {
         assertNotNull(column, fieldName + " must declare @Column");
         assertEquals(expectedColumnName, column.name());
     }
+
+    @Test
+    void batchUpdateReviewStatusUpdatesAtomicallySyncsProductsAndEnforcesMaxLimit() {
+        ReviewServiceImpl service = new ReviewServiceImpl();
+        ReviewRepository reviewRepository = mock(ReviewRepository.class);
+        ProductRepository productRepository = mock(ProductRepository.class);
+        ProductService productService = mock(ProductService.class);
+        ReflectionTestUtils.setField(service, "reviewRepository", reviewRepository);
+        ReflectionTestUtils.setField(service, "productRepository", productRepository);
+        ReflectionTestUtils.setField(service, "productService", productService);
+
+        Product p1 = new Product();
+        p1.setId(101L);
+        Product p2 = new Product();
+        p2.setId(102L);
+        Review r1 = new Review();
+        r1.setId(1L);
+        r1.setProduct(p1);
+        r1.setStatus("PENDING");
+        Review r2 = new Review();
+        r2.setId(2L);
+        r2.setProduct(p2);
+        r2.setStatus("PENDING");
+
+        when(reviewRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(r1, r2));
+
+        java.util.Map<String, Object> result = service.batchUpdateReviewStatus(List.of(1L, 2L, 1L), "approved");
+        assertEquals("APPROVED", result.get("status"));
+        assertEquals(2, result.get("updatedCount"));
+        assertEquals(2, result.get("requestedCount"));
+        assertEquals("APPROVED", r1.getStatus());
+        assertEquals("APPROVED", r2.getStatus());
+        verify(reviewRepository).saveAll(List.of(r1, r2));
+        verify(reviewRepository).flush();
+        verify(productRepository).syncRatingStatsByProductId(101L);
+        verify(productRepository).syncRatingStatsByProductId(102L);
+        verify(productService).evictProductCaches(org.mockito.ArgumentMatchers.argThat(
+                ids -> ids != null && ids.size() == 2 && ids.contains(101L) && ids.contains(102L)));
+
+        assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(List.of(), "APPROVED"));
+        assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(List.of(1L), "INVALID"));
+        assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(List.of(0L), "APPROVED"));
+        List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, 101).boxed().collect(java.util.stream.Collectors.toList());
+        assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(tooMany, "APPROVED"));
+    }
 }

@@ -3890,7 +3890,7 @@ public class OrderService implements OrderModule {
             int updated = productRepository.increaseStock(entry.getKey(), totalQuantity);
             if (updated <= 0) {
                 logMissingStockRestorationItems(entry.getValue());
-            } else if (totalQuantity > 0) {
+            } else if (totalQuantity > 0 && (inventoryStockLedgerService != null || stockAlertService != null)) {
                 Integer freshStock = resolveRestockedScalarStock(entry.getKey(), totalQuantity);
                 int stockAfter = freshStock != null ? freshStock : totalQuantity;
                 int stockBefore = Math.max(0, stockAfter - totalQuantity);
