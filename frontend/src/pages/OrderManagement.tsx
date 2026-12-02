@@ -329,6 +329,7 @@ const OrderManagement: React.FC = () => {
     status?: string;
     quick?: string;
     search?: string;
+    invoiceRequested?: boolean;
     page?: number;
     size?: number;
   } = {}) => {
@@ -343,6 +344,7 @@ const OrderManagement: React.FC = () => {
         status: params.status,
         quick: params.quick,
         search: params.search,
+        ...(params.invoiceRequested !== undefined ? { invoiceRequested: params.invoiceRequested } : {}),
         page: params.page || 1,
         size: params.size || 20,
       }, { signal: abortController.signal });
@@ -386,8 +388,15 @@ const OrderManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: 1, size: pageSizeRef.current });
-  }, [debouncedSearchText, fetchOrders, filterStatus, quickFilter]);
+    fetchOrders({
+      status: filterStatus,
+      quick: quickFilter,
+      search: debouncedSearchText,
+      invoiceRequested: invoiceRequestedParam,
+      page: 1,
+      size: pageSizeRef.current,
+    });
+  }, [debouncedSearchText, fetchOrders, filterStatus, invoiceRequestedParam, quickFilter]);
 
   useEffect(() => {
     const { status: nextStatus, quick: nextQuick } = resolveOrderRouteFilters(searchParams);
@@ -401,7 +410,7 @@ const OrderManagement: React.FC = () => {
 
   useEffect(() => {
     setSelectedOrderIds([]);
-  }, [filterStatus, quickFilter, debouncedSearchText]);
+  }, [filterStatus, quickFilter, invoiceFilter, debouncedSearchText]);
 
   useEffect(() => {
     if (!canReadCarriers) {
@@ -500,7 +509,7 @@ const OrderManagement: React.FC = () => {
         await adminApi.updateOrderStatus(orderId, newStatus);
       }
       message.success(t('pages.adminOrders.statusUpdated'));
-      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, t('messages.updateFailed'), language);
       message.error(msg);
@@ -684,7 +693,7 @@ const OrderManagement: React.FC = () => {
       setShippingOrder(null);
       setTrackingNumber('');
       setTrackingCarrierCode(undefined);
-      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       printWindow?.close();
       const msg = getApiErrorMessage(err, t('messages.updateFailed'), language);
@@ -857,7 +866,7 @@ const OrderManagement: React.FC = () => {
       setRefundRestock(false);
       setRefundConfirmed(false);
       setRefundPayments([]);
-      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       message.error(getApiErrorMessage(err, t('pages.adminOrders.refundFailed'), language));
     } finally {
@@ -917,7 +926,7 @@ const OrderManagement: React.FC = () => {
         setOrderPayments((current) => mergePayment(current, res.data));
       }
       message.success(t('pages.adminOrders.paymentSynced'));
-      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       message.error(getApiErrorMessage(err, t('pages.adminOrders.paymentSyncFailed'), language));
     } finally {
@@ -946,7 +955,7 @@ const OrderManagement: React.FC = () => {
       setBatchTrackingPrefix('BATCH');
       setBatchTrackingCarrierCode(undefined);
       setSelectedOrderIds([]);
-      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+      fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       message.error(getApiErrorMessage(err, t('messages.operationFailed'), language));
     } finally {
@@ -1000,6 +1009,8 @@ const OrderManagement: React.FC = () => {
     setCsvTemplateDownloading(includePending ? 'pending' : 'blank');
     try {
       const res = await adminApi.downloadBatchShipTemplate(includePending);
+      const sampleFallback = Boolean(res?.sampleFallback);
+      const rowCount = typeof res?.rowCount === 'number' && Number.isFinite(res.rowCount) ? res.rowCount : 0;
       const blob = res.data instanceof Blob
         ? res.data
         : new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
@@ -1007,13 +1018,22 @@ const OrderManagement: React.FC = () => {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = includePending ? 'batch-ship-pending-orders.csv' : 'batch-ship-template.csv';
+        link.download = includePending && !sampleFallback
+          ? 'batch-ship-pending-orders.csv'
+          : 'batch-ship-template.csv';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         if (typeof URL.revokeObjectURL === 'function') {
           URL.revokeObjectURL(url);
         }
+      }
+      if (!includePending) {
+        message.success(t('pages.adminOrders.csvTemplateDownloadedBlank'));
+      } else if (sampleFallback) {
+        message.warning(t('pages.adminOrders.csvTemplateSampleFallback'));
+      } else {
+        message.success(t('pages.adminOrders.csvTemplateDownloadedPending', { count: rowCount }));
       }
     } catch (err: unknown) {
       message.error(getApiErrorMessage(err, t('pages.adminOrders.exportFailed'), language));
@@ -1069,7 +1089,7 @@ const OrderManagement: React.FC = () => {
             failed: normalizedResult.failed,
           }));
         }
-        fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+        fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
       }
     } catch (err: unknown) {
       message.error(getApiErrorMessage(err, t('pages.adminOrders.csvShipFailed'), language));
@@ -1109,11 +1129,21 @@ const OrderManagement: React.FC = () => {
     }
     setExporting(true);
     try {
-      const res = await adminApi.exportOrders(filterStatus, debouncedSearchText, quickFilter);
+      const res = await adminApi.exportOrdersCsv({
+        status: filterStatus,
+        search: debouncedSearchText,
+        quick: quickFilter,
+        invoiceRequested: invoiceRequestedParam,
+      });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const suffix = [filterStatus, quickFilter, debouncedSearchText ? 'search' : ''].filter(Boolean).join('-');
+      const invoiceSuffix = invoiceRequestedParam === true
+        ? 'cfdi'
+        : invoiceRequestedParam === false
+          ? 'no-invoice'
+          : '';
+      const suffix = [filterStatus, quickFilter, invoiceSuffix, debouncedSearchText ? 'search' : ''].filter(Boolean).join('-');
       link.href = url;
       link.download = `orders${suffix ? '-' + suffix : ''}.csv`;
       link.click();
@@ -1338,14 +1368,21 @@ const OrderManagement: React.FC = () => {
     : orders;
   const currentOrderStatusLabel = filterStatus ? formatOrderStatusLabel(filterStatus) : t('pages.adminOrders.allStatus');
   const currentOrderSearchLabel = searchText.trim() || normalizedSearchText || t('pages.adminOrders.searchPlaceholder');
+  const currentInvoiceFilterLabel = invoiceFilter === 'REQUESTED'
+    ? t('pages.adminOrders.invoiceFilterRequested')
+    : invoiceFilter === 'NOT_REQUESTED'
+      ? t('pages.adminOrders.invoiceFilterNotRequested')
+      : t('pages.adminOrders.invoiceFilterAll');
   const activeOrderFilterLabel = [
     `${t('pages.adminOrders.filter')} ${currentOrderStatusLabel}`,
+    invoiceFilter !== 'ALL' ? currentInvoiceFilterLabel : '',
     activeQuickFilterLabel ? t('pages.adminOrders.quickFilterActive', { filter: activeQuickFilterLabel }) : '',
     normalizedSearchText ? `${t('pages.adminOrders.searchPlaceholder')}: ${normalizedSearchText}` : '',
   ].filter(Boolean).join(', ');
   const orderStatusFilterLabel = `${t('pages.adminOrders.allStatus')}: ${currentOrderStatusLabel}`;
+  const orderInvoiceFilterLabel = `${t('pages.adminOrders.invoiceFilterAll')}: ${currentInvoiceFilterLabel}`;
   const orderSearchInputLabel = `${t('pages.adminOrders.searchPlaceholder')}: ${currentOrderSearchLabel}`;
-  const exportOrdersActionLabel = `${quickFilter || normalizedSearchText ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}: ${activeOrderFilterLabel}`;
+  const exportOrdersActionLabel = `${quickFilter || normalizedSearchText || invoiceFilter !== 'ALL' ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}: ${activeOrderFilterLabel}`;
   const batchShipActionLabel = `${t('pages.adminOrders.batchShip')}: ${selectedVisibleShippableIds.length}`;
   const selectAllVisibleOrdersLabel = t('pages.adminOrders.selectAllVisibleOrders');
   const shippingOrderLabel = shippingOrder ? orderDisplayLabel(shippingOrder) : t('pages.adminOrders.title');
@@ -1514,7 +1551,7 @@ const OrderManagement: React.FC = () => {
         return;
       }
     }
-    if (status === 'RETURN_SHIPPED' && canRefundOrders && canRefundOrder(order)) {
+    if ((status === 'RETURN_SHIPPED' || status === 'RETURN_REFUNDING') && canRefundOrders && canRefundOrder(order)) {
       void openRefundModal(order);
       return;
     }
@@ -1607,9 +1644,26 @@ const OrderManagement: React.FC = () => {
       title: t('common.amount'),
       dataIndex: 'totalAmount',
       key: 'totalAmount',
-      width: 100,
+      width: 136,
       onCell: () => evidenceCell(t('common.amount')),
-      render: (v: number) => <span className="order-management-page__amount commerce-money">{formatMoney(v)}</span>,
+      render: (v: number, record: Order) => (
+        <ShopSpace direction="vertical" size={2} className="order-management-page__compactStack">
+          <span className="order-management-page__amount commerce-money">{formatMoney(v)}</span>
+          {isOrderPartiallyRefunded(record) ? (
+            <>
+              <ShopTag color="orange" className="order-management-page__partialRefundTag">
+                {t('pages.adminOrders.partiallyRefundedBadge')}
+              </ShopTag>
+              <ShopTypography.Text type="secondary" className="order-management-page__partialRefundHint">
+                {t('pages.adminOrders.partiallyRefundedAmount', {
+                  refunded: formatMoney(Number(record.refundedAmount || 0)),
+                  total: formatMoney(Number(record.totalAmount || 0)),
+                })}
+              </ShopTypography.Text>
+            </>
+          ) : null}
+        </ShopSpace>
+      ),
     },
     {
       title: t('common.status'),
@@ -1778,7 +1832,7 @@ const OrderManagement: React.FC = () => {
               <ShopButton
                 size="small"
                 type="primary"
-                onClick={() => fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size })}
+                onClick={() => fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size })}
                 loading={loading}
               >
                 {t('common.retry')}
@@ -1807,7 +1861,7 @@ const OrderManagement: React.FC = () => {
                 key: 'retry',
                 label: t('common.retry'),
                 onClick: () => {
-                  void fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page: orderPage.page, size: orderPage.size });
+                  void fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
                 },
                 type: 'primary',
               },
@@ -1924,6 +1978,25 @@ const OrderManagement: React.FC = () => {
                   ]}
                 />
               </div>
+              <div role="group" aria-label={orderInvoiceFilterLabel} title={orderInvoiceFilterLabel}>
+                <ShopSelect
+                  className="order-management-page__invoiceFilter"
+                  popupClassName="shop-mobile-popup-layer"
+                  value={invoiceFilter}
+                  ariaLabel={orderInvoiceFilterLabel}
+                  title={orderInvoiceFilterLabel}
+                  onChange={(value) => {
+                    const nextValue: InvoiceFilterValue = value === 'REQUESTED' || value === 'NOT_REQUESTED' ? value : 'ALL';
+                    setInvoiceFilter(nextValue);
+                  }}
+                  disabled={orderActionDisabled}
+                  options={[
+                    { value: 'ALL', label: t('pages.adminOrders.invoiceFilterAll') },
+                    { value: 'REQUESTED', label: t('pages.adminOrders.invoiceFilterRequested') },
+                    { value: 'NOT_REQUESTED', label: t('pages.adminOrders.invoiceFilterNotRequested') },
+                  ]}
+                />
+              </div>
               <ShopSearchField
                 allowClear
                 value={searchText}
@@ -1939,7 +2012,7 @@ const OrderManagement: React.FC = () => {
               />
               {canExportOrders ? (
                 <ShopButton icon={<DownloadOutlined />} loading={exporting} disabled={orderActionDisabled} aria-label={exportOrdersActionLabel} title={exportOrdersActionLabel} onClick={handleExport}>
-                  {quickFilter || normalizedSearchText ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}
+                  {quickFilter || normalizedSearchText || invoiceFilter !== 'ALL' ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}
                 </ShopButton>
               ) : null}
               {canFulfillOrders ? (
@@ -2009,7 +2082,7 @@ const OrderManagement: React.FC = () => {
                 pageSizeOptions: [10, 20, 50, 100],
                 showTotal: (total) => t('pages.adminOrders.total', { count: total }),
                 itemRender: orderPaginationItemRender,
-                onChange: (page, size) => fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, page, size }),
+                onChange: (page, size) => fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page, size }),
               }}
               bordered
               size="middle"
@@ -2523,27 +2596,117 @@ const OrderManagement: React.FC = () => {
       >
         <ShopSpace direction="vertical" className="order-management-page__detailStack" size="middle">
           {detailOrder ? (
-            <ShopSpace wrap className="order-management-page__detailActions" data-admin-order-detail-actions="true">
-              <ShopButton
-                type="primary"
-                icon={<ShopIcon path={SI.fileSearch} />}
-                data-admin-order-print-invoice="true"
-                aria-label={`${t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}: ${orderDisplayLabel(detailOrder)}`}
-                title={t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
-                onClick={() => setInvoiceModalOpen(true)}
-              >
-                {t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
-              </ShopButton>
-              <ShopButton
-                icon={<ShopIcon path={SI.truck} />}
-                data-admin-order-print-label="true"
-                aria-label={`${t('pages.adminOrders.printLabel')}: ${orderDisplayLabel(detailOrder)}`}
-                title={t('pages.adminOrders.printLabel')}
-                onClick={() => { void printShippingLabel(detailOrder); }}
-              >
-                {t('pages.adminOrders.printLabel')}
-              </ShopButton>
-            </ShopSpace>
+            <>
+              <ShopSpace wrap className="order-management-page__detailActions" data-admin-order-detail-actions="true">
+                <ShopButton
+                  type="primary"
+                  icon={<ShopIcon path={SI.fileSearch} />}
+                  data-admin-order-print-invoice="true"
+                  aria-label={`${t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}: ${orderDisplayLabel(detailOrder)}`}
+                  title={t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
+                  onClick={() => setInvoiceModalOpen(true)}
+                >
+                  {t('pages.orderInvoice.viewInvoice', { defaultValue: 'Invoice / Receipt' })}
+                </ShopButton>
+                <ShopButton
+                  icon={<ShopIcon path={SI.truck} />}
+                  data-admin-order-print-label="true"
+                  aria-label={`${t('pages.adminOrders.printLabel')}: ${orderDisplayLabel(detailOrder)}`}
+                  title={t('pages.adminOrders.printLabel')}
+                  onClick={() => { void printShippingLabel(detailOrder); }}
+                >
+                  {t('pages.adminOrders.printLabel')}
+                </ShopButton>
+              </ShopSpace>
+              {(() => {
+                const detailStatus = normalizeStatusCode(detailOrder.status);
+                const detailAllowedTransitions = (orderValidTransitions[detailOrder.status] || [])
+                  .filter((next) => canApplyOrderTransition(detailOrder, next));
+                const canDetailShip = canFulfillOrders && isOrderShippable(detailOrder);
+                const canDetailApproveReturn = detailStatus === 'RETURN_REQUESTED' && detailAllowedTransitions.includes('RETURN_APPROVED');
+                const canDetailRejectReturn = detailStatus === 'RETURN_REQUESTED' && detailAllowedTransitions.includes('COMPLETED');
+                const canDetailRefund = canRefundOrders && canRefundOrder(detailOrder);
+                if (!canDetailShip && !canDetailApproveReturn && !canDetailRejectReturn && !canDetailRefund) {
+                  return null;
+                }
+                const detailOrderLabel = orderDisplayLabel(detailOrder);
+                return (
+                  <div className="order-management-page__detailPrimaryActions" data-testid="admin-order-detail-primary-actions">
+                    <ShopTypography.Text strong className="order-management-page__detailPrimaryActionsTitle">
+                      {t('pages.adminOrders.detailActionsTitle')}
+                    </ShopTypography.Text>
+                    <ShopSpace wrap size={[8, 8]}>
+                      {canDetailShip ? (
+                        <ShopButton
+                          type="primary"
+                          size="small"
+                          disabled={orderActionDisabled}
+                          aria-label={`${t('pages.adminOrders.detailShipAction')}: ${detailOrderLabel}`}
+                          title={`${t('pages.adminOrders.detailShipAction')}: ${detailOrderLabel}`}
+                          onClick={() => {
+                            const targetOrder = detailOrder;
+                            closeDetailModal();
+                            setShippingOrder(targetOrder);
+                            setTrackingNumber(targetOrder.trackingNumber || '');
+                            setTrackingCarrierCode(targetOrder.trackingCarrierCode);
+                          }}
+                        >
+                          {t('pages.adminOrders.detailShipAction')}
+                        </ShopButton>
+                      ) : null}
+                      {canDetailApproveReturn ? (
+                        <ShopButton
+                          type="primary"
+                          size="small"
+                          disabled={orderActionDisabled}
+                          aria-label={`${t('pages.adminOrders.detailApproveReturn')}: ${detailOrderLabel}`}
+                          title={`${t('pages.adminOrders.detailApproveReturn')}: ${detailOrderLabel}`}
+                          onClick={() => {
+                            const targetOrder = detailOrder;
+                            closeDetailModal();
+                            confirmStatusChange(targetOrder, 'RETURN_APPROVED');
+                          }}
+                        >
+                          {t('pages.adminOrders.detailApproveReturn')}
+                        </ShopButton>
+                      ) : null}
+                      {canDetailRejectReturn ? (
+                        <ShopButton
+                          danger
+                          size="small"
+                          disabled={orderActionDisabled}
+                          aria-label={`${t('pages.adminOrders.detailRejectReturn')}: ${detailOrderLabel}`}
+                          title={`${t('pages.adminOrders.detailRejectReturn')}: ${detailOrderLabel}`}
+                          onClick={() => {
+                            const targetOrder = detailOrder;
+                            closeDetailModal();
+                            confirmStatusChange(targetOrder, 'COMPLETED');
+                          }}
+                        >
+                          {t('pages.adminOrders.detailRejectReturn')}
+                        </ShopButton>
+                      ) : null}
+                      {canDetailRefund ? (
+                        <ShopButton
+                          danger
+                          size="small"
+                          disabled={orderActionDisabled}
+                          aria-label={`${t('pages.adminOrders.detailRefundAction')}: ${detailOrderLabel}`}
+                          title={`${t('pages.adminOrders.detailRefundAction')}: ${detailOrderLabel}`}
+                          onClick={() => {
+                            const targetOrder = detailOrder;
+                            closeDetailModal();
+                            void openRefundModal(targetOrder);
+                          }}
+                        >
+                          {t('pages.adminOrders.detailRefundAction')}
+                        </ShopButton>
+                      ) : null}
+                    </ShopSpace>
+                  </div>
+                );
+              })()}
+            </>
           ) : null}
           {detailOrder?.customerNote?.trim() ? (
             <div className="order-management-page__customerNoteCard" data-testid="admin-order-customer-note">

@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { cartApi, couponApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
 import * as accessibleMessageModule from '../utils/accessibleMessage';
 import * as guestCartModule from '../utils/guestCart';
-import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
+import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { addAppScrollListener } from '../utils/nativeScroll';
 import { hasActiveStockAlert, loadActiveStockAlertIds, subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
@@ -99,6 +99,21 @@ jest.mock('../i18n', () => ({
     t: (key: string, params?: Record<string, unknown>) => {
       if (key === 'common.loading') return 'Loading...';
       if (key === 'pages.productDetail.freeShippingOver') return `Free shipping over ${params?.amount}`;
+      if (key === 'pages.productDetail.fbtPartialWarning') {
+        return `Added ${params?.added} of ${params?.total} items. Skipped: ${params?.skipped}`;
+      }
+      if (key === 'pages.productDetail.fbtFreeShippingRemaining') {
+        return `Add ${params?.amount} more to unlock free shipping`;
+      }
+      if (key === 'pages.productDetail.fbtVariantSelected') {
+        return `Selected: ${params?.variant}`;
+      }
+      if (key === 'pages.productDetail.loyaltyEarnEstimate') {
+        return `Earn ~${params?.points} Paw Points on this item`;
+      }
+      if (key === 'pages.productDetail.loyaltyEarnSignInHint') {
+        return `Sign in to earn ~${params?.points} Paw Points`;
+      }
       return key;
     },
   }),
@@ -541,6 +556,7 @@ describe('ProductDetail loading state', () => {
       value: jest.fn(),
     });
     (productApi.getById as jest.Mock).mockReturnValue(new Promise(() => undefined));
+    (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({ data: { productId: 101, items: [] } });
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({ data: [] });
     (reviewApi.getAll as jest.Mock).mockResolvedValue({ data: { reviews: [], averageRating: 0 } });
@@ -883,6 +899,7 @@ describe('ProductDetail heading style contract', () => {
 describe('ProductDetail polish and server review pagination', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({ data: { productId: 101, items: [] } });
     clearProductDetailSessionCaches();
     mockSuspendLazySubcomponents = false;
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
@@ -1510,5 +1527,258 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(content).toContain('onReviewDeleted={handleReviewDeleted}');
     expect(engagement).toContain('subscribeStockAlert');
     expect(engagement).toContain('unsubscribeStockAlert');
+  });
+
+  it('guards variant-required FBT companions, supports inline variant selection, normalizes simple specs, and updates free-shipping hint live', async () => {
+    const addGuestSpy = jest.spyOn(guestCartModule, 'addGuestCartItem').mockReturnValue({
+      id: 1,
+      productId: 101,
+      quantity: 1,
+      price: 24,
+    } as never);
+    const announceSpy = jest.spyOn(accessibleMessageModule, 'announceAccessibleMessage').mockImplementation(() => undefined);
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (hasStoredValue as jest.Mock).mockReturnValue(false);
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+    (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({
+      data: {
+        productId: 101,
+        items: [
+          {
+            id: 201,
+            name: 'Simple Food Mat',
+            price: 15,
+            effectivePrice: 15,
+            stock: 6,
+            coPurchaseCount: 12,
+            source: 'CO_PURCHASE',
+            specifications: {},
+            variants: [],
+            optionGroups: [],
+          },
+          {
+            id: 202,
+            name: 'Adjustable Collar',
+            price: 20,
+            effectivePrice: 20,
+            stock: 5,
+            coPurchaseCount: 8,
+            source: 'CO_PURCHASE',
+            optionGroups: [{ name: 'Size', values: ['S', 'L'] }],
+            variants: [
+              { sku: 'COL-S', options: { Size: 'S' }, price: 20, stock: 3 },
+              { sku: 'COL-L', options: { Size: 'L' }, price: 28, stock: 4 },
+            ],
+          },
+          {
+            id: 203,
+            name: 'Custom Harness',
+            price: 35,
+            effectivePrice: 35,
+            stock: 4,
+            coPurchaseCount: 3,
+            source: 'CATEGORY_FALLBACK',
+            optionGroups: [
+              { name: 'Size', values: ['S', 'M'] },
+              { name: 'Color', values: ['Red', 'Blue'] },
+            ],
+            variants: [],
+          },
+        ],
+      },
+    });
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="pdp-location">{`${loc.pathname}${loc.search}`}</div>;
+    };
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/products/101']}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/login" element={<div>Login</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    await waitFor(() => expect(container.querySelector('[data-product-detail-fbt="true"]')).not.toBeNull());
+
+    const simpleCheckbox = container.querySelector('[data-fbt-checkbox="201"]') as HTMLInputElement;
+    const variantCheckbox = container.querySelector('[data-fbt-checkbox="202"]') as HTMLInputElement;
+    const multiGroupCheckbox = container.querySelector('[data-fbt-checkbox="203"]') as HTMLInputElement;
+
+    // Simple companion auto-selected; option-bearing companions NOT auto-selected.
+    expect(simpleCheckbox.checked).toBe(true);
+    expect(variantCheckbox.checked).toBe(false);
+    expect(variantCheckbox.disabled).toBe(true);
+    expect(multiGroupCheckbox.checked).toBe(false);
+    expect(multiGroupCheckbox.disabled).toBe(true);
+
+    // Total = 24 + 15 = 39 (< 49 threshold -> remaining 10).
+    expect(container.querySelector('[data-fbt-selected-total="true"]')?.textContent).toBe('$39.00');
+    const shippingHint = container.querySelector('[data-fbt-free-shipping="remaining"]');
+    expect(shippingHint?.textContent).toContain('Add $10.00 more to unlock free shipping');
+
+    // Multi-group item without variant matrix shows Select options link fallback.
+    const fallbackLink = container.querySelector('[data-fbt-select-options-link="203"]') as HTMLButtonElement;
+    expect(fallbackLink).not.toBeNull();
+
+    // Select variant L ($28) inline for Adjustable Collar -> auto-selects item & unlocks free shipping (39 + 28 = 67 >= 49).
+    const variantSelect = container.querySelector('[data-fbt-variant-select="202"]') as HTMLSelectElement;
+    expect(variantSelect).not.toBeNull();
+    const largeOption = Array.from(variantSelect.options).find((opt) => opt.textContent?.includes('L'));
+    expect(largeOption).toBeDefined();
+    fireEvent.change(variantSelect, { target: { value: largeOption!.value } });
+
+    await waitFor(() => expect(variantCheckbox.checked).toBe(true));
+    expect(container.querySelector('[data-fbt-variant-selected="202"]')?.textContent).toContain('Selected:');
+    expect(container.querySelector('[data-fbt-selected-total="true"]')?.textContent).toBe('$67.00');
+    expect(container.querySelector('[data-fbt-free-shipping="unlocked"]')).not.toBeNull();
+
+    // Add bundle as guest: current simple product must pass specs=undefined (not '{}'), variant companion passes variant JSON specs + price 28.
+    const addBundleBtn = container.querySelector('[data-fbt-add-bundle="true"]') as HTMLButtonElement;
+    fireEvent.click(addBundleBtn);
+
+    await waitFor(() => expect(addGuestSpy).toHaveBeenCalledTimes(3));
+    expect(addGuestSpy).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 101 }), 1, undefined, 24);
+    expect(addGuestSpy).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: 201 }), 1, undefined, 15);
+    expect(addGuestSpy).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ id: 202, price: 28 }),
+      1,
+      JSON.stringify({ Size: 'L', _variantSku: 'COL-L' }),
+      28,
+    );
+    expect(announceSpy).toHaveBeenCalledWith('pages.productDetail.fbtAddedBundle', 'success');
+
+    // Clicking the fallback Select options link navigates to companion PDP.
+    fireEvent.click(fallbackLink);
+    await waitFor(() => expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/203'));
+  });
+
+  it('uses bundle displayPrice in FBT and surfaces partial warning or error toasts when items fail to add', async () => {
+    const announceSpy = jest.spyOn(accessibleMessageModule, 'announceAccessibleMessage').mockImplementation(() => undefined);
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'user-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    const bundleProduct = {
+      ...loadedProduct,
+      price: 50,
+      effectivePrice: 50,
+      specifications: {
+        'bundle.title': 'Starter Duo',
+        'bundle.price': '40',
+        'bundle.items': JSON.stringify([{ name: 'Feeder', quantity: 1 }, { name: 'Scoop', quantity: 1 }]),
+      },
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: bundleProduct });
+    (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({
+      data: {
+        productId: 101,
+        items: [
+          {
+            id: 301,
+            name: 'Carbon Filter Pack',
+            price: 12,
+            effectivePrice: 12,
+            stock: 10,
+            coPurchaseCount: 5,
+            source: 'CO_PURCHASE',
+            specifications: {},
+            variants: [],
+            optionGroups: [],
+          },
+        ],
+      },
+    });
+
+    const { container } = renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    await waitFor(() => expect(container.querySelector('[data-product-detail-fbt="true"]')).not.toBeNull());
+
+    // Switch purchase mode to bundle -> FBT total updates from 50 + 12 = 62 to 40 + 12 = 52.
+    expect(container.querySelector('[data-fbt-selected-total="true"]')?.textContent).toBe('$62.00');
+    fireEvent.click(screen.getByRole('radio', { name: 'bundle.bundleDeal' }));
+    await waitFor(() => expect(container.querySelector('[data-fbt-selected-total="true"]')?.textContent).toBe('$52.00'));
+
+    // Partial failure: anchor succeeds, companion rejects -> warning toast listing skipped item.
+    (cartApi.addItem as jest.Mock)
+      .mockResolvedValueOnce({ data: {} })
+      .mockRejectedValueOnce(new Error('Companion unavailable'));
+
+    fireEvent.click(container.querySelector('[data-fbt-add-bundle="true"]') as HTMLButtonElement);
+    await waitFor(() => expect(announceSpy).toHaveBeenCalledWith(
+      'Added 1 of 2 items. Skipped: Carbon Filter Pack',
+      'warning',
+    ));
+
+    // Total failure: both reject -> fbtNoneAdded error toast.
+    announceSpy.mockClear();
+    (cartApi.addItem as jest.Mock)
+      .mockRejectedValueOnce(new Error('Failed 1'))
+      .mockRejectedValueOnce(new Error('Failed 2'));
+
+    fireEvent.click(container.querySelector('[data-fbt-add-bundle="true"]') as HTMLButtonElement);
+    await waitFor(() => expect(announceSpy).toHaveBeenCalledWith(
+      'pages.productDetail.fbtNoneAdded',
+      'error',
+    ));
+  });
+
+  it('displays PDP loyalty earn preview for guests and signed-in shoppers matching LoyaltyService base rate', async () => {
+    const pricedProduct = {
+      ...loadedProduct,
+      price: 149.9,
+      effectivePrice: 149.9,
+      stock: 5,
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: pricedProduct });
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (hasStoredValue as jest.Mock).mockReturnValue(false);
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="loyalty-location">{`${loc.pathname}${loc.search}`}</div>;
+    };
+
+    const guestView = render(
+      <MemoryRouter initialEntries={['/products/101']}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/login" element={<div>Login Page</div>} />
+          <Route path="/profile" element={<div>Profile Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const guestCallout = screen.getByTestId('product-loyalty-earn');
+    expect(guestCallout).toHaveTextContent('Sign in to earn ~149 Paw Points');
+    fireEvent.click(guestCallout);
+    await waitFor(() => expect(screen.getByTestId('loyalty-location')).toHaveTextContent('/login'));
+    guestView.unmount();
+
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'user-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    render(
+      <MemoryRouter initialEntries={['/products/101']}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/profile" element={<div>Profile Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const authCallout = screen.getByTestId('product-loyalty-earn');
+    expect(authCallout).toHaveTextContent('Earn ~149 Paw Points on this item');
+    fireEvent.click(authCallout);
+    await waitFor(() => expect(screen.getByTestId('loyalty-location')).toHaveTextContent('/profile?tab=rewards'));
   });
 });

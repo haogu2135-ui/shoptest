@@ -800,6 +800,13 @@ const Cart: React.FC = () => {
     );
   }
 
+  const mxnBillingDisclosure = isNonBaseCurrency(currency) && cartItems.length > 0
+    ? t('pages.cart.mxnBillingDisclosure', {
+      currency,
+      amount: formatMarketMoney(selectedTotal, 'MXN'),
+    })
+    : null;
+
   return (
     <div className={`cart-page cart-page--${language}`}>
       <ShopBreadcrumb
@@ -826,12 +833,7 @@ const Cart: React.FC = () => {
         fxRateNotice={isNonBaseCurrency(currency) && cartItems.length > 0 ? t('pages.cart.fxRateNotice') : null}
         hasStaleCartData={hasStaleCartData}
         loadErrorMessage={loadErrorMessage}
-        mxnBillingDisclosure={isNonBaseCurrency(currency) && cartItems.length > 0
-          ? t('pages.cart.mxnBillingDisclosure', {
-            currency,
-            amount: formatMarketMoney(selectedTotal, 'MXN'),
-          })
-          : null}
+        mxnBillingDisclosure={mxnBillingDisclosure}
         navigate={navigate}
         refreshCartItems={refreshCartItems}
         retryCartLoadActionLabel={retryCartLoadActionLabel}
@@ -927,6 +929,7 @@ const Cart: React.FC = () => {
               freeShippingUnlocked={freeShippingUnlocked}
               goCheckout={goCheckout}
               hasStaleCartData={hasStaleCartData}
+              mxnBillingDisclosure={mxnBillingDisclosure}
               originalSubtotal={savingsBreakdown.originalSubtotal}
               selectedTotal={selectedTotal}
               selectedUnitCount={selectedUnitCount}

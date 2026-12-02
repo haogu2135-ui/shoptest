@@ -3,7 +3,8 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, PaymentCustomer, ProductPublic } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, ProductPublic } from '../types';
+import { normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -61,6 +62,7 @@ const OrderTracking: React.FC = () => {
   const [receiptConfirmOpen, setReceiptConfirmOpen] = useState(false);
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [reorderSummary, setReorderSummary] = useState<OrderReorderResponse | null>(null);
   const [returning, setReturning] = useState(false);
   const [returnShipping, setReturnShipping] = useState(false);
   const [returnRequestOpen, setReturnRequestOpen] = useState(false);
@@ -572,22 +574,30 @@ const OrderTracking: React.FC = () => {
       if (!canUseGuestActions && isSignedIn && order?.id && typeof orderApi?.reorder === 'function') {
         const response = await orderApi.reorder(order.id);
         if (!mountedRef.current) return;
-        const data = response?.data;
-        const addedCount = Math.max(0, Math.floor(Number(data?.addedCount) || 0));
-        const adjustedCount = Array.isArray(data?.adjustedItems) ? data.adjustedItems.length : 0;
-        const unavailableCount = Array.isArray(data?.unavailableItems) ? data.unavailableItems.length : 0;
-        const priceChangesCount = Array.isArray(data?.priceChanges) ? data.priceChanges.length : 0;
-        if (addedCount === 0) {
+        const summary = normalizeReorderSummary(response?.data);
+        if (summary.addedCount > 0) {
+          dispatchDomEvent('shop:cart-updated');
+        }
+        const hasDiffs = summary.adjustedItems.length > 0
+          || summary.unavailableItems.length > 0
+          || summary.priceChanges.length > 0;
+        if (summary.addedCount === 0) {
+          setReorderSummary(summary);
           announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
           return;
         }
-        dispatchDomEvent('shop:cart-updated');
-        const hasDiffs = adjustedCount > 0 || unavailableCount > 0 || priceChangesCount > 0;
+        if (hasDiffs) {
+          setReorderSummary(summary);
+          announceAccessibleMessage(
+            t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
+            'warning',
+          );
+          return;
+        }
+        setReorderSummary(null);
         announceAccessibleMessage(
-          hasDiffs
-            ? t('pages.profile.reorderPartial', { count: addedCount })
-            : t('pages.profile.reordered', { count: addedCount }),
-          hasDiffs ? 'warning' : 'success',
+          t('pages.profile.reordered', { count: summary.addedCount }),
+          'success',
         );
         dispatchDomEvent('shop:open-cart');
         return;
@@ -629,6 +639,7 @@ const OrderTracking: React.FC = () => {
       await orderApi.cancel(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
       if (!canUseGuestActions && hasStoredValue('token')) {
         dispatchDomEvent('shop:coupons-updated');
+        dispatchDomEvent('shop:loyalty-updated');
       }
       const restoreResult = await restoreTrackedItemsToCart();
       setOrder({ ...order, status: 'CANCELLED' });
@@ -651,6 +662,9 @@ const OrderTracking: React.FC = () => {
     setConfirmingReceipt(true);
     try {
       await orderApi.confirm(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:loyalty-updated');
+      }
       await refreshTrackedOrder();
       setReceiptConfirmOpen(false);
       announceAccessibleMessage(t('pages.profile.receiptConfirmed'), 'success');
@@ -692,6 +706,9 @@ const OrderTracking: React.FC = () => {
         await orderApi.returnOrder(order.id, cleanedReason, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
       }
       await refreshTrackedOrder();
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:loyalty-updated');
+      }
       setReturnRequestOpen(false);
       setReturnReason('');
       setReturnImageUrls([]);
@@ -766,6 +783,7 @@ const OrderTracking: React.FC = () => {
       const wasRefunded = Boolean(response.data?.refunded || response.data?.status === 'REFUNDED');
       if (!canUseGuestActions && hasStoredValue('token')) {
         dispatchDomEvent('shop:coupons-updated');
+        dispatchDomEvent('shop:loyalty-updated');
       }
       announceAccessibleMessage(
         wasRefunded ? t('pages.orderTracking.cancelOrderRefunded') : t('pages.orderTracking.cancelOrderSuccess'),
@@ -867,6 +885,9 @@ const OrderTracking: React.FC = () => {
     setReturnShipping(true);
     try {
       await orderApi.submitReturnShipment(order.id, cleanedTracking, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:loyalty-updated');
+      }
       await refreshTrackedOrder();
       setReturnShipmentOpen(false);
       setReturnTrackingNumber('');
@@ -982,7 +1003,11 @@ const OrderTracking: React.FC = () => {
         return (
           <>
             <OrderTrackingMainPanels {...panelProps} />
-            <OrderTrackingDialogs {...panelProps} />
+            <OrderTrackingDialogs
+              {...panelProps}
+              reorderSummary={reorderSummary}
+              onCloseReorderSummary={() => setReorderSummary(null)}
+            />
           </>
         );
       })()}

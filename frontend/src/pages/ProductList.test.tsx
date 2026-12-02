@@ -48,11 +48,20 @@ jest.mock('../api', () => ({
   wishlistApi: { getByUser: jest.fn(), toggle: jest.fn() },
 }));
 
+let mockMarketCurrency: 'USD' | 'MXN' = 'USD';
+let mockMarketRateFromMxn: number | undefined;
+
 jest.mock('../hooks/useMarket', () => ({
   useMarket: () => ({
-    currency: 'USD',
-    formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
-    market: { freeShippingThreshold: 49 },
+    currency: mockMarketCurrency,
+    formatMoney: (value?: number | null) => {
+      const rate = mockMarketRateFromMxn ?? 1;
+      return `$${(Number(value || 0) * rate).toFixed(2)}`;
+    },
+    market: {
+      freeShippingThreshold: 49,
+      ...(mockMarketRateFromMxn !== undefined ? { rateFromMxn: mockMarketRateFromMxn } : {}),
+    },
     setCurrency: jest.fn(),
   }),
 }));
@@ -832,5 +841,109 @@ describe('ProductList active result context', () => {
     expect(categoryCanonical.endsWith('/products')).toBe(true);
     expect(categoryCanonical).not.toContain('categoryId=');
     categoryView.unmount();
+  });
+
+  it('supports quick budget price preset chips and toggles active preset cleanly', async () => {
+    mockMarketCurrency = 'MXN';
+    mockMarketRateFromMxn = 1;
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          { ...catalogProduct, id: 301, name: 'Budget Toy', price: 150, effectivePrice: 150 },
+          { ...catalogProduct, id: 302, name: 'Premium Tower', price: 900, effectivePrice: 900 },
+        ],
+        page: 0,
+        size: 12,
+        total: 2,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      renderProductList('/products');
+      await screen.findAllByText('Budget Toy');
+
+      const presetGroup = screen.getByRole('group', { name: 'Quick budget' });
+      const underPreset = within(presetGroup).getByRole('button', { name: /Under \$200\.00/i });
+      fireEvent.click(underPreset);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?maxPrice=200');
+      });
+      expect(underPreset).toHaveAttribute('aria-pressed', 'true');
+      expect(productApi.getPage).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        expect.objectContaining({ maxPrice: 200 }),
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
+
+      // Clicking the active preset again clears the price range.
+      fireEvent.click(underPreset);
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products');
+        expect(screen.getByTestId('location').textContent).not.toContain('maxPrice=');
+      });
+    } finally {
+      mockMarketCurrency = 'USD';
+      mockMarketRateFromMxn = undefined;
+    }
+  });
+
+  it('validates explicit min/max price inputs and converts cleanly between active display currency and base MXN params', async () => {
+    mockMarketCurrency = 'USD';
+    mockMarketRateFromMxn = 0.05;
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          { ...catalogProduct, id: 401, name: 'Travel Carrier', price: 1000, effectivePrice: 1000 },
+        ],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      renderProductList('/products');
+      await screen.findAllByText('Travel Carrier');
+
+      const minInput = screen.getByLabelText('Min') as HTMLInputElement;
+      const maxInput = screen.getByLabelText('Max') as HTMLInputElement;
+      const applyButton = screen.getByRole('button', { name: 'Apply' });
+
+      // Invalid range (min > max) shows alert and does not navigate.
+      fireEvent.change(minInput, { target: { value: '30' } });
+      fireEvent.change(maxInput, { target: { value: '10' } });
+      fireEvent.click(applyButton);
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Min price cannot exceed max price.');
+      expect(screen.getByTestId('location')).toHaveTextContent('/products');
+
+      // Valid USD range ($10 – $25 at 0.05 USD/MXN => 200 – 500 MXN).
+      fireEvent.change(minInput, { target: { value: '10' } });
+      fireEvent.change(maxInput, { target: { value: '25' } });
+      fireEvent.click(applyButton);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?minPrice=200&maxPrice=500');
+      });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(productApi.getPage).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        expect.objectContaining({ minPrice: 200, maxPrice: 500 }),
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
+      // Inputs remain synced to display currency (200 * 0.05 = 10, 500 * 0.05 = 25).
+      expect(minInput.value).toBe('10');
+      expect(maxInput.value).toBe('25');
+    } finally {
+      mockMarketCurrency = 'USD';
+      mockMarketRateFromMxn = undefined;
+    }
   });
 });

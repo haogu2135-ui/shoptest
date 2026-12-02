@@ -4287,3 +4287,23 @@ a.cart-page__mobileItemTitle:focus-visible,
   margin: 0 0 14px;
   border-radius: 12px;
 }
+
+.cart-page__summaryMxnDisclosure {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #d7e5dc;
+  background: #f4faf6;
+  color: #365646;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cart-page__summaryMxnDisclosure .shop-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #124734;
+}

@@ -372,7 +372,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Adjust stock: Salmon Kibble 5kg' }));
 
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Add stock'));
+    fireEvent.click(within(dialog).getByText('Increase'));
     const amountInput = within(dialog).getByLabelText(/Adjust stock: Salmon Kibble 5kg - Quantity/i);
     fireEvent.change(amountInput, { target: { value: '7' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Save: Adjust stock: Salmon Kibble 5kg/i }));
@@ -385,7 +385,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
       });
     });
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
-    expect(mockMessageSuccess).toHaveBeenCalledWith('Updated Salmon Kibble 5kg stock to 10.');
+    expect(mockMessageSuccess).toHaveBeenCalledWith('Stock for Salmon Kibble 5kg was adjusted to 10');
   });
 
   it('requires danger confirmation before batch-setting stock to 0 and supports Enter-to-search', async () => {

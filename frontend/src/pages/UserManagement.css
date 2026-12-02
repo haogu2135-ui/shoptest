@@ -788,3 +788,74 @@
 .user-management-page__identityReadOnlyNote {
   margin-bottom: 14px;
 }
+
+/* Admin Loyalty Console Modal */
+.user-management-page__loyaltyBody {
+  display: grid;
+  gap: 16px;
+}
+
+.user-management-page__loyaltySummary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.user-management-page__loyaltyStat {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(23, 59, 70, 0.12);
+  background: #f8fbff;
+}
+
+.user-management-page__loyaltyStat span {
+  font-size: 12px;
+  color: #5b6d77;
+}
+
+.user-management-page__loyaltyStat strong {
+  font-size: 18px;
+  color: #173b46;
+}
+
+.user-management-page__loyaltySection {
+  display: grid;
+  gap: 10px;
+}
+
+.user-management-page__loyaltySectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.user-management-page__loyaltySectionHeader .ant-typography {
+  margin: 0;
+}
+
+.user-management-page__loyaltyAdjustGrid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.user-management-page__loyaltyDelta--pos {
+  color: #1f8a4c;
+}
+
+.user-management-page__loyaltyDelta--neg {
+  color: #c53030;
+}
+
+@media (max-width: 720px) {
+  .user-management-page__loyaltySummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .user-management-page__loyaltyAdjustGrid {
+    grid-template-columns: 1fr;
+  }
+}

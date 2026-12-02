@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
+import message from '../components/ShopMessage';
 import AdminDashboard from './AdminDashboard';
 
 const readAdminDashboardCss = () => fs.readFileSync(path.resolve(__dirname, 'AdminDashboard.css'), 'utf8');
@@ -13,6 +14,20 @@ const mockIdleCallbacks: Array<() => void> = [];
 jest.mock('../api/admin', () => ({
   adminApi: {
     getDashboard: jest.fn(),
+    getMyPermissions: jest.fn(),
+    getLoyaltySummary: jest.fn(),
+    getAbandonedCarts: jest.fn(),
+    remindAbandonedCarts: jest.fn(),
+  },
+}));
+
+jest.mock('../components/ShopMessage', () => ({
+  __esModule: true,
+  default: {
+    success: jest.fn(),
+    error: jest.fn(),
+    warning: jest.fn(),
+    info: jest.fn(),
   },
 }));
 
@@ -116,6 +131,36 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.range14d': '14d',
         'pages.adminDashboard.range30d': '30d',
         'pages.adminDashboard.rangeDaysLabel': `Last ${params?.days || 7} days`,
+        'pages.adminDashboard.rangeMaxDaysError': `Custom range cannot exceed ${params?.max ?? 365} days.`,
+        'pages.adminDashboard.staleDataWarning': 'Showing previous dashboard data because the latest refresh failed.',
+        'pages.adminDashboard.abandonedWindowLabel': 'Inactivity window',
+        'pages.adminDashboard.abandonedWindow6h': '6h+',
+        'pages.adminDashboard.abandonedWindow24h': '24h+',
+        'pages.adminDashboard.abandonedWindow72h': '72h+',
+        'pages.adminDashboard.abandonedWindow7d': '7d+',
+        'pages.adminDashboard.abandonedRemindAction': 'Send Reminders',
+        'pages.adminDashboard.abandonedRemindPreview': 'Dry Run',
+        'pages.adminDashboard.abandonedRemindConfirm': `Send abandoned-cart reminder emails to eligible shoppers (${params?.hours ?? 24}h+ inactive)?`,
+        'pages.adminDashboard.abandonedRemindSuccess': `Sent ${params?.sent ?? 0} reminder(s) (${params?.skipped ?? 0} skipped in cooldown, ${params?.failed ?? 0} failed).`,
+        'pages.adminDashboard.abandonedRemindDryRunResult': `Dry run: ${params?.eligible ?? 0} eligible of ${params?.candidates ?? 0} candidates (${params?.skipped ?? 0} in cooldown).`,
+        'pages.adminDashboard.abandonedRemindFailed': 'Failed to dispatch abandoned-cart reminders',
+        'pages.adminDashboard.abandonedViewInventory': 'View SKU',
+        'pages.adminDashboard.loyaltyTileTitle': 'Loyalty Program',
+        'pages.adminDashboard.loyaltyTileAccounts': `${params?.count ?? 0} members`,
+        'pages.adminDashboard.loyaltyTileActivePoints': `${params?.points ?? 0} active pts`,
+        'pages.adminDashboard.loyaltyTileManage': 'Manage Loyalty',
+        'pages.adminDashboard.repeatBuyersTitle': 'Repeat buyers',
+        'pages.adminDashboard.repeatBuyerRate': 'Repeat buyer rate',
+        'pages.adminDashboard.uniqueBuyers': 'Unique buyers',
+        'pages.adminDashboard.funnelTitle': 'Order funnel',
+        'pages.adminDashboard.funnelCreated': 'Created',
+        'pages.adminDashboard.funnelPaid': 'Paid',
+        'pages.adminDashboard.funnelShipped': 'Shipped',
+        'pages.adminDashboard.funnelCompleted': 'Completed',
+        'pages.adminDashboard.funnelCancelled': 'Cancelled',
+        'pages.adminDashboard.funnelRefunded': 'Refunded',
+        'pages.adminDashboard.stockAlertDemandTitle': 'Restock Demand',
+        'pages.adminDashboard.stockAlertDemandActive': 'Waiting',
         'pages.adminDashboard.exportCsv': 'Export CSV',
         'pages.adminDashboard.exportFullBiCsv': 'Export Full BI CSV',
         'pages.adminDashboard.exportSuccess': 'Dashboard report exported',
@@ -195,6 +240,56 @@ describe('AdminDashboard chart accessibility', () => {
       loading: false,
       login: jest.fn(),
       logout: jest.fn(),
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        permissions: ['dashboard', 'orders', 'products', 'users', 'audit-logs', 'loyalty'],
+      },
+    });
+    (adminApi.getLoyaltySummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalAccounts: 42,
+        tierCounts: { BRONZE: 30, SILVER: 8, GOLD: 3, PAW_VIP: 1 },
+        activePointsTotal: 15800,
+        lifetimePointsTotal: 22000,
+        lifetimeIssuedPoints: 24000,
+        lifetimeRedeemedPoints: 8200,
+        lifetimeSpendTotal: 95000,
+      },
+    });
+    (adminApi.getAbandonedCarts as jest.Mock).mockResolvedValue({
+      data: {
+        staleHours: 72,
+        abandonedCartCount: 2,
+        abandonedItemCount: 4,
+        abandonedValue: 640,
+        topProducts: [
+          {
+            productId: 91,
+            productName: 'Interactive Feather Wand',
+            sku: 'SKU-WAND-91',
+            stock: 8,
+            price: 160,
+            cartUsers: 2,
+            totalQuantity: 4,
+            potentialRevenue: 640,
+          },
+        ],
+      },
+    });
+    (adminApi.remindAbandonedCarts as jest.Mock).mockResolvedValue({
+      data: {
+        staleHours: 24,
+        limit: 20,
+        dryRun: true,
+        candidates: 5,
+        eligibleCount: 4,
+        sent: 0,
+        skippedCooldown: 1,
+        failed: 0,
+        cooldownHours: 24,
+      },
     });
     (window as any).requestIdleCallback = jest.fn((callback: () => void) => {
       mockIdleCallbacks.push(callback);
@@ -788,6 +883,318 @@ describe('AdminDashboard chart accessibility', () => {
 
     const emptyAbandonedCard = await screen.findByTestId('admin-dashboard-abandoned-carts');
     expect(emptyAbandonedCard).toHaveTextContent('No abandoned carts older than 48h right now.');
+  });
+
+  it('gates drilldowns by RBAC permissions, validates >365d custom range, surfaces stale warning + rollback on refresh error, and scales 90d/365d TrendChart cleanly', async () => {
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValueOnce({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'CUSTOMER_SERVICE',
+        permissions: ['dashboard', 'orders', 'support'],
+      },
+    });
+
+    const ninetyDayTrend = Array.from({ length: 90 }, (_, idx) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + idx)).toISOString().slice(0, 10);
+      return { date, orders: (idx % 9) + 1, revenue: 100 + idx * 5 };
+    });
+
+    (adminApi.getDashboard as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          totalProducts: 10,
+          totalOrders: 20,
+          totalUsers: 12,
+          totalRevenue: 2000,
+          paidOrders: 18,
+          lowStockProducts: 3,
+          refundedOrders: 2,
+          refundedAmount: 150,
+          recentOrders: [],
+          orderStatusBreakdown: { COMPLETED: 18 },
+          salesTrend: ninetyDayTrend,
+          topProducts: [],
+          lowStockList: [],
+          abandonedCartInsights: {
+            staleHours: 24,
+            abandonedCartCount: 2,
+            abandonedItemCount: 3,
+            abandonedValue: 450,
+            topProducts: [
+              {
+                productId: 55,
+                productName: 'Cat Litter Box',
+                sku: 'SKU-55',
+                stock: 3,
+                price: 150,
+                cartUsers: 2,
+                totalQuantity: 3,
+                potentialRevenue: 450,
+              },
+            ],
+          },
+        },
+      })
+      .mockRejectedValueOnce(new Error('Backend temporarily unavailable'));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Last 7 days')).toBeInTheDocument();
+
+    // CUSTOMER_SERVICE lacks products/inventory, audit-logs, system, and users/loyalty
+    expect(adminApi.getLoyaltySummary).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('admin-dashboard-loyalty-tile')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Inventory management/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View SKU' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Refund watch/i })).not.toBeInTheDocument();
+
+    // Switch to Returns tab -> no audit-logs or system provider readiness buttons for CUSTOMER_SERVICE
+    const opsHub = screen.getByTestId('admin-dashboard-ops-hub');
+    const tabs = opsHub.querySelectorAll<HTMLButtonElement>('button[role="tab"]');
+    fireEvent.click(tabs[1]);
+    expect(screen.queryByRole('button', { name: /Open audit logs/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Provider webhooks/i })).not.toBeInTheDocument();
+
+    // 90-day TrendChart dynamic barWidth & tickStride: zero overlapping bars and bounded x-axis ticks
+    await waitFor(() => expect(mockIdleCallbacks.length).toBeGreaterThan(0), { timeout: 10000 });
+    act(() => {
+      mockIdleCallbacks.forEach((cb) => cb());
+    });
+    const chart = await screen.findByRole('img', { name: 'Sales trend chart' });
+    const bars = within(chart).getAllByTestId('trend-chart-bar');
+    expect(bars).toHaveLength(90);
+    for (let i = 0; i < bars.length - 1; i += 1) {
+      const rightEdge = Number(bars[i].getAttribute('x')) + Number(bars[i].getAttribute('width'));
+      const nextLeftEdge = Number(bars[i + 1].getAttribute('x'));
+      expect(rightEdge).toBeLessThan(nextLeftEdge);
+    }
+    const xTicks = within(chart).getAllByTestId('trend-chart-x-tick');
+    expect(xTicks.length).toBeLessThanOrEqual(12);
+    for (let i = 0; i < xTicks.length - 1; i += 1) {
+      const x1 = Number(xTicks[i].getAttribute('x'));
+      const x2 = Number(xTicks[i + 1].getAttribute('x'));
+      expect(x2 - x1).toBeGreaterThanOrEqual(40);
+    }
+
+    // Custom range > 365 days rejected client-side without firing request
+    fireEvent.click(screen.getByText('pages.adminDashboard.customRange'));
+    const customBar = await screen.findByTestId('admin-dashboard-custom-range');
+    const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    fireEvent.change(dateInputs[0], { target: { value: '2025-01-01' } });
+    fireEvent.change(dateInputs[1], { target: { value: '2026-06-01' } });
+    fireEvent.click(within(customBar).getByText('Apply'));
+
+    expect(message.warning).toHaveBeenCalledWith('Custom range cannot exceed 365 days.');
+    expect(adminApi.getDashboard).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
+
+    // Valid custom range whose request fails -> stale alert + warning toast + rollback to Last 7 days
+    fireEvent.change(dateInputs[0], { target: { value: '2026-04-01' } });
+    fireEvent.change(dateInputs[1], { target: { value: '2026-04-30' } });
+    fireEvent.click(within(customBar).getByText('Apply'));
+
+    const staleAlert = await screen.findByTestId('admin-dashboard-stale-warning');
+    expect(staleAlert).toHaveTextContent('Showing previous dashboard data because the latest refresh failed.');
+    expect(message.warning).toHaveBeenCalledWith('Showing previous dashboard data because the latest refresh failed.');
+    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
+  });
+
+  it('renders Loyalty summary tile, wires abandoned-cart stale window selector + dry-run/send reminders, and exports periodComparison + full BI sections with custom range filename', async () => {
+    (adminApi.getDashboard as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          totalProducts: 12,
+          totalOrders: 50,
+          totalUsers: 30,
+          totalRevenue: 9999,
+          paidOrders: 45,
+          averageOrderValue: 222.2,
+          netRevenue: 9500,
+          refundedAmount: 499,
+          recentOrders: [],
+          orderStatusBreakdown: { COMPLETED: 40 },
+          periodComparison: {
+            current: { netRevenue: 1200, paidOrders: 10, averageOrderValue: 120, refundedAmount: 50 },
+            previous: { netRevenue: 1000, paidOrders: 8, averageOrderValue: 125, refundedAmount: 20 },
+            deltaPercent: { netRevenue: 20, paidOrders: 25, averageOrderValue: -4, refundedAmount: 150 },
+          },
+          repeatBuyerStats: { uniqueBuyers: 14, repeatBuyers: 5, repeatBuyerRate: 35.7 },
+          orderFunnel: { created: 15, paid: 10, shipped: 9, completed: 8, cancelled: 2, refunded: 1, avgHoursToShip: 5.2 },
+          topStockAlertDemand: [{ productId: 88, productName: 'Omega Salmon Oil', stock: 0, activeAlerts: 11 }],
+          abandonedCartInsights: {
+            staleHours: 24,
+            abandonedCartCount: 3,
+            abandonedItemCount: 6,
+            abandonedValue: 780,
+            topProducts: [
+              {
+                productId: 77,
+                productName: 'Orthopedic Pet Sofa',
+                sku: 'SOFA-77',
+                stock: 5,
+                price: 260,
+                cartUsers: 3,
+                totalQuantity: 3,
+                potentialRevenue: 780,
+              },
+            ],
+          },
+          salesTrend: [{ date: '2026-05-01', orders: 4, revenue: 400 }],
+          topProducts: [],
+          lowStockList: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          totalProducts: 12,
+          totalOrders: 50,
+          totalUsers: 30,
+          totalRevenue: 9999,
+          paidOrders: 45,
+          averageOrderValue: 222.2,
+          netRevenue: 9500,
+          refundedAmount: 499,
+          recentOrders: [],
+          orderStatusBreakdown: { COMPLETED: 40 },
+          dateRange: { startDate: '2026-05-01', endDate: '2026-05-15', days: 15 },
+          periodComparison: {
+            current: { netRevenue: 1200, paidOrders: 10, averageOrderValue: 120, refundedAmount: 50 },
+            previous: { netRevenue: 1000, paidOrders: 8, averageOrderValue: 125, refundedAmount: 20 },
+            deltaPercent: { netRevenue: 20, paidOrders: 25, averageOrderValue: -4, refundedAmount: 150 },
+          },
+          repeatBuyerStats: { uniqueBuyers: 14, repeatBuyers: 5, repeatBuyerRate: 35.7 },
+          orderFunnel: { created: 15, paid: 10, shipped: 9, completed: 8, cancelled: 2, refunded: 1, avgHoursToShip: 5.2 },
+          topStockAlertDemand: [{ productId: 88, productName: 'Omega Salmon Oil', stock: 0, activeAlerts: 11 }],
+          abandonedCartInsights: {
+            staleHours: 24,
+            abandonedCartCount: 3,
+            abandonedItemCount: 6,
+            abandonedValue: 780,
+            topProducts: [],
+          },
+          salesTrend: [{ date: '2026-05-01', orders: 4, revenue: 400 }],
+          topProducts: [],
+          lowStockList: [],
+        },
+      });
+
+    let capturedCsvText = '';
+    let capturedDownloadName = '';
+    const origBlob = global.Blob;
+    class CapturingBlob extends origBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        if (Array.isArray(parts)) {
+          capturedCsvText = parts.map((p) => String(p)).join('');
+        }
+      }
+    }
+    global.Blob = CapturingBlob as typeof Blob;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:custom-csv');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      capturedDownloadName = this.download;
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <AdminDashboard />
+        </MemoryRouter>,
+      );
+
+      // Loyalty tile loads and shows accounts + active points + Manage Loyalty link
+      const loyaltyTile = await screen.findByTestId('admin-dashboard-loyalty-tile');
+      expect(loyaltyTile).toHaveTextContent('Loyalty Program');
+      expect(loyaltyTile).toHaveTextContent('42 members');
+      expect(loyaltyTile).toHaveTextContent('15800 active pts');
+      expect(within(loyaltyTile).getByRole('button', { name: 'Manage Loyalty' })).toBeInTheDocument();
+
+      // Abandoned carts SKU drilldown + stale window switch to 72h+
+      const abandonedSection = screen.getByTestId('admin-dashboard-abandoned-carts');
+      expect(within(abandonedSection).getByRole('button', { name: 'View SKU' })).toBeInTheDocument();
+      fireEvent.click(within(abandonedSection).getByRole('button', { name: '72h+' }));
+      await waitFor(() => {
+        expect(adminApi.getAbandonedCarts).toHaveBeenCalledWith(72, 10, expect.any(Object));
+      });
+      expect(await within(abandonedSection).findByText('Interactive Feather Wand')).toBeInTheDocument();
+
+      // Dry Run abandoned cart reminders
+      fireEvent.click(within(abandonedSection).getByRole('button', { name: 'Dry Run' }));
+      await waitFor(() => {
+        expect(adminApi.remindAbandonedCarts).toHaveBeenCalledWith({
+          staleHours: 72,
+          limit: 20,
+          dryRun: true,
+        });
+      });
+      expect(message.info).toHaveBeenCalledWith('Dry run: 4 eligible of 5 candidates (1 in cooldown).');
+
+      // Send Reminders confirmation modal -> confirmed dispatch
+      (adminApi.remindAbandonedCarts as jest.Mock).mockResolvedValueOnce({
+        data: {
+          staleHours: 72,
+          limit: 20,
+          dryRun: false,
+          candidates: 5,
+          eligibleCount: 4,
+          sent: 4,
+          skippedCooldown: 1,
+          failed: 0,
+          cooldownHours: 24,
+        },
+      });
+      fireEvent.click(within(abandonedSection).getByRole('button', { name: 'Send Reminders' }));
+      const confirmDialog = await screen.findByRole('dialog');
+      expect(confirmDialog).toHaveTextContent('Send abandoned-cart reminder emails to eligible shoppers (72h+ inactive)?');
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Send Reminders' }));
+      await waitFor(() => {
+        expect(adminApi.remindAbandonedCarts).toHaveBeenCalledWith({
+          staleHours: 72,
+          limit: 20,
+          dryRun: false,
+        });
+      });
+      expect(message.success).toHaveBeenCalledWith('Sent 4 reminder(s) (1 skipped in cooldown, 0 failed).');
+
+      // Apply custom date range & verify CSV exports periodComparison.current + repeatBuyerStats + orderFunnel + topStockAlertDemand + custom range filename
+      fireEvent.click(screen.getByText('pages.adminDashboard.customRange'));
+      const customBar = await screen.findByTestId('admin-dashboard-custom-range');
+      const dateInputs = customBar.querySelectorAll<HTMLInputElement>('input[type="date"]');
+      fireEvent.change(dateInputs[0], { target: { value: '2026-05-01' } });
+      fireEvent.change(dateInputs[1], { target: { value: '2026-05-15' } });
+      fireEvent.click(within(customBar).getByText('Apply'));
+
+      await waitFor(() => {
+        expect(adminApi.getDashboard).toHaveBeenCalledWith(expect.objectContaining({
+          startDate: '2026-05-01',
+          endDate: '2026-05-15',
+        }));
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Export Full BI CSV/i }));
+      expect(capturedDownloadName).toContain('2026-05-01_to_2026-05-15');
+      expect(capturedCsvText).toContain('Net revenue,1200.00');
+      expect(capturedCsvText).toContain('Paid orders,10');
+      expect(capturedCsvText).toContain('Avg. order value,120.00');
+      expect(capturedCsvText).toContain('Refunded amount,50.00');
+      expect(capturedCsvText).toContain('Repeat buyers');
+      expect(capturedCsvText).toContain('35.7%');
+      expect(capturedCsvText).toContain('Order funnel');
+      expect(capturedCsvText).toContain('Restock Demand');
+      expect(capturedCsvText).toContain('Omega Salmon Oil');
+    } finally {
+      clickSpy.mockRestore();
+      global.Blob = origBlob;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
   });
 });
 

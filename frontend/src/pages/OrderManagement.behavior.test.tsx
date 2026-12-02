@@ -16,6 +16,7 @@ jest.mock('../api/admin', () => ({
     updateOrderStatus: jest.fn(),
     batchShipOrdersCsv: jest.fn(),
     downloadBatchShipTemplate: jest.fn(),
+    exportOrdersCsv: jest.fn(),
   },
 }));
 
@@ -74,6 +75,27 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.csvShipApplySuccess': `Applied: ${params?.shipped ?? 0} shipped, ${params?.failed ?? 0} failed`,
       'pages.adminOrders.csvShipDownloadBlank': 'Download Blank CSV Template',
       'pages.adminOrders.csvShipDownloadPending': 'Download Pending Orders CSV',
+      'pages.adminOrders.csvTemplateDownloadedPending': `Downloaded CSV with ${params?.count ?? 0} pending order(s).`,
+      'pages.adminOrders.csvTemplateSampleFallback': 'No pending orders found — downloaded sample CSV template instead.',
+      'pages.adminOrders.csvTemplateDownloadedBlank': 'Downloaded blank batch-ship CSV template.',
+      'pages.adminOrders.partiallyRefundedBadge': 'Partial refund',
+      'pages.adminOrders.partiallyRefundedAmount': `Refunded ${params?.refunded ?? ''} / ${params?.total ?? ''}`,
+      'pages.adminOrders.invoiceFilterAll': 'All invoices',
+      'pages.adminOrders.invoiceFilterRequested': 'CFDI requested',
+      'pages.adminOrders.invoiceFilterNotRequested': 'No invoice',
+      'pages.adminOrders.detailActionsTitle': 'Quick Actions',
+      'pages.adminOrders.detailShipAction': 'Ship Order',
+      'pages.adminOrders.detailApproveReturn': 'Approve Return',
+      'pages.adminOrders.detailRejectReturn': 'Reject Return',
+      'pages.adminOrders.detailRefundAction': 'Issue Refund',
+      'pages.adminOrders.exportOrders': 'Export orders',
+      'pages.adminOrders.exportVisibleOrders': 'Export filtered orders',
+      'pages.adminOrders.enterTracking': 'Ship order',
+      'pages.adminOrders.approveReturn': 'Approve return',
+      'pages.adminOrders.confirmApproveReturnTitle': 'Approve this return request?',
+      'pages.adminOrders.confirmApproveReturnContent': 'Customer can ship items back.',
+      'status.PENDING_SHIPMENT': 'Pending shipment',
+      'status.RETURN_REFUNDING': 'Return refunding',
       'pages.adminOrders.csvShipPartialWarning': `Partial: ${params?.shipped ?? 0} shipped, ${params?.failed ?? 0} failed`,
       'pages.adminOrders.csvShipAllFailed': `All failed: ${params?.failed ?? 0} failed`,
       'pages.adminOrders.csvShipAlreadyApplied': 'This CSV batch has already been applied. Upload a new file to run another batch.',
@@ -134,7 +156,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
       data: {
         role: 'SUPER_ADMIN',
-        permissions: ['orders', 'orders:status', 'orders:fulfillment', 'orders:payment', 'orders:refund'],
+        permissions: ['orders', 'orders:status', 'orders:fulfillment', 'orders:payment', 'orders:refund', 'orders:export'],
       },
     });
     (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
@@ -168,6 +190,12 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     });
     (adminApi.downloadBatchShipTemplate as jest.Mock).mockResolvedValue({
       data: new Blob(['\uFEFForderNo,trackingNumber,carrierCode\n'], { type: 'text/csv;charset=utf-8;' }),
+      sampleFallback: false,
+      rowCount: 3,
+    });
+    (adminApi.exportOrdersCsv as jest.Mock).mockResolvedValue({
+      data: new Blob(['\uFEFForderNo\nORD-101\n'], { type: 'text/csv;charset=utf-8;' }),
+      headers: {},
     });
     (orderApi.fetchReturnImageBlob as jest.Mock).mockResolvedValue({
       data: new Blob(['fake-image'], { type: 'image/jpeg' }),
@@ -469,12 +497,23 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         expect(createObjectURLSpy).toHaveBeenCalledTimes(1);
         expect(pendingTemplateBtn).not.toBeDisabled();
       });
+      expect(message.success).toHaveBeenCalledWith('Downloaded blank batch-ship CSV template.');
       fireEvent.click(pendingTemplateBtn);
       await waitFor(() => {
         expect(adminApi.downloadBatchShipTemplate).toHaveBeenCalledWith(true);
         expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
       });
-      expect(revokeObjectURLSpy).toHaveBeenCalledTimes(2);
+      expect(message.success).toHaveBeenCalledWith('Downloaded CSV with 3 pending order(s).');
+      (adminApi.downloadBatchShipTemplate as jest.Mock).mockResolvedValueOnce({
+        data: new Blob(['\uFEFForderNo,trackingNumber,carrierCode\nSAMPLE-1,TRK-1,dhl\n'], { type: 'text/csv;charset=utf-8;' }),
+        sampleFallback: true,
+        rowCount: 0,
+      });
+      fireEvent.click(pendingTemplateBtn);
+      await waitFor(() => {
+        expect(message.warning).toHaveBeenCalledWith('No pending orders found — downloaded sample CSV template instead.');
+      });
+      expect(revokeObjectURLSpy).toHaveBeenCalledTimes(3);
 
       const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;
       const csvFile = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-NEW,dhl\nORD-999,TRK-ERR,dhl'], 'shipments.csv', { type: 'text/csv' });
@@ -537,6 +576,130 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       await waitFor(() => {
         expect(message.success).toHaveBeenCalledWith('Applied: 1 shipped, 0 failed');
       });
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
+      Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });
+    }
+  });
+
+  it('keeps partially refunded orders & RETURN_REFUNDING orders refundable, renders partial-refund badge/amount hint, wires invoiceRequested filter to page & export, and renders permission-gated Order Detail primary actions', async () => {
+    const createObjectURLSpy = jest.fn(() => 'blob:orders-export');
+    const revokeObjectURLSpy = jest.fn();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', { writable: true, value: createObjectURLSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: revokeObjectURLSpy });
+
+    try {
+      const richOrders = [
+        {
+          id: 201,
+          orderNo: 'ORD-201',
+          userId: 11,
+          totalAmount: 200,
+          refundedAmount: 50,
+          refundedAt: '2026-06-12T10:00:00Z',
+          status: 'COMPLETED',
+          invoiceRequested: true,
+          createdAt: '2026-06-10T10:00:00Z',
+        },
+        {
+          id: 202,
+          orderNo: 'ORD-202',
+          userId: 12,
+          totalAmount: 150,
+          status: 'RETURN_REFUNDING',
+          returnReason: 'Stuck refund retry',
+          createdAt: '2026-06-11T10:00:00Z',
+        },
+        {
+          id: 203,
+          orderNo: 'ORD-203',
+          userId: 13,
+          totalAmount: 95,
+          status: 'PENDING_SHIPMENT',
+          createdAt: '2026-06-12T10:00:00Z',
+        },
+        {
+          id: 204,
+          orderNo: 'ORD-204',
+          userId: 14,
+          totalAmount: 120,
+          status: 'RETURN_REQUESTED',
+          returnReason: 'Wrong size',
+          createdAt: '2026-06-13T10:00:00Z',
+        },
+      ];
+      (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+        data: {
+          items: richOrders,
+          page: 1,
+          size: 20,
+          total: richOrders.length,
+          totalPages: 1,
+          summary: {},
+        },
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/admin/orders']}>
+          <OrderManagement />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Partial refund')).toBeInTheDocument();
+      expect(screen.getByText('Refunded $50.00 / $200.00')).toBeInTheDocument();
+
+      // Partially refunded order (even with refundedAt set) AND stuck RETURN_REFUNDING order both expose Refund CTA
+      expect(screen.getByRole('button', { name: 'Refund now: ORD-201' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Refund now: ORD-202' })).toBeInTheDocument();
+
+      // Invoice filter wired to getOrdersPage & exportOrdersCsv
+      const invoiceSelect = screen.getByRole('button', { name: /All invoices/i });
+      fireEvent.click(invoiceSelect);
+      const cfdiOption = await screen.findByRole('option', { name: 'CFDI requested' });
+      fireEvent.click(cfdiOption);
+
+      await waitFor(() => {
+        expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+          expect.objectContaining({ invoiceRequested: true }),
+          expect.any(Object),
+        );
+      });
+
+      const exportBtn = screen.getByRole('button', { name: /Export filtered orders/i });
+      fireEvent.click(exportBtn);
+      await waitFor(() => {
+        expect(adminApi.exportOrdersCsv).toHaveBeenCalledWith(
+          expect.objectContaining({ invoiceRequested: true }),
+        );
+      });
+
+      // Order Detail inline primary action bar for PENDING_SHIPMENT -> Ship Order opens shipping modal
+      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-203' }));
+      const shipBar = await screen.findByTestId('admin-order-detail-primary-actions');
+      expect(within(shipBar).getByText('Quick Actions')).toBeInTheDocument();
+      fireEvent.click(within(shipBar).getByRole('button', { name: 'Ship Order: ORD-203' }));
+      const shippingDialog = await screen.findByRole('dialog');
+      expect(within(shippingDialog).getByRole('button', { name: 'Ship order: ORD-203' })).toBeInTheDocument();
+      fireEvent.click(within(shippingDialog).getByRole('button', { name: /Cancel/i }));
+
+      // Order Detail inline primary action bar for RETURN_REQUESTED -> Approve Return & Reject Return
+      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-204' }));
+      const returnBar = await screen.findByTestId('admin-order-detail-primary-actions');
+      expect(within(returnBar).getByRole('button', { name: 'Approve Return: ORD-204' })).toBeInTheDocument();
+      expect(within(returnBar).getByRole('button', { name: 'Reject Return: ORD-204' })).toBeInTheDocument();
+      expect(within(returnBar).getByRole('button', { name: 'Issue Refund: ORD-204' })).toBeInTheDocument();
+      fireEvent.click(within(returnBar).getByRole('button', { name: 'Approve Return: ORD-204' }));
+      const confirmDialog = await screen.findByRole('dialog');
+      expect(confirmDialog).toHaveTextContent('Approve this return request?');
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: /Cancel/i }));
+
+      // Order Detail inline primary action bar for RETURN_REFUNDING -> Issue Refund opens refund modal
+      fireEvent.click(screen.getByRole('button', { name: 'Items: ORD-202' }));
+      const refundBar = await screen.findByTestId('admin-order-detail-primary-actions');
+      fireEvent.click(within(refundBar).getByRole('button', { name: 'Issue Refund: ORD-202' }));
+      expect(await screen.findByTestId('admin-order-refund-amount-section')).toBeInTheDocument();
     } finally {
       Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
       Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });

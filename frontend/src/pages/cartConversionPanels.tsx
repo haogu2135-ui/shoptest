@@ -166,6 +166,7 @@ export type CartOrderSummaryProps = {
   freeShippingUnlocked: boolean;
   goCheckout: () => void;
   hasStaleCartData: boolean;
+  mxnBillingDisclosure?: string | null;
   originalSubtotal?: number;
   selectedTotal: number;
   selectedUnitCount: number;
@@ -184,6 +185,7 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   freeShippingUnlocked,
   goCheckout,
   hasStaleCartData,
+  mxnBillingDisclosure = null,
   originalSubtotal,
   selectedTotal,
   selectedUnitCount,
@@ -250,6 +252,12 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
         {checkoutSubmitting ? t('pages.cart.checkoutSyncing') : t('pages.cart.checkout')}
       </ShopButton>
     </div>
+    {mxnBillingDisclosure ? (
+      <p className="cart-page__summaryMxnDisclosure" data-cart-summary-mxn-disclosure="true" role="note">
+        <ShopIcon path={SI.global} aria-hidden="true" />
+        <span>{mxnBillingDisclosure}</span>
+      </p>
+    ) : null}
     <div className="cart-page__trustBar" aria-label={t('pages.cart.trustTitle')}>
       <div className="cart-page__trustItem">
         <ShopIcon path={SI.lock} aria-hidden="true" />

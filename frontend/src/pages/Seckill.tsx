@@ -16,7 +16,7 @@ import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useDocumentVisibility } from '../hooks/useDocumentVisibility';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
-import { convertMxnToMarketAmount } from '../utils/market';
+import { convertMxnToMarketAmount, formatMarketMoney, isNonBaseCurrency } from '../utils/market';
 import { usePageTitle } from '../hooks/usePageTitle';
 import type { PaymentChannel, SeckillCampaign, SeckillItem, UserAddress, UserProfile } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
@@ -1142,6 +1142,17 @@ const Seckill: React.FC = () => {
                   <span>{t('pages.seckill.totalPayable')}</span>
                   <strong>{formatMoney(estimatedTotal)}</strong>
                 </div>
+                {isNonBaseCurrency(currency) ? (
+                  <p className="seckill-purchase__mxnDisclosure" data-seckill-mxn-disclosure="true" role="note">
+                    <ShopIcon path={SI.global} aria-hidden="true" />
+                    <span>
+                      {t('pages.checkout.mxnBillingDisclosure', {
+                        currency,
+                        amount: formatMarketMoney(estimatedTotal, 'MXN'),
+                      })}
+                    </span>
+                  </p>
+                ) : null}
               </div>
               <p className="seckill-purchase__shippingNote">{shippingFeeNote}</p>
               {selected.item.remaining <= 0 ? (

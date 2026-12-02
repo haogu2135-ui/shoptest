@@ -12,7 +12,8 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse } from '../types';
+import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import {
@@ -81,6 +82,8 @@ t: OrderTrackingTranslate;
   canceling: boolean;
   confirmingReceipt: boolean;
   reordering?: boolean;
+  reorderSummary?: OrderReorderResponse | null;
+  onCloseReorderSummary?: () => void;
   returning: boolean;
   returnShipping: boolean;
   order: OrderCustomer | null;
@@ -1066,6 +1069,8 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   canceling,
   confirmingReceipt,
   reordering,
+  reorderSummary = null,
+  onCloseReorderSummary,
   returning,
   returnShipping,
   order,
@@ -1658,6 +1663,18 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         onOk={confirmReceipt}
         onCancel={() => { if (!confirmingReceipt) setReceiptConfirmOpen(false); }}
       />
+      {onCloseReorderSummary ? (
+        <ReorderSummaryModal
+          summary={reorderSummary ?? null}
+          onClose={onCloseReorderSummary}
+          onGoToCart={() => {
+            onCloseReorderSummary();
+            navigate('/cart');
+          }}
+          formatMoney={formatMoney}
+          t={t}
+        />
+      ) : null}
       {invoiceModalOpen && canShowFullTrackingDetails && !detailsRestricted && order && setInvoiceModalOpen ? (
         <Suspense fallback={null}>
           <LazyOrderInvoiceModal

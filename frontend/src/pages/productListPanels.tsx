@@ -225,44 +225,21 @@ export const ProductListFilterPanel: React.FC<{
   const isPriceRangeFiltered = priceFilterActive ?? (
     rangeMin > 0 || rangeMax < maxCatalogPrice
   );
-  const [minInput, setMinInput] = useState<string>(() => (
-    isPriceRangeFiltered && rangeMin > 0
-      ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
-      : ''
-  ));
-  const [maxInput, setMaxInput] = useState<string>(() => (
-    isPriceRangeFiltered && rangeMax < maxCatalogPrice
-      ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
-      : ''
-  ));
+  const syncedMinInput = isPriceRangeFiltered && rangeMin > 0
+    ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
+    : '';
+  const syncedMaxInput = isPriceRangeFiltered && rangeMax < maxCatalogPrice
+    ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
+    : '';
+  const [minInput, setMinInput] = useState<string>(syncedMinInput);
+  const [maxInput, setMaxInput] = useState<string>(syncedMaxInput);
   const [rangeError, setRangeError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isPriceRangeFiltered) {
-      setMinInput('');
-      setMaxInput('');
-      setRangeError(null);
-      return;
-    }
-    setMinInput(
-      rangeMin > 0
-        ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
-        : '',
-    );
-    setMaxInput(
-      rangeMax < maxCatalogPrice
-        ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
-        : '',
-    );
+    setMinInput(syncedMinInput);
+    setMaxInput(syncedMaxInput);
     setRangeError(null);
-  }, [
-    currency,
-    effectiveRate,
-    isPriceRangeFiltered,
-    maxCatalogPrice,
-    rangeMax,
-    rangeMin,
-  ]);
+  }, [currency, syncedMaxInput, syncedMinInput]);
 
   const pricePresets = useMemo(
     () => buildPricePresetOptions(maxCatalogPrice, formatMoney, t),
@@ -367,7 +344,7 @@ export const ProductListFilterPanel: React.FC<{
       ) : null}
       <form className="product-list__priceInputs" onSubmit={handleApplyRange} noValidate>
         <div className="product-list__priceInputRow">
-          <div className="product-list__priceInputField">
+          <div className="product-list__priceInputField" data-price-min-field="true">
             <label htmlFor={minInputId} className="product-list__priceInputLabel">
               {t('pages.productList.priceMinLabel')}
             </label>
@@ -380,7 +357,6 @@ export const ProductListFilterPanel: React.FC<{
               value={minInput}
               placeholder="0"
               aria-label={t('pages.productList.priceMinLabel')}
-              data-price-min-input="true"
               onChange={(event) => {
                 setMinInput(event.target.value);
                 if (rangeError) setRangeError(null);
@@ -388,7 +364,7 @@ export const ProductListFilterPanel: React.FC<{
             />
           </div>
           <span className="product-list__priceInputSep" aria-hidden="true">–</span>
-          <div className="product-list__priceInputField">
+          <div className="product-list__priceInputField" data-price-max-field="true">
             <label htmlFor={maxInputId} className="product-list__priceInputLabel">
               {t('pages.productList.priceMaxLabel')}
             </label>
@@ -401,7 +377,6 @@ export const ProductListFilterPanel: React.FC<{
               value={maxInput}
               placeholder={maxDisplayPlaceholder}
               aria-label={t('pages.productList.priceMaxLabel')}
-              data-price-max-input="true"
               onChange={(event) => {
                 setMaxInput(event.target.value);
                 if (rangeError) setRangeError(null);

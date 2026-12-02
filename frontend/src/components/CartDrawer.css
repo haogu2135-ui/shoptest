@@ -2809,3 +2809,23 @@ body .cart-drawer-popconfirm.shop-popconfirm {
 .cart-drawer__addOnAnchor {
   scroll-margin-top: 12px;
 }
+
+.cart-drawer__mxnDisclosure {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #d7e5dc;
+  background: #f4faf6;
+  color: #365646;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cart-drawer__mxnDisclosure .shop-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #124734;
+}

@@ -740,7 +740,7 @@ const ProductDetail: React.FC = () => {
     }
     let disposed = false;
     const abortController = new AbortController();
-    productApi.getBoughtTogether(productId, 4, { signal: abortController.signal })
+    Promise.resolve(productApi.getBoughtTogether(productId, 4, { signal: abortController.signal }))
       .then((response) => {
         if (disposed || abortController.signal.aborted) return;
         const rawItems = Array.isArray(response?.data?.items) ? response.data.items : [];

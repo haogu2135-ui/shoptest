@@ -5,10 +5,11 @@ import ShopInputNumber from './ShopInputNumber';
 import ShopButton from './ShopButton';
 import ShopPopconfirm from './ShopPopconfirm';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, createApiAbortController } from '../api';
-import type { CartItem, ProductPublic as Product } from '../types';
+import { cartApi, createApiAbortController, paymentApi } from '../api';
+import type { CartItem, PaymentChannel, ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
+import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
 import { useCartQuantitySync } from '../hooks/useCartQuantitySync';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import {
@@ -32,7 +33,7 @@ import {
   type SaveForLaterUpdatedEventDetail,
 } from '../utils/saveForLater';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
-import { paymentMethodLabel } from '../utils/paymentMethods';
+import { filterPaymentChannelsForMarket, resolvePaymentChannelTitle } from '../utils/paymentMethods';
 import { hasAuthenticatedCartSession, syncCheckoutCartItemIds } from '../utils/cartSession';
 import {
   canCartItemCheckout as canCheckout,
@@ -63,18 +64,16 @@ import './CartDrawer.css';
 
 const AddOnAssistant = React.lazy(() => import('./AddOnAssistant'));
 const PetPersonalizedAssistant = React.lazy(() => import('./PetPersonalizedAssistant'));
-const expressPaymentCodesByCurrency: Record<string, string[]> = {
-  MXN: ['MERCADO_PAGO', 'SPEI', 'OXXO', 'MX_LOCAL_CARD'],
-  USD: ['SHOP_PAY', 'PAYPAL', 'APPLE_PAY', 'GOOGLE_PAY'],
-  CAD: ['PAYPAL', 'APPLE_PAY', 'GOOGLE_PAY', 'STRIPE'],
-  EUR: ['PAYPAL', 'APPLE_PAY', 'GOOGLE_PAY', 'STRIPE'],
-  GBP: ['PAYPAL', 'APPLE_PAY', 'GOOGLE_PAY', 'STRIPE'],
-};
 
 const expressPaymentIcon = (code: string) => {
-  if (code === 'APPLE_PAY') return <ShopIcon path={SI.apple} />;
-  if (code === 'GOOGLE_PAY') return <ShopIcon path={SI.google} />;
-  if (code === 'STRIPE' || code === 'MX_LOCAL_CARD') return <ShopIcon path={SI.creditCard} />;
+  const normalized = String(code || '').trim().toUpperCase();
+  if (normalized === 'APPLE_PAY') return <ShopIcon path={SI.apple} />;
+  if (normalized === 'GOOGLE_PAY') return <ShopIcon path={SI.google} />;
+  if (normalized === 'ALIPAY') return <ShopIcon path={SI.alipay} />;
+  if (normalized === 'WECHAT' || normalized === 'WECHAT_PAY') return <ShopIcon path={SI.wechat} />;
+  if (normalized === 'STRIPE' || normalized === 'VISA' || normalized === 'MX_LOCAL_CARD' || normalized === 'UNIONPAY') {
+    return <ShopIcon path={SI.creditCard} />;
+  }
   return <ShopIcon path={SI.wallet} />;
 };
 
@@ -104,6 +103,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [updatingQuantityIds, setUpdatingQuantityIds] = useState<Record<number, boolean>>({});
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
   const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getActiveSavedForLaterItems().length);
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
+  const paymentChannelsLoadedRef = useRef(false);
   const mountedRef = useRef(true);
   const openRef = useRef(false);
   const authTokenRef = useRef(String(getLocalStorageItem('token') || '').trim());
@@ -464,7 +465,34 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         ? renderDrawerAmountText(t('pages.cart.drawerExpressGiftHint', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount))
         : renderDrawerAmountText(t('pages.cart.drawerExpressAddOnHint', { amount: formatMoney(benefitTarget.remainingAmount) }), formatMoney(benefitTarget.remainingAmount))
       : t('pages.cart.drawerExpressReadyHint');
-  const expressPaymentCodes = expressPaymentCodesByCurrency[currency] || expressPaymentCodesByCurrency.USD;
+  useEffect(() => {
+    if (!open || paymentChannelsLoadedRef.current || typeof paymentApi?.getChannels !== 'function') return;
+    const controller = createApiAbortController();
+    let disposed = false;
+    const loadChannels = async () => {
+      try {
+        const response = await paymentApi.getChannels({ signal: controller.signal });
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        const nextChannels = Array.isArray(response?.data) ? response.data : [];
+        paymentChannelsLoadedRef.current = true;
+        setPaymentChannels(nextChannels);
+      } catch (error: unknown) {
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        reportNonBlockingError('CartDrawer.loadPaymentChannels', error);
+        setPaymentChannels([]);
+      }
+    };
+    void loadChannels();
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [open]);
+
+  const expressPaymentChannels = useMemo(
+    () => filterPaymentChannelsForMarket(paymentChannels, { currency }).slice(0, 4),
+    [currency, paymentChannels],
+  );
   const drawerHighlights = [
     {
       key: 'ready',
@@ -1077,7 +1105,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           </div>
         ) : null}
 
-        {items.length > 0 ? (
+        {items.length > 0 && expressPaymentChannels.length > 0 ? (
           <details className="cart-drawer__boostPanel">
             <summary>
               <span>
@@ -1088,25 +1116,24 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
             </summary>
             <div className="cart-drawer__expressWrap">
               <div className="cart-drawer__express cart-drawer__expressCompact">
-                {expressPaymentCodes.map((code) => (
-                  (() => {
-                    const paymentLabel = paymentMethodLabel(code, t);
-                    const expressPaymentActionLabel = `${t('pages.checkout.expressCheckout')}: ${paymentLabel}, ${formatMoney(subtotal)}`;
-                    return (
-                      <ShopButton
-                        key={code}
-                        disabled={!drawerReady || checkoutSubmitting}
-                        loading={checkoutPaymentSubmitting === code}
-                        icon={expressPaymentIcon(code)}
-                        aria-label={expressPaymentActionLabel}
-                        title={expressPaymentActionLabel}
-                        onClick={() => goCheckout(code)}
-                      >
-                        {paymentLabel}
-                      </ShopButton>
-                    );
-                  })()
-                ))}
+                {expressPaymentChannels.map((channel) => {
+                  const code = channel.code;
+                  const paymentLabel = resolvePaymentChannelTitle(channel, t);
+                  const expressPaymentActionLabel = `${t('pages.checkout.expressCheckout')}: ${paymentLabel}, ${formatMoney(subtotal)}`;
+                  return (
+                    <ShopButton
+                      key={code}
+                      disabled={!drawerReady || checkoutSubmitting}
+                      loading={checkoutPaymentSubmitting === code}
+                      icon={expressPaymentIcon(code)}
+                      aria-label={expressPaymentActionLabel}
+                      title={expressPaymentActionLabel}
+                      onClick={() => goCheckout(code)}
+                    >
+                      {paymentLabel}
+                    </ShopButton>
+                  );
+                })}
               </div>
             </div>
           </details>
@@ -1140,6 +1167,21 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
             <span className="cart-drawer__text">{t('common.subtotal')}</span>
             <span className="cart-drawer__text cart-drawer__text--strong commerce-money">{formatMoney(subtotal)}</span>
           </div>
+          {isNonBaseCurrency(currency) && checkoutItems.length > 0 ? (
+            <p
+              className="cart-drawer__mxnDisclosure"
+              data-cart-drawer-mxn-disclosure="true"
+              role="note"
+            >
+              <ShopIcon path={SI.global} aria-hidden="true" />
+              <span>
+                {t('pages.cart.mxnBillingDisclosure', {
+                  currency,
+                  amount: formatMarketMoney(subtotal, 'MXN'),
+                })}
+              </span>
+            </p>
+          ) : null}
           <div className="cart-drawer__footerActions">
             <ShopButton
               type="primary"

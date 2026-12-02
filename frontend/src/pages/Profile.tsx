@@ -4,10 +4,7 @@ import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LoyaltySummary, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, UserAddress, UserProfile } from '../types';
 import { createApiAbortController, loyaltyApi, orderApi } from '../api';
-import ShopAlert from '../components/ShopAlert';
-import ShopButton from '../components/ShopButton';
-import { ShopIcon, SI } from '../components/ShopIcon';
-import ShopModal from '../components/ShopModal';
+import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import { getApiErrorMessage } from '../utils/apiError';
 import { isReturnReasonReady, normalizeReturnReason } from '../utils/returnFlow';
@@ -55,7 +52,6 @@ import {
   resolveProfilePetShoppingFocus,
   resolveProfilePetSizeLabel,
   resolveProfilePetTypeLabel,
-  resolveProfileReorderReasonLabel,
   type OrderActionHint,
 } from '../utils/profileHelpers';
 import { useProfilePaymentActions } from '../hooks/useProfilePaymentActions';
@@ -1195,106 +1191,20 @@ const Profile: React.FC = () => {
     redeemingRewardCode,
   });
 
-  const reorderHasChanges = Boolean(
-    reorderSummary
-    && (
-      reorderSummary.adjustedItems.length > 0
-      || reorderSummary.unavailableItems.length > 0
-      || reorderSummary.priceChanges.length > 0
-    ),
-  );
-
   return (
     <>
       <ProfileMainShell {...shellProps} />
-      <ShopModal
-        title={t('pages.profile.reorderSummaryTitle')}
-        open={Boolean(reorderSummary)}
+      <ReorderSummaryModal
+        summary={reorderSummary}
         onClose={() => setReorderSummary(null)}
-        closeLabel={t('common.close')}
-        width={520}
-        className="profile-mobile-safe-modal profile-reorder-summary-modal"
-        footer={(
-          <div className="profile-reorder-summary__footer">
-            <ShopButton onClick={() => setReorderSummary(null)}>
-              {t('common.close')}
-            </ShopButton>
-            {(reorderSummary?.addedCount ?? 0) > 0 ? (
-              <ShopButton
-                type="primary"
-                icon={<ShopIcon path={SI.cart} />}
-                data-profile-reorder-go-to-cart="true"
-                onClick={() => {
-                  setReorderSummary(null);
-                  setOrderDetailVisible(false);
-                  navigate('/cart');
-                }}
-              >
-                {t('pages.profile.reorderGoToCart')}
-              </ShopButton>
-            ) : null}
-          </div>
-        )}
-      >
-        {reorderSummary ? (
-          <div className="profile-reorder-summary" data-profile-reorder-summary="true">
-            <ShopAlert
-              type={reorderSummary.addedCount > 0 ? (reorderHasChanges ? 'warning' : 'success') : 'warning'}
-              showIcon
-              message={reorderSummary.addedCount > 0
-                ? t('pages.profile.reorderAddedCount', { count: reorderSummary.addedCount })
-                : t('pages.profile.reorderNothingAdded')}
-            />
-            {reorderSummary.adjustedItems.length > 0 ? (
-              <div className="profile-reorder-summary__section" data-profile-reorder-adjusted="true">
-                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderAdjustedTitle')}</h4>
-                <ul className="profile-reorder-summary__list">
-                  {reorderSummary.adjustedItems.map((item, idx) => (
-                    <li key={`${item.productId}-${idx}`}>
-                      {t('pages.profile.reorderAdjustedLine', {
-                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
-                        addedQty: item.addedQty,
-                        requestedQty: item.requestedQty,
-                      })}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {reorderSummary.unavailableItems.length > 0 ? (
-              <div className="profile-reorder-summary__section" data-profile-reorder-unavailable="true">
-                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderUnavailableTitle')}</h4>
-                <ul className="profile-reorder-summary__list">
-                  {reorderSummary.unavailableItems.map((item, idx) => (
-                    <li key={`${item.productId}-${idx}`}>
-                      {t('pages.profile.reorderUnavailableLine', {
-                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
-                        reason: resolveProfileReorderReasonLabel(item.reason, t),
-                      })}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {reorderSummary.priceChanges.length > 0 ? (
-              <div className="profile-reorder-summary__section" data-profile-reorder-price-changes="true">
-                <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderPriceChangesTitle')}</h4>
-                <ul className="profile-reorder-summary__list">
-                  {reorderSummary.priceChanges.map((item, idx) => (
-                    <li key={`${item.productId}-${idx}`}>
-                      {t('pages.profile.reorderPriceChangeLine', {
-                        name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
-                        oldPrice: formatMoney(item.oldPrice),
-                        currentPrice: formatMoney(item.currentPrice),
-                      })}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </ShopModal>
+        onGoToCart={() => {
+          setReorderSummary(null);
+          setOrderDetailVisible(false);
+          navigate('/cart');
+        }}
+        formatMoney={formatMoney}
+        t={t}
+      />
     </>
   );
 };

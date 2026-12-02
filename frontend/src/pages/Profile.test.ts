@@ -726,9 +726,31 @@ ${paymentModal}`;
     expect(returnModals).toContain('accept="image/jpeg,image/png,image/gif"');
     expect(returnModals).not.toContain('image/webp');
     expect(returnModals).toContain("t('pages.profile.returnQtyAria'");
-    expect(source).toContain("t('pages.profile.reorderSummaryTitle')");
-    expect(source).toContain("t('pages.profile.reorderGoToCart')");
+    expect(source).toContain('<ReorderSummaryModal');
+    const reorderModalSource = fs.readFileSync(path.resolve(__dirname, '../components/ReorderSummaryModal.tsx'), 'utf8');
+    expect(reorderModalSource).toContain("t('pages.profile.reorderSummaryTitle')");
+    expect(reorderModalSource).toContain("t('pages.profile.reorderGoToCart')");
     expect(readProfileOrderActionsSource()).toContain('orderApi.reorder(');
+  });
+
+  it('refreshes Profile rewards after order mutations/errors, renders redeemed voucher card, and localizes refresh/points', () => {
+    const source = readProfileSource();
+    const rewardsPanel = fs.readFileSync(path.resolve(__dirname, 'profileRewardsPanel.tsx'), 'utf8');
+    const orderActions = readProfileOrderActionsSource();
+
+    expect(source).toContain('LOYALTY_UPDATED_EVENT');
+    expect(source).toContain('loyaltyLoadedForUserRef.current = null;');
+    expect(source).toContain('window.addEventListener(LOYALTY_UPDATED_EVENT, handleLoyaltyUpdated);');
+    expect(orderActions).toContain("const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';");
+    expect(orderActions).toContain('dispatchDomEvent(LOYALTY_UPDATED_EVENT);');
+    expect(rewardsPanel).toContain("t('pages.profile.rewardsRefresh')");
+    expect(rewardsPanel).toContain("t('pages.profile.pointsWithUnit'");
+    expect(rewardsPanel).not.toContain('} pts');
+    expect(rewardsPanel).toContain('data-profile-redeemed-voucher="true"');
+    expect(rewardsPanel).toContain("t('pages.profile.redeemedVoucherTitle')");
+    expect(rewardsPanel).toContain("t('pages.profile.redeemedVoucherCopy')");
+    expect(rewardsPanel).toContain("t('pages.profile.redeemedVoucherUseCart')");
+    expect(rewardsPanel).toContain("t('pages.profile.redeemedVoucherUseCheckout')");
   });
 
 });

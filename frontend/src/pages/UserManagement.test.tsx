@@ -11,6 +11,8 @@ jest.mock('../api/admin', () => ({
     updateUser: jest.fn(),
     deleteUser: jest.fn(),
     assignUserRole: jest.fn(),
+    getUserLoyalty: jest.fn(),
+    adjustUserLoyalty: jest.fn(),
   },
 }));
 
@@ -322,5 +324,169 @@ describe('UserManagement admin search', () => {
     fireEvent.click(editBtn);
 
     expect(await screen.findByText('pages.adminUsers.identityReadOnlyNote')).toBeInTheDocument();
+  });
+
+  it('opens the Loyalty Console modal for registered users, submits adjustment with loyalty:adjust, and refreshes ledger', async () => {
+    (mockUserApi.getProfile as jest.Mock).mockResolvedValue({ data: { id: 1, role: 'ADMIN', roleCode: 'ADMIN' } });
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['users', 'loyalty', 'loyalty:adjust'] },
+    });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([
+      buildUser(15, 'sofia'),
+      { ...buildUser(16, 'guest_shopper'), status: 'GUEST' },
+    ]));
+    (mockAdminApi.getUserLoyalty as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          user: { id: 15, username: 'sofia', email: 'sofia@example.com', status: 'ACTIVE' },
+          account: {
+            userId: 15,
+            pointsBalance: 320,
+            lifetimePoints: 500,
+            lifetimeSpend: 250.5,
+            tier: 'SILVER',
+            tierMultiplier: 1.25,
+            nextTier: 'GOLD',
+            spendToNextTier: 249.5,
+          },
+          ledger: {
+            items: [
+              {
+                id: 901,
+                deltaPoints: 320,
+                balanceAfter: 320,
+                eventType: 'ORDER_EARN',
+                description: 'Order #1001',
+                createdAt: '2026-12-01T10:00:00Z',
+              },
+            ],
+            page: 0,
+            size: 10,
+            total: 1,
+            totalPages: 1,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          user: { id: 15, username: 'sofia', email: 'sofia@example.com', status: 'ACTIVE' },
+          account: {
+            userId: 15,
+            pointsBalance: 470,
+            lifetimePoints: 650,
+            lifetimeSpend: 250.5,
+            tier: 'SILVER',
+            tierMultiplier: 1.25,
+            nextTier: 'GOLD',
+            spendToNextTier: 249.5,
+          },
+          ledger: {
+            items: [
+              {
+                id: 902,
+                deltaPoints: 150,
+                balanceAfter: 470,
+                eventType: 'ADMIN_ADJUST',
+                description: 'Delayed shipment credit',
+                createdAt: '2026-12-01T12:00:00Z',
+              },
+            ],
+            page: 0,
+            size: 10,
+            total: 2,
+            totalPages: 1,
+          },
+        },
+      });
+    (mockAdminApi.adjustUserLoyalty as jest.Mock).mockResolvedValueOnce({
+      data: {
+        account: {
+          userId: 15,
+          pointsBalance: 470,
+          lifetimePoints: 650,
+          lifetimeSpend: 250.5,
+          tier: 'SILVER',
+          tierMultiplier: 1.25,
+          nextTier: 'GOLD',
+          spendToNextTier: 249.5,
+        },
+        ledgerEntry: {
+          id: 902,
+          deltaPoints: 150,
+          balanceAfter: 470,
+          eventType: 'ADMIN_ADJUST',
+          description: 'Delayed shipment credit',
+          createdAt: '2026-12-01T12:00:00Z',
+        },
+        idempotentReplay: false,
+      },
+    });
+
+    renderPage();
+    await screen.findByText('sofia');
+
+    // Guest users do not get a Loyalty button
+    expect(screen.queryByRole('button', { name: /pages\.adminLoyalty\.manageButton: guest_shopper/i })).not.toBeInTheDocument();
+
+    const loyaltyBtn = await screen.findByRole('button', { name: /pages\.adminLoyalty\.manageButton: sofia/i });
+    fireEvent.click(loyaltyBtn);
+
+    expect(await screen.findByTestId('admin-loyalty-modal')).toBeInTheDocument();
+    expect(await screen.findByTestId('admin-loyalty-points-balance')).toHaveTextContent('320');
+    expect(screen.getByText('Order #1001')).toBeInTheDocument();
+
+    const deltaInput = screen.getByLabelText(/pages\.adminLoyalty\.pointsDeltaLabel/i);
+    const reasonInput = screen.getByLabelText(/pages\.adminLoyalty\.reasonLabel/i);
+    fireEvent.change(deltaInput, { target: { value: '150' } });
+    fireEvent.change(reasonInput, { target: { value: 'Delayed shipment credit' } });
+
+    const submitBtn = screen.getByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(mockAdminApi.adjustUserLoyalty).toHaveBeenCalledWith(
+        15,
+        expect.objectContaining({
+          pointsDelta: 150,
+          reason: 'Delayed shipment credit',
+          idempotencyKey: expect.any(String),
+        }),
+      );
+    });
+    expect(await screen.findByText('Delayed shipment credit')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-loyalty-points-balance')).toHaveTextContent('470');
+  });
+
+  it('shows read-only loyalty notice when operator lacks loyalty:adjust permission', async () => {
+    (mockUserApi.getProfile as jest.Mock).mockResolvedValue({ data: { id: 2, role: 'ADMIN', roleCode: 'ADMIN' } });
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['users', 'loyalty'] },
+    });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(18, 'diego')]));
+    (mockAdminApi.getUserLoyalty as jest.Mock).mockResolvedValueOnce({
+      data: {
+        user: { id: 18, username: 'diego', status: 'ACTIVE' },
+        account: {
+          userId: 18,
+          pointsBalance: 50,
+          lifetimePoints: 50,
+          lifetimeSpend: 40,
+          tier: 'BRONZE',
+          tierMultiplier: 1,
+          nextTier: 'SILVER',
+          spendToNextTier: 160,
+        },
+        ledger: { items: [], page: 0, size: 10, total: 0, totalPages: 0 },
+      },
+    });
+
+    renderPage();
+    await screen.findByText('diego');
+
+    const loyaltyBtn = await screen.findByRole('button', { name: /pages\.adminLoyalty\.manageButton: diego/i });
+    fireEvent.click(loyaltyBtn);
+
+    expect(await screen.findByTestId('loyalty-no-adjust-permission')).toHaveTextContent('pages.adminLoyalty.noAdjustPermission');
+    expect(screen.queryByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' })).not.toBeInTheDocument();
   });
 });

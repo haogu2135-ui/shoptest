@@ -829,3 +829,23 @@ body.shop-mobile-app.shop-mobile-app .shop-app-shell .seckill-page__heroStat :wh
 body .seckill-purchase__selectPopup.shop-select__popup {
   z-index: 10020 !important;
 }
+
+.seckill-purchase__mxnDisclosure {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #d7e5dc;
+  background: #f4faf6;
+  color: #365646;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.seckill-purchase__mxnDisclosure .shop-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #124734;
+}
