@@ -534,7 +534,8 @@
       "publishConfirm": "¿Publicar esta campaña relámpago en vivo ahora?",
       "endAfterStart": "La fecha de finalización debe ser posterior a la fecha de inicio.",
       "closeModal": "Cerrar modal de campaña",
-      "loadErrorTitle": "No se pudieron cargar las campañas relámpago"
+      "loadErrorTitle": "No se pudieron cargar las campañas relámpago",
+      "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base."
     },
     "support": {
       "title": "Soporte en línea",

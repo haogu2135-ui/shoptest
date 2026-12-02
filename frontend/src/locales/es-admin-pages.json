@@ -2295,9 +2295,6 @@
       "customer360ViewOrder": "Ver pedido",
       "customer360InsertOrderSnippet": "Insertar estado",
       "customer360NoPermission": "Se requieren permisos adicionales de pedidos o lealtad para ver esta sección."
-    },
-    "adminSeckill": {
-      "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base."
     }
   },
   "adminLayout": {
