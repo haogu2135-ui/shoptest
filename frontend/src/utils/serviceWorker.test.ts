@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import vm from 'vm';
 import {
   SERVICE_WORKER_PATH,
   registerServiceWorker,
@@ -122,10 +123,13 @@ describe('serviceWorker registration helper & sw.js safety contract', () => {
     };
     const failingFetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
-    // Execute sw.js inside an isolated function scope
-    // eslint-disable-next-line no-new-func
-    const runner = new Function('self', 'caches', 'fetch', swSource);
-    runner(fakeSelf, fakeCaches, failingFetch);
+    // Execute sw.js inside an isolated VM context
+    vm.runInNewContext(swSource, {
+      self: fakeSelf,
+      caches: fakeCaches,
+      fetch: failingFetch,
+      URL,
+    });
 
     expect(typeof listeners.fetch).toBe('function');
 

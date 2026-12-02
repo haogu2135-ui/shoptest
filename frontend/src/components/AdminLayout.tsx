@@ -7,11 +7,12 @@ import {
   NotificationOutlined, TagsOutlined, TruckOutlined, SoundOutlined,
   SafetyCertificateOutlined, AuditOutlined, ApiOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined,
   FileTextOutlined, ThunderboltOutlined, ControlOutlined, AlertOutlined, StopOutlined, CameraOutlined,
-  BugOutlined, MenuOutlined, GlobalOutlined, SearchOutlined, UserOutlined,
+  BugOutlined, MenuOutlined, GlobalOutlined, SearchOutlined, UserOutlined, CrownOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { clearStoredAuthSession, createApiAbortController, userApi } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
+import type { Order, Product, User } from '../types';
 import {
   ensureAdminSpanishPack,
   LANGUAGE_LABELS,
@@ -24,6 +25,8 @@ import {
   BUGS_ACCESS_PERMISSIONS,
   BUGS_WRITE_PERMISSION,
   DOCKER_READ_PERMISSION,
+  LOYALTY_PAGE_PERMISSION,
+  REGISTRY_STATUS_PERMISSION,
   getEffectiveRole,
   isAdminRole,
   isSuperAdminRole,
@@ -38,6 +41,7 @@ import ErrorBoundary from './ErrorBoundary';
 import SkipToContentLink, { MAIN_CONTENT_ID } from './SkipToContentLink';
 import ShopButton from './ShopButton';
 import ShopDrawer from './ShopDrawer';
+import ShopModal from './ShopModal';
 import ShopSpin from './ShopSpin';
 import ShopBadge from './ShopBadge';
 import ShopTooltip from './ShopTooltip';
@@ -84,6 +88,7 @@ const ADMIN_ROUTE_GROUP_MAP: Record<string, AdminMenuGroupKey> = {
   '/admin/seckill': 'group:orders',
   '/admin/announcements': 'group:orders',
   '/admin/users': 'group:customers',
+  '/admin/loyalty': 'group:customers',
   '/admin/support': 'group:customers',
   '/admin/reviews': 'group:customers',
   '/admin/questions': 'group:customers',
@@ -104,6 +109,17 @@ const ADMIN_ROUTE_GROUP_MAP: Record<string, AdminMenuGroupKey> = {
 const isAdminMenuItem = (item: AdminMenuItem | null): item is AdminMenuItem => item !== null;
 const adminDocumentIsVisible = () => document.visibilityState !== 'hidden';
 const ADMIN_SIDER_COLLAPSED_KEY = 'shop-admin-sider-collapsed';
+const COMMAND_PALETTE_DEBOUNCE_MS = 220;
+const COMMAND_PALETTE_ENTITY_LIMIT = 5;
+
+type CommandPaletteSectionKey = 'modules' | 'orders' | 'users' | 'products';
+type CommandPaletteItem = {
+  id: string;
+  section: CommandPaletteSectionKey;
+  title: string;
+  subtitle?: string;
+  route: string;
+};
 
 const AdminLayout: React.FC = () => {
   const navigate = useNavigate();
@@ -118,6 +134,13 @@ const AdminLayout: React.FC = () => {
   const [adminIdentity, setAdminIdentity] = useState<string>(() => getLocalStorageItem('username') || '');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [verifyUnavailable, setVerifyUnavailable] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
+  const [commandActiveIndex, setCommandActiveIndex] = useState(0);
+  const [commandSearching, setCommandSearching] = useState(false);
+  const [commandOrders, setCommandOrders] = useState<Order[]>([]);
+  const [commandUsers, setCommandUsers] = useState<User[]>([]);
+  const [commandProducts, setCommandProducts] = useState<Product[]>([]);
   const adminCheckRequestRef = useRef(0);
   const adminCheckAbortRef = useRef<AbortController | null>(null);
   const hasStartedAdminCheckRef = useRef(false);
@@ -126,6 +149,8 @@ const AdminLayout: React.FC = () => {
   const supportUnreadAbortRef = useRef<AbortController | null>(null);
   const alertSummaryRequestSeqRef = useRef(0);
   const alertSummaryAbortRef = useRef<AbortController | null>(null);
+  const commandSearchSeqRef = useRef(0);
+  const commandSearchAbortRef = useRef<AbortController | null>(null);
   const { t, language, setLanguage } = useLanguage();
 
   const isSuperAdmin = isSuperAdminRole(currentRole);
@@ -149,6 +174,7 @@ const AdminLayout: React.FC = () => {
       canSee('orders') ? { key: '/admin/orders', icon: <ShoppingOutlined />, label: t('adminLayout.orders') } : null,
       canSee('logistics-carriers') ? { key: '/admin/logistics-carriers', icon: <TruckOutlined />, label: t('adminLayout.logisticsCarriers') } : null,
       canSee('users') ? { key: '/admin/users', icon: <TeamOutlined />, label: t('adminLayout.users') } : null,
+      canSee(LOYALTY_PAGE_PERMISSION) ? { key: '/admin/loyalty', icon: <CrownOutlined />, label: t('adminLayout.loyaltyNav') } : null,
       isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
       canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
       canSee('questions') ? { key: '/admin/questions', icon: <QuestionCircleOutlined />, label: t('adminLayout.questions') } : null,
@@ -171,7 +197,7 @@ const AdminLayout: React.FC = () => {
       canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <StopOutlined />, label: t('adminLayout.ipBlacklist') } : null,
       canSee('logs') ? { key: '/admin/logs', icon: <FileTextOutlined />, label: t('adminLayout.logs') } : null,
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <CameraOutlined />, label: t('adminLayout.petGallery') } : null,
-      canSee('registry') ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
+      canSee('registry') && canSee(REGISTRY_STATUS_PERMISSION) ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
       canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />, label: t('adminLayout.configCenter') } : null,
       canSee('docker') && canSee(DOCKER_READ_PERMISSION) ? { key: '/admin/docker', icon: <ContainerOutlined />, label: t('adminLayout.docker') } : null,
       canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />, label: t('adminLayout.trafficControl') } : null,
@@ -323,6 +349,297 @@ const AdminLayout: React.FC = () => {
     }
   }, []);
 
+  const closeCommandPalette = useCallback(() => {
+    setCommandPaletteOpen(false);
+    commandSearchSeqRef.current += 1;
+    commandSearchAbortRef.current?.abort();
+    commandSearchAbortRef.current = null;
+    setCommandSearching(false);
+  }, []);
+
+  const openCommandPalette = useCallback(() => {
+    setCommandQuery('');
+    setCommandOrders([]);
+    setCommandUsers([]);
+    setCommandProducts([]);
+    setCommandActiveIndex(0);
+    setCommandSearching(false);
+    setCommandPaletteOpen(true);
+  }, []);
+
+  const selectCommandPaletteItem = useCallback((item: CommandPaletteItem) => {
+    closeCommandPalette();
+    setMobileNavOpen(false);
+    navigate(item.route);
+  }, [closeCommandPalette, navigate]);
+
+  const trimmedCommandQuery = commandQuery.trim();
+  const canSearchOrders = canSee('orders');
+  const canSearchUsers = canSee('users');
+  const canSearchProducts = canSee('products');
+
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const items: CommandPaletteItem[] = [];
+    const normalizedQuery = trimmedCommandQuery.toLowerCase();
+    const matchedModules = moduleSearchOptions
+      .filter((option) => (
+        !normalizedQuery
+        || option.label.toLowerCase().includes(normalizedQuery)
+        || option.value.toLowerCase().includes(normalizedQuery)
+      ))
+      .slice(0, 8);
+    matchedModules.forEach((option) => {
+      items.push({
+        id: `module:${option.value}`,
+        section: 'modules',
+        title: option.label,
+        route: option.value,
+      });
+    });
+    if (trimmedCommandQuery.length >= 2) {
+      commandOrders.slice(0, COMMAND_PALETTE_ENTITY_LIMIT).forEach((order) => {
+        const orderKeyword = order.orderNo || String(order.id);
+        const subtitle = [
+          order.status,
+          order.customerDisplayName || order.customerEmail || order.customerUsername,
+        ].filter(Boolean).join(' · ');
+        items.push({
+          id: `order:${order.id}`,
+          section: 'orders',
+          title: order.orderNo ? `#${order.orderNo}` : `#${order.id}`,
+          subtitle: subtitle || undefined,
+          route: `/admin/orders?keyword=${encodeURIComponent(orderKeyword)}`,
+        });
+      });
+      commandUsers.slice(0, COMMAND_PALETTE_ENTITY_LIMIT).forEach((user) => {
+        const userKeyword = user.email || user.username || String(user.id);
+        const subtitle = [user.email, user.role].filter(Boolean).join(' · ');
+        items.push({
+          id: `user:${user.id}`,
+          section: 'users',
+          title: user.username || user.email || `#${user.id}`,
+          subtitle: subtitle || undefined,
+          route: `/admin/users?keyword=${encodeURIComponent(userKeyword)}`,
+        });
+      });
+      commandProducts.slice(0, COMMAND_PALETTE_ENTITY_LIMIT).forEach((product) => {
+        const productKeyword = product.name || String(product.id);
+        const subtitle = [product.brand, product.status].filter(Boolean).join(' · ');
+        items.push({
+          id: `product:${product.id}`,
+          section: 'products',
+          title: product.name || `#${product.id}`,
+          subtitle: subtitle || undefined,
+          route: `/admin/inventory?keyword=${encodeURIComponent(productKeyword)}`,
+        });
+      });
+    }
+    return items;
+  }, [commandOrders, commandProducts, commandUsers, moduleSearchOptions, trimmedCommandQuery]);
+
+  const commandPaletteSections = useMemo(() => {
+    const sectionOrder: Array<{ key: CommandPaletteSectionKey; label: string }> = [
+      { key: 'modules', label: t('adminLayout.commandPaletteModules') },
+      { key: 'orders', label: t('adminLayout.commandPaletteOrders') },
+      { key: 'users', label: t('adminLayout.commandPaletteUsers') },
+      { key: 'products', label: t('adminLayout.commandPaletteProducts') },
+    ];
+    return sectionOrder
+      .map((section) => ({
+        ...section,
+        items: commandPaletteItems.filter((item) => item.section === section.key),
+      }))
+      .filter((section) => section.items.length > 0);
+  }, [commandPaletteItems, t]);
+
+  const commandItemIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    commandPaletteItems.forEach((item, index) => {
+      map.set(item.id, index);
+    });
+    return map;
+  }, [commandPaletteItems]);
+
+  useEffect(() => {
+    setCommandActiveIndex((current) => {
+      if (commandPaletteItems.length === 0) return 0;
+      return current >= commandPaletteItems.length ? 0 : current;
+    });
+  }, [commandPaletteItems.length]);
+
+  useEffect(() => {
+    if (checking || verifyUnavailable || !defaultAdminPath) return;
+    const handleCommandPaletteShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandPaletteOpen((open) => {
+          if (open) {
+            commandSearchSeqRef.current += 1;
+            commandSearchAbortRef.current?.abort();
+            commandSearchAbortRef.current = null;
+            setCommandSearching(false);
+            return false;
+          }
+          setCommandQuery('');
+          setCommandOrders([]);
+          setCommandUsers([]);
+          setCommandProducts([]);
+          setCommandActiveIndex(0);
+          setCommandSearching(false);
+          return true;
+        });
+      }
+    };
+    window.addEventListener('keydown', handleCommandPaletteShortcut);
+    return () => window.removeEventListener('keydown', handleCommandPaletteShortcut);
+  }, [checking, defaultAdminPath, verifyUnavailable]);
+
+  useNativeBackHandler(commandPaletteOpen, () => {
+    closeCommandPalette();
+    return true;
+  });
+
+  useEffect(() => {
+    if (!commandPaletteOpen || trimmedCommandQuery.length < 2) {
+      commandSearchSeqRef.current += 1;
+      commandSearchAbortRef.current?.abort();
+      commandSearchAbortRef.current = null;
+      setCommandSearching(false);
+      setCommandOrders([]);
+      setCommandUsers([]);
+      setCommandProducts([]);
+      return;
+    }
+
+    const canFetchOrders = canSearchOrders && typeof adminApi?.getOrdersPage === 'function';
+    const canFetchUsers = canSearchUsers && typeof adminApi?.getUsers === 'function';
+    const canFetchProducts = canSearchProducts && typeof adminApi?.getProducts === 'function';
+    if (!canFetchOrders && !canFetchUsers && !canFetchProducts) {
+      setCommandSearching(false);
+      setCommandOrders([]);
+      setCommandUsers([]);
+      setCommandProducts([]);
+      return;
+    }
+
+    let disposed = false;
+    setCommandSearching(true);
+    const timer = window.setTimeout(() => {
+      if (disposed) return;
+      commandSearchAbortRef.current?.abort();
+      const controller = createApiAbortController();
+      commandSearchAbortRef.current = controller;
+      const requestSeq = commandSearchSeqRef.current + 1;
+      commandSearchSeqRef.current = requestSeq;
+      const isCurrent = () => (
+        !disposed
+        && layoutMountedRef.current
+        && commandSearchSeqRef.current === requestSeq
+        && commandSearchAbortRef.current === controller
+        && !controller.signal.aborted
+      );
+
+      const tasks: Array<Promise<void>> = [];
+      if (canFetchOrders) {
+        tasks.push(
+          adminApi.getOrdersPage({ search: trimmedCommandQuery, page: 1, size: COMMAND_PALETTE_ENTITY_LIMIT }, { signal: controller.signal })
+            .then((res) => {
+              if (!isCurrent()) return;
+              const items = Array.isArray(res?.data?.items) ? res.data.items : [];
+              setCommandOrders(items.slice(0, COMMAND_PALETTE_ENTITY_LIMIT));
+            })
+            .catch((error) => {
+              if (!isCurrent()) return;
+              setCommandOrders([]);
+              reportNonBlockingError('AdminLayout.commandPaletteOrders', error);
+            }),
+        );
+      } else {
+        setCommandOrders([]);
+      }
+
+      if (canFetchUsers) {
+        tasks.push(
+          adminApi.getUsers({ keyword: trimmedCommandQuery }, { signal: controller.signal })
+            .then((res) => {
+              if (!isCurrent()) return;
+              const items = Array.isArray(res?.data) ? res.data : [];
+              setCommandUsers(items.slice(0, COMMAND_PALETTE_ENTITY_LIMIT));
+            })
+            .catch((error) => {
+              if (!isCurrent()) return;
+              setCommandUsers([]);
+              reportNonBlockingError('AdminLayout.commandPaletteUsers', error);
+            }),
+        );
+      } else {
+        setCommandUsers([]);
+      }
+
+      if (canFetchProducts) {
+        tasks.push(
+          adminApi.getProducts({ keyword: trimmedCommandQuery, page: 0, size: COMMAND_PALETTE_ENTITY_LIMIT }, { signal: controller.signal })
+            .then((res) => {
+              if (!isCurrent()) return;
+              const items = Array.isArray(res?.data?.items) ? res.data.items : [];
+              setCommandProducts(items.slice(0, COMMAND_PALETTE_ENTITY_LIMIT));
+            })
+            .catch((error) => {
+              if (!isCurrent()) return;
+              setCommandProducts([]);
+              reportNonBlockingError('AdminLayout.commandPaletteProducts', error);
+            }),
+        );
+      } else {
+        setCommandProducts([]);
+      }
+
+      void Promise.allSettled(tasks).finally(() => {
+        if (isCurrent()) {
+          setCommandSearching(false);
+        }
+        if (commandSearchAbortRef.current === controller) {
+          commandSearchAbortRef.current = null;
+        }
+      });
+    }, COMMAND_PALETTE_DEBOUNCE_MS);
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      commandSearchAbortRef.current?.abort();
+      commandSearchAbortRef.current = null;
+    };
+  }, [canSearchOrders, canSearchProducts, canSearchUsers, commandPaletteOpen, trimmedCommandQuery]);
+
+  const handleCommandInputKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      if (commandPaletteItems.length === 0) return;
+      event.preventDefault();
+      setCommandActiveIndex((current) => (current + 1) % commandPaletteItems.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      if (commandPaletteItems.length === 0) return;
+      event.preventDefault();
+      setCommandActiveIndex((current) => (current <= 0 ? commandPaletteItems.length - 1 : current - 1));
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (commandPaletteItems.length === 0) return;
+      event.preventDefault();
+      const targetItem = commandPaletteItems[commandActiveIndex] || commandPaletteItems[0];
+      if (targetItem) {
+        selectCommandPaletteItem(targetItem);
+      }
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeCommandPalette();
+    }
+  }, [closeCommandPalette, commandActiveIndex, commandPaletteItems, selectCommandPaletteItem]);
+
   const checkAdmin = useCallback(async (initial = false) => {
     try {
       await ensureAdminSpanishPack();
@@ -405,6 +722,9 @@ const AdminLayout: React.FC = () => {
       alertSummaryRequestSeqRef.current += 1;
       alertSummaryAbortRef.current?.abort();
       alertSummaryAbortRef.current = null;
+      commandSearchSeqRef.current += 1;
+      commandSearchAbortRef.current?.abort();
+      commandSearchAbortRef.current = null;
     };
   }, []);
 
@@ -739,6 +1059,19 @@ const AdminLayout: React.FC = () => {
               </nav>
             </div>
             <ShopSpace className="admin-layout__headerActions" size={8} wrap>
+              <ShopButton
+                type="default"
+                size="small"
+                icon={<SearchOutlined />}
+                onClick={openCommandPalette}
+                className="admin-layout__commandTrigger"
+                data-testid="admin-command-palette-trigger"
+                aria-label={t('adminLayout.commandPaletteTitle')}
+                aria-keyshortcuts="Control+K Meta+K"
+              >
+                <span className="admin-layout__commandTriggerLabel">{t('adminLayout.commandPaletteTitle')}</span>
+                <kbd className="admin-layout__commandShortcut">{t('adminLayout.commandPaletteShortcut')}</kbd>
+              </ShopButton>
               <div className="admin-layout__moduleJumpWrap">
                 <SearchOutlined className="admin-layout__moduleJumpIcon" aria-hidden="true" />
                 <ShopSelect
@@ -817,6 +1150,73 @@ const AdminLayout: React.FC = () => {
           </ErrorBoundary>
         </Content>
       </Layout>
+      <ShopModal
+        open={commandPaletteOpen}
+        onClose={closeCommandPalette}
+        title={t('adminLayout.commandPaletteTitle')}
+        footer={null}
+        width={600}
+        rootClassName="admin-layout__commandModal"
+        ariaLabel={t('adminLayout.commandPaletteTitle')}
+        closeLabel={t('common.close', { defaultValue: 'Close' })}
+      >
+        <div className="admin-layout__commandPalette" data-testid="admin-command-palette">
+          <div className="admin-layout__commandInputWrap">
+            <SearchOutlined className="admin-layout__commandInputIcon" aria-hidden="true" />
+            <input
+              type="search"
+              value={commandQuery}
+              onChange={(event) => {
+                setCommandQuery(event.target.value);
+                setCommandActiveIndex(0);
+              }}
+              onKeyDown={handleCommandInputKeyDown}
+              placeholder={t('adminLayout.commandPalettePlaceholder')}
+              aria-label={t('adminLayout.commandPalettePlaceholder')}
+              className="admin-layout__commandInput"
+              data-shop-modal-initial-focus="true"
+              data-testid="admin-command-palette-input"
+              autoComplete="off"
+            />
+          </div>
+          {commandSearching ? (
+            <div className="admin-layout__commandStatus" role="status" aria-live="polite">
+              {t('adminLayout.commandPaletteSearching')}
+            </div>
+          ) : null}
+          <div className="admin-layout__commandResults" role="listbox" aria-label={t('adminLayout.commandPaletteTitle')}>
+            {commandPaletteSections.length > 0 ? commandPaletteSections.map((section) => (
+              <div key={section.key} className="admin-layout__commandGroup">
+                <div className="admin-layout__commandGroupLabel">{section.label}</div>
+                {section.items.map((item) => {
+                  const index = commandItemIndexById.get(item.id) ?? -1;
+                  const isActive = index === commandActiveIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      className={`admin-layout__commandOption${isActive ? ' admin-layout__commandOption--active' : ''}`}
+                      onMouseEnter={() => {
+                        if (index >= 0) setCommandActiveIndex(index);
+                      }}
+                      onClick={() => selectCommandPaletteItem(item)}
+                    >
+                      <span className="admin-layout__commandOptionTitle">{item.title}</span>
+                      {item.subtitle ? (
+                        <span className="admin-layout__commandOptionSub">{item.subtitle}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )) : !commandSearching ? (
+              <div className="admin-layout__commandEmpty">{t('adminLayout.commandPaletteEmpty')}</div>
+            ) : null}
+          </div>
+        </div>
+      </ShopModal>
     </Layout>
   );
 };

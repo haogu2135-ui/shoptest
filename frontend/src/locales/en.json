@@ -294,7 +294,17 @@
     "openAlertsBadge": "{count} open alerts",
     "openAlertsAria": "{count} open system alerts — open Alerts Center",
     "loyalty": "Loyalty & Points",
-    "loyaltyAdjustActions": "Loyalty points adjustment"
+    "loyaltyAdjustActions": "Loyalty points adjustment",
+    "commandPaletteTitle": "Quick Search",
+    "commandPalettePlaceholder": "Search modules, orders, users, or products...",
+    "commandPaletteShortcut": "⌘K / Ctrl+K",
+    "commandPaletteModules": "Modules",
+    "commandPaletteOrders": "Orders",
+    "commandPaletteUsers": "Users",
+    "commandPaletteProducts": "Products",
+    "commandPaletteEmpty": "No matching modules or records found.",
+    "commandPaletteSearching": "Searching orders, users, and products...",
+    "loyaltyNav": "Loyalty & VIP"
   },
   "nav": {
     "sell": "Seller center",
@@ -372,7 +382,18 @@
     "mobileBottomNav": "Quick navigation",
     "loyaltyRewards": "Paw Rewards",
     "loyaltyPointsBadge": "{points} pts",
-    "loyaltyPointsAria": "Paw Rewards balance: {points} points"
+    "loyaltyPointsAria": "Paw Rewards balance: {points} points",
+    "petKeywords": {
+      "dogToys": "dog toys",
+      "dogLeash": "dog leash",
+      "dogBed": "dog bed",
+      "catToys": "cat toys",
+      "catBed": "cat bed",
+      "smallPets": "small pets",
+      "walking": "walking",
+      "sleeping": "sleeping"
+    },
+    "searchShortcutHint": "Press / to search"
   },
   "home": {
     "quick": {
@@ -1754,7 +1775,27 @@
       "promoCodeGuestDiscount": "Promo code ({code})",
       "loyaltyEarnTitle": "Paw Rewards",
       "loyaltyEarnEstimate": "You will earn ~{points} pts upon order completion",
-      "loyaltyEarnGuestHint": "Create an account after checkout to earn ~{points} pts on future orders"
+      "loyaltyEarnGuestHint": "Create an account after checkout to earn ~{points} pts on future orders",
+      "promoReasonCodes": {
+        "CODE_REQUIRED": "Please enter a promo code.",
+        "INVALID_CODE": "This promo code format is invalid.",
+        "COUPON_NOT_FOUND": "Promo code not found. Please check the spelling and try again.",
+        "COUPON_INACTIVE": "This promo code is currently inactive.",
+        "COUPON_NOT_STARTED": "This promo code is not active yet.",
+        "COUPON_EXPIRED": "This promo code has expired.",
+        "COUPON_OUT_OF_STOCK": "This promo code has been fully claimed.",
+        "EMPTY_CART": "Add items to your cart before applying a promo code.",
+        "SCOPE_NOT_APPLICABLE": "This promo code does not apply to the items in your cart.",
+        "MIN_SPEND_NOT_MET": "Your cart subtotal does not meet the minimum spend for this promo code.",
+        "COUPON_NOT_APPLICABLE": "This promo code cannot be applied to your current order."
+      },
+      "promoCodeCartChangedNotice": "Your cart changed — please re-apply your promo code to refresh the discount.",
+      "loyaltyRedeemTitle": "Redeem Loyalty Points",
+      "loyaltyRedeemBalance": "Available: {points} pts",
+      "loyaltyRedeemButton": "Redeem {points} pts for {amount} off",
+      "loyaltyRedeemSuccess": "Voucher redeemed and applied to your checkout!",
+      "loyaltyRedeemFailed": "Unable to redeem points right now. Please try again.",
+      "loyaltyRedeemInsufficient": "Earn {needed} more pts to unlock a reward voucher."
     },
     "orderTracking": {
       "title": "Track order",
@@ -3311,7 +3352,18 @@
       "detailRefundAction": "Issue Refund",
       "csvTemplateDownloadedPending": "Downloaded CSV with {count} pending order(s).",
       "csvTemplateSampleFallback": "No pending orders found — downloaded sample CSV template instead.",
-      "csvTemplateDownloadedBlank": "Downloaded blank batch-ship CSV template."
+      "csvTemplateDownloadedBlank": "Downloaded blank batch-ship CSV template.",
+      "partialRefundBaseCurrencyLabel": "Refund Amount (MXN base currency)",
+      "partialRefundBaseCurrencyHint": "Refunds are processed in base currency MXN. Remaining refundable: {remaining} MXN.",
+      "printPackingSlips": "Print Packing Slips ({count})",
+      "printPackingSlipsTitle": "Batch Packing Slips",
+      "packingSlipOrderLabel": "Order",
+      "packingSlipRecipient": "Recipient & Shipping Address",
+      "packingSlipItems": "Items",
+      "packingSlipQty": "Qty",
+      "packingSlipTotal": "Total",
+      "returnApproved": "Return Approved",
+      "returnRefunding": "Return Refunding"
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3550,7 +3602,10 @@
         "LOYALTY_ACCOUNT": "Loyalty account",
         "ANALYTICS": "Analytics",
         "DOCKER": "Docker",
-        "SECKILL": "Seckill"
+        "SECKILL": "Seckill",
+        "DOCKER_CONTAINER": "Docker container",
+        "SECKILL_CAMPAIGN": "Seckill campaign",
+        "ADMIN_BUG_REPORT": "Admin bug report"
       },
       "messageLabels": {
         "User logout": "User logout",
@@ -4384,7 +4439,14 @@
       "priceMinLabel": "Min",
       "priceMaxLabel": "Max",
       "priceApplyRange": "Apply",
-      "priceRangeInvalid": "Min price cannot exceed max price."
+      "priceRangeInvalid": "Min price cannot exceed max price.",
+      "moreVariants": "+{count}",
+      "selectVariantAria": "Select variant {variant}",
+      "recoverySuggestionsTitle": "Try popular searches",
+      "recoveryChipDogFood": "Dog food",
+      "recoveryChipCatTreats": "Cat treats",
+      "recoveryChipToys": "Pet toys",
+      "recoveryChipBestsellers": "Bestsellers"
     },
     "compare": {
       "title": "Product comparison",
@@ -5073,7 +5135,25 @@
         "ORDER_CLAWBACK": "Refund Clawback",
         "REDEEM_COUPON": "Voucher Redeemed",
         "ADMIN_ADJUST": "Admin Adjustment"
-      }
+      },
+      "balanceAfterColumn": "Balance After",
+      "subtitle": "Monitor VIP tiers, points liability, and manage customer rewards.",
+      "filterTierAll": "All Tiers",
+      "searchPlaceholder": "Search by username or email...",
+      "exportCsv": "Export CSV",
+      "adjustButton": "Adjust",
+      "viewUserButton": "View User",
+      "emptyAccounts": "No loyalty accounts match your current filters."
+    },
+    "supportAdmin": {
+      "customer360Title": "Customer 360°",
+      "customer360Toggle": "Toggle Customer 360° panel",
+      "customer360RecentOrders": "Recent Orders",
+      "customer360NoOrders": "No recent orders found for this customer.",
+      "customer360Loyalty": "VIP & Loyalty",
+      "customer360ViewOrder": "View Order",
+      "customer360InsertOrderSnippet": "Insert Status",
+      "customer360NoPermission": "Additional order or loyalty permissions are required to view this section."
     }
   },
   "notFound": {
@@ -5112,5 +5192,12 @@
     "preferencesUpdated": "Your cookie preferences have been updated.",
     "currentChoiceEssential": "Current setting: Essential cookies only",
     "currentChoiceAll": "Current setting: All cookies accepted"
+  },
+  "components": {
+    "productReview": {
+      "customerPhotosTitle": "Customer Photos ({count})",
+      "verifiedPurchaseBadge": "Verified Purchase",
+      "reviewedVariantLabel": "Option: {variant}"
+    }
   }
 }

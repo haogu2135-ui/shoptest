@@ -99,6 +99,15 @@ jest.mock('../i18n', () => {
         'nav.petNav.smartDevices': 'Smart devices',
         'nav.petNav.sleeping': 'Sleeping',
         'nav.petNav.walking': 'Walking',
+        'nav.petKeywords.dogToys': 'dog toys',
+        'nav.petKeywords.dogLeash': 'dog leash',
+        'nav.petKeywords.dogBed': 'dog bed',
+        'nav.petKeywords.catToys': 'cat toys',
+        'nav.petKeywords.catBed': 'cat bed',
+        'nav.petKeywords.smallPets': 'small pets',
+        'nav.petKeywords.walking': 'walking',
+        'nav.petKeywords.sleeping': 'sleeping',
+        'nav.searchShortcutHint': 'Press / to search',
         'nav.suggestions.catLitter': 'cat litter',
         'nav.suggestions.dogToys': 'dog toys',
         'nav.suggestions.leashes': 'leashes',
@@ -621,7 +630,7 @@ describe('Navbar Android app download entry', () => {
     expect(source).not.toContain('announcementIndex');
   });
 
-  it('coalesces authenticated badge refreshes into one initial idle task', () => {
+  it('coalesces authenticated badge refreshes into one initial idle task and runs requests in parallel', () => {
     const source = readNavbarSource();
     const refreshStart = source.indexOf('const refreshAccountBadgeCounts = async () => {');
     const refreshEnd = source.indexOf('const refreshLocalCountsFromStorage = (event: StorageEvent) => {', refreshStart);
@@ -632,11 +641,13 @@ describe('Navbar Android app download entry', () => {
 
     expect(refreshStart).toBeGreaterThan(-1);
     expect(refreshEnd).toBeGreaterThan(refreshStart);
-    expect(refreshSource).toContain('await refreshCartCount();');
-    expect(refreshSource).toContain('await refreshUnreadCount();');
-    expect(refreshSource).toContain('await refreshWishlistCount();');
-    expect(refreshSource).toContain('await refreshCouponCount();');
-    expect(refreshSource).toContain('await refreshAlertCount();');
+    expect(refreshSource).toContain('await Promise.allSettled([');
+    expect(refreshSource).toContain('refreshCartCount(),');
+    expect(refreshSource).toContain('refreshUnreadCount(),');
+    expect(refreshSource).toContain('refreshWishlistCount(),');
+    expect(refreshSource).toContain('refreshCouponCount(),');
+    expect(refreshSource).toContain('refreshAlertCount(),');
+    expect(refreshSource).toContain('refreshLoyaltyPoints(),');
     expect(initialStart).toBeGreaterThan(-1);
     expect(initialEnd).toBeGreaterThan(initialStart);
     expect(initialSource).toContain('queueIdleRefresh(refreshAccountBadgeCounts, 650);');

@@ -600,7 +600,10 @@
         "LOYALTY_ACCOUNT": "Cuenta de lealtad",
         "ANALYTICS": "Analítica",
         "DOCKER": "Docker",
-        "SECKILL": "Oferta flash"
+        "SECKILL": "Oferta flash",
+        "DOCKER_CONTAINER": "Contenedor Docker",
+        "SECKILL_CAMPAIGN": "Campaña flash",
+        "ADMIN_BUG_REPORT": "Reporte de error admin"
       },
       "messageLabels": {
         "User logout": "Cierre de sesión",
@@ -2111,7 +2114,18 @@
       "detailRefundAction": "Emitir reembolso",
       "csvTemplateDownloadedPending": "Se descargó el CSV con {count} pedido(s) pendiente(s).",
       "csvTemplateSampleFallback": "No hay pedidos pendientes — se descargó una plantilla CSV de ejemplo.",
-      "csvTemplateDownloadedBlank": "Se descargó la plantilla CSV en blanco para envío por lote."
+      "csvTemplateDownloadedBlank": "Se descargó la plantilla CSV en blanco para envío por lote.",
+      "partialRefundBaseCurrencyLabel": "Monto a reembolsar (moneda base MXN)",
+      "partialRefundBaseCurrencyHint": "Los reembolsos se procesan en moneda base MXN. Saldo reembolsable restante: {remaining} MXN.",
+      "printPackingSlips": "Imprimir albaranes ({count})",
+      "printPackingSlipsTitle": "Albaranes de empaque en lote",
+      "packingSlipOrderLabel": "Pedido",
+      "packingSlipRecipient": "Destinatario y dirección de envío",
+      "packingSlipItems": "Artículos",
+      "packingSlipQty": "Cant.",
+      "packingSlipTotal": "Total",
+      "returnApproved": "Devolución aprobada",
+      "returnRefunding": "Reembolso en curso"
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2215,7 +2229,25 @@
         "ORDER_CLAWBACK": "Descuento por reembolso",
         "REDEEM_COUPON": "Canje de cupón",
         "ADMIN_ADJUST": "Ajuste administrativo"
-      }
+      },
+      "balanceAfterColumn": "Saldo posterior",
+      "subtitle": "Supervisa niveles VIP, pasivo de puntos y administra recompensas de clientes.",
+      "filterTierAll": "Todos los niveles",
+      "searchPlaceholder": "Buscar por usuario o correo...",
+      "exportCsv": "Exportar CSV",
+      "adjustButton": "Ajustar",
+      "viewUserButton": "Ver usuario",
+      "emptyAccounts": "No hay cuentas de lealtad que coincidan con los filtros actuales."
+    },
+    "supportAdmin": {
+      "customer360Title": "Cliente 360°",
+      "customer360Toggle": "Mostrar u ocultar panel Cliente 360°",
+      "customer360RecentOrders": "Pedidos recientes",
+      "customer360NoOrders": "No se encontraron pedidos recientes para este cliente.",
+      "customer360Loyalty": "VIP y Lealtad",
+      "customer360ViewOrder": "Ver pedido",
+      "customer360InsertOrderSnippet": "Insertar estado",
+      "customer360NoPermission": "Se requieren permisos adicionales de pedidos o lealtad para ver esta sección."
     }
   },
   "adminLayout": {
@@ -2334,6 +2366,16 @@
     "openAlertsBadge": "{count} alertas abiertas",
     "openAlertsAria": "{count} alertas abiertas del sistema — abrir Centro de alertas",
     "loyalty": "Lealtad y puntos",
-    "loyaltyAdjustActions": "Ajuste de puntos de lealtad"
+    "loyaltyAdjustActions": "Ajuste de puntos de lealtad",
+    "commandPaletteTitle": "Búsqueda rápida",
+    "commandPalettePlaceholder": "Buscar módulos, pedidos, usuarios o productos...",
+    "commandPaletteShortcut": "⌘K / Ctrl+K",
+    "commandPaletteModules": "Módulos",
+    "commandPaletteOrders": "Pedidos",
+    "commandPaletteUsers": "Usuarios",
+    "commandPaletteProducts": "Productos",
+    "commandPaletteEmpty": "No se encontraron módulos ni registros coincidentes.",
+    "commandPaletteSearching": "Buscando pedidos, usuarios y productos...",
+    "loyaltyNav": "Lealtad y VIP"
   }
 }

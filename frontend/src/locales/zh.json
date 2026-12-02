@@ -294,7 +294,17 @@
     "openAlertsBadge": "{count} 条未处理告警",
     "openAlertsAria": "当前有 {count} 条未处理系统告警，点击查看告警中心",
     "loyalty": "会员积分管理",
-    "loyaltyAdjustActions": "积分人工调整"
+    "loyaltyAdjustActions": "积分人工调整",
+    "commandPaletteTitle": "全局搜索",
+    "commandPalettePlaceholder": "搜索后台模块、订单号、用户或商品...",
+    "commandPaletteShortcut": "⌘K / Ctrl+K",
+    "commandPaletteModules": "功能模块",
+    "commandPaletteOrders": "订单",
+    "commandPaletteUsers": "用户",
+    "commandPaletteProducts": "商品",
+    "commandPaletteEmpty": "未找到匹配的模块或业务记录。",
+    "commandPaletteSearching": "正在搜索订单、用户与商品...",
+    "loyaltyNav": "会员与积分"
   },
   "nav": {
     "sell": "卖家中心",
@@ -372,7 +382,18 @@
     "mobileBottomNav": "快捷导航",
     "loyaltyRewards": "会员积分",
     "loyaltyPointsBadge": "{points} 积分",
-    "loyaltyPointsAria": "当前可用会员积分：{points} 分"
+    "loyaltyPointsAria": "当前可用会员积分：{points} 分",
+    "petKeywords": {
+      "dogToys": "狗玩具",
+      "dogLeash": "牵引绳",
+      "dogBed": "狗窝",
+      "catToys": "猫玩具",
+      "catBed": "猫窝",
+      "smallPets": "小宠",
+      "walking": "遛宠",
+      "sleeping": "宠物窝"
+    },
+    "searchShortcutHint": "按 / 快速搜索"
   },
   "home": {
     "quick": {
@@ -1509,7 +1530,14 @@
       "priceMinLabel": "最低价",
       "priceMaxLabel": "最高价",
       "priceApplyRange": "应用",
-      "priceRangeInvalid": "最低价不能高于最高价。"
+      "priceRangeInvalid": "最低价不能高于最高价。",
+      "moreVariants": "+{count}",
+      "selectVariantAria": "选择规格 {variant}",
+      "recoverySuggestionsTitle": "试试热门搜索",
+      "recoveryChipDogFood": "狗粮",
+      "recoveryChipCatTreats": "猫零食",
+      "recoveryChipToys": "宠物玩具",
+      "recoveryChipBestsellers": "热销爆款"
     },
     "compare": {
       "title": "商品对比",
@@ -2007,7 +2035,27 @@
       "promoCodeGuestDiscount": "优惠码 ({code})",
       "loyaltyEarnTitle": "会员积分回馈",
       "loyaltyEarnEstimate": "订单完成后预计可获得约 {points} 积分",
-      "loyaltyEarnGuestHint": "下单后注册会员，未来订单预计可赚取约 {points} 积分"
+      "loyaltyEarnGuestHint": "下单后注册会员，未来订单预计可赚取约 {points} 积分",
+      "promoReasonCodes": {
+        "CODE_REQUIRED": "请输入优惠码。",
+        "INVALID_CODE": "该优惠码格式无效。",
+        "COUPON_NOT_FOUND": "未找到该优惠码，请核对后重试。",
+        "COUPON_INACTIVE": "该优惠码当前未启用。",
+        "COUPON_NOT_STARTED": "该优惠码尚未开始生效。",
+        "COUPON_EXPIRED": "该优惠码已过期。",
+        "COUPON_OUT_OF_STOCK": "该优惠码已被领完。",
+        "EMPTY_CART": "请先向购物车添加商品再使用优惠码。",
+        "SCOPE_NOT_APPLICABLE": "该优惠码不适用于当前购物车中的商品。",
+        "MIN_SPEND_NOT_MET": "当前购物车金额未达到该优惠码的最低消费门槛。",
+        "COUPON_NOT_APPLICABLE": "该优惠码暂无法应用于当前订单。"
+      },
+      "promoCodeCartChangedNotice": "购物车已变更，请重新应用优惠码以刷新折扣金额。",
+      "loyaltyRedeemTitle": "兑换会员积分",
+      "loyaltyRedeemBalance": "可用积分：{points} 分",
+      "loyaltyRedeemButton": "用 {points} 积分兑换立减 {amount}",
+      "loyaltyRedeemSuccess": "积分优惠券已兑换并自动应用到本次结算！",
+      "loyaltyRedeemFailed": "暂时无法兑换积分，请稍后重试。",
+      "loyaltyRedeemInsufficient": "再赚取 {needed} 积分即可兑换奖励优惠券。"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -3015,7 +3063,18 @@
       "detailRefundAction": "发起退款",
       "csvTemplateDownloadedPending": "已下载包含 {count} 笔待发货订单的 CSV 模板。",
       "csvTemplateSampleFallback": "当前无待发货订单，已为您下载示例 CSV 模板。",
-      "csvTemplateDownloadedBlank": "已下载空白批量发货 CSV 模板。"
+      "csvTemplateDownloadedBlank": "已下载空白批量发货 CSV 模板。",
+      "partialRefundBaseCurrencyLabel": "退款金额（结算本位币 MXN）",
+      "partialRefundBaseCurrencyHint": "退款按本位币 MXN 结算，当前剩余可退：{remaining} MXN。",
+      "printPackingSlips": "打印装箱单 ({count})",
+      "printPackingSlipsTitle": "批量装箱单",
+      "packingSlipOrderLabel": "订单号",
+      "packingSlipRecipient": "收件人与收货地址",
+      "packingSlipItems": "商品明细",
+      "packingSlipQty": "数量",
+      "packingSlipTotal": "合计",
+      "returnApproved": "退货已批准",
+      "returnRefunding": "退货退款中"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -4674,7 +4733,10 @@
         "LOYALTY_ACCOUNT": "积分账户",
         "ANALYTICS": "数据分析",
         "DOCKER": "Docker 容器",
-        "SECKILL": "秒杀活动"
+        "SECKILL": "秒杀活动",
+        "DOCKER_CONTAINER": "Docker 容器",
+        "SECKILL_CAMPAIGN": "秒杀活动",
+        "ADMIN_BUG_REPORT": "后台缺陷报告"
       },
       "messageLabels": {
         "User logout": "用户退出登录",
@@ -5073,7 +5135,25 @@
         "ORDER_CLAWBACK": "退款扣回",
         "REDEEM_COUPON": "兑换优惠券",
         "ADMIN_ADJUST": "管理员调整"
-      }
+      },
+      "balanceAfterColumn": "变动后余额",
+      "subtitle": "监控会员等级、积分负债，并管理客户积分奖励与流水。",
+      "filterTierAll": "全部等级",
+      "searchPlaceholder": "按用户名或邮箱搜索...",
+      "exportCsv": "导出 CSV",
+      "adjustButton": "调整积分",
+      "viewUserButton": "查看用户",
+      "emptyAccounts": "没有符合当前筛选条件的会员积分账户。"
+    },
+    "supportAdmin": {
+      "customer360Title": "客户 360° 视图",
+      "customer360Toggle": "展开/收起客户 360° 面板",
+      "customer360RecentOrders": "近期订单",
+      "customer360NoOrders": "暂未查到该客户的近期订单。",
+      "customer360Loyalty": "会员与积分",
+      "customer360ViewOrder": "查看订单",
+      "customer360InsertOrderSnippet": "插入状态回复",
+      "customer360NoPermission": "查看此部分需要订单或会员积分权限。"
     }
   },
   "notFound": {
@@ -5112,5 +5192,12 @@
     "preferencesUpdated": "您的 Cookie 偏好已更新。",
     "currentChoiceEssential": "当前设置：仅保留必要 Cookie",
     "currentChoiceAll": "当前设置：已接受全部 Cookie"
+  },
+  "components": {
+    "productReview": {
+      "customerPhotosTitle": "买家实拍 ({count})",
+      "verifiedPurchaseBadge": "已购验证",
+      "reviewedVariantLabel": "所购规格：{variant}"
+    }
   }
 }

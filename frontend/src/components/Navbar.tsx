@@ -172,7 +172,7 @@ const Navbar: React.FC = () => {
     };
   }, []);
   const isProductKeywordActive = useCallback(
-    (...terms: string[]) => isProductsActive && terms.some((term) => activeProductKeyword.includes(term)),
+    (...terms: string[]) => isProductsActive && terms.some((term) => Boolean(term) && activeProductKeyword.includes(term)),
     [activeProductKeyword, isProductsActive],
   );
   const [authSnapshot, setAuthSnapshot] = useState(readNavAuthSnapshot);
@@ -709,18 +709,15 @@ const Navbar: React.FC = () => {
       // polling. Keep the credentialed payment surface free of optional
       // account-counter requests. The account badges refresh when the user
       // navigates to another route or triggers their update events.
-      if (isPaymentInstructionsRoute) return;
-      await refreshCartCount();
-      if (disposed) return;
-      await refreshUnreadCount();
-      if (disposed) return;
-      await refreshWishlistCount();
-      if (disposed) return;
-      await refreshCouponCount();
-      if (disposed) return;
-      await refreshAlertCount();
-      if (disposed) return;
-      await refreshLoyaltyPoints();
+      if (isPaymentInstructionsRoute || disposed) return;
+      await Promise.allSettled([
+        refreshCartCount(),
+        refreshUnreadCount(),
+        refreshWishlistCount(),
+        refreshCouponCount(),
+        refreshAlertCount(),
+        refreshLoyaltyPoints(),
+      ]);
     };
     const refreshLocalCountsFromStorage = (event: StorageEvent) => {
       if (event.key === 'shop-product-compare') refreshCompareCount();
@@ -980,6 +977,34 @@ const Navbar: React.FC = () => {
     : null;
   const activeSuggestOptionId = showSuggestDropdown && activeSuggestOption ? activeSuggestOption.id : undefined;
 
+  useEffect(() => {
+    const handleGlobalSearchShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tagName = target.tagName;
+        if (
+          tagName === 'INPUT'
+          || tagName === 'TEXTAREA'
+          || tagName === 'SELECT'
+          || target.isContentEditable
+          || Boolean(target.closest('[contenteditable="true"], [contenteditable=""]'))
+        ) {
+          return;
+        }
+      }
+      const searchInput = searchBoxRef.current?.querySelector('input');
+      if (!searchInput) return;
+      event.preventDefault();
+      searchInput.focus({ preventScroll: false });
+      searchInput.select();
+      setSuggestOpen(true);
+    };
+    window.addEventListener('keydown', handleGlobalSearchShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalSearchShortcut);
+  }, []);
+
   useLayoutEffect(() => {
     const input = searchBoxRef.current?.querySelector('input');
     if (!input) return;
@@ -988,6 +1013,7 @@ const Navbar: React.FC = () => {
     input.setAttribute('aria-haspopup', 'listbox');
     input.setAttribute('aria-expanded', String(showSuggestDropdown));
     input.setAttribute('aria-controls', suggestListboxId);
+    input.setAttribute('aria-keyshortcuts', '/');
     if (activeSuggestOptionId) {
       input.setAttribute('aria-activedescendant', activeSuggestOptionId);
     } else {
@@ -1079,30 +1105,38 @@ const Navbar: React.FC = () => {
     { key: 'register', label: t('nav.register'), to: '/register', primary: true },
     { key: 'login', label: t('nav.login'), to: '/login', primary: false },
   ];
+  const dogToysKeyword = t('nav.petKeywords.dogToys');
+  const dogLeashKeyword = t('nav.petKeywords.dogLeash');
+  const dogBedKeyword = t('nav.petKeywords.dogBed');
+  const catToysKeyword = t('nav.petKeywords.catToys');
+  const catBedKeyword = t('nav.petKeywords.catBed');
+  const smallPetsKeyword = t('nav.petKeywords.smallPets');
+  const walkingKeyword = t('nav.petKeywords.walking');
+  const sleepingKeyword = t('nav.petKeywords.sleeping');
   const petNavItems = [
     {
       key: 'dog',
       label: t('nav.petNav.dog'),
-      active: isProductKeywordActive('dog', 'puppy'),
+      active: isProductKeywordActive('dog', 'puppy', t('nav.petNav.dog').toLowerCase()),
       children: [
-        { key: 'dog-toys', label: t('nav.petNav.dogToys'), keyword: 'dog toys' },
-        { key: 'dog-walking', label: t('nav.petNav.dogWalking'), keyword: 'dog leash' },
-        { key: 'dog-beds', label: t('nav.petNav.dogBeds'), keyword: 'dog bed' },
+        { key: 'dog-toys', label: t('nav.petNav.dogToys'), keyword: dogToysKeyword },
+        { key: 'dog-walking', label: t('nav.petNav.dogWalking'), keyword: dogLeashKeyword },
+        { key: 'dog-beds', label: t('nav.petNav.dogBeds'), keyword: dogBedKeyword },
       ],
     },
     {
       key: 'cat',
       label: t('nav.petNav.cat'),
-      active: isProductKeywordActive('cat', 'kitten'),
+      active: isProductKeywordActive('cat', 'kitten', t('nav.petNav.cat').toLowerCase()),
       children: [
-        { key: 'cat-toys', label: t('nav.petNav.catToys'), keyword: 'cat toys' },
-        { key: 'cat-sleeping', label: t('nav.petNav.catBeds'), keyword: 'cat bed' },
-        { key: 'cat-smart', label: t('nav.petNav.catSmart'), to: '/products?collection=smart-devices&keyword=cat' },
+        { key: 'cat-toys', label: t('nav.petNav.catToys'), keyword: catToysKeyword },
+        { key: 'cat-sleeping', label: t('nav.petNav.catBeds'), keyword: catBedKeyword },
+        { key: 'cat-smart', label: t('nav.petNav.catSmart'), to: `/products?collection=smart-devices&keyword=${encodeURIComponent(t('nav.petNav.cat'))}` },
       ],
     },
-    { key: 'small-pets', label: t('nav.petNav.smallPets'), active: isProductKeywordActive('small pets'), keyword: 'small pets' },
-    { key: 'walking', label: t('nav.petNav.walking'), active: isProductKeywordActive('walking'), keyword: 'walking' },
-    { key: 'sleeping', label: t('nav.petNav.sleeping'), active: isProductKeywordActive('sleeping'), keyword: 'sleeping' },
+    { key: 'small-pets', label: t('nav.petNav.smallPets'), active: isProductKeywordActive('small pets', smallPetsKeyword.toLowerCase()), keyword: smallPetsKeyword },
+    { key: 'walking', label: t('nav.petNav.walking'), active: isProductKeywordActive('walking', walkingKeyword.toLowerCase()), keyword: walkingKeyword },
+    { key: 'sleeping', label: t('nav.petNav.sleeping'), active: isProductKeywordActive('sleeping', sleepingKeyword.toLowerCase()), keyword: sleepingKeyword },
     { key: 'smart-devices', label: t('nav.petNav.smartDevices'), active: isSmartDevicesActive, to: '/products?collection=smart-devices' },
     { key: 'pet-finder', label: t('nav.petFinder'), active: isPathActive(['/pet-finder']), to: '/pet-finder' },
     { key: 'pet-gallery', label: t('nav.petGallery'), active: isPathActive(['/pet-gallery']), to: '/pet-gallery' },
@@ -1402,13 +1436,22 @@ const Navbar: React.FC = () => {
                   }}
                   placeholder={t('nav.searchPlaceholder')}
                   ariaLabel={navSearchActionLabel}
-                  title={navSearchActionLabel}
+                  title={`${navSearchActionLabel} (${t('nav.searchShortcutHint')})`}
                   submitLabel={navSearchActionLabel}
                   clearLabel={t('common.clear', { defaultValue: 'Clear' })}
                   onSearch={handleSearch}
                   allowClear
                   showSubmit
                 />
+                {!searchQuery ? (
+                  <kbd
+                    className="shop-nav__searchShortcut"
+                    aria-hidden="true"
+                    title={t('nav.searchShortcutHint')}
+                  >
+                    /
+                  </kbd>
+                ) : null}
                 {showSuggestDropdown ? (
                   <div
                     id={suggestListboxId}

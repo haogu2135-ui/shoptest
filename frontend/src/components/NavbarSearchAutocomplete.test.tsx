@@ -308,4 +308,39 @@ describe('Navbar Live Search Autocomplete', () => {
     expect(navbarCss).toMatch(/\.shop-nav__suggestSection--footer\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;/);
     expect(navbarCss).toMatch(/\.shop-nav__suggestHighlight\s*\{[\s\S]*?padding:\s*0;/);
   });
+
+  it('focuses search input on global / shortcut and ignores / inside form inputs or with modifiers', () => {
+    renderNavbar();
+    const input = screen.getByRole('combobox') as HTMLInputElement;
+    expect(input).toHaveAttribute('aria-keyshortcuts', '/');
+    expect(document.activeElement).not.toBe(input);
+
+    // Modifier held -> ignored
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+    expect(document.activeElement).not.toBe(input);
+
+    // Focus inside another input -> ignored
+    const otherInput = document.createElement('input');
+    document.body.appendChild(otherInput);
+    otherInput.focus();
+    fireEvent.keyDown(otherInput, { key: '/' });
+    expect(document.activeElement).toBe(otherInput);
+    document.body.removeChild(otherInput);
+
+    // Plain '/' outside inputs -> focuses search input and opens suggestions
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(input);
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('routes pet nav buttons using localized nav.petKeywords values', () => {
+    renderNavbar();
+    const walkingBtn = screen.getByRole('button', { name: 'Walking' });
+    fireEvent.click(walkingBtn);
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=walking');
+
+    const smallPetsBtn = screen.getByRole('button', { name: 'Small Pets' });
+    fireEvent.click(smallPetsBtn);
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=small%20pets');
+  });
 });

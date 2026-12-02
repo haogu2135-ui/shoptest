@@ -4573,3 +4573,33 @@ body .shop-nav__dropdown-popup.shop-dropdown__popup {
   line-height: 1.25;
   white-space: nowrap;
 }
+
+/* Round 6: Global '/' search shortcut hint badge (desktop only, >=12px) */
+.shop-nav__searchShortcut {
+  position: absolute;
+  right: 54px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #d0ddd4;
+  border-radius: 6px;
+  background: #f5faf7;
+  color: #4b6356;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 900px) {
+  .shop-nav__searchShortcut {
+    display: none;
+  }
+}

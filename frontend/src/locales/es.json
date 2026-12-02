@@ -254,7 +254,18 @@
     "mobileBottomNav": "Navegación rápida",
     "loyaltyRewards": "Puntos y Recompensas",
     "loyaltyPointsBadge": "{points} pts",
-    "loyaltyPointsAria": "Saldo de recompensas: {points} puntos"
+    "loyaltyPointsAria": "Saldo de recompensas: {points} puntos",
+    "petKeywords": {
+      "dogToys": "juguetes perro",
+      "dogLeash": "correa perro",
+      "dogBed": "cama perro",
+      "catToys": "juguetes gato",
+      "catBed": "cama gato",
+      "smallPets": "mascotas pequeñas",
+      "walking": "paseo",
+      "sleeping": "descanso"
+    },
+    "searchShortcutHint": "Pulsa / para buscar"
   },
   "home": {
     "quick": {
@@ -1256,7 +1267,14 @@
       "priceMinLabel": "Mín.",
       "priceMaxLabel": "Máx.",
       "priceApplyRange": "Aplicar",
-      "priceRangeInvalid": "El precio mínimo no puede superar al máximo."
+      "priceRangeInvalid": "El precio mínimo no puede superar al máximo.",
+      "moreVariants": "+{count}",
+      "selectVariantAria": "Seleccionar variante {variant}",
+      "recoverySuggestionsTitle": "Prueba búsquedas populares",
+      "recoveryChipDogFood": "Alimento para perro",
+      "recoveryChipCatTreats": "Premios para gato",
+      "recoveryChipToys": "Juguetes para mascotas",
+      "recoveryChipBestsellers": "Más vendidos"
     },
     "compare": {
       "title": "Comparación de productos",
@@ -1984,7 +2002,27 @@
       "promoCodeGuestDiscount": "Código promocional ({code})",
       "loyaltyEarnTitle": "Puntos y Recompensas",
       "loyaltyEarnEstimate": "Ganarás aprox. {points} pts al completar este pedido",
-      "loyaltyEarnGuestHint": "Crea una cuenta después del pago para ganar aprox. {points} pts en futuros pedidos"
+      "loyaltyEarnGuestHint": "Crea una cuenta después del pago para ganar aprox. {points} pts en futuros pedidos",
+      "promoReasonCodes": {
+        "CODE_REQUIRED": "Ingresa un código promocional.",
+        "INVALID_CODE": "El formato de este código promocional no es válido.",
+        "COUPON_NOT_FOUND": "Código promocional no encontrado. Verifica la escritura e inténtalo de nuevo.",
+        "COUPON_INACTIVE": "Este código promocional no está activo actualmente.",
+        "COUPON_NOT_STARTED": "Este código promocional aún no ha entrado en vigor.",
+        "COUPON_EXPIRED": "Este código promocional ha expirado.",
+        "COUPON_OUT_OF_STOCK": "Este código promocional se ha agotado.",
+        "EMPTY_CART": "Agrega artículos a tu carrito antes de aplicar un código promocional.",
+        "SCOPE_NOT_APPLICABLE": "Este código promocional no aplica a los artículos de tu carrito.",
+        "MIN_SPEND_NOT_MET": "El subtotal de tu carrito no alcanza el monto mínimo para este código promocional.",
+        "COUPON_NOT_APPLICABLE": "Este código promocional no se puede aplicar a tu pedido actual."
+      },
+      "promoCodeCartChangedNotice": "Tu carrito cambió: vuelve a aplicar tu código promocional para actualizar el descuento.",
+      "loyaltyRedeemTitle": "Canjear puntos de lealtad",
+      "loyaltyRedeemBalance": "Disponibles: {points} pts",
+      "loyaltyRedeemButton": "Canjear {points} pts por {amount} de descuento",
+      "loyaltyRedeemSuccess": "¡Cupón canjeado y aplicado a tu compra!",
+      "loyaltyRedeemFailed": "No se pudieron canjear los puntos en este momento. Inténtalo de nuevo.",
+      "loyaltyRedeemInsufficient": "Acumula {needed} pts más para desbloquear un cupón de recompensa."
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -2881,5 +2919,12 @@
     "preferencesUpdated": "Tus preferencias de cookies se han actualizado.",
     "currentChoiceEssential": "Configuración actual: solo cookies esenciales",
     "currentChoiceAll": "Configuración actual: todas las cookies aceptadas"
+  },
+  "components": {
+    "productReview": {
+      "customerPhotosTitle": "Fotos de clientes ({count})",
+      "verifiedPurchaseBadge": "Compra verificada",
+      "reviewedVariantLabel": "Opción: {variant}"
+    }
   }
 }

@@ -1,6 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { clearStoredAuthSession, userApi } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
 import message from './ShopMessage';
@@ -24,6 +24,9 @@ jest.mock('../api/admin', () => ({
     getAlertSummary: jest.fn().mockResolvedValue({
       data: { openCount: 0, acknowledgedCount: 0, resolvedCount: 0, openBySeverity: {}, checkedAt: '' },
     }),
+    getOrdersPage: jest.fn().mockResolvedValue({ data: { items: [] } }),
+    getUsers: jest.fn().mockResolvedValue({ data: [] }),
+    getProducts: jest.fn().mockResolvedValue({ data: { items: [] } }),
   },
   adminSupportApi: {
     getUnreadCount: jest.fn().mockResolvedValue({ data: { count: 0 } }),
@@ -45,6 +48,9 @@ jest.mock('../i18n', () => {
     'adminLayout.titleShort': 'Admin',
     'adminLayout.dashboard': 'Dashboard',
     'adminLayout.orders': 'Orders',
+    'adminLayout.users': 'Users',
+    'adminLayout.loyaltyNav': 'Loyalty & VIP',
+    'adminLayout.registry': 'Service Registry',
     'adminLayout.docker': 'Docker management',
     'adminLayout.permissions': 'Permissions',
     'adminLayout.system': 'System Monitor',
@@ -63,6 +69,15 @@ jest.mock('../i18n', () => {
     'adminLayout.groupOrders': 'Orders & Promotions',
     'adminLayout.groupCustomers': 'Customers & Support',
     'adminLayout.groupSystem': 'System & Security',
+    'adminLayout.commandPaletteTitle': 'Quick Search',
+    'adminLayout.commandPalettePlaceholder': 'Search modules, orders, users, or products...',
+    'adminLayout.commandPaletteShortcut': '⌘K / Ctrl+K',
+    'adminLayout.commandPaletteModules': 'Modules',
+    'adminLayout.commandPaletteOrders': 'Orders',
+    'adminLayout.commandPaletteUsers': 'Users',
+    'adminLayout.commandPaletteProducts': 'Products',
+    'adminLayout.commandPaletteEmpty': 'No matching modules or records found.',
+    'adminLayout.commandPaletteSearching': 'Searching orders, users, and products...',
     'pages.adminUsers.roleValues.SUPER_ADMIN': 'Super Admin',
     'pages.adminUsers.roleValues.ADMIN': 'Admin',
     'nav.language': 'Language',
@@ -256,5 +271,123 @@ describe('AdminLayout session preservation & header upgrades', () => {
     expect(badge).toHaveTextContent('4 alerts');
     expect(badge).toHaveClass('admin-layout__alertsPill--critical');
     expect(adminApi.getAlertSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('gates /admin/registry on registry:status and exposes /admin/loyalty on loyalty permission', async () => {
+    (userApi.getProfile as jest.Mock).mockResolvedValue({
+      data: { id: 4, username: 'ops_registry', email: 'reg@shopmx.com', role: 'ADMIN', roleCode: 'ADMIN' },
+    });
+    // Missing registry:status -> redirected away from /admin/registry; has loyalty -> loyalty nav visible
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['dashboard', 'registry', 'loyalty'] },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/admin/registry']}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminLayout />}>
+            <Route path="dashboard" element={<div data-testid="dashboard-outlet">Dashboard Page</div>} />
+            <Route path="registry" element={<div data-testid="registry-outlet">Registry Page</div>} />
+            <Route path="loyalty" element={<div data-testid="loyalty-outlet">Loyalty Page</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('dashboard-outlet')).toBeInTheDocument();
+    expect(screen.queryByTestId('registry-outlet')).not.toBeInTheDocument();
+
+    const jumpTriggers = screen.getAllByRole('button', { name: 'Quick module search' });
+    fireEvent.click(jumpTriggers[0]);
+    expect(screen.queryByRole('option', { name: /Service Registry/i })).not.toBeInTheDocument();
+    const loyaltyOption = await screen.findByRole('option', { name: /Loyalty & VIP/i });
+    fireEvent.click(loyaltyOption);
+    expect(await screen.findByTestId('loyalty-outlet')).toBeInTheDocument();
+    unmount();
+
+    // With registry + registry:status, /admin/registry is allowed
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['dashboard', 'registry', 'registry:status'] },
+    });
+    render(
+      <MemoryRouter initialEntries={['/admin/registry']}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminLayout />}>
+            <Route path="dashboard" element={<div data-testid="dashboard-outlet">Dashboard Page</div>} />
+            <Route path="registry" element={<div data-testid="registry-outlet">Registry Page</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByTestId('registry-outlet')).toBeInTheDocument();
+  });
+
+  it('opens Global Command Palette on Ctrl+K, runs permission-gated entity search, and navigates on selection', async () => {
+    (userApi.getProfile as jest.Mock).mockResolvedValue({
+      data: { id: 5, username: 'ops_search', email: 'search@shopmx.com', role: 'ADMIN', roleCode: 'ADMIN' },
+    });
+    // Has orders + products, does NOT have users -> getUsers must not be called
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['dashboard', 'orders', 'products'] },
+    });
+    (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [{ id: 91, orderNo: 'ORD-9001', status: 'PAID', customerDisplayName: 'Ana', totalAmount: 350 }],
+      },
+    });
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({
+      data: {
+        items: [{ id: 12, name: 'Plush Bone 9001', brand: 'PawCo', status: 'ON_SALE', price: 120, stock: 8, categoryId: 1, description: '', imageUrl: '' }],
+      },
+    });
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <span data-testid="admin-location">{loc.pathname}{loc.search}</span>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminLayout />}>
+            <Route path="dashboard" element={<div data-testid="dashboard-outlet">Dashboard Page</div>} />
+            <Route path="orders" element={<div data-testid="orders-outlet">Orders Page</div>} />
+            <Route path="inventory" element={<div data-testid="inventory-outlet">Inventory Page</div>} />
+          </Route>
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('dashboard-outlet')).toBeInTheDocument();
+
+    // Open with Ctrl+K
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const paletteInput = await screen.findByTestId('admin-command-palette-input');
+    expect(paletteInput).toBeInTheDocument();
+
+    // Type search query -> debounced permission-gated entity search
+    fireEvent.change(paletteInput, { target: { value: '9001' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+
+    expect(adminApi.getOrdersPage).toHaveBeenCalledWith(
+      { search: '9001', page: 1, size: 5 },
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+    expect(adminApi.getProducts).toHaveBeenCalledWith(
+      { keyword: '9001', page: 0, size: 5 },
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+    expect(adminApi.getUsers).not.toHaveBeenCalled();
+
+    const orderOption = await screen.findByRole('option', { name: /#ORD-9001/i });
+    fireEvent.click(orderOption);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-location')).toHaveTextContent('/admin/orders?keyword=ORD-9001');
+    });
+    expect(screen.queryByTestId('admin-command-palette')).not.toBeInTheDocument();
   });
 });
