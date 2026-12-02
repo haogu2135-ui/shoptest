@@ -107,7 +107,7 @@ describe('HomeProductCard variant swatches and secondary hover preview', () => {
       ...variantProduct,
       originalPrice: undefined,
       stock: 20,
-      optionGroups: [{ name: 'Color', values: ['Beige', 'Blue'] }],
+      optionGroups: [{ name: 'Color', options: ['Beige', 'Blue'] }],
       variants: [
         { sku: 'BED-BEIGE', options: { Color: 'Beige' }, price: 300, stock: 12, imageUrl: '/uploads/bed-beige.jpg' },
         { sku: 'BED-BLUE', options: { Color: 'Blue' }, price: 340, stock: 12, imageUrl: '/uploads/bed-blue.jpg' },

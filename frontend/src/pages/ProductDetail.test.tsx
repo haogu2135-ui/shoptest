@@ -1877,7 +1877,7 @@ describe('ProductDetail polish and server review pagination', () => {
       ...loadedProduct,
       imageUrl: '/uploads/bowl-main.jpg',
       images: ['/uploads/bowl-main.jpg', '/uploads/bowl-blue.jpg', '/uploads/bowl-green.jpg'],
-      optionGroups: [{ name: 'Color', values: ['White', 'Blue', 'Green'] }],
+      optionGroups: [{ name: 'Color', options: ['White', 'Blue', 'Green'] }],
       variants: [
         { sku: 'BOWL-WHT', options: { Color: 'White' }, price: 120, stock: 5, imageUrl: '/uploads/bowl-main.jpg' },
         { sku: 'BOWL-BLU', options: { Color: 'Blue' }, price: 135, stock: 4, imageUrl: '/uploads/bowl-blue.jpg' },
@@ -1914,7 +1914,7 @@ describe('ProductDetail polish and server review pagination', () => {
   it('auto-seeds size calculator from signed-in pet profile and applies recommended size in 1 click', async () => {
     const sizedProduct = {
       ...loadedProduct,
-      optionGroups: [{ name: 'Size', values: ['S', 'M', 'L'] }],
+      optionGroups: [{ name: 'Size', options: ['S', 'M', 'L'] }],
       variants: [
         { sku: 'HAR-S', options: { Size: 'S' }, price: 110, stock: 5 },
         { sku: 'HAR-M', options: { Size: 'M' }, price: 120, stock: 6 },
