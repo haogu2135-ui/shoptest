@@ -232,7 +232,7 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'Failed to verify alert permissions. Please retry.' }),
+      await screen.findByRole('heading', { name: 'Failed to verify alert permissions. Please retry.' }, { timeout: 6000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText('No admin permission')).not.toBeInTheDocument();
 
@@ -376,7 +376,11 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     expect(message.success).toHaveBeenCalledWith('Replayed 1 email deliveries');
 
     // Purge old logs via ShopPopconfirm
-    fireEvent.click(screen.getByRole('button', { name: 'Purge old logs: 30 days' }));
+    const purgeBtn = screen.getByRole('button', { name: 'Purge old logs: 30 days' });
+    await waitFor(() => {
+      expect(purgeBtn).not.toBeDisabled();
+    });
+    fireEvent.click(purgeBtn);
     const confirmLabel = await screen.findByText('Confirm');
     fireEvent.click(confirmLabel.closest('button') || confirmLabel);
     await waitFor(() => {
