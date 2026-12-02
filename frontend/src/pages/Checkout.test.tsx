@@ -267,9 +267,12 @@ jest.mock('../utils/conversionConfig', () => ({
   getLowStockCount: () => null,
 }));
 
+let mockCartBenefitTarget: { remainingAmount: number; reason: string } | null = null;
+let latestAddOnHandler: ((product: Record<string, unknown>) => Promise<void> | void) | null = null;
+
 jest.mock('../utils/cartBenefits', () => ({
   getGiftThreshold: () => 0,
-  getNearestCartBenefitTarget: () => null,
+  getNearestCartBenefitTarget: () => mockCartBenefitTarget,
 }));
 
 jest.mock('../utils/productMedia', () => ({
@@ -281,7 +284,10 @@ jest.mock('../utils/selectedSpecs', () => ({
   formatSelectedSpecs: () => '',
 }));
 
-jest.mock('../components/AddOnAssistant', () => () => null);
+jest.mock('../components/AddOnAssistant', () => (props: { onAdd?: (product: Record<string, unknown>) => Promise<void> | void }) => {
+  latestAddOnHandler = props.onAdd || null;
+  return null;
+});
 
 jest.mock('../utils/cartSession', () => ({
   clearCheckoutCartItemIds: jest.fn(),
@@ -310,6 +316,8 @@ jest.mock('../utils/domEvents', () => ({
 describe('Checkout payment availability', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCartBenefitTarget = null;
+    latestAddOnHandler = null;
     (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
       if (key === 'token') return 'token';
       if (key === 'userId') return '7';
@@ -2181,10 +2189,8 @@ describe('Checkout payment availability', () => {
   });
 
   it('maps guest promo reasonCode to localized copy and shows cart-changed warning when cart subtotal changes', async () => {
-    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => false);
-    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
-    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [905]);
-    (getGuestCartItems as jest.Mock).mockReturnValue([{
+    const { addGuestCartItem } = require('../utils/guestCart');
+    const initialGuestCart = [{
       id: 905,
       userId: 0,
       productId: 505,
@@ -2195,19 +2201,33 @@ describe('Checkout payment availability', () => {
       stock: 10,
       productStatus: 'ACTIVE',
       imageUrl: '/tree.jpg',
-    }]);
+    }];
+    const updatedGuestCart = [
+      ...initialGuestCart,
+      {
+        id: 906,
+        userId: 0,
+        productId: 610,
+        quantity: 1,
+        price: 120,
+        effectivePrice: 120,
+        productName: 'Catnip Toy',
+        stock: 8,
+        productStatus: 'ACTIVE',
+        imageUrl: '/toy.jpg',
+      },
+    ];
+    mockCartBenefitTarget = { remainingAmount: 599, reason: 'shipping' };
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => false);
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [905]);
+    (getGuestCartItems as jest.Mock).mockReturnValue(initialGuestCart);
+    (addGuestCartItem as jest.Mock).mockImplementation(() => {
+      (getGuestCartItems as jest.Mock).mockReturnValue(updatedGuestCart);
+      return updatedGuestCart[1];
+    });
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({
       data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
-    });
-    (productApi.getAddOnCandidates as jest.Mock).mockResolvedValue({
-      data: [{
-        id: 610,
-        name: 'Catnip Toy',
-        price: 120,
-        stock: 8,
-        status: 'ACTIVE',
-        imageUrl: '/toy.jpg',
-      }],
     });
     (couponApi.quoteGuestPromoCode as jest.Mock)
       .mockResolvedValueOnce({
@@ -2254,8 +2274,17 @@ describe('Checkout payment availability', () => {
     });
 
     // Adding an add-on changes subtotal -> clears stale discount and surfaces cart-changed warning notice
-    const addOnBtn = await screen.findByRole('button', { name: /Catnip Toy/i });
-    await runCheckoutFormEvent(() => fireEvent.click(addOnBtn));
+    await waitFor(() => expect(latestAddOnHandler).not.toBeNull());
+    await act(async () => {
+      await latestAddOnHandler?.({
+        id: 610,
+        name: 'Catnip Toy',
+        price: 120,
+        stock: 8,
+        status: 'ACTIVE',
+        imageUrl: '/toy.jpg',
+      });
+    });
 
     await waitFor(() => {
       expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
@@ -2264,6 +2293,7 @@ describe('Checkout payment availability', () => {
   });
 
   it('supports in-checkout 1-click loyalty points redemption that refreshes coupons, auto-selects issued userCouponId, and dispatches loyalty update', async () => {
+    const { dispatchDomEvent } = require('../utils/domEvents');
     (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
     (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'member-jwt' : null));
     (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [701]);
@@ -2330,40 +2360,32 @@ describe('Checkout payment availability', () => {
       },
     });
 
-    const loyaltyEvents: Array<CustomEvent> = [];
-    const onLoyaltyUpdated = (event: Event) => { loyaltyEvents.push(event as CustomEvent); };
-    window.addEventListener('shop:loyalty-updated', onLoyaltyUpdated);
+    renderCheckout();
 
-    try {
-      renderCheckout();
+    const redeemSection = await waitFor(() => {
+      const el = document.querySelector('[data-checkout-loyalty-redeem="true"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 600 pts');
+    const redeemBtn = redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement;
+    expect(redeemBtn).not.toBeNull();
+    expect(redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_120"]')).toBeNull();
 
-      const redeemSection = await waitFor(() => {
-        const el = document.querySelector('[data-checkout-loyalty-redeem="true"]');
-        expect(el).not.toBeNull();
-        return el as HTMLElement;
-      });
-      expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 600 pts');
-      const redeemBtn = redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement;
-      expect(redeemBtn).not.toBeNull();
-      expect(redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_120"]')).toBeNull();
+    await runCheckoutFormEvent(() => fireEvent.click(redeemBtn));
 
-      await runCheckoutFormEvent(() => fireEvent.click(redeemBtn));
-
-      await waitFor(() => {
-        expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
-      });
-      await waitFor(() => {
-        expect(couponApi.quote).toHaveBeenCalledWith(expect.objectContaining({ userCouponId: 888 }), expect.any(Object));
-      });
-      expect(loyaltyEvents.length).toBeGreaterThan(0);
-      expect(loyaltyEvents[loyaltyEvents.length - 1].detail).toEqual({ pointsBalance: 100 });
-      expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 100 pts');
-      expect(redeemSection.querySelector('[data-checkout-loyalty-insufficient="true"]')).toHaveTextContent(
-        'Earn 400 more pts to unlock a reward voucher.',
-      );
-      expect((await screen.findAllByText('Voucher redeemed and applied to your checkout!')).length).toBeGreaterThan(0);
-    } finally {
-      window.removeEventListener('shop:loyalty-updated', onLoyaltyUpdated);
-    }
+    await waitFor(() => {
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
+    });
+    await waitFor(() => {
+      expect(couponApi.quote).toHaveBeenCalledWith(expect.objectContaining({ userCouponId: 888 }), expect.any(Object));
+    });
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:coupons-updated');
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:loyalty-updated', { pointsBalance: 100 });
+    expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 100 pts');
+    expect(redeemSection.querySelector('[data-checkout-loyalty-insufficient="true"]')).toHaveTextContent(
+      'Earn 400 more pts to unlock a reward voucher.',
+    );
+    expect((await screen.findAllByText('Voucher redeemed and applied to your checkout!')).length).toBeGreaterThan(0);
   });
 });

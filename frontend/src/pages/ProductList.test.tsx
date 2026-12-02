@@ -946,4 +946,172 @@ describe('ProductList active result context', () => {
       mockMarketRateFromMxn = undefined;
     }
   });
+
+  it('sends open upper-bound minPrice without fabricating maxPrice for Over-X preset and Min-only custom ranges', async () => {
+    mockMarketCurrency = 'MXN';
+    mockMarketRateFromMxn = 1;
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          { ...catalogProduct, id: 501, name: 'Basic Collar', price: 150, effectivePrice: 150 },
+          { ...catalogProduct, id: 502, name: 'Pro Feeder', price: 800, effectivePrice: 800 },
+        ],
+        page: 0,
+        size: 12,
+        total: 2,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      renderProductList('/products');
+      await screen.findAllByText('Pro Feeder');
+
+      const presetGroup = screen.getByRole('group', { name: 'Quick budget' });
+      const overPreset = within(presetGroup).getByRole('button', { name: /\$500\.00\+/i });
+      fireEvent.click(overPreset);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?minPrice=500');
+        expect(screen.getByTestId('location').textContent).not.toContain('maxPrice=');
+      });
+      expect(overPreset).toHaveAttribute('aria-pressed', 'true');
+      expect(productApi.getPage).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        expect.objectContaining({ minPrice: 500, maxPrice: undefined }),
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
+
+      // Submitting Min=2000 with blank Max (above current page max of 800) must send only minPrice=2000.
+      const minInput = screen.getByLabelText('Min') as HTMLInputElement;
+      const maxInput = screen.getByLabelText('Max') as HTMLInputElement;
+      const applyButton = screen.getByRole('button', { name: 'Apply' });
+      fireEvent.change(minInput, { target: { value: '2000' } });
+      fireEvent.change(maxInput, { target: { value: '' } });
+      fireEvent.click(applyButton);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?minPrice=2000');
+        expect(screen.getByTestId('location').textContent).not.toContain('maxPrice=');
+      });
+      expect(productApi.getPage).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        expect.objectContaining({ minPrice: 2000, maxPrice: undefined }),
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
+      expect(maxInput.value).toBe('');
+    } finally {
+      mockMarketCurrency = 'USD';
+      mockMarketRateFromMxn = undefined;
+    }
+  });
+
+  it('renders trending and bestseller zero-result recovery chips in ProductListEmptyPanel', async () => {
+    (productApi.getPage as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          items: [],
+          page: 0,
+          size: 12,
+          total: 0,
+          totalPages: 0,
+        },
+      })
+      .mockResolvedValue({
+        data: {
+          items: [catalogProduct],
+          page: 0,
+          size: 12,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+
+    renderProductList('/products?keyword=nonexistent-item-xyz');
+    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(1));
+
+    const recoveryGroup = screen.getByRole('group', { name: 'Try popular searches' });
+    expect(within(recoveryGroup).getByRole('button', { name: 'Dog food' })).toBeInTheDocument();
+    expect(within(recoveryGroup).getByRole('button', { name: 'Cat treats' })).toBeInTheDocument();
+    expect(within(recoveryGroup).getByRole('button', { name: 'Pet toys' })).toBeInTheDocument();
+    const bestsellersChip = within(recoveryGroup).getByRole('button', { name: 'Bestsellers' });
+    expect(bestsellersChip).toBeInTheDocument();
+
+    fireEvent.click(bestsellersChip);
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/products?sort=positive-rate-desc');
+    });
+  });
+
+  it('renders up to 4 variant swatches with +N overflow, secondary hover preview image, and swaps thumbnail/price/links inline', async () => {
+    mockMarketCurrency = 'MXN';
+    mockMarketRateFromMxn = 1;
+    const variantProduct = {
+      ...catalogProduct,
+      id: 601,
+      name: 'Comfort Harness',
+      price: 120,
+      effectivePrice: 120,
+      originalPrice: 150,
+      stock: 15,
+      imageUrl: '/uploads/harness-main.jpg',
+      images: ['/uploads/harness-main.jpg', '/uploads/harness-angle2.jpg'],
+      optionGroups: [{ name: 'Color', values: ['Black', 'Blue', 'Green', 'Pink', 'Red'] }],
+      variants: [
+        { sku: 'HAR-BLK', options: { Color: 'Black' }, price: 120, stock: 5, imageUrl: '/uploads/harness-black.jpg' },
+        { sku: 'HAR-BLU', options: { Color: 'Blue' }, price: 145, stock: 4, imageUrl: '/uploads/harness-blue.jpg' },
+        { sku: 'HAR-GRN', options: { Color: 'Green' }, price: 130, stock: 3, imageUrl: '/uploads/harness-green.jpg' },
+        { sku: 'HAR-PNK', options: { Color: 'Pink' }, price: 135, stock: 2, imageUrl: '/uploads/harness-pink.jpg' },
+        { sku: 'HAR-RED', options: { Color: 'Red' }, price: 150, stock: 1, imageUrl: '/uploads/harness-red.jpg' },
+      ],
+    };
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [variantProduct],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      const { container } = renderProductList('/products');
+      await screen.findAllByText('Comfort Harness');
+
+      // Secondary hover preview image rendered from product.images[1].
+      const secondaryImg = container.querySelector('.product-list__image--secondary') as HTMLImageElement | null;
+      expect(secondaryImg).toBeTruthy();
+      expect(secondaryImg?.getAttribute('src')).toContain('harness-angle2.jpg');
+
+      // Up to 4 swatches + "+1" overflow link.
+      const swatchButtons = container.querySelectorAll('[data-card-variant-swatch]');
+      expect(swatchButtons).toHaveLength(4);
+      expect(container.querySelector('[data-card-variant-overflow="true"]')).toHaveTextContent('+1');
+
+      // Clicking "Blue" swatch swaps thumbnail, displayed price, and PDP link.
+      const blueSwatch = screen.getByRole('button', { name: 'Select variant Blue' });
+      fireEvent.click(blueSwatch);
+      expect(blueSwatch).toHaveAttribute('aria-pressed', 'true');
+
+      const card = container.querySelector('.product-list__card') as HTMLElement;
+      expect(within(card).getByText('$145.00')).toBeInTheDocument();
+      const primaryImg = card.querySelector('.product-list__image--primary') as HTMLImageElement;
+      expect(primaryImg.getAttribute('src')).toContain('harness-blue.jpg');
+      const titleLink = card.querySelector('.product-list__titleLink') as HTMLAnchorElement;
+      expect(titleLink.getAttribute('href')).toBe('/products/601?variant=HAR-BLU');
+
+      // Clicking Choose carries the selected Blue option into the Quick-Add modal.
+      fireEvent.click(within(card).getByRole('button', { name: /Choose: Comfort Harness/i }));
+      const quickAddDialog = await screen.findByRole('dialog');
+      expect(within(quickAddDialog).getByRole('button', { name: /Blue/i })).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      mockMarketCurrency = 'USD';
+      mockMarketRateFromMxn = undefined;
+    }
+  });
 });

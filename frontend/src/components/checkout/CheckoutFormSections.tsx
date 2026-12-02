@@ -1331,9 +1331,11 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
             <ShopIcon path={SI.star} className="checkout-page__loyaltyRedeemIcon" />
             <span>{t('pages.checkout.loyaltyRedeemTitle')}</span>
           </span>
-          <ShopTag color="green" data-checkout-loyalty-balance="true">
-            {t('pages.checkout.loyaltyRedeemBalance', { points: loyaltyPointsBalance })}
-          </ShopTag>
+          <span data-checkout-loyalty-balance="true">
+            <ShopTag color="green">
+              {t('pages.checkout.loyaltyRedeemBalance', { points: loyaltyPointsBalance })}
+            </ShopTag>
+          </span>
         </div>
         {affordableLoyaltyRewards.length > 0 ? (
           <div className="checkout-page__loyaltyRedeemActions">

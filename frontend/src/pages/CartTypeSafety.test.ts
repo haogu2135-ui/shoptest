@@ -43,7 +43,7 @@ describe('Cart type-safety guard', () => {
     const page = readCartSource();
     const source = readCartSurface();
 
-    expect(page).toContain("import { useNavigate, useSearchParams } from 'react-router-dom';");
+    expect(page).toContain("import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';");
     expect(page).toContain("const paymentReturnStatus = String(searchParams.get('payment') || '').trim().toLowerCase();");
     expect(page).toContain("paymentReturnStatus === 'cancelled'");
     expect(page).toContain("paymentReturnStatus === 'failed'");

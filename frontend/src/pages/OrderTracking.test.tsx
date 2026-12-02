@@ -48,6 +48,9 @@ jest.mock('../api', () => ({
     syncByOrder: jest.fn(),
     syncGuestOrderPayment: jest.fn(),
   },
+  productApi: {
+    getByIds: jest.fn(),
+  },
 }));
 
 jest.mock('../hooks/useMarket', () => ({
@@ -1148,7 +1151,18 @@ describe('OrderTracking after-sales return and refund polish', () => {
     const { hasStoredValue } = require('../utils/safeStorage');
     const { dispatchDomEvent } = require('../utils/domEvents');
     const { productApi } = require('../api');
+    const { addGuestCartItem } = require('../utils/guestCart');
     (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (addGuestCartItem as jest.Mock).mockImplementation(
+      (product: { id: number; name?: string; price?: number; stock?: number }, qty: number, selectedSpecs?: string, price?: number) => ({
+        id: -product.id,
+        productId: product.id,
+        productName: product.name,
+        quantity: product.stock !== undefined ? Math.min(qty, product.stock) : qty,
+        price: price ?? product.price ?? 0,
+        selectedSpecs,
+      }),
+    );
     (orderApi.track as jest.Mock).mockResolvedValueOnce({
       data: {
         detailsRestricted: false,
@@ -1198,7 +1212,18 @@ describe('OrderTracking after-sales return and refund polish', () => {
     const { hasStoredValue } = require('../utils/safeStorage');
     const { dispatchDomEvent } = require('../utils/domEvents');
     const { productApi } = require('../api');
+    const { addGuestCartItem } = require('../utils/guestCart');
     (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (addGuestCartItem as jest.Mock).mockImplementation(
+      (product: { id: number; name?: string; price?: number; stock?: number }, qty: number, selectedSpecs?: string, price?: number) => ({
+        id: -product.id,
+        productId: product.id,
+        productName: product.name,
+        quantity: product.stock !== undefined ? Math.min(qty, product.stock) : qty,
+        price: price ?? product.price ?? 0,
+        selectedSpecs,
+      }),
+    );
     (orderApi.track as jest.Mock).mockResolvedValueOnce({
       data: {
         detailsRestricted: false,

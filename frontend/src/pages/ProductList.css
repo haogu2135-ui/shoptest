@@ -6435,9 +6435,7 @@ body .product-list__quickAddPopup.shop-select__popup {
 }
 
 .product-list__variantText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   max-width: 96px;
 }
 

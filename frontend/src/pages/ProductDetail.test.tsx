@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { cartApi, couponApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
+import { cartApi, couponApi, loyaltyApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
 import * as accessibleMessageModule from '../utils/accessibleMessage';
 import * as guestCartModule from '../utils/guestCart';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
@@ -43,6 +43,9 @@ jest.mock('../api', () => ({
     claim: jest.fn(),
     getByUser: jest.fn(),
     getPublic: jest.fn(),
+  },
+  loyaltyApi: {
+    getMyLoyalty: jest.fn(() => Promise.resolve({ data: { tierMultiplier: 1 } })),
   },
   productApi: {
     getById: jest.fn(),
@@ -899,6 +902,7 @@ describe('ProductDetail heading style contract', () => {
 describe('ProductDetail polish and server review pagination', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({ data: { tierMultiplier: 1 } });
     (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({ data: { productId: 101, items: [] } });
     (wishlistApi.check as jest.Mock).mockResolvedValue({ data: { wishlisted: false } });
     clearProductDetailSessionCaches();
@@ -1788,5 +1792,71 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(authCallout).toHaveTextContent('Earn ~149 Paw Points on this item');
     fireEvent.click(authCallout);
     await waitFor(() => expect(screen.getByTestId('loyalty-location')).toHaveTextContent('/profile?tab=rewards'));
+  });
+
+  it('fetches signed-in member tierMultiplier for multiplied PDP earn points and routes guest pill via buildLoginUrlFromWindow', async () => {
+    const pricedProduct = {
+      ...loadedProduct,
+      price: 200,
+      effectivePrice: 200,
+      stock: 5,
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: pricedProduct });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
+      data: { tier: 'GOLD', tierMultiplier: 1.5, pointsBalance: 800 },
+    });
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="loyalty-tier-location">{`${loc.pathname}${loc.search}`}</div>;
+    };
+
+    // 1. Signed-in Gold member sees 200 * 1.5 = 300 points.
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'gold-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    const goldView = render(
+      <MemoryRouter initialEntries={['/products/101']}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/profile" element={<div>Profile Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    await waitFor(() => {
+      expect(screen.getByTestId('product-loyalty-earn')).toHaveTextContent('Earn ~300 Paw Points on this item');
+    });
+    expect(screen.getByTestId('product-loyalty-earn')).toHaveAttribute('data-loyalty-multiplier', '1.5');
+    goldView.unmount();
+
+    // 2. Guest clicking loyalty pill returns to current PDP via buildLoginUrlFromWindow().
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (hasStoredValue as jest.Mock).mockReturnValue(false);
+    const previousUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.history.pushState({}, '', '/products/101');
+    try {
+      render(
+        <MemoryRouter initialEntries={['/products/101']}>
+          <LocationProbe />
+          <Routes>
+            <Route path="/products/:id" element={<ProductDetail />} />
+            <Route path="/login" element={<div>Login Page</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+      const guestPill = screen.getByTestId('product-loyalty-earn');
+      expect(guestPill).toHaveTextContent('Sign in to earn ~200 Paw Points');
+      fireEvent.click(guestPill);
+      await waitFor(() => {
+        expect(screen.getByTestId('loyalty-tier-location')).toHaveTextContent('/login?redirect=%2Fproducts%2F101');
+      });
+    } finally {
+      window.history.pushState({}, '', previousUrl || '/');
+    }
   });
 });

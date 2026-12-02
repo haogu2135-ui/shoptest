@@ -350,7 +350,7 @@ const ProductDetail: React.FC = () => {
     }
     let active = true;
     const abortController = createApiAbortController();
-    loyaltyApi.getMyLoyalty({ signal: abortController.signal })
+    Promise.resolve(loyaltyApi.getMyLoyalty({ signal: abortController.signal }))
       .then((res) => {
         if (!active || abortController.signal.aborted) return;
         const multiplier = Number(res?.data?.tierMultiplier);

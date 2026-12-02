@@ -524,4 +524,68 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
       window.localStorage.removeItem('token');
     }
   });
+
+  it('aggregates customer photos into a scrollable top gallery strip opening the full-set lightbox and renders Verified Purchase badges and variant chips', () => {
+    const reviewsWithPhotos = [
+      {
+        id: 31,
+        productId: 55,
+        rating: 5,
+        username: 'a***e',
+        comment: 'Great quality bowl',
+        imageUrls: [
+          '/uploads/reviews/11111111-1111-4111-8111-111111111111.jpg',
+          '/uploads/reviews/22222222-2222-4222-8222-222222222222.jpg',
+        ],
+        createdAt: '2026-09-01T10:00:00Z',
+        specs: '{"Color":"Blue","Size":"Medium"}',
+      },
+      {
+        id: 32,
+        productId: 55,
+        rating: 4,
+        username: 'b***b',
+        comment: 'Nice sturdy strap',
+        imageUrls: [
+          '/uploads/reviews/33333333-3333-4333-8333-333333333333.jpg',
+        ],
+        createdAt: '2026-09-02T10:00:00Z',
+        verifiedPurchase: false,
+      },
+    ];
+
+    const { container } = render(
+      <MemoryRouter>
+        <ProductReview
+          productId={55}
+          reviews={reviewsWithPhotos}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    // Customer Photos strip aggregates all 3 photos across both reviews.
+    const strip = container.querySelector('[data-review-photo-strip="true"]') as HTMLElement;
+    expect(strip).toBeInTheDocument();
+    expect(strip).toHaveTextContent('components.productReview.customerPhotosTitle');
+    const stripButtons = strip.querySelectorAll('button.product-review__photoStripItem');
+    expect(stripButtons).toHaveLength(3);
+
+    // Clicking the 3rd thumbnail opens lightbox across all 3 photos at index 2 (3 / 3).
+    fireEvent.click(stripButtons[2]);
+    const dialog = screen.getByRole('dialog');
+    const lightboxImg = dialog.querySelector('.product-review__lightboxImg') as HTMLImageElement;
+    expect(lightboxImg.getAttribute('src')).toContain('33333333-3333-4333-8333-333333333333.jpg');
+
+    // Verified Purchase badge appears on review 31 (verified) and is suppressed when verifiedPurchase === false.
+    const verifiedBadges = container.querySelectorAll('[data-review-verified="true"]');
+    expect(verifiedBadges).toHaveLength(1);
+    expect(verifiedBadges[0]).toHaveTextContent('components.productReview.verifiedPurchaseBadge');
+
+    // Reviewed variant chip renders formatted specs on review 31.
+    const variantChips = container.querySelectorAll('[data-review-variant="true"]');
+    expect(variantChips).toHaveLength(1);
+    expect(variantChips[0]).toHaveTextContent('components.productReview.reviewedVariantLabel');
+  });
 });

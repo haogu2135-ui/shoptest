@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import {
+  ProductDetailCompleteSet,
   ProductDetailFbtContext,
   ProductDetailRecommendations,
   type ProductDetailFbtContextValue,
@@ -176,5 +177,89 @@ describe('ProductDetail FBT bundle card', () => {
     );
 
     expect(container.querySelector('[data-product-detail-fbt="true"]')).toBeNull();
+  });
+
+  it('uses semantic article + link cards without nested interactive controls and adds role="listitem" on recommendation slides', () => {
+    const navigate = jest.fn();
+    const handleAddRecommendationToCart = jest.fn();
+    const recommendations: ProductPublic[] = [
+      {
+        id: 401,
+        name: 'Travel Water Bottle',
+        description: 'Leakproof bottle',
+        categoryId: 2,
+        price: 180,
+        effectivePrice: 180,
+        stock: 9,
+        imageUrl: 'https://cdn.example.com/bottle.jpg',
+        reviewCount: 4,
+      },
+      {
+        id: 402,
+        name: 'Reflective Leash',
+        description: 'Nylon leash',
+        categoryId: 2,
+        price: 220,
+        effectivePrice: 220,
+        stock: 6,
+        imageUrl: 'https://cdn.example.com/leash.jpg',
+      },
+    ];
+
+    const { container } = render(
+      <>
+        <ProductDetailCompleteSet
+          completeSetItems={recommendations}
+          detailProductName={(item) => item.name || `#${item.id}`}
+          formatMoney={formatMoney}
+          handleAddRecommendationToCart={handleAddRecommendationToCart}
+          navigate={navigate}
+          recommendationAddingId={null}
+          t={t}
+        />
+        <ProductDetailRecommendations
+          detailProductName={(item) => item.name || `#${item.id}`}
+          formatMoney={formatMoney}
+          handleAddRecommendationToCart={handleAddRecommendationToCart}
+          navigate={navigate}
+          recommendationAddingId={null}
+          recommendationsLoadFailed={false}
+          recommendationsLoading={false}
+          relatedRecommendations={recommendations}
+          retryRecommendations={jest.fn()}
+          t={t}
+        />
+      </>,
+    );
+
+    // Zero outer role="button" wrappers on complete-set items or recommendation cards.
+    expect(container.querySelector('.product-complete-set__item[role="button"]')).toBeNull();
+    expect(container.querySelector('.product-recommendations__card[role="button"]')).toBeNull();
+    expect(container.querySelectorAll('article.product-complete-set__item')).toHaveLength(2);
+    expect(container.querySelectorAll('article.product-recommendations__card')).toHaveLength(2);
+
+    // Every direct .product-recommendations__slide under role="list" has role="listitem".
+    const list = container.querySelector('[role="list"]') as HTMLElement;
+    expect(list).toBeTruthy();
+    const slides = list.querySelectorAll(':scope > .product-recommendations__slide');
+    expect(slides).toHaveLength(2);
+    slides.forEach((slide) => {
+      expect(slide).toHaveAttribute('role', 'listitem');
+    });
+
+    // No nested interactive controls inside any link or button.
+    container.querySelectorAll('a, button').forEach((interactive) => {
+      expect(interactive.querySelector('a, button')).toBeNull();
+    });
+
+    // Semantic links navigate properly and sibling cart buttons trigger add-to-cart.
+    const completeSetLink = container.querySelector('a.product-complete-set__link') as HTMLAnchorElement;
+    expect(completeSetLink).toHaveAttribute('href', '/products/401');
+    fireEvent.click(completeSetLink);
+    expect(navigate).toHaveBeenCalledWith('/products/401');
+
+    const recAddBtn = container.querySelector('.product-recommendations__card button') as HTMLButtonElement;
+    fireEvent.click(recAddBtn);
+    expect(handleAddRecommendationToCart).toHaveBeenCalledWith(expect.anything(), recommendations[0]);
   });
 });

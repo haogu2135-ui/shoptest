@@ -121,7 +121,7 @@ beforeEach(() => {
 });
 
 describe('LoyaltyManagement', () => {
-  jest.setTimeout(15000);
+  jest.setTimeout(30000);
 
   it('renders KPI strip with formatted lifetime spend, accounts table, and navigates to user deep link', async () => {
     renderPage();

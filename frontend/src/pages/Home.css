@@ -6825,9 +6825,7 @@ body .shopee-home-popconfirm.shop-popconfirm {
 }
 
 .shopee-product__variantText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   max-width: 82px;
 }
 

@@ -718,14 +718,8 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                         <button
                                             type="button"
                                             className="product-review__photoStripItem"
-                                            aria-label={t('pages.review.lightboxTitle', {
-                                                current: index + 1,
-                                                total: aggregatedReviewPhotos.length,
-                                            })}
-                                            title={t('pages.review.lightboxTitle', {
-                                                current: index + 1,
-                                                total: aggregatedReviewPhotos.length,
-                                            })}
+                                            aria-label={`${t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })} - ${t('pages.review.imageAlt', { index: index + 1 })}`}
+                                            title={`${t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })} - ${t('pages.review.imageAlt', { index: index + 1 })}`}
                                             onClick={() => setLightboxState({ images: aggregatedPhotoUrls, index })}
                                         >
                                             <img
