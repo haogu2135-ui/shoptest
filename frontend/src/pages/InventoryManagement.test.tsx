@@ -16,6 +16,8 @@ jest.mock('../api/admin', () => ({
     updateProduct: jest.fn(),
     batchAdjustStock: jest.fn(),
     getProductStockLedger: jest.fn(),
+    getInventoryLedger: jest.fn(),
+    exportInventoryLedgerCsv: jest.fn(),
     exportInventory: jest.fn(),
   },
 }));
@@ -584,5 +586,118 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     });
     expect(await within(ledgerModal).findByText('Admin edit')).toBeInTheDocument();
     expect(within(ledgerModal).getByText('Manual recount')).toBeInTheDocument();
+  });
+
+  it('switches to Cross-SKU Stock Movement Ledger tab, filters by eventType & productId, and streams CSV export with truncation notice', async () => {
+    (adminApi.getInventoryLedger as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            {
+              id: 501,
+              productId: 101,
+              productName: 'Salmon Kibble 5kg',
+              sku: 'SKU-101',
+              eventType: 'ORDER_RESTORE',
+              delta: 4,
+              stockBefore: 3,
+              stockAfter: 7,
+              referenceType: 'ORDER',
+              referenceId: 7788,
+              actorName: 'refund-worker',
+              reason: 'Order cancelled',
+              createdAt: '2026-12-02T14:00:00Z',
+            },
+          ],
+          page: 0,
+          size: 20,
+          total: 1,
+          totalPages: 1,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            {
+              id: 502,
+              productId: 101,
+              productName: 'Salmon Kibble 5kg',
+              sku: 'SKU-101',
+              eventType: 'RETURN_RESTOCK',
+              delta: 2,
+              stockBefore: 7,
+              stockAfter: 9,
+              referenceType: 'RETURN',
+              referenceId: 8899,
+              actorName: 'warehouse_ops',
+              reason: 'Return received',
+              createdAt: '2026-12-02T15:00:00Z',
+            },
+          ],
+          page: 0,
+          size: 20,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+    (adminApi.exportInventoryLedgerCsv as jest.Mock).mockResolvedValueOnce({
+      blob: new Blob(['time,sku,delta\n'], { type: 'text/csv;charset=utf-8;' }),
+      data: new Blob(['time,sku,delta\n'], { type: 'text/csv;charset=utf-8;' }),
+      filename: 'inventory-ledger-export.csv',
+      rowCount: 5000,
+      truncated: true,
+      headers: {},
+    });
+
+    const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ledger-csv');
+    const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Stock movement ledger' }));
+
+    const ledgerPanel = await screen.findByTestId('inventory-global-ledger-panel');
+    await waitFor(() => {
+      expect(adminApi.getInventoryLedger).toHaveBeenCalledWith(
+        { eventType: undefined, productId: undefined, page: 0, size: 20 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(await within(ledgerPanel).findByText('SKU-101')).toBeInTheDocument();
+    expect(within(ledgerPanel).getByText('Order cancelled (ORDER #7788)')).toBeInTheDocument();
+    expect(ledgerPanel.querySelector('.admin-shared-card-table')).not.toBeNull();
+    expect(ledgerPanel.querySelector('td[data-label="Product / SKU"]')).not.toBeNull();
+
+    // Filter by productId
+    const productIdInput = within(ledgerPanel).getByPlaceholderText('Product ID');
+    fireEvent.change(productIdInput, { target: { value: '101' } });
+    await waitFor(() => {
+      expect(adminApi.getInventoryLedger).toHaveBeenCalledWith(
+        { eventType: undefined, productId: 101, page: 0, size: 20 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(await within(ledgerPanel).findByText('Return received (RETURN #8899)')).toBeInTheDocument();
+
+    // Streaming CSV export with truncation warning
+    fireEvent.click(within(ledgerPanel).getByRole('button', { name: /Export ledger CSV/i }));
+    await waitFor(() => {
+      expect(adminApi.exportInventoryLedgerCsv).toHaveBeenCalledWith({
+        eventType: undefined,
+        productId: 101,
+      });
+    });
+    expect(mockMessageWarning).toHaveBeenCalledWith(
+      'Exported 5000 rows (capped at export limit; narrow filters for complete history)',
+    );
+
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
   });
 });

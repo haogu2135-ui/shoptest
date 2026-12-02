@@ -540,4 +540,40 @@ describe('UserManagement admin search', () => {
       );
     });
   });
+
+  it('keeps SUPER_ADMIN role controls intact when userApi.getProfile fails after getMyPermissions succeeds', async () => {
+    (mockUserApi.getProfile as jest.Mock).mockRejectedValueOnce(new Error('profile unavailable'));
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['users', 'users:write', 'users:status'] },
+    });
+    (mockAdminApi.getRoles as jest.Mock).mockResolvedValue({
+      data: [{ code: 'ADMIN', name: 'Admin' }],
+    });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(31, 'elena')]));
+
+    renderPage();
+    await screen.findByText('elena');
+
+    await waitFor(() => {
+      const roleSelect = document.querySelector<HTMLElement>('[aria-label="pages.adminUsers.roleCode: elena"]');
+      expect(roleSelect).not.toBeNull();
+    });
+  });
+
+  it('surfaces a retryable warning when admin permissions fail to load', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('permissions unavailable'))
+      .mockResolvedValueOnce({
+        data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['users', 'users:write'] },
+      });
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(32, 'hector')]));
+
+    renderPage();
+    expect(await screen.findByText('common.permissionsLoadWarning')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.retryPermissions' }));
+    await waitFor(() => {
+      expect(screen.queryByText('common.permissionsLoadWarning')).not.toBeInTheDocument();
+    });
+  });
 });

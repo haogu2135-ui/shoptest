@@ -1,0 +1,239 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ProductManagement from './ProductManagement';
+import { adminApi } from '../api/admin';
+
+const mockMessageSuccess = jest.fn();
+const mockMessageInfo = jest.fn();
+const mockMessageWarning = jest.fn();
+const mockMessageError = jest.fn();
+
+jest.mock('../api/admin', () => ({
+  adminApi: {
+    getProducts: jest.fn(),
+    getProductCategories: jest.fn(),
+    getProductBrands: jest.fn(),
+    getMyPermissions: jest.fn(),
+    getProductImportHistory: jest.fn(),
+    getProductBoughtTogether: jest.fn(),
+    updateProduct: jest.fn(),
+    createProduct: jest.fn(),
+    exportProductsCsv: jest.fn(),
+  },
+}));
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+}));
+
+jest.mock('../hooks/useMarket', () => ({
+  useMarket: () => ({
+    formatMoney: (value: number) => `MX$${Number(value || 0).toFixed(2)}`,
+  }),
+}));
+
+jest.mock('../hooks/useDebounce', () => ({
+  useDebounce: <T,>(value: T) => value,
+}));
+
+jest.mock('../components/ShopMessage', () => ({
+  __esModule: true,
+  default: {
+    success: (...args: unknown[]) => mockMessageSuccess(...args),
+    info: (...args: unknown[]) => mockMessageInfo(...args),
+    warning: (...args: unknown[]) => mockMessageWarning(...args),
+    error: (...args: unknown[]) => mockMessageError(...args),
+  },
+}));
+
+jest.mock('../i18n', () => {
+  const en = require('../locales/en.json');
+  const resolveKey = (key: string) => key.split('.').reduce<unknown>(
+    (acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined),
+    en,
+  );
+  const t = (key: string, params?: Record<string, string | number>) => {
+    const template = resolveKey(key);
+    if (typeof template !== 'string') return key;
+    if (!params) return template;
+    return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''));
+  };
+  return {
+    useLanguage: () => ({ language: 'en', t }),
+  };
+});
+
+beforeAll(() => {
+  class ResizeObserverMock {
+    observe() { return undefined; }
+    unobserve() { return undefined; }
+    disconnect() { return undefined; }
+  }
+  (global as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverMock;
+  if (!window.matchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+});
+
+const SAMPLE_PRODUCT = {
+  id: 42,
+  name: 'Salmon Kibble 5kg',
+  description: 'High protein salmon dog kibble with omega fatty acids for shiny coats and digestion.',
+  price: 499.5,
+  stock: 18,
+  categoryId: 1,
+  categoryName: 'Dog Food',
+  brand: 'PawPrime',
+  status: 'ACTIVE',
+  imageUrl: 'https://cdn.example.com/salmon-kibble.jpg',
+  images: JSON.stringify(['https://cdn.example.com/salmon-kibble.jpg']),
+  specifications: JSON.stringify({
+    'i18n.es.name': 'Croquetas de Salmón 5kg',
+    'i18n.es.description': 'Croquetas ricas en proteína de salmón',
+    'i18n.es.brand': 'PawPrime MX',
+    'i18n.zh.name': '三文鱼犬粮 5kg',
+    'i18n.zh.description': '高蛋白深海三文鱼配方犬粮',
+    'i18n.zh.brand': '爪优选',
+  }),
+};
+
+describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', () => {
+  jest.setTimeout(25000);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'ADMIN',
+        permissions: ['products', 'products:write', 'products:delete', 'products:status', 'products:import'],
+      },
+    });
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({
+      data: { items: [SAMPLE_PRODUCT], total: 1 },
+    });
+    (adminApi.getProductCategories as jest.Mock).mockResolvedValue({
+      data: [{ id: 1, name: 'Dog Food', level: 1 }],
+    });
+    (adminApi.getProductBrands as jest.Mock).mockResolvedValue({
+      data: [{ id: 1, name: 'PawPrime' }],
+    });
+    (adminApi.getProductImportHistory as jest.Mock).mockResolvedValue({
+      data: [],
+    });
+    (adminApi.getProductBoughtTogether as jest.Mock).mockResolvedValue({
+      data: [],
+    });
+    (adminApi.updateProduct as jest.Mock).mockResolvedValue({
+      data: SAMPLE_PRODUCT,
+    });
+    (adminApi.exportProductsCsv as jest.Mock).mockResolvedValue({
+      data: new Blob(['id,name\n42,Salmon Kibble 5kg\n'], { type: 'text/csv;charset=utf-8;' }),
+      rowCount: 1,
+      truncated: false,
+    });
+  });
+
+  it('preserves inactive Chinese and Spanish locale fields on save and renders MXN prefixes + pricing hints', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/products']}>
+        <ProductManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    const editBtn = await screen.findByRole('button', { name: 'Edit: Salmon Kibble 5kg' });
+    fireEvent.click(editBtn);
+
+    // Wait for modal form to populate and check MXN hints
+    const mxnHints = await screen.findAllByText('All product prices and thresholds are stored and settled in base currency (MXN).');
+    expect(mxnHints.length).toBeGreaterThanOrEqual(4);
+
+    // Edit Spanish title on the default active Spanish tab without ever opening the Chinese tab
+    const esTitleInput = await screen.findByLabelText('Spanish Title');
+    fireEvent.change(esTitleInput, { target: { value: 'Croquetas Premium de Salmón 5kg' } });
+
+    const saveBtn = screen.getByRole('button', { name: 'Save: Salmon Kibble 5kg' });
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+
+    await waitFor(() => {
+      expect(adminApi.updateProduct).toHaveBeenCalledTimes(1);
+    });
+    const payload = (adminApi.updateProduct as jest.Mock).mock.calls[0][1] as { specifications?: string };
+    const savedSpecs = JSON.parse(payload.specifications || '{}') as Record<string, string>;
+    expect(savedSpecs['i18n.es.name']).toBe('Croquetas Premium de Salmón 5kg');
+    expect(savedSpecs['i18n.es.description']).toBe('Croquetas ricas en proteína de salmón');
+    expect(savedSpecs['i18n.zh.name']).toBe('三文鱼犬粮 5kg');
+    expect(savedSpecs['i18n.zh.description']).toBe('高蛋白深海三文鱼配方犬粮');
+    expect(savedSpecs['i18n.zh.brand']).toBe('爪优选');
+  });
+
+  it('surfaces an info notice when exporting CSV while a local listing-quality chip is active', async () => {
+    const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:products-csv');
+    const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/products']}>
+        <ProductManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    // Activate local 'ready' quality filter chip
+    const readyChip = screen.getByRole('button', { name: /Ready to sell/i });
+    fireEvent.click(readyChip);
+
+    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
+    await act(async () => {
+      fireEvent.click(exportBtn);
+    });
+
+    await waitFor(() => {
+      expect(adminApi.exportProductsCsv).toHaveBeenCalledTimes(1);
+    });
+    expect(mockMessageInfo).toHaveBeenCalledWith(
+      'Quality chip filter is client-side only; CSV export uses server catalog filters.',
+    );
+
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
+  });
+
+  it('shows a non-blocking retryable warning when admin permissions fail to load', async () => {
+    (adminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('permissions unavailable'))
+      .mockResolvedValueOnce({
+        data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['products', 'products:write'] },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/products']}>
+        <ProductManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Could not verify admin permissions. Some actions are temporarily locked.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry permissions' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole('button', { name: 'Edit: Salmon Kibble 5kg' })).toBeInTheDocument();
+  });
+});

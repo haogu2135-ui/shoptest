@@ -86,6 +86,9 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.completedOrders': 'Completed orders',
         'pages.adminDashboard.conversionRate': 'Payment conversion',
         'pages.adminDashboard.loadFailed': 'Failed to load dashboard',
+        'pages.adminDashboard.retryLoad': 'Retry loading dashboard',
+        'pages.adminDashboard.restockAction': 'Restock',
+        'pages.adminDashboard.viewOrderAction': 'View order',
         'pages.adminDashboard.logisticsHealth': 'Logistics health',
         'pages.adminDashboard.lowStock': 'Low stock',
         'pages.adminDashboard.lowStockList': 'Low-stock products',
@@ -1326,12 +1329,13 @@ describe('AdminDashboard mobile layout regression guards', () => {
     expect(css).not.toContain('overflow-wrap: anywhere');
   });
 
-  it('links low-stock alerts to /admin/inventory and elevates core KPIs + sales trend above the desktop fold', () => {
+  it('links low-stock alerts to /admin/inventory?level=low and elevates core KPIs + sales trend above the desktop fold', () => {
     const source = fs.readFileSync(path.resolve(__dirname, 'AdminDashboard.tsx'), 'utf8');
 
     expect(source).not.toContain("target: '/admin/products?stock=low'");
-    expect(source.match(/target:\s*'\/admin\/inventory'/g)?.length).toBe(2);
-    expect(source.match(/navigate\('\/admin\/inventory'\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(source.match(/target:\s*'\/admin\/inventory\?level=low'/g)?.length).toBe(2);
+    expect(source.match(/navigate\('\/admin\/inventory\?level=low'\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(source).not.toContain('window.location.reload');
     expect(source.indexOf('admin-dashboard__statRow--primary')).toBeLessThan(source.indexOf('admin-dashboard__readiness'));
     expect(source.indexOf('admin-dashboard__analyticsRow')).toBeLessThan(source.indexOf('admin-dashboard__readiness'));
     expect(source).toContain('Math.max(82, Math.ceil(maxTickChars * 7.2) + 18)');
@@ -1339,5 +1343,73 @@ describe('AdminDashboard mobile layout regression guards', () => {
     expect(source).toContain('scroll={{ x: 320 }}');
     expect(source).toContain('ellipsis: true');
     expect(source).toContain('funnelSteps.some((step) => step.count > 0)');
+  });
+
+  it('wires actionable drilldowns for low-stock KPI, recent orders, low-stock list, and stock-alert demand, plus in-place retry on load failure', async () => {
+    (adminApi.getDashboard as jest.Mock)
+      .mockRejectedValueOnce(new Error('dashboard offline'))
+      .mockResolvedValueOnce({
+        data: {
+          totalRevenue: 1200,
+          netRevenue: 1100,
+          totalOrders: 10,
+          totalUsers: 25,
+          totalProducts: 14,
+          pendingOrders: 2,
+          pendingPaymentOrders: 1,
+          pendingShipmentOrders: 1,
+          paidOrders: 8,
+          completedOrders: 6,
+          lowStockProducts: 2,
+          conversionRate: 80,
+          averageOrderValue: 120,
+          recentOrders: [
+            {
+              id: 701,
+              orderNo: 'ORD-2026-701',
+              userId: 12,
+              totalAmount: 299.5,
+              status: 'PENDING_SHIPMENT',
+              createdAt: '2026-12-02T12:00:00Z',
+            },
+          ],
+          orderStatusBreakdown: { PENDING_SHIPMENT: 1 },
+          lowStockList: [
+            { id: 301, name: 'Puppy Dental Chews', stock: 2, price: 89, categoryId: 1 },
+          ],
+          topStockAlertDemand: [
+            { productId: 302, productName: 'Deluxe Cat Condo', stock: 0, activeAlerts: 9 },
+          ],
+        },
+      });
+
+    render(<AdminDashboard />);
+
+    // Error recovery retries in-place without window.location.reload
+    const retryBtn = await screen.findByRole('button', { name: 'Retry loading dashboard' });
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText('Puppy Dental Chews')).toBeInTheDocument();
+    expect(adminApi.getDashboard).toHaveBeenCalledTimes(2);
+
+    // Low-stock KPI card drills into /admin/inventory?level=low
+    const lowStockCardBtn = screen.getByRole('button', { name: 'Inventory management: Low stock (2)' });
+    fireEvent.click(lowStockCardBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?level=low');
+
+    // Recent Orders row action drills into /admin/orders?keyword=<orderNo>
+    const viewOrderBtn = screen.getByRole('button', { name: 'View order: ORD-2026-701' });
+    fireEvent.click(viewOrderBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/orders?keyword=ORD-2026-701');
+
+    // Low Stock List item Restock drills into /admin/inventory?keyword=<productName>
+    const restockLowBtn = screen.getByRole('button', { name: 'Restock: Puppy Dental Chews' });
+    fireEvent.click(restockLowBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?keyword=Puppy%20Dental%20Chews');
+
+    // Top Stock-Alert Demand row Restock drills into /admin/inventory?keyword=<productName>
+    const restockDemandBtn = screen.getByRole('button', { name: 'Restock: Deluxe Cat Condo' });
+    fireEvent.click(restockDemandBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?keyword=Deluxe%20Cat%20Condo');
   });
 });

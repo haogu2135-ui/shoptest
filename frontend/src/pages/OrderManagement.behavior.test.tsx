@@ -1109,4 +1109,64 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     );
     expect(screen.queryByTestId('admin-order-add-note-btn')).not.toBeInTheDocument();
   });
+
+  it('prevents duplicate concurrent refunds when Refund submit is double-clicked', async () => {
+    let resolveRefund: ((value: unknown) => void) | null = null;
+    (adminApi.refundOrder as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRefund = resolve;
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refund now: ORD-101' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const confirmAck = within(dialog).getByRole('checkbox', { name: /Confirm refund ORD-101/i });
+    fireEvent.click(confirmAck);
+
+    const submitRefundBtn = within(dialog).getByRole('button', { name: 'Refund now: ORD-101' });
+    await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
+
+    fireEvent.click(submitRefundBtn);
+    fireEvent.click(submitRefundBtn);
+
+    expect(adminApi.refundOrder).toHaveBeenCalledTimes(1);
+
+    resolveRefund?.({
+      data: { message: 'ok', payment: { id: 501, refundReference: 're_single_1' } },
+    });
+    await waitFor(() => {
+      expect(message.success).toHaveBeenCalled();
+    });
+  });
+
+  it('surfaces a retryable warning banner when admin permissions fail to load', async () => {
+    (adminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('permissions timeout'))
+      .mockResolvedValueOnce({
+        data: {
+          role: 'ADMIN',
+          roleCode: 'ADMIN',
+          permissions: ['orders', 'orders:refund'],
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Could not verify admin permissions. Some actions are temporarily locked.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry permissions' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
+    });
+  });
 });

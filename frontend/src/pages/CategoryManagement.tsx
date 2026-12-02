@@ -347,11 +347,11 @@ const CategoryManagement: React.FC = () => {
           };
         }
       }
-      const payload = {
+      const payload: Partial<Category> = {
         name: values.name.trim(),
         parentId: values.parentId || null,
-        imageUrl: values.imageUrl?.trim() || null,
-        description: values.description?.trim() || null,
+        imageUrl: values.imageUrl?.trim() || undefined,
+        description: values.description?.trim() || undefined,
         localizedContent: hasLocalizedContent ? localizedContent : null,
       };
 
