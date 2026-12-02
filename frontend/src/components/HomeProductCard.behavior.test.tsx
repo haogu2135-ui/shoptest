@@ -95,6 +95,44 @@ describe('HomeProductCard variant swatches and secondary hover preview', () => {
         effectivePrice: 340,
         imageUrl: '/uploads/bed-blue.jpg',
       }),
+      {
+        selectedSpecs: { Color: 'Blue', _variantSku: 'BED-BLUE' },
+        productDetailPath: '/products/701?variant=BED-BLUE',
+      },
     );
+  });
+
+  it('switches readiness badge from options-needed to quick-add ready when an in-stock swatch is selected', () => {
+    const optionsRequiredProduct: ProductPublic = {
+      ...variantProduct,
+      originalPrice: undefined,
+      stock: 20,
+      optionGroups: [{ name: 'Color', values: ['Beige', 'Blue'] }],
+      variants: [
+        { sku: 'BED-BEIGE', options: { Color: 'Beige' }, price: 300, stock: 12, imageUrl: '/uploads/bed-beige.jpg' },
+        { sku: 'BED-BLUE', options: { Color: 'Blue' }, price: 340, stock: 12, imageUrl: '/uploads/bed-blue.jpg' },
+      ],
+    };
+    const { container } = render(
+      <MemoryRouter>
+        <HomeProductCard
+          product={optionsRequiredProduct}
+          index={0}
+          sectionLabel="Featured"
+          t={t}
+          formatPrice={(value) => `$${value.toFixed(2)}`}
+          formatViewedAt={() => 'now'}
+          prefetchProduct={jest.fn()}
+          openProduct={jest.fn()}
+          handleQuickAddToCart={jest.fn()}
+          handleQuickWishlist={jest.fn()}
+          wishlistedProductIds={new Set()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(container.querySelector('.shopee-product__signalRow')).toHaveTextContent('Select options');
+    fireEvent.click(screen.getByRole('button', { name: 'Select variant Blue' }));
+    expect(container.querySelector('.shopee-product__signalRow')).toHaveTextContent('Quick add');
   });
 });

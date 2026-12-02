@@ -99,4 +99,22 @@ describe('ProductManagement source contracts', () => {
     expect(source).toContain("t('pages.productAdmin.fbtSourceFallback')");
     expect(source).toContain("t('pages.productAdmin.fbtPreviewRefresh')");
   });
+
+  it('wires bulk edit modal for price, percent delta, original price, category, and featured with MXN hints', () => {
+    const source = readProductManagementSource();
+
+    expect(source).toContain("import { BASE_CURRENCY } from '../utils/market';");
+    expect(source).toContain('adminApi.batchUpdateProducts({');
+    expect(source).toContain('data-testid="product-batch-edit-modal"');
+    expect(source).toContain("t('pages.productAdmin.batchEditButton', { count: selectedVisibleProductIds.length })");
+    expect(source).toContain("t('pages.productAdmin.batchEditModalTitle')");
+    expect(source).toContain("t('pages.productAdmin.batchEditBaseMxnHint')");
+    expect(source).toContain("t('pages.productAdmin.batchEditPercentHint')");
+    expect(source).toContain("value: 'SET_PRICE'");
+    expect(source).toContain("value: 'PRICE_PERCENT_DELTA'");
+    expect(source).toContain("value: 'SET_ORIGINAL_PRICE'");
+    expect(source).toContain("value: 'SET_CATEGORY'");
+    expect(source).toContain("value: 'SET_FEATURED'");
+    expect(source).toContain('prefix={BASE_CURRENCY}');
+  });
 });

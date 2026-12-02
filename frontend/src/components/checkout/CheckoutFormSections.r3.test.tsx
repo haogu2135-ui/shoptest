@@ -23,6 +23,12 @@ const mockTranslate = (key: string, params?: Record<string, string | number>) =>
     'pages.checkout.loyaltyEarnTitle': 'Paw Rewards',
     'pages.checkout.loyaltyEarnEstimate': 'You will earn ~{points} pts upon order completion',
     'pages.checkout.loyaltyEarnGuestHint': 'Create an account after checkout to earn ~{points} pts on future orders',
+    'pages.checkout.loyaltyRedeemTitle': 'Redeem Loyalty Points',
+    'pages.checkout.loyaltyRedeemBalance': 'Available: {points} pts',
+    'pages.checkout.loyaltyRedeemButton': 'Redeem {points} pts for {amount} off',
+    'pages.checkout.loyaltyRedeemMinSpend': 'Min. spend {amount}',
+    'pages.checkout.loyaltyRedeemAddMore': 'Add {amount} more to use on this order',
+    'pages.checkout.loyaltyRedeemWalletOnly': 'Voucher saved to your wallet. Add more items to meet the minimum spend for this order.',
     'pages.cart.fxRateNotice': 'Exchange rates are updated periodically.',
     'pages.orderInvoice.taxSectionTitle': 'Mexico SAT / CFDI Tax Invoice',
     'pages.orderInvoice.taxRfc': 'RFC',
@@ -221,5 +227,94 @@ describe('CheckoutFormSections Round 3 polish & MXN billing disclosure', () => {
 
     const memberLoyalty = document.querySelector('[data-checkout-loyalty-preview="true"]');
     expect(memberLoyalty).toHaveTextContent('You will earn ~1350 pts upon order completion');
+  });
+
+  it('partitions affordable loyalty rewards by cartSubtotalMxn min-spend, disables ineligible tiers with add-more prompt, and highlights highest-savings ready reward', () => {
+    const onRedeemLoyaltyReward = jest.fn();
+    const rewardCatalog = [
+      { code: 'REWARD_50', pointsCost: 500, reductionAmount: 50, thresholdAmount: 300, validDays: 30 },
+      { code: 'REWARD_120', pointsCost: 1000, reductionAmount: 120, thresholdAmount: 600, validDays: 30 },
+    ];
+    const baseProps = {
+      t: mockTranslate,
+      isGuestCheckout: false,
+      formatMoney: (value: number | null | undefined) => `$${Number(value || 0).toFixed(2)}`,
+      discountAmount: 0,
+      couponSelectLabel: 'Coupon',
+      couponOptions: [],
+      selectedUserCouponId: null,
+      couponSelectionErrorMessage: null,
+      selectedIsBestCoupon: false,
+      showCouponRulesNotMet: false,
+      shippingQuoteReady: true,
+      shippingFeeText: '$0.00',
+      shippingPolicyText: 'Free shipping',
+      shippingQuotePending: false,
+      shippingQuoteUnavailable: false,
+      shippingQuoteFallbackActive: false,
+      payableAmountText: '$450.00',
+      onSelectCoupon: jest.fn(),
+    };
+
+    const { rerender } = render(
+      <CheckoutBillingContext.Provider
+        value={{
+          currency: 'MXN',
+          cartSubtotalMxn: 450,
+          payableAmountMxn: 450,
+          loyaltyPointsBalance: 1500,
+          loyaltyRewardCatalog: rewardCatalog,
+          onRedeemLoyaltyReward,
+        }}
+      >
+        <CheckoutCouponAndSummarySection {...baseProps} cartTotal={450} />
+      </CheckoutBillingContext.Provider>,
+    );
+
+    const readyGroup = document.querySelector('[data-checkout-loyalty-ready-group="true"]') as HTMLElement;
+    const lockedGroup = document.querySelector('[data-checkout-loyalty-locked-group="true"]') as HTMLElement;
+    expect(readyGroup).not.toBeNull();
+    expect(lockedGroup).not.toBeNull();
+
+    const reward50Option = readyGroup.querySelector('[data-checkout-loyalty-option="REWARD_50"]') as HTMLElement;
+    expect(reward50Option).not.toBeNull();
+    expect(reward50Option).toHaveAttribute('data-checkout-loyalty-eligible', 'true');
+    expect(reward50Option).toHaveAttribute('data-checkout-loyalty-best', 'true');
+    expect(reward50Option.querySelector('[data-checkout-loyalty-min-spend="REWARD_50"]')).toHaveTextContent('Min. spend $300.00');
+    const reward50Btn = reward50Option.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement;
+    expect(reward50Btn).not.toBeDisabled();
+
+    const reward120Option = lockedGroup.querySelector('[data-checkout-loyalty-option="REWARD_120"]') as HTMLElement;
+    expect(reward120Option).not.toBeNull();
+    expect(reward120Option).toHaveAttribute('data-checkout-loyalty-eligible', 'false');
+    expect(reward120Option.querySelector('[data-checkout-loyalty-min-spend="REWARD_120"]')).toHaveTextContent('Min. spend $600.00');
+    expect(reward120Option.querySelector('[data-checkout-loyalty-add-more="REWARD_120"]')).toHaveTextContent(
+      'Add $150.00 more to use on this order',
+    );
+    const reward120Btn = reward120Option.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_120"]') as HTMLButtonElement;
+    expect(reward120Btn).toBeDisabled();
+    fireEvent.click(reward120Btn);
+    expect(onRedeemLoyaltyReward).not.toHaveBeenCalled();
+
+    // When subtotal meets both thresholds, both move to ready group and REWARD_120 (highest savings) is highlighted
+    rerender(
+      <CheckoutBillingContext.Provider
+        value={{
+          currency: 'MXN',
+          cartSubtotalMxn: 700,
+          payableAmountMxn: 700,
+          loyaltyPointsBalance: 1500,
+          loyaltyRewardCatalog: rewardCatalog,
+          onRedeemLoyaltyReward,
+        }}
+      >
+        <CheckoutCouponAndSummarySection {...baseProps} cartTotal={700} payableAmountText="$700.00" />
+      </CheckoutBillingContext.Provider>,
+    );
+
+    expect(document.querySelector('[data-checkout-loyalty-locked-group="true"]')).toBeNull();
+    const updatedReadyGroup = document.querySelector('[data-checkout-loyalty-ready-group="true"]') as HTMLElement;
+    expect(updatedReadyGroup.querySelector('[data-checkout-loyalty-option="REWARD_50"]')).not.toHaveAttribute('data-checkout-loyalty-best');
+    expect(updatedReadyGroup.querySelector('[data-checkout-loyalty-option="REWARD_120"]')).toHaveAttribute('data-checkout-loyalty-best', 'true');
   });
 });

@@ -536,4 +536,79 @@ describe('Seckill page', () => {
     expect(thirdKey).not.toBe(firstKey);
     expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-ORDER-1');
   });
+
+  it('rotates idempotency key on payload edits or modal reopen and attaches _variantSku for matched variants', async () => {
+    const variantCampaign = {
+      ...sampleCampaign,
+      items: [
+        {
+          ...sampleCampaign.items[0],
+          optionGroups: [{ name: 'Size', values: ['S', 'L'] }],
+          variants: [
+            { sku: 'CAT-TREE-S', options: { Size: 'S' }, price: 69, stock: 5 },
+            { sku: 'CAT-TREE-L', options: { Size: 'L' }, price: 69, stock: 5 },
+          ],
+        },
+      ],
+    };
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [variantCampaign] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', market: 'GLOBAL' }],
+    });
+    (seckillApi.purchase as jest.Mock)
+      .mockRejectedValueOnce(new Error('Gateway Timeout'))
+      .mockRejectedValueOnce(new Error('Gateway Timeout'))
+      .mockRejectedValueOnce(new Error('Gateway Timeout'))
+      .mockResolvedValueOnce({ data: { orderNo: 'SK-VARIANT-OK' } });
+
+    renderSeckill();
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+
+    let dialog = await screen.findByRole('dialog');
+    // Pick Size = L
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Size' }));
+    fireEvent.click(screen.getByRole('option', { name: 'L' }));
+
+    // Attempt 1: submits with _variantSku = CAT-TREE-L
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(1));
+    const call1Payload = (seckillApi.purchase as jest.Mock).mock.calls[0][1];
+    const call1Key = (seckillApi.purchase as jest.Mock).mock.calls[0][2];
+    expect(JSON.parse(call1Payload.selectedSpecs)).toEqual({ Size: 'L', _variantSku: 'CAT-TREE-L' });
+
+    // Edit quantity (1 -> 2): mutated retry MUST NOT reuse call1Key
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Confirm purchase' })).not.toBeDisabled());
+    fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(2));
+    const call2Key = (seckillApi.purchase as jest.Mock).mock.calls[1][2];
+    expect(call2Key).not.toBe(call1Key);
+
+    // Edit variant option (L -> S): mutated retry rotates key & sends CAT-TREE-S
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Confirm purchase' })).not.toBeDisabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Size' }));
+    fireEvent.click(screen.getByRole('option', { name: 'S' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(3));
+    const call3Payload = (seckillApi.purchase as jest.Mock).mock.calls[2][1];
+    const call3Key = (seckillApi.purchase as jest.Mock).mock.calls[2][2];
+    expect(call3Key).not.toBe(call2Key);
+    expect(JSON.parse(call3Payload.selectedSpecs)).toEqual({ Size: 'S', _variantSku: 'CAT-TREE-S' });
+
+    // Close modal and reopen with identical inputs: slot was cleared so a fresh key is generated
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Confirm purchase' })).not.toBeDisabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Size' }));
+    fireEvent.click(screen.getByRole('option', { name: 'S' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(4));
+    const call4Key = (seckillApi.purchase as jest.Mock).mock.calls[3][2];
+    expect(call4Key).not.toBe(call3Key);
+    expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-VARIANT-OK');
+  });
 });

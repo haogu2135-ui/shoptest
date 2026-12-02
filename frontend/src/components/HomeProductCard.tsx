@@ -6,96 +6,19 @@ import type { TranslateFn } from '../i18n';
 import { getProductVariants, needsOptionSelection } from '../utils/productOptions';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+import {
+  MAX_CARD_VARIANT_SWATCHES,
+  buildVariantQueryParam,
+  buildVariantSelectedSpecs,
+  getVisibleVariantSwatches,
+  resolveVariantSwatchColor,
+  resolveVariantSwatchLabel,
+} from '../utils/variantSwatches';
+import type { HomeQuickAddOptions } from '../hooks/useHomeProductActions';
 
 const productTileImageSizes = '(max-width: 575px) 50vw, (max-width: 991px) 33vw, 17vw';
 const discoveryTileImageSizes = '(max-width: 575px) 50vw, (max-width: 991px) 33vw, 25vw';
 const productImageFallback = imageFallbacks.product;
-const MAX_HOME_CARD_VARIANT_SWATCHES = 4;
-
-const HOME_SWATCH_COLOR_MAP: Record<string, string> = {
-  black: '#1f2937',
-  negro: '#1f2937',
-  黑: '#1f2937',
-  黑色: '#1f2937',
-  white: '#f8fafc',
-  blanco: '#f8fafc',
-  白: '#f8fafc',
-  白色: '#f8fafc',
-  blue: '#2563eb',
-  azul: '#2563eb',
-  蓝: '#2563eb',
-  蓝色: '#2563eb',
-  navy: '#1e3a8a',
-  red: '#dc2626',
-  rojo: '#dc2626',
-  红: '#dc2626',
-  红色: '#dc2626',
-  pink: '#ec4899',
-  rosa: '#ec4899',
-  粉: '#ec4899',
-  粉色: '#ec4899',
-  green: '#16a34a',
-  verde: '#16a34a',
-  绿: '#16a34a',
-  绿色: '#16a34a',
-  yellow: '#eab308',
-  amarillo: '#eab308',
-  黄: '#eab308',
-  黄色: '#eab308',
-  orange: '#ea580c',
-  naranja: '#ea580c',
-  橙: '#ea580c',
-  purple: '#9333ea',
-  morado: '#9333ea',
-  紫: '#9333ea',
-  brown: '#92400e',
-  cafe: '#92400e',
-  café: '#92400e',
-  marron: '#92400e',
-  棕: '#92400e',
-  beige: '#d6c7b2',
-  gray: '#6b7280',
-  grey: '#6b7280',
-  gris: '#6b7280',
-  灰: '#6b7280',
-  teal: '#0d9488',
-  gold: '#d97706',
-  silver: '#9ca3af',
-  cream: '#fef3c7',
-  coral: '#fb7185',
-  mint: '#34d399',
-  khaki: '#c2b280',
-};
-
-const resolveHomeVariantLabel = (variant: ProductVariant, fallbackIndex: number): string => {
-  const values = Object.values(variant.options || {}).map((item) => String(item || '').trim()).filter(Boolean);
-  if (values.length > 0) return values.join(' / ');
-  if (variant.sku) return variant.sku;
-  return `#${fallbackIndex + 1}`;
-};
-
-const resolveHomeVariantColor = (variant: ProductVariant): string | null => {
-  for (const [key, rawValue] of Object.entries(variant.options || {})) {
-    const normalizedValue = String(rawValue || '').trim().toLowerCase();
-    if (!normalizedValue) continue;
-    if (HOME_SWATCH_COLOR_MAP[normalizedValue]) {
-      return HOME_SWATCH_COLOR_MAP[normalizedValue];
-    }
-    if (/color|colour|颜色|色/i.test(key)) {
-      for (const [token, hex] of Object.entries(HOME_SWATCH_COLOR_MAP)) {
-        if (normalizedValue.includes(token)) return hex;
-      }
-    }
-  }
-  return null;
-};
-
-const buildHomeVariantQueryParam = (variant: ProductVariant): string => {
-  if (variant.sku && variant.sku.trim()) return variant.sku.trim();
-  return Object.entries(variant.options || {})
-    .map(([key, value]) => `${key}=${value}`)
-    .join(',');
-};
 
 const parseImageList = (value: unknown): unknown[] => {
   if (Array.isArray(value)) return value;
@@ -195,7 +118,7 @@ const buildHomeProductCardModel = (
     discountPercent: getHomeProductDiscountPercent(product),
     savingsAmount: originalPrice ? Math.max(0, originalPrice - price) : 0,
     isSoldOut: stockCount !== undefined && stockCount <= 0,
-    quickAddReady: stockCount === undefined || stockCount > 0 ? !needsOptionSelection(product) : false,
+    quickAddReady: stockCount === undefined || stockCount > 0 ? (Boolean(selectedVariant) || !needsOptionSelection(product)) : false,
     stockCount,
     lowStockCount: stockCount !== undefined && stockCount > 0 && stockCount <= 5 ? stockCount : null,
     ratingText: hasRatingSignal ? ratingValue.toFixed(1) : null,
@@ -215,7 +138,7 @@ export type HomeProductCardProps = {
   formatViewedAt: (value: number) => string;
   prefetchProduct: (productId: number) => void;
   openProduct: (productId: number) => void;
-  handleQuickAddToCart: (event: React.MouseEvent, product: Product) => void;
+  handleQuickAddToCart: (event: React.MouseEvent, product: Product, options?: HomeQuickAddOptions) => void;
   handleQuickWishlist: (event: React.MouseEvent, product: Product) => void;
   wishlistedProductIds: Set<number>;
   /** First above-the-fold tile(s) for commercial LCP. */
@@ -247,8 +170,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const selectedVariant = selectedVariantIndex !== null && selectedVariantIndex >= 0 && selectedVariantIndex < variants.length
     ? variants[selectedVariantIndex]
     : null;
-  const visibleVariants = variants.slice(0, MAX_HOME_CARD_VARIANT_SWATCHES);
-  const overflowVariantCount = Math.max(0, variants.length - MAX_HOME_CARD_VARIANT_SWATCHES);
+  const { visibleVariants, overflowCount: overflowVariantCount } = getVisibleVariantSwatches(variants, MAX_CARD_VARIANT_SWATCHES);
 
   const fallbackName = t('pages.profile.productFallback', { id: product.id });
   const productName = (product.name || '').trim() || fallbackName;
@@ -260,7 +182,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const tileContextLabel = `${sectionLabel} #${index + 1}`;
   const imageViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - image - ${tileContextLabel}`;
   const titleViewActionLabel = `${t('pages.productList.viewDetails')}: ${card.productName} - ${tileContextLabel}`;
-  const variantQueryParam = selectedVariant ? buildHomeVariantQueryParam(selectedVariant) : '';
+  const variantQueryParam = selectedVariant ? buildVariantQueryParam(selectedVariant) : '';
   const productDetailPath = variantQueryParam
     ? `/products/${product.id}?variant=${encodeURIComponent(variantQueryParam)}`
     : `/products/${product.id}`;
@@ -277,6 +199,12 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
         imageUrl: selectedVariant.imageUrl || product.imageUrl,
       }
     : product;
+  const quickAddOptions: HomeQuickAddOptions | undefined = selectedVariant
+    ? {
+        selectedSpecs: buildVariantSelectedSpecs(selectedVariant),
+        productDetailPath,
+      }
+    : undefined;
 
   return (
     <article
@@ -339,7 +267,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             title={cartActionLabel}
             aria-disabled={card.isSoldOut}
             disabled={card.isSoldOut}
-            onClick={(event) => handleQuickAddToCart(event, quickAddProductTarget)}
+            onClick={(event) => handleQuickAddToCart(event, quickAddProductTarget, quickAddOptions)}
           >
             <ShopIcon path={SI.cart} />
           </button>
@@ -406,8 +334,8 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             data-home-card-variant-swatches="true"
           >
             {visibleVariants.map((variant, variantIndex) => {
-              const variantLabel = resolveHomeVariantLabel(variant, variantIndex);
-              const swatchColor = resolveHomeVariantColor(variant);
+              const variantLabel = resolveVariantSwatchLabel(variant, variantIndex);
+              const swatchColor = resolveVariantSwatchColor(variant);
               const isSelected = selectedVariantIndex === variantIndex;
               const swatchAriaLabel = t('pages.productList.selectVariantAria', { variant: variantLabel });
               return (

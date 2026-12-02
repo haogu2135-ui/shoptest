@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { cartApi, createApiAbortController, loyaltyApi, productApi, wishlistApi } from '../api';
+import { cartApi, createApiAbortController, loyaltyApi, petProfileApi, productApi, wishlistApi } from '../api';
 import { useLanguage } from '../i18n';
 import type {
   BoughtTogetherProduct,
   CartItem,
   CouponPublic,
+  PetProfile,
   ProductPublic as Product,
   PublicReview,
   ProductQuestionPublic,
@@ -51,6 +52,7 @@ import {
   isRecommendationUnavailable,
   normalizeProductImages,
   normalizeProductDetailTab,
+  normalizeSizeCalculatorWeight,
   resolveProductPrimaryImage,
   buildCompleteSetItems,
   buildRelatedRecommendations,
@@ -174,6 +176,8 @@ const ProductDetail: React.FC = () => {
   const [isCompared, setIsCompared] = useState(false);
   const [authSessionVersion, setAuthSessionVersion] = useState(0);
   const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState(1);
+  const [savedPetProfile, setSavedPetProfile] = useState<PetProfile | null>(null);
+  const autoSeededPetIdRef = useRef<number | null>(null);
   const [desktopStickyBarVisible, setDesktopStickyBarVisible] = useState(false);
   const detailContentRef = useRef<HTMLDivElement | null>(null);
   const optionsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -319,28 +323,6 @@ const ProductDetail: React.FC = () => {
 
   const requestedVariantParam = (searchParams.get('variant') || '').trim();
   const appliedVariantParamRef = useRef<string>('');
-  useEffect(() => {
-    if (!product || !requestedVariantParam || variants.length === 0) return;
-    const key = `${product.id}:${requestedVariantParam}`;
-    if (appliedVariantParamRef.current === key) return;
-    const normalizedParam = requestedVariantParam.toLowerCase();
-    const matched = variants.find((variant) => {
-      if (variant.sku && variant.sku.trim().toLowerCase() === normalizedParam) {
-        return true;
-      }
-      const optionKey = Object.entries(variant.options || {})
-        .map(([optName, optVal]) => `${optName}=${optVal}`)
-        .join(',')
-        .toLowerCase();
-      return optionKey === normalizedParam;
-    });
-    if (!matched) return;
-    appliedVariantParamRef.current = key;
-    setSelectedOptions({ ...matched.options });
-    if (matched.imageUrl) {
-      setSelectedImage(matched.imageUrl);
-    }
-  }, [product, requestedVariantParam, variants]);
 
   useEffect(() => {
     const token = getLocalStorageItem('token');
@@ -367,9 +349,55 @@ const ProductDetail: React.FC = () => {
     };
   }, [authSessionVersion]);
 
+  useEffect(() => {
+    const token = getLocalStorageItem('token');
+    if (!token || typeof petProfileApi?.getMine !== 'function') {
+      setSavedPetProfile(null);
+      return;
+    }
+    let active = true;
+    const abortController = createApiAbortController();
+    Promise.resolve(petProfileApi.getMine({ signal: abortController.signal }))
+      .then((res) => {
+        if (!active || abortController.signal.aborted) return;
+        const pets = Array.isArray(res?.data) ? res.data : [];
+        const primaryPet = pets.find((pet) => pet && String(pet.name || '').trim()) || null;
+        setSavedPetProfile(primaryPet);
+      })
+      .catch((error: unknown) => {
+        if (!active || abortController.signal.aborted) return;
+        reportNonBlockingError('ProductDetail.loadPetProfile', error);
+        setSavedPetProfile(null);
+      });
+    return () => {
+      active = false;
+      abortController.abort();
+    };
+  }, [authSessionVersion]);
+
+  useEffect(() => {
+    if (!savedPetProfile) {
+      autoSeededPetIdRef.current = null;
+      return;
+    }
+    if (autoSeededPetIdRef.current === savedPetProfile.id) return;
+    autoSeededPetIdRef.current = savedPetProfile.id;
+    const petBreed = String(savedPetProfile.breed || '').trim();
+    if (petBreed) {
+      setSizeCalculatorBreed((current) => (current.trim() ? current : petBreed));
+    }
+    const petWeight = Number(savedPetProfile.weight);
+    if (Number.isFinite(petWeight) && petWeight > 0) {
+      const normalizedWeight = normalizeSizeCalculatorWeight(String(petWeight));
+      if (normalizedWeight) {
+        setSizeCalculatorWeight((current) => (current.trim() ? current : normalizedWeight));
+      }
+    }
+  }, [savedPetProfile]);
+
   const loyaltyContextValue = useMemo(
-    () => ({ tierMultiplier: loyaltyTierMultiplier }),
-    [loyaltyTierMultiplier],
+    () => ({ tierMultiplier: loyaltyTierMultiplier, savedPetProfile }),
+    [loyaltyTierMultiplier, savedPetProfile],
   );
 
   const openProductDetailTab = useCallback((tabKey: string) => {
@@ -528,6 +556,39 @@ const ProductDetail: React.FC = () => {
     setActiveMobileImageIndex,
     setSelectedImage,
   });
+
+  useEffect(() => {
+    if (!product || !requestedVariantParam || variants.length === 0) return;
+    const key = `${product.id}:${requestedVariantParam}`;
+    if (appliedVariantParamRef.current === key) return;
+    const normalizedParam = requestedVariantParam.toLowerCase();
+    const matched = variants.find((variant) => {
+      if (variant.sku && variant.sku.trim().toLowerCase() === normalizedParam) {
+        return true;
+      }
+      const optionKey = Object.entries(variant.options || {})
+        .map(([optName, optVal]) => `${optName}=${optVal}`)
+        .join(',')
+        .toLowerCase();
+      return optionKey === normalizedParam;
+    });
+    if (!matched) return;
+    appliedVariantParamRef.current = key;
+    setSelectedOptions({ ...matched.options });
+    if (matched.imageUrl) {
+      const gallerySelection = resolveProductDetailVariantGallerySelection({
+        galleryImages,
+        variantImageUrl: matched.imageUrl,
+      });
+      if (gallerySelection) {
+        if (gallerySelection.galleryIndex >= 0) {
+          selectGalleryImage(gallerySelection.imageUrl, gallerySelection.galleryIndex);
+        } else {
+          setSelectedImage(gallerySelection.imageUrl);
+        }
+      }
+    }
+  }, [galleryImages, product, requestedVariantParam, selectGalleryImage, variants]);
   const selectedSpecsPayload = useMemo(
     () => buildSelectedSpecsPayload(selectedOptions, selectedVariant, purchaseMode, bundleInfo),
     [bundleInfo, purchaseMode, selectedOptions, selectedVariant],

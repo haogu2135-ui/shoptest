@@ -3,7 +3,7 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageProvider } from '../i18n';
-import { brandApi, categoryApi, productApi } from '../api';
+import { brandApi, categoryApi, petProfileApi, productApi } from '../api';
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { clearProductListSessionCaches } from './productListHelpers';
@@ -39,6 +39,7 @@ jest.mock('../api', () => ({
   cartApi: { addItem: jest.fn() },
   categoryApi: { getTopLevel: jest.fn() },
   createApiAbortController: () => new AbortController(),
+  petProfileApi: { getMine: jest.fn(() => Promise.resolve({ data: [] })) },
   productApi: {
     getAll: jest.fn(),
     getPage: jest.fn(),
@@ -1093,20 +1094,22 @@ describe('ProductList active result context', () => {
       expect(swatchButtons).toHaveLength(4);
       expect(container.querySelector('[data-card-variant-overflow="true"]')).toHaveTextContent('+1');
 
-      // Clicking "Blue" swatch swaps thumbnail, displayed price, and PDP link.
+      // Clicking "Blue" swatch swaps thumbnail, displayed price, readiness/stock strip, and PDP link.
       const blueSwatch = screen.getByRole('button', { name: 'Select variant Blue' });
       fireEvent.click(blueSwatch);
       expect(blueSwatch).toHaveAttribute('aria-pressed', 'true');
 
       const card = container.querySelector('.product-list__card') as HTMLElement;
       expect(within(card).getByText('$145.00')).toBeInTheDocument();
+      expect(within(card).getByText('Quick add')).toBeInTheDocument();
+      expect(within(card).getByText('Only 4 left')).toBeInTheDocument();
       const primaryImg = card.querySelector('.product-list__image--primary') as HTMLImageElement;
       expect(primaryImg.getAttribute('src')).toContain('harness-blue.jpg');
       const titleLink = card.querySelector('.product-list__titleLink') as HTMLAnchorElement;
       expect(titleLink.getAttribute('href')).toBe('/products/601?variant=HAR-BLU');
 
-      // Clicking Choose carries the selected Blue option into the Quick-Add modal.
-      fireEvent.click(within(card).getByRole('button', { name: /Choose: Comfort Harness/i }));
+      // Clicking Quick add carries the selected Blue option into the Quick-Add modal.
+      fireEvent.click(within(card).getByRole('button', { name: /Quick add: Comfort Harness/i }));
       const quickAddDialog = await screen.findByRole('dialog');
       expect(within(quickAddDialog).getByRole('button', { name: 'Color: Comfort Harness' })).toHaveTextContent('Blue');
       expect(within(quickAddDialog).getByText('Selection ready.')).toBeInTheDocument();
@@ -1114,6 +1117,67 @@ describe('ProductList active result context', () => {
     } finally {
       mockMarketCurrency = 'USD';
       mockMarketRateFromMxn = undefined;
+    }
+  });
+
+  it('routes zero-result recovery chips using canonical queries decoupled from display labels', async () => {
+    (productApi.getPage as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          items: [],
+          page: 0,
+          size: 12,
+          total: 0,
+          totalPages: 0,
+        },
+      })
+      .mockResolvedValue({
+        data: {
+          items: [catalogProduct],
+          page: 0,
+          size: 12,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+
+    renderProductList('/products?keyword=nonexistent-item-xyz');
+    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(1));
+
+    const recoveryGroup = screen.getByRole('group', { name: 'Try popular searches' });
+    fireEvent.click(within(recoveryGroup).getByRole('button', { name: 'Dog food' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=food');
+    });
+  });
+
+  it('surfaces a Shop for {pet} chip for signed-in shoppers with a saved pet profile and filters by species', async () => {
+    mockStorage.set('token', 'signed-in-token');
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [{ id: 9, name: 'Luna', petType: 'DOG', breed: 'Beagle', weight: 12, size: 'MEDIUM' }],
+    });
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [catalogProduct],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      renderProductList('/products');
+      const petChip = await screen.findByRole('button', { name: 'Shop for Luna' });
+      expect(petChip).toHaveAttribute('data-pet-shop-for-chip', 'true');
+      expect(petChip).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(petChip);
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=dog');
+      });
+    } finally {
+      mockStorage.delete('token');
     }
   });
 });

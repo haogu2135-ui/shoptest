@@ -32,12 +32,15 @@ jest.mock('../utils/domEvents', () => ({
   dispatchDomEvent: (...args: unknown[]) => mockDispatchDomEvent(...args),
 }));
 
+const mockNeedsOptionSelection = jest.fn(() => false);
+const mockAddGuestCartItem = jest.fn();
+
 jest.mock('../utils/guestCart', () => ({
-  addGuestCartItem: jest.fn(),
+  addGuestCartItem: (...args: unknown[]) => mockAddGuestCartItem(...args),
 }));
 
 jest.mock('../utils/productOptions', () => ({
-  needsOptionSelection: () => false,
+  needsOptionSelection: () => mockNeedsOptionSelection(),
 }));
 
 jest.mock('../utils/authRedirect', () => ({
@@ -112,6 +115,7 @@ const ActionProbe = React.forwardRef<HomeActions, { params: HomeActionParams }>(
 describe('useHomeProductActions lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockNeedsOptionSelection.mockReturnValue(false);
     mockAddItem.mockResolvedValue({ data: {} });
     mockOpenCartWithSnapshot.mockResolvedValue(undefined);
   });
@@ -164,5 +168,42 @@ describe('useHomeProductActions lifecycle', () => {
     expect(mockDispatchDomEvent).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(setPetGalleryPhotos).not.toHaveBeenCalled();
+  });
+
+  it('adds selected variant specs directly to cart even when product normally needs option selection', async () => {
+    mockNeedsOptionSelection.mockReturnValue(true);
+    const ref = React.createRef<HomeActions>();
+    render(<ActionProbe ref={ref} params={createParams({ isAuthenticated: true })} />);
+
+    await act(async () => {
+      await ref.current?.handleQuickAddToCart(undefined, product, {
+        selectedSpecs: { Color: 'Blue', _variantSku: 'HAR-BLU' },
+        productDetailPath: '/products/41?variant=HAR-BLU',
+      });
+    });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockAddItem).toHaveBeenCalledWith(
+      0,
+      41,
+      1,
+      JSON.stringify({ Color: 'Blue', _variantSku: 'HAR-BLU' }),
+    );
+    expect(mockOpenCartWithSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves variant detail path when redirecting an option-required product without selected specs', async () => {
+    mockNeedsOptionSelection.mockReturnValue(true);
+    const ref = React.createRef<HomeActions>();
+    render(<ActionProbe ref={ref} params={createParams({ isAuthenticated: false })} />);
+
+    await act(async () => {
+      await ref.current?.handleQuickAddToCart(undefined, product, {
+        productDetailPath: '/products/41?variant=HAR-BLU',
+      });
+    });
+
+    expect(mockAddGuestCartItem).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/products/41?variant=HAR-BLU');
   });
 });

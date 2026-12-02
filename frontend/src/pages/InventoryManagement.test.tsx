@@ -15,6 +15,7 @@ jest.mock('../api/admin', () => ({
     getProductCategories: jest.fn(),
     updateProduct: jest.fn(),
     batchAdjustStock: jest.fn(),
+    getProductStockLedger: jest.fn(),
     exportInventory: jest.fn(),
   },
 }));
@@ -472,5 +473,116 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
       );
     });
     expect((screen.getByLabelText('Search: Inventory management') as HTMLInputElement).value).toBe('Salmon');
+  });
+
+  it('opens the per-SKU Stock Ledger modal, formats ORDER_RESERVE/ORDER_RESTOCK/BATCH_ADJUST/ADMIN_EDIT events, and paginates', async () => {
+    (adminApi.getProductStockLedger as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            {
+              id: 1,
+              productId: 101,
+              eventType: 'ORDER_RESERVE',
+              delta: -2,
+              stockBefore: 5,
+              stockAfter: 3,
+              referenceType: 'ORDER',
+              referenceId: 9001,
+              actorName: 'checkout-bot',
+              reason: 'Order reserved',
+              createdAt: '2026-12-01T10:00:00Z',
+            },
+            {
+              id: 2,
+              productId: 101,
+              eventType: 'ORDER_RESTOCK',
+              delta: 2,
+              stockBefore: 3,
+              stockAfter: 5,
+              referenceType: 'ORDER',
+              referenceId: 9001,
+              actorName: 'refund-bot',
+              reason: 'Order cancelled',
+              createdAt: '2026-12-01T10:30:00Z',
+            },
+            {
+              id: 3,
+              productId: 101,
+              eventType: 'BATCH_ADJUST',
+              delta: 10,
+              stockBefore: 5,
+              stockAfter: 15,
+              actorName: 'admin',
+              reason: 'Restock pallet',
+              createdAt: '2026-12-01T11:00:00Z',
+            },
+          ],
+          page: 0,
+          size: 15,
+          total: 20,
+          totalPages: 2,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            {
+              id: 16,
+              productId: 101,
+              eventType: 'ADMIN_EDIT',
+              delta: -1,
+              stockBefore: 6,
+              stockAfter: 5,
+              actorName: 'ops_lead',
+              reason: 'Manual recount',
+              createdAt: '2026-11-30T09:00:00Z',
+            },
+          ],
+          page: 1,
+          size: 15,
+          total: 20,
+          totalPages: 2,
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stock ledger: Salmon Kibble 5kg' }));
+
+    const ledgerModal = await screen.findByTestId('inventory-stock-ledger-modal');
+    await waitFor(() => {
+      expect(adminApi.getProductStockLedger).toHaveBeenCalledWith(
+        101,
+        { page: 0, size: 15 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    expect(await within(ledgerModal).findByText('Order reserve')).toBeInTheDocument();
+    expect(within(ledgerModal).getByText('Order restock')).toBeInTheDocument();
+    expect(within(ledgerModal).getByText('Batch adjust')).toBeInTheDocument();
+    expect(within(ledgerModal).getByText('5 → 3')).toBeInTheDocument();
+    expect(within(ledgerModal).getByText('Order reserved (ORDER #9001)')).toBeInTheDocument();
+
+    const page2Item = ledgerModal.querySelector<HTMLElement>('.ant-pagination-item-2');
+    expect(page2Item).not.toBeNull();
+    fireEvent.click(page2Item as HTMLElement);
+
+    await waitFor(() => {
+      expect(adminApi.getProductStockLedger).toHaveBeenLastCalledWith(
+        101,
+        { page: 1, size: 15 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(await within(ledgerModal).findByText('Admin edit')).toBeInTheDocument();
+    expect(within(ledgerModal).getByText('Manual recount')).toBeInTheDocument();
   });
 });

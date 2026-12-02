@@ -106,6 +106,12 @@ export type ProductListFilterOption = {
   swatch?: string;
 };
 
+export type ProductListPetShopForChip = {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+};
+
 /** Shared category stack for desktop sidebar and mobile filter drawer. */
 export const ProductListCategoryPanel: React.FC<{
   allCategoriesLabel: string;
@@ -113,6 +119,7 @@ export const ProductListCategoryPanel: React.FC<{
   categoryId?: number;
   categoryRows: ProductListCategoryRow[];
   onCategoryChange: (categoryId?: number) => void;
+  petShopForChip?: ProductListPetShopForChip | null;
   t: ProductListTranslate;
 }> = ({
   allCategoriesLabel,
@@ -120,9 +127,25 @@ export const ProductListCategoryPanel: React.FC<{
   categoryId,
   categoryRows,
   onCategoryChange,
+  petShopForChip = null,
   t,
 }) => (
   <div className="product-list__categoryStack">
+    {petShopForChip ? (
+      <ShopButton
+        type={petShopForChip.active ? 'primary' : 'default'}
+        block
+        icon={<ShopIcon path={SI.heart} />}
+        aria-pressed={petShopForChip.active}
+        aria-label={petShopForChip.label}
+        title={petShopForChip.label}
+        data-pet-shop-for-chip="true"
+        onClick={petShopForChip.onClick}
+        className="product-list__categoryButton"
+      >
+        {petShopForChip.label}
+      </ShopButton>
+    ) : null}
     <ShopButton
       type={!categoryId ? 'primary' : 'text'}
       block
@@ -643,9 +666,9 @@ export const ProductListEmptyPanel: React.FC<{
   const toysLabel = t('pages.productList.recoveryChipToys');
   const bestsellersLabel = t('pages.productList.recoveryChipBestsellers');
   const recoverySuggestions = [
-    { key: 'dog-food', label: dogFoodLabel, to: `/products?keyword=${encodeURIComponent(dogFoodLabel)}` },
-    { key: 'cat-treats', label: catTreatsLabel, to: `/products?keyword=${encodeURIComponent(catTreatsLabel)}` },
-    { key: 'toys', label: toysLabel, to: `/products?keyword=${encodeURIComponent(toysLabel)}` },
+    { key: 'dog-food', label: dogFoodLabel, to: '/products?keyword=food' },
+    { key: 'cat-treats', label: catTreatsLabel, to: '/products?keyword=treats' },
+    { key: 'toys', label: toysLabel, to: '/products?keyword=toys' },
     { key: 'bestsellers', label: bestsellersLabel, to: '/products?sort=positive-rate-desc' },
   ];
 

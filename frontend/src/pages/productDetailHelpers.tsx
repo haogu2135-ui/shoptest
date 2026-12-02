@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { ProductPublic as Product } from '../types';
+import type { PetProfile, ProductPublic as Product } from '../types';
 import { loadFallbackProductCatalog, loadProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import { resolveApiAssetUrl } from '../utils/mediaAssets';
 import { productImageFallback } from '../utils/productMedia';
@@ -547,18 +547,79 @@ export const resolveSizeCalculatorWeightKg = (sizeCalculatorWeight: string) => M
   Math.max(0, Number(sizeCalculatorWeight || 0)),
 );
 
+const SIZE_OPTION_ALIASES: Record<string, string[]> = {
+  xs: ['xs', 'x-small', 'extra small', 'extra-small'],
+  s: ['s', 'small', 'chico', 'pequeño', 'pequeno', '小号', '小'],
+  m: ['m', 'medium', 'mediano', '中号', '中'],
+  l: ['l', 'large', 'grande', '大号', '大'],
+  xl: ['xl', 'x-large', 'extra large', 'extra-large', '超大号', '超大'],
+};
+
+const matchSizeOptionValue = (
+  sizeOptionGroup: ProductOptionGroup | null | undefined,
+  recommendedSize: string | null | undefined,
+): string | undefined => {
+  const target = String(recommendedSize || '').trim().toLowerCase();
+  if (!target || !sizeOptionGroup?.values?.length) return undefined;
+  const direct = sizeOptionGroup.values.find((value) => value.trim().toLowerCase() === target);
+  if (direct) return direct;
+  const aliases = SIZE_OPTION_ALIASES[target];
+  if (!aliases) return undefined;
+  return sizeOptionGroup.values.find((value) => aliases.includes(value.trim().toLowerCase()));
+};
+
 export const resolveRecommendedSizeMatch = (params: {
   sizeOptionGroup?: ProductOptionGroup | null;
   sizeCalculatorBreed: string;
   sizeCalculatorWeightKg: number;
 }) => {
   const recommendedSize = estimatePetSize(params.sizeCalculatorBreed, params.sizeCalculatorWeightKg);
-  const recommendedSizeValue = params.sizeOptionGroup?.values.find(
-    (value) => value.toLowerCase() === String(recommendedSize || '').toLowerCase(),
-  );
+  const recommendedSizeValue = matchSizeOptionValue(params.sizeOptionGroup, recommendedSize);
   return {
     recommendedSize,
     recommendedSizeValue,
+  };
+};
+
+export type PetProfileAutoFitGuidance = {
+  petName: string;
+  weightText: string;
+  recommendedSize: string;
+  recommendedSizeValue?: string;
+  recommendedSizeLabel: string;
+};
+
+const PET_PROFILE_SIZE_FALLBACK: Record<string, string> = {
+  SMALL: 'S',
+  MEDIUM: 'M',
+  LARGE: 'L',
+};
+
+export const resolvePetProfileAutoFit = (params: {
+  petProfile?: PetProfile | null;
+  sizeOptionGroup?: ProductOptionGroup | null;
+  language: string;
+}): PetProfileAutoFitGuidance | null => {
+  const { petProfile, sizeOptionGroup, language } = params;
+  const petName = String(petProfile?.name || '').trim();
+  if (!petProfile || !petName || !sizeOptionGroup) return null;
+  const rawWeight = Number(petProfile.weight);
+  const validWeight = Number.isFinite(rawWeight) && rawWeight > 0 ? rawWeight : 0;
+  const weightText = validWeight > 0 ? normalizeSizeCalculatorWeight(String(validWeight)) : '';
+  const estimatedSize = estimatePetSize(String(petProfile.breed || ''), validWeight > 0 ? validWeight : null);
+  const fallbackSize = petProfile.size ? PET_PROFILE_SIZE_FALLBACK[String(petProfile.size).toUpperCase()] : undefined;
+  const recommendedSize = estimatedSize || fallbackSize || null;
+  if (!recommendedSize) return null;
+  const recommendedSizeValue = matchSizeOptionValue(sizeOptionGroup, recommendedSize);
+  const recommendedSizeLabel = recommendedSizeValue
+    ? getLocalizedOptionLabel(recommendedSizeValue, language)
+    : getLocalizedOptionLabel(recommendedSize, language);
+  return {
+    petName,
+    weightText,
+    recommendedSize,
+    recommendedSizeValue,
+    recommendedSizeLabel,
   };
 };
 
@@ -1003,8 +1064,10 @@ export const resolveProductDetailVariantGallerySelection = (params: {
   galleryImages: string[];
   variantImageUrl?: string | null;
 }): { imageUrl: string; galleryIndex: number } | null => {
-  const imageUrl = String(params.variantImageUrl || '').trim();
-  if (!imageUrl) return null;
+  const rawImageUrl = String(params.variantImageUrl || '').trim();
+  if (!rawImageUrl) return null;
+  const resolvedImageUrl = resolveApiAssetUrl(rawImageUrl, '');
+  const imageUrl = resolvedImageUrl || rawImageUrl;
   const galleryIndex = params.galleryImages.indexOf(imageUrl);
   return { imageUrl, galleryIndex };
 };

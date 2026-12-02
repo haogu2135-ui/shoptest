@@ -9,7 +9,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import ShopModal from '../components/ShopModal';
-import type { CouponPublic, ProductPublic as Product, ProductVariant } from '../types';
+import type { CouponPublic, PetProfile, ProductPublic as Product, ProductVariant } from '../types';
 import { useMarket } from '../hooks/useMarket';
 import type { CurrencyCode } from '../utils/market';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -29,12 +29,17 @@ import {
   normalizeSizeCalculatorWeight,
   PRODUCT_SIZE_CALCULATOR_MAX_WEIGHT_KG,
   renderTrustIcon,
+  resolvePetProfileAutoFit,
 } from './productDetailHelpers';
 import { ProductDetailCompleteSet } from './productDetailRecommendations';
 import { ProductDetailMobileBuyBar } from './productDetailBuyBar';
 
-export const ProductLoyaltyContext = React.createContext<{ tierMultiplier: number }>({
+export const ProductLoyaltyContext = React.createContext<{
+  tierMultiplier: number;
+  savedPetProfile?: PetProfile | null;
+}>({
   tierMultiplier: 1,
+  savedPetProfile: null,
 });
 
 type MarketDeliveryEstimate = {
@@ -504,7 +509,12 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 
   const showDetailedPurchaseSummary = quantity > 1 || Boolean(bundleInfo);
   const showPurchaseReadiness = purchaseReadinessItems.some((item) => !item.ready);
-  const { tierMultiplier: loyaltyTierMultiplier } = useContext(ProductLoyaltyContext);
+  const { tierMultiplier: loyaltyTierMultiplier, savedPetProfile = null } = useContext(ProductLoyaltyContext);
+  const petAutoFit = resolvePetProfileAutoFit({
+    petProfile: savedPetProfile,
+    sizeOptionGroup,
+    language,
+  });
   const isSignedIn = Boolean(getLocalStorageItem('token')) || hasStoredValue('token');
   const effectiveLoyaltyMultiplier = isSignedIn
     && Number.isFinite(loyaltyTierMultiplier)
@@ -735,7 +745,36 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                 )}
 
                 {sizeOptionGroup ? (
-                  <details className="product-detail-disclosure">
+                  <>
+                    {petAutoFit ? (
+                      <div data-pet-auto-fit="true">
+                        <ShopAlert
+                          type={petAutoFit.recommendedSizeValue ? 'success' : 'info'}
+                          showIcon
+                          message={t('pages.productDetail.petAutoFitTitle', { pet: petAutoFit.petName })}
+                          description={petAutoFit.weightText
+                            ? t('pages.productDetail.petAutoFitHint', {
+                                pet: petAutoFit.petName,
+                                weight: petAutoFit.weightText,
+                                size: petAutoFit.recommendedSizeLabel,
+                              })
+                            : t('pages.productDetail.sizeCalculatorResult', { size: petAutoFit.recommendedSizeLabel })}
+                          action={petAutoFit.recommendedSizeValue ? (
+                            <ShopButton
+                              size="small"
+                              type="primary"
+                              data-pet-auto-fit-apply="true"
+                              aria-label={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
+                              title={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
+                              onClick={() => selectOptionValue(sizeOptionGroup.name, petAutoFit.recommendedSizeValue as string)}
+                            >
+                              {t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}
+                            </ShopButton>
+                          ) : undefined}
+                        />
+                      </div>
+                    ) : null}
+                    <details className="product-detail-disclosure">
                     <summary>
                       <span>{t('pages.productDetail.sizeCalculatorTitle')}</span>
                       <span className="product-detail-page__text product-detail-page__text--secondary">{fitConfidenceText}</span>
@@ -797,6 +836,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     )}
                     </div>
                   </details>
+                  </>
                 ) : null}
 
                 {bundleInfo ? (

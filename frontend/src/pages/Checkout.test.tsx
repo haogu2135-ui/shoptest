@@ -169,6 +169,9 @@ jest.mock('../i18n', () => {
     'pages.checkout.loyaltyRedeemSuccess': 'Voucher redeemed and applied to your checkout!',
     'pages.checkout.loyaltyRedeemFailed': 'Unable to redeem points right now. Please try again.',
     'pages.checkout.loyaltyRedeemInsufficient': 'Earn {needed} more pts to unlock a reward voucher.',
+    'pages.checkout.loyaltyRedeemMinSpend': 'Min. spend {amount}',
+    'pages.checkout.loyaltyRedeemAddMore': 'Add {amount} more to use on this order',
+    'pages.checkout.loyaltyRedeemWalletOnly': 'Voucher saved to your wallet. Add more items to meet the minimum spend for this order.',
     'pages.checkout.loyaltyEarnTitle': 'Paw Rewards',
     'pages.checkout.loyaltyEarnEstimate': 'You will earn ~{points} pts upon order completion',
     'pages.checkout.loyaltyEarnGuestHint': 'Create an account after checkout to earn ~{points} pts on future orders',
@@ -2387,5 +2390,142 @@ describe('Checkout payment availability', () => {
       'Earn 400 more pts to unlock a reward voucher.',
     );
     expect((await screen.findAllByText('Voucher redeemed and applied to your checkout!')).length).toBeGreaterThan(0);
+  });
+
+  it('guards checkout loyalty redemption when cart subtotal is below thresholdAmount and shows wallet-only notice if quote returns $0 mid-flight', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'member-jwt' : null));
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [702]);
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 702,
+        userId: 1,
+        productId: 302,
+        quantity: 1,
+        price: 200,
+        effectivePrice: 200,
+        productName: 'Catnip Toy Bundle',
+        stock: 15,
+        productStatus: 'ACTIVE',
+        imageUrl: '/toy.jpg',
+      }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: {
+        subtotal: 200,
+        discountAmount: 0,
+        shippingFee: 30,
+        payableAmount: 230,
+        availableCoupons: [],
+      },
+    });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
+      data: {
+        pointsBalance: 1200,
+        tierMultiplier: 1,
+        rewardCatalog: [
+          { code: 'REWARD_50', pointsCost: 500, reductionAmount: 50, thresholdAmount: 300, validDays: 30 },
+          { code: 'REWARD_120', pointsCost: 1000, reductionAmount: 120, thresholdAmount: 600, validDays: 30 },
+        ],
+      },
+    });
+
+    const { unmount } = renderCheckout();
+
+    const redeemSection = await waitFor(() => {
+      const el = document.querySelector('[data-checkout-loyalty-redeem="true"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    // Both affordable rewards are disabled because cart subtotal ($200) < $300 and $600 thresholds
+    const reward50Btn = redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement;
+    const reward120Btn = redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_120"]') as HTMLButtonElement;
+    expect(reward50Btn).toBeDisabled();
+    expect(reward120Btn).toBeDisabled();
+    expect(redeemSection.querySelector('[data-checkout-loyalty-min-spend="REWARD_50"]')).toHaveTextContent('Min. spend $300.00');
+    expect(redeemSection.querySelector('[data-checkout-loyalty-add-more="REWARD_50"]')).toHaveTextContent(
+      'Add $100.00 more to use on this order',
+    );
+    expect(redeemSection.querySelector('[data-checkout-loyalty-add-more="REWARD_120"]')).toHaveTextContent(
+      'Add $400.00 more to use on this order',
+    );
+    fireEvent.click(reward50Btn);
+    expect(loyaltyApi.redeemReward).not.toHaveBeenCalled();
+
+    unmount();
+
+    // Mid-flight wallet-only fallback: eligible subtotal at click time, but refreshed quote returns $0 discount
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 702,
+        userId: 1,
+        productId: 302,
+        quantity: 2,
+        price: 250,
+        effectivePrice: 250,
+        productName: 'Catnip Toy Bundle',
+        stock: 15,
+        productStatus: 'ACTIVE',
+        imageUrl: '/toy.jpg',
+      }],
+    });
+    (couponApi.quote as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          subtotal: 500,
+          discountAmount: 0,
+          shippingFee: 30,
+          payableAmount: 530,
+          availableCoupons: [],
+        },
+      })
+      .mockResolvedValue({
+        data: {
+          subtotal: 250,
+          discountAmount: 0,
+          shippingFee: 30,
+          payableAmount: 280,
+          availableCoupons: [{
+            id: 999,
+            couponId: 44,
+            couponName: 'Loyalty $50 Off',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 300,
+            reductionAmount: 50,
+            status: 'UNUSED',
+          }],
+        },
+      });
+    (loyaltyApi.redeemReward as jest.Mock).mockResolvedValue({
+      data: {
+        pointsBalance: 700,
+        coupon: { id: 44, name: 'Loyalty $50 Off', code: 'LOY50', thresholdAmount: 300 },
+        userCoupon: { id: 999, couponId: 44, couponName: 'Loyalty $50 Off', thresholdAmount: 300, status: 'UNUSED' },
+      },
+    });
+
+    renderCheckout();
+
+    const eligibleRedeemBtn = await waitFor(() => {
+      const btn = document.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      expect(btn).not.toBeDisabled();
+      return btn as HTMLButtonElement;
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(eligibleRedeemBtn));
+
+    await waitFor(() => {
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
+    });
+    expect(
+      (await screen.findAllByText('Voucher saved to your wallet. Add more items to meet the minimum spend for this order.')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('Voucher redeemed and applied to your checkout!')).toBeNull();
   });
 });

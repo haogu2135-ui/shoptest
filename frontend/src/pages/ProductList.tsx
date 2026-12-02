@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { BrandPublic, ProductPublic as Product, CategoryPublic } from '../types';
+import type { BrandPublic, CategoryPublic, PetProfile, ProductPublic as Product } from '../types';
+import { createApiAbortController, petProfileApi } from '../api';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { flattenCategoryTree, getDisplayCategoryRoots, getLocalizedCategoryValue } from '../utils/categoryTree';
 import type { CategoryTreeNode } from '../utils/categoryTree';
 import { useLanguage } from '../i18n';
@@ -123,6 +125,7 @@ const ProductList: React.FC = () => {
   });
   const [wishlistedProductIds, setWishlistedProductIds] = useState<Set<number>>(new Set());
   const [authSessionVersion, setAuthSessionVersion] = useState(0);
+  const [savedPetProfile, setSavedPetProfile] = useState<PetProfile | null>(null);
   const [alertedStockProductIds, setAlertedStockProductIds] = useState<Set<number>>(
     () => {
       const productIds = new Set<number>();
@@ -285,6 +288,31 @@ const ProductList: React.FC = () => {
     setAlertedStockProductIds,
     setViewPreferences,
   });
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof petProfileApi?.getMine !== 'function') {
+      setSavedPetProfile(null);
+      return;
+    }
+    let active = true;
+    const abortController = createApiAbortController();
+    Promise.resolve(petProfileApi.getMine({ signal: abortController.signal }))
+      .then((res) => {
+        if (!active || abortController.signal.aborted) return;
+        const pets = Array.isArray(res?.data) ? res.data : [];
+        const primaryPet = pets.find((pet) => pet && String(pet.name || '').trim()) || null;
+        setSavedPetProfile(primaryPet);
+      })
+      .catch((error: unknown) => {
+        if (!active || abortController.signal.aborted) return;
+        reportNonBlockingError('ProductList.loadPetProfile', error);
+        setSavedPetProfile(null);
+      });
+    return () => {
+      active = false;
+      abortController.abort();
+    };
+  }, [authSessionVersion, isAuthenticated]);
 
   const {
     collectionProducts,
@@ -669,6 +697,32 @@ const ProductList: React.FC = () => {
     quickAddReadyCount: productListInsights.quickAddReadyCount,
   });
   const sortOptions = buildProductListSortOptions(t);
+  const petShopForSpeciesKeyword = useMemo(() => {
+    if (!savedPetProfile) return '';
+    const petType = String(savedPetProfile.petType || '').trim().toUpperCase();
+    if (petType === 'DOG') return 'dog';
+    if (petType === 'CAT') return 'cat';
+    if (petType === 'SMALL_PET') return 'small pet';
+    const normalized = petType.toLowerCase().replace(/_/g, ' ').trim();
+    return normalized || 'pet';
+  }, [savedPetProfile]);
+  const petShopForChip = useMemo(() => {
+    const petName = String(savedPetProfile?.name || '').trim();
+    if (!isAuthenticated || !petName || !petShopForSpeciesKeyword) return null;
+    const active = keyword.trim().toLowerCase() === petShopForSpeciesKeyword;
+    return {
+      label: t('pages.productList.petShopForChip', { pet: petName }),
+      active,
+      onClick: () => {
+        const nextKeyword = active ? '' : petShopForSpeciesKeyword;
+        setKeyword(nextKeyword);
+        setCurrentPage(1);
+        setFilterDrawerOpen(false);
+        navigate(buildProductsUrl({ keyword: nextKeyword }));
+      },
+    };
+  }, [buildProductsUrl, isAuthenticated, keyword, navigate, petShopForSpeciesKeyword, savedPetProfile?.name, t]);
+
   const mobileDiscoveryDescriptors = buildProductListMobileDiscoveryDescriptors({
     t,
     collection,
@@ -677,7 +731,7 @@ const ProductList: React.FC = () => {
     sortBy,
     activeRefinementCount,
   });
-  const mobileDiscoveryActions = mobileDiscoveryDescriptors.map((item) => {
+  const baseMobileDiscoveryActions = mobileDiscoveryDescriptors.map((item) => {
     const iconPath = item.key === 'all'
       ? SI.search
       : item.key === 'deals'
@@ -738,6 +792,18 @@ const ProductList: React.FC = () => {
       onClick,
     };
   });
+  const mobileDiscoveryActions = petShopForChip
+    ? [
+        {
+          key: 'pet-shop-for',
+          icon: <ShopIcon path={SI.heart} />,
+          label: petShopForChip.label,
+          active: petShopForChip.active,
+          onClick: petShopForChip.onClick,
+        },
+        ...baseMobileDiscoveryActions,
+      ]
+    : baseMobileDiscoveryActions;
   const resetCatalogView = () => {
     setKeyword('');
     setCategoryId(undefined);
@@ -947,6 +1013,7 @@ const ProductList: React.FC = () => {
       categoryId={categoryId}
       categoryRows={categoryPanelRows}
       onCategoryChange={handleCategoryChange}
+      petShopForChip={petShopForChip}
       t={t}
     />
   );

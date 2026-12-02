@@ -19,6 +19,7 @@ import {
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type {
+  AdminProductBatchUpdateMode,
   BoughtTogetherProduct,
   Product,
   CategoryPublic,
@@ -37,6 +38,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import ProductRichDetailEditor from '../components/ProductRichDetailEditor';
 import ProductRichDetail, { isHttpMediaUrl } from '../components/ProductRichDetail';
 import { useMarket } from '../hooks/useMarket';
+import { BASE_CURRENCY } from '../utils/market';
 import { useDebounce } from '../hooks/useDebounce';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { csvRow } from '../utils/csvExport';
@@ -795,6 +797,14 @@ const ProductManagement: React.FC = () => {
   const [importHistoryLoading, setImportHistoryLoading] = useState(false);
   const [importHistoryExpanded, setImportHistoryExpanded] = useState(false);
   const [batchStatusUpdating, setBatchStatusUpdating] = useState<string | null>(null);
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchEditMode, setBatchEditMode] = useState<AdminProductBatchUpdateMode>('SET_PRICE');
+  const [batchEditPrice, setBatchEditPrice] = useState<number | null>(null);
+  const [batchEditPercentDelta, setBatchEditPercentDelta] = useState<number | null>(null);
+  const [batchEditOriginalPrice, setBatchEditOriginalPrice] = useState<number | null>(null);
+  const [batchEditCategoryId, setBatchEditCategoryId] = useState<number | undefined>(undefined);
+  const [batchEditFeatured, setBatchEditFeatured] = useState(true);
+  const [batchEditSubmitting, setBatchEditSubmitting] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [fbtPreviewItems, setFbtPreviewItems] = useState<BoughtTogetherProduct[]>([]);
@@ -1500,6 +1510,102 @@ const ProductManagement: React.FC = () => {
       message.error(getApiErrorMessage(err, t('messages.operationFailed'), language));
     } finally {
       setBatchStatusUpdating(null);
+    }
+  };
+
+  const openBatchEditModal = () => {
+    if (!canWriteProducts) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (productActionDisabled) {
+      message.error(productActionUnavailableMessage);
+      return;
+    }
+    if (selectedVisibleProductIds.length === 0) {
+      message.error(t('pages.productAdmin.selectProductsFirst'));
+      return;
+    }
+    setBatchEditMode('SET_PRICE');
+    setBatchEditPrice(null);
+    setBatchEditPercentDelta(null);
+    setBatchEditOriginalPrice(null);
+    setBatchEditCategoryId(undefined);
+    setBatchEditFeatured(true);
+    setBatchEditOpen(true);
+  };
+
+  const closeBatchEditModal = () => {
+    if (batchEditSubmitting) return;
+    setBatchEditOpen(false);
+  };
+
+  const handleBatchEditSubmit = async () => {
+    if (!canWriteProducts) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (productActionDisabled) {
+      message.error(productActionUnavailableMessage);
+      return;
+    }
+    if (selectedVisibleProductIds.length === 0) {
+      message.error(t('pages.productAdmin.selectProductsFirst'));
+      return;
+    }
+    if (batchEditSubmitting) return;
+
+    let value: number | boolean | null = null;
+    if (batchEditMode === 'SET_PRICE') {
+      if (batchEditPrice === null || !Number.isFinite(batchEditPrice) || batchEditPrice <= 0) {
+        message.error(t('pages.productAdmin.batchEditFailed'));
+        return;
+      }
+      value = batchEditPrice;
+    } else if (batchEditMode === 'PRICE_PERCENT_DELTA') {
+      if (
+        batchEditPercentDelta === null
+        || !Number.isFinite(batchEditPercentDelta)
+        || batchEditPercentDelta < -99.99
+        || batchEditPercentDelta > 1000
+      ) {
+        message.error(t('pages.productAdmin.batchEditFailed'));
+        return;
+      }
+      value = batchEditPercentDelta;
+    } else if (batchEditMode === 'SET_ORIGINAL_PRICE') {
+      if (batchEditOriginalPrice !== null && (!Number.isFinite(batchEditOriginalPrice) || batchEditOriginalPrice <= 0)) {
+        message.error(t('pages.productAdmin.batchEditFailed'));
+        return;
+      }
+      value = batchEditOriginalPrice;
+    } else if (batchEditMode === 'SET_CATEGORY') {
+      if (!batchEditCategoryId || batchEditCategoryId <= 0) {
+        message.error(t('pages.productAdmin.categoryRequired'));
+        return;
+      }
+      value = batchEditCategoryId;
+    } else {
+      value = Boolean(batchEditFeatured);
+    }
+
+    try {
+      setBatchEditSubmitting(true);
+      const res = await adminApi.batchUpdateProducts({
+        productIds: selectedVisibleProductIds,
+        mode: batchEditMode,
+        value,
+      });
+      message.success(t('pages.productAdmin.batchEditSuccess', {
+        count: res.data.updatedCount ?? selectedVisibleProductIds.length,
+      }));
+      setBatchEditOpen(false);
+      setSelectedProductIds([]);
+      fetchProducts();
+    } catch (err: unknown) {
+      message.error(getApiErrorMessage(err, t('pages.productAdmin.batchEditFailed'), language));
+    } finally {
+      setBatchEditSubmitting(false);
     }
   };
 
@@ -2477,6 +2583,7 @@ const ProductManagement: React.FC = () => {
   const statusFilterLabel = `${pageLabel}: ${t('pages.productAdmin.reviewStatus')}`;
   const batchApproveActionLabel = `${t('pages.productAdmin.batchApprove')}: ${selectedVisibleProductIds.length}`;
   const batchRejectActionLabel = `${t('pages.productAdmin.batchReject')}: ${selectedVisibleProductIds.length}`;
+  const batchEditActionLabel = t('pages.productAdmin.batchEditButton', { count: selectedVisibleProductIds.length });
   const selectAllVisibleProductsLabel = t('pages.productAdmin.selectAllVisibleProducts');
   const downloadTemplateActionLabel = `${pageLabel}: ${t('pages.productAdmin.downloadTemplate')}`;
   const downloadUpdateTemplateActionLabel = `${pageLabel}: ${t('pages.productAdmin.downloadUpdateTemplate')} (${selectedVisibleProductIds.length || filteredProducts.length})`;
@@ -2642,6 +2749,17 @@ const ProductManagement: React.FC = () => {
           />
         </ShopSpace>
         <ShopSpace wrap className="product-management-page__actions">
+          {canWriteProducts ? (
+            <ShopButton
+              icon={<EditOutlined />}
+              disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || batchEditSubmitting}
+              onClick={openBatchEditModal}
+              aria-label={batchEditActionLabel}
+              title={batchEditActionLabel}
+            >
+              {batchEditActionLabel}
+            </ShopButton>
+          ) : null}
           {canChangeProductStatus ? (
 	            <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
 	              title={t('pages.productAdmin.batchApproveConfirm', { count: selectedVisibleProductIds.length })}
@@ -3708,6 +3826,118 @@ const ProductManagement: React.FC = () => {
         onOk={applyImportConfirm}
         onCancel={closeImportDialog}
       />
+      <ShopModal
+        open={batchEditOpen}
+        title={t('pages.productAdmin.batchEditModalTitle')}
+        width={520}
+        className="profile-mobile-safe-modal product-management-page__batchEditModal"
+        onOk={handleBatchEditSubmit}
+        onClose={closeBatchEditModal}
+        confirmLoading={batchEditSubmitting}
+        okText={t('pages.productAdmin.batchEditSubmit')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{
+          disabled: productActionDisabled || selectedVisibleProductIds.length === 0,
+          'aria-label': t('pages.productAdmin.batchEditSubmit'),
+          title: t('pages.productAdmin.batchEditSubmit'),
+        }}
+        cancelButtonProps={{
+          'aria-label': t('common.cancel'),
+          title: t('common.cancel'),
+        }}
+        closeLabel={t('common.close', { defaultValue: 'Close' })}
+      >
+        <div className="admin-ops-panel" data-testid="product-batch-edit-modal">
+          <div className="admin-ops-panel__header">
+            <h4 className="admin-ops-panel__title">{batchEditActionLabel}</h4>
+          </div>
+          <Form layout="vertical">
+            <Form.Item label={t('pages.productAdmin.batchEditModeLabel')}>
+              <ShopSelect
+                value={batchEditMode}
+                onChange={(nextMode) => {
+                  setBatchEditMode((nextMode as AdminProductBatchUpdateMode) || 'SET_PRICE');
+                }}
+                ariaLabel={t('pages.productAdmin.batchEditModeLabel')}
+                title={t('pages.productAdmin.batchEditModeLabel')}
+                popupClassName="shop-mobile-popup-layer"
+                options={[
+                  { value: 'SET_PRICE', label: t('pages.productAdmin.batchEditModeSetPrice') },
+                  { value: 'PRICE_PERCENT_DELTA', label: t('pages.productAdmin.batchEditModePercentDelta') },
+                  { value: 'SET_ORIGINAL_PRICE', label: t('pages.productAdmin.batchEditModeSetOriginalPrice') },
+                  { value: 'SET_CATEGORY', label: t('pages.productAdmin.batchEditModeSetCategory') },
+                  { value: 'SET_FEATURED', label: t('pages.productAdmin.batchEditModeSetFeatured') },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item label={t('pages.productAdmin.batchEditValueLabel')}>
+              {batchEditMode === 'SET_PRICE' ? (
+                <>
+                  <ShopInputNumber
+                    min={0.01}
+                    precision={2}
+                    prefix={BASE_CURRENCY}
+                    value={batchEditPrice}
+                    onChange={(value) => setBatchEditPrice(value)}
+                    aria-label={t('pages.productAdmin.batchEditValueLabel')}
+                    title={t('pages.productAdmin.batchEditValueLabel')}
+                  />
+                  <span className="admin-ops-mxn-hint">{t('pages.productAdmin.batchEditBaseMxnHint')}</span>
+                </>
+              ) : null}
+              {batchEditMode === 'PRICE_PERCENT_DELTA' ? (
+                <>
+                  <ShopInputNumber
+                    min={-99.99}
+                    max={1000}
+                    precision={2}
+                    suffix="%"
+                    value={batchEditPercentDelta}
+                    onChange={(value) => setBatchEditPercentDelta(value)}
+                    aria-label={t('pages.productAdmin.batchEditValueLabel')}
+                    title={t('pages.productAdmin.batchEditValueLabel')}
+                  />
+                  <span className="admin-ops-mxn-hint">{t('pages.productAdmin.batchEditPercentHint')}</span>
+                  <span className="admin-ops-mxn-hint">{t('pages.productAdmin.batchEditBaseMxnHint')}</span>
+                </>
+              ) : null}
+              {batchEditMode === 'SET_ORIGINAL_PRICE' ? (
+                <>
+                  <ShopInputNumber
+                    min={0.01}
+                    precision={2}
+                    prefix={BASE_CURRENCY}
+                    value={batchEditOriginalPrice}
+                    onChange={(value) => setBatchEditOriginalPrice(value)}
+                    aria-label={t('pages.productAdmin.batchEditValueLabel')}
+                    title={t('pages.productAdmin.batchEditValueLabel')}
+                  />
+                  <span className="admin-ops-mxn-hint">{t('pages.productAdmin.batchEditBaseMxnHint')}</span>
+                </>
+              ) : null}
+              {batchEditMode === 'SET_CATEGORY' ? (
+                <ShopTreeSelect
+                  placeholder={t('pages.productAdmin.categoryPlaceholder')}
+                  treeDefaultExpandAll
+                  treeData={categoryOptions}
+                  value={batchEditCategoryId}
+                  onChange={(value) => setBatchEditCategoryId(value ? Number(value) : undefined)}
+                  ariaLabel={t('pages.productAdmin.batchEditValueLabel')}
+                  title={t('pages.productAdmin.batchEditValueLabel')}
+                  popupClassName="shop-mobile-popup-layer"
+                />
+              ) : null}
+              {batchEditMode === 'SET_FEATURED' ? (
+                <ShopSwitch
+                  checked={batchEditFeatured}
+                  onChange={setBatchEditFeatured}
+                  aria-label={t('pages.productAdmin.batchEditModeSetFeatured')}
+                />
+              ) : null}
+            </Form.Item>
+          </Form>
+        </div>
+      </ShopModal>
       <ShopModal
         open={importDialog?.kind === 'problem' || importDialog?.kind === 'success'}
         title={importDialog?.title || ''}

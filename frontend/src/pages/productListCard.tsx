@@ -9,6 +9,13 @@ import { productImageFallback } from '../utils/productMedia';
 import { getLowStockCount } from '../utils/conversionConfig';
 import { getProductVariants } from '../utils/productOptions';
 import {
+  MAX_CARD_VARIANT_SWATCHES,
+  buildVariantQueryParam,
+  getVisibleVariantSwatches,
+  resolveVariantSwatchColor,
+  resolveVariantSwatchLabel,
+} from '../utils/variantSwatches';
+import {
   type ProductListCardProps,
   type ProductListTranslate,
   buildProductListBadges,
@@ -25,93 +32,6 @@ import {
   resolveProductPrimaryImage,
 } from './productListHelpers';
 
-const MAX_CARD_VARIANT_SWATCHES = 4;
-
-const CARD_SWATCH_COLOR_MAP: Record<string, string> = {
-  black: '#1f2937',
-  negro: '#1f2937',
-  黑: '#1f2937',
-  黑色: '#1f2937',
-  white: '#f8fafc',
-  blanco: '#f8fafc',
-  白: '#f8fafc',
-  白色: '#f8fafc',
-  blue: '#2563eb',
-  azul: '#2563eb',
-  蓝: '#2563eb',
-  蓝色: '#2563eb',
-  navy: '#1e3a8a',
-  red: '#dc2626',
-  rojo: '#dc2626',
-  红: '#dc2626',
-  红色: '#dc2626',
-  pink: '#ec4899',
-  rosa: '#ec4899',
-  粉: '#ec4899',
-  粉色: '#ec4899',
-  green: '#16a34a',
-  verde: '#16a34a',
-  绿: '#16a34a',
-  绿色: '#16a34a',
-  yellow: '#eab308',
-  amarillo: '#eab308',
-  黄: '#eab308',
-  黄色: '#eab308',
-  orange: '#ea580c',
-  naranja: '#ea580c',
-  橙: '#ea580c',
-  purple: '#9333ea',
-  morado: '#9333ea',
-  紫: '#9333ea',
-  brown: '#92400e',
-  cafe: '#92400e',
-  café: '#92400e',
-  marron: '#92400e',
-  棕: '#92400e',
-  beige: '#d6c7b2',
-  gray: '#6b7280',
-  grey: '#6b7280',
-  gris: '#6b7280',
-  灰: '#6b7280',
-  teal: '#0d9488',
-  gold: '#d97706',
-  silver: '#9ca3af',
-  cream: '#fef3c7',
-  coral: '#fb7185',
-  mint: '#34d399',
-  khaki: '#c2b280',
-};
-
-const resolveVariantSwatchLabel = (variant: ProductVariant, fallbackIndex: number): string => {
-  const values = Object.values(variant.options || {}).map((item) => String(item || '').trim()).filter(Boolean);
-  if (values.length > 0) return values.join(' / ');
-  if (variant.sku) return variant.sku;
-  return `#${fallbackIndex + 1}`;
-};
-
-const resolveVariantSwatchColor = (variant: ProductVariant): string | null => {
-  for (const [key, rawValue] of Object.entries(variant.options || {})) {
-    const normalizedValue = String(rawValue || '').trim().toLowerCase();
-    if (!normalizedValue) continue;
-    if (CARD_SWATCH_COLOR_MAP[normalizedValue]) {
-      return CARD_SWATCH_COLOR_MAP[normalizedValue];
-    }
-    if (/color|colour|颜色|色/i.test(key)) {
-      for (const [token, hex] of Object.entries(CARD_SWATCH_COLOR_MAP)) {
-        if (normalizedValue.includes(token)) return hex;
-      }
-    }
-  }
-  return null;
-};
-
-const buildVariantQueryParam = (variant: ProductVariant): string => {
-  if (variant.sku && variant.sku.trim()) return variant.sku.trim();
-  return Object.entries(variant.options || {})
-    .map(([key, value]) => `${key}=${value}`)
-    .join(',');
-};
-
 const preselectedQuickAddOptionsByProduct = new WeakMap<Product, Record<string, string>>();
 
 export const consumePreselectedQuickAddOptions = (product: Product): Record<string, string> | null => {
@@ -122,10 +42,15 @@ export const consumePreselectedQuickAddOptions = (product: Product): Record<stri
   return options;
 };
 
-export const ProductListConfidenceStrip: React.FC<{ product: Product; t: ProductListTranslate }> = ({ product, t }) => {
-  const quickReady = isQuickAddReady(product);
-  const lowStock = getLowStockCount(product.stock);
-  const soldOut = isProductSoldOut(product);
+export const ProductListConfidenceStrip: React.FC<{
+  product: Product;
+  selectedVariant?: ProductVariant | null;
+  t: ProductListTranslate;
+}> = ({ product, selectedVariant = null, t }) => {
+  const effectiveStock = selectedVariant?.stock ?? product.stock;
+  const soldOut = effectiveStock !== undefined ? effectiveStock <= 0 : isProductSoldOut(product);
+  const quickReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
+  const lowStock = getLowStockCount(effectiveStock);
   return (
     <div className="product-list__confidenceStrip">
       {!soldOut && (
@@ -178,8 +103,7 @@ export const ProductListCard = React.memo(({
   const selectedVariant = selectedVariantIndex !== null && selectedVariantIndex >= 0 && selectedVariantIndex < variants.length
     ? variants[selectedVariantIndex]
     : null;
-  const visibleVariants = variants.slice(0, MAX_CARD_VARIANT_SWATCHES);
-  const overflowVariantCount = Math.max(0, variants.length - MAX_CARD_VARIANT_SWATCHES);
+  const { visibleVariants, overflowCount: overflowVariantCount } = getVisibleVariantSwatches(variants, MAX_CARD_VARIANT_SWATCHES);
 
   const isListView = viewMode === 'list';
   const baseImageUrl = resolveProductPrimaryImage(product);
@@ -211,7 +135,8 @@ export const ProductListCard = React.memo(({
     : `/products/${product.id}`;
   const effectiveStock = selectedVariant?.stock ?? product.stock;
   const soldOut = effectiveStock !== undefined ? effectiveStock <= 0 : isProductSoldOut(product);
-  const quickAddLabel = isQuickAddReady(product) ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction');
+  const quickAddReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
+  const quickAddLabel = quickAddReady ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction');
   const quickAddActionLabel = `${quickAddLabel}: ${productName}`;
   const stockAlertActionLabel = `${stockAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}: ${productName}`;
 
@@ -400,7 +325,7 @@ export const ProductListCard = React.memo(({
             {isListView && product.description ? (
               <p className="product-list__listDescription">{product.description}</p>
             ) : null}
-            <ProductListConfidenceStrip product={product} t={t} />
+            <ProductListConfidenceStrip product={product} selectedVariant={selectedVariant} t={t} />
           </div>
         </div>
         <div className="product-list__actions" role="group" aria-label={productName}>

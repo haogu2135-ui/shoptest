@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { cartApi, couponApi, loyaltyApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
+import { cartApi, couponApi, loyaltyApi, petProfileApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
 import * as accessibleMessageModule from '../utils/accessibleMessage';
 import * as guestCartModule from '../utils/guestCart';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
@@ -46,6 +46,9 @@ jest.mock('../api', () => ({
   },
   loyaltyApi: {
     getMyLoyalty: jest.fn(() => Promise.resolve({ data: { tierMultiplier: 1 } })),
+  },
+  petProfileApi: {
+    getMine: jest.fn(() => Promise.resolve({ data: [] })),
   },
   productApi: {
     getById: jest.fn(),
@@ -116,6 +119,15 @@ jest.mock('../i18n', () => ({
       }
       if (key === 'pages.productDetail.loyaltyEarnSignInHint') {
         return `Sign in to earn ~${params?.points} Paw Points`;
+      }
+      if (key === 'pages.productDetail.petAutoFitTitle') {
+        return `Recommended for ${params?.pet}`;
+      }
+      if (key === 'pages.productDetail.petAutoFitHint') {
+        return `Based on ${params?.pet} (${params?.weight} kg): recommended size ${params?.size}`;
+      }
+      if (key === 'pages.productDetail.petAutoFitApplySize') {
+        return `Select size ${params?.size}`;
       }
       return key;
     },
