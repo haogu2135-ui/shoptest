@@ -3,6 +3,8 @@ const mockPost = jest.fn();
 const mockPut = jest.fn();
 const mockDelete = jest.fn();
 
+export {};
+
 jest.mock('axios', () => ({
   __esModule: true,
   default: {

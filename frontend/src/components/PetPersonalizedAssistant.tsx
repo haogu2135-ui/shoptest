@@ -19,6 +19,8 @@ import ShopTag from './ShopTag';
 import ShopAlert from './ShopAlert';
 import './PetPersonalizedAssistant.css';
 
+const EMPTY_EXCLUDED_PRODUCT_IDS: number[] = [];
+
 const isDealProduct = (product: Product) =>
   Boolean(product.activeLimitedTimeDiscount) ||
   Number(product.effectiveDiscountPercent || product.discount || 0) > 0 ||
@@ -32,7 +34,7 @@ interface PetPersonalizedAssistantProps {
 
 const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
   onAdd,
-  excludedProductIds = [],
+  excludedProductIds = EMPTY_EXCLUDED_PRODUCT_IDS,
   variant = 'default',
 }) => {
   const navigate = useNavigate();
@@ -54,7 +56,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
     };
   }, []);
 
-  const excludedProducts = useMemo(() => {
+  const excludedKey = useMemo(() => {
     const ids: number[] = [];
     const seen = new Set<number>();
     excludedProductIds.forEach((value) => {
@@ -64,10 +66,12 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
       ids.push(id);
     });
     ids.sort((left, right) => left - right);
-    return { ids, key: ids.join(',') };
+    return ids.join(',');
   }, [excludedProductIds]);
-  const excludedKey = excludedProducts.key;
-  const normalizedExcludedProductIds = excludedProducts.ids;
+  const normalizedExcludedProductIds = useMemo(
+    () => (excludedKey ? excludedKey.split(',').map(Number) : EMPTY_EXCLUDED_PRODUCT_IDS),
+    [excludedKey],
+  );
 
   useEffect(() => {
     if (!isAuthenticated) {

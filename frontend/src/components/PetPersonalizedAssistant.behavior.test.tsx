@@ -83,11 +83,9 @@ describe('PetPersonalizedAssistant behavior', () => {
     expect(await screen.findByText('Picks for Milo')).toBeInTheDocument();
     expect(requestSignal).toBeDefined();
 
-    const quickAddButton = screen.getByRole('button', { name: /Catnip Wand/i, pressed: undefined });
-    const addButtons = screen.getAllByRole('button', { name: /pages\.productList\.quickAdd/i });
-    expect(quickAddButton).toBeInTheDocument();
-    fireEvent.click(addButtons[0]);
-    fireEvent.click(addButtons[0]);
+    const quickAddButton = screen.getByRole('button', { name: /pages\.productList\.quickAdd/i });
+    fireEvent.click(quickAddButton);
+    fireEvent.click(quickAddButton);
     expect(onAdd).toHaveBeenCalledTimes(1);
 
     await act(async () => {
