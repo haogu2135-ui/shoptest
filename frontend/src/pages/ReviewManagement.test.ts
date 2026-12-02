@@ -72,12 +72,15 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain('if (mountedRef.current) setMutationPending(false);');
   });
 
-  it('wires clickable quick-filter KPI cards for Low Rating, Needs Reply, and Approved reviews', () => {
+  it('wires clickable quick-filter KPI cards for Low Rating, Needs Reply, and Approved reviews with server-side pagination', () => {
     expect(pageSource).toContain("type ReviewQuickFilter = 'LOW_RATING' | 'NEEDS_REPLY';");
     expect(pageSource).toContain("toggleQuickFilter('LOW_RATING')");
     expect(pageSource).toContain("toggleQuickFilter('NEEDS_REPLY')");
     expect(pageSource).toContain('toggleApprovedQuickFilter');
     expect(pageSource).toContain('dataSource={visibleReviews}');
+    expect(pageSource).toContain('quick: nextQuick,');
+    expect(pageSource).toContain('fetchReviews(1, pageSizeRef.current, statusFilter, debouncedKeyword, quickFilter);');
+    expect(pageSource).not.toContain('reviews.filter((review) => Number(review.rating || 0) <= 3)');
     expect(pageSource).toContain('aria-pressed={quickFilter === \'LOW_RATING\'}');
     expect(pageSource).toContain('aria-pressed={quickFilter === \'NEEDS_REPLY\'}');
     expect(pageSource).toContain('aria-pressed={statusFilter === \'APPROVED\' && !quickFilter}');

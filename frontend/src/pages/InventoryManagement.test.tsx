@@ -325,7 +325,11 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     });
   });
 
-  it('initializes stock level filter from URL query param and applies severity classes on health summary cards', async () => {
+  it('initializes stock level filter from URL query param and queries server-side with severity health cards', async () => {
+    (adminApi.getProducts as jest.Mock).mockResolvedValueOnce({
+      data: { items: [SAMPLE_PRODUCTS[1]], total: 1 },
+    });
+
     render(
       <MemoryRouter initialEntries={['/admin/inventory?level=low']}>
         <InventoryManagement />
@@ -335,11 +339,53 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     expect(await screen.findByText('Cat Scratching Tower')).toBeInTheDocument();
     expect(screen.queryByText('Salmon Kibble 5kg')).not.toBeInTheDocument();
     expect(screen.queryByText('Organic Pet Shampoo')).not.toBeInTheDocument();
+    expect(adminApi.getProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ level: 'low', page: 0, size: 20, sort: 'lowstock' }),
+      expect.any(Object),
+    );
 
     const healthSection = screen.getByRole('region', { name: 'Inventory health' });
     expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-critical').length).toBe(1);
     expect(healthSection.querySelectorAll('.inventory-page__healthItem.is-warn').length).toBe(1);
-    expect(screen.getByTestId('inventory-page-filter-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-page-filter-notice')).not.toBeInTheDocument();
+  });
+
+  it('routes single-product stock adjustment through atomic batchAdjustStock instead of partial updateProduct', async () => {
+    (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
+      data: {
+        success: 1,
+        failed: 0,
+        requested: 1,
+        max: 100,
+        updatedIds: [101],
+        failedIds: [],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Adjust stock: Salmon Kibble 5kg' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Add stock'));
+    const amountInput = within(dialog).getByLabelText(/Adjust stock: Salmon Kibble 5kg - Quantity/i);
+    fireEvent.change(amountInput, { target: { value: '7' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save: Adjust stock: Salmon Kibble 5kg/i }));
+
+    await waitFor(() => {
+      expect(adminApi.batchAdjustStock).toHaveBeenCalledWith({
+        productIds: [101],
+        mode: 'INCREASE',
+        amount: 7,
+      });
+    });
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    expect(mockMessageSuccess).toHaveBeenCalledWith('Updated Salmon Kibble 5kg stock to 10.');
   });
 
   it('requires danger confirmation before batch-setting stock to 0 and supports Enter-to-search', async () => {

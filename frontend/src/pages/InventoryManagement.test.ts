@@ -11,7 +11,10 @@ describe('InventoryManagement commercial inventory contracts', () => {
     expect(source).toContain('setLoadError(getApiErrorMessage(summaryResult.reason, t(\'pages.inventoryAdmin.fetchFailed\'), language));');
     expect(source).toContain("reportNonBlockingError('Inventory.fetchSummary', summaryResult.reason);");
     expect(source).not.toContain('deriveInventoryHealth(products)');
-    expect(source).toContain('updatedAt: adjustTarget.updatedAt');
+    expect(source).toContain('productIds: [adjustTarget.id]');
+    expect(source).toContain('mode: toBatchStockApiMode(values.mode)');
+    expect(source).toContain("level: levelFilter === 'all' ? undefined : levelFilter");
+    expect(source).not.toContain('adminApi.updateProduct(');
   });
 
   it('latches stock adjustments and suppresses post-unmount feedback and refreshes', () => {

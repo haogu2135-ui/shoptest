@@ -149,6 +149,7 @@ const InventoryManagement: React.FC = () => {
         adminApi.getProducts({
           keyword: debouncedKeyword || undefined,
           categoryId,
+          level: levelFilter === 'all' ? undefined : levelFilter,
           page: Math.max(0, page - 1),
           size: pageSize,
           sort: 'lowstock',
@@ -180,7 +181,7 @@ const InventoryManagement: React.FC = () => {
       if (inventoryAbortRef.current === abortController) inventoryAbortRef.current = null;
       if (mountedRef.current && inventoryRequestSeqRef.current === requestSeq) setLoading(false);
     }
-  }, [categoryId, debouncedKeyword, language, page, pageSize, t]);
+  }, [categoryId, debouncedKeyword, language, levelFilter, page, pageSize, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -248,15 +249,6 @@ const InventoryManagement: React.FC = () => {
     };
   }, []);
 
-  const visibleProducts = useMemo(() => {
-    if (levelFilter === 'all') return products;
-    const visible: Product[] = [];
-    for (const product of products) {
-      if (getStockLevel(product.stock) === levelFilter) visible.push(product);
-    }
-    return visible;
-  }, [levelFilter, products]);
-
   const stockLevelLabels = useMemo<Record<StockLevel, string>>(() => ({
     out: t('pages.inventoryAdmin.outOfStock'),
     critical: t('pages.inventoryAdmin.critical'),
@@ -305,13 +297,19 @@ const InventoryManagement: React.FC = () => {
     try {
       const values = await form.validateFields();
       if (!mountedRef.current) return;
-      const nextStock = resolveAdjustedStock(adjustTarget.stock, values.mode, values.amount);
+      const nextAmount = normalizeStockValue(values.amount);
+      const nextStock = resolveAdjustedStock(adjustTarget.stock, values.mode, nextAmount);
       setSaving(true);
-      await adminApi.updateProduct(adjustTarget.id, {
-        stock: nextStock,
-        updatedAt: adjustTarget.updatedAt,
+      const res = await adminApi.batchAdjustStock({
+        productIds: [adjustTarget.id],
+        mode: toBatchStockApiMode(values.mode),
+        amount: nextAmount,
       });
       if (!mountedRef.current) return;
+      if (Number(res.data?.failed ?? 0) > 0 || Number(res.data?.success ?? 0) < 1) {
+        message.error(t('pages.inventoryAdmin.adjustFailed'));
+        return;
+      }
       message.success(t('pages.inventoryAdmin.adjusted', {
         name: productLabel(adjustTarget),
         stock: nextStock,
@@ -669,7 +667,10 @@ const InventoryManagement: React.FC = () => {
             <ShopSegmented
               className="inventory-page__levelFilter"
               value={levelFilter}
-              onChange={(value) => setLevelFilter(value as StockLevel | 'all')}
+              onChange={(value) => {
+                setLevelFilter(value as StockLevel | 'all');
+                setPage(1);
+              }}
               ariaLabel={levelFilterLabel}
               title={levelFilterLabel}
               options={[
@@ -703,19 +704,6 @@ const InventoryManagement: React.FC = () => {
               </ShopButton>
             </div>
           </div>
-
-          {levelFilter !== 'all' ? (
-            <ShopAlert
-              type="info"
-              showIcon
-              className="inventory-page__pageFilterNotice"
-              data-testid="inventory-page-filter-notice"
-              message={t('pages.inventoryAdmin.pageFilterNotice', {
-                shown: visibleProducts.length,
-                total: products.length,
-              })}
-            />
-          ) : null}
 
           {rawSelectedCount > 0 ? (
             <div
@@ -756,7 +744,7 @@ const InventoryManagement: React.FC = () => {
           <Table
             rowKey="id"
             loading={loading}
-            dataSource={visibleProducts}
+            dataSource={products}
             bordered
             scroll={{ x: 720 }}
             className="inventory-page__table shop-admin-selection-table"
@@ -836,15 +824,14 @@ const InventoryManagement: React.FC = () => {
             pagination={{
               current: page,
               pageSize,
-              total: levelFilter === 'all' ? total : visibleProducts.length,
-              showSizeChanger: levelFilter === 'all',
+              total,
+              showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50', '100'],
               showTotal: (count) => t('pages.inventoryAdmin.tableTotal', { count }),
               itemRender: paginationItemRender,
             }}
             onChange={(pagination) => {
               if (actionsDisabled) return;
-              if (levelFilter !== 'all') return;
               const nextPage = Number(pagination.current || 1);
               const nextSize = Number(pagination.pageSize || pageSize);
               setPage(Number.isFinite(nextPage) && nextPage > 0 ? nextPage : 1);

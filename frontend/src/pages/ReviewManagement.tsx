@@ -97,13 +97,7 @@ const ReviewManagement: React.FC = () => {
     const averageRating = summaryNumber('AVERAGE_RATING');
     return { pending, lowRating, needsReply, approved, averageRating };
   }, [reviewSummary]);
-  const visibleReviews = useMemo(() => {
-    if (!quickFilter) return reviews;
-    if (quickFilter === 'LOW_RATING') {
-      return reviews.filter((review) => Number(review.rating || 0) <= 3);
-    }
-    return reviews.filter((review) => !String(review.adminReply || '').trim());
-  }, [quickFilter, reviews]);
+  const visibleReviews = reviews;
   const selectedVisibleReviewIds = useMemo(() => {
     const visibleIdSet = new Set(visibleReviews.map((review) => review.id));
     return selectedReviewIds
@@ -173,6 +167,7 @@ const ReviewManagement: React.FC = () => {
     nextSize: number,
     nextStatus = statusFilter,
     nextSearch = debouncedKeyword,
+    nextQuick = quickFilter,
   ) => {
     const requestSeq = reviewFetchSeqRef.current + 1;
     reviewFetchSeqRef.current = requestSeq;
@@ -187,6 +182,7 @@ const ReviewManagement: React.FC = () => {
       const res = await adminApi.getReviews({
         status: nextStatus,
         search: nextSearch || undefined,
+        quick: nextQuick,
         page: nextPage,
         size: nextSize,
       }, { signal: abortController.signal });
@@ -213,7 +209,7 @@ const ReviewManagement: React.FC = () => {
       if (reviewAbortRef.current === abortController) reviewAbortRef.current = null;
       if (shouldUpdateLoading) setLoading(false);
     }
-  }, [debouncedKeyword, language, statusFilter, t]);
+  }, [debouncedKeyword, language, quickFilter, statusFilter, t]);
 
   useEffect(() => () => {
     mountedRef.current = false;
@@ -224,8 +220,9 @@ const ReviewManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchReviews(1, pageSizeRef.current, statusFilter, debouncedKeyword);
-  }, [debouncedKeyword, fetchReviews, statusFilter]);
+    setSelectedReviewIds([]);
+    fetchReviews(1, pageSizeRef.current, statusFilter, debouncedKeyword, quickFilter);
+  }, [debouncedKeyword, fetchReviews, quickFilter, statusFilter]);
 
   const handleDelete = async (id: number) => {
     if (!mountedRef.current || mutationRef.current) return;
