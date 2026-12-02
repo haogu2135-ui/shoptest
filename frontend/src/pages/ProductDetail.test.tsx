@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { couponApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { cartApi, couponApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
+import * as accessibleMessageModule from '../utils/accessibleMessage';
+import * as guestCartModule from '../utils/guestCart';
 import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { addAppScrollListener } from '../utils/nativeScroll';
@@ -45,6 +47,7 @@ jest.mock('../api', () => ({
   productApi: {
     getById: jest.fn(),
     getByIds: jest.fn(() => Promise.resolve({ data: [] })),
+    getBoughtTogether: jest.fn(() => Promise.resolve({ data: { productId: 101, items: [] } })),
     getRecommendations: jest.fn(),
   },
   questionApi: {

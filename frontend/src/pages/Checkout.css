@@ -5245,3 +5245,44 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
   text-align: left;
   border-radius: 12px;
 }
+
+.checkout-page__loyaltyPreview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d7e9dc;
+  background: linear-gradient(135deg, #f5fbf7 0%, #edf7f1 100%);
+  color: #174632;
+}
+
+.checkout-page__loyaltyPreviewIcon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #d48806;
+  font-size: 15px;
+}
+
+.checkout-page__loyaltyPreviewBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkout-page__loyaltyPreviewTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #124734;
+}
+
+.checkout-page__loyaltyPreviewText {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #2f5442;
+}
+
+.checkout-page__promoCodeRemoveBtn {
+  flex-shrink: 0;
+}

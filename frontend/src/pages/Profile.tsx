@@ -21,6 +21,8 @@ import { createPaymentMethodDetails, createPaymentMethodOptions } from '../utils
 import { useAppConfig } from '../hooks/useAppConfig';
 import { useMarket } from '../hooks/useMarket';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { LOYALTY_UPDATED_EVENT, type LoyaltyUpdatedEventDetail } from '../components/Navbar';
+import type { ProfileRedeemRewardResult } from './profileRewardsPanel';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getPaymentRecoveryState } from '../utils/paymentRecovery';
@@ -110,6 +112,9 @@ const Profile: React.FC = () => {
   const loyaltyAbortRef = useRef<AbortController | null>(null);
   const loyaltyRequestSeqRef = useRef(0);
   const loyaltyLoadedForUserRef = useRef<number | null>(null);
+  const currentUserIdRef = useRef<number | null>(null);
+  currentUserIdRef.current = user?.id ?? null;
+  const skipNextLoyaltyEventFetchRef = useRef(false);
   const [loading, setLoading] = useState(() => Boolean(getLocalStorageItem('token')));
   const [authRequired, setAuthRequired] = useState(() => !getLocalStorageItem('token'));
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -285,10 +290,14 @@ const Profile: React.FC = () => {
       }
       setLoyaltySummary(response.data || null);
       setLoyaltyLoadFailed(false);
+      if (currentUserIdRef.current) {
+        loyaltyLoadedForUserRef.current = currentUserIdRef.current;
+      }
     } catch (err: unknown) {
       if (!mountedRef.current || abortController.signal.aborted || loyaltyRequestSeqRef.current !== requestSeq) {
         return;
       }
+      loyaltyLoadedForUserRef.current = null;
       reportNonBlockingError('Profile.fetchLoyalty', err);
       setLoyaltyLoadFailed(true);
     } finally {
@@ -306,6 +315,33 @@ const Profile: React.FC = () => {
     loyaltyAbortRef.current?.abort();
   }, []);
 
+  const profileActiveTabRef = useRef(profileActiveTab);
+  profileActiveTabRef.current = profileActiveTab;
+
+  useEffect(() => {
+    const handleLoyaltyUpdated = (event: Event) => {
+      if (!mountedRef.current) return;
+      if (skipNextLoyaltyEventFetchRef.current) {
+        skipNextLoyaltyEventFetchRef.current = false;
+        return;
+      }
+      loyaltyLoadedForUserRef.current = null;
+      const detail = (event as CustomEvent<LoyaltyUpdatedEventDetail | undefined>).detail;
+      if (detail && typeof detail.pointsBalance === 'number' && Number.isFinite(detail.pointsBalance)) {
+        const nextPoints = Math.max(0, Math.floor(detail.pointsBalance));
+        setLoyaltySummary((current) => (current ? { ...current, pointsBalance: nextPoints } : current));
+      }
+      if (profileActiveTabRef.current === 'rewards' && currentUserIdRef.current) {
+        loyaltyLoadedForUserRef.current = currentUserIdRef.current;
+        void fetchLoyalty();
+      }
+    };
+    window.addEventListener(LOYALTY_UPDATED_EVENT, handleLoyaltyUpdated);
+    return () => {
+      window.removeEventListener(LOYALTY_UPDATED_EVENT, handleLoyaltyUpdated);
+    };
+  }, [fetchLoyalty, mountedRef]);
+
   useEffect(() => {
     const userId = user?.id ?? null;
     if (!userId) {
@@ -320,19 +356,35 @@ const Profile: React.FC = () => {
     void fetchLoyalty();
   }, [fetchLoyalty, profileActiveTab, user?.id]);
 
-  const handleRedeemReward = useCallback(async (rewardCode: string): Promise<boolean> => {
+  const handleRedeemReward = useCallback(async (rewardCode: string): Promise<ProfileRedeemRewardResult> => {
     if (!rewardCode || redeemingRewardCode || typeof loyaltyApi?.redeemReward !== 'function') return false;
     setRedeemingRewardCode(rewardCode);
     try {
       const response = await loyaltyApi.redeemReward(rewardCode);
       if (!mountedRef.current) return false;
       const nextPoints = Number(response.data?.pointsBalance);
-      if (Number.isFinite(nextPoints)) {
+      const hasNextPoints = Number.isFinite(nextPoints);
+      if (hasNextPoints) {
         setLoyaltySummary((current) => (current ? { ...current, pointsBalance: nextPoints } : current));
       }
+      loyaltyLoadedForUserRef.current = null;
       dispatchDomEvent('shop:coupons-updated');
+      skipNextLoyaltyEventFetchRef.current = true;
+      dispatchDomEvent(
+        LOYALTY_UPDATED_EVENT,
+        hasNextPoints ? { pointsBalance: Math.max(0, Math.floor(nextPoints)) } : undefined,
+      );
       announceAccessibleMessage(profileLocalizationRef.current.t('pages.profile.redeemSuccess'), 'success');
       await fetchLoyalty();
+      const redeemedCode = String(response.data?.coupon?.code || '').trim();
+      if (redeemedCode) {
+        return {
+          code: redeemedCode,
+          couponName: response.data?.coupon?.name || undefined,
+          reductionAmount: response.data?.coupon?.reductionAmount,
+          thresholdAmount: response.data?.coupon?.thresholdAmount,
+        };
+      }
       return true;
     } catch (err: unknown) {
       if (!mountedRef.current) return false;
@@ -626,6 +678,8 @@ const Profile: React.FC = () => {
       setReturnReason('');
       setReturnImageUrls([]);
       setSelectedReturnQuantities({});
+      loyaltyLoadedForUserRef.current = null;
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       announceAccessibleMessage(t('pages.profile.returnRequested'), 'success');
       void fetchOrders();
     } catch (err: unknown) {
@@ -676,6 +730,8 @@ const Profile: React.FC = () => {
         'success',
       );
       dispatchDomEvent('shop:coupons-updated');
+      loyaltyLoadedForUserRef.current = null;
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       closePreShipmentCancelModal();
       void fetchOrders();
     } catch (err: unknown) {

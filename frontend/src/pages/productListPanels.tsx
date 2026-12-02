@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
 import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
 import ShopDrawer from '../components/ShopDrawer';
+import ShopInput from '../components/ShopInput';
 import ShopPagination from '../components/ShopPagination';
 import ShopRangeSlider from '../components/ShopRangeSlider';
 import ShopSelect from '../components/ShopSelect';
@@ -15,6 +16,74 @@ import { ProductCardSkeleton, StatsStripSkeleton } from '../components/SkeletonL
 import type { CategoryPublic, ProductPublic as Product } from '../types';
 import { ProductListCard } from './productListCard';
 import type { ProductListTranslate, ProductListViewMode } from './productListHelpers';
+
+const resolveEffectiveFxRate = (rateFromMxn?: number): number => {
+  const numeric = Number(rateFromMxn);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 1;
+};
+
+const formatMxnAsDisplayInput = (mxnAmount: number, rateFromMxn: number): string => {
+  if (!Number.isFinite(mxnAmount) || mxnAmount <= 0) return '0';
+  const converted = mxnAmount * rateFromMxn;
+  const rounded = Math.round(converted * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+};
+
+const convertDisplayAmountToMxn = (displayAmount: number, rateFromMxn: number): number => {
+  if (!Number.isFinite(displayAmount) || displayAmount <= 0) return 0;
+  const mxn = rateFromMxn === 1 ? displayAmount : displayAmount / rateFromMxn;
+  return Math.round(mxn * 100) / 100;
+};
+
+const buildPricePresetOptions = (
+  maxCatalogPrice: number,
+  formatMoney: (value?: number | null) => string,
+  t: ProductListTranslate,
+): Array<{ key: string; label: string; range: [number, number] }> => {
+  const ceiling = Math.max(10, Math.round(Number(maxCatalogPrice) || 0));
+  const rawStops = ceiling >= 1800
+    ? [300, 800, 1500]
+    : ceiling >= 700
+      ? [200, 500]
+      : ceiling >= 260
+        ? [100, 200]
+        : ceiling >= 120
+          ? [40, 100]
+          : [
+              Math.max(10, Math.round((ceiling * 0.4) / 10) * 10),
+              Math.max(20, Math.round((ceiling * 0.75) / 10) * 10),
+            ];
+  const stops = rawStops.filter((stop, index, list) => (
+    stop > 0 && stop < ceiling && (index === 0 || stop > list[index - 1])
+  ));
+  if (stops.length === 0) return [];
+  const presets: Array<{ key: string; label: string; range: [number, number] }> = [
+    {
+      key: `under-${stops[0]}`,
+      label: t('pages.productList.pricePresetUnder', { max: formatMoney(stops[0]) }),
+      range: [0, stops[0]],
+    },
+  ];
+  for (let index = 0; index < stops.length - 1; index += 1) {
+    const min = stops[index];
+    const max = stops[index + 1];
+    presets.push({
+      key: `range-${min}-${max}`,
+      label: t('pages.productList.pricePresetRange', {
+        min: formatMoney(min),
+        max: formatMoney(max),
+      }),
+      range: [min, max],
+    });
+  }
+  const overMin = stops[stops.length - 1];
+  presets.push({
+    key: `over-${overMin}`,
+    label: t('pages.productList.pricePresetOver', { min: formatMoney(overMin) }),
+    range: [overMin, ceiling],
+  });
+  return presets;
+};
 
 export type ProductListDiscoveryAction = {
   key: string;
@@ -90,9 +159,11 @@ export const ProductListCategoryPanel: React.FC<{
 export const ProductListFilterPanel: React.FC<{
   brand: string;
   brandOptions: ProductListFilterOption[];
+  clearPriceRange?: () => void;
   colors: string[];
   colorOptions: ProductListFilterOption[];
   commitPriceRange: (value: [number, number]) => void;
+  currency?: string;
   displayedPriceRange: [number, number];
   formatMoney: (value?: number | null) => string;
   inStockOnly: boolean;
@@ -102,7 +173,9 @@ export const ProductListFilterPanel: React.FC<{
   minRating?: number;
   petSizeOptions: ProductListFilterOption[];
   petSizes: string[];
+  priceFilterActive?: boolean;
   priceStep: number;
+  rateFromMxn?: number;
   setCurrentPage: (page: number) => void;
   setPriceFilterTouched: (touched: boolean) => void;
   setPriceRange: (value: [number, number]) => void;
@@ -116,9 +189,11 @@ export const ProductListFilterPanel: React.FC<{
 }> = ({
   brand,
   brandOptions,
+  clearPriceRange,
   colors,
   colorOptions,
   commitPriceRange,
+  currency = 'MXN',
   displayedPriceRange,
   formatMoney,
   inStockOnly,
@@ -128,7 +203,9 @@ export const ProductListFilterPanel: React.FC<{
   minRating,
   petSizeOptions,
   petSizes,
+  priceFilterActive,
   priceStep,
+  rateFromMxn,
   setCurrentPage,
   setPriceFilterTouched,
   setPriceRange,
@@ -139,9 +216,104 @@ export const ProductListFilterPanel: React.FC<{
   updateMaterials,
   updateMinRating,
   updatePetSizes,
-}) => (
+}) => {
+  const inputIdPrefix = useId();
+  const minInputId = `${inputIdPrefix}-price-min`;
+  const maxInputId = `${inputIdPrefix}-price-max`;
+  const effectiveRate = resolveEffectiveFxRate(rateFromMxn);
+  const [rangeMin, rangeMax] = displayedPriceRange;
+  const isPriceRangeFiltered = priceFilterActive ?? (
+    rangeMin > 0 || rangeMax < maxCatalogPrice
+  );
+  const [minInput, setMinInput] = useState<string>(() => (
+    isPriceRangeFiltered && rangeMin > 0
+      ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
+      : ''
+  ));
+  const [maxInput, setMaxInput] = useState<string>(() => (
+    isPriceRangeFiltered && rangeMax < maxCatalogPrice
+      ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
+      : ''
+  ));
+  const [rangeError, setRangeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPriceRangeFiltered) {
+      setMinInput('');
+      setMaxInput('');
+      setRangeError(null);
+      return;
+    }
+    setMinInput(
+      rangeMin > 0
+        ? formatMxnAsDisplayInput(rangeMin, effectiveRate)
+        : '',
+    );
+    setMaxInput(
+      rangeMax < maxCatalogPrice
+        ? formatMxnAsDisplayInput(rangeMax, effectiveRate)
+        : '',
+    );
+    setRangeError(null);
+  }, [
+    currency,
+    effectiveRate,
+    isPriceRangeFiltered,
+    maxCatalogPrice,
+    rangeMax,
+    rangeMin,
+  ]);
+
+  const pricePresets = useMemo(
+    () => buildPricePresetOptions(maxCatalogPrice, formatMoney, t),
+    [formatMoney, maxCatalogPrice, t],
+  );
+  const maxDisplayPlaceholder = useMemo(
+    () => formatMxnAsDisplayInput(maxCatalogPrice, effectiveRate),
+    [effectiveRate, maxCatalogPrice],
+  );
+
+  const handleApplyRange = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedMin = minInput.trim();
+    const trimmedMax = maxInput.trim();
+    if (!trimmedMin && !trimmedMax) {
+      setRangeError(null);
+      if (clearPriceRange) {
+        clearPriceRange();
+      } else {
+        setPriceFilterTouched(false);
+        setPriceRange([0, maxCatalogPrice]);
+        setCurrentPage(1);
+      }
+      return;
+    }
+    const parsedMin = trimmedMin ? Number(trimmedMin) : 0;
+    const parsedMax = trimmedMax ? Number(trimmedMax) : null;
+    if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+      setRangeError(t('pages.productList.priceRangeInvalid'));
+      return;
+    }
+    if (parsedMax !== null && (!Number.isFinite(parsedMax) || parsedMax < 0)) {
+      setRangeError(t('pages.productList.priceRangeInvalid'));
+      return;
+    }
+    if (parsedMax !== null && parsedMin > parsedMax) {
+      setRangeError(t('pages.productList.priceRangeInvalid'));
+      return;
+    }
+    const nextMinMxn = trimmedMin ? convertDisplayAmountToMxn(parsedMin, effectiveRate) : 0;
+    const rawMaxMxn = parsedMax !== null
+      ? convertDisplayAmountToMxn(parsedMax, effectiveRate)
+      : Math.max(maxCatalogPrice, nextMinMxn);
+    const nextMaxMxn = Math.max(nextMinMxn, rawMaxMxn);
+    setRangeError(null);
+    commitPriceRange([nextMinMxn, nextMaxMxn]);
+  };
+
+  return (
   <div className="product-list__filterStack">
-    <div>
+    <div className="product-list__priceFilter" data-price-currency={currency}>
       <span className="product-list__text product-list__text--strong">{t('pages.productList.price')}</span>
       <ShopRangeSlider
         className="product-list__priceSlider"
@@ -161,6 +333,100 @@ export const ProductListFilterPanel: React.FC<{
         onChangeComplete={(value) => commitPriceRange(value)}
       />
       <span className="product-list__text product-list__text--secondary commerce-atomic">{formatMoney(displayedPriceRange[0])} - {formatMoney(displayedPriceRange[1])}</span>
+      {pricePresets.length > 0 ? (
+        <div
+          className="product-list__pricePresets"
+          role="group"
+          aria-label={t('pages.productList.pricePresetsLabel')}
+        >
+          {pricePresets.map((preset) => {
+            const isPresetActive = isPriceRangeFiltered
+              && Math.abs(displayedPriceRange[0] - preset.range[0]) < 0.01
+              && Math.abs(displayedPriceRange[1] - preset.range[1]) < 0.01;
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                className={`product-list__pricePresetChip${isPresetActive ? ' product-list__pricePresetChip--active' : ''}`}
+                aria-pressed={isPresetActive}
+                data-price-preset={preset.key}
+                onClick={() => {
+                  setRangeError(null);
+                  if (isPresetActive && clearPriceRange) {
+                    clearPriceRange();
+                    return;
+                  }
+                  commitPriceRange(preset.range);
+                }}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <form className="product-list__priceInputs" onSubmit={handleApplyRange} noValidate>
+        <div className="product-list__priceInputRow">
+          <div className="product-list__priceInputField">
+            <label htmlFor={minInputId} className="product-list__priceInputLabel">
+              {t('pages.productList.priceMinLabel')}
+            </label>
+            <ShopInput
+              id={minInputId}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={minInput}
+              placeholder="0"
+              aria-label={t('pages.productList.priceMinLabel')}
+              data-price-min-input="true"
+              onChange={(event) => {
+                setMinInput(event.target.value);
+                if (rangeError) setRangeError(null);
+              }}
+            />
+          </div>
+          <span className="product-list__priceInputSep" aria-hidden="true">–</span>
+          <div className="product-list__priceInputField">
+            <label htmlFor={maxInputId} className="product-list__priceInputLabel">
+              {t('pages.productList.priceMaxLabel')}
+            </label>
+            <ShopInput
+              id={maxInputId}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={maxInput}
+              placeholder={maxDisplayPlaceholder}
+              aria-label={t('pages.productList.priceMaxLabel')}
+              data-price-max-input="true"
+              onChange={(event) => {
+                setMaxInput(event.target.value);
+                if (rangeError) setRangeError(null);
+              }}
+            />
+          </div>
+        </div>
+        {rangeError ? (
+          <span
+            className="product-list__priceRangeError"
+            role="alert"
+            data-price-range-error="true"
+          >
+            {rangeError}
+          </span>
+        ) : null}
+        <ShopButton
+          size="small"
+          htmlType="submit"
+          className="product-list__priceApplyBtn"
+          data-price-apply-range="true"
+        >
+          {t('pages.productList.priceApplyRange')}
+        </ShopButton>
+      </form>
     </div>
     <div className="product-list__filterGroup">
       <div className="product-list__stockToggleRow">
@@ -258,7 +524,8 @@ export const ProductListFilterPanel: React.FC<{
       </ShopCheckboxGroup>
     </div>
   </div>
-);
+  );
+};
 
 /** Multipath recovery cards for empty/load-failed catalog states. */
 export const ProductListDiscoveryActions: React.FC<{

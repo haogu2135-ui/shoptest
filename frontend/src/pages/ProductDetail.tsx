@@ -100,6 +100,7 @@ import {
 import { ProductDetailSizeGuideModal } from './productDetailSummary';
 import {
   ProductDetailFbtContext,
+  resolveSelectedFbtChoice,
   type ProductDetailFbtContextValue,
 } from './productDetailFbtContext';
 import { PRODUCT_REVIEW_PAGE_SIZE, useProductDetailNonCriticalContent } from '../hooks/useProductDetailNonCriticalContent';
@@ -147,6 +148,7 @@ const ProductDetail: React.FC = () => {
   const [recommendationsLoadFailed, setRecommendationsLoadFailed] = useState(false);
   const [fbtItems, setFbtItems] = useState<BoughtTogetherProduct[]>([]);
   const [fbtSelectedIds, setFbtSelectedIds] = useState<number[]>([]);
+  const [fbtSelectedVariants, setFbtSelectedVariants] = useState<Record<number, string>>({});
   const [fbtAdding, setFbtAdding] = useState(false);
   const fbtAddingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -733,6 +735,7 @@ const ProductDetail: React.FC = () => {
     if (!Number.isFinite(productId) || productId <= 0 || typeof productApi?.getBoughtTogether !== 'function') {
       setFbtItems((current) => (current.length === 0 ? current : []));
       setFbtSelectedIds((current) => (current.length === 0 ? current : []));
+      setFbtSelectedVariants((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
     let disposed = false;
@@ -748,18 +751,23 @@ const ProductDetail: React.FC = () => {
             coPurchaseCount: Math.max(0, Number(item.coPurchaseCount || 0)),
             source: item.source,
           }));
+        const autoSelectableIds = purchasableItems
+          .filter((item) => !needsOptionSelection(item))
+          .map((item) => item.id);
         setFbtItems((current) => (current.length === 0 && purchasableItems.length === 0 ? current : purchasableItems));
         setFbtSelectedIds((current) => (
-          current.length === 0 && purchasableItems.length === 0
+          current.length === 0 && autoSelectableIds.length === 0
             ? current
-            : purchasableItems.map((item) => item.id)
+            : autoSelectableIds
         ));
+        setFbtSelectedVariants((current) => (Object.keys(current).length === 0 ? current : {}));
       })
       .catch((error: unknown) => {
         if (disposed || abortController.signal.aborted) return;
         reportNonBlockingError('ProductDetail.fetchBoughtTogether', error);
         setFbtItems((current) => (current.length === 0 ? current : []));
         setFbtSelectedIds((current) => (current.length === 0 ? current : []));
+        setFbtSelectedVariants((current) => (Object.keys(current).length === 0 ? current : {}));
       });
     return () => {
       disposed = true;
@@ -768,16 +776,52 @@ const ProductDetail: React.FC = () => {
   }, [language, product?.id]);
 
   const handleToggleFbtItem = useCallback((itemId: number) => {
-    setFbtSelectedIds((current) => (
-      current.includes(itemId)
-        ? current.filter((existingId) => existingId !== itemId)
-        : [...current, itemId]
-    ));
-  }, []);
+    const item = fbtItems.find((candidate) => candidate.id === itemId);
+    setFbtSelectedIds((current) => {
+      if (current.includes(itemId)) {
+        return current.filter((existingId) => existingId !== itemId);
+      }
+      if (!item) return current;
+      if (needsOptionSelection(item) && !resolveSelectedFbtChoice(item, fbtSelectedVariants[itemId], language)) {
+        return current;
+      }
+      return [...current, itemId];
+    });
+  }, [fbtItems, fbtSelectedVariants, language]);
+
+  const handleSelectFbtVariant = useCallback((itemId: number, choiceKey: string) => {
+    const item = fbtItems.find((candidate) => candidate.id === itemId);
+    if (!item) return;
+    const normalizedKey = choiceKey.trim();
+    const resolved = normalizedKey ? resolveSelectedFbtChoice(item, normalizedKey, language) : null;
+    setFbtSelectedVariants((current) => {
+      if (!resolved) {
+        if (!Object.prototype.hasOwnProperty.call(current, itemId)) return current;
+        const next = { ...current };
+        delete next[itemId];
+        return next;
+      }
+      if (current[itemId] === resolved.key) return current;
+      return { ...current, [itemId]: resolved.key };
+    });
+    setFbtSelectedIds((current) => {
+      if (!resolved) {
+        return current.filter((existingId) => existingId !== itemId);
+      }
+      return current.includes(itemId) ? current : [...current, itemId];
+    });
+  }, [fbtItems, language]);
 
   const handleSelectAllFbt = useCallback(() => {
-    setFbtSelectedIds(fbtItems.map((item) => item.id));
-  }, [fbtItems]);
+    setFbtSelectedIds(
+      fbtItems
+        .filter((item) => (
+          !needsOptionSelection(item)
+          || Boolean(resolveSelectedFbtChoice(item, fbtSelectedVariants[item.id], language))
+        ))
+        .map((item) => item.id),
+    );
+  }, [fbtItems, fbtSelectedVariants, language]);
 
   const {
     claimingCouponId,
@@ -1263,22 +1307,66 @@ const ProductDetail: React.FC = () => {
     if (includeCurrent && optionGroups.length > 0 && !validateOptions()) {
       return;
     }
-    const entries: Array<{ product: Product; specs?: string; price?: number }> = [];
+    const entries: Array<{ product: Product; cartSnapshot: Product; specs?: string; price?: number; name: string }> = [];
+    const skippedNames: string[] = [];
     if (includeCurrent) {
+      const normalizedCurrentSpecs = optionGroups.length || purchaseMode !== 'once'
+        ? selectedSpecsPayload
+        : undefined;
+      const currentCartSnapshot: Product = {
+        ...product,
+        stock: selectedStock,
+        price: displayPrice,
+        effectivePrice: displayPrice,
+        imageUrl: selectedVariant?.imageUrl || resolveProductPrimaryImage(product),
+      };
       entries.push({
         product,
-        specs: selectedSpecsPayload,
-        price: activePrice,
+        cartSnapshot: currentCartSnapshot,
+        specs: normalizedCurrentSpecs,
+        price: displayPrice,
+        name: detailProductName(product),
       });
     }
     selectedCompanions.forEach((item) => {
+      const itemName = detailProductName(item);
+      if (needsOptionSelection(item)) {
+        const selectedChoice = resolveSelectedFbtChoice(item, fbtSelectedVariants[item.id], language);
+        if (!selectedChoice) {
+          skippedNames.push(itemName);
+          return;
+        }
+        const companionCartSnapshot: Product = {
+          ...item,
+          stock: selectedChoice.stock ?? item.stock,
+          price: selectedChoice.price,
+          effectivePrice: selectedChoice.price,
+          imageUrl: selectedChoice.imageUrl || resolveProductPrimaryImage(item),
+        };
+        entries.push({
+          product: item,
+          cartSnapshot: companionCartSnapshot,
+          specs: selectedChoice.specsPayload,
+          price: selectedChoice.price,
+          name: itemName,
+        });
+        return;
+      }
+      const companionPrice = Number(item.effectivePrice ?? item.price ?? 0);
       entries.push({
         product: item,
+        cartSnapshot: item,
         specs: undefined,
-        price: item.effectivePrice ?? item.price,
+        price: companionPrice,
+        name: itemName,
       });
     });
-    if (entries.length === 0) return;
+    const totalCount = entries.length + skippedNames.length;
+    if (totalCount === 0) return;
+    if (entries.length === 0) {
+      announceAccessibleMessage(t('pages.productDetail.fbtNoneAdded'), 'error');
+      return;
+    }
 
     fbtAddingRef.current = true;
     setFbtAdding(true);
@@ -1291,22 +1379,40 @@ const ProductDetail: React.FC = () => {
             await cartApi.addItem(0, entry.product.id, 1, entry.specs);
             addedCount += 1;
           } else {
-            const added = addGuestCartItem(entry.product, 1, entry.specs, entry.price);
-            if (added) addedCount += 1;
+            const added = addGuestCartItem(entry.cartSnapshot, 1, entry.specs, entry.price);
+            if (added) {
+              addedCount += 1;
+            } else {
+              skippedNames.push(entry.name);
+            }
           }
         } catch (error: unknown) {
           reportNonBlockingError('ProductDetail.addFbtBundleItem', error);
+          skippedNames.push(entry.name);
         }
       }
       if (!mountedRef.current) return;
-      if (addedCount > 0) {
+      if (addedCount === 0) {
+        announceAccessibleMessage(t('pages.productDetail.fbtNoneAdded'), 'error');
+      } else if (addedCount < totalCount) {
+        if (token) {
+          dispatchDomEvent('shop:cart-updated');
+        }
+        announceAccessibleMessage(
+          t('pages.productDetail.fbtPartialWarning', {
+            added: addedCount,
+            total: totalCount,
+            skipped: skippedNames.join(', '),
+          }),
+          'warning',
+        );
+        dispatchDomEvent('shop:open-cart');
+      } else {
         if (token) {
           dispatchDomEvent('shop:cart-updated');
         }
         announceAccessibleMessage(t('pages.productDetail.fbtAddedBundle', { count: addedCount }), 'success');
         dispatchDomEvent('shop:open-cart');
-      } else {
-        announceAccessibleMessage(t('messages.addFailed'), 'error');
       }
     } finally {
       fbtAddingRef.current = false;
@@ -1319,11 +1425,15 @@ const ProductDetail: React.FC = () => {
   const fbtContextValue: ProductDetailFbtContextValue = {
     currentProduct: product,
     currentProductInStock: !isOutOfStock,
-    currentProductPrice: activePrice,
+    currentProductPrice: displayPrice,
     fbtItems,
     selectedIds: fbtSelectedIds,
+    selectedVariants: fbtSelectedVariants,
+    freeShippingThreshold: market.freeShippingThreshold,
+    language,
     fbtAdding,
     onToggleItem: handleToggleFbtItem,
+    onSelectVariant: handleSelectFbtVariant,
     onSelectAll: handleSelectAllFbt,
     onAddBundle: handleAddFbtBundle,
   };

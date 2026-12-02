@@ -14,7 +14,9 @@ import {
   resolveProductPrimaryImage,
 } from './productDetailHelpers';
 import {
+  getFbtInlineChoices,
   ProductDetailFbtContext,
+  resolveSelectedFbtChoice,
   type ProductDetailFbtContextValue,
 } from './productDetailFbtContext';
 
@@ -39,11 +41,45 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
     return null;
   }
 
-  const selectedCompanions = fbt.fbtItems.filter((item) => fbt.selectedIds.includes(item.id));
+  const fbtLanguage = fbt.language || 'en';
+  const selectedVariants = fbt.selectedVariants || {};
+  const companionEntries = fbt.fbtItems.map((item) => {
+    const requiresOptions = needsOptionSelection(item);
+    const inlineChoices = requiresOptions ? getFbtInlineChoices(item, fbtLanguage) : [];
+    const selectedChoice = requiresOptions
+      ? resolveSelectedFbtChoice(item, selectedVariants[item.id], fbtLanguage)
+      : null;
+    const isSelectable = !requiresOptions || Boolean(selectedChoice);
+    const isSelected = isSelectable && fbt.selectedIds.includes(item.id);
+    const resolvedPrice = selectedChoice
+      ? selectedChoice.price
+      : Number(item.effectivePrice ?? item.price ?? 0);
+    return {
+      item,
+      requiresOptions,
+      inlineChoices,
+      selectedChoice,
+      isSelectable,
+      isSelected,
+      resolvedPrice,
+    };
+  });
+
+  const selectedCompanions = companionEntries.filter((entry) => entry.isSelected);
+  const selectableCompanions = companionEntries.filter((entry) => entry.isSelectable);
   const selectedCount = (fbt.currentProductInStock ? 1 : 0) + selectedCompanions.length;
   const selectedTotal = (fbt.currentProductInStock ? Number(fbt.currentProductPrice || 0) : 0)
-    + selectedCompanions.reduce((sum, item) => sum + Number(item.effectivePrice ?? item.price ?? 0), 0);
-  const allSelected = fbt.fbtItems.every((item) => fbt.selectedIds.includes(item.id));
+    + selectedCompanions.reduce((sum, entry) => sum + entry.resolvedPrice, 0);
+  const allSelected = selectableCompanions.length === 0
+    || selectableCompanions.every((entry) => entry.isSelected);
+  const freeShippingThreshold = Number(fbt.freeShippingThreshold || 0);
+  const remainingForFreeShipping = freeShippingThreshold > 0
+    ? Math.max(0, freeShippingThreshold - selectedTotal)
+    : 0;
+  const freeShippingUnlocked = freeShippingThreshold > 0 && selectedCount > 0 && remainingForFreeShipping <= 0;
+  const freeShippingProgressPercent = freeShippingThreshold > 0
+    ? Math.min(100, Math.max(0, Math.round((selectedTotal / freeShippingThreshold) * 100)))
+    : 0;
   const currentName = detailProductName(fbt.currentProduct);
 
   return (
@@ -111,15 +147,22 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
             </li>
           ) : null}
 
-          {fbt.fbtItems.map((item) => {
+          {companionEntries.map(({
+            item,
+            requiresOptions,
+            inlineChoices,
+            selectedChoice,
+            isSelectable,
+            isSelected,
+            resolvedPrice,
+          }) => {
             const itemName = detailProductName(item);
-            const isSelected = fbt.selectedIds.includes(item.id);
             const isCoPurchase = item.source === 'CO_PURCHASE' && Number(item.coPurchaseCount || 0) > 0;
-            const itemPrice = item.effectivePrice ?? item.price;
+            const displayThumb = selectedChoice?.imageUrl || resolveProductPrimaryImage(item);
             return (
               <li
                 key={item.id}
-                className={`product-fbt__item${isSelected ? ' product-fbt__item--selected' : ''}`}
+                className={`product-fbt__item${isSelected ? ' product-fbt__item--selected' : ''}${requiresOptions && !selectedChoice ? ' product-fbt__item--needs-options' : ''}`}
                 data-fbt-item={item.id}
               >
                 <label className="product-fbt__checkWrap">
@@ -127,14 +170,14 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
                     type="checkbox"
                     className="product-fbt__checkbox"
                     checked={isSelected}
-                    disabled={fbt.fbtAdding}
+                    disabled={fbt.fbtAdding || !isSelectable}
                     data-fbt-checkbox={item.id}
                     aria-label={itemName}
                     onChange={() => fbt.onToggleItem(item.id)}
                   />
                   <img
-                    src={getOptimizedImageUrl(resolveProductPrimaryImage(item), 144)}
-                    srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(item), [96, 144, 192])}
+                    src={getOptimizedImageUrl(displayThumb, 144)}
+                    srcSet={buildResponsiveImageSrcSet(displayThumb, [96, 144, 192])}
                     sizes="56px"
                     alt={itemName}
                     width={56}
@@ -163,8 +206,61 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
                     {itemName}
                   </button>
                   <span className="product-fbt__price commerce-money">
-                    {formatMoney(itemPrice)}
+                    {formatMoney(resolvedPrice)}
                   </span>
+                  {requiresOptions ? (
+                    inlineChoices.length > 0 ? (
+                      <div className="product-fbt__variantPicker">
+                        <select
+                          className="product-fbt__variantSelect"
+                          value={selectedChoice?.key || ''}
+                          disabled={fbt.fbtAdding}
+                          data-fbt-variant-select={item.id}
+                          aria-label={`${t('pages.productDetail.fbtSelectOptions')}: ${itemName}`}
+                          onChange={(event) => fbt.onSelectVariant(item.id, event.target.value)}
+                        >
+                          <option value="">{t('pages.productDetail.fbtSelectOptions')}</option>
+                          {inlineChoices.map((choice) => (
+                            <option key={choice.key} value={choice.key}>
+                              {`${choice.label} · ${formatMoney(choice.price)}`}
+                            </option>
+                          ))}
+                        </select>
+                        {selectedChoice ? (
+                          <span
+                            className="product-fbt__variantStatus product-fbt__variantStatus--selected"
+                            data-fbt-variant-selected={item.id}
+                          >
+                            {t('pages.productDetail.fbtVariantSelected', { variant: selectedChoice.label })}
+                          </span>
+                        ) : (
+                          <span
+                            className="product-fbt__variantStatus product-fbt__variantStatus--required"
+                            data-fbt-variant-hint={item.id}
+                          >
+                            {t('pages.productDetail.fbtVariantRequiredHint')}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="product-fbt__variantFallback">
+                        <span
+                          className="product-fbt__variantStatus product-fbt__variantStatus--required"
+                          data-fbt-variant-hint={item.id}
+                        >
+                          {t('pages.productDetail.fbtVariantRequiredHint')}
+                        </span>
+                        <ShopButton
+                          size="small"
+                          className="product-fbt__selectOptionsBtn"
+                          data-fbt-select-options-link={item.id}
+                          onClick={() => navigate(`/products/${item.id}`)}
+                        >
+                          {t('pages.productDetail.fbtSelectOptions')}
+                        </ShopButton>
+                      </div>
+                    )
+                  ) : null}
                 </div>
               </li>
             );
@@ -180,6 +276,32 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
               {formatMoney(selectedTotal)}
             </strong>
           </div>
+          {freeShippingThreshold > 0 && selectedCount > 0 ? (
+            <div
+              className={`product-fbt__shippingHint${freeShippingUnlocked ? ' product-fbt__shippingHint--unlocked' : ' product-fbt__shippingHint--remaining'}`}
+              data-fbt-free-shipping={freeShippingUnlocked ? 'unlocked' : 'remaining'}
+              role="status"
+            >
+              <div className="product-fbt__shippingCopy">
+                <ShopIcon path={freeShippingUnlocked ? SI.checkCircle : SI.truck} />
+                <span>
+                  {freeShippingUnlocked
+                    ? t('pages.productDetail.fbtFreeShippingUnlocked')
+                    : t('pages.productDetail.fbtFreeShippingRemaining', {
+                        amount: formatMoney(remainingForFreeShipping),
+                      })}
+                </span>
+              </div>
+              {!freeShippingUnlocked ? (
+                <div className="product-fbt__shippingBar" aria-hidden="true">
+                  <span
+                    className="product-fbt__shippingBarFill"
+                    style={{ width: `${freeShippingProgressPercent}%` }}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <ShopButton
             type="primary"
             block

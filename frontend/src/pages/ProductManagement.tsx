@@ -19,6 +19,7 @@ import {
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type {
+  BoughtTogetherProduct,
   Product,
   CategoryPublic,
   Brand,
@@ -796,6 +797,9 @@ const ProductManagement: React.FC = () => {
   const [batchStatusUpdating, setBatchStatusUpdating] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [fbtPreviewItems, setFbtPreviewItems] = useState<BoughtTogetherProduct[]>([]);
+  const [fbtPreviewLoading, setFbtPreviewLoading] = useState(false);
+  const [fbtPreviewError, setFbtPreviewError] = useState<string | null>(null);
   const [form] = Form.useForm<ProductFormValues>();
   const [urlImportForm] = Form.useForm();
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -822,6 +826,8 @@ const ProductManagement: React.FC = () => {
   const brandOptionsAbortRef = useRef<AbortController | null>(null);
   const importHistoryFetchSeqRef = useRef(0);
   const importHistoryAbortRef = useRef<AbortController | null>(null);
+  const fbtPreviewFetchSeqRef = useRef(0);
+  const fbtPreviewAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const detailContentPreview = Form.useWatch('detailContent', form);
   const descriptionPreview = Form.useWatch('description', form);
@@ -1038,6 +1044,45 @@ const ProductManagement: React.FC = () => {
     }
   }, []);
 
+  const fetchFbtPreview = useCallback(async (productId: number) => {
+    const requestSeq = fbtPreviewFetchSeqRef.current + 1;
+    fbtPreviewFetchSeqRef.current = requestSeq;
+    fbtPreviewAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    fbtPreviewAbortRef.current = abortController;
+    const isCurrentRequest = () => mountedRef.current
+      && fbtPreviewFetchSeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+    setFbtPreviewLoading(true);
+    setFbtPreviewError(null);
+    try {
+      const response = await adminApi.getProductBoughtTogether(productId, 4, { signal: abortController.signal });
+      if (!isCurrentRequest()) return;
+      setFbtPreviewItems(Array.isArray(response.data) ? response.data : []);
+    } catch (error: unknown) {
+      if (!isCurrentRequest()) return;
+      setFbtPreviewItems([]);
+      setFbtPreviewError(getApiErrorMessage(error, t('pages.productAdmin.fbtPreviewFailed'), language));
+    } finally {
+      const shouldUpdateLoading = isCurrentRequest();
+      if (fbtPreviewAbortRef.current === abortController) fbtPreviewAbortRef.current = null;
+      if (shouldUpdateLoading) setFbtPreviewLoading(false);
+    }
+  }, [language, t]);
+
+  useEffect(() => {
+    if (!modalVisible || !editingProduct?.id) {
+      fbtPreviewFetchSeqRef.current += 1;
+      fbtPreviewAbortRef.current?.abort();
+      fbtPreviewAbortRef.current = null;
+      setFbtPreviewItems([]);
+      setFbtPreviewError(null);
+      setFbtPreviewLoading(false);
+      return;
+    }
+    void fetchFbtPreview(editingProduct.id);
+  }, [editingProduct?.id, fetchFbtPreview, modalVisible]);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -1046,10 +1091,12 @@ const ProductManagement: React.FC = () => {
       categoryOptionsFetchSeqRef.current += 1;
       brandOptionsFetchSeqRef.current += 1;
       importHistoryFetchSeqRef.current += 1;
+      fbtPreviewFetchSeqRef.current += 1;
       productFetchAbortRef.current?.abort();
       categoryOptionsAbortRef.current?.abort();
       brandOptionsAbortRef.current?.abort();
       importHistoryAbortRef.current?.abort();
+      fbtPreviewAbortRef.current?.abort();
     };
   }, []);
 
@@ -3479,6 +3526,70 @@ const ProductManagement: React.FC = () => {
                   />
                 </Form.Item>
               </section>
+
+              {editingProduct?.id ? (
+                <section
+                  className="shopify-card shopify-card--muted product-management__fbtPreview"
+                  data-testid="product-fbt-preview"
+                >
+                  <div className="shopify-card__header product-management__fbtHeader">
+                    <div>
+                      <h3>{t('pages.productAdmin.fbtPreviewTitle')}</h3>
+                      <Text type="secondary" className="product-management__fbtSubtitle">
+                        {t('pages.productAdmin.fbtPreviewSubtitle')}
+                      </Text>
+                    </div>
+                    <ShopButton
+                      size="small"
+                      icon={<SyncOutlined spin={fbtPreviewLoading} />}
+                      loading={fbtPreviewLoading}
+                      onClick={() => { void fetchFbtPreview(editingProduct.id); }}
+                      aria-label={`${productEditorLabel}: ${t('pages.productAdmin.fbtPreviewRefresh')}`}
+                      title={`${productEditorLabel}: ${t('pages.productAdmin.fbtPreviewRefresh')}`}
+                    >
+                      {t('pages.productAdmin.fbtPreviewRefresh')}
+                    </ShopButton>
+                  </div>
+                  {fbtPreviewError ? (
+                    <ShopAlert type="warning" showIcon message={fbtPreviewError} />
+                  ) : fbtPreviewItems.length > 0 ? (
+                    <ul className="product-management__fbtList">
+                      {fbtPreviewItems.map((companion) => {
+                        const isCoPurchase = String(companion.source || '').toUpperCase() === 'CO_PURCHASE';
+                        const sourceLabel = isCoPurchase
+                          ? t('pages.productAdmin.fbtSourceCoPurchase', { count: Math.max(1, Number(companion.coPurchaseCount || 1)) })
+                          : t('pages.productAdmin.fbtSourceFallback');
+                        return (
+                          <li key={companion.id} className="product-management__fbtItem">
+                            <img
+                              src={resolveProductAdminImage(companion.imageUrl)}
+                              alt={companion.name}
+                              className="product-management__fbtThumb"
+                              loading="lazy"
+                              onError={(event) => {
+                                if (event.currentTarget.src !== productAdminImageFallback) {
+                                  event.currentTarget.src = productAdminImageFallback;
+                                }
+                              }}
+                            />
+                            <div className="product-management__fbtInfo">
+                              <strong className="product-management__fbtName">{companion.name}</strong>
+                              <div className="product-management__fbtMeta">
+                                <span className="commerce-money">{formatMoney(Number(companion.effectivePrice ?? companion.price ?? 0))}</span>
+                                <ShopTag color={isCoPurchase ? 'green' : 'blue'}>{sourceLabel}</ShopTag>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <Text type="secondary" className="product-management__fbtEmpty">
+                      {fbtPreviewLoading ? t('common.loading') : t('pages.productAdmin.fbtPreviewEmpty')}
+                    </Text>
+                  )}
+                </section>
+              ) : null}
             </aside>
           </div>
         </Form>

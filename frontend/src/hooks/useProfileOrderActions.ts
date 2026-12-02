@@ -15,6 +15,8 @@ import {
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
 
+const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
+
 const normalizeReorderResponse = (data?: Partial<OrderReorderResponse> | null): OrderReorderResponse => {
   const adjustedItems = data?.adjustedItems;
   const unavailableItems = data?.unavailableItems;
@@ -189,6 +191,7 @@ export const useProfileOrderActions = ({
     try {
       await orderApi.cancel(orderId);
       dispatchDomEvent('shop:coupons-updated');
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       if (!mountedRef.current) return;
       announceAccessibleMessage(t('pages.profile.orderCancelled'), 'success');
     } catch (err: unknown) {
@@ -206,6 +209,7 @@ export const useProfileOrderActions = ({
     setConfirmingReceipt(true);
     try {
       await orderApi.confirm(orderId);
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       if (!mountedRef.current) return;
       setReceiptConfirmOrder(null);
       announceAccessibleMessage(t('pages.profile.receiptConfirmed'), 'success');
@@ -239,6 +243,7 @@ export const useProfileOrderActions = ({
     try {
       setRequestingReturn(true);
       await orderApi.returnOrder(returnRequestOrder.id, cleanedReason);
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       if (!mountedRef.current) return;
       announceAccessibleMessage(t('pages.profile.returnRequested'), 'success');
       setReturnRequestOrder(null);
@@ -264,6 +269,7 @@ export const useProfileOrderActions = ({
     try {
       setSubmittingReturnShipment(true);
       await orderApi.submitReturnShipment(returnShipmentOrder.id, cleanedTracking);
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       if (!mountedRef.current) return;
       announceAccessibleMessage(t('pages.profile.returnShipmentSubmitted'), 'success');
       setReturnShipmentOrder(null);

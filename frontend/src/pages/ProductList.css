@@ -6208,3 +6208,94 @@ body .product-list__quickAddPopup.shop-select__popup {
   gap: 8px;
   width: auto;
 }
+
+.product-list__priceFilter {
+  display: grid;
+  gap: 8px;
+}
+
+.product-list__pricePresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product-list__pricePresetChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #d4e2d9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1d4d38;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.product-list__pricePresetChip:hover {
+  border-color: #124734;
+  background: #f2f8f4;
+}
+
+.product-list__pricePresetChip:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.product-list__pricePresetChip--active {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.product-list__pricePresetChip--active:hover {
+  background: #0e3828;
+  border-color: #0e3828;
+}
+
+.product-list__priceInputs {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.product-list__priceInputRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 6px;
+}
+
+.product-list__priceInputField {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.product-list__priceInputLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: #506358;
+}
+
+.product-list__priceInputSep {
+  padding-bottom: 7px;
+  color: #6b7d73;
+  font-weight: 600;
+}
+
+.product-list__priceRangeError {
+  font-size: 12px;
+  font-weight: 600;
+  color: #b42318;
+  line-height: 1.35;
+}
+
+.product-list__priceApplyBtn {
+  width: 100%;
+}

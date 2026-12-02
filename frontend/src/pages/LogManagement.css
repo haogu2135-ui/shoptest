@@ -108,6 +108,50 @@
   margin-top: 14px;
 }
 
+.log-management__rangeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.log-management__previewControls {
+  align-items: center;
+}
+
+.log-management__previewLimit {
+  width: 96px;
+}
+
+.log-management__previewBody {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.log-management__previewMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.log-management__previewViewer {
+  margin: 0;
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(23, 59, 70, 0.16);
+  background: #102027;
+  color: #e2eef2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 2;
+}
+
 .log-management .ant-typography,
 .log-management .ant-descriptions-item-content,
 .log-management .ant-tag,

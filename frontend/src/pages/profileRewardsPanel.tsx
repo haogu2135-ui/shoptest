@@ -8,8 +8,19 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopProgress from '../components/ShopProgress';
 import ShopTag from '../components/ShopTag';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { formatSafeDateTime } from '../utils/dateFormat';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import type { ProfileTranslate } from '../utils/profileHelpers';
+
+export type RedeemedLoyaltyVoucher = {
+  code: string;
+  couponName?: string;
+  reductionAmount?: number;
+  thresholdAmount?: number;
+};
+
+export type ProfileRedeemRewardResult = boolean | RedeemedLoyaltyVoucher | null;
 
 const KNOWN_LOYALTY_TIERS = new Set<LoyaltyTier>(['BRONZE', 'SILVER', 'GOLD', 'PAW_VIP']);
 const KNOWN_LEDGER_EVENTS = new Set<string>([
@@ -56,7 +67,7 @@ export type ProfileRewardsPanelProps = {
   dateLocale: string;
   fetchLoyalty: () => void | Promise<void>;
   formatMoney: (amount?: number | null) => string;
-  handleRedeemReward: (rewardCode: string) => Promise<boolean>;
+  handleRedeemReward: (rewardCode: string) => Promise<ProfileRedeemRewardResult>;
   loyaltyLoadFailed: boolean;
   loyaltyLoading: boolean;
   loyaltySummary: LoyaltySummary | null;
@@ -78,12 +89,37 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
   t,
 }) => {
   const [confirmReward, setConfirmReward] = useState<LoyaltyRewardOption | null>(null);
+  const [redeemedVoucher, setRedeemedVoucher] = useState<RedeemedLoyaltyVoucher | null>(null);
+  const [copiedVoucherCode, setCopiedVoucherCode] = useState(false);
 
   const handleConfirmRedeem = async () => {
     if (!confirmReward) return;
-    const redeemed = await handleRedeemReward(confirmReward.code);
-    if (redeemed) {
+    const result = await handleRedeemReward(confirmReward.code);
+    if (result) {
+      if (typeof result === 'object' && result.code) {
+        setRedeemedVoucher({
+          code: result.code,
+          couponName: result.couponName,
+          reductionAmount: result.reductionAmount ?? confirmReward.reductionAmount,
+          thresholdAmount: result.thresholdAmount ?? confirmReward.thresholdAmount,
+        });
+        setCopiedVoucherCode(false);
+      }
       setConfirmReward(null);
+    }
+  };
+
+  const handleCopyVoucherCode = async (code: string) => {
+    const normalized = String(code || '').trim();
+    if (!normalized) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(normalized);
+        setCopiedVoucherCode(true);
+        announceAccessibleMessage(t('pages.profile.redeemedVoucherCopied', { code: normalized }), 'success');
+      }
+    } catch (err: unknown) {
+      reportNonBlockingError('ProfileRewardsPanel.copyVoucherCode', err);
     }
   };
 
@@ -160,13 +196,85 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
             icon={<ShopIcon path={SI.reload} />}
             loading={loyaltyLoading}
             onClick={() => { void fetchLoyalty(); }}
-            aria-label={t('common.retry')}
-            title={t('common.retry')}
+            aria-label={t('pages.profile.rewardsRefresh')}
+            title={t('pages.profile.rewardsRefresh')}
           >
-            {t('common.retry')}
+            {t('pages.profile.rewardsRefresh')}
           </ShopButton>
         </div>
       </div>
+
+      {redeemedVoucher ? (
+        <div
+          className="profile-rewards__redeemedBanner"
+          data-profile-redeemed-voucher="true"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="profile-rewards__redeemedHead">
+            <div className="profile-rewards__redeemedTitleRow">
+              <ShopIcon path={SI.checkCircle} />
+              <strong>{t('pages.profile.redeemedVoucherTitle')}</strong>
+              {typeof redeemedVoucher.reductionAmount === 'number' && redeemedVoucher.reductionAmount > 0 ? (
+                <ShopTag color="green" className="commerce-money">
+                  {formatMoney(redeemedVoucher.reductionAmount)}
+                </ShopTag>
+              ) : null}
+            </div>
+            <ShopButton
+              size="small"
+              type="text"
+              icon={<ShopIcon path={SI.close} />}
+              aria-label={t('pages.profile.redeemedVoucherDismiss')}
+              title={t('pages.profile.redeemedVoucherDismiss')}
+              data-redeemed-voucher-dismiss="true"
+              onClick={() => {
+                setRedeemedVoucher(null);
+                setCopiedVoucherCode(false);
+              }}
+            >
+              {t('pages.profile.redeemedVoucherDismiss')}
+            </ShopButton>
+          </div>
+          <div className="profile-rewards__redeemedCodeRow">
+            <span className="profile-rewards__redeemedCodeLabel">
+              {t('pages.profile.redeemedVoucherCodeLabel')}
+            </span>
+            <code className="profile-rewards__redeemedCode" data-redeemed-voucher-code="true">
+              {redeemedVoucher.code}
+            </code>
+            <ShopButton
+              size="small"
+              icon={<ShopIcon path={copiedVoucherCode ? SI.check : SI.copy} />}
+              data-redeemed-voucher-copy="true"
+              onClick={() => { void handleCopyVoucherCode(redeemedVoucher.code); }}
+            >
+              {copiedVoucherCode
+                ? t('pages.profile.redeemedVoucherCopied', { code: redeemedVoucher.code })
+                : t('pages.profile.redeemedVoucherCopy')}
+            </ShopButton>
+          </div>
+          <div className="profile-rewards__redeemedActions">
+            <ShopButton
+              size="small"
+              icon={<ShopIcon path={SI.cart} />}
+              data-redeemed-voucher-cart="true"
+              onClick={() => navigate('/cart')}
+            >
+              {t('pages.profile.redeemedVoucherUseCart')}
+            </ShopButton>
+            <ShopButton
+              size="small"
+              type="primary"
+              icon={<ShopIcon path={SI.creditCard} />}
+              data-redeemed-voucher-checkout="true"
+              onClick={() => navigate('/checkout')}
+            >
+              {t('pages.profile.redeemedVoucherUseCheckout')}
+            </ShopButton>
+          </div>
+        </div>
+      ) : null}
 
       {loyaltyLoadFailed && loyaltySummary ? (
         <ShopAlert
@@ -253,7 +361,7 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
                     <div className="profile-rewards__voucherHead">
                       <span className="profile-rewards__voucherAmount commerce-money">{amountLabel}</span>
                       <ShopTag color={canAfford ? 'green' : 'default'}>
-                        {reward.pointsCost.toLocaleString(dateLocale)} pts
+                        {t('pages.profile.pointsWithUnit', { points: reward.pointsCost.toLocaleString(dateLocale) })}
                       </ShopTag>
                     </div>
                     <p className="profile-rewards__voucherDesc">

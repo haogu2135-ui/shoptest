@@ -5,11 +5,11 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { BugOutlined, ClockCircleOutlined, DownloadOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
+import { BugOutlined, ClockCircleOutlined, CopyOutlined, DownloadOutlined, EyeOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
-import type { AdminLogManagementStatus } from '../types';
+import type { AdminLogManagementStatus, AdminLogPreviewResponse } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -32,6 +32,7 @@ const Title = ShopTypography.Title;
 
 const DEFAULT_LOGGER = 'com.example.shop';
 const LOG_LEVEL_OPTIONS = ['ALL', 'TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR'].map((value) => ({ value, label: value }));
+const PREVIEW_LIMIT_OPTIONS = [50, 100, 200, 500, 1000].map((value) => ({ value: String(value), label: String(value) }));
 
 const LogManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -45,12 +46,17 @@ const LogManagement: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [previewLimit, setPreviewLimit] = useState(200);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewData, setPreviewData] = useState<AdminLogPreviewResponse | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [currentRole, setCurrentRole] = useState('');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
   const normalizedKeyword = keyword.trim();
   const mountedRef = useRef(true);
   const statusAbortRef = useRef<AbortController | null>(null);
   const permissionsAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
   const actionRef = useRef(false);
   const [actionPending, setActionPending] = useState(false);
   const canToggleDebug = hasAdminPermission(adminPermissions, currentRole, LOGS_DEBUG_PERMISSION);
@@ -93,8 +99,10 @@ const LogManagement: React.FC = () => {
       mountedRef.current = false;
       statusAbortRef.current?.abort();
       permissionsAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
       statusAbortRef.current = null;
       permissionsAbortRef.current = null;
+      previewAbortRef.current = null;
       actionRef.current = false;
     };
   }, []);
@@ -205,10 +213,88 @@ const LogManagement: React.FC = () => {
       }
     }
   };
+  const previewLogs = async () => {
+    if (!mountedRef.current) return;
+    if (!canDownloadLogs) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (loadError || !status) {
+      message.warning(loadError || t('pages.logAdmin.loadFailed'));
+      return;
+    }
+    if (!range[0] || !range[1] || range[0].isAfter(range[1])) {
+      message.warning(t('pages.logAdmin.rangeRequired'));
+      return;
+    }
+    previewAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    previewAbortRef.current = abortController;
+    const isCurrentRequest = () => mountedRef.current
+      && previewAbortRef.current === abortController
+      && !abortController.signal.aborted;
+    setPreviewing(true);
+    setPreviewError(null);
+    try {
+      const response = await adminApi.previewLogs({
+        start: range[0].toISOString(),
+        end: range[1].toISOString(),
+        keyword: normalizedKeyword || undefined,
+        level: level === 'ALL' ? undefined : level,
+        limit: previewLimit,
+      }, { signal: abortController.signal });
+      if (!isCurrentRequest()) return;
+      setPreviewData(response.data);
+    } catch (error: unknown) {
+      if (!isCurrentRequest()) return;
+      const errorMessage = getApiErrorMessage(error, t('pages.logAdmin.previewFailed'), language);
+      setPreviewError(errorMessage);
+      message.error(errorMessage);
+    } finally {
+      const shouldUpdateLoading = isCurrentRequest();
+      if (previewAbortRef.current === abortController) {
+        previewAbortRef.current = null;
+      }
+      if (shouldUpdateLoading) {
+        setPreviewing(false);
+      }
+    }
+  };
+
+  const copyPreviewLines = async () => {
+    const text = (previewData?.lines || []).join('\n');
+    if (!text) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        textarea.remove();
+      }
+      if (mountedRef.current) {
+        message.success(t('pages.logAdmin.copiedPreview'));
+      }
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        message.error(getApiErrorMessage(error, t('pages.logAdmin.previewFailed'), language));
+      }
+    }
+  };
+
   const activeLoggerName = loggerName.trim() || DEFAULT_LOGGER;
   const logDownloadContext = `${t('pages.logAdmin.loggerName')} ${activeLoggerName}, ${t('pages.logAdmin.currentLevel')} ${level}${normalizedKeyword ? `, ${normalizedKeyword}` : ''}`;
   const refreshLogsActionLabel = `${t('common.refresh')}: ${t('pages.logAdmin.loggerName')} ${activeLoggerName}`;
   const downloadLogsActionLabel = `${t('pages.logAdmin.downloadLogs')}: ${logDownloadContext}`;
+  const previewLogsActionLabel = `${t('pages.logAdmin.previewAction')}: ${logDownloadContext}`;
+  const previewLimitLabel = `${t('pages.logAdmin.previewLimitLabel')}: ${t('pages.logAdmin.previewTitle')}`;
+  const copyPreviewActionLabel = `${t('pages.logAdmin.copyPreview')}: ${t('pages.logAdmin.previewTitle')}`;
   const loggerNameInputLabel = `${t('pages.logAdmin.loggerName')}: ${t('pages.logAdmin.loadLogger')}`;
   const debugSwitchActionLabel = `${t('pages.logAdmin.debugLogs')}: ${activeLoggerName}`;
   const loadLoggerActionLabel = `${t('pages.logAdmin.loadLogger')}: ${activeLoggerName}`;
@@ -395,9 +481,21 @@ const LogManagement: React.FC = () => {
                     </ShopSpace.Compact>
                   </div>
                   {canDownloadLogs ? (
-                    <ShopButton type="primary" icon={<DownloadOutlined />} loading={downloading} disabled={logActionDisabled} aria-label={downloadSelectedRangeActionLabel} title={downloadSelectedRangeActionLabel} onClick={downloadLogs}>
-                      {t('pages.logAdmin.downloadSelectedRange')}
-                    </ShopButton>
+                    <ShopSpace wrap className="log-management__rangeActions">
+                      <ShopButton
+                        icon={<EyeOutlined />}
+                        loading={previewing}
+                        disabled={logActionDisabled}
+                        aria-label={previewLogsActionLabel}
+                        title={previewLogsActionLabel}
+                        onClick={() => { void previewLogs(); }}
+                      >
+                        {t('pages.logAdmin.previewAction')}
+                      </ShopButton>
+                      <ShopButton type="primary" icon={<DownloadOutlined />} loading={downloading} disabled={logActionDisabled} aria-label={downloadSelectedRangeActionLabel} title={downloadSelectedRangeActionLabel} onClick={downloadLogs}>
+                        {t('pages.logAdmin.downloadSelectedRange')}
+                      </ShopButton>
+                    </ShopSpace>
                   ) : null}
                 </div>
                 <ShopDescriptions column={1} size="small" bordered className="log-management__meta">
@@ -409,6 +507,89 @@ const LogManagement: React.FC = () => {
                 </ShopDescriptions>
               </ShopCard>
             </div>
+
+            {canDownloadLogs ? (
+              <ShopCard
+                title={t('pages.logAdmin.previewTitle')}
+                className="log-management__card log-management__previewCard"
+                extra={(
+                  <ShopSpace wrap className="log-management__previewControls">
+                    <Text type="secondary">{t('pages.logAdmin.previewLimitLabel')}</Text>
+                    <ShopSelect
+                      value={String(previewLimit)}
+                      onChange={(value) => {
+                        const parsed = Number(value);
+                        setPreviewLimit(Number.isFinite(parsed) && parsed > 0 ? parsed : 200);
+                      }}
+                      className="log-management__previewLimit"
+                      popupClassName="shop-mobile-popup-layer"
+                      ariaLabel={previewLimitLabel}
+                      title={previewLimitLabel}
+                      options={PREVIEW_LIMIT_OPTIONS}
+                    />
+                    <ShopButton
+                      icon={<EyeOutlined />}
+                      loading={previewing}
+                      disabled={logActionDisabled}
+                      aria-label={previewLogsActionLabel}
+                      title={previewLogsActionLabel}
+                      onClick={() => { void previewLogs(); }}
+                    >
+                      {t('pages.logAdmin.previewAction')}
+                    </ShopButton>
+                    <ShopButton
+                      icon={<CopyOutlined />}
+                      disabled={!previewData?.lines?.length}
+                      aria-label={copyPreviewActionLabel}
+                      title={copyPreviewActionLabel}
+                      onClick={() => { void copyPreviewLines(); }}
+                    >
+                      {t('pages.logAdmin.copyPreview')}
+                    </ShopButton>
+                  </ShopSpace>
+                )}
+              >
+                <div className="log-management__previewBody" data-testid="log-preview-panel">
+                  {previewError ? (
+                    <ShopAlert
+                      className="log-management__alert"
+                      type="error"
+                      showIcon
+                      message={previewError}
+                    />
+                  ) : null}
+                  {previewing && !previewData ? (
+                    <ShopSkeleton active paragraph={{ rows: 5 }} aria-label={t('common.loading')} />
+                  ) : previewData ? (
+                    <>
+                      <div className="log-management__previewMeta">
+                        <Text strong>{t('pages.logAdmin.previewSummary', { count: previewData.matchedLines })}</Text>
+                        <ShopTag color={previewData.truncated ? 'orange' : 'green'}>
+                          {previewData.lines.length}/{previewData.limit}
+                        </ShopTag>
+                      </div>
+                      {previewData.truncated ? (
+                        <ShopAlert
+                          className="log-management__alert"
+                          type="warning"
+                          showIcon
+                          message={t('pages.logAdmin.previewTruncated', { limit: previewData.limit })}
+                        />
+                      ) : null}
+                      {previewData.lines.length > 0 ? (
+                        <pre className="log-management__previewViewer" data-testid="log-preview-viewer">
+                          <code>{previewData.lines.join('\n')}</code>
+                        </pre>
+                      ) : (
+                        <ShopEmpty description={t('pages.logAdmin.previewEmpty')} />
+                      )}
+                    </>
+                  ) : (
+                    <ShopEmpty description={t('pages.logAdmin.previewEmpty')} />
+                  )}
+                </div>
+              </ShopCard>
+            ) : null}
 
             <ShopCard title={t('pages.logAdmin.availableLogFiles')} className="log-management__card">
               {availableLogFiles.length ? (

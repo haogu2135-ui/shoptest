@@ -4860,3 +4860,61 @@ body .profile-popconfirm.shop-popconfirm {
     font-size: 20px;
   }
 }
+
+.profile-rewards__redeemedBanner {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid #b7e3c6;
+  background: linear-gradient(135deg, #f1fbf4 0%, #e7f6ec 100%);
+  color: #124734;
+}
+
+.profile-rewards__redeemedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.profile-rewards__redeemedTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: #124734;
+}
+
+.profile-rewards__redeemedCodeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profile-rewards__redeemedCodeLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #365646;
+}
+
+.profile-rewards__redeemedCode {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px dashed #2e7d55;
+  background: #ffffff;
+  color: #124734;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.profile-rewards__redeemedActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

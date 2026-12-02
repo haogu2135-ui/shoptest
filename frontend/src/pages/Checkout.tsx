@@ -5,8 +5,8 @@ import { Form } from 'antd';
 import ShopButton from '../components/ShopButton';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
-import { addressApi, couponApi } from '../api';
-import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
+import { addressApi, couponApi, createApiAbortController, loyaltyApi } from '../api';
+import type { CartItem, CouponQuote, GuestPromoQuoteResponse, OrderCustomer, OrderInvoicePayload, PaymentCustomer, PaymentChannel, ProductPublic as Product, UserAddress } from '../types';
 import { useLanguage, type Language } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useCheckoutPaymentLifecycle } from '../hooks/useCheckoutPaymentLifecycle';
@@ -28,6 +28,7 @@ import { getGuestCartItems } from '../utils/guestCart';
 import { clearCheckoutCartItemIds, hasAuthenticatedCartSession, readCheckoutCartItemIds, syncCheckoutCartItemIds } from '../utils/cartSession';
 import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { saveGuestSupportContext } from '../utils/guestSupportContext';
 import { setSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import {
@@ -213,8 +214,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [couponQuoteRefreshKey, setCouponQuoteRefreshKey] = useState(0);
   const [promoCode, setPromoCode] = useState('');
   const [appliedGuestPromoCode, setAppliedGuestPromoCode] = useState('');
+  const [appliedGuestPromoQuote, setAppliedGuestPromoQuote] = useState<GuestPromoQuoteResponse | null>(null);
   const [promoCodeApplying, setPromoCodeApplying] = useState(false);
   const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+  const guestPromoAbortRef = React.useRef<AbortController | null>(null);
+  const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState<number>(1);
   const [customerNote, setCustomerNote] = useState('');
   const [taxInvoice, setTaxInvoice] = useState<OrderInvoicePayload>({
     invoiceRequested: false,
@@ -734,13 +738,108 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     showCheckoutMessage,
   });
 
+  const {
+    requiresBackendShippingQuote,
+    shippingQuoteFallbackActive,
+    shippingQuoteUnavailable,
+    shippingQuoteReady,
+    shippingQuotePending,
+    freeShippingUnlocked,
+    shippingFee,
+    discountAmount,
+    freeShippingRemaining,
+    freeShippingPercent,
+    availableCoupons,
+    shippingPolicyText,
+    shippingQuoteAlertDescription,
+    shippingFeeText,
+    payableAmount,
+    payableAmountText,
+    selectedCoupon,
+    bestCouponCandidate,
+    selectedIsBestCoupon,
+    deliveryPromise,
+    giftEligible,
+    giftRemaining,
+    giftUnlocked,
+    giftProgress,
+    giftName,
+    giftConfirmActionLabel,
+    addOnTarget,
+    calculateCouponDiscount,
+    checkoutCouponSelectOptions,
+  } = useCheckoutDerivedTotals({
+    cartItems,
+    cartTotal,
+    market: checkoutMarket,
+    currency,
+    isGuestCheckout,
+    couponQuote,
+    couponQuoteStatus,
+    selectedUserCouponId,
+    couponQuoteErrorMessage,
+    formatMoney,
+    t,
+  });
+
+  useEffect(() => () => {
+    guestPromoAbortRef.current?.abort();
+    guestPromoAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!isGuestCheckout || !appliedGuestPromoQuote) return;
+    const quotedSubtotal = toSafeMoney(Number(appliedGuestPromoQuote.subtotal) || 0);
+    if (Math.abs(quotedSubtotal - toSafeMoney(cartTotal)) > 0.005) {
+      setAppliedGuestPromoCode('');
+      setAppliedGuestPromoQuote(null);
+      setPromoCodeFeedback(null);
+    }
+  }, [appliedGuestPromoQuote, cartTotal, isGuestCheckout]);
+
+  useEffect(() => {
+    if (isGuestCheckout || typeof loyaltyApi?.getMyLoyalty !== 'function') {
+      setLoyaltyTierMultiplier(1);
+      return;
+    }
+    const controller = createApiAbortController();
+    let disposed = false;
+    const loadLoyaltyTier = async () => {
+      try {
+        const res = await loyaltyApi.getMyLoyalty({ signal: controller.signal });
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        const multiplier = Number(res.data?.tierMultiplier);
+        setLoyaltyTierMultiplier(Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1);
+      } catch (err: unknown) {
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        reportNonBlockingError('Checkout.loadLoyaltyTier', err);
+        setLoyaltyTierMultiplier(1);
+      }
+    };
+    void loadLoyaltyTier();
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [isGuestCheckout]);
+
   const handleChangePromoCode = useCallback((value: string) => {
     setPromoCode(value);
     if (isGuestCheckout) {
       setAppliedGuestPromoCode('');
+      setAppliedGuestPromoQuote(null);
     }
     setPromoCodeFeedback(null);
   }, [isGuestCheckout]);
+
+  const handleRemoveGuestPromoCode = useCallback(() => {
+    guestPromoAbortRef.current?.abort();
+    guestPromoAbortRef.current = null;
+    setAppliedGuestPromoCode('');
+    setAppliedGuestPromoQuote(null);
+    setPromoCode('');
+    setPromoCodeFeedback(null);
+  }, []);
 
   const handleApplyPromoCode = useCallback(async () => {
     if (promoCodeApplying) return;
@@ -752,14 +851,84 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       return;
     }
     if (isGuestCheckout) {
-      setAppliedGuestPromoCode(trimmed);
-      setPromoCode(trimmed);
-      const msg = t('pages.checkout.promoCodeGuestApplied', {
-        code: trimmed,
-        defaultValue: 'Promo code "{code}" will be applied when you place your order.',
-      });
-      setPromoCodeFeedback({ type: 'success', text: msg });
-      showCheckoutMessage('success', msg);
+      if (typeof couponApi?.quoteGuestPromoCode !== 'function') {
+        const msg = t('pages.checkout.promoCodeGuestInvalid');
+        setAppliedGuestPromoCode('');
+        setAppliedGuestPromoQuote(null);
+        setPromoCodeFeedback({ type: 'error', text: msg });
+        showCheckoutMessage('error', msg);
+        return;
+      }
+      guestPromoAbortRef.current?.abort();
+      const abortController = createApiAbortController();
+      guestPromoAbortRef.current = abortController;
+      setPromoCodeApplying(true);
+      setPromoCodeFeedback(null);
+      try {
+        const guestQuoteItems = cartItems.map((item) => ({
+          productId: item.productId,
+          quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
+          ...(item.selectedSpecs ? { selectedSpecs: item.selectedSpecs } : {}),
+        }));
+        const res = await couponApi.quoteGuestPromoCode(
+          {
+            code: trimmed,
+            subtotal: toSafeMoney(cartTotal),
+            shippingFee: toSafeMoney(shippingFee || 0),
+            items: guestQuoteItems,
+          },
+          { signal: abortController.signal },
+        );
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        const quote = res.data;
+        if (quote?.valid) {
+          const resolvedCode = String(quote.code || trimmed).trim().toUpperCase();
+          const resolvedDiscount = Math.min(
+            toSafeMoney(cartTotal),
+            Math.max(0, toSafeMoney(Number(quote.discountAmount) || 0)),
+          );
+          setAppliedGuestPromoCode(resolvedCode);
+          setAppliedGuestPromoQuote({
+            ...quote,
+            code: resolvedCode,
+            subtotal: toSafeMoney(cartTotal),
+            discountAmount: resolvedDiscount,
+          });
+          setPromoCode(resolvedCode);
+          const msg = t('pages.checkout.promoCodeGuestValid', {
+            code: resolvedCode,
+            amount: formatMoney(resolvedDiscount),
+          });
+          setPromoCodeFeedback({ type: 'success', text: msg });
+          showCheckoutMessage('success', msg);
+        } else {
+          setAppliedGuestPromoCode('');
+          setAppliedGuestPromoQuote(null);
+          const reasonText = String(quote?.reason || '').trim();
+          const msg = reasonText || t('pages.checkout.promoCodeGuestInvalid');
+          setPromoCodeFeedback({ type: 'error', text: msg });
+          showCheckoutMessage('error', msg);
+        }
+      } catch (error: unknown) {
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        setAppliedGuestPromoCode('');
+        setAppliedGuestPromoQuote(null);
+        const errorMsg = getCheckoutCouponErrorMessage(
+          error,
+          t('pages.checkout.promoCodeGuestInvalid'),
+          t,
+          language,
+        );
+        setPromoCodeFeedback({ type: 'error', text: errorMsg });
+        showCheckoutMessage('error', errorMsg);
+      } finally {
+        if (guestPromoAbortRef.current === abortController) {
+          guestPromoAbortRef.current = null;
+        }
+        if (mountedRef.current) {
+          setPromoCodeApplying(false);
+        }
+      }
       return;
     }
     if (typeof couponApi?.redeemCode !== 'function') {
@@ -803,54 +972,42 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         setPromoCodeApplying(false);
       }
     }
-  }, [isGuestCheckout, language, promoCode, promoCodeApplying, showCheckoutMessage, t]);
+  }, [cartItems, cartTotal, formatMoney, isGuestCheckout, language, promoCode, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
 
-  const {
-    requiresBackendShippingQuote,
-    shippingQuoteFallbackActive,
-    shippingQuoteUnavailable,
-    shippingQuoteReady,
-    shippingQuotePending,
-    freeShippingUnlocked,
-    discountAmount,
-    freeShippingRemaining,
-    freeShippingPercent,
-    availableCoupons,
-    shippingPolicyText,
-    shippingQuoteAlertDescription,
-    shippingFeeText,
-    payableAmount,
-    payableAmountText,
-    selectedCoupon,
-    bestCouponCandidate,
-    selectedIsBestCoupon,
-    deliveryPromise,
-    giftEligible,
-    giftRemaining,
-    giftUnlocked,
-    giftProgress,
-    giftName,
-    giftConfirmActionLabel,
-    addOnTarget,
-    calculateCouponDiscount,
-    checkoutCouponSelectOptions,
-  } = useCheckoutDerivedTotals({
-    cartItems,
-    cartTotal,
-    market: checkoutMarket,
-    currency,
-    isGuestCheckout,
-    couponQuote,
-    couponQuoteStatus,
-    selectedUserCouponId,
-    couponQuoteErrorMessage,
-    formatMoney,
-    t,
-  });
+  const guestPromoDiscountAmount = isGuestCheckout && appliedGuestPromoQuote?.valid
+    ? Math.min(toSafeMoney(cartTotal), Math.max(0, toSafeMoney(Number(appliedGuestPromoQuote.discountAmount) || 0)))
+    : 0;
+  const effectiveDiscountAmount = isGuestCheckout ? guestPromoDiscountAmount : discountAmount;
+  const effectivePayableAmount = isGuestCheckout
+    ? toSafeMoney(Math.max(0, cartTotal - guestPromoDiscountAmount + (shippingFee || 0)))
+    : payableAmount;
+  const effectivePayableAmountText = isGuestCheckout
+    ? (shippingQuoteReady ? formatMoney(effectivePayableAmount) : payableAmountText)
+    : payableAmountText;
+  const estimatedLoyaltyPoints = Math.max(
+    0,
+    Math.floor(Math.max(0, toSafeMoney(effectivePayableAmount)) * loyaltyTierMultiplier),
+  );
 
   const billingContextValue = useMemo(
-    () => ({ currency, payableAmountMxn: toSafeMoney(payableAmount) }),
-    [currency, payableAmount],
+    () => ({
+      currency,
+      payableAmountMxn: toSafeMoney(effectivePayableAmount),
+      appliedGuestPromoCode: isGuestCheckout && appliedGuestPromoQuote?.valid ? appliedGuestPromoCode : '',
+      onRemoveGuestPromoCode: isGuestCheckout ? handleRemoveGuestPromoCode : undefined,
+      loyaltyTierMultiplier,
+      estimatedLoyaltyPoints,
+    }),
+    [
+      appliedGuestPromoCode,
+      appliedGuestPromoQuote?.valid,
+      currency,
+      effectivePayableAmount,
+      estimatedLoyaltyPoints,
+      handleRemoveGuestPromoCode,
+      isGuestCheckout,
+      loyaltyTierMultiplier,
+    ],
   );
 
   const bestCouponSuggestion = useMemo(() => {
@@ -955,7 +1112,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     cartTotal,
     checkoutItemCount,
     closeCheckoutRegionCascader,
-    discountAmount,
+    discountAmount: effectiveDiscountAmount,
     formatMoney,
     freeShippingRemaining,
     freeShippingUnlocked,
@@ -985,7 +1142,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const checkoutSubmitActionLabel = buildCheckoutSubmitActionLabel({
     t,
     shippingQuoteReady,
-    payableAmountText,
+    payableAmountText: effectivePayableAmountText,
     shippingPolicyText,
     selectedPaymentMethodLabel,
   });
@@ -1000,7 +1157,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const checkoutHeroHighlights = buildCheckoutHeroHighlights({
     t,
     formatMoney,
-    payableAmountText,
+    payableAmountText: effectivePayableAmountText,
     shippingQuoteReady,
     shippingFeeText,
     freeShippingRemaining,
@@ -1009,7 +1166,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const checkoutSummaryCards = buildCheckoutSummaryCards({
     t,
     formatMoney,
-    payableAmountText,
+    payableAmountText: effectivePayableAmountText,
     shippingQuoteReady,
     shippingPolicyText,
     freeShippingRemaining,
@@ -1064,7 +1221,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     customerNote,
     taxInvoice,
     guestPaymentEmail,
-    guestPromoCode: isGuestCheckout ? (appliedGuestPromoCode || normalizeCheckoutText(promoCode, 64).toUpperCase()) : '',
+    guestPromoCode: isGuestCheckout ? appliedGuestPromoCode : '',
     language,
     mountedRef,
     navigate,
@@ -1298,7 +1455,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     checkoutNextAction,
     checkoutReadinessScore,
     checkoutItemCount,
-    payableAmountText,
+    payableAmountText: effectivePayableAmountText,
     shippingQuoteReady,
     selectedPaymentDetail,
     submitting,
@@ -1398,7 +1555,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setCheckoutRegionCascaderVisibility,
     handleCheckoutPhoneBlur,
     cartTotal,
-    discountAmount,
+    discountAmount: effectiveDiscountAmount,
     checkoutCouponSelectLabel,
     checkoutCouponSelectOptions,
     selectedUserCouponId,
@@ -1440,7 +1597,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     onApplyPromoCode: handleApplyPromoCode,
   });
 
-  const isZeroPayable = shippingQuoteReady && toSafeMoney(payableAmount) <= 0;
+  const isZeroPayable = shippingQuoteReady && toSafeMoney(effectivePayableAmount) <= 0;
 
   return (
     <CheckoutBillingContext.Provider value={billingContextValue}>

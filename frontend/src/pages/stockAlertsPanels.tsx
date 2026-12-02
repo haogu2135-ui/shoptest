@@ -254,6 +254,12 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
               ]}
             />
           </div>
+        ) : loading && alerts.length === 0 ? (
+          <div className="stock-alerts__listWrap stock-alerts__listWrap--loading">
+            <div className="stock-alerts__skeletonWrap" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
+              <SkeletonLoader rows={3} height={72} type="list" />
+            </div>
+          </div>
         ) : alerts.length === 0 ? (
           <PageEmpty
             className="stock-alerts__emptyPanel"

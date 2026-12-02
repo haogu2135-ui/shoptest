@@ -25,7 +25,9 @@ import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
 import {
+  DIRECT_REFUND_ORDER_STATUSES,
   isOrderNeedsAction,
+  isOrderPartiallyRefunded,
   isOrderRefunded,
   isOrderShippable,
   getOrderSlaStart,
@@ -112,9 +114,22 @@ const paymentDisplayLabel = (payment: Pick<AdminPayment, 'id' | 'orderId' | 'ord
 
 const ORDER_STATUS_LABEL_KEYS = new Set([...Object.keys(orderStatusColors), 'PENDING_RECEIPT']);
 const PAYMENT_STATUS_LABEL_KEYS = new Set(['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDING', 'REFUNDED', 'RECONCILE_REQUIRED']);
-const DIRECT_REFUND_ORDER_STATUSES = new Set(['PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED']);
 const RECONCILIATION_REFUND_ORDER_STATUSES = new Set(['PENDING_PAYMENT', 'CANCELLED']);
 const REFUND_RESTOCK_REQUIRED_STATUSES = new Set(['PENDING_PAYMENT', 'PENDING_SHIPMENT']);
+type InvoiceFilterValue = 'ALL' | 'REQUESTED' | 'NOT_REQUESTED';
+
+const resolveInvoiceFilterParam = (value: InvoiceFilterValue): boolean | undefined => {
+  if (value === 'REQUESTED') return true;
+  if (value === 'NOT_REQUESTED') return false;
+  return undefined;
+};
+
+const parseInitialInvoiceFilter = (raw?: string | null): InvoiceFilterValue => {
+  const normalized = String(raw || '').trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'requested') return 'REQUESTED';
+  if (normalized === 'false' || normalized === '0' || normalized === 'not_requested') return 'NOT_REQUESTED';
+  return 'ALL';
+};
 const REFUND_RESTOCK_DEFAULT_CHECKED_STATUSES = new Set([
   'PENDING_PAYMENT',
   'PENDING_SHIPMENT',
@@ -191,6 +206,8 @@ const OrderManagement: React.FC = () => {
   const [orderSnapshotLoaded, setOrderSnapshotLoaded] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(() => resolveOrderRouteFilters(searchParams).status);
   const [quickFilter, setQuickFilter] = useState<string | undefined>(() => resolveOrderRouteFilters(searchParams).quick);
+  const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilterValue>(() => parseInitialInvoiceFilter(searchParams.get('invoiceRequested')));
+  const invoiceRequestedParam = resolveInvoiceFilterParam(invoiceFilter);
   const [orderPage, setOrderPage] = useState({ page: 1, size: 20, total: 0, totalPages: 0 });
   const [orderSummary, setOrderSummary] = useState<Record<string, number>>({});
   const [shippingOrder, setShippingOrder] = useState<Order | null>(null);

@@ -168,7 +168,7 @@ const ProductList: React.FC = () => {
     }
     return t('pages.productList.seoDescription');
   }, [t, trimmedSeoKeyword]);
-  const { currency, formatMoney } = useMarket();
+  const { currency, market, formatMoney } = useMarket();
   const productListJsonLd = useMemo(() => {
     const websiteData = buildWebsiteStructuredData({
       name: baseCatalogTitle,
@@ -920,13 +920,22 @@ const ProductList: React.FC = () => {
     />
   );
 
+  const clearPriceRange = useCallback(() => {
+    setPriceRange([0, maxCatalogPrice]);
+    setPriceFilterTouched(false);
+    setCurrentPage(1);
+    navigate(buildProductsUrl({ priceRange: [0, maxCatalogPrice], priceFilterTouched: false }));
+  }, [buildProductsUrl, maxCatalogPrice, navigate]);
+
   const filterPanel = (
     <ProductListFilterPanel
       brand={brand}
       brandOptions={brandOptions}
+      clearPriceRange={clearPriceRange}
       colors={colors}
       colorOptions={colorOptions}
       commitPriceRange={commitPriceRange}
+      currency={currency}
       displayedPriceRange={displayedPriceRange}
       formatMoney={formatMoney}
       inStockOnly={inStockOnly}
@@ -936,7 +945,9 @@ const ProductList: React.FC = () => {
       minRating={minRating}
       petSizeOptions={petSizeOptions}
       petSizes={petSizes}
+      priceFilterActive={priceFilterActive}
       priceStep={priceStep}
+      rateFromMxn={market?.rateFromMxn}
       setCurrentPage={setCurrentPage}
       setPriceFilterTouched={setPriceFilterTouched}
       setPriceRange={setPriceRange}

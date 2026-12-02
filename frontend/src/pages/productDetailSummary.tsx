@@ -12,7 +12,7 @@ import ShopModal from '../components/ShopModal';
 import type { CouponPublic, ProductPublic as Product, ProductVariant } from '../types';
 import { useMarket } from '../hooks/useMarket';
 import type { CurrencyCode } from '../utils/market';
-import { getLocalStorageItem, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
+import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { getCouponPayablePercent, getCouponRemaining, isCouponInValidWindow } from '../utils/couponCenter';
 import {
   clearSavedDeliveryPostalCode,
@@ -499,6 +499,9 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 
   const showDetailedPurchaseSummary = quantity > 1 || Boolean(bundleInfo);
   const showPurchaseReadiness = purchaseReadinessItems.some((item) => !item.ready);
+  // Matches LoyaltyService.awardPointsForCompletedOrder Bronze base rate (1.0x MXN, floored).
+  const isSignedIn = Boolean(getLocalStorageItem('token')) || hasStoredValue('token');
+  const estimatedLoyaltyPoints = Math.floor(Math.max(0, Number(purchaseSubtotal || displayPrice || 0)));
   const deliveryEtaLabel = isMexicoMarket
     ? t('pages.productDetail.deliveryEtaLabel')
     : t('pages.productDetail.deliveryEtaMarketLabel', { defaultValue: 'Postal / ZIP code' });
@@ -931,6 +934,25 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     {isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}
                   </ShopButton>
                 </div>
+
+                {estimatedLoyaltyPoints > 0 ? (
+                  <button
+                    type="button"
+                    className={`product-loyalty-earn${isSignedIn ? '' : ' product-loyalty-earn--guest'}`}
+                    data-testid="product-loyalty-earn"
+                    data-loyalty-points={estimatedLoyaltyPoints}
+                    onClick={() => navigate(isSignedIn ? '/profile?tab=rewards' : '/login')}
+                  >
+                    <span className="product-loyalty-earn__icon" aria-hidden="true">
+                      <ShopIcon path={SI.star} />
+                    </span>
+                    <span className="product-loyalty-earn__text">
+                      {isSignedIn
+                        ? t('pages.productDetail.loyaltyEarnEstimate', { points: estimatedLoyaltyPoints.toLocaleString() })
+                        : t('pages.productDetail.loyaltyEarnSignInHint', { points: estimatedLoyaltyPoints.toLocaleString() })}
+                    </span>
+                  </button>
+                ) : null}
 
                 <div className="product-cp-estimator" data-testid="product-cp-estimator" data-market-currency={activeCurrency}>
                   <div className="product-cp-estimator__header">

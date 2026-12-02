@@ -38,6 +38,10 @@ import type { PaymentMethodDetail } from '../../utils/paymentMethods';
 export type CheckoutBillingContextValue = {
   currency?: CurrencyCode;
   payableAmountMxn?: number;
+  appliedGuestPromoCode?: string;
+  onRemoveGuestPromoCode?: () => void;
+  loyaltyTierMultiplier?: number;
+  estimatedLoyaltyPoints?: number;
 };
 
 export const CheckoutBillingContext = React.createContext<CheckoutBillingContextValue>({});
@@ -862,9 +866,11 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
 
 type CheckoutOrderSummaryLinesProps = {
   t: Translate;
+  isGuestCheckout?: boolean;
   cartTotal: number;
   discountAmount?: number;
   showDiscount?: boolean;
+  guestPromoCode?: string;
   customerNote?: string;
   formatMoney: MoneyFmt;
   shippingQuoteReady: boolean;
@@ -881,9 +887,11 @@ type CheckoutOrderSummaryLinesProps = {
 
 const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   t,
+  isGuestCheckout = false,
   cartTotal,
   discountAmount = 0,
   showDiscount = false,
+  guestPromoCode = '',
   customerNote = '',
   formatMoney,
   shippingQuoteReady,
@@ -903,6 +911,9 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
   const mxnPayableAmount = typeof billingContext.payableAmountMxn === 'number'
     ? billingContext.payableAmountMxn
     : Math.max(0, Number(cartTotal || 0) - Number(discountAmount || 0));
+  const estimatedLoyaltyPoints = typeof billingContext.estimatedLoyaltyPoints === 'number'
+    ? Math.max(0, Math.floor(billingContext.estimatedLoyaltyPoints))
+    : Math.max(0, Math.floor(Math.max(0, mxnPayableAmount) * (billingContext.loyaltyTierMultiplier ?? 1)));
 
   return (
   <div className="checkout-page__couponSummary">
@@ -912,9 +923,12 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
       </span>
     </div>
     {showDiscount && discountAmount > 0 ? (
-      <div>
+      <div data-checkout-discount-line="true">
         <span className="checkout-page__text checkout-page__text--success">
-          {t('pages.checkout.couponDiscount')}: <span className="commerce-money">-{formatMoney(discountAmount)}</span>
+          {guestPromoCode
+            ? t('pages.checkout.promoCodeGuestDiscount', { code: guestPromoCode })
+            : t('pages.checkout.couponDiscount')}:{' '}
+          <span className="commerce-money">-{formatMoney(discountAmount)}</span>
         </span>
       </div>
     ) : null}
@@ -961,6 +975,24 @@ const CheckoutOrderSummaryLines: React.FC<CheckoutOrderSummaryLinesProps> = ({
         <span className={shippingQuoteReady ? 'commerce-money' : 'checkout-page__pendingAmount'}>{payableAmountText}</span>
       </span>
     </div>
+    {estimatedLoyaltyPoints > 0 ? (
+      <div
+        className="checkout-page__loyaltyPreview"
+        data-checkout-loyalty-preview="true"
+      >
+        <ShopIcon path={SI.star} className="checkout-page__loyaltyPreviewIcon" />
+        <div className="checkout-page__loyaltyPreviewBody">
+          <span className="checkout-page__loyaltyPreviewTitle">
+            {t('pages.checkout.loyaltyEarnTitle')}
+          </span>
+          <span className="checkout-page__loyaltyPreviewText" data-checkout-loyalty-points={estimatedLoyaltyPoints}>
+            {isGuestCheckout
+              ? t('pages.checkout.loyaltyEarnGuestHint', { points: estimatedLoyaltyPoints })
+              : t('pages.checkout.loyaltyEarnEstimate', { points: estimatedLoyaltyPoints })}
+          </span>
+        </div>
+      </div>
+    ) : null}
     {showMxnDisclosure ? (
       <ShopAlert
         type="info"
@@ -1261,6 +1293,9 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
   payableAmountText,
   onSelectCoupon,
 }) => {
+  const billingContext = React.useContext(CheckoutBillingContext);
+  const appliedGuestPromoCode = isGuestCheckout ? String(billingContext.appliedGuestPromoCode || '').trim() : '';
+  const onRemoveGuestPromoCode = isGuestCheckout ? billingContext.onRemoveGuestPromoCode : undefined;
   const showGiftRewardBanner = Boolean(giftEligible && giftUnlocked && !giftBannerDismissed);
   const giftCloseLabel = t('common.close', { defaultValue: 'Close' });
   const giftRewardBanner = showGiftRewardBanner ? (
@@ -1329,8 +1364,21 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
           disabled={promoCodeApplying}
           onClick={() => void onApplyPromoCode()}
         >
-          {promoCodeApplying ? t('pages.checkout.promoCodeApplying') : t('pages.checkout.promoCodeApply')}
+          {promoCodeApplying
+            ? (isGuestCheckout ? t('pages.checkout.promoCodeChecking') : t('pages.checkout.promoCodeApplying'))
+            : t('pages.checkout.promoCodeApply')}
         </ShopButton>
+        {appliedGuestPromoCode && onRemoveGuestPromoCode ? (
+          <ShopButton
+            type="default"
+            className="checkout-page__promoCodeRemoveBtn"
+            data-checkout-promo-remove="true"
+            disabled={promoCodeApplying}
+            onClick={onRemoveGuestPromoCode}
+          >
+            {t('pages.checkout.promoCodeRemove')}
+          </ShopButton>
+        ) : null}
       </div>
       {promoCodeFeedback ? (
         <ShopAlert
@@ -1448,6 +1496,7 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
         ) : null}
         <CheckoutOrderSummaryLines
           t={t}
+          isGuestCheckout={false}
           cartTotal={cartTotal}
           discountAmount={discountAmount}
           showDiscount
@@ -1477,7 +1526,11 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
       {promoCodeBox}
       <CheckoutOrderSummaryLines
         t={t}
+        isGuestCheckout
         cartTotal={cartTotal}
+        discountAmount={discountAmount}
+        showDiscount={discountAmount > 0}
+        guestPromoCode={appliedGuestPromoCode}
         customerNote={customerNote}
         formatMoney={formatMoney}
         shippingQuoteReady={shippingQuoteReady}

@@ -63,6 +63,7 @@ const StockAlerts: React.FC = () => {
   const [alerts, setAlerts] = useState<StockAlertEntry[]>(() => readStockAlerts());
   const [backendSynced, setBackendSynced] = useState(false);
   const [products, setProducts] = useState<Record<number, Product>>({});
+  const [alertsLoading, setAlertsLoading] = useState<boolean>(() => Boolean(getLocalStorageItem('token')));
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -128,12 +129,14 @@ const StockAlerts: React.FC = () => {
         backendSyncAbortRef.current?.abort();
         backendSyncAbortRef.current = null;
         setBackendSynced(false);
+        setAlertsLoading(false);
         setLoadError('');
         setAlerts(readStockAlerts());
         return;
       }
       if (prevToken && prevToken !== nextToken) {
         setBackendSynced(false);
+        setAlertsLoading(true);
         setReloadKey((value) => value + 1);
       }
     };
@@ -173,20 +176,25 @@ const StockAlerts: React.FC = () => {
   useEffect(() => {
     if (!isAuthenticated) {
       setBackendSynced(false);
+      setAlertsLoading(false);
       return;
     }
     const abortController = createApiAbortController();
     backendSyncAbortRef.current?.abort();
     backendSyncAbortRef.current = abortController;
     const syncAccountAlerts = async () => {
-      setLoading(true);
+      setAlertsLoading(true);
       internalAlertMutationRef.current = true;
       try {
         const serverAlerts = await syncGuestStockAlertsToAccount({ signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
-        setAlerts(serverAlerts.map(mapBackendAlertToEntry));
+        const mappedAlerts = serverAlerts.map(mapBackendAlertToEntry);
+        setAlerts(mappedAlerts);
         setBackendSynced(true);
         setLoadError('');
+        if (mappedAlerts.length > 0) {
+          setLoading(true);
+        }
       } catch (error: unknown) {
         if (!mountedRef.current || abortController.signal.aborted) return;
         const localizedError = getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language);
@@ -197,7 +205,7 @@ const StockAlerts: React.FC = () => {
           backendSyncAbortRef.current = null;
         }
         if (mountedRef.current && !abortController.signal.aborted) {
-          setLoading(false);
+          setAlertsLoading(false);
         }
       }
     };
@@ -209,6 +217,12 @@ const StockAlerts: React.FC = () => {
   }, [isAuthenticated, language, reloadKey, t]);
 
   useEffect(() => {
+    if (isAuthenticated && !backendSynced) {
+      productFetchAbortRef.current?.abort();
+      productFetchAbortRef.current = null;
+      setLoading(false);
+      return;
+    }
     const loadProducts = async () => {
       const requestSeq = productFetchSeqRef.current + 1;
       productFetchSeqRef.current = requestSeq;
@@ -258,7 +272,7 @@ const StockAlerts: React.FC = () => {
       }
     };
     loadProducts();
-  }, [alerts, language, reloadKey, t]);
+  }, [alerts, backendSynced, isAuthenticated, language, reloadKey, t]);
 
   const removeAlert = async (productId: number) => {
     if (!mountedRef.current) return;
@@ -485,6 +499,7 @@ const StockAlerts: React.FC = () => {
     alertCount: alerts.length,
   });
 
+  const effectiveLoading = alertsLoading || loading;
   const panelProps: StockAlertsPanelsProps = buildStockAlertsPanelProps({
     t,
     language,
@@ -494,7 +509,7 @@ const StockAlerts: React.FC = () => {
     isAuthenticated,
     backendSynced,
     alerts,
-    loading,
+    loading: effectiveLoading,
     loadError,
     hasStaleProductData,
     visibleStockAlertInsights,

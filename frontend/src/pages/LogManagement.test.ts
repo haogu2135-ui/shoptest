@@ -70,4 +70,17 @@ describe('LogManagement mobile RangePicker guards', () => {
     expect(pageSource).toContain('void downloadLogs();');
     expect((pageSource.match(/onPressEnter=/g) || []).length).toBeGreaterThanOrEqual(2);
   });
+
+  it('wires inline log preview with limit selector, truncation alert, monospace viewer, and clipboard copy', () => {
+    expect(pageSource).toContain('adminApi.previewLogs({');
+    expect(pageSource).toContain("t('pages.logAdmin.previewTitle')");
+    expect(pageSource).toContain("t('pages.logAdmin.previewAction')");
+    expect(pageSource).toContain("t('pages.logAdmin.previewLimitLabel')");
+    expect(pageSource).toContain("t('pages.logAdmin.previewSummary'");
+    expect(pageSource).toContain("t('pages.logAdmin.previewTruncated'");
+    expect(pageSource).toContain("t('pages.logAdmin.previewEmpty')");
+    expect(pageSource).toContain("t('pages.logAdmin.copyPreview')");
+    expect(pageSource).toContain("t('pages.logAdmin.copiedPreview')");
+    expect(pageSource).toContain('data-testid="log-preview-viewer"');
+  });
 });

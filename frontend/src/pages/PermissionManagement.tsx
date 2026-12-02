@@ -16,6 +16,7 @@ import {
   ADMIN_NAV_PAGE_PERMISSIONS,
   ADMIN_PAGE_PERMISSIONS,
   ADMIN_PERMISSION_FALLBACK_LABELS,
+  PERMISSIONS_PAGE_PERMISSION,
   adminPermissionLabelKey,
   getEffectiveRole,
   isSuperAdminRole,
@@ -35,7 +36,22 @@ import './PermissionManagement.css';
 const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 const RESERVED_ROLE_CODES = new Set(['USER', 'ADMIN', 'SUPER_ADMIN']);
-const NAV_PERMISSION_SET = new Set<string>(ADMIN_NAV_PAGE_PERMISSIONS);
+const LOYALTY_PAGE_PERMISSION = 'loyalty';
+const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';
+const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>([PERMISSIONS_PAGE_PERMISSION]);
+const EXTRA_CUSTOM_ROLE_PERMISSIONS = [LOYALTY_PAGE_PERMISSION, LOYALTY_ADJUST_PERMISSION] as const;
+const EXTRA_PERMISSION_LABEL_KEYS: Record<string, string> = {
+  [LOYALTY_PAGE_PERMISSION]: 'adminLayout.loyalty',
+  [LOYALTY_ADJUST_PERMISSION]: 'adminLayout.loyaltyAdjustActions',
+};
+const CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS = Array.from(new Set([
+  ...ADMIN_PAGE_PERMISSIONS.filter((permission) => !CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission)),
+  ...EXTRA_CUSTOM_ROLE_PERMISSIONS,
+]));
+const NAV_PERMISSION_SET = new Set<string>([
+  ...ADMIN_NAV_PAGE_PERMISSIONS,
+  LOYALTY_PAGE_PERMISSION,
+]);
 const COLLAPSED_PERMISSION_TAG_LIMIT = 8;
 
 type PermissionGroupSpec = {
@@ -48,7 +64,7 @@ const PERMISSION_GROUP_SPECS: PermissionGroupSpec[] = [
   { key: 'dashboard', labelKey: 'adminLayout.groupDashboard', prefixes: ['dashboard'] },
   { key: 'catalog', labelKey: 'adminLayout.groupCatalog', prefixes: ['products', 'brands', 'categories', 'pet-gallery'] },
   { key: 'orders', labelKey: 'adminLayout.groupOrders', prefixes: ['orders', 'logistics-carriers', 'coupons', 'seckill', 'announcements'] },
-  { key: 'customers', labelKey: 'adminLayout.groupCustomers', prefixes: ['users', 'permissions', 'support', 'reviews', 'questions', 'notifications'] },
+  { key: 'customers', labelKey: 'adminLayout.groupCustomers', prefixes: ['users', 'loyalty', 'support', 'reviews', 'questions', 'notifications'] },
   { key: 'system', labelKey: 'adminLayout.groupSystem', prefixes: ['system', 'registry', 'config-center', 'traffic-control', 'alerts', 'bugs', 'audit-logs', 'ip-blacklist', 'logs'] },
 ];
 
@@ -59,13 +75,13 @@ const matchesPermissionPrefix = (permission: string, prefix: string) => (
 const buildGroupedPermissions = (): Array<{ key: string; labelKey: string; permissions: string[] }> => {
   const assigned = new Set<string>();
   const groups = PERMISSION_GROUP_SPECS.map((spec) => {
-    const matched = ADMIN_PAGE_PERMISSIONS.filter((permission) => (
+    const matched = CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS.filter((permission) => (
       !assigned.has(permission) && spec.prefixes.some((prefix) => matchesPermissionPrefix(permission, prefix))
     ));
     matched.forEach((permission) => assigned.add(permission));
     return { key: spec.key, labelKey: spec.labelKey, permissions: matched };
   });
-  const remaining = ADMIN_PAGE_PERMISSIONS.filter((permission) => !assigned.has(permission));
+  const remaining = CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS.filter((permission) => !assigned.has(permission));
   if (remaining.length > 0) {
     const systemGroup = groups.find((group) => group.key === 'system');
     if (systemGroup) {
@@ -75,7 +91,7 @@ const buildGroupedPermissions = (): Array<{ key: string; labelKey: string; permi
   return groups.filter((group) => group.permissions.length > 0);
 };
 
-const PERMISSION_GROUPS = buildGroupedPermissions();
+export const PERMISSION_GROUPS = buildGroupedPermissions();
 
 const isReservedRole = (role?: AdminRole | null) => RESERVED_ROLE_CODES.has(String(role?.code || '').trim().toUpperCase());
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
@@ -110,6 +126,8 @@ const PermissionManagement: React.FC = () => {
   const savingRef = useRef(false);
 
   const formatPermissionLabel = useCallback((permission: string) => {
+    const extraLabelKey = EXTRA_PERMISSION_LABEL_KEYS[permission];
+    if (extraLabelKey) return t(extraLabelKey);
     const labelKey = adminPermissionLabelKey(permission);
     const fallbackLabel = ADMIN_PERMISSION_FALLBACK_LABELS[permission];
     return fallbackLabel ? t(labelKey, { defaultValue: fallbackLabel }) : t(labelKey);
@@ -231,7 +249,11 @@ const PermissionManagement: React.FC = () => {
     form.resetFields();
     form.setFieldsValue(
       role
-        ? { ...role, status: role.status || 'ACTIVE' }
+        ? {
+          ...role,
+          status: role.status || 'ACTIVE',
+          permissions: (role.permissions || []).filter((permission) => !CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission)),
+        }
         : { code: '', name: '', description: '', status: 'ACTIVE', permissions: ['dashboard', 'support'] },
     );
     setModalOpen(true);
@@ -280,7 +302,10 @@ const PermissionManagement: React.FC = () => {
     try {
       const values = await form.validateFields();
       if (!mountedRef.current) return;
-      const payload = { ...editingRole, ...values };
+      const sanitizedPermissions = Array.isArray(values.permissions)
+        ? values.permissions.filter((permission: string) => !CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission))
+        : [];
+      const payload = { ...editingRole, ...values, permissions: sanitizedPermissions };
       const wasActive = Boolean(editingRole) && String(editingRole?.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
       const nextStatus = String(values.status || 'ACTIVE').trim().toUpperCase();
       if (wasActive && nextStatus === 'INACTIVE') {

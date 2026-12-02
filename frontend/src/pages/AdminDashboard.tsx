@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Col, Row, Table } from 'antd';
 import {
-  ShopOutlined, ShoppingOutlined, TeamOutlined, DollarOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, RiseOutlined, TruckOutlined, DownloadOutlined,
+  ShopOutlined, ShoppingOutlined, TeamOutlined, DollarOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, RiseOutlined, TruckOutlined, DownloadOutlined, GiftOutlined, MailOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type {
+  AbandonedCartInsights,
   AbandonedCartProductItem,
+  AdminLoyaltySummary,
   DashboardCouponRoiItem,
   DashboardStats,
   DashboardStockAlertDemandItem,
@@ -22,9 +24,13 @@ import { formatSafeDateTime } from '../utils/dateFormat';
 import PageError from '../components/PageError';
 import { resolveProductImage } from '../utils/productMedia';
 import { isAdminRole } from '../utils/roles';
+import { getEffectiveRole, hasAdminPermission, isSuperAdminRole } from '../utils/roles';
+import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { cancelIdleTask, scheduleIdleTask, type ScheduledIdleTask } from '../utils/idleScheduler';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
+import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
+import ShopConfirm from '../components/ShopConfirm';
 import ShopSkeleton from '../components/ShopSkeleton';
 import ShopProgress from '../components/ShopProgress';
 import ShopStatistic from '../components/ShopStatistic';
@@ -111,10 +117,20 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
   const padding = { top: 16, right: rightPadding, bottom: 36, left: leftPadding };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
-  const barWidth = Math.max(8, Math.min(28, chartWidth / data.length * 0.42));
-  const plotInset = data.length > 1 ? Math.max(12, Math.ceil(barWidth / 2) + 6) : 0;
+  const approxSlotWidth = chartWidth / Math.max(1, data.length);
+  const plotInset = data.length > 1 ? Math.min(16, Math.max(4, Math.ceil(approxSlotWidth * 0.35))) : 0;
   const plotWidth = Math.max(1, chartWidth - plotInset * 2);
   const step = data.length > 1 ? plotWidth / (data.length - 1) : chartWidth;
+  const barWidth = data.length > 1
+    ? Math.max(0.75, Math.min(28, Number((step * 0.56).toFixed(2))))
+    : 28;
+  const barRadius = Math.min(4, Number((barWidth / 2).toFixed(2)));
+  const pointRadius = data.length > 60 ? 1.5 : data.length > 31 ? 2.5 : 4;
+  const maxVisibleTicks = Math.max(2, Math.floor(plotWidth / 56));
+  const tickStride = data.length <= maxVisibleTicks
+    ? 1
+    : Math.ceil((data.length - 1) / Math.max(1, maxVisibleTicks - 1));
+  const minFinalTickGapPx = 44;
   const revenuePoints = data.map((item, index) => {
     const x = padding.left + (data.length > 1 ? plotInset + index * step : chartWidth / 2);
     const y = padding.top + chartHeight - (Number(item.revenue || 0) / maxRevenue) * chartHeight;
@@ -173,8 +189,9 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
         {data.map((item, index) => {
           const x = padding.left + (data.length > 1 ? plotInset + index * step : chartWidth / 2);
           const barHeight = (Number(item.orders || 0) / maxOrders) * chartHeight;
-          const tickStride = data.length > 18 ? 5 : data.length > 10 ? 2 : 1;
-          const showDateTick = index === 0 || index === data.length - 1 || index % tickStride === 0;
+          const isLast = index === data.length - 1;
+          const tooCloseToLast = !isLast && data.length > 1 && (data.length - 1 - index) * step < minFinalTickGapPx;
+          const showDateTick = index === 0 || isLast || (index % tickStride === 0 && !tooCloseToLast);
           return (
             <g key={item.date}>
               <rect
@@ -182,11 +199,12 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                 y={padding.top + chartHeight - barHeight}
                 width={barWidth}
                 height={barHeight}
-                rx={4}
+                rx={barRadius}
                 fill="#91caff"
+                data-testid="trend-chart-bar"
               />
               {showDateTick ? (
-                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#595959">
+                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#595959" data-testid="trend-chart-x-tick">
                   {item.date.slice(5)}
                 </text>
               ) : null}
@@ -196,7 +214,7 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
         <path d={path} fill="none" stroke="#ee4d2d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {revenuePoints.map((point) => (
           <g key={point.item.date}>
-            <circle cx={point.x} cy={point.y} r={4} fill="#ee4d2d" />
+            <circle cx={point.x} cy={point.y} r={pointRadius} fill="#ee4d2d" />
             <title>{`${point.item.date}: ${formatMoney(Number(point.item.revenue || 0))} / ${point.item.orders} ${labels.orderUnit}`}</title>
           </g>
         ))}
@@ -421,6 +439,22 @@ DonutChart.displayName = 'DonutChart';
 const DASHBOARD_TREND_RANGES = [7, 14, 30, 90] as const;
 type DashboardTrendRange = (typeof DASHBOARD_TREND_RANGES)[number];
 type DashboardOpsTab = 'actions' | 'returns' | 'sla';
+type CustomDateRange = { startDate: string; endDate: string };
+
+const MAX_CUSTOM_RANGE_DAYS = 365;
+const ABANDONED_STALE_WINDOW_PRESETS = [
+  { hours: 6, labelKey: 'pages.adminDashboard.abandonedWindow6h' },
+  { hours: 24, labelKey: 'pages.adminDashboard.abandonedWindow24h' },
+  { hours: 72, labelKey: 'pages.adminDashboard.abandonedWindow72h' },
+  { hours: 168, labelKey: 'pages.adminDashboard.abandonedWindow7d' },
+] as const;
+
+const getInclusiveRangeDays = (startDate: string, endDate: string): number => {
+  const startMs = Date.parse(`${startDate}T00:00:00Z`);
+  const endMs = Date.parse(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 0;
+  return Math.floor(Math.abs(endMs - startMs) / 86_400_000) + 1;
+};
 
 const escapeDashboardCsvCell = (value: string | number | null | undefined): string => {
   const raw = String(value ?? '');
@@ -438,12 +472,35 @@ const AdminDashboard: React.FC = () => {
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
   const [draftStartDate, setDraftStartDate] = useState('');
   const [draftEndDate, setDraftEndDate] = useState('');
-  const [appliedCustomRange, setAppliedCustomRange] = useState<{ startDate: string; endDate: string } | null>(null);
+  const [appliedCustomRange, setAppliedCustomRange] = useState<CustomDateRange | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeOpsTab, setActiveOpsTab] = useState<DashboardOpsTab>('actions');
   const [loadError, setLoadError] = useState('');
   const [deferredPanelsReady, setDeferredPanelsReady] = useState(false);
+  const [currentRole, setCurrentRole] = useState('');
+  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const [permissionsReady, setPermissionsReady] = useState(false);
+  const [loyaltySummary, setLoyaltySummary] = useState<AdminLoyaltySummary | null>(null);
+  const [abandonedWindowHours, setAbandonedWindowHours] = useState<number>(24);
+  const [abandonedCartOverride, setAbandonedCartOverride] = useState<AbandonedCartInsights | null>(null);
+  const [abandonedLoading, setAbandonedLoading] = useState(false);
+  const [abandonedRemindLoading, setAbandonedRemindLoading] = useState<'dryRun' | 'send' | null>(null);
+  const [abandonedRemindConfirmOpen, setAbandonedRemindConfirmOpen] = useState(false);
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
+  const effectiveRole = getEffectiveRole(currentRole || user?.role);
+  const isSuperAdmin = isSuperAdminRole(effectiveRole);
+  const canSee = useCallback(
+    (permission: string) => hasAdminPermission(adminPermissions, effectiveRole, permission),
+    [adminPermissions, effectiveRole],
+  );
+  const canSeeOrders = canSee('orders');
+  const canSeeProducts = canSee('products');
+  const canSeeInventory = canSee('products') || canSee('inventory');
+  const canSeeAuditLogs = canSee('audit-logs');
+  const canSeeUsers = canSee('users');
+  const canSeeLoyalty = canSee('users') || canSee('loyalty');
+  const canRemindAbandonedCarts = canSee('dashboard');
   const formatOrderStatusLabel = (status?: string) => {
     const rawStatus = String(status || '').trim();
     const normalizedStatus = normalizeStatusCode(rawStatus);
@@ -524,9 +581,86 @@ const AdminDashboard: React.FC = () => {
 
   const accessDeniedHandledRef = useRef(false);
   const dashboardAbortRef = useRef<AbortController | null>(null);
+  const abandonedAbortRef = useRef<AbortController | null>(null);
   const hasLoadedStatsRef = useRef(false);
+  const lastSuccessfulRangeRef = useRef<{ trendDays: DashboardTrendRange; appliedCustomRange: CustomDateRange | null }>({
+    trendDays: 7,
+    appliedCustomRange: null,
+  });
+  const skipNextFetchRef = useRef(false);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!token || !isAdminRole(user?.role)) {
+      setCurrentRole('');
+      setAdminPermissions([]);
+      setPermissionsReady(true);
+      return;
+    }
+    if (typeof adminApi.getMyPermissions !== 'function') {
+      setCurrentRole(getEffectiveRole(user?.role));
+      setPermissionsReady(true);
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    adminApi.getMyPermissions({ signal: abortController.signal })
+      .then((res) => {
+        if (disposed || abortController.signal.aborted) return;
+        setCurrentRole(getEffectiveRole(res.data?.role, res.data?.roleCode));
+        setAdminPermissions(Array.isArray(res.data?.permissions) ? res.data.permissions : []);
+        setPermissionsReady(true);
+      })
+      .catch((error: unknown) => {
+        if (disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('AdminDashboard.loadPermissions', error);
+        setCurrentRole(getEffectiveRole(user?.role));
+        setAdminPermissions([]);
+        setPermissionsReady(true);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [authLoading, token, user?.role]);
+
+  useEffect(() => {
+    if (authLoading || !token || !isAdminRole(user?.role) || !permissionsReady || !canSeeLoyalty) {
+      setLoyaltySummary(null);
+      return;
+    }
+    if (typeof adminApi.getLoyaltySummary !== 'function') {
+      setLoyaltySummary(null);
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    adminApi.getLoyaltySummary({ signal: abortController.signal })
+      .then((res) => {
+        if (disposed || abortController.signal.aborted) return;
+        setLoyaltySummary(res.data || null);
+      })
+      .catch((error: unknown) => {
+        if (disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('AdminDashboard.loadLoyaltySummary', error);
+        setLoyaltySummary(null);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [authLoading, canSeeLoyalty, permissionsReady, token, user?.role]);
+
+  useEffect(() => () => {
+    abandonedAbortRef.current?.abort();
+    abandonedAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      return;
+    }
     let disposed = false;
     const abortController = createApiAbortController();
     dashboardAbortRef.current?.abort();
@@ -565,11 +699,25 @@ const AdminDashboard: React.FC = () => {
         const res = await fetchDashboard();
         if (disposed || abortController.signal.aborted || dashboardAbortRef.current !== abortController) return;
         hasLoadedStatsRef.current = true;
+        lastSuccessfulRangeRef.current = { trendDays, appliedCustomRange };
         setStats(res.data);
         setLoadError('');
       } catch (error: unknown) {
         if (disposed || abortController.signal.aborted || dashboardAbortRef.current !== abortController) return;
-        setLoadError(getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language));
+        const errorMessage = getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language);
+        setLoadError(errorMessage);
+        if (hasLoadedStatsRef.current) {
+          message.warning(t('pages.adminDashboard.staleDataWarning'));
+          const previousRange = lastSuccessfulRangeRef.current;
+          const customChanged = (appliedCustomRange?.startDate || '') !== (previousRange.appliedCustomRange?.startDate || '')
+            || (appliedCustomRange?.endDate || '') !== (previousRange.appliedCustomRange?.endDate || '');
+          const daysChanged = trendDays !== previousRange.trendDays;
+          if (customChanged || daysChanged) {
+            skipNextFetchRef.current = true;
+            setAppliedCustomRange(previousRange.appliedCustomRange);
+            setTrendDays(previousRange.trendDays);
+          }
+        }
       } finally {
         if (dashboardAbortRef.current === abortController) {
           dashboardAbortRef.current = null;
@@ -588,7 +736,7 @@ const AdminDashboard: React.FC = () => {
       }
       abortController.abort();
     };
-  }, [appliedCustomRange, authLoading, language, navigate, t, token, trendDays, user?.role]);
+  }, [appliedCustomRange, authLoading, language, navigate, reloadTick, t, token, trendDays, user?.role]);
 
   useEffect(() => {
     if (!stats) {
@@ -642,24 +790,24 @@ const AdminDashboard: React.FC = () => {
               onClick: () => window.location.reload(),
               type: 'primary',
             },
-            {
+            ...(canSeeOrders ? [{
               key: 'orders',
               label: t('pages.adminDashboard.orders'),
               onClick: () => navigate('/admin/orders'),
-              type: 'default',
-            },
-            {
+              type: 'default' as const,
+            }] : []),
+            ...(isSuperAdmin ? [{
               key: 'system',
               label: t('pages.adminDashboard.paymentReturnOps.providerReadinessAction'),
               onClick: () => navigate('/admin/system'),
-              type: 'default',
-            },
-            {
+              type: 'default' as const,
+            }] : []),
+            ...(canSeeProducts ? [{
               key: 'products',
               label: t('pages.adminDashboard.products'),
               onClick: () => navigate('/admin/products'),
-              type: 'default',
-            },
+              type: 'default' as const,
+            }] : []),
           ]}
         />
       </div>
@@ -801,6 +949,7 @@ const AdminDashboard: React.FC = () => {
       text: t('pages.adminDashboard.actionPendingPaymentText'),
       tone: pendingPaymentOrders > 0 ? 'warning' : 'calm',
       target: '/admin/orders?status=PENDING_PAYMENT',
+      canNavigate: canSeeOrders,
     },
     {
       key: 'shipment',
@@ -809,6 +958,7 @@ const AdminDashboard: React.FC = () => {
       text: t('pages.adminDashboard.actionPendingShipmentText'),
       tone: pendingShipmentOrders > 0 ? 'info' : 'calm',
       target: '/admin/orders?status=PENDING_SHIPMENT',
+      canNavigate: canSeeOrders,
     },
     {
       key: 'stock',
@@ -817,6 +967,7 @@ const AdminDashboard: React.FC = () => {
       text: t('pages.adminDashboard.actionLowStockText'),
       tone: lowStockProducts > 0 ? 'danger' : 'calm',
       target: '/admin/inventory',
+      canNavigate: canSeeInventory,
     },
     {
       key: 'tracking',
@@ -825,6 +976,7 @@ const AdminDashboard: React.FC = () => {
       text: t('pages.adminDashboard.actionMissingTrackingText'),
       tone: missingTrackingOrders > 0 ? 'warning' : 'calm',
       target: '/admin/orders?quick=MISSING_TRACKING',
+      canNavigate: canSeeOrders,
     },
     {
       key: 'refunds',
@@ -833,6 +985,7 @@ const AdminDashboard: React.FC = () => {
       text: t('pages.adminDashboard.actionRefundsText', { amount: formatMoney(refundedAmount) }),
       tone: refundedOrders > 0 ? 'warning' : 'calm',
       target: '/admin/audit-logs?view=refunds',
+      canNavigate: canSeeAuditLogs,
     },
   ];
   let openActionCount = 0;
@@ -851,6 +1004,7 @@ const AdminDashboard: React.FC = () => {
       value: pendingPaymentOrders,
       target: '/admin/orders?status=PENDING_PAYMENT',
       tone: pendingPaymentOrders > 0 ? 'watch' : 'ready',
+      canNavigate: canSeeOrders,
     },
     {
       key: 'fulfillment',
@@ -859,6 +1013,7 @@ const AdminDashboard: React.FC = () => {
       value: pendingShipmentOrders,
       target: '/admin/orders?status=PENDING_SHIPMENT',
       tone: pendingShipmentOrders > 0 ? 'risk' : 'ready',
+      canNavigate: canSeeOrders,
     },
     {
       key: 'stock',
@@ -867,6 +1022,7 @@ const AdminDashboard: React.FC = () => {
       value: lowStockProducts,
       target: '/admin/inventory',
       tone: lowStockProducts > 0 ? 'watch' : 'ready',
+      canNavigate: canSeeInventory,
     },
     {
       key: 'afterSales',
@@ -875,6 +1031,7 @@ const AdminDashboard: React.FC = () => {
       value: returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments,
       target: '/admin/orders?quick=AFTER_SALES',
       tone: returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments > 0 ? 'risk' : 'ready',
+      canNavigate: canSeeOrders,
     },
   ];
   const dashboardProductName = (item: { id?: number; productId?: number; name?: string; productName?: string }) => (
@@ -915,8 +1072,8 @@ const AdminDashboard: React.FC = () => {
   const orderFunnel = stats.orderFunnel;
   const couponRoi = stats.couponRoi || [];
   const topStockAlertDemand = stats.topStockAlertDemand || [];
-  const abandonedCartInsights = stats.abandonedCartInsights;
-  const abandonedStaleHours = Number(abandonedCartInsights?.staleHours || 24);
+  const abandonedCartInsights = abandonedCartOverride ?? stats.abandonedCartInsights;
+  const abandonedStaleHours = Number(abandonedCartInsights?.staleHours || abandonedWindowHours || 24);
   const abandonedCartCount = Number(abandonedCartInsights?.abandonedCartCount || 0);
   const abandonedItemCount = Number(abandonedCartInsights?.abandonedItemCount || 0);
   const abandonedValue = Number(abandonedCartInsights?.abandonedValue || 0);
@@ -931,6 +1088,70 @@ const AdminDashboard: React.FC = () => {
       ? `${stats.dateRange.startDate} ~ ${stats.dateRange.endDate}`
       : t('pages.adminDashboard.rangeDaysLabel', { days: trendDays }));
 
+  const effectivePaidOrders = periodComparison ? Number(periodComparison.current.paidOrders || 0) : Number(stats.paidOrders || 0);
+  const effectiveAverageOrderValue = periodComparison ? Number(periodComparison.current.averageOrderValue || 0) : Number(stats.averageOrderValue || 0);
+  const effectiveNetRevenue = periodComparison ? Number(periodComparison.current.netRevenue || 0) : netRevenue;
+  const effectiveRefundedAmount = periodComparison ? Number(periodComparison.current.refundedAmount || 0) : refundedAmount;
+
+  const handleAbandonedWindowSelect = async (hours: number) => {
+    setAbandonedWindowHours(hours);
+    if (typeof adminApi.getAbandonedCarts !== 'function') return;
+    abandonedAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    abandonedAbortRef.current = abortController;
+    setAbandonedLoading(true);
+    try {
+      const res = await adminApi.getAbandonedCarts(hours, 10, { signal: abortController.signal });
+      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
+      setAbandonedCartOverride(res.data || null);
+    } catch (error: unknown) {
+      if (abortController.signal.aborted || abandonedAbortRef.current !== abortController) return;
+      message.error(getApiErrorMessage(error, t('pages.adminDashboard.loadFailed'), language));
+    } finally {
+      if (abandonedAbortRef.current === abortController) {
+        abandonedAbortRef.current = null;
+      }
+      if (!abortController.signal.aborted) {
+        setAbandonedLoading(false);
+      }
+    }
+  };
+
+  const handleRemindAbandonedCarts = async (dryRun: boolean) => {
+    if (!canRemindAbandonedCarts) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (typeof adminApi.remindAbandonedCarts !== 'function') return;
+    setAbandonedRemindLoading(dryRun ? 'dryRun' : 'send');
+    try {
+      const res = await adminApi.remindAbandonedCarts({
+        staleHours: abandonedStaleHours,
+        limit: 20,
+        dryRun,
+      });
+      const payload = res.data;
+      if (dryRun) {
+        message.info(t('pages.adminDashboard.abandonedRemindDryRunResult', {
+          eligible: Number(payload?.eligibleCount || 0),
+          candidates: Number(payload?.candidates || 0),
+          skipped: Number(payload?.skippedCooldown || 0),
+        }));
+      } else {
+        setAbandonedRemindConfirmOpen(false);
+        message.success(t('pages.adminDashboard.abandonedRemindSuccess', {
+          sent: Number(payload?.sent || 0),
+          skipped: Number(payload?.skippedCooldown || 0),
+          failed: Number(payload?.failed || 0),
+        }));
+      }
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('pages.adminDashboard.abandonedRemindFailed'), language));
+    } finally {
+      setAbandonedRemindLoading(null);
+    }
+  };
+
   const handleExportCsv = () => {
     const kpiRows: Array<[string, string | number]> = [
       [t('pages.adminDashboard.rangeLabel'), activeRangeTitle],
@@ -938,14 +1159,14 @@ const AdminDashboard: React.FC = () => {
       [t('pages.adminDashboard.orders'), Number(stats.totalOrders || 0)],
       [t('pages.adminDashboard.users'), Number(stats.totalUsers || 0)],
       [t('pages.adminDashboard.revenue'), Number(stats.totalRevenue || 0).toFixed(2)],
-      [t('pages.adminDashboard.netRevenue'), netRevenue.toFixed(2)],
-      [t('pages.adminDashboard.paidOrders'), Number(stats.paidOrders || 0)],
+      [t('pages.adminDashboard.netRevenue'), effectiveNetRevenue.toFixed(2)],
+      [t('pages.adminDashboard.paidOrders'), effectivePaidOrders],
       [t('pages.adminDashboard.pendingPayment'), pendingPaymentOrders],
       [t('pages.adminDashboard.lowStock'), lowStockProducts],
       [t('pages.adminDashboard.conversionRate'), `${Number(stats.conversionRate || 0).toFixed(2)}%`],
-      [t('pages.adminDashboard.averageOrderValue'), Number(stats.averageOrderValue || 0).toFixed(2)],
+      [t('pages.adminDashboard.averageOrderValue'), effectiveAverageOrderValue.toFixed(2)],
       [t('pages.adminDashboard.refundedOrders'), refundedOrders],
-      [t('pages.adminDashboard.refundedAmount'), refundedAmount.toFixed(2)],
+      [t('pages.adminDashboard.refundedAmount'), effectiveRefundedAmount.toFixed(2)],
       [t('pages.adminDashboard.refundRate'), `${refundRate.toFixed(2)}%`],
       [t('pages.adminDashboard.trackingCoverage'), `${trackingCoverage}%`],
     ];
@@ -976,6 +1197,22 @@ const AdminDashboard: React.FC = () => {
         Number(item.revenue || 0).toFixed(2),
       ].map(escapeDashboardCsvCell).join(',')),
       '',
+      [t('pages.adminDashboard.repeatBuyersTitle'), t('pages.adminDashboard.exportValue')].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.uniqueBuyers'), Number(repeatBuyerStats?.uniqueBuyers || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.repeatBuyersTitle'), Number(repeatBuyerStats?.repeatBuyers || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.repeatBuyerRate'), `${Number(repeatBuyerStats?.repeatBuyerRate || 0).toFixed(1)}%`].map(escapeDashboardCsvCell).join(','),
+      '',
+      [t('pages.adminDashboard.funnelTitle'), t('pages.adminDashboard.exportValue')].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelCreated'), Number(orderFunnel?.created || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelPaid'), Number(orderFunnel?.paid || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelShipped'), Number(orderFunnel?.shipped || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelCompleted'), Number(orderFunnel?.completed || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelCancelled'), Number(orderFunnel?.cancelled || 0)].map(escapeDashboardCsvCell).join(','),
+      [t('pages.adminDashboard.funnelRefunded'), Number(orderFunnel?.refunded || 0)].map(escapeDashboardCsvCell).join(','),
+      ...(orderFunnel && orderFunnel.avgHoursToShip != null && Number.isFinite(Number(orderFunnel.avgHoursToShip))
+        ? [[t('pages.adminDashboard.funnelAvgHoursToShip', { hours: Number(orderFunnel.avgHoursToShip).toFixed(1) }), Number(orderFunnel.avgHoursToShip).toFixed(1)].map(escapeDashboardCsvCell).join(',')]
+        : []),
+      '',
       [
         t('pages.adminDashboard.couponRoiTitle'),
         t('pages.adminDashboard.couponRoiClaimed'),
@@ -993,6 +1230,17 @@ const AdminDashboard: React.FC = () => {
         Number(item.attributedRevenue || 0).toFixed(2),
         Number(item.discountCost || 0).toFixed(2),
         Number(item.netRevenue || 0).toFixed(2),
+      ].map(escapeDashboardCsvCell).join(',')),
+      '',
+      [
+        t('pages.adminDashboard.stockAlertDemandTitle'),
+        t('pages.adminDashboard.stockAlertDemandStock'),
+        t('pages.adminDashboard.stockAlertDemandActive'),
+      ].map(escapeDashboardCsvCell).join(','),
+      ...topStockAlertDemand.map((item) => [
+        item.productName || `#${item.productId}`,
+        Number(item.stock || 0),
+        Number(item.activeAlerts || 0),
       ].map(escapeDashboardCsvCell).join(',')),
       '',
       [t('pages.adminDashboard.abandonedCartsTitle', { hours: abandonedStaleHours }), t('pages.adminDashboard.exportValue')].map(escapeDashboardCsvCell).join(','),
@@ -1020,10 +1268,13 @@ const AdminDashboard: React.FC = () => {
       ? URL.createObjectURL(blob)
       : '';
     const dateStamp = new Date().toISOString().slice(0, 10);
+    const rangeFilenamePart = appliedCustomRange
+      ? `${appliedCustomRange.startDate}_to_${appliedCustomRange.endDate}`
+      : `${trendDays}d`;
     if (url) {
       const link = document.createElement('a');
       link.href = url;
-      link.download = `shopmx-dashboard-${trendDays}d-${dateStamp}.csv`;
+      link.download = `shopmx-dashboard-${rangeFilenamePart}-${dateStamp}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1051,11 +1302,14 @@ const AdminDashboard: React.FC = () => {
   };
   const handleApplyCustomRange = () => {
     if (!draftStartDate || !draftEndDate) return;
-    if (draftStartDate > draftEndDate) {
-      setAppliedCustomRange({ startDate: draftEndDate, endDate: draftStartDate });
+    const [startDate, endDate] = draftStartDate > draftEndDate
+      ? [draftEndDate, draftStartDate]
+      : [draftStartDate, draftEndDate];
+    if (getInclusiveRangeDays(startDate, endDate) > MAX_CUSTOM_RANGE_DAYS) {
+      message.warning(t('pages.adminDashboard.rangeMaxDaysError', { max: MAX_CUSTOM_RANGE_DAYS }));
       return;
     }
-    setAppliedCustomRange({ startDate: draftStartDate, endDate: draftEndDate });
+    setAppliedCustomRange({ startDate, endDate });
   };
   const opsAfterSalesTotal = returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments;
   const opsTabKeys: Array<'actions' | 'returns' | 'sla'> = ['actions', 'returns', 'sla'];
@@ -1191,6 +1445,24 @@ const AdminDashboard: React.FC = () => {
       width: 140,
       render: (value: number) => <strong className="commerce-money">{formatMoney(Number(value || 0))}</strong>,
     },
+    ...(canSeeInventory ? [{
+      title: t('common.actions'),
+      key: 'inventoryDrilldown',
+      width: 112,
+      render: (_value: unknown, record: AbandonedCartProductItem) => {
+        const keyword = record.sku || record.productName || String(record.productId);
+        return (
+          <ShopButton
+            size="small"
+            type="link"
+            className="admin-dashboard__panelAction"
+            onClick={() => navigate(`/admin/inventory?keyword=${encodeURIComponent(keyword)}`)}
+          >
+            {t('pages.adminDashboard.abandonedViewInventory')}
+          </ShopButton>
+        );
+      },
+    }] : []),
   ];
 
   return (
@@ -1284,6 +1556,27 @@ const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {loadError ? (
+        <ShopAlert
+          type="warning"
+          showIcon
+          className="admin-dashboard__staleAlert"
+          data-testid="admin-dashboard-stale-warning"
+          message={t('pages.adminDashboard.staleDataWarning')}
+          description={loadError}
+          action={(
+            <ShopButton
+              size="small"
+              type="primary"
+              loading={rangeLoading}
+              onClick={() => setReloadTick((tick) => tick + 1)}
+            >
+              {t('common.refresh')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
+
       <Row gutter={[14, 14]} className="admin-dashboard__statRow admin-dashboard__statRow--primary">
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
@@ -1310,6 +1603,43 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
       </Row>
+
+      {canSeeLoyalty && loyaltySummary ? (
+        <ShopCard
+          className="admin-dashboard__loyaltyTile"
+          data-testid="admin-dashboard-loyalty-tile"
+        >
+          <div className="admin-dashboard__loyaltyTileInner">
+            <div className="admin-dashboard__loyaltyTileInfo">
+              <span className="admin-dashboard__loyaltyTileIcon" aria-hidden="true">
+                <GiftOutlined />
+              </span>
+              <div className="admin-dashboard__loyaltyTileText">
+                <ShopTypography.Text strong className="admin-dashboard__loyaltyTileTitle">
+                  {t('pages.adminDashboard.loyaltyTileTitle')}
+                </ShopTypography.Text>
+                <ShopSpace wrap size={[12, 4]} className="admin-dashboard__loyaltyTileMetrics">
+                  <ShopTag color="green">
+                    {t('pages.adminDashboard.loyaltyTileAccounts', { count: Number(loyaltySummary.totalAccounts || 0) })}
+                  </ShopTag>
+                  <ShopTag color="gold">
+                    {t('pages.adminDashboard.loyaltyTileActivePoints', { points: Number(loyaltySummary.activePointsTotal || 0) })}
+                  </ShopTag>
+                </ShopSpace>
+              </div>
+            </div>
+            {canSeeUsers ? (
+              <ShopButton
+                size="small"
+                type="primary"
+                onClick={() => navigate('/admin/users')}
+              >
+                {t('pages.adminDashboard.loyaltyTileManage')}
+              </ShopButton>
+            ) : null}
+          </div>
+        </ShopCard>
+      ) : null}
 
       <Row gutter={[14, 14]} className="admin-dashboard__contentRow admin-dashboard__analyticsRow">
         <Col xs={24} lg={16}>
@@ -1356,17 +1686,30 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <ShopCard className={lowStockProducts > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--danger admin-dashboard__statCard--interactive' : 'admin-dashboard__statCard admin-dashboard__statCard--calm admin-dashboard__statCard--interactive'}>
-            <button
-              type="button"
-              className="admin-dashboard__statCardButton"
-              aria-label={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
-              title={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
-              onClick={() => navigate('/admin/inventory')}
-            >
-              {renderScopeBadge('allTime')}
-              <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
-            </button>
+          <ShopCard
+            className={[
+              'admin-dashboard__statCard',
+              lowStockProducts > 0 ? 'admin-dashboard__statCard--danger' : 'admin-dashboard__statCard--calm',
+              canSeeInventory ? 'admin-dashboard__statCard--interactive' : '',
+            ].filter(Boolean).join(' ')}
+          >
+            {canSeeInventory ? (
+              <button
+                type="button"
+                className="admin-dashboard__statCardButton"
+                aria-label={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
+                title={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
+                onClick={() => navigate('/admin/inventory')}
+              >
+                {renderScopeBadge('allTime')}
+                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
+              </button>
+            ) : (
+              <>
+                {renderScopeBadge('allTime')}
+                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
+              </>
+            )}
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -1588,10 +1931,60 @@ const AdminDashboard: React.FC = () => {
             extra={renderScopeBadge('allTime')}
           >
             <div className="admin-dashboard__abandonedCarts" data-testid="admin-dashboard-abandoned-carts">
-              <ShopTypography.Text type="secondary">
-                {t('pages.adminDashboard.abandonedCartsSubtitle')}
-              </ShopTypography.Text>
-              <div className="admin-dashboard__abandonedKpis">
+              <div className="admin-dashboard__abandonedToolbar">
+                <ShopTypography.Text type="secondary">
+                  {t('pages.adminDashboard.abandonedCartsSubtitle')}
+                </ShopTypography.Text>
+                <div className="admin-dashboard__abandonedControls">
+                  <div
+                    className="admin-dashboard__abandonedWindowGroup"
+                    role="group"
+                    aria-label={t('pages.adminDashboard.abandonedWindowLabel')}
+                  >
+                    <span className="admin-dashboard__abandonedWindowLabel">
+                      {t('pages.adminDashboard.abandonedWindowLabel')}:
+                    </span>
+                    {ABANDONED_STALE_WINDOW_PRESETS.map((preset) => {
+                      const isActive = abandonedStaleHours === preset.hours;
+                      return (
+                        <button
+                          key={preset.hours}
+                          type="button"
+                          className={`admin-dashboard__rangeButton${isActive ? ' admin-dashboard__rangeButton--active' : ''}`}
+                          aria-pressed={isActive}
+                          disabled={abandonedLoading}
+                          onClick={() => { void handleAbandonedWindowSelect(preset.hours); }}
+                        >
+                          {t(preset.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {canRemindAbandonedCarts ? (
+                    <ShopSpace wrap size={8} className="admin-dashboard__abandonedRemindActions">
+                      <ShopButton
+                        size="small"
+                        disabled={abandonedLoading || abandonedRemindLoading !== null}
+                        loading={abandonedRemindLoading === 'dryRun'}
+                        onClick={() => { void handleRemindAbandonedCarts(true); }}
+                      >
+                        {t('pages.adminDashboard.abandonedRemindPreview')}
+                      </ShopButton>
+                      <ShopButton
+                        size="small"
+                        type="primary"
+                        icon={<MailOutlined />}
+                        disabled={abandonedLoading || abandonedRemindLoading !== null}
+                        loading={abandonedRemindLoading === 'send'}
+                        onClick={() => setAbandonedRemindConfirmOpen(true)}
+                      >
+                        {t('pages.adminDashboard.abandonedRemindAction')}
+                      </ShopButton>
+                    </ShopSpace>
+                  ) : null}
+                </div>
+              </div>
+              <div className="admin-dashboard__abandonedKpis" aria-busy={abandonedLoading}>
                 <div className="admin-dashboard__abandonedKpiCard">
                   <span className="admin-dashboard__abandonedKpiLabel">{t('pages.adminDashboard.abandonedCartsCount')}</span>
                   <strong className="admin-dashboard__abandonedKpiValue">{abandonedCartCount}</strong>
@@ -1612,9 +2005,10 @@ const AdminDashboard: React.FC = () => {
                   columns={abandonedCartColumns}
                   dataSource={abandonedTopProducts}
                   rowKey="productId"
+                  loading={abandonedLoading}
                   pagination={false}
                   size="small"
-                  scroll={{ x: 580 }}
+                  scroll={{ x: 640 }}
                 />
               ) : (
                 <div className="admin-dashboard__emptyState">
@@ -1654,20 +2048,33 @@ const AdminDashboard: React.FC = () => {
         </div>
         <div className="admin-dashboard__readinessGrid">
           {commercialReadinessItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`admin-dashboard__readinessItem admin-dashboard__readinessItem--${item.tone}`}
-              aria-label={dashboardDrilldownLabel(commercialReadinessTitle, item.label, item.value)}
-              title={dashboardDrilldownLabel(commercialReadinessTitle, item.label, item.value)}
-              onClick={() => navigate(item.target)}
-            >
-              <span className="admin-dashboard__readinessIcon">{item.icon}</span>
-              <span>
-                <strong>{item.value}</strong>
-                <small>{item.label}</small>
-              </span>
-            </button>
+            item.canNavigate ? (
+              <button
+                key={item.key}
+                type="button"
+                className={`admin-dashboard__readinessItem admin-dashboard__readinessItem--${item.tone}`}
+                aria-label={dashboardDrilldownLabel(commercialReadinessTitle, item.label, item.value)}
+                title={dashboardDrilldownLabel(commercialReadinessTitle, item.label, item.value)}
+                onClick={() => navigate(item.target)}
+              >
+                <span className="admin-dashboard__readinessIcon">{item.icon}</span>
+                <span>
+                  <strong>{item.value}</strong>
+                  <small>{item.label}</small>
+                </span>
+              </button>
+            ) : (
+              <div
+                key={item.key}
+                className={`admin-dashboard__readinessItem admin-dashboard__readinessItem--static admin-dashboard__readinessItem--${item.tone}`}
+              >
+                <span className="admin-dashboard__readinessIcon">{item.icon}</span>
+                <span>
+                  <strong>{item.value}</strong>
+                  <small>{item.label}</small>
+                </span>
+              </div>
+            )
           ))}
         </div>
       </section>
@@ -1732,18 +2139,29 @@ const AdminDashboard: React.FC = () => {
             </div>
             <div className="admin-dashboard__actionGrid">
               {operationalActions.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`admin-dashboard__actionCard admin-dashboard__actionCard--${item.tone}`}
-                  aria-label={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
-                  title={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
-                  onClick={() => navigate(item.target)}
-                >
-                  <strong>{item.value}</strong>
-                  <span>{item.title}</span>
-                  <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
-                </button>
+                item.canNavigate ? (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`admin-dashboard__actionCard admin-dashboard__actionCard--${item.tone}`}
+                    aria-label={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
+                    title={dashboardDrilldownLabel(actionCenterLabel, item.title, item.value)}
+                    onClick={() => navigate(item.target)}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.title}</span>
+                    <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                  </button>
+                ) : (
+                  <div
+                    key={item.key}
+                    className={`admin-dashboard__actionCard admin-dashboard__actionCard--static admin-dashboard__actionCard--${item.tone}`}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.title}</span>
+                    <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                  </div>
+                )
               ))}
             </div>
           </div>
@@ -1766,17 +2184,27 @@ const AdminDashboard: React.FC = () => {
             </div>
             <div className="admin-dashboard__paymentOpsGrid">
               {paymentReturnCards.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`admin-dashboard__paymentOpsCard admin-dashboard__paymentOpsCard--${item.tone}`}
-                  aria-label={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
-                  title={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
-                  onClick={() => navigate(item.target)}
-                >
-                  <strong>{item.value}</strong>
-                  <span>{item.label}</span>
-                </button>
+                canSeeOrders ? (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`admin-dashboard__paymentOpsCard admin-dashboard__paymentOpsCard--${item.tone}`}
+                    aria-label={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
+                    title={dashboardDrilldownLabel(paymentRefundCopy.title, item.label, item.value)}
+                    onClick={() => navigate(item.target)}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.label}</span>
+                  </button>
+                ) : (
+                  <div
+                    key={item.key}
+                    className={`admin-dashboard__paymentOpsCard admin-dashboard__paymentOpsCard--static admin-dashboard__paymentOpsCard--${item.tone}`}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.label}</span>
+                  </div>
+                )
               ))}
             </div>
             <div className="admin-dashboard__paymentOpsActions">
@@ -1785,10 +2213,18 @@ const AdminDashboard: React.FC = () => {
                 <ShopTypography.Text type="secondary">{paymentRefundCopy.guideText}</ShopTypography.Text>
               </div>
               <ShopSpace wrap>
-                <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} onClick={() => navigate('/admin/orders?status=PENDING_PAYMENT')}>{paymentRefundCopy.paymentAction}</ShopButton>
-                <ShopButton size="small" type="primary" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} onClick={() => navigate('/admin/orders?quick=RETURN_SHIPPED')}>{paymentRefundCopy.returnAction}</ShopButton>
-                <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} onClick={() => navigate('/admin/audit-logs?view=payment-failures')}>{paymentRefundCopy.auditAction}</ShopButton>
-                <ShopButton size="small" data-admin-payment-provider-readiness="true" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} onClick={() => navigate('/admin/system')}>{paymentRefundCopy.providerReadinessAction}</ShopButton>
+                {canSeeOrders ? (
+                  <>
+                    <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.paymentAction}`} onClick={() => navigate('/admin/orders?status=PENDING_PAYMENT')}>{paymentRefundCopy.paymentAction}</ShopButton>
+                    <ShopButton size="small" type="primary" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.returnAction}`} onClick={() => navigate('/admin/orders?quick=RETURN_SHIPPED')}>{paymentRefundCopy.returnAction}</ShopButton>
+                  </>
+                ) : null}
+                {canSeeAuditLogs ? (
+                  <ShopButton size="small" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.auditAction}`} onClick={() => navigate('/admin/audit-logs?view=payment-failures')}>{paymentRefundCopy.auditAction}</ShopButton>
+                ) : null}
+                {isSuperAdmin ? (
+                  <ShopButton size="small" data-admin-payment-provider-readiness="true" aria-label={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} title={`${paymentRefundCopy.title}: ${paymentRefundCopy.providerReadinessAction}`} onClick={() => navigate('/admin/system')}>{paymentRefundCopy.providerReadinessAction}</ShopButton>
+                ) : null}
               </ShopSpace>
             </div>
           </section>
@@ -1814,18 +2250,29 @@ const AdminDashboard: React.FC = () => {
             </div>
             <div className="admin-dashboard__slaGrid">
               {operationsSlaCards.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`admin-dashboard__slaCard admin-dashboard__slaCard--${item.tone}`}
-                  aria-label={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
-                  title={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
-                  onClick={() => navigate(item.target)}
-                >
-                  <strong>{item.value}</strong>
-                  <span>{item.title}</span>
-                  <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
-                </button>
+                canSeeOrders ? (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`admin-dashboard__slaCard admin-dashboard__slaCard--${item.tone}`}
+                    aria-label={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
+                    title={dashboardDrilldownLabel(slaCopy.title, item.title, item.value)}
+                    onClick={() => navigate(item.target)}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.title}</span>
+                    <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                  </button>
+                ) : (
+                  <div
+                    key={item.key}
+                    className={`admin-dashboard__slaCard admin-dashboard__slaCard--static admin-dashboard__slaCard--${item.tone}`}
+                  >
+                    <strong>{item.value}</strong>
+                    <span>{item.title}</span>
+                    <ShopTypography.Text type="secondary">{item.text}</ShopTypography.Text>
+                  </div>
+                )
               ))}
             </div>
           </section>
@@ -1927,7 +2374,7 @@ const AdminDashboard: React.FC = () => {
           <ShopCard
             className={lowStockProducts > 0 ? 'admin-dashboard__panel admin-dashboard__panel--watch' : 'admin-dashboard__panel admin-dashboard__panel--ready'}
             title={t('pages.adminDashboard.lowStockList')}
-            extra={(
+            extra={canSeeInventory ? (
               <ShopButton
                 size="small"
                 type="link"
@@ -1936,7 +2383,7 @@ const AdminDashboard: React.FC = () => {
               >
                 {t('pages.inventoryAdmin.title')}
               </ShopButton>
-            )}
+            ) : undefined}
           >
             <ShopList
               className="admin-dashboard__lowStockList"
@@ -1959,6 +2406,22 @@ const AdminDashboard: React.FC = () => {
           </ShopCard>
         </Col>
       </Row>
+
+      <ShopConfirm
+        open={abandonedRemindConfirmOpen}
+        title={t('pages.adminDashboard.abandonedRemindAction')}
+        description={t('pages.adminDashboard.abandonedRemindConfirm', { hours: abandonedStaleHours })}
+        okText={t('pages.adminDashboard.abandonedRemindAction')}
+        cancelText={t('common.cancel')}
+        confirmLoading={abandonedRemindLoading === 'send'}
+        closeLabel={t('common.close')}
+        onOk={() => handleRemindAbandonedCarts(false)}
+        onCancel={() => {
+          if (abandonedRemindLoading !== 'send') {
+            setAbandonedRemindConfirmOpen(false);
+          }
+        }}
+      />
     </div>
   );
 };

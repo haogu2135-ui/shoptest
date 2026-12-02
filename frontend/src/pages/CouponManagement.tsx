@@ -197,6 +197,7 @@ const CouponManagement: React.FC = () => {
     const normalizedScope = rawScope.toUpperCase();
     if (normalizedScope === 'PUBLIC') return t('pages.adminCoupons.publicClaim');
     if (normalizedScope === 'ASSIGNED') return t('pages.adminCoupons.adminAssigned');
+    if (normalizedScope === 'PRIVATE') return t('pages.adminCoupons.privateScope');
     return rawScope || '-';
   }, [t]);
   const formatCouponStatus = useCallback((status?: string) => {
@@ -888,7 +889,16 @@ const CouponManagement: React.FC = () => {
         </span>
       ),
     },
-    { title: t('pages.adminCoupons.scope'), dataIndex: 'scope', key: 'scope', render: (scope: string) => <ShopTag>{formatCouponScope(scope)}</ShopTag> },
+    {
+      title: t('pages.adminCoupons.scope'),
+      dataIndex: 'scope',
+      key: 'scope',
+      render: (scope: string) => {
+        const normalizedScope = String(scope || '').trim().toUpperCase();
+        const color = normalizedScope === 'PRIVATE' ? 'purple' : normalizedScope === 'ASSIGNED' ? 'blue' : 'default';
+        return <ShopTag color={color}>{formatCouponScope(scope)}</ShopTag>;
+      },
+    },
     {
       title: t('pages.adminCoupons.status'),
       dataIndex: 'status',
@@ -1126,6 +1136,7 @@ const CouponManagement: React.FC = () => {
             options={[
               { value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') },
               { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') },
+              { value: 'PRIVATE', label: t('pages.adminCoupons.privateScope') },
             ]}
           />
         </ShopSpace>
@@ -1458,7 +1469,16 @@ const CouponManagement: React.FC = () => {
             </Form.Item>
           ) : null}
           <Form.Item name="scope" label={t('pages.adminCoupons.scope')}>
-            <ShopSelect ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`} popupClassName="shop-mobile-popup-layer" options={[{ value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') }, { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') }]} />
+            <ShopSelect
+              ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`}
+              title={`${couponEditorLabel}: ${t('pages.adminCoupons.scope')}`}
+              popupClassName="shop-mobile-popup-layer"
+              options={[
+                { value: 'PUBLIC', label: t('pages.adminCoupons.publicClaim') },
+                { value: 'ASSIGNED', label: t('pages.adminCoupons.adminAssigned') },
+                { value: 'PRIVATE', label: t('pages.adminCoupons.privateScope') },
+              ]}
+            />
           </Form.Item>
           <Form.Item name="status" label={t('pages.adminCoupons.status')}>
             <ShopSelect ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.status')}`} title={`${couponEditorLabel}: ${t('pages.adminCoupons.status')}`} popupClassName="shop-mobile-popup-layer" options={[{ value: 'ACTIVE', label: t('status.ACTIVE') }, { value: 'INACTIVE', label: t('status.INACTIVE') }]} />

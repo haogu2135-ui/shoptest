@@ -2119,3 +2119,106 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Round 5: Loyalty summary tile, actionable abandoned cart toolbar & static RBAC cards */
+.admin-dashboard__staleAlert {
+  border-radius: 10px;
+}
+
+.admin-dashboard__loyaltyTile.ant-card {
+  border-color: #d7e7dd;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f8fcf9 0%, #fffaf2 100%);
+  box-shadow: 0 6px 16px rgba(18, 71, 52, 0.05);
+}
+
+.admin-dashboard__loyaltyTile .ant-card-body {
+  padding: 12px 16px;
+}
+
+.admin-dashboard__loyaltyTileInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-dashboard__loyaltyTileInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-dashboard__loyaltyTileIcon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #124734;
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.admin-dashboard__loyaltyTileText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-dashboard__loyaltyTileTitle {
+  color: #163026;
+  font-size: 14px;
+}
+
+.admin-dashboard__loyaltyTileMetrics .ant-tag {
+  margin-inline-end: 0;
+  font-weight: 700;
+}
+
+.admin-dashboard__abandonedToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.admin-dashboard__abandonedControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-dashboard__abandonedWindowGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-dashboard__abandonedWindowLabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: #465b50;
+}
+
+.admin-dashboard__readinessItem--static,
+.admin-dashboard__actionCard--static,
+.admin-dashboard__paymentOpsCard--static,
+.admin-dashboard__slaCard--static {
+  cursor: default;
+}
+
+.admin-dashboard__readinessItem--static:hover,
+.admin-dashboard__actionCard--static:hover,
+.admin-dashboard__paymentOpsCard--static:hover,
+.admin-dashboard__slaCard--static:hover {
+  transform: none;
+  box-shadow: none;
+}

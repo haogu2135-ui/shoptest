@@ -35,10 +35,22 @@ describe('SecurityAuditLogManagement i18n labels', () => {
   it('centralizes audit labels in locale files while keeping query option values stable', () => {
     expect(auditActionOptions).toContain('PAYMENT_CALLBACK');
     expect(auditActionOptions).toContain('REFUND_COMPLETE');
-    expect(auditActionOptions).toContain('SECKILL_ACTIVITY_CREATE');
+    expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_CREATE');
+    expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_UPDATE');
+    expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_STATUS');
+    expect(auditActionOptions).toContain('SECKILL_CAMPAIGN_DELETE');
     expect(auditActionOptions).toContain('PRODUCT_BATCH_STOCK_UPDATE');
-    expect(auditActionOptions).toContain('INVENTORY_EXPORT');
+    expect(auditActionOptions).toContain('PRODUCT_INVENTORY_EXPORT');
+    expect(auditActionOptions).toContain('ORDER_BATCH_SHIP_CSV');
+    expect(auditActionOptions).toContain('ORDER_BATCH_SHIP_TEMPLATE');
+    expect(auditActionOptions).toContain('DOCKER_START');
+    expect(auditActionOptions).toContain('DOCKER_STOP');
+    expect(auditActionOptions).toContain('DOCKER_RESTART');
+    expect(auditActionOptions).toContain('LOYALTY_POINTS_ADJUST');
+    expect(auditActionOptions).toContain('ABANDONED_CART_REMIND');
     expect(auditActionOptions).toContain('BUG_SCAN');
+    expect(auditActionOptions).not.toContain('SECKILL_ACTIVITY_CREATE');
+    expect(auditActionOptions).not.toContain('INVENTORY_EXPORT');
     expect(pageSource).not.toContain('ShopTextArea');
     expect(pageSource).not.toContain(' - start`');
     expect(pageSource).not.toContain(' - end`');

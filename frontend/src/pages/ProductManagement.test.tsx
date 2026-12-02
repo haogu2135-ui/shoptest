@@ -85,4 +85,18 @@ describe('ProductManagement source contracts', () => {
     expect(source).not.toContain("t('pages.productAdmin.publishing')");
     expect(source).not.toContain("t('pages.productAdmin.themeTemplate')");
   });
+
+  it('renders Frequently Bought Together merchandising preview inside the edit product modal', () => {
+    const source = readProductManagementSource();
+
+    expect(source).toContain('adminApi.getProductBoughtTogether(productId, 4, { signal: abortController.signal })');
+    expect(source).toContain('data-testid="product-fbt-preview"');
+    expect(source).toContain("t('pages.productAdmin.fbtPreviewTitle')");
+    expect(source).toContain("t('pages.productAdmin.fbtPreviewSubtitle')");
+    expect(source).toContain("t('pages.productAdmin.fbtPreviewEmpty')");
+    expect(source).toContain("t('pages.productAdmin.fbtPreviewFailed')");
+    expect(source).toContain("t('pages.productAdmin.fbtSourceCoPurchase'");
+    expect(source).toContain("t('pages.productAdmin.fbtSourceFallback')");
+    expect(source).toContain("t('pages.productAdmin.fbtPreviewRefresh')");
+  });
 });

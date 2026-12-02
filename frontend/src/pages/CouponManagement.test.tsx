@@ -285,4 +285,10 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain('applicableScope: normalizedApplicableScope');
     expect(pageSource).toContain('maxClaimsPerUser: normalizedMaxClaims');
   });
+
+  it('supports PRIVATE loyalty voucher scope in filter, table tag, and edit modal select', () => {
+    expect(pageSource).toContain("if (normalizedScope === 'PRIVATE') return t('pages.adminCoupons.privateScope');");
+    expect(pageSource).toContain("{ value: 'PRIVATE', label: t('pages.adminCoupons.privateScope') }");
+    expect(pageSource).toContain("normalizedScope === 'PRIVATE' ? 'purple'");
+  });
 });
