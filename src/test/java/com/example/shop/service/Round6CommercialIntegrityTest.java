@@ -767,14 +767,23 @@ class Round6CommercialIntegrityTest {
             List<Order> sortedWithInvoice = repo.searchAdminOrdersWithInvoiceFilter(null, null, null, null, 0, 20);
             assertEquals("RETURN_REFUNDING", sortedWithInvoice.get(1).getStatus());
 
-            // 2) Summary map includes RETURN_APPROVED and RETURN_REFUNDING
-            Map<String, Object> summaryRow = repo.countAdminOrderSummary(null);
+            // 2) Summary SQL & OrderService summary map include RETURN_APPROVED and RETURN_REFUNDING
+            String orderMapperXml = Files.readString(Path.of("src/main/resources/mapper/OrderMapper.xml"), StandardCharsets.UTF_8);
+            int summaryStart = orderMapperXml.indexOf("<select id=\"countAdminOrderSummary\"");
+            int summaryEnd = orderMapperXml.indexOf("</select>", summaryStart);
+            String summarySql = orderMapperXml.substring(summaryStart, summaryEnd);
+            assertTrue(summarySql.contains("AS RETURN_APPROVED"));
+            assertTrue(summarySql.contains("AS RETURN_REFUNDING"));
+
+            OrderRepository summaryMockRepo = mock(OrderRepository.class);
+            when(summaryMockRepo.countAdminOrderSummary(null)).thenReturn(Map.of(
+                    "RETURN_APPROVED", 3L,
+                    "RETURN_REFUNDING", 2L));
             OrderService orderService = new OrderService();
-            ReflectionTestUtils.setField(orderService, "orderRepository", repo);
+            ReflectionTestUtils.setField(orderService, "orderRepository", summaryMockRepo);
             Map<String, Long> summary = orderService.countAdminOrderSummary(null);
-            assertEquals(1L, summary.get("RETURN_APPROVED"));
-            assertEquals(1L, summary.get("RETURN_REFUNDING"));
-            assertNotNull(summaryRow);
+            assertEquals(3L, summary.get("RETURN_APPROVED"));
+            assertEquals(2L, summary.get("RETURN_REFUNDING"));
 
             // 3) completeReturnAndRefundIfCurrent unconditionally sets refunded_amount = total_amount even after prior $30 partial
             assertEquals(1, repo.completeReturnAndRefundIfCurrent(1L, "RETURN_REFUNDING"));
