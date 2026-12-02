@@ -288,7 +288,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
 
     const aggregatedReviewPhotos = useMemo(() => {
         const summaryPhotos = Array.isArray(reviewSummary?.recentPhotos)
-            ? reviewSummary.recentPhotos
+            ? reviewSummary?.recentPhotos || []
             : [];
         if (summaryPhotos.length > 0) {
             const items: ReviewLightboxPhoto[] = [];

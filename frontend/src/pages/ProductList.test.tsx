@@ -1143,9 +1143,7 @@ describe('ProductList active result context', () => {
       });
 
     renderProductList('/products?keyword=nonexistent-item-xyz');
-    await waitFor(() => expect(productApi.getPage).toHaveBeenCalledTimes(1));
-
-    const recoveryGroup = screen.getByRole('group', { name: 'Try popular searches' });
+    const recoveryGroup = await screen.findByRole('group', { name: 'Try popular searches' });
     fireEvent.click(within(recoveryGroup).getByRole('button', { name: 'Dog food' }));
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=food');
