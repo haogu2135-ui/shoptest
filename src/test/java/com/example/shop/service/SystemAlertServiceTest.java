@@ -424,6 +424,8 @@ class SystemAlertServiceTest {
                 analyticsProvider,
                 leaseProvider);
 
+        service.setNodeIdentifier("app-node-1");
+
         service.scheduledSelfCheck();
 
         verify(jdbcTemplate).update(
@@ -434,7 +436,7 @@ class SystemAlertServiceTest {
                 eq("JVM"),
                 eq("JVM memory usage is high"),
                 anyString(),
-                eq("self-check:jvm:memory"),
+                eq("self-check:jvm:memory:node_app-node-1"),
                 anyString());
         verifyNoInteractions(dataSource);
         verifyNoInteractions(analyticsRepository);
@@ -444,5 +446,70 @@ class SystemAlertServiceTest {
                 java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(analyticsMapper.contains("(p.status IS NULL OR p.status = 'ACTIVE')"));
         assertFalse(analyticsMapper.contains("UPPER(COALESCE(p.status, 'ACTIVE')) = 'ACTIVE'"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void nodeLocalSelfChecksIncludeDistinctNodeIdentifierForMultiNodeIsolation() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        RuntimeConfigService runtimeConfig = runtimeConfig();
+        when(runtimeConfig.getInt("alerts.self-check.memory-used-percent", 90)).thenReturn(0);
+        when(runtimeConfig.getInt("alerts.self-check.disk-used-percent", 90)).thenReturn(0);
+        when(runtimeConfig.getLong("alerts.self-check.log-max-bytes", 1024L * 1024L * 1024L)).thenReturn(1L);
+        when(runtimeConfig.getLong("alerts.self-check.rate-limit-rejections", 100)).thenReturn(1L);
+
+        CircuitBreakerService circuitBreakerService = mock(CircuitBreakerService.class);
+        com.example.shop.dto.TrafficControlStatusResponse.CircuitStatus openCircuit =
+                new com.example.shop.dto.TrafficControlStatusResponse.CircuitStatus();
+        openCircuit.setName("stripe-api");
+        openCircuit.setState("OPEN");
+        openCircuit.setFailureCount(5);
+        when(circuitBreakerService.status()).thenReturn(List.of(openCircuit));
+        ObjectProvider<CircuitBreakerService> cbProvider = mock(ObjectProvider.class);
+        when(cbProvider.getIfAvailable()).thenReturn(circuitBreakerService);
+
+        RateLimitService rateLimitService = mock(RateLimitService.class);
+        com.example.shop.dto.TrafficControlStatusResponse.RateLimitStatus rlStatus =
+                new com.example.shop.dto.TrafficControlStatusResponse.RateLimitStatus();
+        rlStatus.setRejectedRequests(12L);
+        when(rateLimitService.status()).thenReturn(rlStatus);
+        ObjectProvider<RateLimitService> rlProvider = mock(ObjectProvider.class);
+        when(rlProvider.getIfAvailable()).thenReturn(rateLimitService);
+
+        LogManagementService logService = mock(LogManagementService.class);
+        com.example.shop.dto.LogManagementStatusResponse logStatus =
+                new com.example.shop.dto.LogManagementStatusResponse();
+        logStatus.setTotalLogBytes(2048L);
+        when(logService.status(null)).thenReturn(logStatus);
+        ObjectProvider<LogManagementService> logProvider = mock(ObjectProvider.class);
+        when(logProvider.getIfAvailable()).thenReturn(logService);
+
+        SystemAlertService nodeA = new SystemAlertService(
+                jdbcTemplate, runtimeConfig, mock(ObjectProvider.class), cbProvider, rlProvider, logProvider, mock(ObjectProvider.class));
+        nodeA.setNodeIdentifier("a1b2c3d4e5f67890abcd");
+        SystemAlertService nodeB = new SystemAlertService(
+                jdbcTemplate, runtimeConfig, mock(ObjectProvider.class), cbProvider, rlProvider, logProvider, mock(ObjectProvider.class));
+        nodeB.setNodeIdentifier("web-node-2.internal");
+
+        nodeA.runSelfCheck();
+        nodeB.runSelfCheck();
+
+        ArgumentCaptor<String> fingerprintCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate, org.mockito.Mockito.atLeast(10)).update(
+                startsWith("INSERT INTO system_alerts"),
+                anyString(), anyString(), eq("SELF_CHECK"), anyString(), anyString(), anyString(),
+                fingerprintCaptor.capture(), anyString());
+
+        List<String> fps = fingerprintCaptor.getAllValues();
+        assertTrue(fps.contains("self-check:jvm:memory:node_a1b2c3d4e5f67890abcd"));
+        assertTrue(fps.contains("self-check:jvm:memory:node_web-node-2"));
+        assertTrue(fps.contains("self-check:logging:size:node_a1b2c3d4e5f67890abcd"));
+        assertTrue(fps.contains("self-check:logging:size:node_web-node-2"));
+        assertTrue(fps.contains("self-check:circuit:node_a1b2c3d4e5f67890abcd:stripe-api"));
+        assertTrue(fps.contains("self-check:circuit:node_web-node-2:stripe-api"));
+        assertTrue(fps.contains("self-check:rate-limit:rejections:node_a1b2c3d4e5f67890abcd"));
+        assertTrue(fps.contains("self-check:rate-limit:rejections:node_web-node-2"));
+        assertTrue(fps.stream().anyMatch(fp -> fp.startsWith("self-check:disk:node_a1b2c3d4e5f67890abcd:")));
+        assertTrue(fps.stream().anyMatch(fp -> fp.startsWith("self-check:disk:node_web-node-2:")));
     }
 }

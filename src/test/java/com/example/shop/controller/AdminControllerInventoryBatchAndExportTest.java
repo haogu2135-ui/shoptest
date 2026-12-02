@@ -725,6 +725,92 @@ class AdminControllerInventoryBatchAndExportTest {
         verify(orderService).searchAdminOrders(null, null, null, true, 1, 500);
     }
 
+    @Test
+    void exportOrdersSupportsUserIdFilterAndRejectsNonPositiveUserId() throws Exception {
+        Authentication auth = adminAuthentication();
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_EXPORT_PERMISSION)).thenReturn(true);
+
+        mockMvc.perform(get("/admin/orders/export")
+                        .principal(auth)
+                        .param("userId", "0"))
+                .andExpect(status().isBadRequest());
+
+        Order order = new Order();
+        order.setId(91L);
+        order.setOrderNo("SO-USER-91");
+        order.setUserId(42L);
+        order.setTotalAmount(new BigDecimal("120.00"));
+        order.setStatus("PAID");
+
+        when(orderService.countAdminOrders("PAID", null, null, null, 42L)).thenReturn(1);
+        when(orderService.searchAdminOrders("PAID", null, null, null, 42L, 1, 500)).thenReturn(List.of(order));
+        when(orderItemService.getOrderItemsByOrderIds(List.of(91L))).thenReturn(Map.of(91L, List.of()));
+
+        MvcResult asyncResult = mockMvc.perform(get("/admin/orders/export")
+                        .principal(auth)
+                        .param("status", "PAID")
+                        .param("userId", "42"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        MvcResult result = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Export-Row-Count", "1"))
+                .andExpect(header().string("X-Export-Total", "1"))
+                .andExpect(header().string("X-Export-Truncated", "false"))
+                .andReturn();
+
+        String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertTrue(csv.contains("SO-USER-91"));
+        verify(orderService).countAdminOrders("PAID", null, null, null, 42L);
+        verify(orderService).searchAdminOrders("PAID", null, null, null, 42L, 1, 500);
+    }
+
+    @Test
+    void exportProductsStreamsFormulaSafeBomCsvWithTruncationHeadersAndAudit() throws Exception {
+        Authentication auth = adminAuthentication();
+        when(adminRoleService.hasPermission(1L, AdminRoleService.PRODUCTS_PAGE_PERMISSION)).thenReturn(true);
+        when(runtimeConfig.getInt("admin.products.export-max-rows", 5000)).thenReturn(2);
+        Category category = new Category();
+        category.setId(3L);
+        category.setName("Cat Food");
+        when(categoryService.findAll(500)).thenReturn(List.of(category));
+
+        Product p1 = product(101L, "=FormulaKibble", "PawPure", 3L, new BigDecimal("49.90"), 0, "ACTIVE", null);
+        Product p2 = product(102L, "Salmon Oil", "PawPure", 3L, new BigDecimal("29.00"), 4, "ACTIVE", null);
+        when(productService.findAdminProductPage(any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(
+                        List.of(p1, p2),
+                        org.springframework.data.domain.PageRequest.of(0, 2),
+                        3L));
+
+        MvcResult asyncResult = mockMvc.perform(get("/admin/products/export")
+                        .principal(auth)
+                        .param("keyword", "kibble")
+                        .param("categoryId", "3")
+                        .param("status", "ACTIVE")
+                        .param("level", "low"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        MvcResult result = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Export-Row-Count", "2"))
+                .andExpect(header().string("X-Export-Truncated", "true"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("products-export.csv")))
+                .andReturn();
+
+        String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertTrue(csv.startsWith("\uFEFFID,Name,Brand,Category,Price,"));
+        assertTrue(csv.contains("101,'=FormulaKibble,PawPure,Cat Food,49.90"));
+        assertTrue(csv.contains("102,Salmon Oil,PawPure,Cat Food,29.00"));
+        verify(auditLogService).record(eq("PRODUCT_CATALOG_EXPORT"), eq("SUCCESS"), eq(auth),
+                eq("PRODUCT"), isNull(), any(), any(), any());
+
+        mockMvc.perform(get("/admin/products/export")
+                        .principal(auth)
+                        .param("level", "INVALID"))
+                .andExpect(status().isBadRequest());
+    }
+
     private Product product(Long id,
                             String name,
                             String brand,

@@ -34,6 +34,8 @@ import static org.mockito.Mockito.when;
 
 class AdminControllerReviewPageTest {
     private final ReviewService reviewService = mock(ReviewService.class);
+    private final SecurityAuditLogService auditLogService = mock(SecurityAuditLogService.class);
+    private final AdminRoleService adminRoleService = mock(AdminRoleService.class);
     private final RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
     private final AdminController controller = new AdminController(
             mock(UserService.class),
@@ -51,8 +53,8 @@ class AdminControllerReviewPageTest {
             mock(PetGalleryService.class),
             mock(PaymentService.class),
             mock(LogisticsCarrierService.class),
-            mock(SecurityAuditLogService.class),
-            mock(AdminRoleService.class),
+            auditLogService,
+            adminRoleService,
             mock(PaymentRepository.class),
             runtimeConfig
     );
@@ -97,5 +99,48 @@ class AdminControllerReviewPageTest {
         assertEquals(1L, body.get("total"));
         verify(reviewService).countAdminReviews(null, null, "LOW_RATING");
         verify(reviewService).searchAdminReviewResponses(null, null, "LOW_RATING", 1, 20);
+    }
+
+    @Test
+    void batchReviewStatusEnforcesPermissionMaxLimitAndAudits() {
+        com.example.shop.entity.User user = new com.example.shop.entity.User();
+        user.setId(5L);
+        user.setUsername("mod-admin");
+        user.setPassword("secret");
+        user.setRole("ADMIN");
+        org.springframework.security.core.Authentication auth =
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        com.example.shop.security.UserDetailsImpl.build(user),
+                        null,
+                        com.example.shop.security.UserDetailsImpl.build(user).getAuthorities());
+        org.springframework.mock.web.MockHttpServletRequest request =
+                new org.springframework.mock.web.MockHttpServletRequest("POST", "/admin/reviews/batch-status");
+
+        when(adminRoleService.hasPermission(5L, AdminRoleService.REVIEWS_MODERATE_PERMISSION)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.batchUpdateReviewStatus(Map.of("reviewIds", List.of(1, 2), "status", "APPROVED"), auth, request));
+
+        when(adminRoleService.hasPermission(5L, AdminRoleService.REVIEWS_MODERATE_PERMISSION)).thenReturn(true);
+        java.util.List<Integer> tooMany = java.util.stream.IntStream.rangeClosed(1, 101).boxed().collect(java.util.stream.Collectors.toList());
+        assertEquals(400, controller.batchUpdateReviewStatus(Map.of("reviewIds", tooMany, "status", "APPROVED"), auth, request).getStatusCodeValue());
+
+        when(reviewService.batchUpdateReviewStatus(List.of(10L, 11L), "APPROVED"))
+                .thenReturn(Map.of("status", "APPROVED", "updatedCount", 2, "requestedCount", 2));
+        ResponseEntity<?> ok = controller.batchUpdateReviewStatus(Map.of("reviewIds", List.of(10, 11), "status", "APPROVED"), auth, request);
+        assertEquals(200, ok.getStatusCodeValue());
+        Map<?, ?> body = assertInstanceOf(Map.class, ok.getBody());
+        assertEquals("APPROVED", body.get("status"));
+        assertEquals(2, body.get("updatedCount"));
+        assertEquals(2, body.get("requestedCount"));
+        verify(auditLogService).record(
+                org.mockito.ArgumentMatchers.eq("REVIEW_BATCH_STATUS"),
+                org.mockito.ArgumentMatchers.eq("SUCCESS"),
+                org.mockito.ArgumentMatchers.eq(auth),
+                org.mockito.ArgumentMatchers.eq("REVIEW"),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(request),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.contains("updated=2"));
     }
 }

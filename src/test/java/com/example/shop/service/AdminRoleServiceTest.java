@@ -229,7 +229,20 @@ class AdminRoleServiceTest {
         com.example.shop.entity.AdminRole role = new com.example.shop.entity.AdminRole();
         role.setCode("merchandiser");
         role.setName("Merchandiser");
-        role.setPermissions(List.of("permissions", "system", AdminRoleService.SYSTEM_STATUS_PERMISSION, "products", "loyalty", AdminRoleService.LOYALTY_ADJUST_PERMISSION));
+        role.setPermissions(List.of(
+                "permissions",
+                "system",
+                AdminRoleService.SYSTEM_STATUS_PERMISSION,
+                "docker",
+                AdminRoleService.DOCKER_ACTION_PERMISSION,
+                "config-center",
+                AdminRoleService.CONFIG_CENTER_PUBLISH_PERMISSION,
+                "logs",
+                AdminRoleService.LOGS_DOWNLOAD_PERMISSION,
+                AdminRoleService.AUDIT_LOGS_PURGE_PERMISSION,
+                "products",
+                "loyalty",
+                AdminRoleService.LOYALTY_ADJUST_PERMISSION));
 
         service.save(role);
 
@@ -243,8 +256,17 @@ class AdminRoleServiceTest {
         assertFalse(persistedPermissions.contains("permissions"));
         assertFalse(persistedPermissions.contains("system"));
         assertFalse(persistedPermissions.contains(AdminRoleService.SYSTEM_STATUS_PERMISSION));
+        assertFalse(persistedPermissions.contains("docker"));
+        assertFalse(persistedPermissions.contains(AdminRoleService.DOCKER_ACTION_PERMISSION));
+        assertFalse(persistedPermissions.contains("config-center"));
+        assertFalse(persistedPermissions.contains(AdminRoleService.CONFIG_CENTER_PUBLISH_PERMISSION));
+        assertFalse(persistedPermissions.contains("logs"));
+        assertFalse(persistedPermissions.contains(AdminRoleService.LOGS_DOWNLOAD_PERMISSION));
+        assertFalse(persistedPermissions.contains(AdminRoleService.AUDIT_LOGS_PURGE_PERMISSION));
         assertTrue(persistedPermissions.contains("products"));
         assertTrue(persistedPermissions.contains("loyalty"));
         assertTrue(persistedPermissions.contains(AdminRoleService.LOYALTY_ADJUST_PERMISSION));
+        assertEquals(AdminRoleService.ALERTS_PAGE_PERMISSION, service.permissionForPath("/admin/email-deliveries"));
+        assertEquals(AdminRoleService.ALERTS_PAGE_PERMISSION, service.permissionForPath("/admin/email-deliveries/42/replay"));
     }
 }

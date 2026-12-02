@@ -87,6 +87,8 @@ public class SeckillService implements SeckillModule {
     private NotificationService notificationService;
     @Autowired(required = false)
     private OrderEmailNotificationService orderEmailNotificationService;
+    @Autowired(required = false)
+    private InventoryStockLedgerService inventoryStockLedgerService;
 
     /**
      * Releases a pending-payment reservation so an unpaid seckill order does
@@ -288,7 +290,8 @@ public class SeckillService implements SeckillModule {
         if (unitPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalStateException("Seckill price must be greater than zero");
         }
-        reserveProductStock(product, selectedSpecs, quantity);
+        List<PendingSeckillStockMovement> stockMovements = new ArrayList<>(1);
+        reserveProductStock(product, selectedSpecs, quantity, stockMovements);
 
         BigDecimal originalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
         BigDecimal shippingFee = calculateShippingFee(product, originalAmount);
@@ -310,6 +313,7 @@ public class SeckillService implements SeckillModule {
         order.setCreatedAt(now);
         order.setUpdatedAt(now);
         orderRepository.insert(order);
+        recordSeckillStockMovements(order.getId(), stockMovements);
 
         OrderItem orderItem = new OrderItem();
         orderItem.setOrderId(order.getId());
@@ -650,9 +654,20 @@ public class SeckillService implements SeckillModule {
     }
 
     private void reserveProductStock(Product product, String selectedSpecs, int quantity) {
+        reserveProductStock(product, selectedSpecs, quantity, null);
+    }
+
+    private void reserveProductStock(Product product,
+                                     String selectedSpecs,
+                                     int quantity,
+                                     List<PendingSeckillStockMovement> movementBuffer) {
         int unitsPerQuantity = Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
         int scalarUnits = Math.multiplyExact(quantity, unitsPerQuantity);
         boolean hasScalarStock = product.getStock() != null;
+        Integer variantStockBefore = !hasScalarStock && productVariantService != null
+                ? productVariantService.resolveStock(product, selectedSpecs)
+                : null;
+        int scalarStockBefore = hasScalarStock ? product.getStock() : 0;
         if (hasScalarStock) {
             int currentStock = product.getStock();
             if (currentStock < scalarUnits || productRepository.decreaseStock(product.getId(), scalarUnits) <= 0) {
@@ -668,7 +683,83 @@ public class SeckillService implements SeckillModule {
             throw new IllegalArgumentException("Product stock is insufficient");
         }
         productRepository.save(product);
+        if (hasScalarStock) {
+            PendingSeckillStockMovement movement = new PendingSeckillStockMovement(
+                    product.getId(),
+                    -scalarUnits,
+                    scalarStockBefore,
+                    scalarStockBefore - scalarUnits,
+                    "Seckill stock reservation");
+            if (movementBuffer != null) {
+                movementBuffer.add(movement);
+            } else {
+                recordSeckillStockLedgerSafely(movement, null);
+            }
+        } else if (hasVariantStock) {
+            int stockBefore = variantStockBefore != null ? variantStockBefore : quantity;
+            int stockAfter = Math.max(0, stockBefore - quantity);
+            PendingSeckillStockMovement movement = new PendingSeckillStockMovement(
+                    product.getId(),
+                    -quantity,
+                    stockBefore,
+                    stockAfter,
+                    "Seckill variant stock reservation");
+            if (movementBuffer != null) {
+                movementBuffer.add(movement);
+            } else {
+                recordSeckillStockLedgerSafely(movement, null);
+            }
+        }
         evictProductCacheAfterCommit(product.getId());
+    }
+
+    private void recordSeckillStockMovements(Long orderId, List<PendingSeckillStockMovement> movements) {
+        if (movements == null || movements.isEmpty()) {
+            return;
+        }
+        String referenceId = orderId == null ? null : String.valueOf(orderId);
+        for (PendingSeckillStockMovement movement : movements) {
+            if (movement != null) {
+                recordSeckillStockLedgerSafely(movement, referenceId);
+            }
+        }
+    }
+
+    private void recordSeckillStockLedgerSafely(PendingSeckillStockMovement movement, String referenceId) {
+        if (inventoryStockLedgerService == null || movement == null || movement.productId == null || movement.delta == 0) {
+            return;
+        }
+        try {
+            inventoryStockLedgerService.recordMovement(
+                    movement.productId,
+                    "SECKILL",
+                    movement.delta,
+                    movement.stockBefore,
+                    movement.stockAfter,
+                    "ORDER",
+                    referenceId,
+                    "SECKILL",
+                    movement.reason);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to record seckill stock ledger movement for productId={}, orderId={}: {}",
+                    movement.productId, referenceId, ex.getMessage());
+        }
+    }
+
+    private static final class PendingSeckillStockMovement {
+        private final Long productId;
+        private final int delta;
+        private final int stockBefore;
+        private final int stockAfter;
+        private final String reason;
+
+        private PendingSeckillStockMovement(Long productId, int delta, int stockBefore, int stockAfter, String reason) {
+            this.productId = productId;
+            this.delta = delta;
+            this.stockBefore = stockBefore;
+            this.stockAfter = stockAfter;
+            this.reason = reason;
+        }
     }
 
     private String resolveProductImageUrl(Product product, String selectedSpecs) {

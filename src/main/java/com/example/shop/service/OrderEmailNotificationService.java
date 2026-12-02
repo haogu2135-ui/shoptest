@@ -613,31 +613,6 @@ public class OrderEmailNotificationService {
                 copiedItems);
     }
 
-    private void sendBackInStockMailWithAccount(
-            MailAccountProperties.Account account,
-            String to,
-            String title,
-            String productName,
-            String plainText,
-            String productUrl,
-            Locale locale
-    ) {
-        try {
-            JavaMailSenderImpl sender = mailSenderFor(account);
-            MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            String brandName = brandName();
-            String from = account.getFrom().trim();
-            helper.setFrom(from, brandName);
-            helper.setTo(to);
-            helper.setSubject(brandName + " - " + title);
-            helper.setText(plainText, renderBackInStockHtml(brandName, title, productName, productUrl, locale));
-            sender.send(message);
-        } catch (MessagingException | UnsupportedEncodingException e) {
-            throw new MailPreparationException("Unable to prepare back-in-stock email", e);
-        }
-    }
-
     String renderBackInStockHtml(String brandName, String title, String productName, String productUrl) {
         return renderBackInStockHtml(brandName, title, productName, productUrl, null);
     }
@@ -695,30 +670,6 @@ public class OrderEmailNotificationService {
                 + "</div>"
                 + "<div style=\"text-align:center;font-size:11px;color:#9aa79f;margin-top:14px;\">&copy; " + safeBrand + "</div>"
                 + "</div></body></html>";
-    }
-
-    private void sendMailWithAccount(
-            MailAccountProperties.Account account,
-            String to,
-            String title,
-            String messageText,
-            OrderEmailContext context
-    ) {
-        try {
-            JavaMailSenderImpl sender = mailSenderFor(account);
-            MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            String brandName = brandName();
-            String from = account.getFrom().trim();
-            helper.setFrom(from, brandName);
-            helper.setTo(to);
-            helper.setSubject(brandName + " - " + title);
-            String plainText = buildPlainText(messageText, context);
-            helper.setText(plainText, renderHtml(brandName, title, messageText, context));
-            sender.send(message);
-        } catch (MessagingException | UnsupportedEncodingException e) {
-            throw new MailPreparationException("Unable to prepare order status email", e);
-        }
     }
 
     String renderHtml(String brandName, String title, String messageText) {

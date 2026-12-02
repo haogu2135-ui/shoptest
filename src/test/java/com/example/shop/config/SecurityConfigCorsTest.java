@@ -43,6 +43,13 @@ class SecurityConfigCorsTest {
         assertTrue(allowedHeaders.contains(RequestCorrelationFilter.CORRELATION_ID_HEADER));
         assertTrue(allowedHeaders.contains("X-Bootstrap-Token"));
         assertTrue(allowedHeaders.contains("X-Guest-Access-Token"));
+
+        List<String> exposedHeaders = configuration.getExposedHeaders();
+        assertTrue(exposedHeaders.contains("Content-Disposition"));
+        assertTrue(exposedHeaders.contains("X-Template-Sample"));
+        assertTrue(exposedHeaders.contains("X-Template-Row-Count"));
+        assertTrue(exposedHeaders.contains("X-Export-Truncated"));
+        assertTrue(exposedHeaders.contains("X-Export-Row-Count"));
     }
 
     @Test

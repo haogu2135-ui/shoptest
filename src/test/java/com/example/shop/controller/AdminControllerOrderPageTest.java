@@ -187,18 +187,36 @@ class AdminControllerOrderPageTest {
         when(adminRoleService.hasPermission(1L, "orders")).thenReturn(false);
         assertThrows(ResponseStatusException.class, () -> controller.getOrderTimeline(42L, auth, request));
 
+        // Read-only orders viewer can read notes and timeline (without payment/audit details) but cannot add notes
         when(adminRoleService.hasPermission(1L, "orders")).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_PAYMENT_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.AUDIT_LOGS_PAGE_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_STATUS_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(false);
         when(timelineService.listNotes(42L)).thenReturn(List.of(Map.of("id", 1L, "content", "VIP customer")));
-        when(timelineService.addNote(42L, 1L, "ops-admin", "Packed with ice pack"))
-                .thenReturn(Map.of("id", 2L, "orderId", 42L, "content", "Packed with ice pack"));
-        when(timelineService.getTimeline(42L)).thenReturn(List.of(Map.of("type", "ORDER_CREATED")));
+        when(timelineService.getTimeline(42L, false, false)).thenReturn(List.of(Map.of("type", "ORDER_CREATED")));
 
         assertEquals(1, controller.getOrderInternalNotes(42L, auth, request).getBody().size());
+        assertEquals(1, controller.getOrderTimeline(42L, auth, request).getBody().size());
+        verify(timelineService).getTimeline(42L, false, false);
+        ResponseStatusException forbiddenNote = assertThrows(ResponseStatusException.class,
+                () -> controller.addOrderInternalNote(42L, Map.of("content", "Unauthorized note"), auth, request));
+        assertEquals(403, forbiddenNote.getRawStatusCode());
+
+        // Write permission (orders:status or orders:fulfillment) allows adding notes; payment+audit permissions forwarded to timeline
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_FULFILLMENT_PERMISSION)).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_PAYMENT_PERMISSION)).thenReturn(true);
+        when(adminRoleService.hasPermission(1L, AdminRoleService.AUDIT_LOGS_PAGE_PERMISSION)).thenReturn(true);
+        when(timelineService.addNote(42L, 1L, "ops-admin", "Packed with ice pack"))
+                .thenReturn(Map.of("id", 2L, "orderId", 42L, "content", "Packed with ice pack"));
+        when(timelineService.getTimeline(42L, true, true)).thenReturn(List.of(Map.of("type", "ORDER_CREATED"), Map.of("type", "PAYMENT")));
+
         ResponseEntity<?> added = controller.addOrderInternalNote(42L, Map.of("content", "Packed with ice pack"), auth, request);
         assertEquals(200, added.getStatusCodeValue());
         verify(auditLogService).record(eq("ORDER_INTERNAL_NOTE_ADD"), eq("SUCCESS"), eq(auth), eq("ORDER"), eq(42L),
                 eq(request), any(), any());
-        assertEquals(1, controller.getOrderTimeline(42L, auth, request).getBody().size());
+        assertEquals(2, controller.getOrderTimeline(42L, auth, request).getBody().size());
+        verify(timelineService).getTimeline(42L, true, true);
     }
 
     @Test
@@ -221,8 +239,13 @@ class AdminControllerOrderPageTest {
         verify(auditLogService).record(eq("PRODUCT_BATCH_UPDATE"), eq("SUCCESS"), eq(auth), eq("PRODUCT"), isNull(),
                 eq(request), any(), any());
 
-        // Stock ledger allows either inventory or products permission
-        when(adminRoleService.hasPermission(2L, "inventory")).thenReturn(true);
+        // Stock ledger enforces canonical PRODUCTS_PAGE_PERMISSION (not non-existent "inventory")
+        when(adminRoleService.hasPermission(2L, AdminRoleService.PRODUCTS_PAGE_PERMISSION)).thenReturn(false);
+        ResponseStatusException deniedLedger = assertThrows(ResponseStatusException.class,
+                () -> controller.getProductStockLedger(10L, 0, 20, auth, request));
+        assertEquals(403, deniedLedger.getRawStatusCode());
+
+        when(adminRoleService.hasPermission(2L, AdminRoleService.PRODUCTS_PAGE_PERMISSION)).thenReturn(true);
         Product product = new Product();
         product.setId(10L);
         when(productService.findById(10L)).thenReturn(Optional.of(product));
@@ -232,6 +255,65 @@ class AdminControllerOrderPageTest {
         ResponseEntity<?> ledgerResp = controller.getProductStockLedger(10L, 0, 20, auth, request);
         assertEquals(200, ledgerResp.getStatusCodeValue());
         verify(ledgerService).getProductLedgerPage(10L, 0, 20);
+    }
+
+    @Test
+    void emailDeliveriesListAndReplayEnforceAlertsPermissionAndAudit() {
+        com.example.shop.service.EmailDeliveryOutboxService outboxService =
+                mock(com.example.shop.service.EmailDeliveryOutboxService.class);
+        com.example.shop.service.OrderEmailNotificationService emailService =
+                mock(com.example.shop.service.OrderEmailNotificationService.class);
+        controller.setEmailDeliveryOutboxService(outboxService);
+        controller.setOrderEmailNotificationService(emailService);
+        Authentication auth = adminAuth(3L, "ops-alerts");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/email-deliveries/11/replay");
+
+        when(adminRoleService.hasPermission(3L, AdminRoleService.ALERTS_PAGE_PERMISSION)).thenReturn(false);
+        assertThrows(ResponseStatusException.class,
+                () -> controller.listEmailDeliveries("FAILED", "ORDER_STATUS", 0, 20, auth, request));
+        assertThrows(ResponseStatusException.class,
+                () -> controller.replayEmailDelivery(11L, auth, request));
+
+        when(adminRoleService.hasPermission(3L, AdminRoleService.ALERTS_PAGE_PERMISSION)).thenReturn(true);
+        when(outboxService.listDeliveries("FAILED", "ORDER_STATUS", 0, 20))
+                .thenReturn(Map.of("items", List.of(), "page", 0, "size", 20, "total", 0L, "totalPages", 0));
+        ResponseEntity<Map<String, Object>> listResp =
+                controller.listEmailDeliveries("FAILED", "ORDER_STATUS", 0, 20, auth, request);
+        assertEquals(200, listResp.getStatusCodeValue());
+        verify(outboxService).listDeliveries("FAILED", "ORDER_STATUS", 0, 20);
+
+        when(outboxService.findById(99L)).thenReturn(Optional.empty());
+        assertEquals(404, controller.replayEmailDelivery(99L, auth, request).getStatusCodeValue());
+
+        com.example.shop.entity.EmailDeliveryLog entry = new com.example.shop.entity.EmailDeliveryLog();
+        entry.setId(11L);
+        entry.setTemplateType("ORDER_STATUS");
+        entry.setRecipientEmail("buyer@example.com");
+        entry.setSubject("ShopMX - Order shipped");
+        entry.setStatus(com.example.shop.entity.EmailDeliveryLog.STATUS_FAILED);
+        entry.setAttemptCount(1);
+
+        com.example.shop.entity.EmailDeliveryLog updated = new com.example.shop.entity.EmailDeliveryLog();
+        updated.setId(11L);
+        updated.setTemplateType("ORDER_STATUS");
+        updated.setRecipientEmail("buyer@example.com");
+        updated.setSubject("ShopMX - Order shipped");
+        updated.setStatus(com.example.shop.entity.EmailDeliveryLog.STATUS_SENT);
+        updated.setAttemptCount(2);
+
+        when(outboxService.findById(11L)).thenReturn(Optional.of(entry));
+        when(emailService.replayEmailDelivery(entry)).thenReturn(true);
+        when(outboxService.markReplayed(11L, true, null)).thenReturn(updated);
+        when(outboxService.toDeliveryItem(updated)).thenReturn(Map.of(
+                "id", 11L, "status", "SENT", "attemptCount", 2));
+
+        ResponseEntity<?> replayResp = controller.replayEmailDelivery(11L, auth, request);
+        assertEquals(200, replayResp.getStatusCodeValue());
+        Map<?, ?> body = assertInstanceOf(Map.class, replayResp.getBody());
+        assertEquals(Boolean.TRUE, body.get("replayed"));
+        assertEquals("SENT", body.get("status"));
+        verify(auditLogService).record(eq("EMAIL_DELIVERY_REPLAY"), eq("SUCCESS"), eq(auth),
+                eq("EMAIL_DELIVERY"), eq(11L), eq(request), any(), any());
     }
 
     private Authentication adminAuth(Long id, String username) {

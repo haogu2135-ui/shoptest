@@ -28,6 +28,7 @@ import com.example.shop.entity.Coupon;
 import com.example.shop.entity.AdminRole;
 import com.example.shop.entity.Brand;
 import com.example.shop.entity.Category;
+import com.example.shop.entity.EmailDeliveryLog;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Payment;
@@ -40,7 +41,9 @@ import com.example.shop.entity.User;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.entity.LogisticsCarrier;
+import com.example.shop.service.EmailDeliveryOutboxService;
 import com.example.shop.service.InventoryStockLedgerService;
+import com.example.shop.service.OrderEmailNotificationService;
 import com.example.shop.service.OrderItemService;
 import com.example.shop.service.AdminAnalyticsService;
 import com.example.shop.service.AdminRoleService;
@@ -156,12 +159,26 @@ public class AdminController {
     @Autowired(required = false)
     private InventoryStockLedgerService inventoryStockLedgerService;
 
+    @Autowired(required = false)
+    private EmailDeliveryOutboxService emailDeliveryOutboxService;
+
+    @Autowired(required = false)
+    private OrderEmailNotificationService orderEmailNotificationService;
+
     void setOrderTimelineService(OrderTimelineService orderTimelineService) {
         this.orderTimelineService = orderTimelineService;
     }
 
     void setInventoryStockLedgerService(InventoryStockLedgerService inventoryStockLedgerService) {
         this.inventoryStockLedgerService = inventoryStockLedgerService;
+    }
+
+    void setEmailDeliveryOutboxService(EmailDeliveryOutboxService emailDeliveryOutboxService) {
+        this.emailDeliveryOutboxService = emailDeliveryOutboxService;
+    }
+
+    void setOrderEmailNotificationService(OrderEmailNotificationService orderEmailNotificationService) {
+        this.orderEmailNotificationService = orderEmailNotificationService;
     }
 
     @GetMapping("/products")
@@ -202,6 +219,162 @@ public class AdminController {
                 result.getTotalElements(),
                 result.getNumber(),
                 result.getSize()));
+    }
+
+    @GetMapping("/products/export")
+    public ResponseEntity<StreamingResponseBody> exportProducts(@RequestParam(required = false) String keyword,
+                                                                @RequestParam(required = false, name = "q") String q,
+                                                                @RequestParam(required = false) Long categoryId,
+                                                                @RequestParam(required = false) String status,
+                                                                @RequestParam(required = false) String level,
+                                                                Authentication authentication,
+                                                                HttpServletRequest request) {
+        String rawKeyword = resolveProductKeyword(keyword, q);
+        String safeKeyword = normalizeAdminFilter(rawKeyword, ProductListQueryValidator.MAX_KEYWORD_LENGTH);
+        String rawLevel = level == null ? null : level.trim();
+        String rawStatus = status == null ? null : status.trim();
+        String metadata = "keyword=" + safeKeyword
+                + ",categoryId=" + categoryId
+                + ",status=" + normalizeAdminFilter(rawStatus, 40)
+                + ",level=" + normalizeAdminFilter(rawLevel, 40);
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "PRODUCT_CATALOG_EXPORT", "PRODUCT", null, request, metadata,
+                "Missing admin action permission");
+        if (rawKeyword != null && rawKeyword.length() > ProductListQueryValidator.MAX_KEYWORD_LENGTH) {
+            String message = "keyword must be " + ProductListQueryValidator.MAX_KEYWORD_LENGTH + " characters or fewer";
+            auditLogService.record("PRODUCT_CATALOG_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        if (categoryId != null && categoryId < 1) {
+            String message = "categoryId must be greater than 0";
+            auditLogService.record("PRODUCT_CATALOG_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        String normalizedLevel = normalizeAdminProductLevel(rawLevel);
+        if (rawLevel != null && !rawLevel.isEmpty() && !"all".equalsIgnoreCase(rawLevel) && normalizedLevel == null) {
+            String message = "level must be one of all, out, critical, low, healthy";
+            auditLogService.record("PRODUCT_CATALOG_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    message, metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+        String normalizedStatus = null;
+        if (rawStatus != null && !rawStatus.isEmpty() && !"all".equalsIgnoreCase(rawStatus)) {
+            normalizedStatus = ProductStatusUtils.normalizeProductStatus(rawStatus);
+            if (normalizedStatus == null) {
+                String message = "status must be one of " + ProductStatusUtils.PRODUCT_STATUSES;
+                auditLogService.record("PRODUCT_CATALOG_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                        message, metadata);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+            }
+        }
+        try {
+            int configuredLimit = runtimeConfig.getInt("admin.products.export-max-rows", 5000);
+            int exportLimit = configuredLimit <= 0 ? 5000 : Math.min(configuredLimit, 5000);
+            int batchSize = Math.min(200, exportLimit);
+
+            ProductListQuery firstQuery = buildAdminProductExportQuery(
+                    safeKeyword, categoryId, normalizedStatus, normalizedLevel, 0, batchSize);
+            Page<Product> firstPage = productService.findAdminProductPage(firstQuery);
+            long total = firstPage == null ? 0L : firstPage.getTotalElements();
+            int expectedReturned = (int) Math.min(Math.max(0L, total), exportLimit);
+            boolean truncated = total > expectedReturned;
+            Map<Long, String> categoryNamesById = resolveInventoryCategoryNames();
+
+            auditLogService.record("PRODUCT_CATALOG_EXPORT", "SUCCESS", authentication, "PRODUCT", null, request,
+                    "Product catalog exported",
+                    metadata + ",count=" + expectedReturned + ",total=" + total + ",truncated=" + truncated);
+
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "ID", "Name", "Brand", "Category", "Price", "OriginalPrice", "Discount",
+                        "Stock", "Level", "Status", "Featured", "AverageRating", "ReviewCount", "UpdatedAt"
+                )));
+                writer.write("\r\n");
+
+                int remaining = expectedReturned;
+                Page<Product> currentPage = firstPage;
+                for (int pageIndex = 0; remaining > 0; pageIndex++) {
+                    if (pageIndex > 0) {
+                        ProductListQuery nextQuery = buildAdminProductExportQuery(
+                                safeKeyword, categoryId, normalizedStatus, normalizedLevel, pageIndex, batchSize);
+                        currentPage = productService.findAdminProductPage(nextQuery);
+                    }
+                    if (currentPage == null || currentPage.isEmpty()) {
+                        break;
+                    }
+                    for (Product product : currentPage.getContent()) {
+                        int safeStock = product.getStock() == null ? 0 : Math.max(0, product.getStock());
+                        String categoryName = product.getCategoryId() == null
+                                ? ""
+                                : categoryNamesById.getOrDefault(product.getCategoryId(), "#" + product.getCategoryId());
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                product.getId(),
+                                product.getName(),
+                                product.getBrand(),
+                                categoryName,
+                                product.getPrice(),
+                                product.getOriginalPrice(),
+                                product.getDiscount(),
+                                safeStock,
+                                resolveInventoryLevel(safeStock),
+                                product.getStatus(),
+                                Boolean.TRUE.equals(product.getIsFeatured()),
+                                product.getAverageRating(),
+                                product.getReviewCount(),
+                                product.getUpdatedAt()
+                        )));
+                        writer.write("\r\n");
+                        remaining--;
+                        if (remaining <= 0) {
+                            break;
+                        }
+                    }
+                    writer.flush();
+                    if (!currentPage.hasNext()) {
+                        break;
+                    }
+                }
+                writer.flush();
+            };
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"products-export.csv\"")
+                    .header("X-Export-Row-Count", String.valueOf(expectedReturned))
+                    .header("X-Export-Truncated", String.valueOf(truncated))
+                    .header("X-Export-Total", String.valueOf(total))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
+                    .header("X-Export-Limit", String.valueOf(exportLimit))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (RuntimeException e) {
+            auditLogService.record("PRODUCT_CATALOG_EXPORT", "FAILURE", authentication, "PRODUCT", null, request,
+                    e.getMessage(), metadata);
+            throw e;
+        }
+    }
+
+    private ProductListQuery buildAdminProductExportQuery(String safeKeyword,
+                                                          Long categoryId,
+                                                          String normalizedStatus,
+                                                          String normalizedLevel,
+                                                          int page,
+                                                          int size) {
+        ProductListQuery query = new ProductListQuery();
+        query.setKeyword(safeKeyword);
+        query.setCategoryId(categoryId);
+        query.setStatus(normalizedStatus);
+        query.setLevel(normalizedLevel);
+        query.setPage(page);
+        query.setSize(size);
+        query.setSort(DEFAULT_ADMIN_PRODUCT_SORT);
+        ProductListQueryValidator.validate(query);
+        return query;
     }
 
     @GetMapping("/products/{id}/bought-together")
@@ -1535,9 +1708,10 @@ public class AdminController {
                                                   @RequestBody(required = false) Map<String, String> body,
                                                   Authentication authentication,
                                                   HttpServletRequest request) {
-        requireAdminActionPermission(authentication, "orders",
+        requireAnyAdminPermission(authentication,
+                List.of(AdminRoleService.ORDER_STATUS_PERMISSION, AdminRoleService.ORDER_FULFILLMENT_PERMISSION),
                 "ORDER_INTERNAL_NOTE_ADD", "ORDER", id, request, null,
-                "Missing admin order permission");
+                "Missing admin order write permission");
         if (orderTimelineService == null) {
             auditLogService.record("ORDER_INTERNAL_NOTE_ADD", "FAILURE", authentication, "ORDER", id, request,
                     "Order timeline service unavailable", null);
@@ -1574,7 +1748,10 @@ public class AdminController {
         if (orderTimelineService == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(List.of());
         }
-        return ResponseEntity.ok(orderTimelineService.getTimeline(id));
+        Long actorId = SecurityUtils.requireUser(authentication).getId();
+        boolean includePayments = adminRoleService.hasPermission(actorId, AdminRoleService.ORDER_PAYMENT_PERMISSION);
+        boolean includeAuditLogs = adminRoleService.hasPermission(actorId, AdminRoleService.AUDIT_LOGS_PAGE_PERMISSION);
+        return ResponseEntity.ok(orderTimelineService.getTimeline(id, includePayments, includeAuditLogs));
     }
 
     @PostMapping("/orders/payments/{paymentId}/sync")
@@ -2217,10 +2394,10 @@ public class AdminController {
                                                    @RequestParam(required = false, defaultValue = "20") int size,
                                                    Authentication authentication,
                                                    HttpServletRequest request) {
-        requireAnyAdminPermission(authentication,
-                List.of("inventory", AdminRoleService.PRODUCTS_PAGE_PERMISSION),
+        requireAdminActionPermission(authentication,
+                AdminRoleService.PRODUCTS_PAGE_PERMISSION,
                 "PRODUCT_STOCK_LEDGER_VIEW", "PRODUCT", id, request, null,
-                "Missing admin inventory or products permission");
+                "Missing admin products permission");
         if (id == null || id <= 0) {
             return ResponseEntity.badRequest().body(Map.of("error", "Invalid product ID"));
         }
@@ -2610,7 +2787,16 @@ public class AdminController {
                                                               String quick,
                                                               Authentication authentication,
                                                               HttpServletRequest request) {
-        return exportOrders(status, search, quick, null, authentication, request);
+        return exportOrders(status, search, quick, null, null, authentication, request);
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportOrders(String status,
+                                                              String search,
+                                                              String quick,
+                                                              Boolean invoiceRequested,
+                                                              Authentication authentication,
+                                                              HttpServletRequest request) {
+        return exportOrders(status, search, quick, invoiceRequested, null, authentication, request);
     }
 
     @GetMapping("/orders/export")
@@ -2618,21 +2804,33 @@ public class AdminController {
                                                               @RequestParam(required = false) String search,
                                                               @RequestParam(required = false) String quick,
                                                               @RequestParam(required = false) Boolean invoiceRequested,
+                                                              @RequestParam(required = false) Long userId,
                                                               Authentication authentication,
                                                               HttpServletRequest request) {
         String safeStatus = normalizeAdminFilter(status, 40);
         String safeSearch = normalizeAdminFilter(search, 120);
         String safeQuick = normalizeAdminFilter(quick, 40);
         String metadata = "status=" + safeStatus + ",quick=" + safeQuick + ",search=" + safeSearch
-                + (invoiceRequested == null ? "" : ",invoiceRequested=" + invoiceRequested);
+                + (invoiceRequested == null ? "" : ",invoiceRequested=" + invoiceRequested)
+                + (userId == null ? "" : ",userId=" + userId);
         requireAdminActionPermission(authentication, AdminRoleService.ORDER_EXPORT_PERMISSION,
                 "ORDER_EXPORT", "ORDER", null, request, metadata,
                 "Missing admin action permission");
+        if (userId != null && userId <= 0) {
+            auditLogService.record("ORDER_EXPORT", "FAILURE", authentication, "ORDER", null, request,
+                    "userId must be positive", metadata);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId must be positive");
+        }
         try {
             int exportLimit = resolveAdminExportLimit("admin.orders.export-max-rows", 5000);
-            int total = invoiceRequested == null
-                    ? orderService.countAdminOrders(safeStatus, safeSearch, safeQuick)
-                    : orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested);
+            int total;
+            if (userId != null) {
+                total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId);
+            } else if (invoiceRequested != null) {
+                total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested);
+            } else {
+                total = orderService.countAdminOrders(safeStatus, safeSearch, safeQuick);
+            }
             int expectedReturned = Math.min(Math.max(0, total), exportLimit);
             boolean truncated = total > expectedReturned;
             auditLogService.record("ORDER_EXPORT", "SUCCESS", authentication, "ORDER", null, request,
@@ -2645,9 +2843,14 @@ public class AdminController {
 
                 int remaining = expectedReturned;
                 for (int page = 1; remaining > 0; page++) {
-                    List<Order> orders = invoiceRequested == null
-                            ? orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE)
-                            : orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, page, CSV_EXPORT_BATCH_SIZE);
+                    List<Order> orders;
+                    if (userId != null) {
+                        orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, userId, page, CSV_EXPORT_BATCH_SIZE);
+                    } else if (invoiceRequested != null) {
+                        orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, invoiceRequested, page, CSV_EXPORT_BATCH_SIZE);
+                    } else {
+                        orders = orderService.searchAdminOrders(safeStatus, safeSearch, safeQuick, page, CSV_EXPORT_BATCH_SIZE);
+                    }
                     if (orders == null || orders.isEmpty()) {
                         break;
                     }
@@ -2674,12 +2877,13 @@ public class AdminController {
 
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=orders.csv")
+                    .header("X-Export-Row-Count", String.valueOf(expectedReturned))
                     .header("X-Export-Total", String.valueOf(total))
                     .header("X-Export-Returned", String.valueOf(expectedReturned))
                     .header("X-Export-Truncated", String.valueOf(truncated))
                     .header("X-Export-Limit", String.valueOf(exportLimit))
                     .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
-                            "Content-Disposition,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Total,X-Export-Returned,X-Export-Truncated,X-Export-Limit")
                     .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                     .body(body);
         } catch (Exception e) {
@@ -3445,6 +3649,142 @@ public class AdminController {
                     e.getMessage(), body == null ? null : "status=" + body.get("status"));
             throw e;
         }
+    }
+
+    @PostMapping("/reviews/batch-status")
+    public ResponseEntity<?> batchUpdateReviewStatus(@RequestBody(required = false) Map<String, Object> body,
+                                                     Authentication authentication,
+                                                     HttpServletRequest request) {
+        String rawStatus = body == null || body.get("status") == null ? null : String.valueOf(body.get("status"));
+        String requestMetadata = "status=" + normalizeAdminFilter(rawStatus, 40);
+        requireAdminActionPermission(authentication, AdminRoleService.REVIEWS_MODERATE_PERMISSION,
+                "REVIEW_BATCH_STATUS", "REVIEW", null, request, requestMetadata,
+                "Missing admin action permission");
+        if (body == null) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    "Batch review status payload is required", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Batch review status payload is required"));
+        }
+        Object rawIdsObj = body.get("reviewIds");
+        if (!(rawIdsObj instanceof List<?>)) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    "reviewIds must not be empty", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "reviewIds must not be empty"));
+        }
+        List<?> rawIds = (List<?>) rawIdsObj;
+        if (rawIds.isEmpty()) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    "reviewIds must not be empty", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "reviewIds must not be empty"));
+        }
+        if (rawIds.size() > 100) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    "At most 100 reviews can be updated per batch", requestMetadata + ",size=" + rawIds.size());
+            return ResponseEntity.badRequest().body(Map.of("error", "At most 100 reviews can be updated per batch"));
+        }
+        List<Long> reviewIds = new ArrayList<>(rawIds.size());
+        for (Object idValue : rawIds) {
+            Long parsedId = null;
+            try {
+                parsedId = parseBatchId(idValue);
+            } catch (Exception ex) {
+                log.debug("Invalid reviewId in batch-status payload: {}", idValue, ex);
+            }
+            if (parsedId == null || parsedId <= 0) {
+                auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                        "reviewIds must contain positive IDs", requestMetadata);
+                return ResponseEntity.badRequest().body(Map.of("error", "reviewIds must contain positive IDs"));
+            }
+            reviewIds.add(parsedId);
+        }
+        try {
+            Map<String, Object> result = reviewService.batchUpdateReviewStatus(reviewIds, rawStatus);
+            auditLogService.record("REVIEW_BATCH_STATUS", "SUCCESS", authentication, "REVIEW", null, request,
+                    "Review statuses updated in batch",
+                    "status=" + result.get("status")
+                            + ",requested=" + result.get("requestedCount")
+                            + ",updated=" + result.get("updatedCount"));
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    e.getMessage(), requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (RuntimeException e) {
+            auditLogService.record("REVIEW_BATCH_STATUS", "FAILURE", authentication, "REVIEW", null, request,
+                    e.getMessage(), requestMetadata);
+            throw e;
+        }
+    }
+
+    // ==================== Email Delivery Outbox & Replay ====================
+
+    @GetMapping("/email-deliveries")
+    public ResponseEntity<Map<String, Object>> listEmailDeliveries(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String templateType,
+            @RequestParam(required = false, defaultValue = "0") int page,
+            @RequestParam(required = false, defaultValue = "20") int size,
+            Authentication authentication,
+            HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_PAGE_PERMISSION,
+                "EMAIL_DELIVERIES_VIEW", "EMAIL_DELIVERY", null, request, null,
+                "Missing admin alerts permission");
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size <= 0 ? 20 : size, 100));
+        if (emailDeliveryOutboxService == null) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("items", List.of());
+            empty.put("page", safePage);
+            empty.put("size", safeSize);
+            empty.put("total", 0L);
+            empty.put("totalPages", 0);
+            empty.put("summary", Map.of("total", 0L, "pendingRetry", 0L, "failed", 0L, "sent", 0L));
+            return ResponseEntity.ok(empty);
+        }
+        String safeStatus = normalizeAdminFilter(status, 40);
+        String safeTemplateType = normalizeAdminFilter(templateType, 40);
+        return ResponseEntity.ok(emailDeliveryOutboxService.listDeliveries(safeStatus, safeTemplateType, safePage, safeSize));
+    }
+
+    @PostMapping("/email-deliveries/{id}/replay")
+    public ResponseEntity<?> replayEmailDelivery(@PathVariable Long id,
+                                                 Authentication authentication,
+                                                 HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ALERTS_PAGE_PERMISSION,
+                "EMAIL_DELIVERY_REPLAY", "EMAIL_DELIVERY", id, request, null,
+                "Missing admin alerts permission");
+        if (id == null || id <= 0) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Invalid email delivery ID", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid email delivery ID"));
+        }
+        if (emailDeliveryOutboxService == null || orderEmailNotificationService == null) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Email delivery outbox service unavailable", null);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Email delivery outbox service unavailable"));
+        }
+        EmailDeliveryLog entry = emailDeliveryOutboxService.findById(id).orElse(null);
+        if (entry == null) {
+            auditLogService.record("EMAIL_DELIVERY_REPLAY", "FAILURE", authentication, "EMAIL_DELIVERY", id, request,
+                    "Email delivery log not found", null);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Email delivery log not found"));
+        }
+        boolean replayed = orderEmailNotificationService.replayEmailDelivery(entry);
+        EmailDeliveryLog updated = emailDeliveryOutboxService.markReplayed(
+                id, replayed, replayed ? null : "SMTP delivery replay failed");
+        Map<String, Object> item = emailDeliveryOutboxService.toDeliveryItem(updated);
+        Map<String, Object> response = new LinkedHashMap<>(item);
+        response.put("replayed", replayed);
+        response.put("delivery", item);
+        auditLogService.record("EMAIL_DELIVERY_REPLAY", replayed ? "SUCCESS" : "FAILURE",
+                authentication, "EMAIL_DELIVERY", id, request,
+                replayed ? "Email delivery replayed" : "Email delivery replay failed",
+                "templateType=" + updated.getTemplateType()
+                        + ",status=" + updated.getStatus()
+                        + ",attemptCount=" + updated.getAttemptCount()
+                        + ",replayed=" + replayed);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/pet-gallery")

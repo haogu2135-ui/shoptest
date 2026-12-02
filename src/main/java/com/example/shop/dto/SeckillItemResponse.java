@@ -22,6 +22,7 @@ public class SeckillItemResponse {
     private Integer limitPerUser;
     private Integer productStock;
     private List<Map<String, Object>> optionGroups;
+    private List<Map<String, Object>> variants;
 
     public static SeckillItemResponse from(SeckillItem item, Product product) {
         SeckillItemResponse response = new SeckillItemResponse();
@@ -37,6 +38,7 @@ public class SeckillItemResponse {
         response.setLimitPerUser(item.getLimitPerUser());
         response.setProductStock(product == null ? null : product.getStock());
         response.setOptionGroups(product == null ? List.of() : product.getOptionGroupsList());
+        response.setVariants(product == null ? List.of() : product.getVariantsList());
         return response;
     }
 }

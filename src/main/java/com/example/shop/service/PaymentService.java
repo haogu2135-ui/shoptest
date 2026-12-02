@@ -1414,23 +1414,44 @@ public class PaymentService implements PaymentModule {
         return paymentChannelAvailabilityService.isChannelAvailableForCheckout(channelConfig);
     }
 
-    @Scheduled(fixedDelayString = "${payment.expiry-scan-ms:60000}")
-    public void expirePendingPayments() {
-        if (schedulerLeaseService != null) {
-            long scanMs = runtimeConfig == null
-                    ? 60_000L
-                    : Math.max(5_000L, runtimeConfig.getLong("payment.expiry-scan-ms", 60_000L));
-            Duration leaseTtl = Duration.ofMillis(Math.max(15_000L, Math.min(scanMs, 300_000L)));
-            schedulerLeaseService.runWithLease("payment:expire-pending", leaseTtl, this::runExpirePendingPaymentsSweep);
-            return;
-        }
-        runExpirePendingPaymentsSweep();
+    public enum PreExpirySyncOutcome {
+        RESOLVED,
+        CONFIRMED_UNPAID,
+        PROVIDER_ERROR
     }
 
-    private void runExpirePendingPaymentsSweep() {
+    private static final class ProviderSyncException extends RuntimeException {
+        private ProviderSyncException(String message, Throwable cause) {
+            super(message, cause);
+        }
+
+        private ProviderSyncException(String message) {
+            super(message);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${payment.expiry-scan-ms:60000}")
+    public void expirePendingPayments() {
+        long scanMs = runtimeConfig == null
+                ? 60_000L
+                : Math.max(5_000L, runtimeConfig.getLong("payment.expiry-scan-ms", 60_000L));
+        Duration leaseTtl = Duration.ofMillis(Math.max(15_000L, Math.min(scanMs, 300_000L)));
+        long pollBudgetMs = paymentPreExpirySyncBudgetMs(leaseTtl.toMillis());
+        if (schedulerLeaseService != null) {
+            schedulerLeaseService.runWithLease(
+                    "payment:expire-pending",
+                    leaseTtl,
+                    () -> runExpirePendingPaymentsSweep(pollBudgetMs));
+            return;
+        }
+        runExpirePendingPaymentsSweep(pollBudgetMs);
+    }
+
+    private void runExpirePendingPaymentsSweep(long pollBudgetMs) {
         int batchSize = paymentExpiryScanBatchSize();
         int maxPreExpiryPolls = paymentPreExpirySyncMaxPerRun();
         int preExpiryPolls = 0;
+        long pollDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(1_000L, pollBudgetMs));
         Long afterId = null;
         while (true) {
             List<Payment> expiredPayments = paymentRepository.findExpiredPending(afterId, batchSize);
@@ -1442,16 +1463,33 @@ public class PaymentService implements PaymentModule {
                 if (payment == null || payment.getId() == null) {
                     continue;
                 }
-                if (preExpiryPolls < maxPreExpiryPolls && shouldPreExpirySyncProvider(payment)) {
-                    preExpiryPolls++;
-                    Payment synced = reconcilePendingPaymentBeforeExpiry(payment);
-                    if (synced != null && !PENDING.equals(synced.getStatus())) {
+                if (shouldPreExpirySyncProvider(payment)) {
+                    if (preExpiryPolls >= maxPreExpiryPolls || isPreExpiryPollBudgetExhausted(pollDeadlineNanos)) {
                         log.info(
-                                "Pre-expiry provider sync resolved payment without expiring: paymentId={}, orderId={}, channel={}, status={}",
+                                "Pre-expiry provider sync budget exhausted (polls={}/{}); deferring expiry for paymentId={}, orderId={}, channel={}",
+                                preExpiryPolls,
+                                maxPreExpiryPolls,
                                 payment.getId(),
                                 payment.getOrderId(),
-                                payment.getChannel(),
-                                synced.getStatus());
+                                payment.getChannel());
+                        continue;
+                    }
+                    preExpiryPolls++;
+                    PreExpirySyncOutcome outcome = evaluatePreExpirySyncOutcome(payment);
+                    if (outcome == PreExpirySyncOutcome.RESOLVED) {
+                        log.info(
+                                "Pre-expiry provider sync resolved payment without expiring: paymentId={}, orderId={}, channel={}",
+                                payment.getId(),
+                                payment.getOrderId(),
+                                payment.getChannel());
+                        continue;
+                    }
+                    if (outcome == PreExpirySyncOutcome.PROVIDER_ERROR) {
+                        log.warn(
+                                "Pre-expiry provider sync encountered transient provider error; deferring expiry for paymentId={}, orderId={}, channel={}",
+                                payment.getId(),
+                                payment.getOrderId(),
+                                payment.getChannel());
                         continue;
                     }
                 }
@@ -1464,33 +1502,62 @@ public class PaymentService implements PaymentModule {
         }
     }
 
-    private boolean shouldPreExpirySyncProvider(Payment payment) {
-        if (payment == null || !PENDING.equals(payment.getStatus()) || isBlank(payment.getProviderReference())) {
+    boolean isPreExpiryPollBudgetExhausted(long pollDeadlineNanos) {
+        return System.nanoTime() >= pollDeadlineNanos;
+    }
+
+    long paymentPreExpirySyncBudgetMs(long leaseTtlMs) {
+        long safeLeaseMs = Math.max(5_000L, leaseTtlMs);
+        long maxBudgetMs = Math.max(1_000L, safeLeaseMs - 5_000L);
+        long defaultBudgetMs = Math.min(maxBudgetMs, Math.max(5_000L, (safeLeaseMs * 2L) / 3L));
+        long configured = runtimeConfig == null
+                ? defaultBudgetMs
+                : runtimeConfig.getLong("payment.pre-expiry-sync-budget-ms", defaultBudgetMs);
+        return Math.max(1_000L, Math.min(configured, maxBudgetMs));
+    }
+
+    boolean shouldPreExpirySyncProvider(Payment payment) {
+        if (payment == null || !PENDING.equals(payment.getStatus())) {
             return false;
         }
         String channelName = payment.getChannel() == null ? "" : payment.getChannel().trim().toUpperCase(Locale.ROOT);
-        if ("STRIPE".equals(channelName) || "MERCADO_PAGO".equals(channelName)) {
-            return true;
+        PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        if ("STRIPE".equals(channelName) || (channel != null && channel.isStripeProvider())) {
+            return !isBlank(firstNonBlank(payment.getProviderReference(), payment.getTransactionId()));
         }
-        if (paymentChannelConfig != null) {
-            PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-            return (channel != null && channel.isStripeProvider()) || isMercadoPagoSyncTarget(payment, channel);
+        if (isMercadoPagoSyncTarget(payment, channel)) {
+            return !isBlank(payment.getProviderReference())
+                    || !isBlank(payment.getTransactionId())
+                    || !isBlank(payment.getOrderNo());
+        }
+        if (channel != null && channel.isGenericApiProvider() && !isBlank(channel.getStatusUrl())) {
+            return true;
         }
         return false;
     }
 
-    Payment reconcilePendingPaymentBeforeExpiry(Payment payment) {
+    PreExpirySyncOutcome evaluatePreExpirySyncOutcome(Payment payment) {
         try {
-            return syncProviderPaymentState(payment);
+            Payment synced = reconcilePendingPaymentBeforeExpiry(payment);
+            if (synced != null && !PENDING.equals(synced.getStatus())) {
+                return PreExpirySyncOutcome.RESOLVED;
+            }
+            return PreExpirySyncOutcome.CONFIRMED_UNPAID;
         } catch (RuntimeException ex) {
             log.warn(
-                    "Pre-expiry provider sync failed for paymentId={}, orderId={}, channel={}; proceeding with expiry check",
-                    payment.getId(),
-                    payment.getOrderId(),
-                    payment.getChannel(),
+                    "Pre-expiry provider sync failed for paymentId={}, orderId={}, channel={}; deferring expiry",
+                    payment == null ? null : payment.getId(),
+                    payment == null ? null : payment.getOrderId(),
+                    payment == null ? null : payment.getChannel(),
                     ex);
-            return null;
+            return PreExpirySyncOutcome.PROVIDER_ERROR;
         }
+    }
+
+    Payment reconcilePendingPaymentBeforeExpiry(Payment payment) {
+        return syncProviderPaymentState(payment, true);
     }
 
     private int paymentPreExpirySyncMaxPerRun() {
@@ -2294,6 +2361,10 @@ public class PaymentService implements PaymentModule {
     }
 
     private Payment syncProviderPaymentState(Payment payment) {
+        return syncProviderPaymentState(payment, false);
+    }
+
+    private Payment syncProviderPaymentState(Payment payment, boolean propagateProviderErrors) {
         if (payment == null) {
             return null;
         }
@@ -2303,19 +2374,22 @@ public class PaymentService implements PaymentModule {
         PaymentChannelConfig.Channel channel = paymentChannelConfig == null
                 ? null
                 : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-        if (channel != null && channel.isStripeProvider()) {
-            return syncStripePaymentState(payment, channel);
+        String channelName = payment.getChannel() == null ? "" : payment.getChannel().trim().toUpperCase(Locale.ROOT);
+        if ("STRIPE".equals(channelName) || (channel != null && channel.isStripeProvider())) {
+            return syncStripePaymentState(payment, channel, propagateProviderErrors);
         }
         if (isMercadoPagoSyncTarget(payment, channel)) {
-            return syncMercadoPagoPaymentState(payment);
+            return syncMercadoPagoPaymentState(payment, propagateProviderErrors);
         }
         if (channel != null && channel.isGenericApiProvider() && !isBlank(channel.getStatusUrl())) {
-            return syncGenericApiPaymentState(payment, channel);
+            return syncGenericApiPaymentState(payment, channel, propagateProviderErrors);
         }
         return null;
     }
 
-    private Payment syncStripePaymentState(Payment payment, PaymentChannelConfig.Channel channel) {
+    private Payment syncStripePaymentState(Payment payment,
+                                           PaymentChannelConfig.Channel channel,
+                                           boolean propagateProviderErrors) {
         String secretKey = stripeSecretKey();
         if (isBlank(secretKey)) {
             return null;
@@ -2378,6 +2452,16 @@ public class PaymentService implements PaymentModule {
         } catch (StripeException e) {
             log.warn("Stripe payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Stripe payment sync failed", e);
+            }
+            return null;
+        } catch (RuntimeException e) {
+            log.warn("Stripe payment sync encountered runtime failure: paymentId={}, orderId={}, orderNo={}, channel={}",
+                    payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Stripe payment sync failed", e);
+            }
             return null;
         }
     }
@@ -2393,7 +2477,7 @@ public class PaymentService implements PaymentModule {
                 || "MERCADO_PAGO".equalsIgnoreCase(channel.getProvider()));
     }
 
-    private Payment syncMercadoPagoPaymentState(Payment payment) {
+    private Payment syncMercadoPagoPaymentState(Payment payment, boolean propagateProviderErrors) {
         String accessToken = mercadoPagoAccessToken();
         if (isBlank(accessToken)) {
             return null;
@@ -2405,7 +2489,8 @@ public class PaymentService implements PaymentModule {
                 providerPayment = fetchMercadoPagoPayment(providerRef, accessToken);
             }
             if (providerPayment == null && !isBlank(payment.getOrderNo())) {
-                providerPayment = searchLatestMercadoPagoPaymentByExternalReference(payment.getOrderNo(), accessToken);
+                providerPayment = searchLatestMercadoPagoPaymentByExternalReference(
+                        payment.getOrderNo(), accessToken, propagateProviderErrors);
             }
             if (providerPayment == null || providerPayment.isNull()) {
                 return null;
@@ -2414,14 +2499,24 @@ public class PaymentService implements PaymentModule {
             final String resolvedProviderRef = providerRef;
             return executeInTransaction(() ->
                     processMercadoPagoPaymentPayload(payment, resolvedProviderPayment, resolvedProviderRef, "Mercado Pago sync"));
+        } catch (ProviderSyncException e) {
+            if (propagateProviderErrors) {
+                throw e;
+            }
+            return null;
         } catch (RuntimeException e) {
             log.warn("Mercado Pago payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Mercado Pago payment sync failed", e);
+            }
             return null;
         }
     }
 
-    private JsonNode searchLatestMercadoPagoPaymentByExternalReference(String orderNo, String accessToken) {
+    private JsonNode searchLatestMercadoPagoPaymentByExternalReference(String orderNo,
+                                                                       String accessToken,
+                                                                       boolean propagateProviderErrors) {
         String rawUrl = mercadoPagoApiBaseUrl()
                 + "/v1/payments/search?external_reference=" + urlEncode(orderNo)
                 + "&sort=date_created&criteria=desc";
@@ -2438,7 +2533,13 @@ public class PaymentService implements PaymentModule {
                     HttpMethod.GET,
                     new HttpEntity<>(headers),
                     String.class));
-            if (!response.getStatusCode().is2xxSuccessful() || isBlank(response.getBody())) {
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                if (propagateProviderErrors && response.getStatusCodeValue() != 404) {
+                    throw new ProviderSyncException("Mercado Pago payment search failed: HTTP " + response.getStatusCodeValue());
+                }
+                return null;
+            }
+            if (isBlank(response.getBody())) {
                 return null;
             }
             JsonNode root = objectMapper.readTree(response.getBody());
@@ -2447,13 +2548,32 @@ public class PaymentService implements PaymentModule {
                 return results.get(0);
             }
             return null;
+        } catch (HttpStatusCodeException e) {
+            if (e.getRawStatusCode() == 404) {
+                return null;
+            }
+            log.warn("Mercado Pago payment search failed: orderNo={}, status={}", orderNo, e.getRawStatusCode(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Mercado Pago payment search failed: HTTP " + e.getRawStatusCode(), e);
+            }
+            return null;
+        } catch (ProviderSyncException e) {
+            if (propagateProviderErrors) {
+                throw e;
+            }
+            return null;
         } catch (Exception e) {
             log.warn("Mercado Pago payment search failed: orderNo={}", orderNo, e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Mercado Pago payment search failed", e);
+            }
             return null;
         }
     }
 
-    private Payment syncGenericApiPaymentState(Payment payment, PaymentChannelConfig.Channel channel) {
+    private Payment syncGenericApiPaymentState(Payment payment,
+                                               PaymentChannelConfig.Channel channel,
+                                               boolean propagateProviderErrors) {
         String rawStatusUrl = buildGenericApiStatusUrl(channel.getStatusUrl(), payment);
         String safeUrl = GatewayUrlValidator.requireOutboundHttpUrl(
                 rawStatusUrl,
@@ -2471,7 +2591,13 @@ public class PaymentService implements PaymentModule {
                     ? restTemplate.exchange(safeUrl, HttpMethod.GET, new HttpEntity<>(headers), String.class)
                     : circuitBreakerService.execute("payment-lookup-" + channel.getCode(), () -> restTemplate.exchange(
                             safeUrl, HttpMethod.GET, new HttpEntity<>(headers), String.class));
-            if (!response.getStatusCode().is2xxSuccessful() || isBlank(response.getBody())) {
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                if (propagateProviderErrors && response.getStatusCodeValue() != 404) {
+                    throw new ProviderSyncException("Generic API payment sync failed: HTTP " + response.getStatusCodeValue());
+                }
+                return null;
+            }
+            if (isBlank(response.getBody())) {
                 return null;
             }
             JsonNode root = objectMapper.readTree(response.getBody());
@@ -2537,9 +2663,27 @@ public class PaymentService implements PaymentModule {
                 });
             }
             return null;
+        } catch (HttpStatusCodeException e) {
+            if (e.getRawStatusCode() == 404) {
+                return null;
+            }
+            log.warn("Generic API payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}, status={}",
+                    payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e.getRawStatusCode(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Generic API payment sync failed: HTTP " + e.getRawStatusCode(), e);
+            }
+            return null;
+        } catch (ProviderSyncException e) {
+            if (propagateProviderErrors) {
+                throw e;
+            }
+            return null;
         } catch (Exception e) {
             log.warn("Generic API payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e);
+            if (propagateProviderErrors) {
+                throw new ProviderSyncException("Generic API payment sync failed", e);
+            }
             return null;
         }
     }

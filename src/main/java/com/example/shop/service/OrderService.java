@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.CartItemResponse;
 import com.example.shop.dto.CheckoutRequest;
 import com.example.shop.dto.CouponQuoteRequest;
@@ -166,6 +167,7 @@ public class OrderService implements OrderModule {
     private static final long HARD_ADMIN_ORDER_SUMMARY_CACHE_MS = 60000L;
     private final ConcurrentMap<String, ReentrantLock> guestUserCreationLocks = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, DashboardOrderStatsCacheEntry> dashboardOrderStatsCache = new ConcurrentHashMap<>();
+    private final ThreadLocal<List<PendingStockLedgerMovement>> pendingCheckoutStockLedgerMovements = new ThreadLocal<>();
     private volatile AdminOrderSummaryCacheEntry adminOrderSummaryCache;
 
     @Autowired
@@ -197,6 +199,8 @@ public class OrderService implements OrderModule {
     @Autowired(required = false)
     private PaymentChannelAvailabilityService paymentChannelAvailabilityService;
     @Autowired(required = false)
+    private PaymentChannelConfig paymentChannelConfig;
+    @Autowired(required = false)
     private CheckoutIdempotencyService checkoutIdempotencyService;
     @Autowired(required = false)
     private NotificationService notificationService;
@@ -218,6 +222,8 @@ public class OrderService implements OrderModule {
     private SchedulerLeaseService schedulerLeaseService;
     @Autowired(required = false)
     private InventoryStockLedgerService inventoryStockLedgerService;
+    @Autowired(required = false)
+    private StockAlertService stockAlertService;
 
     /**
      * 创建新订单
@@ -360,6 +366,7 @@ public class OrderService implements OrderModule {
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(LocalDateTime.now());
         insertOrderWithGeneratedOrderNo(order);
+        recordBufferedOrderReserveMovements(order.getId(), selection.stockLedgerMovements());
 
         if (effectiveUserCouponId != null && discountAmount.compareTo(BigDecimal.ZERO) > 0) {
             CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
@@ -456,6 +463,7 @@ public class OrderService implements OrderModule {
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(LocalDateTime.now());
         insertOrderWithGeneratedOrderNo(order);
+        recordBufferedOrderReserveMovements(order.getId(), selection.stockLedgerMovements());
 
         if (guestUserCouponId != null && couponService != null) {
             CouponService.AppliedCoupon appliedCoupon = couponService.useCoupon(
@@ -644,39 +652,49 @@ public class OrderService implements OrderModule {
             assertCheckoutItemOwnership(userId, cartItemIds, selectedItems);
         }
         Map<Long, Product> reservedProducts = new LinkedHashMap<>();
-        for (CartItem item : selectedItems) {
-            Product product = productById.get(item.getProductId());
-            if (product == null) {
-                throw new IllegalArgumentException("Product not found: " + item.getProductId());
-            }
-            if (product.getStatus() != null && !"ACTIVE".equalsIgnoreCase(product.getStatus())) {
-                throw new IllegalArgumentException("Product is not available: " + product.getName());
-            }
-            normalizeQuantity(item.getQuantity());
-            productVariantService.validateSelection(product, item.getSelectedSpecs());
-            String canonicalSpecs = productVariantService.canonicalizeSelection(product, item.getSelectedSpecs());
-            if (canonicalSpecs != null) {
-                item.setSelectedSpecs(canonicalSpecs);
-            }
-            Integer availableStock = productVariantService.resolveStock(product, item.getSelectedSpecs());
-            if (availableStock == null || availableStock < item.getQuantity()) {
-                throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
-            }
-            BigDecimal effectivePrice = productVariantService.resolvePrice(product, item.getSelectedSpecs());
-            if (effectivePrice == null) {
-                throw new IllegalStateException("Item price not resolved: " + item.getId());
-            }
-            if (reserveStock) {
-                if (reserveProductStock(product, item.getSelectedSpecs(), item.getQuantity())) {
-                    reservedProducts.put(product.getId(), product);
+        List<PendingStockLedgerMovement> stockLedgerMovements = reserveStock ? new ArrayList<>() : List.of();
+        if (reserveStock) {
+            pendingCheckoutStockLedgerMovements.set(stockLedgerMovements);
+        }
+        try {
+            for (CartItem item : selectedItems) {
+                Product product = productById.get(item.getProductId());
+                if (product == null) {
+                    throw new IllegalArgumentException("Product not found: " + item.getProductId());
                 }
+                if (product.getStatus() != null && !"ACTIVE".equalsIgnoreCase(product.getStatus())) {
+                    throw new IllegalArgumentException("Product is not available: " + product.getName());
+                }
+                normalizeQuantity(item.getQuantity());
+                productVariantService.validateSelection(product, item.getSelectedSpecs());
+                String canonicalSpecs = productVariantService.canonicalizeSelection(product, item.getSelectedSpecs());
+                if (canonicalSpecs != null) {
+                    item.setSelectedSpecs(canonicalSpecs);
+                }
+                Integer availableStock = productVariantService.resolveStock(product, item.getSelectedSpecs());
+                if (availableStock == null || availableStock < item.getQuantity()) {
+                    throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
+                }
+                BigDecimal effectivePrice = productVariantService.resolvePrice(product, item.getSelectedSpecs());
+                if (effectivePrice == null) {
+                    throw new IllegalStateException("Item price not resolved: " + item.getId());
+                }
+                if (reserveStock) {
+                    if (reserveProductStock(product, item.getSelectedSpecs(), item.getQuantity())) {
+                        reservedProducts.put(product.getId(), product);
+                    }
+                }
+                item.setProductName(product.getName());
+                item.setImageUrl(resolveProductImageUrl(product, item.getSelectedSpecs()));
+                item.setPrice(effectivePrice);
             }
-            item.setProductName(product.getName());
-            item.setImageUrl(resolveProductImageUrl(product, item.getSelectedSpecs()));
-            item.setPrice(effectivePrice);
+        } finally {
+            if (reserveStock) {
+                pendingCheckoutStockLedgerMovements.remove();
+            }
         }
         saveReservedProducts(reservedProducts);
-        return new CheckoutItemsSelection(selectedItems, productById);
+        return new CheckoutItemsSelection(selectedItems, productById, stockLedgerMovements);
     }
 
     private void assertCheckoutItemOwnership(Long userId, List<Long> cartItemIds, List<CartItem> selectedItems) {
@@ -700,48 +718,59 @@ public class OrderService implements OrderModule {
                 : productRepository.findAllById(productIds)).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
         Map<Long, Product> reservedProducts = new LinkedHashMap<>();
-        List<CartItem> selectedItems = items.stream().map(requestItem -> {
-            Product product = productById.get(requestItem.getProductId());
-            if (product == null) {
-                throw new IllegalArgumentException("Product not found: " + requestItem.getProductId());
-            }
-            if (product.getStatus() != null && !"ACTIVE".equalsIgnoreCase(product.getStatus())) {
-                throw new IllegalArgumentException("Product is not available: " + product.getName());
-            }
-            int normalizedQuantity = normalizeQuantity(requestItem.getQuantity());
-            String normalizedSpecs = productVariantService.normalizeSpecs(requestItem.getSelectedSpecs());
-            productVariantService.validateSelection(product, normalizedSpecs);
-            String canonicalSpecs = productVariantService.canonicalizeSelection(product, normalizedSpecs);
-            if (canonicalSpecs != null) {
-                normalizedSpecs = canonicalSpecs;
-            }
-            Integer availableStock = productVariantService.resolveStock(product, normalizedSpecs);
-            if (availableStock == null || availableStock < normalizedQuantity) {
-                throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
-            }
-            BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
-            if (resolvedPrice == null) {
-                throw new IllegalStateException("Item price not resolved: " + product.getId());
-            }
-            if (reserveStock) {
-                if (reserveProductStock(product, normalizedSpecs, normalizedQuantity)) {
-                    reservedProducts.put(product.getId(), product);
+        List<PendingStockLedgerMovement> stockLedgerMovements = reserveStock ? new ArrayList<>() : List.of();
+        if (reserveStock) {
+            pendingCheckoutStockLedgerMovements.set(stockLedgerMovements);
+        }
+        List<CartItem> selectedItems;
+        try {
+            selectedItems = items.stream().map(requestItem -> {
+                Product product = productById.get(requestItem.getProductId());
+                if (product == null) {
+                    throw new IllegalArgumentException("Product not found: " + requestItem.getProductId());
                 }
+                if (product.getStatus() != null && !"ACTIVE".equalsIgnoreCase(product.getStatus())) {
+                    throw new IllegalArgumentException("Product is not available: " + product.getName());
+                }
+                int normalizedQuantity = normalizeQuantity(requestItem.getQuantity());
+                String normalizedSpecs = productVariantService.normalizeSpecs(requestItem.getSelectedSpecs());
+                productVariantService.validateSelection(product, normalizedSpecs);
+                String canonicalSpecs = productVariantService.canonicalizeSelection(product, normalizedSpecs);
+                if (canonicalSpecs != null) {
+                    normalizedSpecs = canonicalSpecs;
+                }
+                Integer availableStock = productVariantService.resolveStock(product, normalizedSpecs);
+                if (availableStock == null || availableStock < normalizedQuantity) {
+                    throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
+                }
+                BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
+                if (resolvedPrice == null) {
+                    throw new IllegalStateException("Item price not resolved: " + product.getId());
+                }
+                if (reserveStock) {
+                    if (reserveProductStock(product, normalizedSpecs, normalizedQuantity)) {
+                        reservedProducts.put(product.getId(), product);
+                    }
+                }
+                CartItem item = new CartItem();
+                item.setUserId(userId);
+                item.setProductId(product.getId());
+                item.setQuantity(normalizedQuantity);
+                item.setPrice(resolvedPrice);
+                item.setSelectedSpecs(normalizedSpecs);
+                item.setProductName(product.getName());
+                item.setImageUrl(resolveProductImageUrl(product, normalizedSpecs));
+                item.setStock(product.getStock());
+                item.setProductStatus(product.getStatus());
+                return item;
+            }).collect(Collectors.toList());
+        } finally {
+            if (reserveStock) {
+                pendingCheckoutStockLedgerMovements.remove();
             }
-            CartItem item = new CartItem();
-            item.setUserId(userId);
-            item.setProductId(product.getId());
-            item.setQuantity(normalizedQuantity);
-            item.setPrice(resolvedPrice);
-            item.setSelectedSpecs(normalizedSpecs);
-            item.setProductName(product.getName());
-            item.setImageUrl(resolveProductImageUrl(product, normalizedSpecs));
-            item.setStock(product.getStock());
-            item.setProductStatus(product.getStatus());
-            return item;
-        }).collect(Collectors.toList());
+        }
         saveReservedProducts(reservedProducts);
-        return new CheckoutItemsSelection(selectedItems, productById);
+        return new CheckoutItemsSelection(selectedItems, productById, stockLedgerMovements);
     }
 
     private String resolveProductImageUrl(Product product, String selectedSpecs) {
@@ -782,6 +811,9 @@ public class OrderService implements OrderModule {
                 ? 1
                 : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
         int variantQuantity = quantity;
+        Integer variantStockBefore = (product.getStock() == null && productVariantService != null)
+                ? productVariantService.resolveStock(product, selectedSpecs)
+                : null;
         quantity = quantity * unitsPerQuantity;
         if (product.getStock() != null) {
             int currentStock = product.getStock();
@@ -796,15 +828,11 @@ public class OrderService implements OrderModule {
             if (product.getStock() != null && product.getStock() <= 0) {
                 product.setIsFeatured(false);
             }
-            recordStockLedgerSafely(
+            bufferOrRecordOrderReserveMovement(
                     product.getId(),
-                    "ORDER_RESERVE",
                     -quantity,
                     currentStock,
                     currentStock - quantity,
-                    "ORDER",
-                    null,
-                    "CHECKOUT",
                     "Order stock reservation");
             reservedScalarStock = true;
         }
@@ -812,11 +840,68 @@ public class OrderService implements OrderModule {
         if (product.getStock() == null && !reservedVariantStock) {
             throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
         }
+        if (product.getStock() == null && reservedVariantStock) {
+            int stockBefore = variantStockBefore != null ? variantStockBefore : variantQuantity;
+            int stockAfter = Math.max(0, stockBefore - variantQuantity);
+            bufferOrRecordOrderReserveMovement(
+                    product.getId(),
+                    -variantQuantity,
+                    stockBefore,
+                    stockAfter,
+                    "Order variant stock reservation");
+        }
         if (reservedScalarStock && !reservedVariantStock) {
             detachSimpleStockReservation(product);
         }
         evictProductCachesAfterCommit(Collections.singletonList(product.getId()));
         return reservedVariantStock;
+    }
+
+    private void bufferOrRecordOrderReserveMovement(Long productId,
+                                                    int delta,
+                                                    int stockBefore,
+                                                    int stockAfter,
+                                                    String reason) {
+        if (productId == null || delta == 0) {
+            return;
+        }
+        List<PendingStockLedgerMovement> buffer = pendingCheckoutStockLedgerMovements.get();
+        if (buffer != null) {
+            buffer.add(new PendingStockLedgerMovement(productId, delta, stockBefore, stockAfter, reason));
+            return;
+        }
+        recordStockLedgerSafely(
+                productId,
+                "ORDER_RESERVE",
+                delta,
+                stockBefore,
+                stockAfter,
+                "ORDER",
+                null,
+                "CHECKOUT",
+                reason);
+    }
+
+    private void recordBufferedOrderReserveMovements(Long orderId, List<PendingStockLedgerMovement> movements) {
+        if (movements == null || movements.isEmpty()) {
+            return;
+        }
+        String referenceId = orderId == null ? null : String.valueOf(orderId);
+        for (PendingStockLedgerMovement movement : movements) {
+            if (movement == null) {
+                continue;
+            }
+            recordStockLedgerSafely(
+                    movement.productId,
+                    "ORDER_RESERVE",
+                    movement.delta,
+                    movement.stockBefore,
+                    movement.stockAfter,
+                    "ORDER",
+                    referenceId,
+                    "CHECKOUT",
+                    movement.reason);
+        }
     }
 
     private void detachSimpleStockReservation(Product product) {
@@ -991,13 +1076,37 @@ public class OrderService implements OrderModule {
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
     }
 
+    private static class PendingStockLedgerMovement {
+        private final Long productId;
+        private final int delta;
+        private final int stockBefore;
+        private final int stockAfter;
+        private final String reason;
+
+        private PendingStockLedgerMovement(Long productId, int delta, int stockBefore, int stockAfter, String reason) {
+            this.productId = productId;
+            this.delta = delta;
+            this.stockBefore = stockBefore;
+            this.stockAfter = stockAfter;
+            this.reason = reason;
+        }
+    }
+
     private static class CheckoutItemsSelection {
         private final List<CartItem> items;
         private final Map<Long, Product> productById;
+        private final List<PendingStockLedgerMovement> stockLedgerMovements;
 
         private CheckoutItemsSelection(List<CartItem> items, Map<Long, Product> productById) {
+            this(items, productById, List.of());
+        }
+
+        private CheckoutItemsSelection(List<CartItem> items,
+                                       Map<Long, Product> productById,
+                                       List<PendingStockLedgerMovement> stockLedgerMovements) {
             this.items = items == null ? List.of() : items;
             this.productById = productById == null ? Map.of() : productById;
+            this.stockLedgerMovements = stockLedgerMovements == null ? List.of() : stockLedgerMovements;
         }
 
         private List<CartItem> items() {
@@ -1006,6 +1115,10 @@ public class OrderService implements OrderModule {
 
         private Map<Long, Product> productById() {
             return productById;
+        }
+
+        private List<PendingStockLedgerMovement> stockLedgerMovements() {
+            return stockLedgerMovements;
         }
     }
 
@@ -2438,9 +2551,40 @@ public class OrderService implements OrderModule {
                 && pendingPayment.getExpiresAt().isAfter(LocalDateTime.now())) {
             return ExpiredOrderCancellationStatus.SKIPPED;
         }
+        if (pendingPayment != null && isSyncCapablePendingPayment(pendingPayment)) {
+            log.info("Deferring expired unpaid order cancellation while sync-capable PENDING payment awaits reconciliation: orderId={}, paymentId={}, channel={}",
+                    order.getId(), pendingPayment.getId(), pendingPayment.getChannel());
+            return ExpiredOrderCancellationStatus.SKIPPED;
+        }
         return cancelOrder(order.getId())
                 ? ExpiredOrderCancellationStatus.CANCELLED
                 : ExpiredOrderCancellationStatus.SKIPPED;
+    }
+
+    private boolean isSyncCapablePendingPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        String status = trimToNull(payment.getStatus());
+        if (status != null && !"PENDING".equalsIgnoreCase(status)) {
+            return false;
+        }
+        String channelName = trimToNull(payment.getChannel());
+        String upperChannel = channelName == null ? "" : channelName.toUpperCase(Locale.ROOT);
+        PaymentChannelConfig.Channel channel = (paymentChannelConfig == null || channelName == null)
+                ? null
+                : paymentChannelConfig.findConfigured(channelName).orElse(null);
+        if ("STRIPE".equals(upperChannel) || (channel != null && channel.isStripeProvider())) {
+            return !isBlank(firstNonBlank(payment.getProviderReference(), payment.getTransactionId()));
+        }
+        if ("MERCADO_PAGO".equals(upperChannel)
+                || (channel != null && ("MERCADO_PAGO".equalsIgnoreCase(channel.getCode())
+                || "MERCADO_PAGO".equalsIgnoreCase(channel.getProvider())))) {
+            return !isBlank(payment.getProviderReference())
+                    || !isBlank(payment.getTransactionId())
+                    || !isBlank(payment.getOrderNo());
+        }
+        return channel != null && channel.isGenericApiProvider() && !isBlank(channel.getStatusUrl());
     }
 
     public enum ExpiredOrderCancellationStatus {
@@ -3219,9 +3363,10 @@ public class OrderService implements OrderModule {
                 "RETURN_REQUESTED",
                 "RETURN_APPROVED",
                 "RETURN_SHIPPED",
-                RETURN_REFUNDING
+                RETURN_REFUNDING,
+                "RETURNED"
         );
-        if ("REFUNDED".equals(order.getStatus()) || "RETURNED".equals(order.getStatus())) {
+        if ("REFUNDED".equals(order.getStatus())) {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
                 if (requestedAmount != null) {
@@ -3231,6 +3376,27 @@ public class OrderService implements OrderModule {
                 return DirectRefundClaim.alreadyRefunded(refunded);
             }
             throw new IllegalStateException("Order is marked refunded but no refunded payment was found");
+        }
+        if ("RETURNED".equals(order.getStatus())) {
+            Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
+            if (refunded != null) {
+                if (requestedAmount != null) {
+                    throw new IllegalStateException("Order has already been fully refunded");
+                }
+                releaseOrderCoupon(order);
+                return DirectRefundClaim.alreadyRefunded(refunded);
+            }
+            BigDecimal totalAmount = order.getTotalAmount();
+            BigDecimal alreadyRefunded = order.getRefundedAmount();
+            if (totalAmount != null
+                    && totalAmount.compareTo(BigDecimal.ZERO) > 0
+                    && alreadyRefunded != null
+                    && alreadyRefunded.compareTo(totalAmount) >= 0) {
+                if (requestedAmount != null) {
+                    throw new IllegalStateException("Order has already been fully refunded");
+                }
+                throw new IllegalStateException("Order is marked refunded but no refunded payment was found");
+            }
         }
         boolean reconciliationRefund = isReconciliationRefund(order);
         if (!refundableStatuses.contains(order.getStatus()) && !reconciliationRefund) {
@@ -3368,7 +3534,7 @@ public class OrderService implements OrderModule {
             return false;
         }
         String currentStatus = order.getStatus();
-        if ("REFUNDED".equals(currentStatus) || "RETURNED".equals(currentStatus)) {
+        if ("REFUNDED".equals(currentStatus)) {
             releaseOrderCoupon(order);
             return true;
         }
@@ -3391,6 +3557,45 @@ public class OrderService implements OrderModule {
                 "Refund reason",
                 runtimeConfig == null ? 500 : runtimeConfig.getInt("order.return-reason-max-chars", 500));
         String stepKey = "ext-" + (isBlank(refundReference) ? "refund" : refundReference.trim());
+
+        if ("RETURNED".equals(currentStatus)) {
+            if (effectiveTotalRefunded.compareTo(alreadyRefunded) <= 0) {
+                if (fullRefund) {
+                    releaseOrderCoupon(order);
+                }
+                return true;
+            }
+            String targetStatus = fullRefund ? "REFUNDED" : "RETURNED";
+            int updated = fullRefund
+                    ? orderRepository.markRefunded(order.getId(), currentStatus, cleanedReason)
+                    : orderRepository.recordPartialRefund(
+                            order.getId(), currentStatus, targetStatus, cleanedReason, effectiveTotalRefunded);
+            if (updated == 0) {
+                log.warn("External provider refund failed to update RETURNED order: orderId={}, targetStatus={}, refundedAmount={}",
+                        order.getId(), targetStatus, effectiveTotalRefunded);
+                return false;
+            }
+            if (fullRefund) {
+                releaseOrderCoupon(order);
+            }
+            invalidateOrderReadCaches();
+            order.setStatus(targetStatus);
+            order.setRefundedAmount(effectiveTotalRefunded);
+            triggerLoyaltyClawbackAfterCommit(order, fullRefund ? null : effectiveTotalRefunded, stepKey);
+            raiseExternalRefundReconciliationAlert(
+                    "WARNING",
+                    fullRefund
+                            ? "External provider refund completed remaining balance on RETURNED order"
+                            : "Additional partial external provider refund recorded on RETURNED order",
+                    order,
+                    targetStatus,
+                    effectiveTotalRefunded,
+                    refundReference,
+                    eventLabel);
+            log.info("Finalized external provider refund on RETURNED order: orderId={}, orderNo={}, nextStatus={}, refundedAmount={}, ref={}",
+                    order.getId(), safeOrderNo(order), targetStatus, effectiveTotalRefunded, refundReference);
+            return true;
+        }
 
         if ("CANCELLED".equals(currentStatus)) {
             if (incrementalRefund.compareTo(BigDecimal.ZERO) > 0) {
@@ -3632,12 +3837,14 @@ public class OrderService implements OrderModule {
                     : variantItemsByProductId;
             target.computeIfAbsent(item.getProductId(), ignored -> new ArrayList<>()).add(item);
         }
-        restoreSimpleProductStock(simpleItemsByProductId);
-        restoreVariantProductStock(variantItemsByProductId);
+        Set<Long> restockedFromZeroIds = new LinkedHashSet<>();
+        restoreSimpleProductStock(simpleItemsByProductId, restockedFromZeroIds);
+        restoreVariantProductStock(variantItemsByProductId, restockedFromZeroIds);
         Set<Long> restoredIds = new HashSet<>();
         restoredIds.addAll(simpleItemsByProductId.keySet());
         restoredIds.addAll(variantItemsByProductId.keySet());
         evictProductCachesAfterCommit(restoredIds);
+        notifyRestockedProductsAfterCommit(restockedFromZeroIds);
     }
 
     private void evictProductCachesAfterCommit(java.util.Collection<Long> productIds) {
@@ -3648,6 +3855,21 @@ public class OrderService implements OrderModule {
         runAfterCommit(() -> productService.evictProductCaches(idsSnapshot));
     }
 
+    private void notifyRestockedProductsAfterCommit(java.util.Collection<Long> restockedProductIds) {
+        if (stockAlertService == null || restockedProductIds == null || restockedProductIds.isEmpty()) {
+            return;
+        }
+        List<Long> idsSnapshot = new ArrayList<>(restockedProductIds);
+        runAfterCommit(() -> {
+            try {
+                stockAlertService.notifyRestockedProducts(idsSnapshot);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to notify stock alerts after order restock for products {}: {}",
+                        idsSnapshot, ex.getMessage());
+            }
+        });
+    }
+
     private boolean isRestorableStockItem(OrderItem item) {
         if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
             return false;
@@ -3656,6 +3878,11 @@ public class OrderService implements OrderModule {
     }
 
     private void restoreSimpleProductStock(Map<Long, List<OrderItem>> itemsByProductId) {
+        restoreSimpleProductStock(itemsByProductId, new LinkedHashSet<>());
+    }
+
+    private void restoreSimpleProductStock(Map<Long, List<OrderItem>> itemsByProductId,
+                                           Set<Long> restockedFromZeroIds) {
         for (Map.Entry<Long, List<OrderItem>> entry : itemsByProductId.entrySet()) {
             int totalQuantity = entry.getValue().stream()
                     .map(OrderItem::getQuantity)
@@ -3663,25 +3890,47 @@ public class OrderService implements OrderModule {
             int updated = productRepository.increaseStock(entry.getKey(), totalQuantity);
             if (updated <= 0) {
                 logMissingStockRestorationItems(entry.getValue());
-            } else if (inventoryStockLedgerService != null && totalQuantity > 0) {
-                Product after = productRepository.findById(entry.getKey()).orElse(null);
-                int stockAfter = after != null && after.getStock() != null ? after.getStock() : totalQuantity;
+            } else if (totalQuantity > 0) {
+                Integer freshStock = resolveRestockedScalarStock(entry.getKey(), totalQuantity);
+                int stockAfter = freshStock != null ? freshStock : totalQuantity;
                 int stockBefore = Math.max(0, stockAfter - totalQuantity);
-                recordStockLedgerSafely(
-                        entry.getKey(),
-                        "ORDER_RESTOCK",
-                        totalQuantity,
-                        stockBefore,
-                        stockAfter,
-                        "ORDER",
-                        firstOrderId(entry.getValue()),
-                        "SYSTEM",
-                        "Order cancel/return/refund restock");
+                if (stockBefore <= 0 && stockAfter > 0 && restockedFromZeroIds != null) {
+                    restockedFromZeroIds.add(entry.getKey());
+                }
+                if (inventoryStockLedgerService != null) {
+                    recordStockLedgerSafely(
+                            entry.getKey(),
+                            "ORDER_RESTOCK",
+                            totalQuantity,
+                            stockBefore,
+                            stockAfter,
+                            "ORDER",
+                            firstOrderId(entry.getValue()),
+                            "SYSTEM",
+                            "Order cancel/return/refund restock");
+                }
             }
         }
     }
 
+    private Integer resolveRestockedScalarStock(Long productId, int fallbackQuantity) {
+        Optional<Integer> stockOpt = productRepository.findStockById(productId);
+        if (stockOpt != null && stockOpt.isPresent()) {
+            return stockOpt.get();
+        }
+        Optional<Product> productOpt = productRepository.findById(productId);
+        if (productOpt != null && productOpt.isPresent() && productOpt.get().getStock() != null) {
+            return productOpt.get().getStock();
+        }
+        return fallbackQuantity;
+    }
+
     private void restoreVariantProductStock(Map<Long, List<OrderItem>> itemsByProductId) {
+        restoreVariantProductStock(itemsByProductId, new LinkedHashSet<>());
+    }
+
+    private void restoreVariantProductStock(Map<Long, List<OrderItem>> itemsByProductId,
+                                            Set<Long> restockedFromZeroIds) {
         Map<Long, Product> productsById = loadProductsForStockRestoration(itemsByProductId.keySet());
         for (Map.Entry<Long, List<OrderItem>> entry : itemsByProductId.entrySet()) {
             Product product = productsById.get(entry.getKey());
@@ -3711,6 +3960,9 @@ public class OrderService implements OrderModule {
             productRepository.save(product);
             if (totalScalarUnits > 0) {
                 int stockAfter = product.getStock() == null ? stockBefore + totalScalarUnits : product.getStock();
+                if (stockBefore <= 0 && stockAfter > 0 && restockedFromZeroIds != null) {
+                    restockedFromZeroIds.add(product.getId());
+                }
                 recordStockLedgerSafely(
                         product.getId(),
                         "ORDER_RESTOCK",

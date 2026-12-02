@@ -284,4 +284,47 @@ class AdminPermissionInterceptorTest {
                 () -> interceptor.preHandle(unauthorizedGet, new MockHttpServletResponse(), new Object()));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
     }
+
+    @Test
+    void supportRoleCanReadCustomer360UserLoyaltyWithoutGlobalLoyaltyOrAdjustAccess() {
+        UserDetailsImpl csAgent = new UserDetailsImpl(
+                29L,
+                "support_agent",
+                "support@example.com",
+                "ACTIVE",
+                "secret",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(csAgent, null, csAgent.getAuthorities()));
+
+        when(adminRoleService.hasPermission(29L, "support")).thenReturn(true);
+        when(adminRoleService.hasPermission(29L, "users")).thenReturn(false);
+        when(adminRoleService.hasPermission(29L, AdminRoleService.LOYALTY_PAGE_PERMISSION)).thenReturn(false);
+        when(adminRoleService.hasPermission(29L, AdminRoleService.LOYALTY_ADJUST_PERMISSION)).thenReturn(false);
+        when(adminRoleService.canAccess(29L, "/admin/users/42/loyalty")).thenReturn(false);
+        when(adminRoleService.canAccess(29L, "/admin/loyalty/summary")).thenReturn(false);
+        when(adminRoleService.canAccess(29L, "/admin/loyalty/accounts/export")).thenReturn(false);
+
+        MockHttpServletRequest getCustomerLoyalty = new MockHttpServletRequest("GET", "/admin/users/42/loyalty");
+        getCustomerLoyalty.setServletPath("/admin/users/42/loyalty");
+        assertTrue(interceptor.preHandle(getCustomerLoyalty, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest getCustomerLedger = new MockHttpServletRequest("GET", "/admin/users/42/loyalty/ledger");
+        getCustomerLedger.setServletPath("/admin/users/42/loyalty/ledger");
+        assertTrue(interceptor.preHandle(getCustomerLedger, new MockHttpServletResponse(), new Object()));
+
+        MockHttpServletRequest getSummary = new MockHttpServletRequest("GET", "/admin/loyalty/summary");
+        getSummary.setServletPath("/admin/loyalty/summary");
+        ResponseStatusException forbiddenSummary = assertThrows(
+                ResponseStatusException.class,
+                () -> interceptor.preHandle(getSummary, new MockHttpServletResponse(), new Object()));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenSummary.getStatus());
+
+        MockHttpServletRequest adjustLoyalty = new MockHttpServletRequest("POST", "/admin/users/42/loyalty/adjust");
+        adjustLoyalty.setServletPath("/admin/users/42/loyalty/adjust");
+        ResponseStatusException forbiddenAdjust = assertThrows(
+                ResponseStatusException.class,
+                () -> interceptor.preHandle(adjustLoyalty, new MockHttpServletResponse(), new Object()));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenAdjust.getStatus());
+    }
 }

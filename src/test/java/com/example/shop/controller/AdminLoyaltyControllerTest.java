@@ -170,6 +170,70 @@ class AdminLoyaltyControllerTest {
         );
     }
 
+    @Test
+    void exportAccountsStreamsFormulaSafeBomCsvEnforcesPermissionAndAudits() throws Exception {
+        Authentication adminAuth = adminAuth(1L, "ops-admin");
+        MockHttpServletRequest httpRequest = new MockHttpServletRequest("GET", "/admin/loyalty/accounts/export");
+
+        when(adminRoleService.hasPermission(1L, AdminRoleService.LOYALTY_PAGE_PERMISSION)).thenReturn(false);
+        ResponseStatusException forbidden = assertThrows(
+                ResponseStatusException.class,
+                () -> controller.exportAccounts("GOLD", "alice", adminAuth, httpRequest)
+        );
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+
+        when(adminRoleService.hasPermission(1L, AdminRoleService.LOYALTY_PAGE_PERMISSION)).thenReturn(true);
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("userId", 5L);
+        row.put("username", "=cmdAlice");
+        row.put("email", "alice@example.com");
+        row.put("phone", "555-0100");
+        row.put("userStatus", "ACTIVE");
+        row.put("tier", "GOLD");
+        row.put("tierMultiplier", new BigDecimal("1.50"));
+        row.put("pointsBalance", 1500);
+        row.put("lifetimePoints", 2500);
+        row.put("lifetimeSpend", new BigDecimal("3200.00"));
+        row.put("updatedAt", "2026-07-01T10:00:00");
+        when(loyaltyService.searchAdminAccounts(0, 100, "GOLD", "alice")).thenReturn(Map.of(
+                "items", List.of(row),
+                "page", 0,
+                "size", 100,
+                "total", 1L,
+                "totalPages", 1
+        ));
+
+        ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> response =
+                controller.exportAccounts("GOLD", "alice", adminAuth, httpRequest);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("1", response.getHeaders().getFirst("X-Export-Row-Count"));
+        assertEquals("false", response.getHeaders().getFirst("X-Export-Truncated"));
+
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        response.getBody().writeTo(out);
+        String csv = out.toString(java.nio.charset.StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.startsWith("\uFEFFuserId,username,email,phone,userStatus,tier,"));
+        org.junit.jupiter.api.Assertions.assertTrue(csv.contains("5,'=cmdAlice,alice@example.com,555-0100,ACTIVE,GOLD,1.50,1500,2500,3200.00"));
+        verify(auditLogService).record(
+                eq(AdminLoyaltyController.AUDIT_ACTION_ACCOUNTS_EXPORT),
+                eq("SUCCESS"),
+                eq(adminAuth),
+                eq("LOYALTY_ACCOUNT"),
+                org.mockito.ArgumentMatchers.isNull(),
+                eq(httpRequest),
+                eq("Loyalty accounts exported"),
+                contains("count=1")
+        );
+
+        when(loyaltyService.searchAdminAccounts(0, 100, "INVALID", null))
+                .thenThrow(new IllegalArgumentException("Unsupported loyalty tier"));
+        ResponseStatusException badTier = assertThrows(
+                ResponseStatusException.class,
+                () -> controller.exportAccounts("INVALID", null, adminAuth, httpRequest)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, badTier.getStatus());
+    }
+
     private Authentication adminAuth(Long userId, String username) {
         UserDetailsImpl principal = new UserDetailsImpl(
                 userId,

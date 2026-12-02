@@ -363,4 +363,96 @@ class OrderEmailNotificationServiceTest {
                 rejectedFailureCalls::incrementAndGet));
         assertEquals(1, rejectedFailureCalls.get());
     }
+
+    @Test
+    void recordsOutboxFailuresOnSmtpFailureAndExecutorRejectionAndSupportsSyncReplay() {
+        MailAccountProperties properties = new MailAccountProperties();
+        MailAccountProperties.Account account = new MailAccountProperties.Account();
+        account.setHost("smtp.example.com");
+        account.setPort(465);
+        account.setUsername("no-reply@example.com");
+        account.setPassword("mail-password");
+        account.setFrom("no-reply@example.com");
+        properties.setAccounts(List.of(account));
+
+        EmailDeliveryOutboxService outbox = org.mockito.Mockito.mock(EmailDeliveryOutboxService.class);
+        OrderEmailNotificationService syncFailing = new OrderEmailNotificationService(properties) {
+            @Override
+            JavaMailSenderImpl createMailSender(MailAccountProperties.Account ignored) {
+                return new JavaMailSenderImpl() {
+                    @Override
+                    public MimeMessage createMimeMessage() {
+                        return new MimeMessage((Session) null);
+                    }
+
+                    @Override
+                    public void send(MimeMessage mimeMessage) {
+                        throw new MailSendException("SMTP down");
+                    }
+                };
+            }
+        };
+        syncFailing.setEmailDeliveryOutboxService(outbox);
+
+        OrderEmailNotificationService.OrderEmailContext ctx = new OrderEmailNotificationService.OrderEmailContext();
+        ctx.setOrderNo("SO-2026-999");
+        assertFalse(syncFailing.trySendOrderStatusEmail("buyer@example.com", "Order paid", "Thanks!", ctx));
+        org.mockito.Mockito.verify(outbox).recordFailure(
+                org.mockito.ArgumentMatchers.eq("ORDER_STATUS"),
+                org.mockito.ArgumentMatchers.eq("buyer@example.com"),
+                org.mockito.ArgumentMatchers.contains("Order paid"),
+                org.mockito.ArgumentMatchers.contains("Thanks!"),
+                org.mockito.ArgumentMatchers.contains("<!doctype html>"),
+                org.mockito.ArgumentMatchers.eq("ORDER"),
+                org.mockito.ArgumentMatchers.eq("SO-2026-999"),
+                org.mockito.ArgumentMatchers.contains("SMTP down"));
+
+        // RejectedExecutionException records outbox failure too
+        Executor rejectingExecutor = task -> {
+            throw new RejectedExecutionException("queue saturated");
+        };
+        OrderEmailNotificationService rejectedService = new OrderEmailNotificationService(properties, rejectingExecutor);
+        rejectedService.setEmailDeliveryOutboxService(outbox);
+        assertFalse(rejectedService.trySendBackInStockEmail("buyer@example.com", "Cat Tree", 42L));
+        org.mockito.Mockito.verify(outbox).recordFailure(
+                org.mockito.ArgumentMatchers.eq("BACK_IN_STOCK"),
+                org.mockito.ArgumentMatchers.eq("buyer@example.com"),
+                org.mockito.ArgumentMatchers.contains("Cat Tree"),
+                org.mockito.ArgumentMatchers.contains("Cat Tree"),
+                org.mockito.ArgumentMatchers.contains("<!doctype html>"),
+                org.mockito.ArgumentMatchers.eq("PRODUCT"),
+                org.mockito.ArgumentMatchers.eq("42"),
+                org.mockito.ArgumentMatchers.contains("queue saturated"));
+
+        // Replay succeeds synchronously using stored text/html
+        AtomicInteger sentCount = new AtomicInteger(0);
+        OrderEmailNotificationService replayService = new OrderEmailNotificationService(properties) {
+            @Override
+            JavaMailSenderImpl createMailSender(MailAccountProperties.Account ignored) {
+                return new JavaMailSenderImpl() {
+                    @Override
+                    public MimeMessage createMimeMessage() {
+                        return new MimeMessage((Session) null);
+                    }
+
+                    @Override
+                    public void send(MimeMessage mimeMessage) {
+                        sentCount.incrementAndGet();
+                    }
+                };
+            }
+        };
+        com.example.shop.entity.EmailDeliveryLog logEntry = new com.example.shop.entity.EmailDeliveryLog();
+        logEntry.setId(7L);
+        logEntry.setTemplateType("ORDER_STATUS");
+        logEntry.setRecipientEmail("buyer@example.com");
+        logEntry.setSubject("ShopMX - Order paid");
+        logEntry.setBodyText("Thanks!");
+        logEntry.setBodyHtml("<html><body>Thanks!</body></html>");
+        assertTrue(replayService.replayEmailDelivery(logEntry));
+        assertEquals(1, sentCount.get());
+
+        // Replay with failing SMTP returns false
+        assertFalse(syncFailing.replayEmailDelivery(logEntry));
+    }
 }
