@@ -5,8 +5,8 @@ import ShopInputNumber from './ShopInputNumber';
 import ShopButton from './ShopButton';
 import ShopPopconfirm from './ShopPopconfirm';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, createApiAbortController, paymentApi } from '../api';
-import type { CartItem, PaymentChannel, ProductPublic as Product } from '../types';
+import { cartApi, couponApi, createApiAbortController, paymentApi } from '../api';
+import type { CartItem, PaymentChannel, ProductPublic as Product, UserCoupon } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
@@ -53,7 +53,7 @@ import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
-import { getLocalStorageItem, removeSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
+import { getLocalStorageItem, getSessionStorageItem, removeSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage, isAuthExpiredError } from '../utils/apiError';
 import { useNativeBackHandler } from '../utils/nativeBack';
 import ShopDrawer from './ShopDrawer';
@@ -93,6 +93,8 @@ type CartDrawerProps = {
   onReady?: () => void;
 };
 
+const PENDING_CHECKOUT_PROMO_KEY = 'shop:pending-checkout-promo';
+
 const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) => {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CartItem[]>([]);
@@ -104,6 +106,15 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
   const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getActiveSavedForLaterItems().length);
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
+  const [walletCouponsCount, setWalletCouponsCount] = useState(0);
+  const [promoPanelExpanded, setPromoPanelExpanded] = useState(false);
+  const [promoCodeInput, setPromoCodeInput] = useState(() => String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase());
+  const [appliedPromoPreview, setAppliedPromoPreview] = useState<{ code: string; discountAmount: number } | null>(null);
+  const [promoApplying, setPromoApplying] = useState(false);
+  const [promoErrorMessage, setPromoErrorMessage] = useState<string | null>(null);
+  const walletCouponsRef = useRef<UserCoupon[]>([]);
+  const promoQuoteAbortRef = useRef<AbortController | null>(null);
+  const promoApplyingRef = useRef(false);
   const paymentChannelsLoadedRef = useRef(false);
   const mountedRef = useRef(true);
   const openRef = useRef(false);
@@ -388,6 +399,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     loadCartAbortRef.current = null;
     savedForLaterAbortRef.current?.abort();
     savedForLaterAbortRef.current = null;
+    promoQuoteAbortRef.current?.abort();
+    promoQuoteAbortRef.current = null;
     if (refreshCartTimerRef.current !== null) {
       window.clearTimeout(refreshCartTimerRef.current);
       refreshCartTimerRef.current = null;
@@ -488,6 +501,155 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       controller.abort();
     };
   }, [open]);
+
+  const checkoutItemIdsKey = useMemo(
+    () => checkoutItems.map((item) => item.id).join(','),
+    [checkoutItems],
+  );
+
+  useEffect(() => {
+    if (!open || checkoutItems.length === 0 || hasStaleCartData) {
+      if (checkoutItems.length === 0) {
+        setWalletCouponsCount(0);
+        walletCouponsRef.current = [];
+        setAppliedPromoPreview(null);
+      }
+      return;
+    }
+    const storedCode = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase();
+    if (storedCode && !promoCodeInput) {
+      setPromoCodeInput(storedCode);
+    }
+    if (!hasAuthenticatedCartSession() || typeof couponApi?.quote !== 'function') {
+      setWalletCouponsCount(0);
+      walletCouponsRef.current = [];
+      return;
+    }
+    const controller = createApiAbortController();
+    let disposed = false;
+    const itemIds = checkoutItemIdsKey.split(',').map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    const loadWalletCoupons = async () => {
+      try {
+        const response = await couponApi.quote(
+          { cartItemIds: itemIds, autoSelectCoupon: false },
+          { signal: controller.signal },
+        );
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        const available = Array.isArray(response?.data?.availableCoupons) ? response.data.availableCoupons : [];
+        walletCouponsRef.current = available;
+        setWalletCouponsCount(available.length);
+      } catch (error: unknown) {
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        reportNonBlockingError('CartDrawer.loadWalletCoupons', error);
+      }
+    };
+    void loadWalletCoupons();
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [checkoutItemIdsKey, checkoutItems.length, hasStaleCartData, open, promoCodeInput]);
+
+  const handleRemoveDrawerPromo = useCallback(() => {
+    promoQuoteAbortRef.current?.abort();
+    promoQuoteAbortRef.current = null;
+    setAppliedPromoPreview(null);
+    setPromoCodeInput('');
+    setPromoErrorMessage(null);
+    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+  }, []);
+
+  const handleApplyDrawerPromo = useCallback(async () => {
+    if (promoApplyingRef.current || hasStaleCartData || checkoutItems.length === 0) return;
+    const trimmed = promoCodeInput.trim().toUpperCase().slice(0, 64);
+    if (!trimmed) return;
+    promoQuoteAbortRef.current?.abort();
+    const controller = createApiAbortController();
+    promoQuoteAbortRef.current = controller;
+    promoApplyingRef.current = true;
+    setPromoApplying(true);
+    setPromoErrorMessage(null);
+    try {
+      const authenticated = hasAuthenticatedCartSession();
+      let resolvedCode = trimmed;
+      let resolvedDiscount = 0;
+      let valid = false;
+      let reason = '';
+
+      if (authenticated && typeof couponApi?.quote === 'function') {
+        const matchedWallet = walletCouponsRef.current.find(
+          (coupon) => String(coupon.code || '').trim().toUpperCase() === trimmed,
+        );
+        if (matchedWallet) {
+          const quoteRes = await couponApi.quote(
+            { cartItemIds: checkoutItems.map((item) => item.id), userCouponId: matchedWallet.id },
+            { signal: controller.signal },
+          );
+          if (!mountedRef.current || controller.signal.aborted) return;
+          resolvedDiscount = Math.min(subtotal, Math.max(0, roundCartMoney(Number(quoteRes?.data?.discountAmount) || 0)));
+          valid = resolvedDiscount > 0;
+        }
+      }
+
+      if (!valid && typeof couponApi?.quoteGuestPromoCode === 'function') {
+        const quoteRes = await couponApi.quoteGuestPromoCode(
+          {
+            code: trimmed,
+            subtotal,
+            shippingFee: freeShippingUnlocked ? 0 : market.defaultShippingFee,
+            items: checkoutItems.map((item) => ({
+              productId: item.productId,
+              quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
+              ...(item.selectedSpecs ? { selectedSpecs: item.selectedSpecs } : {}),
+            })),
+          },
+          { signal: controller.signal },
+        );
+        if (!mountedRef.current || controller.signal.aborted) return;
+        const quote = quoteRes?.data;
+        if (quote?.valid) {
+          resolvedCode = String(quote.code || trimmed).trim().toUpperCase();
+          resolvedDiscount = Math.min(subtotal, Math.max(0, roundCartMoney(Number(quote.discountAmount) || 0)));
+          valid = true;
+        } else {
+          reason = String(quote?.reason || '').trim();
+        }
+      }
+
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (valid) {
+        setAppliedPromoPreview({ code: resolvedCode, discountAmount: resolvedDiscount });
+        setPromoCodeInput(resolvedCode);
+        setPromoPanelExpanded(false);
+        setPromoErrorMessage(null);
+        setSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY, resolvedCode);
+        announceAccessibleMessage(
+          t('components.cartDrawer.promoPreviewApplied', {
+            code: resolvedCode,
+            amount: formatMoney(resolvedDiscount),
+          }),
+          'success',
+        );
+      } else {
+        setAppliedPromoPreview(null);
+        removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+        const errorText = reason || t('pages.checkout.promoCodeGuestInvalid');
+        setPromoErrorMessage(errorText);
+        announceAccessibleMessage(errorText, 'error');
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setAppliedPromoPreview(null);
+      removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+      const errorText = getApiErrorMessage(error, t('pages.checkout.promoCodeGuestInvalid'), language);
+      setPromoErrorMessage(errorText);
+      announceAccessibleMessage(errorText, 'error');
+    } finally {
+      promoApplyingRef.current = false;
+      if (promoQuoteAbortRef.current === controller) promoQuoteAbortRef.current = null;
+      if (mountedRef.current) setPromoApplying(false);
+    }
+  }, [checkoutItems, formatMoney, freeShippingUnlocked, hasStaleCartData, language, market.defaultShippingFee, promoCodeInput, subtotal, t]);
 
   const expressPaymentChannels = useMemo(
     () => filterPaymentChannelsForMarket(paymentChannels, { currency }).slice(0, 4),
@@ -1163,9 +1325,84 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
 
       <div className="cart-drawer__footer">
         <div className="cart-drawer__footerStack">
+          {checkoutItems.length > 0 && !hasStaleCartData ? (
+            <div className="cart-drawer__promoBar" data-cart-drawer-promo-pill="true">
+              {appliedPromoPreview ? (
+                <div className="cart-drawer__promoApplied" role="status" aria-live="polite" data-cart-drawer-promo-applied={appliedPromoPreview.code}>
+                  <span className="cart-drawer__promoAppliedText">
+                    <ShopIcon path={SI.gift} aria-hidden="true" />
+                    <span>
+                      {t('components.cartDrawer.promoPreviewApplied', {
+                        code: appliedPromoPreview.code,
+                        amount: formatMoney(appliedPromoPreview.discountAmount),
+                      })}
+                    </span>
+                    <span className="cart-drawer__promoHint"> · {t('components.cartDrawer.promoPreviewCheckoutHint')}</span>
+                  </span>
+                  <ShopButton size="small" type="link" onClick={handleRemoveDrawerPromo}>
+                    {t('components.cartDrawer.promoPreviewRemove')}
+                  </ShopButton>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="cart-drawer__promoPill"
+                    aria-expanded={promoPanelExpanded}
+                    onClick={() => setPromoPanelExpanded((prev) => !prev)}
+                  >
+                    <ShopIcon path={SI.gift} aria-hidden="true" />
+                    <span className="cart-drawer__promoPillText">
+                      {walletCouponsCount > 0
+                        ? t('components.cartDrawer.walletCouponsReady', { count: walletCouponsCount })
+                        : t('components.cartDrawer.promoPreviewLabel')}
+                    </span>
+                    <span className="cart-drawer__promoPillAction">{t('components.cartDrawer.promoPreviewApply')}</span>
+                  </button>
+                  {promoPanelExpanded ? (
+                    <form
+                      className="cart-drawer__promoForm"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void handleApplyDrawerPromo();
+                      }}
+                    >
+                      <input
+                        type="text"
+                        className="cart-drawer__promoInput"
+                        value={promoCodeInput}
+                        maxLength={64}
+                        placeholder={t('components.cartDrawer.promoPreviewPlaceholder')}
+                        aria-label={t('components.cartDrawer.promoPreviewLabel')}
+                        disabled={promoApplying}
+                        onChange={(event) => {
+                          setPromoCodeInput(event.target.value);
+                          if (promoErrorMessage) setPromoErrorMessage(null);
+                        }}
+                      />
+                      <ShopButton
+                        size="small"
+                        type="primary"
+                        htmlType="submit"
+                        loading={promoApplying}
+                        disabled={promoApplying || !promoCodeInput.trim()}
+                      >
+                        {t('components.cartDrawer.promoPreviewApply')}
+                      </ShopButton>
+                    </form>
+                  ) : null}
+                  {promoErrorMessage ? (
+                    <p className="cart-drawer__promoError" role="alert">{promoErrorMessage}</p>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null}
           <div className="cart-drawer__subtotal">
             <span className="cart-drawer__text">{t('common.subtotal')}</span>
-            <span className="cart-drawer__text cart-drawer__text--strong commerce-money">{formatMoney(subtotal)}</span>
+            <span className="cart-drawer__text cart-drawer__text--strong commerce-money">
+              {formatMoney(Math.max(0, subtotal - (appliedPromoPreview?.discountAmount || 0)))}
+            </span>
           </div>
           {isNonBaseCurrency(currency) && checkoutItems.length > 0 ? (
             <p

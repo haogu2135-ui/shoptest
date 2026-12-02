@@ -7,8 +7,6 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
 import { buildBundleSpecs, getBundleInfo } from '../utils/bundle';
 import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
-
-const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import { selectCompatibleProductOption, type ProductOptionGroup } from '../utils/productOptions';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -64,12 +62,15 @@ export const useProductListProductActions = ({
   const wishlistingProductIdsRef = useRef(new Set<number>());
   const stockAlertingProductIdsRef = useRef(new Set<number>());
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    quickAddReadAbortRef.current?.abort();
-    quickAddReadAbortRef.current = null;
-    wishlistingProductIdsRef.current.clear();
-    stockAlertingProductIdsRef.current.clear();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      quickAddReadAbortRef.current?.abort();
+      quickAddReadAbortRef.current = null;
+      wishlistingProductIdsRef.current.clear();
+      stockAlertingProductIdsRef.current.clear();
+    };
   }, []);
 
   const buildQuickAddCartSnapshot = () => quickAddProduct ? ({
@@ -84,7 +85,6 @@ export const useProductListProductActions = ({
     e.stopPropagation();
     if (isProductCompared(product.id)) {
       removeCompareProduct(product.id);
-      dispatchDomEvent(COMPARE_UPDATED_EVENT);
       announceAccessibleMessage(
         t('pages.compare.trayRemoveItem', { name: product.name || `#${product.id}` }),
         'info',
@@ -96,7 +96,6 @@ export const useProductListProductActions = ({
       announceAccessibleMessage(t('pages.productList.compareFull', { count: MAX_COMPARE_ITEMS }), 'warning');
       return;
     }
-    dispatchDomEvent(COMPARE_UPDATED_EVENT);
     announceAccessibleMessage(
       result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'),
       'success',

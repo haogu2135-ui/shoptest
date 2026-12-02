@@ -20,7 +20,8 @@ import { useLanguage } from '../i18n';
 import { imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
-import { CATEGORIES_DELETE_PERMISSION, CATEGORIES_WRITE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { CATEGORIES_DELETE_PERMISSION, CATEGORIES_WRITE_PERMISSION } from '../utils/roles';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
 import ShopTabs from '../components/ShopTabs';
@@ -38,6 +39,23 @@ const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 const categoryImageFallback = imageFallbacks.category;
 const resolveCategoryImage = (imageUrl?: string) => resolveApiAssetUrl(imageUrl, categoryImageFallback);
+type CategoryLocalizedFields = {
+  name?: string;
+  description?: string;
+};
+
+type CategoryFormValues = {
+  name: string;
+  parentId?: number | null;
+  imageUrl?: string;
+  description?: string;
+  localizedContent?: {
+    en?: CategoryLocalizedFields;
+    es?: CategoryLocalizedFields;
+    zh?: CategoryLocalizedFields;
+  };
+};
+
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
@@ -53,8 +71,11 @@ const CategoryManagement: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const categoriesRequestSeqRef = useRef(0);
   const categoriesAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -62,8 +83,8 @@ const CategoryManagement: React.FC = () => {
   const [mutationPending, setMutationPending] = useState(false);
   const [form] = Form.useForm();
   const { t, language } = useLanguage();
-  const canWriteCategories = hasAdminPermission(adminPermissions, currentRole, CATEGORIES_WRITE_PERMISSION);
-  const canDeleteCategories = hasAdminPermission(adminPermissions, currentRole, CATEGORIES_DELETE_PERMISSION);
+  const canWriteCategories = hasPermission(CATEGORIES_WRITE_PERMISSION);
+  const canDeleteCategories = hasPermission(CATEGORIES_DELETE_PERMISSION);
   const categoryActionDisabled = loading || Boolean(categoryLoadError) || !categorySnapshotLoaded || mutationPending;
   const categoryActionUnavailableMessage = categoryLoadError || (loading ? t('common.loading') : t('pages.categoryAdmin.fetchFailed'));
 
@@ -214,26 +235,6 @@ const CategoryManagement: React.FC = () => {
     fetchCategories();
   }, [fetchCategories]);
 
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
-
   const openModal = (category?: Category | null, parent?: Category | null) => {
     if (!canWriteCategories) {
       message.error(t('adminLayout.noPermission'));
@@ -308,12 +309,33 @@ const CategoryManagement: React.FC = () => {
     mutationRef.current = true;
     setMutationPending(true);
     try {
-      const values = await form.validateFields();
+      const validatedValues = await form.validateFields() as CategoryFormValues;
+      const allValues = (form.getFieldsValue(true) || {}) as Partial<CategoryFormValues>;
+      const values: CategoryFormValues = {
+        ...allValues,
+        ...validatedValues,
+        localizedContent: {
+          ...(allValues.localizedContent || {}),
+          ...(validatedValues.localizedContent || {}),
+          en: {
+            ...(allValues.localizedContent?.en || {}),
+            ...(validatedValues.localizedContent?.en || {}),
+          },
+          es: {
+            ...(allValues.localizedContent?.es || {}),
+            ...(validatedValues.localizedContent?.es || {}),
+          },
+          zh: {
+            ...(allValues.localizedContent?.zh || {}),
+            ...(validatedValues.localizedContent?.zh || {}),
+          },
+        },
+      };
       if (!mountedRef.current) return;
       setSaving(true);
       const localizedContent: Record<string, { name?: string; description?: string }> = {};
       let hasLocalizedContent = false;
-      for (const locale of ['en', 'es', 'zh']) {
+      for (const locale of ['en', 'es', 'zh'] as const) {
         const localized = values.localizedContent?.[locale] || {};
         const name = localized.name?.trim();
         const description = localized.description?.trim();
@@ -493,6 +515,19 @@ const CategoryManagement: React.FC = () => {
       <Title level={3} className="category-management-page__title">
         {t('pages.categoryAdmin.title')}
       </Title>
+      {permissionsError ? (
+        <ShopAlert
+          className="category-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       <ShopDivider />
 
       {categoryLoadError && categorySnapshotLoaded ? (
@@ -648,6 +683,7 @@ const CategoryManagement: React.FC = () => {
 
           <ShopDivider>{t('pages.categoryAdmin.languageSettings')}</ShopDivider>
           <ShopTabs
+            keepMounted
             items={[
               {
                 key: 'en',

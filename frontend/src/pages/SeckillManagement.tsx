@@ -20,6 +20,7 @@ import ShopTag from '../components/ShopTag';
 import ShopTypography from '../components/ShopTypography';
 import PageError from '../components/PageError';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
 import { BASE_CURRENCY } from '../utils/market';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -27,8 +28,6 @@ import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import {
-  getEffectiveRole,
-  hasAdminPermission,
   SECKILL_STATUS_PERMISSION,
   SECKILL_WRITE_PERMISSION,
 } from '../utils/roles';
@@ -80,9 +79,12 @@ const SeckillManagement: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [knownProductsById, setKnownProductsById] = useState<Record<number, Product>>({});
   const [productSearchKeyword, setProductSearchKeyword] = useState('');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionsReady, setPermissionsReady] = useState(false);
+  const {
+    loaded: permissionsReady,
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const [loading, setLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,14 +96,16 @@ const SeckillManagement: React.FC = () => {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const mountedRef = useRef(true);
   const dataAbortRef = useRef<AbortController | null>(null);
+  const defaultProductsRef = useRef<Product[]>([]);
+  const productSearchFilteredRef = useRef(false);
   const productSearchSeqRef = useRef(0);
   const productSearchAbortRef = useRef<AbortController | null>(null);
   const productSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   const statusUpdatingRef = useRef(false);
   const deletingRef = useRef(false);
-  const canWriteSeckill = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_WRITE_PERMISSION);
-  const canUpdateSeckillStatus = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_STATUS_PERMISSION);
+  const canWriteSeckill = permissionsReady && hasPermission(SECKILL_WRITE_PERMISSION);
+  const canUpdateSeckillStatus = permissionsReady && hasPermission(SECKILL_STATUS_PERMISSION);
 
   const rememberProducts = useCallback((list: Product[]) => {
     if (!list.length) return;
@@ -126,13 +130,20 @@ const SeckillManagement: React.FC = () => {
       && !abortController.signal.aborted;
     setProductsLoading(true);
     try {
+      const trimmedKeyword = keyword?.trim() || undefined;
       const response = await adminApi.getProducts(
-        { keyword: keyword?.trim() || undefined, page: 0, size: 50 },
+        { keyword: trimmedKeyword, page: 0, size: 50 },
         { signal: abortController.signal },
       );
       if (!isCurrent()) return;
       const fetched = Array.isArray(response.data?.items) ? response.data.items : [];
       setProducts(fetched);
+      if (trimmedKeyword) {
+        productSearchFilteredRef.current = true;
+      } else {
+        productSearchFilteredRef.current = false;
+        defaultProductsRef.current = fetched;
+      }
       rememberProducts(fetched);
     } catch (requestError: unknown) {
       if (!isCurrent()) return;
@@ -169,13 +180,9 @@ const SeckillManagement: React.FC = () => {
     setLoading(true);
     setProductsLoading(true);
     try {
-      const [campaignsResult, productsResult, permissionsResult] = await Promise.allSettled([
+      const [campaignsResult, productsResult] = await Promise.allSettled([
         adminApi.getSeckillCampaigns({ signal: abortController.signal }),
         adminApi.getProducts({ page: 0, size: 50 }, { signal: abortController.signal }),
-        adminApi.getMyPermissions({ signal: abortController.signal }).catch((permError: unknown) => {
-          reportNonBlockingError('SeckillManagement.loadPermissions', permError);
-          return null;
-        }),
       ]);
       if (!isCurrentRequest()) return;
       if (campaignsResult.status === 'rejected') {
@@ -185,21 +192,13 @@ const SeckillManagement: React.FC = () => {
       if (productsResult.status === 'fulfilled') {
         const fetchedProducts = productsResult.value.data.items || [];
         setProducts(fetchedProducts);
+        defaultProductsRef.current = fetchedProducts;
+        productSearchFilteredRef.current = false;
         rememberProducts(fetchedProducts);
       } else {
         reportNonBlockingError('SeckillManagement.loadProducts', productsResult.reason);
         setProducts([]);
         setError(getApiErrorMessage(productsResult.reason, t('pages.adminSeckill.loadFailed'), language));
-      }
-      const permissionsResponse = permissionsResult.status === 'fulfilled' ? permissionsResult.value : null;
-      if (permissionsResponse) {
-        setCurrentRole(getEffectiveRole(permissionsResponse.data.role, permissionsResponse.data.roleCode));
-        setAdminPermissions(permissionsResponse.data.permissions || []);
-        setPermissionsReady(true);
-      } else {
-        setCurrentRole('');
-        setAdminPermissions([]);
-        setPermissionsReady(false);
       }
       if (productsResult.status === 'fulfilled') setError('');
     } catch (requestError: unknown) {
@@ -351,7 +350,16 @@ const SeckillManagement: React.FC = () => {
     }
     productSearchAbortRef.current?.abort();
     productSearchAbortRef.current = null;
+    const shouldRestoreProducts = productSearchFilteredRef.current || productSearchKeyword.trim().length > 0;
+    productSearchFilteredRef.current = false;
     setProductSearchKeyword('');
+    if (shouldRestoreProducts) {
+      if (defaultProductsRef.current.length > 0) {
+        setProducts(defaultProductsRef.current);
+      } else {
+        void searchProductsRemote('');
+      }
+    }
     setModalOpen(false);
     setEditing(null);
     setItems([]);
@@ -409,11 +417,12 @@ const SeckillManagement: React.FC = () => {
         const { id: _id, ...payloadItem } = item;
         payloadItems.push(payloadItem);
       }
+      const lockedStatus: CampaignFormValues['status'] = (editing?.status as CampaignFormValues['status']) || 'DRAFT';
       const payload: SeckillCampaignWritePayload = {
         title: values.title.trim(),
         subtitle: values.subtitle?.trim() || undefined,
         bannerUrl: values.bannerUrl?.trim() || undefined,
-        status: values.status,
+        status: canUpdateSeckillStatus ? values.status : lockedStatus,
         startAt: normalizeDate(values.startAt),
         endAt: normalizeDate(values.endAt),
         items: payloadItems,
@@ -516,6 +525,19 @@ const SeckillManagement: React.FC = () => {
         <div><ThunderboltOutlined /><strong>{soldUnits}</strong><span>{t('pages.adminSeckill.soldUnits')}</span></div>
       </section>
 
+      {permissionsError ? (
+        <ShopAlert
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       {error && campaigns.length > 0 ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={() => { void loadData(); }}>{t('common.retry')}</ShopButton>} /> : null}
       {loading ? (
         <div className="admin-seckill__loading" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}>
@@ -729,12 +751,33 @@ const SeckillManagement: React.FC = () => {
             <Form.Item name="title" label={t('pages.adminSeckill.titleField')} rules={[{ required: true, message: t('pages.adminSeckill.titleRequired') }, { max: 160, message: t('pages.adminSeckill.titleTooLong') }]}>
               <ShopInput maxLength={160} showCount aria-label={t('pages.adminSeckill.titleField')} />
             </Form.Item>
-            <Form.Item name="status" label={t('common.status')} rules={[{ required: true }]}>
-              <ShopSelect options={[
-                { value: 'DRAFT', label: t('pages.adminSeckill.draft') },
-                { value: 'PUBLISHED', label: t('pages.adminSeckill.published') },
-                { value: 'PAUSED', label: t('pages.adminSeckill.paused') },
-              ]} popupClassName="shop-mobile-popup-layer" ariaLabel={t('common.status')} />
+            <Form.Item
+              name="status"
+              label={t('common.status')}
+              rules={[{ required: true }]}
+              extra={!canUpdateSeckillStatus ? t('pages.adminSeckill.statusPermissionHint') : undefined}
+            >
+              <ShopSelect
+                options={[
+                  {
+                    value: 'DRAFT',
+                    label: t('pages.adminSeckill.draft'),
+                    disabled: !canUpdateSeckillStatus && Boolean(editing?.status && editing.status !== 'DRAFT'),
+                  },
+                  {
+                    value: 'PUBLISHED',
+                    label: t('pages.adminSeckill.published'),
+                    disabled: !canUpdateSeckillStatus && editing?.status !== 'PUBLISHED',
+                  },
+                  {
+                    value: 'PAUSED',
+                    label: t('pages.adminSeckill.paused'),
+                    disabled: !canUpdateSeckillStatus && editing?.status !== 'PAUSED',
+                  },
+                ]}
+                popupClassName="shop-mobile-popup-layer"
+                ariaLabel={t('common.status')}
+              />
             </Form.Item>
           </div>
           <Form.Item name="subtitle" label={t('pages.adminSeckill.subtitle')}>

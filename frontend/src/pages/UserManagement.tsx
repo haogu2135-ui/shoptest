@@ -18,13 +18,12 @@ import {
   USERS_STATUS_PERMISSION,
   USERS_WRITE_PERMISSION,
   getEffectiveRole,
-  hasAdminPermission,
   isAdminRole,
-  isSuperAdminRole,
   normalizeRole,
   roleColor,
   roleLabelKey,
 } from '../utils/roles';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useDebounce } from '../hooks/useDebounce';
 import { hasStoredValue } from '../utils/safeStorage';
 import AdminUserLoyaltyModal from '../components/AdminUserLoyaltyModal';
@@ -94,8 +93,12 @@ const UserManagement: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState<string | undefined>();
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [currentUserId, setCurrentUserId] = useState(0);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+    isSuperAdmin,
+  } = useAdminPermissions();
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [profileSubmitting, setProfileSubmitting] = useState(false);
   const [loyaltyTarget, setLoyaltyTarget] = useState<User | null>(null);
@@ -111,16 +114,19 @@ const UserManagement: React.FC = () => {
   const fetchUsersRequestSeqRef = useRef(0);
   const fetchUsersAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
+  const roleAssignLockRef = useRef(false);
+  const statusToggleLockRef = useRef(false);
+  const deleteUserLockRef = useRef(false);
   // Filter edits refetch from page 1, but the operator's chosen page size must
   // survive that reset rather than snapping back to the default.
   const pageSizeRef = useRef(DEFAULT_USER_PAGE_SIZE);
   const [profileForm] = Form.useForm<UserProfileFormValues>();
-  const canManageRoles = isSuperAdminRole(currentRole);
-  const canWriteUsers = hasAdminPermission(adminPermissions, currentRole, USERS_WRITE_PERMISSION);
-  const canChangeUserStatus = hasAdminPermission(adminPermissions, currentRole, USERS_STATUS_PERMISSION);
-  const canDeleteUsers = hasAdminPermission(adminPermissions, currentRole, USERS_DELETE_PERMISSION);
-  const canExportUsers = hasAdminPermission(adminPermissions, currentRole, USERS_EXPORT_PERMISSION);
-  const canAdjustLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_ADJUST_PERMISSION);
+  const canManageRoles = isSuperAdmin;
+  const canWriteUsers = hasPermission(USERS_WRITE_PERMISSION);
+  const canChangeUserStatus = hasPermission(USERS_STATUS_PERMISSION);
+  const canDeleteUsers = hasPermission(USERS_DELETE_PERMISSION);
+  const canExportUsers = hasPermission(USERS_EXPORT_PERMISSION);
+  const canAdjustLoyalty = hasPermission(LOYALTY_ADJUST_PERMISSION);
   const { t, language } = useLanguage();
   const userActionDisabled = loading || Boolean(userLoadError) || !userSnapshotLoaded;
   const userActionUnavailableMessage = userLoadError || (loading ? t('common.loading') : t('pages.adminUsers.fetchFailed'));
@@ -266,6 +272,9 @@ const UserManagement: React.FC = () => {
       fetchUsersRequestSeqRef.current += 1;
       fetchUsersAbortRef.current?.abort();
       fetchUsersAbortRef.current = null;
+      roleAssignLockRef.current = false;
+      statusToggleLockRef.current = false;
+      deleteUserLockRef.current = false;
     };
   }, []);
 
@@ -292,32 +301,10 @@ const UserManagement: React.FC = () => {
       .then((res) => {
         if (disposed || abortController.signal.aborted) return;
         setCurrentUserId(Number(res.data.id || 0));
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
       })
       .catch(() => {
         if (disposed || abortController.signal.aborted) return;
         setCurrentUserId(0);
-        setCurrentRole('');
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (disposed || abortController.signal.aborted) return;
-        const resolvedRole = getEffectiveRole(res.data?.role, res.data?.roleCode);
-        if (resolvedRole) setCurrentRole(resolvedRole);
-        setAdminPermissions(res.data?.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setAdminPermissions([]);
       });
     return () => {
       disposed = true;
@@ -346,16 +333,22 @@ const UserManagement: React.FC = () => {
   }, [canManageRoles]);
 
   const handleRoleCodeChange = async (userId: number, roleCode: string) => {
+    if (!mountedRef.current || roleAssignLockRef.current) return;
     if (userActionDisabled) {
       message.warning(userActionUnavailableMessage);
       return;
     }
+    roleAssignLockRef.current = true;
     try {
       await adminApi.assignUserRole(userId, roleCode);
+      if (!mountedRef.current) return;
       message.success(t('pages.adminUsers.roleUpdated'));
       fetchUsers(pageState.page, pageState.size);
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('messages.updateFailed'), language));
+    } finally {
+      roleAssignLockRef.current = false;
     }
   };
 
@@ -378,18 +371,22 @@ const UserManagement: React.FC = () => {
   };
 
   const closeRoleConfirm = () => {
-    if (roleConfirmLoading) return;
+    if (roleConfirmLoading || roleAssignLockRef.current) return;
     setRoleConfirm(null);
   };
 
   const submitRoleConfirm = async () => {
-    if (!roleConfirm) return;
+    if (!mountedRef.current || !roleConfirm || roleAssignLockRef.current) return;
     setRoleConfirmLoading(true);
     try {
       await handleRoleCodeChange(roleConfirm.userId, roleConfirm.nextRoleCode);
-      setRoleConfirm(null);
+      if (mountedRef.current) {
+        setRoleConfirm(null);
+      }
     } finally {
-      setRoleConfirmLoading(false);
+      if (mountedRef.current) {
+        setRoleConfirmLoading(false);
+      }
     }
   };
 
@@ -420,6 +417,7 @@ const UserManagement: React.FC = () => {
   };
 
   const handleToggleStatus = async (user: User) => {
+    if (!mountedRef.current || statusToggleLockRef.current) return;
     const currentStatus = normalizeUserAccountStatus(user.status);
     if (currentStatus === 'GUEST') {
       message.info(t('pages.adminUsers.guestStatusLocked'));
@@ -434,12 +432,17 @@ const UserManagement: React.FC = () => {
       return;
     }
     const newStatus = currentStatus === 'ACTIVE' ? 'BANNED' : 'ACTIVE';
+    statusToggleLockRef.current = true;
     try {
       await adminApi.updateUser(user.id, { status: newStatus });
+      if (!mountedRef.current) return;
       message.success(newStatus === 'BANNED' ? t('pages.adminUsers.banned') : t('pages.adminUsers.unbanned'));
       fetchUsers(pageState.page, pageState.size);
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('messages.operationFailed'), language));
+    } finally {
+      statusToggleLockRef.current = false;
     }
   };
 
@@ -514,6 +517,7 @@ const UserManagement: React.FC = () => {
   ), [loyaltyTarget]);
 
   const handleDelete = async (id: number) => {
+    if (!mountedRef.current || deleteUserLockRef.current) return;
     if (!canDeleteUsers) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -522,12 +526,17 @@ const UserManagement: React.FC = () => {
       message.warning(userActionUnavailableMessage);
       return;
     }
+    deleteUserLockRef.current = true;
     try {
       await adminApi.deleteUser(id);
+      if (!mountedRef.current) return;
       message.success(t('messages.deleteSuccess'));
       fetchUsers(pageState.page, pageState.size);
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('messages.deleteFailed'), language));
+    } finally {
+      deleteUserLockRef.current = false;
     }
   };
 
@@ -746,6 +755,19 @@ const UserManagement: React.FC = () => {
   return (
     <div className="user-management-page">
       <Title level={4}>{t('pages.adminUsers.title')}</Title>
+      {permissionsError ? (
+        <ShopAlert
+          className="user-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       <ShopDivider />
       {userLoadError && userSnapshotLoaded ? (
         <ShopAlert

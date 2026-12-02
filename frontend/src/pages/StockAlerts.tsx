@@ -162,15 +162,18 @@ const StockAlerts: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    productFetchSeqRef.current += 1;
-    productFetchAbortRef.current?.abort();
-    productFetchAbortRef.current = null;
-    backendSyncAbortRef.current?.abort();
-    backendSyncAbortRef.current = null;
-    stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());
-    stockAlertCartAbortControllersRef.current.clear();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      productFetchSeqRef.current += 1;
+      productFetchAbortRef.current?.abort();
+      productFetchAbortRef.current = null;
+      backendSyncAbortRef.current?.abort();
+      backendSyncAbortRef.current = null;
+      stockAlertCartAbortControllersRef.current.forEach((controller) => controller.abort());
+      stockAlertCartAbortControllersRef.current.clear();
+    };
   }, []);
 
   useEffect(() => {

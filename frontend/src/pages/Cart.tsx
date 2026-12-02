@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { cartApi, createApiAbortController } from '../api';
-import type { CartItem, ProductPublic as Product } from '../types';
+import { cartApi, couponApi, createApiAbortController, productApi } from '../api';
+import type { CartItem, ProductPublic as Product, ProductVariant, UserCoupon } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -37,7 +37,21 @@ import {
   roundCartMoney,
 } from '../utils/cartUi';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { getGuestCartItems, replaceGuestCartItems } from '../utils/guestCart';
+import { localizeProduct } from '../utils/localizedProduct';
+import { getLocalizedOptionLabel } from '../utils/localizedProductOptions';
+import { useNativeBackHandler } from '../utils/nativeBack';
+import {
+  getOptionValueStockState,
+  getProductOptionGroups,
+  getProductVariants,
+  selectCompatibleProductOption,
+} from '../utils/productOptions';
+import { getSessionStorageItem, removeSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
+import { parseSelectedSpecs } from '../utils/selectedSpecs';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import ShopButton from '../components/ShopButton';
+import ShopModal from '../components/ShopModal';
 import AddOnAssistant from '../components/AddOnAssistant';
 import {
   buildCartActionLabels,
@@ -54,7 +68,13 @@ import {
   resolveCartNextActionDescriptor,
 } from './cartHelpers';
 import { CartFullEmptyState, CartLoadErrorState, CartLoadingState } from './cartShellStates';
-import { CartInlineEmptyPanel, CartOrderSummary, CartPaymentReturnBanner } from './cartConversionPanels';
+import {
+  CartInlineEmptyPanel,
+  CartOrderSummary,
+  CartPaymentReturnBanner,
+  PENDING_CHECKOUT_PROMO_KEY,
+  type CartPromoPreviewState,
+} from './cartConversionPanels';
 import { CartLineItems } from './cartLineItems';
 import { CartSavedPanel } from './cartSavedPanel';
 import { CartBulkReadinessPanel, CartHeroOverview, CartRecentRecoveryPanel } from './cartOverviewPanels';
@@ -98,6 +118,22 @@ const Cart: React.FC = () => {
   cartItemsRef.current = cartItems;
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const checkoutSubmittingRef = useRef(false);
+  const [promoCodeInput, setPromoCodeInput] = useState(() => String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase());
+  const [appliedPromoPreview, setAppliedPromoPreview] = useState<CartPromoPreviewState | null>(null);
+  const [promoApplying, setPromoApplying] = useState(false);
+  const [promoErrorMessage, setPromoErrorMessage] = useState<string | null>(null);
+  const [walletCouponsCount, setWalletCouponsCount] = useState(0);
+  const walletCouponsRef = useRef<UserCoupon[]>([]);
+  const promoQuoteAbortRef = useRef<AbortController | null>(null);
+  const promoApplyingRef = useRef(false);
+  const [optionSwitcherItem, setOptionSwitcherItem] = useState<CartItem | null>(null);
+  const [optionSwitcherProduct, setOptionSwitcherProduct] = useState<Product | null>(null);
+  const [optionSwitcherLoading, setOptionSwitcherLoading] = useState(false);
+  const [optionSwitcherOptions, setOptionSwitcherOptions] = useState<Record<string, string>>({});
+  const [optionSwitcherSubmitting, setOptionSwitcherSubmitting] = useState(false);
+  const [optionSwitcherError, setOptionSwitcherError] = useState<string | null>(null);
+  const optionSwitcherAbortRef = useRef<AbortController | null>(null);
+  const optionSwitcherSubmittingRef = useRef(false);
   const navigate = useNavigate();
   const location = useLocation();
   const lastScrolledHashRef = useRef<string | null>(null);

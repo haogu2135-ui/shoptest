@@ -63,6 +63,18 @@ const keywordMap: Record<Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>, str
   food: ['food', 'treat', 'bowl', 'feeder', 'water', 'litter'],
 };
 
+const canonicalSearchTokenMap: Record<Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>, string> = {
+  dog: keywordMap.dog[0],
+  cat: keywordMap.cat[0],
+  small: keywordMap.small[0],
+  play: keywordMap.play[0],
+  walk: keywordMap.walk[1],
+  sleep: keywordMap.sleep[0],
+  smart: keywordMap.smart[0],
+  groom: keywordMap.groom[0],
+  food: keywordMap.food[0],
+};
+
 const multilingualKeywordAliases: Record<Exclude<PetType, 'all'> | Exclude<NeedType, 'all'>, string[]> = {
   dog: ['perro', 'cachorro', 'correa', 'arnés', 'arnes', '狗', '犬', '幼犬', '牵引绳', '项圈', '胸背'],
   cat: ['gato', 'gatito', 'arena', 'rascador', 'felino', '猫', '幼猫', '猫砂', '猫抓板'],
@@ -434,8 +446,8 @@ const PetFinder: React.FC = () => {
   const applyAsSearch = () => {
     const params = new URLSearchParams();
     const terms = [
-      petType !== 'all' ? t(`pages.petFinder.petTypes.${petType}`) : '',
-      need !== 'all' ? t(`pages.petFinder.needs.${need}`) : '',
+      petType !== 'all' ? canonicalSearchTokenMap[petType] : '',
+      need !== 'all' ? canonicalSearchTokenMap[need] : '',
     ].filter(Boolean).join(' ');
     if (terms) params.set('keyword', terms);
     if (budget[0] > 0) params.set('minPrice', String(budget[0]));

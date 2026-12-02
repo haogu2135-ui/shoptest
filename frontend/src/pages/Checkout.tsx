@@ -30,7 +30,7 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { saveGuestSupportContext } from '../utils/guestSupportContext';
-import { setSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
+import { getSessionStorageItem, setSessionStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 import {
   CheckoutCartLoadErrorShell,
   CheckoutEmptyShell,
@@ -134,6 +134,7 @@ export {
 } from '../utils/checkoutHelpers';
 
 const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
+const PENDING_CHECKOUT_PROMO_KEY = 'shop:pending-checkout-promo';
 
 const GUEST_PROMO_REASON_CODES = new Set([
   'CODE_REQUIRED',
@@ -242,6 +243,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [promoCodeFeedback, setPromoCodeFeedback] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
   const guestPromoAbortRef = React.useRef<AbortController | null>(null);
   const appliedGuestPromoCartKeyRef = React.useRef('');
+  const pendingPromoConsumedRef = React.useRef('');
   const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState<number>(1);
   const [loyaltyPointsBalance, setLoyaltyPointsBalance] = useState<number | null>(null);
   const [loyaltyRewardCatalog, setLoyaltyRewardCatalog] = useState<LoyaltyRewardOption[]>([]);
@@ -1093,11 +1095,12 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setAppliedGuestPromoQuote(null);
     setPromoCode('');
     setPromoCodeFeedback(null);
+    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
   }, []);
 
-  const handleApplyPromoCode = useCallback(async () => {
+  const applyPromoCodeValue = useCallback(async (rawCode: string) => {
     if (promoCodeApplying) return;
-    const trimmed = normalizeCheckoutText(promoCode, 64).toUpperCase();
+    const trimmed = normalizeCheckoutText(rawCode, 64).toUpperCase();
     if (!trimmed) {
       const msg = t('pages.checkout.promoCodeEmpty');
       setPromoCodeFeedback({ type: 'warning', text: msg });
@@ -1233,7 +1236,53 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         setPromoCodeApplying(false);
       }
     }
-  }, [cartItems, cartTotal, formatMoney, guestPromoCartFingerprint, isGuestCheckout, language, promoCode, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
+  }, [cartItems, cartTotal, formatMoney, guestPromoCartFingerprint, isGuestCheckout, language, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
+
+  const handleApplyPromoCode = useCallback(() => applyPromoCodeValue(promoCode), [applyPromoCodeValue, promoCode]);
+
+  useEffect(() => {
+    if (loading || cartItems.length === 0 || promoCodeApplying) return;
+    const pendingCode = normalizeCheckoutText(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '', 64).toUpperCase();
+    if (!pendingCode || pendingPromoConsumedRef.current === pendingCode) return;
+
+    if (isGuestCheckout) {
+      pendingPromoConsumedRef.current = pendingCode;
+      removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+      setPromoCode(pendingCode);
+      void applyPromoCodeValue(pendingCode);
+      return;
+    }
+
+    if (couponQuoteStatus === 'idle' || couponQuoteStatus === 'loading') return;
+    pendingPromoConsumedRef.current = pendingCode;
+    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+    const matchedWallet = (couponQuote?.availableCoupons || []).find(
+      (coupon) => String(coupon.code || '').trim().toUpperCase() === pendingCode,
+    );
+    if (matchedWallet) {
+      couponAutoSelectedQuoteRef.current = null;
+      setCouponManuallyChanged(true);
+      setCouponQuoteErrorMessage(null);
+      setCouponSelectionErrorMessage(null);
+      setSelectedUserCouponId(matchedWallet.id);
+      const successMsg = t('pages.checkout.promoCodeApplied', { code: pendingCode });
+      setPromoCodeFeedback({ type: 'success', text: successMsg });
+      showCheckoutMessage('success', successMsg);
+      return;
+    }
+    setPromoCode(pendingCode);
+    void applyPromoCodeValue(pendingCode);
+  }, [
+    applyPromoCodeValue,
+    cartItems.length,
+    couponQuote?.availableCoupons,
+    couponQuoteStatus,
+    isGuestCheckout,
+    loading,
+    promoCodeApplying,
+    showCheckoutMessage,
+    t,
+  ]);
 
   const guestPromoDiscountAmount = isGuestCheckout && appliedGuestPromoQuote?.valid
     ? Math.min(toSafeMoney(cartTotal), Math.max(0, toSafeMoney(Number(appliedGuestPromoQuote.discountAmount) || 0)))

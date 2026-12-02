@@ -266,7 +266,7 @@ const Profile: React.FC = () => {
   useEffect(() => {
     if (!addressModalVisible) return;
     const timer = window.setTimeout(() => {
-      document.querySelector('.profile-address-modal .ant-modal-body')?.scrollTo({ top: 0, behavior: 'auto' });
+      document.querySelector('.profile-address-modal .shop-modal__body')?.scrollTo({ top: 0, behavior: 'auto' });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [addressModalVisible, editingAddress?.id]);

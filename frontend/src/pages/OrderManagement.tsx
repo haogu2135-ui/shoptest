@@ -48,14 +48,13 @@ import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibility';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
-  getEffectiveRole,
-  hasAdminPermission,
   ORDER_EXPORT_PERMISSION,
   ORDER_FULFILLMENT_PERMISSION,
   ORDER_PAYMENT_PERMISSION,
   ORDER_REFUND_PERMISSION,
   ORDER_STATUS_PERMISSION,
 } from '../utils/roles';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
 import ShopButton from '../components/ShopButton';
 import message from '../components/ShopMessage';
@@ -294,8 +293,11 @@ const OrderManagement: React.FC = () => {
   const [syncingPaymentIds, setSyncingPaymentIds] = useState<React.Key[]>([]);
   const [carriers, setCarriers] = useState<LogisticsCarrier[]>([]);
   const [statusUpdatingIds, setStatusUpdatingIds] = useState<React.Key[]>([]);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const { t, language } = useLanguage();
   const orderPaginationItemRender = buildPaginationItemRender(
     `${t('common.previousPage')}: ${t('adminLayout.orders')}`,
@@ -323,13 +325,17 @@ const OrderManagement: React.FC = () => {
   const packingSlipsAbortRef = useRef<AbortController | null>(null);
   const lastUrlKeywordRef = useRef((searchParams.get('keyword') || searchParams.get('search') || '').trim());
   const mountedRef = useRef(true);
-  const canExportOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_EXPORT_PERMISSION);
-  const canUpdateOrderStatus = hasAdminPermission(adminPermissions, currentRole, ORDER_STATUS_PERMISSION);
-  const canFulfillOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_FULFILLMENT_PERMISSION);
+  const shippingLockRef = useRef(false);
+  const refundingLockRef = useRef(false);
+  const batchShippingLockRef = useRef(false);
+  const csvShipLockRef = useRef(false);
+  const canExportOrders = hasPermission(ORDER_EXPORT_PERMISSION);
+  const canUpdateOrderStatus = hasPermission(ORDER_STATUS_PERMISSION);
+  const canFulfillOrders = hasPermission(ORDER_FULFILLMENT_PERMISSION);
   const canAddOrderNotes = canUpdateOrderStatus || canFulfillOrders;
-  const canSyncOrderPayments = hasAdminPermission(adminPermissions, currentRole, ORDER_PAYMENT_PERMISSION);
-  const canRefundOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_REFUND_PERMISSION);
-  const canReadCarriers = hasAdminPermission(adminPermissions, currentRole, 'logistics-carriers') || canFulfillOrders;
+  const canSyncOrderPayments = hasPermission(ORDER_PAYMENT_PERMISSION);
+  const canRefundOrders = hasPermission(ORDER_REFUND_PERMISSION);
+  const canReadCarriers = hasPermission('logistics-carriers') || canFulfillOrders;
   const orderActionDisabled = loading || Boolean(orderLoadError) || !orderSnapshotLoaded;
   const orderActionUnavailableMessage = orderLoadError || (loading ? t('common.loading') : t('pages.adminOrders.fetchFailed'));
   const formatKnownStatusLabel = useCallback((status: string | undefined, knownStatuses: Set<string>) => {
@@ -444,6 +450,10 @@ const OrderManagement: React.FC = () => {
     packingSlipsSeqRef.current += 1;
     packingSlipsAbortRef.current?.abort();
     packingSlipsAbortRef.current = null;
+    shippingLockRef.current = false;
+    refundingLockRef.current = false;
+    batchShippingLockRef.current = false;
+    csvShipLockRef.current = false;
     };
   }, []);
 
@@ -511,26 +521,6 @@ const OrderManagement: React.FC = () => {
       abortController.abort();
     };
   }, [canReadCarriers]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   useEffect(() => {
     const visibleIds = new Set<number>(orders.map((order) => order.id));
@@ -733,6 +723,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleShip = async () => {
+    if (!mountedRef.current || shippingLockRef.current) return;
     if (!shippingOrder) {
       return;
     }
@@ -748,10 +739,15 @@ const OrderManagement: React.FC = () => {
       message.error(t('pages.adminOrders.trackingRequired'));
       return;
     }
+    shippingLockRef.current = true;
     const printWindow = autoPrintLabel ? window.open('', '_blank', 'width=480,height=760') : null;
     try {
       setShipping(true);
       await adminApi.updateOrderStatus(shippingOrder.id, 'SHIPPED', trackingNumber.trim(), trackingCarrierCode);
+      if (!mountedRef.current) {
+        printWindow?.close();
+        return;
+      }
       message.success(t('pages.adminOrders.statusUpdated'));
       if (autoPrintLabel) {
         await printShippingLabel({
@@ -762,21 +758,26 @@ const OrderManagement: React.FC = () => {
           trackingCarrierName: getCarrierName(trackingCarrierCode) || shippingOrder.trackingCarrierName,
         }, printWindow);
       }
+      if (!mountedRef.current) return;
       setShippingOrder(null);
       setTrackingNumber('');
       setTrackingCarrierCode(undefined);
       fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
       printWindow?.close();
+      if (!mountedRef.current) return;
       const msg = getApiErrorMessage(err, t('messages.updateFailed'), language);
       message.error(msg);
     } finally {
-      setShipping(false);
+      shippingLockRef.current = false;
+      if (mountedRef.current) {
+        setShipping(false);
+      }
     }
   };
 
   const closeShippingModal = () => {
-    if (shipping) return;
+    if (shipping || shippingLockRef.current) return;
     setShippingOrder(null);
     setTrackingNumber('');
     setTrackingCarrierCode(undefined);
@@ -1022,6 +1023,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleRefundOrder = async () => {
+    if (!mountedRef.current || refundingLockRef.current) return;
     if (!refundOrder) return;
     if (!canRefundOrders) {
       message.error(t('adminLayout.noPermission'));
@@ -1043,6 +1045,7 @@ const OrderManagement: React.FC = () => {
       message.warning(t('pages.adminOrders.refundFailed'));
       return;
     }
+    refundingLockRef.current = true;
     try {
       setRefunding(true);
       const effectiveRestock = isRefundRestockBlocked(refundOrder.status)
@@ -1057,6 +1060,7 @@ const OrderManagement: React.FC = () => {
         refundPayload.amount = Math.round(refundAmount * 100) / 100;
       }
       const res = await adminApi.refundOrder(refundOrder.id, refundPayload);
+      if (!mountedRef.current) return;
       message.success(t('pages.adminOrders.refundCompletedWithReference', { reference: res.data.payment.refundReference || res.data.payment.id }));
       setRefundOrder(null);
       setRefundReason('');
@@ -1067,9 +1071,13 @@ const OrderManagement: React.FC = () => {
       setRefundPayments([]);
       fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('pages.adminOrders.refundFailed'), language));
     } finally {
-      setRefunding(false);
+      refundingLockRef.current = false;
+      if (mountedRef.current) {
+        setRefunding(false);
+      }
     }
   };
 
@@ -1137,6 +1145,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleBatchShip = async () => {
+    if (!mountedRef.current || batchShippingLockRef.current) return;
     if (!canFulfillOrders) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -1149,9 +1158,11 @@ const OrderManagement: React.FC = () => {
       message.error(t('pages.adminOrders.selectPendingShipment'));
       return;
     }
+    batchShippingLockRef.current = true;
     try {
       setBatchShipping(true);
       const res = await adminApi.batchShipOrders(selectedVisibleShippableIds, batchTrackingPrefix.trim() || 'BATCH', batchTrackingCarrierCode);
+      if (!mountedRef.current) return;
       message.success(t('pages.adminOrders.batchShipResult', { success: res.data.success, failed: res.data.failed }));
       setBatchShipOpen(false);
       setBatchTrackingPrefix('BATCH');
@@ -1159,14 +1170,18 @@ const OrderManagement: React.FC = () => {
       setSelectedOrderIds([]);
       fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('messages.operationFailed'), language));
     } finally {
-      setBatchShipping(false);
+      batchShippingLockRef.current = false;
+      if (mountedRef.current) {
+        setBatchShipping(false);
+      }
     }
   };
 
   const closeBatchShipModal = () => {
-    if (batchShipping) return;
+    if (batchShipping || batchShippingLockRef.current) return;
     setBatchShipOpen(false);
     setBatchTrackingPrefix('BATCH');
     setBatchTrackingCarrierCode(undefined);
@@ -1300,6 +1315,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleCsvShipRun = async (preview: boolean) => {
+    if (!mountedRef.current || csvShipLockRef.current) return;
     if (!canFulfillOrders) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -1316,10 +1332,12 @@ const OrderManagement: React.FC = () => {
       message.warning(t('pages.adminOrders.csvShipAlreadyApplied'));
       return;
     }
+    csvShipLockRef.current = true;
     try {
       setCsvShipLoading(true);
       setCsvShipMode(preview ? 'preview' : 'apply');
       const res = await adminApi.batchShipOrdersCsv(csvShipFile, preview);
+      if (!mountedRef.current) return;
       const normalizedResult: AdminOrderBatchShipCsvResponse = {
         ...res.data,
         rowErrors: Array.isArray(res.data?.rowErrors) ? res.data.rowErrors : [],
@@ -1349,10 +1367,14 @@ const OrderManagement: React.FC = () => {
         fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
       }
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('pages.adminOrders.csvShipFailed'), language));
     } finally {
-      setCsvShipLoading(false);
-      setCsvShipMode(null);
+      csvShipLockRef.current = false;
+      if (mountedRef.current) {
+        setCsvShipLoading(false);
+        setCsvShipMode(null);
+      }
     }
   };
 
@@ -2093,6 +2115,19 @@ const OrderManagement: React.FC = () => {
   return (
     <div className="order-management-page">
       <Title level={4}>{t('pages.adminOrders.title')}</Title>
+      {permissionsError ? (
+        <ShopAlert
+          className="order-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       <ShopDivider />
       {orderLoadError && orderSnapshotLoaded ? (
         <ShopAlert

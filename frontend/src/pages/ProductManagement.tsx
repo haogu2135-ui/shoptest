@@ -52,9 +52,8 @@ import {
   PRODUCTS_IMPORT_PERMISSION,
   PRODUCTS_STATUS_PERMISSION,
   PRODUCTS_WRITE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import ShopButton from '../components/ShopButton';
 import ShopTooltip from '../components/ShopTooltip';
 import ShopUpload from '../components/ShopUpload';
@@ -820,8 +819,11 @@ const ProductManagement: React.FC = () => {
   );
   const [selectedProductIds, setSelectedProductIds] = useState<React.Key[]>([]);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const { t, language } = useLanguage();
   const [productPage, setProductPage] = useState(1);
   const resetProductPageForSearch = useCallback(() => setProductPage(1), []);
@@ -861,10 +863,10 @@ const ProductManagement: React.FC = () => {
   const [variantQuickFillPrice, setVariantQuickFillPrice] = useState<number | null>(null);
   const [variantQuickFillStock, setVariantQuickFillStock] = useState<number | null>(null);
   const { formatMoney } = useMarket();
-  const canWriteProducts = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_WRITE_PERMISSION);
-  const canDeleteProducts = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_DELETE_PERMISSION);
-  const canChangeProductStatus = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_STATUS_PERMISSION);
-  const canImportProducts = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_IMPORT_PERMISSION);
+  const canWriteProducts = hasPermission(PRODUCTS_WRITE_PERMISSION);
+  const canDeleteProducts = hasPermission(PRODUCTS_DELETE_PERMISSION);
+  const canChangeProductStatus = hasPermission(PRODUCTS_STATUS_PERMISSION);
+  const canImportProducts = hasPermission(PRODUCTS_IMPORT_PERMISSION);
   const productActionDisabled = loading || Boolean(productLoadError) || !productSnapshotLoaded;
   const productActionUnavailableMessage = productLoadError || (loading ? t('common.loading') : t('pages.productAdmin.fetchProductsFailed'));
   const formatListingIssue = useCallback((issue: string) => (
@@ -1136,27 +1138,6 @@ const ProductManagement: React.FC = () => {
       return current === 'stock' ? undefined : current;
     });
   }, [searchParams]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch((error) => {
-        if (disposed || abortController.signal.aborted) return;
-        reportNonBlockingError('ProductManagement.loadPermissions', error);
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const baseFilteredProducts = useMemo(() => {
     return products;
@@ -1719,7 +1700,24 @@ const ProductManagement: React.FC = () => {
       return;
     }
     try {
-      const values = await form.validateFields() as ProductFormValues;
+      const validatedValues = await form.validateFields() as ProductFormValues;
+      const allValues = (form.getFieldsValue(true) || {}) as Partial<ProductFormValues>;
+      const values: ProductFormValues = {
+        ...allValues,
+        ...validatedValues,
+        localizedContent: {
+          ...(allValues.localizedContent || {}),
+          ...(validatedValues.localizedContent || {}),
+          es: {
+            ...(allValues.localizedContent?.es || {}),
+            ...(validatedValues.localizedContent?.es || {}),
+          },
+          zh: {
+            ...(allValues.localizedContent?.zh || {}),
+            ...(validatedValues.localizedContent?.zh || {}),
+          },
+        },
+      };
       setProductSubmitting(true);
       // Convert specifications from array of {key, value} to object
       const specs: Record<string, string> = {};
@@ -1937,6 +1935,10 @@ const ProductManagement: React.FC = () => {
     if (filteredProducts.length === 0 && productTotal === 0) {
       message.warning(t('pages.productAdmin.exportEmpty'));
       return;
+    }
+    const hasLocalQualityChip = Boolean(listingQualityFilter && listingQualityFilter !== 'stock');
+    if (hasLocalQualityChip) {
+      message.info(t('pages.productAdmin.exportQualityFilterNotice'));
     }
     exportingProductsRef.current = true;
     setExportingProducts(true);
@@ -2577,7 +2579,8 @@ const ProductManagement: React.FC = () => {
   const selectAllVisibleProductsLabel = t('pages.productAdmin.selectAllVisibleProducts');
   const downloadTemplateActionLabel = `${pageLabel}: ${t('pages.productAdmin.downloadTemplate')}`;
   const downloadUpdateTemplateActionLabel = `${pageLabel}: ${t('pages.productAdmin.downloadUpdateTemplate')} (${selectedVisibleProductIds.length || filteredProducts.length})`;
-  const exportProductsActionLabel = `${pageLabel}: ${t('pages.productAdmin.exportProducts')} (${filteredProducts.length})`;
+  const hasLocalQualityFilter = Boolean(listingQualityFilter && listingQualityFilter !== 'stock');
+  const exportProductsActionLabel = `${pageLabel}: ${t('pages.productAdmin.exportProducts')} (${hasLocalQualityFilter ? (productTotal || filteredProducts.length) : filteredProducts.length})`;
   const importProductsActionLabel = `${pageLabel}: ${t('pages.productAdmin.importProducts')}`;
   const addProductActionLabel = `${pageLabel}: ${t('pages.productAdmin.addProduct')}`;
   const refreshImportHistoryLabel = `${pageLabel}: ${t('common.refresh')}`;
@@ -2610,6 +2613,19 @@ const ProductManagement: React.FC = () => {
   return (
     <div className="product-management-page">
       <Title level={3} className="product-management__pageTitle">{t('pages.productAdmin.title')}</Title>
+      {permissionsError ? (
+        <ShopAlert
+          className="product-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       {(categoryOptionsTruncated || brandOptionsTruncated) ? (
         <ShopAlert type="warning" showIcon message={t('pages.productAdmin.optionListTruncated')} />
       ) : null}
@@ -3105,6 +3121,7 @@ const ProductManagement: React.FC = () => {
 
                 <ShopDivider>{t('pages.productAdmin.languageSettings')}</ShopDivider>
                 <ShopTabs
+                  keepMounted
                   className="shopify-localized-tabs"
                   tabBarGutter={8}
                   items={[
@@ -3229,8 +3246,9 @@ const ProductManagement: React.FC = () => {
                   </ShopButton>
                 </div>
                 <Form.Item name="price" label={t('pages.productAdmin.salePrice')} rules={[{ required: true, message: t('pages.productAdmin.priceRequired') }]}>
-                  <ShopInputNumber className="shopify-money-input" min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="0.00" />
+                  <ShopInputNumber className="shopify-money-input" min={0} precision={2} prefix={BASE_CURRENCY} placeholder="0.00" />
                 </Form.Item>
+                <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
 	                <div className="shopify-pill-row">
 	                  <Form.Item
 	                    name="originalPrice"
@@ -3287,9 +3305,10 @@ const ProductManagement: React.FC = () => {
 	                      },
 	                    ]}
 	                  >
-	                    <ShopInputNumber disabled={!bundleEnabledWatch} min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="0.00" aria-label={bundlePriceInputLabel} title={bundlePriceInputLabel} />
+	                    <ShopInputNumber disabled={!bundleEnabledWatch} min={0} precision={2} prefix={BASE_CURRENCY} placeholder="0.00" aria-label={bundlePriceInputLabel} title={bundlePriceInputLabel} />
 	                  </Form.Item>
                 </div>
+                <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
                 <Form.List name="bundleItems">
                   {(fields, { add, remove }) => (
                     <div className="shopify-option-list">
@@ -3346,9 +3365,10 @@ const ProductManagement: React.FC = () => {
                     <ShopInput placeholder={t('pages.productAdmin.shippingRulePlaceholder')} />
                   </Form.Item>
                   <Form.Item name="freeShippingThreshold" label={t('pages.productAdmin.freeShippingThreshold')}>
-                    <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder="50.00" />
+                    <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} placeholder="50.00" />
                   </Form.Item>
                 </div>
+                <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
               </section>
 
               <section className="shopify-card">
@@ -3356,6 +3376,7 @@ const ProductManagement: React.FC = () => {
                   <h3>{t('pages.productAdmin.variants')}</h3>
                 </div>
                 <Text type="secondary">{t('pages.productAdmin.variantHint')}</Text>
+                <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
                 <div className="shopify-variant-summary">
                   <span>{t('pages.productAdmin.variants')}: <b>{variantSummary.count}</b></span>
                   <span>{t('pages.productAdmin.stock')}: <b>{variantSummary.totalStock}</b></span>
@@ -3404,7 +3425,7 @@ const ProductManagement: React.FC = () => {
                     <ShopInputNumber
                       min={0}
                       precision={2}
-                      prefix={t('common.currencySymbol')}
+                      prefix={BASE_CURRENCY}
                       placeholder={t('pages.productAdmin.salePrice')}
                       value={variantQuickFillPrice}
                       onChange={(value) => setVariantQuickFillPrice(typeof value === 'number' && Number.isFinite(value) ? value : null)}
@@ -3439,7 +3460,7 @@ const ProductManagement: React.FC = () => {
 	                            <ShopInput placeholder={t('pages.productAdmin.variantOptionText')} aria-label={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.variantOptionText'), index)} title={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.variantOptionText'), index)} />
 	                          </Form.Item>
 	                          <Form.Item {...restField} name={[name, 'price']} className="product-management__formItem--compact" rules={[{ required: true, message: t('pages.productAdmin.priceRequired') }]}>
-	                            <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder={t('pages.productAdmin.salePrice')} aria-label={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.salePrice'), index)} title={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.salePrice'), index)} />
+	                            <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} placeholder={t('pages.productAdmin.salePrice')} aria-label={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.salePrice'), index)} title={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.salePrice'), index)} />
 	                          </Form.Item>
 	                          <Form.Item {...restField} name={[name, 'stock']} className="product-management__formItem--compact">
 	                            <ShopInputNumber min={0} placeholder={t('pages.productAdmin.stock')} aria-label={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.stock'), index)} title={productEditorFieldLabel(t('pages.productAdmin.variantCombinations'), t('pages.productAdmin.stock'), index)} />
@@ -3618,8 +3639,9 @@ const ProductManagement: React.FC = () => {
                     },
                   ]}
                 >
-                  <ShopInputNumber min={0} precision={2} prefix={t('common.currencySymbol')} placeholder={t('pages.productAdmin.limitedTimePricePlaceholder')} />
+                  <ShopInputNumber min={0} precision={2} prefix={BASE_CURRENCY} placeholder={t('pages.productAdmin.limitedTimePricePlaceholder')} />
                 </Form.Item>
+                <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
                 <Form.Item name="limitedTimeRange" label={t('pages.productAdmin.limitedTimeRange')}>
                   <ShopRangePicker
                     showTime

@@ -2,6 +2,7 @@ import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } fro
 import type { FormInstance } from 'antd/es/form';
 import dayjs from 'dayjs';
 import { petProfileApi } from '../api';
+import { clearPetProfilesCache, dispatchPetsUpdated } from './usePetProfiles';
 import type { Language } from '../i18n';
 import type { PetProfile } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
@@ -70,6 +71,8 @@ export const useProfilePetActions = ({
       } else {
         await petProfileApi.create(payload);
       }
+      clearPetProfilesCache();
+      dispatchPetsUpdated();
       if (!mountedRef.current) return;
       announceAccessibleMessage(
         editingPet ? t('messages.updateSuccess') : t('pages.profile.petAdded'),
@@ -105,6 +108,8 @@ export const useProfilePetActions = ({
     deletingPetIdsRef.current.add(id);
     try {
       await petProfileApi.delete(id);
+      clearPetProfilesCache();
+      dispatchPetsUpdated();
       if (!mountedRef.current) return;
       announceAccessibleMessage(t('messages.deleteSuccess'), 'success');
       fetchPetProfiles();

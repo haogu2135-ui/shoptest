@@ -6,12 +6,13 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { AlertOutlined, CheckCircleOutlined, CrownOutlined, CustomerServiceOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, CrownOutlined, CustomerServiceOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
 import type { AdminUserLoyaltyResponse, Order, OrderItem, SupportAdminSummary, SupportMessage, SupportSession } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { parseSupportSocketPayload, supportChatConfig } from '../utils/supportChatConfig';
@@ -27,8 +28,7 @@ import { paymentMethodLabel } from '../utils/paymentMethods';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   COUPONS_BIRTHDAY_REISSUE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
+  LOYALTY_ADJUST_PERMISSION,
   LOYALTY_PAGE_PERMISSION,
   SUPPORT_ASSIGN_PERMISSION,
   SUPPORT_CLOSE_PERMISSION,
@@ -38,6 +38,7 @@ import {
   SUPPORT_REPLY_PERMISSION,
   USERS_PAGE_PERMISSION,
 } from '../utils/roles';
+import AdminUserLoyaltyModal from '../components/AdminUserLoyaltyModal';
 import ShopButton from '../components/ShopButton';
 import ShopSpin from '../components/ShopSpin';
 import ShopEmpty from '../components/ShopEmpty';
@@ -160,10 +161,17 @@ const SupportManagement: React.FC = () => {
   const [customer360Open, setCustomer360Open] = useState(true);
   const [customer360Loading, setCustomer360Loading] = useState(false);
   const [customer360Orders, setCustomer360Orders] = useState<Order[]>([]);
+  const [customer360OrdersError, setCustomer360OrdersError] = useState<string | null>(null);
   const [customer360Loyalty, setCustomer360Loyalty] = useState<AdminUserLoyaltyResponse | null>(null);
+  const [customer360LoyaltyError, setCustomer360LoyaltyError] = useState<string | null>(null);
+  const [customer360ReloadToken, setCustomer360ReloadToken] = useState(0);
+  const [loyaltyModalOpen, setLoyaltyModalOpen] = useState(false);
   const [currentAdminId, setCurrentAdminId] = useState(0);
-  const [currentRole, setCurrentRole] = useState(() => getLocalStorageItem('role') || '');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const listRef = useRef<HTMLDivElement | null>(null);
   const conversationPaneRef = useRef<HTMLDivElement | null>(null);
   const sessionsRef = useRef<SupportSession[]>([]);
@@ -201,16 +209,17 @@ const SupportManagement: React.FC = () => {
     return rawValue;
   }, [t]);
   const formatOrderStatus = formatStatusLabel;
-  const canReplySupport = hasAdminPermission(adminPermissions, currentRole, SUPPORT_REPLY_PERMISSION);
-  const canAssignSupport = hasAdminPermission(adminPermissions, currentRole, SUPPORT_ASSIGN_PERMISSION);
-  const canCloseSupport = hasAdminPermission(adminPermissions, currentRole, SUPPORT_CLOSE_PERMISSION);
-  const canReopenSupport = hasAdminPermission(adminPermissions, currentRole, SUPPORT_REOPEN_PERMISSION);
-  const canUpdateSupportReadState = hasAdminPermission(adminPermissions, currentRole, SUPPORT_READ_STATE_PERMISSION);
-  const canReissueBirthdayCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_BIRTHDAY_REISSUE_PERMISSION);
-  const canViewOrders = hasAdminPermission(adminPermissions, currentRole, 'orders');
-  const canViewLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_PAGE_PERMISSION)
-    || hasAdminPermission(adminPermissions, currentRole, USERS_PAGE_PERMISSION)
-    || hasAdminPermission(adminPermissions, currentRole, SUPPORT_PAGE_PERMISSION);
+  const canReplySupport = hasPermission(SUPPORT_REPLY_PERMISSION);
+  const canAssignSupport = hasPermission(SUPPORT_ASSIGN_PERMISSION);
+  const canCloseSupport = hasPermission(SUPPORT_CLOSE_PERMISSION);
+  const canReopenSupport = hasPermission(SUPPORT_REOPEN_PERMISSION);
+  const canUpdateSupportReadState = hasPermission(SUPPORT_READ_STATE_PERMISSION);
+  const canReissueBirthdayCoupons = hasPermission(COUPONS_BIRTHDAY_REISSUE_PERMISSION);
+  const canViewOrders = hasPermission('orders');
+  const canViewLoyalty = hasPermission(LOYALTY_PAGE_PERMISSION)
+    || hasPermission(USERS_PAGE_PERMISSION)
+    || hasPermission(SUPPORT_PAGE_PERMISSION);
+  const canAdjustLoyalty = hasPermission(LOYALTY_ADJUST_PERMISSION);
   const customerUserId = Number(selectedSession?.userId || 0);
   const isRegisteredCustomer = Boolean(selectedSession && customerUserId > 0);
   const customerName = String(selectedSession?.username || '').trim();
@@ -292,25 +301,8 @@ const SupportManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!readAdminSupportToken()) return;
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
+    setLoyaltyModalOpen(false);
+  }, [customerUserId]);
 
   useEffect(() => {
     return () => {
@@ -728,7 +720,9 @@ const SupportManagement: React.FC = () => {
     customer360AbortRef.current = null;
     if (!isRegisteredCustomer) {
       setCustomer360Orders([]);
+      setCustomer360OrdersError(null);
       setCustomer360Loyalty(null);
+      setCustomer360LoyaltyError(null);
       setCustomer360Loading(false);
       return;
     }
@@ -749,12 +743,16 @@ const SupportManagement: React.FC = () => {
 
     if (!shouldFetchOrders && !shouldFetchLoyalty) {
       setCustomer360Orders([]);
+      setCustomer360OrdersError(null);
       setCustomer360Loyalty(null);
+      setCustomer360LoyaltyError(null);
       setCustomer360Loading(false);
       return;
     }
 
     setCustomer360Loading(true);
+    setCustomer360OrdersError(null);
+    setCustomer360LoyaltyError(null);
     const ordersPromise = shouldFetchOrders
       ? adminApi.getOrdersPage({ userId: customerUserId, size: 5 }, { signal: abortController.signal })
       : Promise.resolve(null);
@@ -771,14 +769,18 @@ const SupportManagement: React.FC = () => {
             ? items.filter((order) => Number(order?.userId) === customerUserId).slice(0, 5)
             : [];
           setCustomer360Orders(ownOrders);
+          setCustomer360OrdersError(null);
         } else {
           setCustomer360Orders([]);
+          setCustomer360OrdersError(getApiErrorMessage(ordersResult.reason, t('pages.supportAdmin.c360OrdersLoadFailed'), language));
           reportNonBlockingError('SupportManagement.loadCustomer360Orders', ordersResult.reason);
         }
         if (loyaltyResult.status === 'fulfilled') {
           setCustomer360Loyalty(loyaltyResult.value?.data || null);
+          setCustomer360LoyaltyError(null);
         } else {
           setCustomer360Loyalty(null);
+          setCustomer360LoyaltyError(getApiErrorMessage(loyaltyResult.reason, t('pages.supportAdmin.c360LoyaltyLoadFailed'), language));
           reportNonBlockingError('SupportManagement.loadCustomer360Loyalty', loyaltyResult.reason);
         }
       })
@@ -794,7 +796,7 @@ const SupportManagement: React.FC = () => {
     return () => {
       abortController.abort();
     };
-  }, [canViewLoyalty, canViewOrders, customer360Open, customerUserId, isRegisteredCustomer]);
+  }, [canViewLoyalty, canViewOrders, customer360Open, customer360ReloadToken, customerUserId, isRegisteredCustomer, language, t]);
 
   useEffect(() => {
 
@@ -1179,6 +1181,21 @@ const SupportManagement: React.FC = () => {
           />
         </ShopSpace>
       </div>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="support-management__queueAlert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       <div className="support-management__insightBar" aria-label={t('pages.adminSupport.queueTitle')}>
 
@@ -1754,7 +1771,23 @@ const SupportManagement: React.FC = () => {
                         <CrownOutlined />
                         <span>{t('pages.supportAdmin.customer360Loyalty')}</span>
                       </div>
-                      {customer360Loyalty?.account ? (
+                      {customer360LoyaltyError ? (
+                        <ShopAlert
+                          type="warning"
+                          showIcon
+                          data-testid="support-customer360-loyalty-error"
+                          message={t('pages.supportAdmin.c360LoyaltyLoadFailed')}
+                          description={customer360LoyaltyError}
+                          action={(
+                            <ShopButton
+                              size="small"
+                              onClick={() => setCustomer360ReloadToken((current) => current + 1)}
+                            >
+                              {t('pages.supportAdmin.c360Retry')}
+                            </ShopButton>
+                          )}
+                        />
+                      ) : customer360Loyalty?.account ? (
                         <div className="support-management__customer360LoyaltyCard">
                           <div className="support-management__customer360LoyaltyRow">
                             <span>{t('pages.adminLoyalty.tierColumn')}</span>
@@ -1774,9 +1807,35 @@ const SupportManagement: React.FC = () => {
                               {formatMoney(Number(customer360Loyalty.account.lifetimeSpend || 0))}
                             </strong>
                           </div>
+                          {canAdjustLoyalty ? (
+                            <ShopButton
+                              size="small"
+                              type="primary"
+                              icon={<GiftOutlined />}
+                              aria-label={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
+                              title={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
+                              onClick={() => setLoyaltyModalOpen(true)}
+                            >
+                              {t('pages.supportAdmin.c360AdjustPoints')}
+                            </ShopButton>
+                          ) : null}
                         </div>
                       ) : (
-                        <Text type="secondary">{t('pages.adminLoyalty.ledgerEmpty')}</Text>
+                        <ShopSpace direction="vertical" size="small">
+                          <Text type="secondary">{t('pages.adminLoyalty.ledgerEmpty')}</Text>
+                          {canAdjustLoyalty ? (
+                            <ShopButton
+                              size="small"
+                              type="primary"
+                              icon={<GiftOutlined />}
+                              aria-label={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
+                              title={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
+                              onClick={() => setLoyaltyModalOpen(true)}
+                            >
+                              {t('pages.supportAdmin.c360AdjustPoints')}
+                            </ShopButton>
+                          ) : null}
+                        </ShopSpace>
                       )}
                     </section>
                   ) : null}
@@ -1787,7 +1846,23 @@ const SupportManagement: React.FC = () => {
                         <ShoppingOutlined />
                         <span>{t('pages.supportAdmin.customer360RecentOrders')}</span>
                       </div>
-                      {customer360Orders.length === 0 ? (
+                      {customer360OrdersError ? (
+                        <ShopAlert
+                          type="warning"
+                          showIcon
+                          data-testid="support-customer360-orders-error"
+                          message={t('pages.supportAdmin.c360OrdersLoadFailed')}
+                          description={customer360OrdersError}
+                          action={(
+                            <ShopButton
+                              size="small"
+                              onClick={() => setCustomer360ReloadToken((current) => current + 1)}
+                            >
+                              {t('pages.supportAdmin.c360Retry')}
+                            </ShopButton>
+                          )}
+                        />
+                      ) : customer360Orders.length === 0 ? (
                         <Text type="secondary">{t('pages.supportAdmin.customer360NoOrders')}</Text>
                       ) : (
                         <div className="support-management__customer360OrderList">
@@ -1807,6 +1882,15 @@ const SupportManagement: React.FC = () => {
                                   ) : null}
                                 </div>
                                 <div className="support-management__customer360OrderActions">
+                                  <ShopButton
+                                    size="small"
+                                    icon={<EyeOutlined />}
+                                    aria-label={`${t('pages.supportAdmin.c360InspectOrder')}: ${orderDisplay}`}
+                                    title={`${t('pages.supportAdmin.c360InspectOrder')}: ${orderDisplay}`}
+                                    onClick={() => { void openOrderDetail(order.id); }}
+                                  >
+                                    {t('pages.supportAdmin.c360InspectOrder')}
+                                  </ShopButton>
                                   <ShopButton
                                     size="small"
                                     type="link"
@@ -1922,6 +2006,19 @@ const SupportManagement: React.FC = () => {
         ) : null}
 
       </ShopModal>
+
+      <AdminUserLoyaltyModal
+        open={loyaltyModalOpen && isRegisteredCustomer}
+        user={isRegisteredCustomer ? {
+          id: customerUserId,
+          username: customerName || `${t('pages.adminSupport.user')} #${customerUserId}`,
+        } : null}
+        canAdjust={canAdjustLoyalty}
+        onClose={() => setLoyaltyModalOpen(false)}
+        onAdjusted={() => {
+          setCustomer360ReloadToken((current) => current + 1);
+        }}
+      />
 
     </div>
 

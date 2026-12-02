@@ -169,14 +169,17 @@ const PetGallery: React.FC = () => {
     }
   }, [isAuthenticated]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    galleryRefreshSeqRef.current += 1;
-    galleryAbortRef.current?.abort();
-    galleryAbortRef.current = null;
-    uploadingRef.current = false;
-    likingPhotoIdsRef.current.clear();
-    deletingPhotoIdsRef.current.clear();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      galleryRefreshSeqRef.current += 1;
+      galleryAbortRef.current?.abort();
+      galleryAbortRef.current = null;
+      uploadingRef.current = false;
+      likingPhotoIdsRef.current.clear();
+      deletingPhotoIdsRef.current.clear();
+    };
   }, []);
 
   useEffect(() => {

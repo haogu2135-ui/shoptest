@@ -2829,3 +2829,91 @@ body .cart-drawer-popconfirm.shop-popconfirm {
   margin-top: 2px;
   color: #124734;
 }
+
+/* Round 9: CartDrawer 1-line wallet/promo preview pill */
+.cart-drawer__promoBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cart-drawer__promoPill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #d5e2da;
+  border-radius: 999px;
+  background: #f4faf6;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cart-drawer__promoPillText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cart-drawer__promoPillAction {
+  flex: 0 0 auto;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.cart-drawer__promoForm {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.cart-drawer__promoInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.cart-drawer__promoApplied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #b7dec9;
+  border-radius: 10px;
+  background: #eef9f2;
+  color: #124734;
+  font-size: 12px;
+}
+
+.cart-drawer__promoAppliedText {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.cart-drawer__promoHint {
+  color: #475569;
+  font-weight: 400;
+}
+
+.cart-drawer__promoError {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 12px;
+}

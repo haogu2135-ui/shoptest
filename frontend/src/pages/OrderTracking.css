@@ -1291,10 +1291,6 @@
   scroll-margin-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
 
-.order-tracking-page__returnModal .ant-modal-footer .ant-btn {
-  white-space: nowrap;
-}
-
 .order-tracking-page__lookupButton,
 .order-tracking-page__nextActionButtons .ant-btn,
 .order-tracking-page__assuranceActions .ant-btn,
@@ -1334,29 +1330,6 @@
     justify-self: end;
     max-width: min(132px, 34vw);
   }
-
-  .order-tracking-page__returnModal .ant-modal-body {
-    scroll-padding-top: calc(20px + env(safe-area-inset-top, 0px));
-    scroll-padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .order-tracking-page__returnModal .ant-modal-footer {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .order-tracking-page__returnModal .ant-modal-footer .ant-btn {
-    width: 100%;
-    min-height: 44px;
-    margin-inline-start: 0 !important;
-  }
-}
-
-@media (max-width: 360px) {
-  .order-tracking-page__returnModal .ant-modal-footer {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* UI issues pass: desktop tracking should use the available commercial workspace. */
@@ -1386,8 +1359,7 @@
   .order-tracking-page__restrictedNotice .ant-btn,
   .order-tracking-page__assuranceActions .ant-btn,
   .order-tracking-page__returnModal .ant-input,
-  .order-tracking-page__returnModal textarea.ant-input,
-  .order-tracking-page__returnModal .ant-modal-footer .ant-btn {
+  .order-tracking-page__returnModal textarea.ant-input {
     min-height: 44px;
   }
 }
@@ -1581,16 +1553,16 @@
   }
 
   .order-tracking-page__nextAction,
-  .order-tracking-page__returnModal .ant-modal-content {
+  .order-tracking-page__returnModal .shop-modal__content {
     scroll-margin-bottom: calc(128px + env(safe-area-inset-bottom, 0px));
   }
 
-  .order-tracking-page__returnModal .ant-modal-content {
+  .order-tracking-page__returnModal .shop-modal__content {
     max-height: calc(100svh - 92px - env(safe-area-inset-bottom, 0px)) !important;
     overflow: auto !important;
   }
 
-  .order-tracking-page__returnModal .ant-modal-footer {
+  .order-tracking-page__returnModal .shop-modal__footer {
     position: static !important;
     padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
   }

@@ -197,7 +197,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
   }, [adjusting, onClose]);
 
   const handleAdjust = async () => {
-    if (!user || adjusting) return;
+    if (!user || adjusting || Boolean(errorText) || !loyaltyData) return;
     if (!canAdjust) {
       message.error(t(ADMIN_LOYALTY_KEYS.noAdjustPermission));
       return;
@@ -391,7 +391,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
               <ShopButton
                 type="primary"
                 loading={adjusting}
-                disabled={loading || adjusting}
+                disabled={loading || adjusting || Boolean(errorText) || !loyaltyData}
                 onClick={() => { void handleAdjust(); }}
               >
                 {t(ADMIN_LOYALTY_KEYS.adjustSubmit)}

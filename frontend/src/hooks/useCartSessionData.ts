@@ -258,6 +258,7 @@ export const useCartSessionData = ({
   }, [cartItems, setSelectedIds]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       cartSnapshotAbortRef.current?.abort();

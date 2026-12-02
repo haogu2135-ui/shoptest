@@ -155,7 +155,15 @@ export const CartInlineEmptyPanel: React.FC<CartInlineEmptyPanelProps> = ({
   </section>
 );
 
+export const PENDING_CHECKOUT_PROMO_KEY = 'shop:pending-checkout-promo';
+
+export type CartPromoPreviewState = {
+  code: string;
+  discountAmount: number;
+};
+
 export type CartOrderSummaryProps = {
+  appliedPromoPreview?: CartPromoPreviewState | null;
   checkoutActionLabel: string;
   checkoutBlocked: boolean;
   checkoutSubmitting: boolean;
@@ -167,14 +175,22 @@ export type CartOrderSummaryProps = {
   goCheckout: () => void;
   hasStaleCartData: boolean;
   mxnBillingDisclosure?: string | null;
+  onApplyPromoCode?: () => void;
+  onPromoCodeInputChange?: (value: string) => void;
+  onRemovePromoCode?: () => void;
   originalSubtotal?: number;
+  promoApplying?: boolean;
+  promoCodeInput?: string;
+  promoErrorMessage?: string | null;
   selectedTotal: number;
   selectedUnitCount: number;
   t: Translate;
+  walletCouponsCount?: number;
 };
 
-/** Commercial cart order summary: free-shipping progress, savings breakdown, total, checkout CTA, trust bar. */
+/** Commercial cart order summary: free-shipping progress, savings breakdown, promo preview, total, checkout CTA, trust bar. */
 export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
+  appliedPromoPreview = null,
   checkoutActionLabel,
   checkoutBlocked,
   checkoutSubmitting,
@@ -186,14 +202,25 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   goCheckout,
   hasStaleCartData,
   mxnBillingDisclosure = null,
+  onApplyPromoCode,
+  onPromoCodeInputChange,
+  onRemovePromoCode,
   originalSubtotal,
+  promoApplying = false,
+  promoCodeInput = '',
+  promoErrorMessage = null,
   selectedTotal,
   selectedUnitCount,
   t,
+  walletCouponsCount = 0,
 }) => {
   const displayOriginalSubtotal = typeof originalSubtotal === 'number' && originalSubtotal > 0
     ? originalSubtotal
     : selectedTotal;
+  const promoDiscount = appliedPromoPreview && appliedPromoPreview.discountAmount > 0
+    ? Math.min(selectedTotal, appliedPromoPreview.discountAmount)
+    : 0;
+  const displayFinalTotal = Math.max(0, selectedTotal - promoDiscount);
 
   return (
   <section className="cart-page__summary" aria-label={t('pages.cart.orderSummary')}>
@@ -229,6 +256,12 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
           <span className="commerce-money">-{formatMoney(estimatedSavings)}</span>
         </div>
       ) : null}
+      {appliedPromoPreview && promoDiscount > 0 ? (
+        <div className="cart-page__summaryBreakdownRow cart-page__summaryBreakdownRow--saving" data-cart-promo-discount="true">
+          <span>{t('pages.cart.promoPreviewApplied', { code: appliedPromoPreview.code, amount: formatMoney(promoDiscount) })}</span>
+          <span className="commerce-money">-{formatMoney(promoDiscount)}</span>
+        </div>
+      ) : null}
       <div className="cart-page__summaryBreakdownRow">
         <span>{t('pages.checkout.shippingFee')}</span>
         <span>
@@ -237,15 +270,88 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
             : t('pages.cart.shippingCalculatedAtCheckout')}
         </span>
       </div>
-      <div className="cart-page__summaryBreakdownRow cart-page__summaryBreakdownRow--promo">
-        <span>{t('pages.cart.promoEligibleHint')}</span>
-      </div>
+      {!onApplyPromoCode ? (
+        <div className="cart-page__summaryBreakdownRow cart-page__summaryBreakdownRow--promo">
+          <span>{t('pages.cart.promoEligibleHint')}</span>
+        </div>
+      ) : null}
     </div>
+    {onApplyPromoCode ? (
+      <div className="cart-page__promoPreview" data-cart-promo-preview="true">
+        <div className="cart-page__promoPreviewHead">
+          <span className="cart-page__promoPreviewLabel">
+            <ShopIcon path={SI.gift} aria-hidden="true" />
+            <span>{t('pages.cart.promoPreviewLabel')}</span>
+          </span>
+          {walletCouponsCount > 0 ? (
+            <span className="cart-page__promoWalletBadge" data-cart-wallet-coupons="true">
+              {t('pages.cart.walletCouponsReady', { count: walletCouponsCount })}
+            </span>
+          ) : null}
+        </div>
+        {appliedPromoPreview ? (
+          <div className="cart-page__promoApplied" role="status" aria-live="polite" data-cart-promo-applied={appliedPromoPreview.code}>
+            <div className="cart-page__promoAppliedCopy">
+              <span className="cart-page__promoAppliedText">
+                {t('pages.cart.promoPreviewApplied', {
+                  code: appliedPromoPreview.code,
+                  amount: formatMoney(promoDiscount),
+                })}
+              </span>
+              <span className="cart-page__promoCheckoutHint">{t('pages.cart.promoPreviewCheckoutHint')}</span>
+            </div>
+            {onRemovePromoCode ? (
+              <ShopButton
+                size="small"
+                type="link"
+                onClick={onRemovePromoCode}
+                disabled={hasStaleCartData || checkoutSubmitting}
+              >
+                {t('pages.cart.promoPreviewRemove')}
+              </ShopButton>
+            ) : null}
+          </div>
+        ) : (
+          <form
+            className="cart-page__promoForm"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onApplyPromoCode();
+            }}
+          >
+            <input
+              type="text"
+              className="cart-page__promoInput"
+              value={promoCodeInput}
+              maxLength={64}
+              disabled={hasStaleCartData || checkoutBlocked || promoApplying}
+              placeholder={t('pages.cart.promoPreviewPlaceholder')}
+              aria-label={t('pages.cart.promoPreviewLabel')}
+              onChange={(event) => onPromoCodeInputChange?.(event.target.value)}
+            />
+            <ShopButton
+              size="small"
+              type="primary"
+              htmlType="submit"
+              loading={promoApplying}
+              disabled={hasStaleCartData || checkoutBlocked || promoApplying || !promoCodeInput.trim()}
+            >
+              {t('pages.cart.promoPreviewApply')}
+            </ShopButton>
+          </form>
+        )}
+        {promoErrorMessage ? (
+          <p className="cart-page__promoError" role="alert">
+            {promoErrorMessage}
+          </p>
+        ) : null}
+      </div>
+    ) : null}
     <div className="cart-page__summaryFooter">
       <div>
         <span className="cart-page__text">{t('pages.cart.selectedSummary', { count: selectedUnitCount })}</span>
         <span className="cart-page__text cart-page__total">
-          {t('common.total')}: <span className="cart-page__text cart-page__text--strong cart-page__totalAmount commerce-money">{formatMoney(selectedTotal)}</span>
+          {t('common.total')}: <span className="cart-page__text cart-page__text--strong cart-page__totalAmount commerce-money">{formatMoney(displayFinalTotal)}</span>
         </span>
       </div>
       <ShopButton type="primary" size="large" aria-label={checkoutActionLabel} title={checkoutActionLabel} onClick={goCheckout} disabled={hasStaleCartData || checkoutBlocked || checkoutSubmitting} loading={checkoutSubmitting}>

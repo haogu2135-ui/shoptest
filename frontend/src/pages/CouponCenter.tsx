@@ -112,6 +112,8 @@ const CouponCenter: React.FC = () => {
   const [loadError, setLoadError] = useState(false);
   const [claimingId, setClaimingId] = useState<number | null>(null);
   const [claimingAll, setClaimingAll] = useState(false);
+  const claimingIdRef = useRef<number | null>(null);
+  const claimingAllRef = useRef(false);
   const [cartSubtotal, setCartSubtotal] = useState(0);
   const [cartItemCount, setCartItemCount] = useState(0);
   const [couponFilter, setCouponFilter] = useState<CouponFilter>('all');
@@ -391,7 +393,7 @@ const CouponCenter: React.FC = () => {
   };
 
   const claimCoupon = async (couponId: number) => {
-    if (claimingId != null || claimingAll) return;
+    if (!mountedRef.current || claimingIdRef.current != null || claimingAllRef.current || claimingId != null || claimingAll) return;
     if (!isAuthenticated) {
       announceAccessibleMessage(t('messages.loginRequired'), 'warning');
       navigate(buildLoginUrlFromWindow());
@@ -401,10 +403,12 @@ const CouponCenter: React.FC = () => {
       announceAccessibleMessage(t('pages.coupons.previewOnly'), 'info');
       return;
     }
+    claimingIdRef.current = couponId;
     setClaimingId(couponId);
     setClaimBatchSummary(null);
     try {
       await couponApi.claim(couponId, 0);
+      if (!mountedRef.current) return;
       announceAccessibleMessage(t('pages.coupons.claimedSuccess'), 'success');
       suppressSelfCouponEventRef.current = true;
       try {
@@ -414,14 +418,18 @@ const CouponCenter: React.FC = () => {
       }
       await loadCoupons();
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       announceAccessibleMessage(getApiErrorMessage(error, t('pages.coupons.claimFailed'), language), 'error');
     } finally {
-      setClaimingId(null);
+      claimingIdRef.current = null;
+      if (mountedRef.current) {
+        setClaimingId(null);
+      }
     }
   };
 
   const claimAllCoupons = async () => {
-    if (claimingAll || claimingId != null) return;
+    if (!mountedRef.current || claimingAllRef.current || claimingIdRef.current != null || claimingAll || claimingId != null) return;
     if (!isAuthenticated) {
       announceAccessibleMessage(t('messages.loginRequired'), 'warning');
       navigate(buildLoginUrlFromWindow());
@@ -439,10 +447,12 @@ const CouponCenter: React.FC = () => {
       announceAccessibleMessage(t('pages.coupons.noClaimable'), 'info');
       return;
     }
+    claimingAllRef.current = true;
     try {
       setClaimingAll(true);
       setClaimBatchSummary(null);
       const results = await claimCouponsInBatches(liveClaimableCoupons);
+      if (!mountedRef.current) return;
       let claimed = 0;
       for (const result of results) {
         if (result.status === 'fulfilled') claimed += 1;
@@ -461,10 +471,14 @@ const CouponCenter: React.FC = () => {
       }
       await loadCoupons();
     } catch (error) {
+      if (!mountedRef.current) return;
       reportNonBlockingError('CouponCenter.claimAllCoupons', error);
       announceAccessibleMessage(t('pages.coupons.claimFailed'), 'error');
     } finally {
-      setClaimingAll(false);
+      claimingAllRef.current = false;
+      if (mountedRef.current) {
+        setClaimingAll(false);
+      }
     }
   };
 

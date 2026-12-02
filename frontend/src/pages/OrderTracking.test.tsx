@@ -307,8 +307,8 @@ describe('OrderTracking mobile next-action layout', () => {
 
     expect(fixCss).toMatch(/\.order-tracking-page__steps\s*\{[\s\S]*?display:\s*grid\s*!important;[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)\s*!important;[\s\S]*?overflow-x:\s*visible\s*!important;[\s\S]*?mask-image:\s*none\s*!important;/);
     expect(fixCss).toMatch(/\.order-tracking-page__step span\s*\{[\s\S]*?font-size:\s*12px\s*!important;/);
-    expect(fixCss).toMatch(/\.order-tracking-page__returnModal \.ant-modal-content\s*\{[\s\S]*?max-height:\s*calc\(100svh - 92px - env\(safe-area-inset-bottom,\s*0px\)\)\s*!important;/);
-    expect(fixCss).toMatch(/\.order-tracking-page__returnModal \.ant-modal-footer\s*\{[\s\S]*?position:\s*static\s*!important;/);
+    expect(fixCss).toMatch(/\.order-tracking-page__returnModal \.shop-modal__content\s*\{[\s\S]*?max-height:\s*calc\(100svh - 92px - env\(safe-area-inset-bottom,\s*0px\)\)\s*!important;/);
+    expect(fixCss).toMatch(/\.order-tracking-page__returnModal \.shop-modal__footer\s*\{[\s\S]*?position:\s*static\s*!important;/);
   });
 
   it('keeps empty recovery actions above first-visit consent on phones', () => {

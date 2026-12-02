@@ -658,7 +658,7 @@ const LoyaltyManagement: React.FC = () => {
           </ShopCard>
 
           <Table
-            className="loyalty-management-page__table"
+            className="loyalty-management-page__table admin-shared-card-table"
             columns={columns}
             dataSource={accounts}
             rowKey="userId"

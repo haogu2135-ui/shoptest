@@ -157,4 +157,12 @@
   .loyalty-management-page__tierChip {
     min-height: 44px;
   }
+
+  .loyalty-management-page__tableActions {
+    justify-content: flex-end;
+  }
+
+  .loyalty-management-page__tableActions .ant-btn {
+    min-height: 44px;
+  }
 }

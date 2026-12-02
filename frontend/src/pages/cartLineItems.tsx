@@ -149,6 +149,7 @@ export const CartLineTotal: React.FC<CartLineTotalProps> = ({ formatMoney, item,
 export type CartLineItemsProps = {
   allSelected: boolean;
   cartItems: CartItem[];
+  changingOptionItemId?: number | null;
   checkoutSubmitting: boolean;
   formatMoney: (amount?: number | null) => string;
   getCartItemName: (item: Pick<CartItem, 'productId' | 'productName'>) => string;
@@ -156,6 +157,7 @@ export type CartLineItemsProps = {
   language: string;
   loading: boolean;
   moveToWishlist?: (item: CartItem) => void;
+  onChangeOption?: (item: CartItem) => void;
   quantityDrafts: Record<number, string>;
   removingItemIds: number[];
   saveForLater: (item: CartItem) => void;
@@ -174,6 +176,7 @@ export type CartLineItemsProps = {
 export const CartLineItems: React.FC<CartLineItemsProps> = ({
   allSelected,
   cartItems,
+  changingOptionItemId = null,
   checkoutSubmitting,
   formatMoney,
   getCartItemName,
@@ -181,6 +184,7 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
   language,
   loading,
   moveToWishlist,
+  onChangeOption,
   quantityDrafts,
   removingItemIds,
   saveForLater,
@@ -295,7 +299,24 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
                   />
                   <div>
                     <Link to={`/products/${record.productId}`}><span className="cart-page__text">{itemName}</span></Link>
-                    {record.selectedSpecs ? <div><span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(record.selectedSpecs, t, language)}</span></div> : null}
+                    {record.selectedSpecs ? (
+                      <div className="cart-page__specsRow">
+                        <span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(record.selectedSpecs, t, language)}</span>
+                        {onChangeOption ? (
+                          <button
+                            type="button"
+                            className="cart-page__changeOptionBtn"
+                            data-cart-change-option={record.id}
+                            aria-label={`${t('pages.cart.changeOption')}: ${itemName}`}
+                            title={`${t('pages.cart.changeOption')}: ${itemName}`}
+                            disabled={hasStaleCartData || checkoutSubmitting || removingItemIds.includes(record.id) || changingOptionItemId === record.id}
+                            onClick={() => onChangeOption(record)}
+                          >
+                            {t('pages.cart.changeOption')}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {!canCheckout(record) && (
                       <div>
                         <span
@@ -412,7 +433,24 @@ export const CartLineItems: React.FC<CartLineItemsProps> = ({
               />
               <div className="cart-page__mobileItemInfo">
                 <Link className="cart-page__mobileItemTitle" to={`/products/${item.productId}`}><span className="cart-page__text cart-page__text--strong">{itemName}</span></Link>
-                {item.selectedSpecs ? <div className="cart-page__mobileItemMeta"><span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(item.selectedSpecs, t, language)}</span></div> : null}
+                {item.selectedSpecs ? (
+                  <div className="cart-page__mobileItemMeta cart-page__specsRow">
+                    <span className="cart-page__text cart-page__text--secondary">{formatSelectedSpecs(item.selectedSpecs, t, language)}</span>
+                    {onChangeOption ? (
+                      <button
+                        type="button"
+                        className="cart-page__changeOptionBtn"
+                        data-cart-change-option-mobile={item.id}
+                        aria-label={`${t('pages.cart.changeOption')}: ${itemName}`}
+                        title={`${t('pages.cart.changeOption')}: ${itemName}`}
+                        disabled={hasStaleCartData || checkoutSubmitting || removingItemIds.includes(item.id) || changingOptionItemId === item.id}
+                        onClick={() => onChangeOption(item)}
+                      >
+                        {t('pages.cart.changeOption')}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {!canCheckout(item) && (
                   <div>
                     <span
