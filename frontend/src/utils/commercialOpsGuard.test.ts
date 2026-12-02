@@ -405,7 +405,7 @@ ${orderActions}`;
     expect(nonCritical).toContain('const fetchReviews = useCallback(async (requestSeq: number, signal = nonCriticalAbortRef.current?.signal) => {');
     expect(nonCritical).toContain('const warmNonCriticalContent = useCallback((requestSeq: number) => {');
     expect(gallery).toContain('export const useProductDetailGallery');
-    expect(gallery).toContain('const selectGalleryImage = (image: string, index: number) => {');
+    expect(gallery).toContain('const selectGalleryImage = useCallback(');
     expect(gallery).toContain('Avoid background carousel timers in tests');
     expect(purchase).toContain('export const useProductDetailPurchaseActions');
     expect(purchase).toContain('const handleAddToCart = async () => {');

@@ -184,7 +184,9 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Failed to verify alert permissions. Please retry.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Failed to verify alert permissions. Please retry.' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('No admin permission')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

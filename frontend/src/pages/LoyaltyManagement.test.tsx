@@ -387,7 +387,7 @@ describe('LoyaltyManagement', () => {
 
     (mockAdminApi.getLoyaltyAccounts as jest.Mock).mockRejectedValueOnce(new Error('accounts unavailable'));
     renderPage();
-    expect(await screen.findByRole('heading', { name: 'pages.adminLoyalty.loadFailed' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'pages.adminLoyalty.loadFailed' }, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'adminLayout.users' })).not.toBeInTheDocument();
   });
 

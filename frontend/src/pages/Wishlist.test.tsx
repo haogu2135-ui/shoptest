@@ -548,7 +548,7 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
       0,
       301,
       1,
-      { Size: 'M', _variantSku: 'SW-M' },
+      JSON.stringify({ Size: 'M', _variantSku: 'SW-M' }),
       expect.objectContaining({ signal: expect.anything() }),
     ));
     expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');

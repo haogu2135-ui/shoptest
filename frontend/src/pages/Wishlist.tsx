@@ -363,6 +363,7 @@ const Wishlist: React.FC = () => {
     const selectedSpecs = variantPickerMatchedVariant
       ? buildVariantSelectedSpecs(variantPickerMatchedVariant)
       : { ...variantPickerSelectedOptions };
+    const serializedSpecs = JSON.stringify(selectedSpecs);
     variantPickerSubmittingRef.current = true;
     setVariantPickerSubmitting(true);
     setVariantPickerError(null);
@@ -370,7 +371,7 @@ const Wishlist: React.FC = () => {
     const abortController = createApiAbortController();
     wishlistCartAbortControllersRef.current.set(productId, abortController);
     try {
-      await cartApi.addItem(0, productId, 1, selectedSpecs, { signal: abortController.signal });
+      await cartApi.addItem(0, productId, 1, serializedSpecs, { signal: abortController.signal });
       if (!mountedRef.current || abortController.signal.aborted) return;
       closeVariantPicker();
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
