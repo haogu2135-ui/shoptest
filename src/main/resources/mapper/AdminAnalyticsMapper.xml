@@ -231,7 +231,7 @@
         FROM stock_alerts sa
         INNER JOIN products p ON p.id = sa.product_id
         WHERE sa.status = 'ACTIVE'
-          AND UPPER(COALESCE(p.status, 'ACTIVE')) = 'ACTIVE'
+          AND (p.status IS NULL OR p.status = 'ACTIVE')
           AND COALESCE(p.stock, 0) &lt;= #{criticalStockThreshold}
     </select>
 

@@ -609,6 +609,8 @@ public class AdminRoleService {
         Set<String> allowed = new LinkedHashSet<>(ALL_ADMIN_PERMISSIONS);
         if (!allowPermissionsPage) {
             allowed.remove("permissions");
+            allowed.remove("system");
+            allowed.remove(SYSTEM_STATUS_PERMISSION);
         }
         List<String> source = permissions == null ? List.of() : permissions;
         Set<String> seenRaw = new LinkedHashSet<>(source.size());

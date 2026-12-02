@@ -60,6 +60,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.Period;
@@ -108,7 +109,22 @@ public class ProductServiceImpl implements ProductService {
     private static final int HARD_ADMIN_PRODUCT_PAGE_SIZE_LIMIT = 500;
     private static final int HARD_ADMIN_INVENTORY_EXPORT_LIMIT = 50_000;
     private static final int HARD_ADMIN_BATCH_STOCK_LIMIT = 1_000;
+    private static final int DEFAULT_ADMIN_BATCH_UPDATE_LIMIT = 100;
+    private static final BigDecimal MIN_BATCH_UPDATE_PRICE = new BigDecimal("0.01");
+    private static final BigDecimal MIN_BATCH_PERCENT_DELTA = new BigDecimal("-99.99");
+    private static final BigDecimal MAX_BATCH_PERCENT_DELTA = new BigDecimal("1000");
     private static final Set<String> BATCH_STOCK_MODES = Set.of("SET", "INCREASE", "DECREASE");
+    private static final Set<String> BATCH_UPDATE_MODES = Set.of(
+            "SET_PRICE", "PRICE_PERCENT_DELTA", "SET_ORIGINAL_PRICE", "SET_CATEGORY", "SET_FEATURED"
+    );
+    private static final Pattern DIACRITIC_MARKS_PATTERN = Pattern.compile("\\p{M}+");
+    private static final Set<String> SEARCH_STOP_WORDS = Set.of(
+            "para", "de", "con", "el", "la", "los", "las", "un", "una", "en", "y", "的"
+    );
+    private static final Set<String> CJK_SYNONYM_EXACT_KEYS = Set.of(
+            "狗粮", "猫粮", "零食", "玩具", "床", "窝", "牵引绳", "项圈", "猫砂", "狗", "犬", "猫", "洗护", "碗", "宠物"
+    );
+    private static final List<String> CJK_PET_PREFIXES = List.of("宠物", "狗", "犬", "猫");
     private static final Set<String> INVENTORY_LEVELS = Set.of("out", "critical", "low", "healthy");
     private static final int HARD_LEGACY_PRODUCT_LIST_LIMIT = 500;
     private static final int HARD_PRODUCT_IMPORT_CATEGORY_PAGE_SIZE = 1_000;
@@ -684,11 +700,7 @@ public class ProductServiceImpl implements ProductService {
         if (normalizedKeyword == null || normalizedKeyword.isEmpty()) {
             return KeywordSearchScope.empty();
         }
-        List<String> tokens = Arrays.stream(normalizedKeyword.split("\\s+"))
-                .filter(token -> token.length() > 1)
-                .distinct()
-                .limit(8)
-                .collect(Collectors.toList());
+        List<String> tokens = tokenizeSearchKeyword(normalizedKeyword);
         List<String> intentTokens = tokens.stream()
                 .filter(token -> !isPetContextToken(token))
                 .collect(Collectors.toList());
@@ -1220,6 +1232,251 @@ public class ProductServiceImpl implements ProductService {
             }
         }
         return AdminProductBatchStockResponse.of(updatedIds, failedIds, safeMax);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> batchUpdateProducts(List<Long> ids, String mode, Object value, int maxBatchSize) {
+        int safeMax = Math.max(1, Math.min(
+                maxBatchSize <= 0 ? DEFAULT_ADMIN_BATCH_UPDATE_LIMIT : maxBatchSize,
+                HARD_ADMIN_BATCH_STOCK_LIMIT));
+        String normalizedMode = normalizeBatchUpdateMode(mode);
+        if (normalizedMode == null) {
+            throw new IllegalArgumentException(
+                    "mode must be one of SET_PRICE, PRICE_PERCENT_DELTA, SET_ORIGINAL_PRICE, SET_CATEGORY, SET_FEATURED");
+        }
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("productIds must not be empty");
+        }
+        if (ids.size() > safeMax) {
+            throw new IllegalArgumentException("too many productIds");
+        }
+        LinkedHashSet<Long> uniqueIdSet = new LinkedHashSet<>(ids.size());
+        for (Long id : ids) {
+            if (id == null || id <= 0) {
+                throw new IllegalArgumentException("productIds must contain positive IDs");
+            }
+            uniqueIdSet.add(id);
+        }
+
+        BigDecimal targetPrice = null;
+        BigDecimal percentDelta = null;
+        BigDecimal targetOriginalPrice = null;
+        Long targetCategoryId = null;
+        Boolean targetFeatured = null;
+
+        switch (normalizedMode) {
+            case "SET_PRICE":
+                targetPrice = parseBatchMoneyValue(value, "value", false);
+                break;
+            case "PRICE_PERCENT_DELTA":
+                percentDelta = parseBatchPercentDelta(value);
+                break;
+            case "SET_ORIGINAL_PRICE":
+                targetOriginalPrice = parseBatchMoneyValue(value, "value", true);
+                break;
+            case "SET_CATEGORY":
+                targetCategoryId = parseBatchCategoryId(value);
+                if (categoryRepository == null || !categoryRepository.existsById(targetCategoryId)) {
+                    throw new IllegalArgumentException("Category not found");
+                }
+                break;
+            case "SET_FEATURED":
+                targetFeatured = parseBatchBooleanValue(value);
+                break;
+            default:
+                throw new IllegalArgumentException("Unsupported batch update mode");
+        }
+
+        List<Long> uniqueIds = new ArrayList<>(uniqueIdSet);
+        List<Long> lockOrderIds = new ArrayList<>(uniqueIds);
+        lockOrderIds.sort(Long::compareTo);
+        List<Product> lockedProducts = productRepository.findAllByIdForUpdate(lockOrderIds);
+        Map<Long, Product> productById = new LinkedHashMap<>();
+        if (lockedProducts != null) {
+            for (Product product : lockedProducts) {
+                if (product != null && product.getId() != null) {
+                    productById.put(product.getId(), product);
+                }
+            }
+        }
+
+        List<Long> updatedIds = new ArrayList<>(uniqueIds.size());
+        List<Long> failedIds = new ArrayList<>();
+        List<Product> updatedProducts = new ArrayList<>(uniqueIds.size());
+        Set<String> batchTargetNames = new HashSet<>();
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Long id : uniqueIds) {
+            Product product = productById.get(id);
+            if (product == null) {
+                failedIds.add(id);
+                continue;
+            }
+            switch (normalizedMode) {
+                case "SET_PRICE":
+                    product.setPrice(targetPrice);
+                    if (product.getOriginalPrice() != null && product.getOriginalPrice().compareTo(targetPrice) < 0) {
+                        product.setOriginalPrice(null);
+                    }
+                    break;
+                case "PRICE_PERCENT_DELTA":
+                    BigDecimal basePrice = product.getPrice() == null ? MIN_BATCH_UPDATE_PRICE : product.getPrice();
+                    BigDecimal multiplier = BigDecimal.ONE.add(
+                            percentDelta.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
+                    BigDecimal nextPrice = basePrice.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+                    if (nextPrice.compareTo(MIN_BATCH_UPDATE_PRICE) < 0) {
+                        nextPrice = MIN_BATCH_UPDATE_PRICE;
+                    }
+                    if (nextPrice.compareTo(MAX_IMPORT_MONEY_AMOUNT) > 0) {
+                        throw new IllegalArgumentException("Calculated price exceeds maximum allowed amount");
+                    }
+                    product.setPrice(nextPrice);
+                    if (product.getOriginalPrice() != null && product.getOriginalPrice().compareTo(nextPrice) < 0) {
+                        product.setOriginalPrice(null);
+                    }
+                    break;
+                case "SET_ORIGINAL_PRICE":
+                    if (targetOriginalPrice == null) {
+                        product.setOriginalPrice(null);
+                    } else {
+                        if (product.getPrice() != null && targetOriginalPrice.compareTo(product.getPrice()) < 0) {
+                            throw new IllegalArgumentException("originalPrice must be greater than or equal to price");
+                        }
+                        product.setOriginalPrice(targetOriginalPrice);
+                    }
+                    break;
+                case "SET_CATEGORY":
+                    String normalizedName = product.getName() == null ? "" : product.getName().trim().toLowerCase(Locale.ROOT);
+                    if (!normalizedName.isEmpty() && !batchTargetNames.add(normalizedName)) {
+                        throw new IllegalArgumentException("Duplicate product name in target category: " + product.getName().trim());
+                    }
+                    product.setCategoryId(targetCategoryId);
+                    validateDirectProductNameUniqueness(product);
+                    break;
+                case "SET_FEATURED":
+                    product.setIsFeatured(targetFeatured);
+                    applyOutOfStockFeaturedHygiene(product);
+                    break;
+                default:
+                    throw new IllegalArgumentException("Unsupported batch update mode");
+            }
+            product.setUpdatedAt(now);
+            updatedProducts.add(product);
+            updatedIds.add(id);
+        }
+
+        if (!updatedProducts.isEmpty()) {
+            try {
+                productRepository.saveAll(updatedProducts);
+            } catch (DataIntegrityViolationException e) {
+                if (isProductCategoryNameConstraintViolation(e)) {
+                    throw new IllegalArgumentException("A product with this name already exists in the selected category", e);
+                }
+                throw e;
+            }
+            clearProductSearchCache();
+            evictCategoryReferenceCache();
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("mode", normalizedMode);
+        response.put("updatedCount", updatedIds.size());
+        response.put("requestedCount", uniqueIds.size());
+        response.put("updatedIds", updatedIds);
+        response.put("failedIds", failedIds);
+        response.put("max", safeMax);
+        return response;
+    }
+
+    private String normalizeBatchUpdateMode(String mode) {
+        if (mode == null) {
+            return null;
+        }
+        String normalized = mode.trim().toUpperCase(Locale.ROOT);
+        return BATCH_UPDATE_MODES.contains(normalized) ? normalized : null;
+    }
+
+    private BigDecimal parseBatchMoneyValue(Object rawValue, String fieldName, boolean allowNull) {
+        if (rawValue == null) {
+            if (allowNull) {
+                return null;
+            }
+            throw new IllegalArgumentException(fieldName + " is required");
+        }
+        String text = String.valueOf(rawValue).trim();
+        if (text.isEmpty()) {
+            if (allowNull) {
+                return null;
+            }
+            throw new IllegalArgumentException(fieldName + " is required");
+        }
+        BigDecimal parsed;
+        try {
+            parsed = new BigDecimal(text).setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(fieldName + " must be a valid decimal number", ex);
+        }
+        if (parsed.compareTo(MIN_BATCH_UPDATE_PRICE) < 0) {
+            throw new IllegalArgumentException(fieldName + " must be at least 0.01");
+        }
+        if (parsed.compareTo(MAX_IMPORT_MONEY_AMOUNT) > 0) {
+            throw new IllegalArgumentException(fieldName + " exceeds maximum allowed amount");
+        }
+        return parsed;
+    }
+
+    private BigDecimal parseBatchPercentDelta(Object rawValue) {
+        if (rawValue == null || String.valueOf(rawValue).trim().isEmpty()) {
+            throw new IllegalArgumentException("percentDelta value is required");
+        }
+        BigDecimal parsed;
+        try {
+            parsed = new BigDecimal(String.valueOf(rawValue).trim());
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("percentDelta must be a valid number", ex);
+        }
+        if (parsed.compareTo(MIN_BATCH_PERCENT_DELTA) < 0 || parsed.compareTo(MAX_BATCH_PERCENT_DELTA) > 0) {
+            throw new IllegalArgumentException("percentDelta must be between -99.99 and 1000");
+        }
+        return parsed;
+    }
+
+    private Long parseBatchCategoryId(Object rawValue) {
+        if (rawValue == null || String.valueOf(rawValue).trim().isEmpty()) {
+            throw new IllegalArgumentException("categoryId is required");
+        }
+        long parsed;
+        try {
+            if (rawValue instanceof Number) {
+                BigDecimal numeric = new BigDecimal(String.valueOf(rawValue).trim());
+                parsed = numeric.longValueExact();
+            } else {
+                parsed = Long.parseLong(String.valueOf(rawValue).trim());
+            }
+        } catch (NumberFormatException | ArithmeticException ex) {
+            throw new IllegalArgumentException("categoryId must be a positive integer", ex);
+        }
+        if (parsed <= 0) {
+            throw new IllegalArgumentException("categoryId must be a positive integer");
+        }
+        return parsed;
+    }
+
+    private Boolean parseBatchBooleanValue(Object rawValue) {
+        if (rawValue instanceof Boolean) {
+            return (Boolean) rawValue;
+        }
+        if (rawValue != null) {
+            String text = String.valueOf(rawValue).trim().toLowerCase(Locale.ROOT);
+            if ("true".equals(text)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equals(text)) {
+                return Boolean.FALSE;
+            }
+        }
+        throw new IllegalArgumentException("featured must be a boolean");
     }
 
     @Override
@@ -2007,8 +2264,7 @@ public class ProductServiceImpl implements ProductService {
                 continue;
             }
             terms.add(normalized);
-            Arrays.stream(normalized.split("\\s+"))
-                    .filter(token -> token.length() > 1)
+            tokenizeSearchKeyword(normalized).stream()
                     .flatMap(token -> expandSearchToken(token).stream())
                     .forEach(terms::add);
             if (terms.size() >= 12) {
@@ -3987,9 +4243,7 @@ public class ProductServiceImpl implements ProductService {
                     score += 36;
                     continue;
                 }
-                List<String> tokens = Arrays.stream(keyword.split("\\s+"))
-                        .filter(token -> token.length() > 1)
-                        .collect(Collectors.toList());
+                List<String> tokens = tokenizeSearchKeyword(keyword);
                 if (tokens.isEmpty()) {
                     continue;
                 }
@@ -4210,9 +4464,7 @@ public class ProductServiceImpl implements ProductService {
         if (searchable.contains(normalizedKeyword)) {
             return true;
         }
-        List<String> tokens = Arrays.stream(normalizedKeyword.split("\\s+"))
-                .filter(token -> token.length() > 1)
-                .collect(Collectors.toList());
+        List<String> tokens = tokenizeSearchKeyword(normalizedKeyword);
         List<String> intentTokens = tokens.stream()
                 .filter(token -> !isPetContextToken(token))
                 .collect(Collectors.toList());
@@ -4226,16 +4478,114 @@ public class ProductServiceImpl implements ProductService {
         return expandSearchToken(token).stream().anyMatch(searchable::contains);
     }
 
+    private List<String> tokenizeSearchKeyword(String normalizedKeyword) {
+        if (normalizedKeyword == null || normalizedKeyword.isEmpty()) {
+            return List.of();
+        }
+        Set<String> tokens = new LinkedHashSet<>();
+        for (String raw : normalizedKeyword.split("\\s+")) {
+            if (raw == null || raw.isEmpty()) {
+                continue;
+            }
+            List<String> parts = splitSearchTokenParts(raw);
+            for (String part : parts) {
+                if (part == null || part.isEmpty() || isSearchStopWord(part)) {
+                    continue;
+                }
+                if (part.length() > 1 || containsCjk(part)) {
+                    tokens.add(part);
+                    if (tokens.size() >= 8) {
+                        return new ArrayList<>(tokens);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(tokens);
+    }
+
+    private List<String> splitSearchTokenParts(String token) {
+        if (!containsCjk(token)) {
+            return List.of(token);
+        }
+        List<String> parts = new ArrayList<>();
+        for (String segment : token.split("的")) {
+            if (segment == null || segment.isEmpty()) {
+                continue;
+            }
+            if (CJK_SYNONYM_EXACT_KEYS.contains(segment)) {
+                parts.add(segment);
+                continue;
+            }
+            boolean split = false;
+            for (String prefix : CJK_PET_PREFIXES) {
+                if (segment.startsWith(prefix) && segment.length() > prefix.length()) {
+                    String rest = segment.substring(prefix.length());
+                    parts.add(prefix);
+                    parts.add(rest);
+                    split = true;
+                    break;
+                }
+            }
+            if (!split) {
+                parts.add(segment);
+            }
+        }
+        return parts;
+    }
+
+    private boolean isSearchStopWord(String token) {
+        if (token == null || token.isEmpty()) {
+            return true;
+        }
+        return SEARCH_STOP_WORDS.contains(token) || SEARCH_STOP_WORDS.contains(foldAccents(token));
+    }
+
+    private boolean containsCjk(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.UnicodeScript.of(value.charAt(i)) == Character.UnicodeScript.HAN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String foldAccents(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        return DIACRITIC_MARKS_PATTERN.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll("");
+    }
+
     private boolean isPetContextToken(String token) {
-        return "dog".equals(token)
-                || "dogs".equals(token)
-                || "puppy".equals(token)
-                || "cat".equals(token)
-                || "cats".equals(token)
-                || "kitten".equals(token)
-                || "pet".equals(token)
-                || "pets".equals(token)
-                || "small".equals(token);
+        String normalized = foldAccents(token);
+        return "dog".equals(normalized)
+                || "dogs".equals(normalized)
+                || "puppy".equals(normalized)
+                || "puppies".equals(normalized)
+                || "cat".equals(normalized)
+                || "cats".equals(normalized)
+                || "kitten".equals(normalized)
+                || "kittens".equals(normalized)
+                || "pet".equals(normalized)
+                || "pets".equals(normalized)
+                || "small".equals(normalized)
+                || "perro".equals(normalized)
+                || "perros".equals(normalized)
+                || "cachorro".equals(normalized)
+                || "cachorros".equals(normalized)
+                || "gato".equals(normalized)
+                || "gatos".equals(normalized)
+                || "gatito".equals(normalized)
+                || "gatitos".equals(normalized)
+                || "mascota".equals(normalized)
+                || "mascotas".equals(normalized)
+                || "狗".equals(token)
+                || "犬".equals(token)
+                || "猫".equals(token)
+                || "宠物".equals(token);
     }
 
     private String productSearchText(Product product, Map<Long, Category> categoryLookup) {
@@ -4702,9 +5052,18 @@ public class ProductServiceImpl implements ProductService {
 
     private List<String> expandSearchToken(String token) {
         Set<String> terms = new LinkedHashSet<>();
+        if (token == null || token.isEmpty()) {
+            return List.of();
+        }
+        String folded = foldAccents(token);
+        String singular = singularize(folded);
         terms.add(token);
-        terms.add(singularize(token));
-        switch (singularize(token)) {
+        if (!folded.equals(token)) {
+            terms.add(folded);
+        }
+        terms.add(singular);
+        String canonical = resolveCanonicalSearchKey(token, folded, singular);
+        switch (canonical) {
             case "bed":
             case "sleep":
             case "sleeping":
@@ -4736,8 +5095,10 @@ public class ProductServiceImpl implements ProductService {
             case "food":
             case "feed":
             case "feeding":
-            case "treat":
                 terms.addAll(Arrays.asList("food", "feed", "feeding", "feeder", "treat", "treats", "nutrition"));
+                break;
+            case "treat":
+                terms.addAll(Arrays.asList("treat", "treats", "snack", "snacks", "food", "feed", "feeding", "nutrition"));
                 break;
             case "litter":
             case "hygiene":
@@ -4748,6 +5109,15 @@ public class ProductServiceImpl implements ProductService {
             case "shampoo":
                 terms.addAll(Arrays.asList("groom", "grooming", "shampoo", "brush", "hygiene", "clean"));
                 break;
+            case "dog":
+                terms.addAll(Arrays.asList("dog", "dogs", "puppy", "canine"));
+                break;
+            case "cat":
+                terms.addAll(Arrays.asList("cat", "cats", "kitten", "feline"));
+                break;
+            case "bowl":
+                terms.addAll(Arrays.asList("bowl", "bowls", "dish", "feeder", "feeding", "waterer", "food"));
+                break;
             default:
                 break;
         }
@@ -4755,6 +5125,86 @@ public class ProductServiceImpl implements ProductService {
                 .map(this::normalizeSearchText)
                 .filter(term -> !term.isEmpty())
                 .collect(Collectors.toList());
+    }
+
+    private String resolveCanonicalSearchKey(String rawToken, String foldedToken, String singularToken) {
+        // Check raw/folded/singular for bilingual ES/ZH/EN synonyms before falling back to singularToken
+        for (String candidate : Arrays.asList(rawToken, foldedToken, singularToken)) {
+            if (candidate == null || candidate.isEmpty()) {
+                continue;
+            }
+            switch (candidate) {
+                case "alimento":
+                case "alimentos":
+                case "comida":
+                case "comidas":
+                case "pienso":
+                case "piensos":
+                case "croqueta":
+                case "croquetas":
+                case "狗粮":
+                case "猫粮":
+                    return "food";
+                case "premio":
+                case "premios":
+                case "snack":
+                case "snacks":
+                case "零食":
+                    return "treat";
+                case "juguete":
+                case "juguetes":
+                case "玩具":
+                    return "toy";
+                case "cama":
+                case "camas":
+                case "colchon":
+                case "colchones":
+                case "床":
+                case "窝":
+                    return "bed";
+                case "correa":
+                case "correas":
+                case "arnes":
+                case "arneses":
+                case "collar":
+                case "collares":
+                case "牵引绳":
+                case "项圈":
+                    return "leash";
+                case "arena":
+                case "猫砂":
+                    return "litter";
+                case "perro":
+                case "perros":
+                case "cachorro":
+                case "cachorros":
+                case "狗":
+                case "犬":
+                    return "dog";
+                case "gato":
+                case "gatos":
+                case "gatito":
+                case "gatitos":
+                case "猫":
+                    return "cat";
+                case "bano":
+                case "shampoo":
+                case "champu":
+                case "洗护":
+                    return "grooming";
+                case "tazon":
+                case "tazones":
+                case "plato":
+                case "platos":
+                case "comedero":
+                case "comederos":
+                case "碗":
+                    return "bowl";
+                default:
+                    break;
+            }
+        }
+        return singularToken;
     }
 
     private void scheduleRestockNotificationsAfterCommit(Collection<Long> restockedIds) {

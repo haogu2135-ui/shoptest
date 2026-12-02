@@ -57,6 +57,9 @@ public interface ProductService extends CatalogModule {
     Product save(Product product);
     int updateStatusByIds(List<Long> ids, String status);
     AdminProductBatchStockResponse batchAdjustStock(List<Long> ids, String mode, Integer amount, int maxBatchSize);
+    default Map<String, Object> batchUpdateProducts(List<Long> ids, String mode, Object value, int maxBatchSize) {
+        throw new UnsupportedOperationException("batchUpdateProducts is not implemented");
+    }
     long countAdminInventoryProducts(String keyword, Long categoryId, String level);
     List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int limit);
     default List<Product> findAdminInventoryProducts(String keyword, Long categoryId, String level, int page, int size) {

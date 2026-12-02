@@ -359,6 +359,113 @@
         </where>
     </sql>
 
+    <sql id="adminOrderFiltersWithInvoiceAndUser">
+        <where>
+            <if test="status != null and status != ''">
+                AND orders.status = #{status}
+            </if>
+            <if test="search != null and search != ''">
+                AND (
+                    CAST(orders.id AS CHAR) LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.order_no LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR CAST(orders.user_id AS CHAR) LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.status LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.shipping_address LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.recipient_name LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.recipient_phone LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.contact_email LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.payment_method LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.tracking_number LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.tracking_carrier_name LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.return_tracking_number LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR orders.return_reason LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR users.username LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR users.email LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                    OR users.phone LIKE CONCAT('%', #{search}, '%') ESCAPE '!'
+                )
+            </if>
+            <if test="quick != null and quick != ''">
+                <choose>
+                    <when test="quick == 'NEEDS_ACTION'">
+                        AND orders.status IN ('PENDING_PAYMENT', 'PENDING_SHIPMENT', 'RETURN_REQUESTED', 'RETURN_SHIPPED')
+                    </when>
+                    <when test="quick == 'SLA_OVERDUE'">
+                        AND (
+                            (orders.status = 'PENDING_PAYMENT' AND orders.created_at &lt; DATE_SUB(NOW(), INTERVAL 30 MINUTE))
+                            OR (orders.status = 'PENDING_SHIPMENT' AND COALESCE(orders.updated_at, orders.created_at) &lt; DATE_SUB(NOW(), INTERVAL 24 HOUR))
+                            OR (orders.status = 'RETURN_REQUESTED' AND COALESCE(orders.return_requested_at, orders.updated_at, orders.created_at) &lt; DATE_SUB(NOW(), INTERVAL 24 HOUR))
+                            OR (orders.status = 'RETURN_APPROVED' AND COALESCE(orders.return_approved_at, orders.updated_at, orders.created_at) &lt; DATE_SUB(NOW(), INTERVAL 3 DAY))
+                            OR (orders.status = 'RETURN_SHIPPED' AND COALESCE(orders.return_shipped_at, orders.updated_at, orders.created_at) &lt; DATE_SUB(NOW(), INTERVAL 24 HOUR))
+                        )
+                    </when>
+                    <when test="quick == 'SLA_OVERDUE_PAYMENT'">
+                        AND orders.status = 'PENDING_PAYMENT'
+                        AND orders.created_at &lt; DATE_SUB(NOW(), INTERVAL 30 MINUTE)
+                    </when>
+                    <when test="quick == 'SLA_OVERDUE_SHIPMENT'">
+                        AND orders.status = 'PENDING_SHIPMENT'
+                        AND COALESCE(orders.updated_at, orders.created_at) &lt; DATE_SUB(NOW(), INTERVAL 24 HOUR)
+                    </when>
+                    <when test="quick == 'SLA_OVERDUE_RETURN_APPROVED'">
+                        AND orders.status = 'RETURN_APPROVED'
+                        AND COALESCE(orders.return_approved_at, orders.updated_at) &lt; DATE_SUB(NOW(), INTERVAL 3 DAY)
+                    </when>
+                    <when test="quick == 'SLA_OVERDUE_RETURN_SHIPPED'">
+                        AND orders.status = 'RETURN_SHIPPED'
+                        AND COALESCE(orders.return_shipped_at, orders.updated_at) &lt; DATE_SUB(NOW(), INTERVAL 24 HOUR)
+                    </when>
+                    <when test="quick == 'SLA_DUE_SOON'">
+                        AND (
+                            (orders.status = 'PENDING_PAYMENT' AND orders.created_at BETWEEN DATE_SUB(NOW(), INTERVAL 30 MINUTE) AND DATE_SUB(NOW(), INTERVAL 20 MINUTE))
+                            OR (orders.status = 'PENDING_SHIPMENT' AND COALESCE(orders.updated_at, orders.created_at) BETWEEN DATE_SUB(NOW(), INTERVAL 24 HOUR) AND DATE_SUB(NOW(), INTERVAL 18 HOUR))
+                            OR (orders.status = 'RETURN_REQUESTED' AND COALESCE(orders.return_requested_at, orders.updated_at, orders.created_at) BETWEEN DATE_SUB(NOW(), INTERVAL 24 HOUR) AND DATE_SUB(NOW(), INTERVAL 18 HOUR))
+                            OR (orders.status = 'RETURN_APPROVED' AND COALESCE(orders.return_approved_at, orders.updated_at, orders.created_at) BETWEEN DATE_SUB(NOW(), INTERVAL 3 DAY) AND DATE_SUB(NOW(), INTERVAL 2 DAY))
+                            OR (orders.status = 'RETURN_SHIPPED' AND COALESCE(orders.return_shipped_at, orders.updated_at, orders.created_at) BETWEEN DATE_SUB(NOW(), INTERVAL 24 HOUR) AND DATE_SUB(NOW(), INTERVAL 18 HOUR))
+                        )
+                    </when>
+                    <when test="quick == 'MISSING_TRACKING'">
+                        AND orders.status = 'SHIPPED'
+                        AND (orders.tracking_number IS NULL OR TRIM(orders.tracking_number) = '')
+                    </when>
+                    <when test="quick == 'REFUNDED'">
+                        AND (orders.status IN ('REFUNDED', 'RETURNED') OR orders.refunded_at IS NOT NULL)
+                    </when>
+                    <when test="quick == 'REFUNDING'">
+                        AND (
+                            orders.status = 'RETURN_REFUNDING'
+                            OR EXISTS (
+                                SELECT 1
+                                FROM payments p
+                                WHERE p.order_id = orders.id
+                                  AND p.status = 'REFUNDING'
+                            )
+                        )
+                    </when>
+                    <when test="quick == 'AFTER_SALES'">
+                        AND (
+                            orders.status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+                            OR EXISTS (
+                                SELECT 1
+                                FROM payments p
+                                WHERE p.order_id = orders.id
+                                  AND p.status = 'REFUNDING'
+                            )
+                        )
+                    </when>
+                    <otherwise>
+                        AND orders.status = #{quick}
+                    </otherwise>
+                </choose>
+            </if>
+            <if test="invoiceRequested != null">
+                AND COALESCE(orders.invoice_requested, FALSE) = #{invoiceRequested}
+            </if>
+            <if test="userId != null">
+                AND orders.user_id = #{userId}
+            </if>
+        </where>
+    </sql>
+
     <select id="searchAdminOrders" resultMap="orderMap">
         SELECT
             <include refid="orderCustomerSelectColumns"/>
@@ -411,6 +518,32 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <select id="searchAdminOrdersWithFilters" resultMap="orderMap">
+        SELECT
+            <include refid="orderCustomerSelectColumns"/>
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        <include refid="adminOrderFiltersWithInvoiceAndUser"/>
+        ORDER BY
+            CASE orders.status
+                WHEN 'PENDING_PAYMENT' THEN 1
+                WHEN 'PENDING_SHIPMENT' THEN 2
+                WHEN 'RETURN_REQUESTED' THEN 3
+                WHEN 'RETURN_APPROVED' THEN 4
+                WHEN 'RETURN_SHIPPED' THEN 5
+                WHEN 'RETURN_REFUNDING' THEN 6
+                WHEN 'SHIPPED' THEN 7
+                WHEN 'COMPLETED' THEN 8
+                WHEN 'RETURNED' THEN 9
+                WHEN 'REFUNDED' THEN 10
+                WHEN 'CANCELLED' THEN 11
+                ELSE 99
+            END,
+            orders.created_at DESC,
+            orders.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="findRecentAdminOrders" resultMap="orderMap">
         SELECT
             <include refid="orderCustomerSelectColumns"/>
@@ -432,6 +565,13 @@
         FROM orders
         LEFT JOIN users ON users.id = orders.user_id
         <include refid="adminOrderFiltersWithInvoice"/>
+    </select>
+
+    <select id="countAdminOrdersWithFilters" resultType="int">
+        SELECT COUNT(*)
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        <include refid="adminOrderFiltersWithInvoiceAndUser"/>
     </select>
 
     <select id="countAdminOrderSummary" resultType="java.util.HashMap">

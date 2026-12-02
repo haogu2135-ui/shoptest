@@ -171,25 +171,34 @@ public class SystemAlertService {
         if (!runtimeConfig.getBoolean("alerts.self-check.enabled", true)) {
             return;
         }
+        runNodeLocalSelfChecks();
         SchedulerLeaseService leaseService = schedulerLeaseServices == null ? null : schedulerLeaseServices.getIfAvailable();
         if (leaseService != null) {
             long leaseSeconds = positiveLongOrDefault(
                     runtimeConfig.getLong("alerts.self-check.lease-seconds", DEFAULT_SELF_CHECK_LEASE_SECONDS),
                     DEFAULT_SELF_CHECK_LEASE_SECONDS);
-            leaseService.runWithLease(SELF_CHECK_LEASE_KEY, Duration.ofSeconds(leaseSeconds), this::runSelfCheck);
+            leaseService.runWithLease(SELF_CHECK_LEASE_KEY, Duration.ofSeconds(leaseSeconds), this::runClusterSelfChecks);
             return;
         }
-        runSelfCheck();
+        runClusterSelfChecks();
     }
 
     public void runSelfCheck() {
-        checkDatabase();
+        runNodeLocalSelfChecks();
+        runClusterSelfChecks();
+    }
+
+    private void runNodeLocalSelfChecks() {
         checkJvmMemory();
         checkDisk();
         checkLogSize();
-        checkConfigCenter();
         checkCircuitBreakers();
         checkRateLimitRejections();
+    }
+
+    private void runClusterSelfChecks() {
+        checkDatabase();
+        checkConfigCenter();
         checkCommerceHealth();
     }
 

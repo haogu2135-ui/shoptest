@@ -76,6 +76,8 @@ public class ConfigCenterService {
             "traffic.",
             "app.mail.",
             "app.storefront.",
+            "analytics.",
+            "refund.",
             "logging.level.");
     private static final Pattern SENSITIVE_KEY_PATTERN = Pattern.compile(
             ".*(password|passwd|pwd|secret|token|pepper|credential|private[-._]?key|access[-._]?key|api[-._]?key|auth[-._]?header|[._-]key$).*",

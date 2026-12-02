@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -50,6 +51,7 @@ class ContainerNginxTest(unittest.TestCase):
         html.mkdir()
         (html / 'index.html').write_text('shop-shell')
         (html / 'runtime-config.js').write_text('runtime')
+        (html / 'sw.js').write_text('self.addEventListener("install", () => {});')
         (html / '.well-known').mkdir()
         (html / '.well-known/security.txt').write_text('Contact: https://petsanything.com/\n')
         (html / 'assets').mkdir()
@@ -185,6 +187,36 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertIn('wss://${CANONICAL_SERVER_NAME}', edge_template)
         self.assertNotIn('ws:', container_conf)
 
+        admin_loyalty_matches = re.findall(
+            r'location ~ \^/admin\(\?:/\(\?:[^\n]*\bloyalty\b[^\n]*\)',
+            edge_template,
+        )
+        self.assertEqual(
+            len(admin_loyalty_matches),
+            2,
+            'shoptest-edge.conf.template must allow /admin/loyalty in both HTTP and HTTPS SPA allowlists',
+        )
+        sw_blocks = re.findall(r'location = /sw\.js \{[^}]+\}', edge_template, flags=re.DOTALL)
+        self.assertEqual(
+            len(sw_blocks),
+            2,
+            'shoptest-edge.conf.template must define location = /sw.js in both HTTP and HTTPS server blocks',
+        )
+        for block in sw_blocks:
+            self.assertIn(
+                'add_header Cache-Control "no-cache, no-store, must-revalidate" always;',
+                block,
+            )
+            self.assertIn('add_header X-Content-Type-Options "nosniff" always;', block)
+            self.assertIn('add_header X-Frame-Options "DENY" always;', block)
+
+        container_sw_match = re.search(r'location = /sw\.js \{[^}]+\}', container_conf, flags=re.DOTALL)
+        self.assertIsNotNone(container_sw_match, 'frontend/nginx.container.conf must define location = /sw.js')
+        self.assertIn(
+            'add_header Cache-Control "no-cache, no-store, must-revalidate" always;',
+            container_sw_match.group(0),
+        )
+
     def test_edge_template_nginx_syntax_and_untrusted_xfp_rejection(self):
         edge_template = (ROOT / 'deploy/nginx/shoptest-edge.conf.template').read_text()
         with tempfile.TemporaryDirectory(prefix='shop-edge-nginx-') as tmpdir:
@@ -239,6 +271,144 @@ class ContainerNginxTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_edge_template_admin_loyalty_spa_and_sw_js_headers(self):
+        edge_template = (ROOT / 'deploy/nginx/shoptest-edge.conf.template').read_text()
+        with tempfile.TemporaryDirectory(prefix='shop-edge-live-') as tmpdir:
+            tmp_path = Path(tmpdir)
+            os.chmod(tmp_path, 0o755)
+            html = tmp_path / 'html'
+            html.mkdir()
+            (html / 'index.html').write_text('shop-shell')
+            (html / 'sw.js').write_text('self.addEventListener("install", () => {});')
+            (html / 'assets').mkdir()
+            (html / 'assets/bundle.js').write_text('console.log("ok");')
+            cert_path = tmp_path / 'dummy.crt'
+            key_path = tmp_path / 'dummy.key'
+            htpasswd = tmp_path / 'htpasswd'
+            htpasswd.write_text('admin:$apr1$dummy$dummy\n')
+            subprocess.run(
+                [
+                    'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-keyout', str(key_path), '-out', str(cert_path),
+                    '-days', '1', '-subj', '/CN=petsanything.com',
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            with socket.socket() as s1, socket.socket() as s2:
+                s1.bind(('127.0.0.1', 0))
+                s2.bind(('127.0.0.1', 0))
+                http_port = s1.getsockname()[1]
+                https_port = s2.getsockname()[1]
+
+            replacements = {
+                '${CANONICAL_SERVER_NAME}': 'petsanything.com',
+                '${CANONICAL_REDIRECT_NAMES}': 'www.petsanything.com',
+                '${CSP_EXTRA_CONNECT_SRC}': '',
+                '${F2B_IP_REDIRECT_NAME}': '192.0.2.10',
+                '${F2B_SERVER_NAME}': 'fail2ban.example.test',
+                '${F2B_AUTH_FILE}': str(htpasswd),
+                '${F2B_DASHBOARD_PORT}': '8790',
+                '${F2B_SSL_CERTIFICATE}': str(cert_path),
+                '${F2B_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${SUB2API_SERVER_NAME}': 'api.example.test',
+                '${PDF_SERVER_NAME}': 'pdf.example.test',
+                '${PDF_SSL_CERTIFICATE}': str(cert_path),
+                '${PDF_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${SWITCHER_SERVER_NAME}': 'switch.example.test',
+                '${SWITCHER_SSL_CERTIFICATE}': str(cert_path),
+                '${SWITCHER_SSL_CERTIFICATE_KEY}': str(key_path),
+                '${HTTPS_LISTEN_PORT}': str(https_port),
+                '${SSL_CERTIFICATE}': str(cert_path),
+                '${SSL_CERTIFICATE_KEY}': str(key_path),
+                '${CLIENT_MAX_BODY_SIZE}': '6m',
+                '${BACKEND_ORIGIN}': f'http://127.0.0.1:{self.backend.server_port}',
+            }
+            rendered = edge_template
+            for token, value in replacements.items():
+                rendered = rendered.replace(token, value)
+            rendered = rendered.replace('root /usr/share/nginx/html;', f'root {html};')
+            rendered = rendered.replace('listen 80 default_server;', f'listen 127.0.0.1:{http_port} default_server;')
+            rendered = rendered.replace('listen 80;', f'listen 127.0.0.1:{http_port};')
+            rendered = rendered.replace(
+                f'listen {https_port} ssl default_server;',
+                f'listen 127.0.0.1:{https_port} ssl default_server;',
+            )
+            rendered = rendered.replace(
+                f'listen {https_port} ssl;',
+                f'listen 127.0.0.1:{https_port} ssl;',
+            )
+            conf_file = tmp_path / 'nginx.conf'
+            conf_file.write_text(
+                f'pid {tmp_path}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\n{rendered}\n}}\n'
+            )
+
+            proc = subprocess.Popen(
+                ['nginx', '-p', str(tmp_path), '-c', str(conf_file), '-g', 'daemon off;'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            try:
+                for port in (http_port, https_port):
+                    for _ in range(100):
+                        if proc.poll() is not None:
+                            raise RuntimeError(proc.stderr.read().decode())
+                        try:
+                            conn = socket.create_connection(('127.0.0.1', port), timeout=0.1)
+                            conn.close()
+                            break
+                        except OSError:
+                            time.sleep(0.05)
+                    else:
+                        raise RuntimeError(f'edge nginx did not listen on port {port}')
+
+                ssl_ctx = ssl._create_unverified_context()
+
+                def fetch(scheme, path):
+                    if scheme == 'https':
+                        conn = http.client.HTTPSConnection('127.0.0.1', https_port, timeout=3, context=ssl_ctx)
+                    else:
+                        conn = http.client.HTTPConnection('127.0.0.1', http_port, timeout=3)
+                    try:
+                        conn.request('GET', path, headers={'Host': 'petsanything.com'})
+                        resp = conn.getresponse()
+                        return resp.status, dict(resp.getheaders()), resp.read().decode()
+                    finally:
+                        conn.close()
+
+                for scheme in ('http', 'https'):
+                    for loyalty_path in ('/admin/loyalty', '/admin/loyalty/', '/admin/loyalty/tiers'):
+                        status, headers, body = fetch(scheme, loyalty_path)
+                        self.assertEqual(
+                            (status, body),
+                            (200, 'shop-shell'),
+                            f'{scheme} {loyalty_path} must serve SPA shell instead of 404',
+                        )
+                        self.assertIn('no-store', headers.get('Cache-Control', ''), f'{scheme} {loyalty_path}')
+
+                    unknown_status, _, _ = fetch(scheme, '/admin/does-not-exist')
+                    self.assertEqual(unknown_status, 404, f'{scheme} unknown admin route must still 404')
+
+                    sw_status, sw_headers, sw_body = fetch(scheme, '/sw.js')
+                    self.assertEqual(sw_status, 200, f'{scheme} /sw.js')
+                    self.assertEqual(sw_body, 'self.addEventListener("install", () => {});')
+                    self.assertEqual(
+                        sw_headers.get('Cache-Control'),
+                        'no-cache, no-store, must-revalidate',
+                        f'{scheme} /sw.js must never be 30d cached',
+                    )
+                    self.assertEqual(sw_headers.get('X-Content-Type-Options'), 'nosniff')
+                    self.assertEqual(sw_headers.get('X-Frame-Options'), 'DENY')
+                    self.assertIn("object-src 'none'", sw_headers.get('Content-Security-Policy', ''))
+                    if scheme == 'https':
+                        self.assertIn('max-age=31536000', sw_headers.get('Strict-Transport-Security', ''))
+
+                    js_status, js_headers, _ = fetch(scheme, '/assets/bundle.js')
+                    self.assertEqual(js_status, 200, f'{scheme} /assets/bundle.js')
+                    self.assertEqual(js_headers.get('Cache-Control'), 'public, max-age=2592000')
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+                proc.stderr.close()
+
     def test_spa_cache_and_health(self):
         self.assertEqual(self.request('/healthz')[0], 204)
         status, headers, body = self.request('/products/123')
@@ -248,6 +418,16 @@ class ContainerNginxTest(unittest.TestCase):
         self.assertIn("camera=()", headers['Permissions-Policy'])
         self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
         self.assertNotIn("ws:", headers['Content-Security-Policy'])
+        status, headers, body = self.request('/admin/loyalty')
+        self.assertEqual((status, body), (200, 'shop-shell'))
+        self.assertIn('no-store', headers['Cache-Control'])
+        status, headers, body = self.request('/sw.js')
+        self.assertEqual((status, body), (200, 'self.addEventListener("install", () => {});'))
+        self.assertEqual(headers['Cache-Control'], 'no-cache, no-store, must-revalidate')
+        self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(headers['X-Frame-Options'], 'DENY')
+        self.assertIn("object-src 'none'", headers['Content-Security-Policy'])
+        self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
         status, headers, body = self.request('/.well-known/security.txt')
         self.assertEqual((status, body), (200, 'Contact: https://petsanything.com/\n'))
         self.assertIn('max-age=86400', headers['Cache-Control'])

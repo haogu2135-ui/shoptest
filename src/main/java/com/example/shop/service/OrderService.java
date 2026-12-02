@@ -1453,6 +1453,28 @@ public class OrderService implements OrderModule {
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Order> searchAdminOrders(String status,
+                                         String search,
+                                         String quick,
+                                         Boolean invoiceRequested,
+                                         Long userId,
+                                         int page,
+                                         int size) {
+        if (userId == null) {
+            return searchAdminOrders(status, search, quick, invoiceRequested, page, size);
+        }
+        int safeSize = Math.max(1, Math.min(size, 5000));
+        int safePage = Math.max(1, page);
+        long offsetLong = (long) (safePage - 1) * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
+        return orderRepository.searchAdminOrdersWithFilters(
+                        blankToNull(status), searchLikeTerm(search), blankToNull(quick), invoiceRequested, userId, offset, safeSize)
+                .stream()
+                .map(this::enrichReturnInfo)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public int countAdminOrders(String status, String search, String quick) {
         return orderRepository.countAdminOrders(blankToNull(status), searchLikeTerm(search), blankToNull(quick));
     }
@@ -1464,6 +1486,19 @@ public class OrderService implements OrderModule {
         }
         return orderRepository.countAdminOrdersWithInvoiceFilter(
                 blankToNull(status), searchLikeTerm(search), blankToNull(quick), invoiceRequested);
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public int countAdminOrders(String status,
+                                String search,
+                                String quick,
+                                Boolean invoiceRequested,
+                                Long userId) {
+        if (userId == null) {
+            return countAdminOrders(status, search, quick, invoiceRequested);
+        }
+        return orderRepository.countAdminOrdersWithFilters(
+                blankToNull(status), searchLikeTerm(search), blankToNull(quick), invoiceRequested, userId);
     }
 
     public static List<String> adminOrderCsvHeaders() {

@@ -29,6 +29,13 @@ public interface OrderRepository {
                                                    @Param("invoiceRequested") Boolean invoiceRequested,
                                                    @Param("offset") int offset,
                                                    @Param("limit") int limit);
+    List<Order> searchAdminOrdersWithFilters(@Param("status") String status,
+                                             @Param("search") String search,
+                                             @Param("quick") String quick,
+                                             @Param("invoiceRequested") Boolean invoiceRequested,
+                                             @Param("userId") Long userId,
+                                             @Param("offset") int offset,
+                                             @Param("limit") int limit);
     int countAdminOrders(@Param("status") String status,
                          @Param("search") String search,
                          @Param("quick") String quick);
@@ -36,6 +43,11 @@ public interface OrderRepository {
                                           @Param("search") String search,
                                           @Param("quick") String quick,
                                           @Param("invoiceRequested") Boolean invoiceRequested);
+    int countAdminOrdersWithFilters(@Param("status") String status,
+                                    @Param("search") String search,
+                                    @Param("quick") String quick,
+                                    @Param("invoiceRequested") Boolean invoiceRequested,
+                                    @Param("userId") Long userId);
     Map<String, Object> countAdminOrderSummary(@Param("search") String search);
     Order findById(Long id);
     Order findByIdForUpdate(@Param("id") Long id);

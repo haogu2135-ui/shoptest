@@ -15,7 +15,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -52,15 +54,25 @@ public class PetBirthdayCouponService {
     private NotificationService notificationService;
     @Autowired(required = false)
     private SchedulerLeaseService schedulerLeaseService;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     void setSchedulerLeaseService(SchedulerLeaseService schedulerLeaseService) {
         this.schedulerLeaseService = schedulerLeaseService;
     }
 
+    void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
     @Scheduled(cron = "${pet.birthday-coupon.cron:0 10 0 * * *}")
-    @Transactional(rollbackFor = Exception.class)
     public void grantTodayBirthdayCoupons() {
         Runnable task = () -> {
+            if (transactionManager != null) {
+                TransactionTemplate template = new TransactionTemplate(transactionManager);
+                template.executeWithoutResult(status -> grantBirthdayCoupons(LocalDate.now()));
+                return;
+            }
             grantBirthdayCoupons(LocalDate.now());
         };
         if (schedulerLeaseService != null) {
