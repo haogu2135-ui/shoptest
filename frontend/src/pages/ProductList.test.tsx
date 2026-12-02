@@ -1108,7 +1108,9 @@ describe('ProductList active result context', () => {
       // Clicking Choose carries the selected Blue option into the Quick-Add modal.
       fireEvent.click(within(card).getByRole('button', { name: /Choose: Comfort Harness/i }));
       const quickAddDialog = await screen.findByRole('dialog');
-      expect(within(quickAddDialog).getByRole('button', { name: /Blue/i })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(quickAddDialog).getByRole('button', { name: 'Color: Comfort Harness' })).toHaveTextContent('Blue');
+      expect(within(quickAddDialog).getByText('Selection ready.')).toBeInTheDocument();
+      expect(within(quickAddDialog).getByText('$145.00')).toBeInTheDocument();
     } finally {
       mockMarketCurrency = 'USD';
       mockMarketRateFromMxn = undefined;
