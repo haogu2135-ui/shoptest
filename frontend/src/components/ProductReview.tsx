@@ -52,6 +52,46 @@ interface ProductReviewProps {
     onAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[], options?: ApiRequestOptions) => Promise<void>;
 }
 
+type ExtendedPublicReview = PublicReview & {
+    verifiedPurchase?: boolean;
+    orderId?: number | null;
+    specs?: string | null;
+    variantLabel?: string | null;
+    selectedOptions?: Record<string, string> | null;
+};
+
+const isVerifiedPurchaseReview = (review: ExtendedPublicReview): boolean => (
+    review.verifiedPurchase !== false
+);
+
+const resolveReviewedVariantLabel = (review: ExtendedPublicReview): string => {
+    if (typeof review.variantLabel === 'string' && review.variantLabel.trim()) {
+        return review.variantLabel.trim();
+    }
+    if (review.selectedOptions && typeof review.selectedOptions === 'object') {
+        const values = Object.values(review.selectedOptions)
+            .map((value) => String(value || '').trim())
+            .filter(Boolean);
+        if (values.length > 0) return values.join(' / ');
+    }
+    if (typeof review.specs === 'string' && review.specs.trim()) {
+        const trimmed = review.specs.trim();
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            try {
+                const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+                const values = Object.values(parsed)
+                    .map((value) => String(value || '').trim())
+                    .filter(Boolean);
+                if (values.length > 0) return values.join(' / ');
+            } catch (_error) {
+                return trimmed;
+            }
+        }
+        return trimmed;
+    }
+    return '';
+};
+
 const buildFallbackSummary = (productId: number, reviews: PublicReview[]): ReviewStatsSummary => {
     const distribution = { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 };
     let ratingSum = 0;
@@ -223,6 +263,30 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     const effectiveSummary = useMemo(
         () => reviewSummary || buildFallbackSummary(productId, effectiveReviews),
         [effectiveReviews, productId, reviewSummary],
+    );
+
+    const aggregatedReviewPhotos = useMemo(() => {
+        const items: Array<{ key: string; url: string; reviewId: number }> = [];
+        for (const review of effectiveReviews) {
+            const photos = Array.isArray(review.imageUrls)
+                ? review.imageUrls.slice(0, MAX_REVIEW_IMAGES)
+                : [];
+            photos.forEach((rawUrl, photoIndex) => {
+                const trimmed = String(rawUrl || '').trim();
+                if (!trimmed) return;
+                items.push({
+                    key: `${review.id}-${photoIndex}-${trimmed}`,
+                    url: trimmed,
+                    reviewId: review.id,
+                });
+            });
+        }
+        return items;
+    }, [effectiveReviews]);
+
+    const aggregatedPhotoUrls = useMemo(
+        () => aggregatedReviewPhotos.map((item) => item.url),
+        [aggregatedReviewPhotos],
     );
 
     const applyFilterUpdate = (next: ProductReviewFilterState) => {
@@ -637,6 +701,53 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                         </div>
                     </div>
 
+                    {aggregatedReviewPhotos.length > 0 ? (
+                        <section
+                            className="product-review__photoStrip"
+                            data-review-photo-strip="true"
+                            aria-label={t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })}
+                        >
+                            <div className="product-review__photoStripHeader">
+                                <span className="product-review__photoStripTitle">
+                                    {t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })}
+                                </span>
+                            </div>
+                            <ul className="product-review__photoStripTrack" role="list">
+                                {aggregatedReviewPhotos.map((photo, index) => (
+                                    <li key={photo.key} className="product-review__photoStripCell">
+                                        <button
+                                            type="button"
+                                            className="product-review__photoStripItem"
+                                            aria-label={t('pages.review.lightboxTitle', {
+                                                current: index + 1,
+                                                total: aggregatedReviewPhotos.length,
+                                            })}
+                                            title={t('pages.review.lightboxTitle', {
+                                                current: index + 1,
+                                                total: aggregatedReviewPhotos.length,
+                                            })}
+                                            onClick={() => setLightboxState({ images: aggregatedPhotoUrls, index })}
+                                        >
+                                            <img
+                                                src={resolveProductImage(photo.url)}
+                                                alt={t('pages.review.imageAlt', { index: index + 1 })}
+                                                width={76}
+                                                height={76}
+                                                loading="lazy"
+                                                decoding="async"
+                                                onError={(event) => {
+                                                    if (event.currentTarget.src !== productImageFallback) {
+                                                        event.currentTarget.src = productImageFallback;
+                                                    }
+                                                }}
+                                            />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ) : null}
+
                     <div className="product-review__controls">
                         <div className="product-review__filterPills" role="group" aria-label={t('pages.review.summaryTitle')}>
                             <button
@@ -892,6 +1003,9 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                 <>
                 <ul className="product-review__list product-review__itemList" role="list">
                   {displayedReviews.map((review) => {
+                        const extendedReview = review as ExtendedPublicReview;
+                        const isVerified = isVerifiedPurchaseReview(extendedReview);
+                        const reviewedVariant = resolveReviewedVariantLabel(extendedReview);
                         const reviewPhotos = Array.isArray(review.imageUrls)
                             ? review.imageUrls.slice(0, MAX_REVIEW_IMAGES)
                             : [];
@@ -909,6 +1023,17 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                 <div className="product-review__itemBody">
                                     <div className="product-review__meta">
                                         <span>{review.username}</span>
+                                        {isVerified ? (
+                                            <span className="product-review__verifiedBadge" data-review-verified="true">
+                                                <ShopIcon path={SI.checkCircle} />
+                                                <span>{t('components.productReview.verifiedPurchaseBadge')}</span>
+                                            </span>
+                                        ) : null}
+                                        {reviewedVariant ? (
+                                            <span className="product-review__variantChip" data-review-variant="true">
+                                                {t('components.productReview.reviewedVariantLabel', { variant: reviewedVariant })}
+                                            </span>
+                                        ) : null}
                                         <span role="group" aria-label={`${t('pages.productDetail.rating')}: ${review.rating}, ${review.username}`} title={`${t('pages.productDetail.rating')}: ${review.rating}, ${review.username}`}>
                                             <ShopRate disabled value={review.rating} ariaLabel={`${t('pages.productDetail.rating')}: ${review.rating}`} />
                                         </span>

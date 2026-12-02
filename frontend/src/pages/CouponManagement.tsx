@@ -74,7 +74,9 @@ const CouponManagement: React.FC = () => {
   const [knownUsersById, setKnownUsersById] = useState<Record<string, User>>({});
   const [scopeCategories, setScopeCategories] = useState<Category[]>([]);
   const [scopeProducts, setScopeProducts] = useState<Product[]>([]);
+  const [knownScopeProductsById, setKnownScopeProductsById] = useState<Record<string, Product>>({});
   const [scopeOptionsLoading, setScopeOptionsLoading] = useState(false);
+  const [scopeProductLookupLoading, setScopeProductLookupLoading] = useState(false);
   const [birthdayConfigExpanded, setBirthdayConfigExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [couponLoadError, setCouponLoadError] = useState<string | null>(null);
@@ -109,10 +111,13 @@ const CouponManagement: React.FC = () => {
   const mountedRef = useRef(true);
   const pageSizeRef = useRef(DEFAULT_COUPON_PAGE_SIZE);
   const userSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const productSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const couponLoadSeqRef = useRef(0);
   const couponLoadAbortRef = useRef<AbortController | null>(null);
   const userLookupSeqRef = useRef(0);
   const userLookupAbortRef = useRef<AbortController | null>(null);
+  const scopeProductLookupSeqRef = useRef(0);
+  const scopeProductLookupAbortRef = useRef<AbortController | null>(null);
   const birthdayConfigSeqRef = useRef(0);
   const birthdayConfigAbortRef = useRef<AbortController | null>(null);
   const mutationRef = useRef(false);
@@ -124,6 +129,7 @@ const CouponManagement: React.FC = () => {
   const watchedDiscountPercent = Form.useWatch('discountPercent', form);
   const watchedMaxDiscountAmount = Form.useWatch('maxDiscountAmount', form);
   const watchedApplicableScope = Form.useWatch('applicableScope', form) as 'ALL' | 'CATEGORY' | 'PRODUCT' | undefined;
+  const selectedApplicableProductIds = Form.useWatch('applicableProductIds', form) as Array<string | number> | undefined;
   const selectedGrantUserIds = Form.useWatch('userIds', grantForm) as Array<string | number> | undefined;
   const couponPaginationItemRender = useMemo(() => buildPaginationItemRender(
     `${t('common.previousPage')}: ${t('adminLayout.coupons')}`,
@@ -257,11 +263,17 @@ const CouponManagement: React.FC = () => {
         clearTimeout(userSearchTimerRef.current);
         userSearchTimerRef.current = null;
       }
+      if (productSearchTimerRef.current) {
+        clearTimeout(productSearchTimerRef.current);
+        productSearchTimerRef.current = null;
+      }
       couponLoadSeqRef.current += 1;
       userLookupSeqRef.current += 1;
+      scopeProductLookupSeqRef.current += 1;
       birthdayConfigSeqRef.current += 1;
       couponLoadAbortRef.current?.abort();
       userLookupAbortRef.current?.abort();
+      scopeProductLookupAbortRef.current?.abort();
       birthdayConfigAbortRef.current?.abort();
       mutationAbortRef.current?.abort();
       mutationAbortRef.current = null;
@@ -371,6 +383,55 @@ const CouponManagement: React.FC = () => {
     }
     userSearchTimerRef.current = setTimeout(() => loadUsers(value), 300);
   }, [loadUsers]);
+
+  const loadScopeProducts = useCallback(async (search?: string, isDisposed?: () => boolean) => {
+    if (typeof adminApi.getProducts !== 'function') return;
+    const requestSeq = scopeProductLookupSeqRef.current + 1;
+    scopeProductLookupSeqRef.current = requestSeq;
+    scopeProductLookupAbortRef.current?.abort();
+    const abortController = new AbortController();
+    scopeProductLookupAbortRef.current = abortController;
+    const canUpdate = () => mountedRef.current && !isDisposed?.()
+      && scopeProductLookupSeqRef.current === requestSeq && !abortController.signal.aborted;
+    if (!canUpdate()) return;
+    setScopeProductLookupLoading(true);
+    try {
+      const res = await adminApi.getProducts(
+        { keyword: search?.trim() || undefined, page: 0, size: 50 },
+        { signal: abortController.signal },
+      );
+      if (!canUpdate()) return;
+      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      setScopeProducts(items);
+      if (items.length > 0) {
+        setKnownScopeProductsById((prev) => {
+          const next = { ...prev };
+          items.forEach((product) => {
+            next[String(product.id)] = product;
+          });
+          return next;
+        });
+      }
+    } catch (error: unknown) {
+      if (!canUpdate()) return;
+      reportNonBlockingError('CouponManagement.loadScopeProducts', error);
+      setScopeProducts([]);
+    } finally {
+      if (scopeProductLookupAbortRef.current === abortController) scopeProductLookupAbortRef.current = null;
+      if (canUpdate()) {
+        setScopeProductLookupLoading(false);
+      }
+    }
+  }, []);
+
+  const handleScopeProductSearch = useCallback((value: string) => {
+    if (productSearchTimerRef.current) {
+      clearTimeout(productSearchTimerRef.current);
+    }
+    productSearchTimerRef.current = setTimeout(() => {
+      void loadScopeProducts(value);
+    }, 300);
+  }, [loadScopeProducts]);
 
   const loadBirthdayConfig = useCallback(async (isDisposed?: () => boolean) => {
     const requestSeq = birthdayConfigSeqRef.current + 1;
@@ -494,28 +555,13 @@ const CouponManagement: React.FC = () => {
           if (!disposed) setScopeOptionsLoading(false);
         });
     } else if (watchedApplicableScope === 'PRODUCT' && scopeProducts.length === 0 && typeof adminApi.getProducts === 'function') {
-      const controller = new AbortController();
-      abortController = controller;
-      setScopeOptionsLoading(true);
-      adminApi.getProducts({ page: 0, size: 200 }, { signal: controller.signal })
-        .then((res) => {
-          if (disposed || controller.signal.aborted) return;
-          const items = Array.isArray(res.data?.items) ? res.data.items : [];
-          setScopeProducts(items);
-        })
-        .catch((error: unknown) => {
-          if (disposed || controller.signal.aborted) return;
-          reportNonBlockingError('CouponManagement.loadScopeProducts', error);
-        })
-        .finally(() => {
-          if (!disposed) setScopeOptionsLoading(false);
-        });
+      void loadScopeProducts(undefined, () => disposed);
     }
     return () => {
       disposed = true;
       abortController?.abort();
     };
-  }, [modalVisible, scopeCategories.length, scopeProducts.length, watchedApplicableScope]);
+  }, [loadScopeProducts, modalVisible, scopeCategories.length, scopeProducts.length, watchedApplicableScope]);
 
   const discountPreviewInfo = useMemo(() => {
     const threshold = Math.max(0, Number(watchedThresholdAmount) || 0);
@@ -541,10 +587,24 @@ const CouponManagement: React.FC = () => {
     [scopeCategories],
   );
 
-  const scopeProductOptions = useMemo(
-    () => scopeProducts.map((product) => ({ value: String(product.id), label: `${product.name} (#${product.id})` })),
-    [scopeProducts],
-  );
+  const scopeProductOptions = useMemo(() => {
+    const optionMap = new Map<string, { value: string; label: string }>();
+    scopeProducts.forEach((product) => {
+      const key = String(product.id);
+      optionMap.set(key, { value: key, label: `${product.name} (#${product.id})` });
+    });
+    (selectedApplicableProductIds || []).forEach((selectedId) => {
+      const key = String(selectedId);
+      if (!optionMap.has(key)) {
+        const cachedProduct = knownScopeProductsById[key];
+        optionMap.set(key, {
+          value: key,
+          label: cachedProduct ? `${cachedProduct.name} (#${cachedProduct.id})` : `#${key}`,
+        });
+      }
+    });
+    return Array.from(optionMap.values());
+  }, [knownScopeProductsById, scopeProducts, selectedApplicableProductIds]);
 
   const openCreate = () => {
     if (!canWriteCoupons) {
@@ -1460,7 +1520,14 @@ const CouponManagement: React.FC = () => {
               <ShopMultiSelect
                 mode="multiple"
                 showSearch
-                loading={scopeOptionsLoading}
+                filterOption={false}
+                loading={scopeProductLookupLoading}
+                onSearch={handleScopeProductSearch}
+                onOpenChange={(open) => {
+                  if (open && scopeProducts.length === 0) {
+                    void loadScopeProducts();
+                  }
+                }}
                 popupClassName="shop-mobile-popup-layer"
                 options={scopeProductOptions}
                 ariaLabel={`${couponEditorLabel}: ${t('pages.adminCoupons.applicableProducts')}`}

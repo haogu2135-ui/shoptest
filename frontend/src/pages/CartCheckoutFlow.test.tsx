@@ -1221,8 +1221,8 @@ ${recoveryAdds}`;
     const session = readCartSessionDataSource();
     const storageStart = session.indexOf('const refreshStoredState = (event: Event) => {');
     const storageEffectStart = session.lastIndexOf('useEffect(() => {', storageStart);
-    const storageEffectEnd = session.indexOf('}, [fetchCartItems, resetCheckoutStateAfterCartMutation', storageStart);
-    const storageSource = session.slice(storageEffectStart, storageEffectEnd);
+    const storageEffectEnd = session.indexOf('window.removeEventListener(\'storage\', refreshStoredState);', storageStart);
+    const storageSource = session.slice(storageEffectStart, storageEffectEnd + 64);
 
     expect(saveForLaterSource).toContain("export const SAVE_FOR_LATER_STORAGE_KEY = 'shop-save-for-later';");
     expect(saveForLaterSource).toContain('getLocalStorageItem(SAVE_FOR_LATER_STORAGE_KEY)');
@@ -1237,14 +1237,15 @@ ${recoveryAdds}`;
     expect(storageSource).toContain('const allStorageCleared = storageEvent?.key === null;');
     expect(storageSource).toContain('const savedItemsChanged = event.type === \'shop:save-for-later-updated\'');
     expect(storageSource).toContain('setSavedItems(getSavedForLaterItemsSnapshot());');
-    expect(storageSource).toContain('const guestCartChanged = event.type === \'shop:cart-updated\'');
-    expect(storageSource).toContain("if (!guestCartChanged || getLocalStorageItem('token')) return;");
+    expect(storageSource).toContain("const cartUpdatedEvent = event.type === 'shop:cart-updated';");
+    expect(storageSource).toContain('if (cartUpdatedEvent && hasAuthenticatedCartSession()) {');
     expect(storageSource).toContain('setCartItems(guestItems);');
     expect(storageSource).toContain('setSelectedIds(guestItems.filter(canCheckout).map((item) => item.id));');
     expect(storageSource).toContain("window.addEventListener('shop:save-for-later-updated', refreshStoredState);");
     expect(storageSource).toContain("window.addEventListener('shop:cart-updated', refreshStoredState);");
     expect(storageSource).toContain("window.addEventListener('storage', refreshStoredState);");
     expect(storageSource).toContain("window.removeEventListener('storage', refreshStoredState);");
+    expect(source).toContain("hash === 'saved-for-later'");
   });
 
   it('clears recently viewed recovery cache after cart mutations that change recovery context', () => {
@@ -2162,5 +2163,42 @@ ${recoveryAdds}`;
     expect(cartCss).toMatch(/\.cart-page__panelHead\s*\{[^}]*flex-wrap:\s*wrap;[^}]*gap:/);
     expect(cartCss).toMatch(/\.cart-page__mxnDisclosure\s*\{[^}]*margin:/);
     expect(checkoutCss).toMatch(/\.checkout-page__mxnDisclosure\s*\{[^}]*margin:/);
+  });
+
+  it('scrolls to #saved-for-later after cart finishes loading when navigated via /cart#saved-for-later', async () => {
+    mockLocalStorage.token = 'member-token';
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 910,
+          productId: 510,
+          productName: 'Interactive Dog Toy',
+          imageUrl: 'https://cdn.example.com/toy.jpg',
+          price: 89,
+          quantity: 1,
+          stock: 6,
+          productStatus: 'ACTIVE',
+        },
+      ],
+    });
+    const scrollIntoViewMock = jest.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    const originalRaf = window.requestAnimationFrame;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+    window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as typeof window.requestAnimationFrame;
+
+    try {
+      renderWithRouter(<Cart />, '/cart#saved-for-later');
+      await screen.findAllByText('Interactive Dog Toy');
+      await waitFor(() => {
+        expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      window.requestAnimationFrame = originalRaf;
+    }
   });
 });

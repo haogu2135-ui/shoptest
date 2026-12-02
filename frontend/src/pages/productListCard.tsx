@@ -234,8 +234,9 @@ export const ProductListCard = React.memo(({
   return (
     <div className="product-list__gridItem">
       <article
-        className={`product-list__card${secondaryImageUrl ? ' product-list__card--hasSecondaryImage' : ''}`}
+        className="product-list__card"
         data-view-mode={viewMode}
+        data-has-secondary-image={secondaryImageUrl ? 'true' : undefined}
         onMouseEnter={() => onPrefetch(product.id)}
         onFocus={() => onPrefetch(product.id)}
       >

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
@@ -12,6 +12,7 @@ import ShopModal from '../components/ShopModal';
 import type { CouponPublic, ProductPublic as Product, ProductVariant } from '../types';
 import { useMarket } from '../hooks/useMarket';
 import type { CurrencyCode } from '../utils/market';
+import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { getCouponPayablePercent, getCouponRemaining, isCouponInValidWindow } from '../utils/couponCenter';
 import {
@@ -31,6 +32,10 @@ import {
 } from './productDetailHelpers';
 import { ProductDetailCompleteSet } from './productDetailRecommendations';
 import { ProductDetailMobileBuyBar } from './productDetailBuyBar';
+
+export const ProductLoyaltyContext = React.createContext<{ tierMultiplier: number }>({
+  tierMultiplier: 1,
+});
 
 type MarketDeliveryEstimate = {
   postalCode: string;
@@ -499,9 +504,16 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 
   const showDetailedPurchaseSummary = quantity > 1 || Boolean(bundleInfo);
   const showPurchaseReadiness = purchaseReadinessItems.some((item) => !item.ready);
-  // Matches LoyaltyService.awardPointsForCompletedOrder Bronze base rate (1.0x MXN, floored).
+  const { tierMultiplier: loyaltyTierMultiplier } = useContext(ProductLoyaltyContext);
   const isSignedIn = Boolean(getLocalStorageItem('token')) || hasStoredValue('token');
-  const estimatedLoyaltyPoints = Math.floor(Math.max(0, Number(purchaseSubtotal || displayPrice || 0)));
+  const effectiveLoyaltyMultiplier = isSignedIn
+    && Number.isFinite(loyaltyTierMultiplier)
+    && loyaltyTierMultiplier > 0
+    ? loyaltyTierMultiplier
+    : 1;
+  const estimatedLoyaltyPoints = Math.floor(
+    Math.max(0, Number(purchaseSubtotal || displayPrice || 0)) * effectiveLoyaltyMultiplier,
+  );
   const deliveryEtaLabel = isMexicoMarket
     ? t('pages.productDetail.deliveryEtaLabel')
     : t('pages.productDetail.deliveryEtaMarketLabel', { defaultValue: 'Postal / ZIP code' });
@@ -941,7 +953,8 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     className={`product-loyalty-earn${isSignedIn ? '' : ' product-loyalty-earn--guest'}`}
                     data-testid="product-loyalty-earn"
                     data-loyalty-points={estimatedLoyaltyPoints}
-                    onClick={() => navigate(isSignedIn ? '/profile?tab=rewards' : '/login')}
+                    data-loyalty-multiplier={effectiveLoyaltyMultiplier}
+                    onClick={() => navigate(isSignedIn ? '/profile?tab=rewards' : buildLoginUrlFromWindow())}
                   >
                     <span className="product-loyalty-earn__icon" aria-hidden="true">
                       <ShopIcon path={SI.star} />

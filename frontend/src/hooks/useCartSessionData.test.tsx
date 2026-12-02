@@ -296,4 +296,80 @@ describe('useCartSessionData recently-viewed loads', () => {
 
     view.unmount();
   });
+
+  it('syncs authenticated cart state on shop:cart-updated events with detail.items hydration, self-event suppression, and fetch fallback', async () => {
+    const initialAuthItems = [
+      { id: 101, productId: 10, quantity: 1, productName: 'Dog Bowl', imageUrl: '', price: 25, stock: 5, productStatus: 'ACTIVE' },
+      { id: 102, productId: 11, quantity: 1, productName: 'Cat Toy', imageUrl: '', price: 12, stock: 4, productStatus: 'ACTIVE' },
+    ];
+    const drawerUpdatedItems = [
+      { id: 101, productId: 10, quantity: 1, productName: 'Dog Bowl', imageUrl: '', price: 25, stock: 5, productStatus: 'ACTIVE' },
+      { id: 103, productId: 12, quantity: 2, productName: 'Add-On Treats', imageUrl: '', price: 15, stock: 8, productStatus: 'ACTIVE' },
+    ];
+    const refetchedItems = [
+      { id: 103, productId: 12, quantity: 2, productName: 'Add-On Treats', imageUrl: '', price: 15, stock: 8, productStatus: 'ACTIVE' },
+    ];
+    (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [], categories: [], brands: [] });
+    (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
+    const { cartApi: mockCartApi } = require('../api');
+    (mockCartApi.getItems as jest.Mock)
+      .mockResolvedValueOnce({ data: initialAuthItems })
+      .mockResolvedValueOnce({ data: refetchedItems });
+
+    let latestCart: Array<{ id: number; productName?: string }> = [];
+    let latestSelected: number[] = [];
+    const noop = jest.fn();
+    const AuthCartSyncHarness: React.FC = () => {
+      const [cartItems, setCartItems] = React.useState<Array<{ id: number; productName?: string }>>([]);
+      const [selectedIds, setSelectedIds] = React.useState<number[]>([]);
+      latestCart = cartItems;
+      latestSelected = selectedIds;
+      useCartSessionData({
+        cartItems: cartItems as never,
+        language: 'en',
+        setCartItems: setCartItems as never,
+        setLoadError: noop as never,
+        setLoadErrorMessage: noop as never,
+        setLoading: noop as never,
+        setQuantityDrafts: noop as never,
+        setRecentProducts: noop as never,
+        setSavedItems: noop as never,
+        setSelectedIds: setSelectedIds as never,
+        t: ((key: string) => key) as never,
+      });
+      return null;
+    };
+
+    const view = render(<AuthCartSyncHarness />);
+    await flushMicrotasks();
+
+    expect(mockCartApi.getItems).toHaveBeenCalledTimes(1);
+    expect(latestCart.map((item) => item.id)).toEqual([101, 102]);
+    expect(latestSelected).toEqual([101, 102]);
+
+    // External CartDrawer mutation hydrates cart items directly without re-fetching
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('shop:cart-updated', { detail: { items: drawerUpdatedItems } }));
+    });
+    expect(mockCartApi.getItems).toHaveBeenCalledTimes(1);
+    expect(latestCart.map((item) => item.id)).toEqual([101, 103]);
+    expect(latestSelected).toEqual([101, 103]);
+
+    // Duplicate self-event with identical snapshot is suppressed cleanly
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('shop:cart-updated', { detail: { items: drawerUpdatedItems } }));
+    });
+    expect(mockCartApi.getItems).toHaveBeenCalledTimes(1);
+    expect(latestCart.map((item) => item.id)).toEqual([101, 103]);
+
+    // Event without detail.items triggers fetchCartItems()
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('shop:cart-updated'));
+    });
+    await flushMicrotasks();
+    expect(mockCartApi.getItems).toHaveBeenCalledTimes(2);
+    expect(latestCart.map((item) => item.id)).toEqual([103]);
+
+    view.unmount();
+  });
 });

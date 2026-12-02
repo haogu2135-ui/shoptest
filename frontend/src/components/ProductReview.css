@@ -1023,3 +1023,101 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Customer photo gallery strip */
+.product-review__photoStrip {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e4ebe4;
+  border-radius: 14px;
+  background: #f9fcfa;
+}
+
+.product-review__photoStripHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.product-review__photoStripTitle {
+  font-size: 14px;
+  font-weight: 800;
+  color: #173f2b;
+  line-height: 1.3;
+}
+
+.product-review__photoStripTrack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.product-review__photoStripCell {
+  flex: 0 0 auto;
+}
+
+.product-review__photoStripItem {
+  display: block;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 1px solid #d5e2da;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.product-review__photoStripItem:hover {
+  border-color: #124734;
+  transform: translateY(-1px);
+}
+
+.product-review__photoStripItem:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.product-review__photoStripItem img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+/* Verified purchase badge & reviewed variant chip */
+.product-review__verifiedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid #b7e3cb;
+  border-radius: 999px;
+  background: #ecf9f1;
+  color: #115e38;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.product-review__variantChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid #d8e2dc;
+  border-radius: 999px;
+  background: #f4f7f5;
+  color: #355244;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+

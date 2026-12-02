@@ -6734,3 +6734,121 @@ body .shopee-home-popconfirm.shop-popconfirm {
     max-width: 380px !important;
   }
 }
+
+/* Home catalog card variant swatches and secondary-image hover preview */
+.shopee-product__imageButton {
+  position: relative;
+}
+
+.shopee-product__image--primary {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease, opacity 0.22s ease;
+}
+
+.shopee-product__image--secondary {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+@media (hover: hover) {
+  .shopee-product[data-has-secondary-image="true"]:hover .shopee-product__image--primary {
+    opacity: 0;
+  }
+
+  .shopee-product[data-has-secondary-image="true"]:hover .shopee-product__image--secondary {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shopee-product__image--primary,
+  .shopee-product__image--secondary {
+    transition: none;
+  }
+}
+
+.shopee-product__variantSwatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.shopee-product__variantSwatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid #d5e2da;
+  border-radius: 999px;
+  background: #f8fbf9;
+  color: #173f2b;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.shopee-product__variantSwatch:hover {
+  border-color: #124734;
+  background: #eef6f1;
+}
+
+.shopee-product__variantSwatch:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.shopee-product__variantSwatch--active {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.shopee-product__variantSwatch--active:hover {
+  border-color: #0e3828;
+  background: #0e3828;
+}
+
+.shopee-product__variantDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  flex-shrink: 0;
+}
+
+.shopee-product__variantText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 82px;
+}
+
+.shopee-product__variantMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid #d5e2da;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.shopee-product__variantMore:hover {
+  border-color: #124734;
+  background: #eef6f1;
+}
+

@@ -10,6 +10,7 @@ jest.mock('../api/admin', () => ({
     getCoupons: jest.fn(),
     getCouponSummary: jest.fn(),
     getUsersPage: jest.fn(),
+    getProducts: jest.fn(),
     getPetBirthdayCouponConfig: jest.fn(),
     getMyPermissions: jest.fn(),
     updateCoupon: jest.fn(),
@@ -209,6 +210,85 @@ describe('CouponManagement loader cleanup', () => {
       }),
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
+  }, 15000);
+
+  it('performs debounced remote product search on product-scoped coupon selector beyond #200', async () => {
+    mockAdminApi.getMyPermissions.mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['coupons', 'coupons:write'] },
+    });
+    mockAdminApi.getCoupons.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 9,
+            name: 'Product Deal',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 50,
+            reductionAmount: 10,
+            scope: 'PUBLIC',
+            status: 'ACTIVE',
+            applicableScope: 'PRODUCT',
+            applicableProductIds: [12],
+          },
+        ],
+        page: 1,
+        size: 10,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    mockAdminApi.getPetBirthdayCouponConfig.mockResolvedValue({
+      data: { enabled: false, namePrefix: 'Birthday', couponType: 'FULL_REDUCTION', thresholdAmount: 50, reductionAmount: 10, validDays: 14, maxBenefitsPerUser: 1 },
+    });
+    mockAdminApi.getProducts
+      .mockResolvedValueOnce({
+        data: { items: [{ id: 12, name: 'Catnip Mouse' }], page: 0, size: 50, total: 250, totalPages: 5 },
+      })
+      .mockResolvedValueOnce({
+        data: { items: [{ id: 255, name: 'Orthopedic Dog Bed XL' }], page: 0, size: 50, total: 1, totalPages: 1 },
+      });
+
+    render(<MemoryRouter><CouponManagement /></MemoryRouter>);
+
+    await screen.findByText('Product Deal');
+    const editBtn = await waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>('button[aria-label="common.edit: Product Deal"]');
+      expect(btn).not.toBeNull();
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(editBtn);
+
+    await waitFor(() => {
+      expect(mockAdminApi.getProducts).toHaveBeenCalledWith(
+        { keyword: undefined, page: 0, size: 50 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    const productSelectTrigger = await waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>(
+        'button[aria-label="pages.adminCoupons.editCoupon: Product Deal: pages.adminCoupons.applicableProducts"]',
+      );
+      expect(btn).not.toBeNull();
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(productSelectTrigger);
+
+    const searchBox = await screen.findByRole('searchbox');
+    fireEvent.change(searchBox, { target: { value: 'Orthopedic' } });
+
+    await act(async () => {
+      await new Promise((resolve) => { setTimeout(resolve, 360); });
+    });
+
+    await waitFor(() => {
+      expect(mockAdminApi.getProducts).toHaveBeenLastCalledWith(
+        { keyword: 'Orthopedic', page: 0, size: 50 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    expect(await screen.findByRole('option', { name: 'Orthopedic Dog Bed XL (#255)' })).toBeInTheDocument();
   }, 15000);
 });
 

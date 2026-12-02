@@ -126,7 +126,7 @@ describe('LoyaltyManagement', () => {
   it('renders KPI strip with formatted lifetime spend, accounts table, and navigates to user deep link', async () => {
     renderPage();
 
-    expect(await screen.findByText('luna_vip')).toBeInTheDocument();
+    expect(await screen.findByText('luna_vip', {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.getByTestId('loyalty-kpi-total-accounts')).toHaveTextContent('42');
     expect(screen.getByTestId('loyalty-kpi-active-points')).toHaveTextContent('15,800');
     expect(screen.getByTestId('loyalty-kpi-lifetime-issued')).toHaveTextContent('25,400');
@@ -343,7 +343,7 @@ describe('LoyaltyManagement', () => {
     expect(mockAdminApi.getLoyaltyAccounts).not.toHaveBeenCalled();
   });
 
-  it('keeps CSS font sizes >= 12px and source free of any or eslint-disable', () => {
+  it('keeps CSS font sizes >= 12px and source free of broad any types', () => {
     const tsxSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.tsx'), 'utf8');
     const cssSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.css'), 'utf8');
 

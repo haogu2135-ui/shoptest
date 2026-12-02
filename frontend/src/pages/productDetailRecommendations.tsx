@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import type { MouseEvent } from 'react';
-import type { NavigateFunction } from 'react-router-dom';
+import { Link, useInRouterContext, type NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
@@ -342,6 +342,38 @@ type ProductDetailRecommendationsProps = {
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
+const ProductDetailCardLink: React.FC<{
+  to: string;
+  className?: string;
+  ariaLabel: string;
+  title?: string;
+  navigate: NavigateFunction;
+  children: React.ReactNode;
+}> = ({ to, className, ariaLabel, title, navigate, children }) => {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return (
+      <Link to={to} className={className} aria-label={ariaLabel} title={title || ariaLabel}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={to}
+      className={className}
+      aria-label={ariaLabel}
+      title={title || ariaLabel}
+      onClick={(event) => {
+        event.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+};
+
 /**
  * Commercial product-detail recommendation rails:
  * complete-the-set purchase assist + bought-together strip with load/empty recovery.
@@ -367,40 +399,35 @@ export const ProductDetailCompleteSet: React.FC<ProductDetailCompleteSetProps> =
                         const itemName = detailProductName(item);
                         const needsOptions = needsOptionSelection(item);
                         const addSetActionLabel = `${needsOptions ? t('pages.wishlist.selectOptions') : t('pages.productDetail.completeSetAdd')}: ${itemName}`;
+                        const viewSetActionLabel = `${t('pages.productList.viewDetails')}: ${itemName}`;
+                        const itemPath = `/products/${item.id}`;
                         return (
-                          <div
-                            key={item.id}
-                            role="button"
-                            tabIndex={0}
-                            className="product-complete-set__item"
-                            onClick={() => navigate(`/products/${item.id}`)}
-                            onKeyDown={(event) => {
-                              if (event.target !== event.currentTarget) {
-                                return;
-                              }
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                navigate(`/products/${item.id}`);
-                              }
-                            }}
-                          >
-                            <img
-                              src={getOptimizedImageUrl(resolveProductPrimaryImage(item), 144)}
-                              srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(item), [96, 144, 192, 288])}
-                              sizes="48px"
-                              alt={itemName}
-                              width={96}
-                              height={96}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(event) => {
-                                applyImageFallback(event, fallbackProductImage);
-                              }}
-                            />
-                            <span className="product-complete-set__copy">
-                              <strong>{itemName}</strong>
-                              <span className="commerce-money">{formatMoney(item.effectivePrice ?? item.price)}</span>
-                            </span>
+                          <article key={item.id} className="product-complete-set__item">
+                            <ProductDetailCardLink
+                              to={itemPath}
+                              className="product-complete-set__link"
+                              ariaLabel={viewSetActionLabel}
+                              title={viewSetActionLabel}
+                              navigate={navigate}
+                            >
+                              <img
+                                src={getOptimizedImageUrl(resolveProductPrimaryImage(item), 144)}
+                                srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(item), [96, 144, 192, 288])}
+                                sizes="48px"
+                                alt={itemName}
+                                width={96}
+                                height={96}
+                                loading="lazy"
+                                decoding="async"
+                                onError={(event) => {
+                                  applyImageFallback(event, fallbackProductImage);
+                                }}
+                              />
+                              <span className="product-complete-set__copy">
+                                <strong>{itemName}</strong>
+                                <span className="commerce-money">{formatMoney(item.effectivePrice ?? item.price)}</span>
+                              </span>
+                            </ProductDetailCardLink>
                             <ShopButton
                               size="small"
                               type={needsOptions ? 'default' : 'primary'}
@@ -409,11 +436,10 @@ export const ProductDetailCompleteSet: React.FC<ProductDetailCompleteSetProps> =
                               aria-label={addSetActionLabel}
                               title={addSetActionLabel}
                               onClick={(event) => handleAddRecommendationToCart(event, item)}
-                              onKeyDown={(event) => event.stopPropagation()}
                             >
                               {needsOptions ? t('pages.wishlist.selectOptions') : t('pages.productDetail.completeSetAdd')}
                             </ShopButton>
-                          </div>
+                          </article>
                         );
                       })}
                     </div>
@@ -465,33 +491,17 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
                     ? t('pages.wishlist.selectOptions')
                     : t('pages.productDetail.addCart')}: ${recName}`;
                 const recommendationViewLabel = `${t('pages.productList.viewDetails')}: ${recName}`;
+                const recPath = `/products/${rec.id}`;
                 return (
-                  <div key={rec.id} className="product-recommendations__slide">
-                    <article
-                      className="product-recommendations__card"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={recommendationViewLabel}
-                      title={recommendationViewLabel}
-                      onClick={() => navigate(`/products/${rec.id}`)}
-                      onKeyDown={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          navigate(`/products/${rec.id}`);
-                        }
-                      }}
-                    >
+                  <div key={rec.id} role="listitem" className="product-recommendations__slide">
+                    <article className="product-recommendations__card">
                       <div className="product-recommendations__cover">
-                        <button
-                          type="button"
+                        <ProductDetailCardLink
+                          to={recPath}
                           className="product-recommendations__imageButton"
-                          aria-label={recommendationViewLabel}
+                          ariaLabel={recommendationViewLabel}
                           title={recommendationViewLabel}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            navigate(`/products/${rec.id}`);
-                          }}
+                          navigate={navigate}
                         >
                           <img
                             alt={recName}
@@ -507,11 +517,19 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
                               applyImageFallback(event, fallbackProductImage);
                             }}
                           />
-                        </button>
+                        </ProductDetailCardLink>
                       </div>
                       <div className="product-recommendations__body">
                       <div className="product-recommendations__content">
-                        <span className="product-detail-page__text product-detail-page__text--strong product-recommendations__name">{recName}</span>
+                        <ProductDetailCardLink
+                          to={recPath}
+                          className="product-recommendations__nameLink"
+                          ariaLabel={recommendationViewLabel}
+                          title={recommendationViewLabel}
+                          navigate={navigate}
+                        >
+                          <span className="product-detail-page__text product-detail-page__text--strong product-recommendations__name">{recName}</span>
+                        </ProductDetailCardLink>
                         <div className="product-recommendations__meta">
                           <span className="product-recommendations__price commerce-money">{formatMoney(rec.effectivePrice ?? rec.price)}</span>
                           {recommendationReviewCount > 0 && (

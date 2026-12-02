@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { cartApi, productApi, wishlistApi } from '../api';
+import { cartApi, createApiAbortController, loyaltyApi, productApi, wishlistApi } from '../api';
 import { useLanguage } from '../i18n';
 import type {
   BoughtTogetherProduct,
@@ -97,7 +97,7 @@ import {
   ProductDetailNotFoundShell,
   ProductDetailMainShell,
 } from './productDetailShell';
-import { ProductDetailSizeGuideModal } from './productDetailSummary';
+import { ProductDetailSizeGuideModal, ProductLoyaltyContext } from './productDetailSummary';
 import {
   ProductDetailFbtContext,
   resolveSelectedFbtChoice,
@@ -173,6 +173,7 @@ const ProductDetail: React.FC = () => {
   const [isAlerted, setIsAlerted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
   const [authSessionVersion, setAuthSessionVersion] = useState(0);
+  const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState(1);
   const [desktopStickyBarVisible, setDesktopStickyBarVisible] = useState(false);
   const detailContentRef = useRef<HTMLDivElement | null>(null);
   const optionsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -315,6 +316,61 @@ const ProductDetail: React.FC = () => {
     const nextTab = normalizeProductDetailTab(searchParams.get('tab'));
     setDetailActiveTab((current) => (current === nextTab ? current : nextTab));
   }, [searchParams]);
+
+  const requestedVariantParam = (searchParams.get('variant') || '').trim();
+  const appliedVariantParamRef = useRef<string>('');
+  useEffect(() => {
+    if (!product || !requestedVariantParam || variants.length === 0) return;
+    const key = `${product.id}:${requestedVariantParam}`;
+    if (appliedVariantParamRef.current === key) return;
+    const normalizedParam = requestedVariantParam.toLowerCase();
+    const matched = variants.find((variant) => {
+      if (variant.sku && variant.sku.trim().toLowerCase() === normalizedParam) {
+        return true;
+      }
+      const optionKey = Object.entries(variant.options || {})
+        .map(([optName, optVal]) => `${optName}=${optVal}`)
+        .join(',')
+        .toLowerCase();
+      return optionKey === normalizedParam;
+    });
+    if (!matched) return;
+    appliedVariantParamRef.current = key;
+    setSelectedOptions({ ...matched.options });
+    if (matched.imageUrl) {
+      setSelectedImage(matched.imageUrl);
+    }
+  }, [product, requestedVariantParam, variants]);
+
+  useEffect(() => {
+    const token = getLocalStorageItem('token');
+    if (!token || typeof loyaltyApi?.getMyLoyalty !== 'function') {
+      setLoyaltyTierMultiplier(1);
+      return;
+    }
+    let active = true;
+    const abortController = createApiAbortController();
+    loyaltyApi.getMyLoyalty({ signal: abortController.signal })
+      .then((res) => {
+        if (!active || abortController.signal.aborted) return;
+        const multiplier = Number(res?.data?.tierMultiplier);
+        setLoyaltyTierMultiplier(Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1);
+      })
+      .catch((error: unknown) => {
+        if (!active || abortController.signal.aborted) return;
+        reportNonBlockingError('ProductDetail.loadLoyaltyTier', error);
+        setLoyaltyTierMultiplier(1);
+      });
+    return () => {
+      active = false;
+      abortController.abort();
+    };
+  }, [authSessionVersion]);
+
+  const loyaltyContextValue = useMemo(
+    () => ({ tierMultiplier: loyaltyTierMultiplier }),
+    [loyaltyTierMultiplier],
+  );
 
   const openProductDetailTab = useCallback((tabKey: string) => {
     const nextTab = normalizeProductDetailTab(tabKey);
@@ -1440,9 +1496,11 @@ const ProductDetail: React.FC = () => {
 
   return (
     <>
-      <ProductDetailFbtContext.Provider value={fbtContextValue}>
-        <ProductDetailMainShell {...shellProps} />
-      </ProductDetailFbtContext.Provider>
+      <ProductLoyaltyContext.Provider value={loyaltyContextValue}>
+        <ProductDetailFbtContext.Provider value={fbtContextValue}>
+          <ProductDetailMainShell {...shellProps} />
+        </ProductDetailFbtContext.Provider>
+      </ProductLoyaltyContext.Provider>
       <ProductDetailSizeGuideModal
         open={sizeGuideOpen}
         setOpen={setSizeGuideOpen}

@@ -146,4 +146,64 @@ describe('ProfileRewardsPanel', () => {
       });
     }
   });
+
+  it('falls back to document.execCommand copy via temporary textarea when navigator.clipboard is unavailable', async () => {
+    const navigate = jest.fn();
+    const fetchLoyalty = jest.fn();
+    const handleRedeemReward = jest.fn().mockResolvedValue({
+      code: 'LOY-FALLBACK99',
+      reductionAmount: 50,
+      thresholdAmount: 300,
+    });
+    const originalClipboard = navigator.clipboard;
+    const originalExecCommand = document.execCommand;
+    const mockExecCommand = jest.fn(() => true);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: mockExecCommand,
+    });
+
+    try {
+      render(
+        <ProfileRewardsPanel
+          dateLocale="en-US"
+          fetchLoyalty={fetchLoyalty}
+          formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+          handleRedeemReward={handleRedeemReward}
+          loyaltyLoadFailed={false}
+          loyaltyLoading={false}
+          loyaltySummary={sampleSummary}
+          navigate={navigate}
+          redeemingRewardCode={null}
+          t={translate}
+        />,
+      );
+
+      fireEvent.click(document.querySelector('[data-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement);
+      const confirmBtns = await screen.findAllByRole('button', { name: 'Redeem (500)' });
+      fireEvent.click(confirmBtns[confirmBtns.length - 1]);
+
+      await waitFor(() => {
+        expect(document.querySelector('[data-redeemed-voucher-copy="true"]')).not.toBeNull();
+      });
+
+      fireEvent.click(document.querySelector('[data-redeemed-voucher-copy="true"]') as HTMLButtonElement);
+      await waitFor(() => expect(mockExecCommand).toHaveBeenCalledWith('copy'));
+      expect(mockAnnounce).toHaveBeenCalledWith('Voucher code copied: LOY-FALLBACK99', 'success');
+      expect(document.querySelectorAll('textarea')).toHaveLength(0);
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: originalClipboard,
+      });
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: originalExecCommand,
+      });
+    }
+  });
 });

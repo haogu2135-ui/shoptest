@@ -343,8 +343,9 @@ describe('useProfileOrderActions', () => {
     expect(mockReorder).toHaveBeenCalledWith(order.id);
     expect(setReorderingOrderId).toHaveBeenCalledWith(order.id);
     expect(setReorderingOrderId).toHaveBeenLastCalledWith(null);
-    expect(setReorderSummary).toHaveBeenCalledWith(expect.objectContaining({ addedCount: 2 }));
+    expect(setReorderSummary).toHaveBeenCalledWith(null);
     expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
     expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderAddedCount', 'success');
     unmount();
   });

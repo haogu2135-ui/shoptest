@@ -442,7 +442,7 @@ const ProductList: React.FC = () => {
     handleCompare,
     handleWishlistToggle,
     openProductDetail,
-    openQuickAdd: openQuickAddWithVariant,
+    openQuickAdd,
     selectQuickAddOption,
     handleStockAlert,
     prefetchProduct,

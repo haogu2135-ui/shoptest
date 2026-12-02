@@ -114,16 +114,29 @@ const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?:
   return res.data;
 };
 
+const normalizeStoredBudget = (value: unknown): [number, number] => {
+  if (!Array.isArray(value)) {
+    return DEFAULT_BUDGET;
+  }
+  const rawLower = Number(value[0]);
+  const rawUpper = Number(value[1]);
+  const lower = Number.isFinite(rawLower) && rawLower >= 0 ? rawLower : DEFAULT_BUDGET[0];
+  const upper = Number.isFinite(rawUpper) && rawUpper > 0 ? rawUpper : DEFAULT_BUDGET[1];
+  return lower <= upper ? [lower, upper] : [upper, lower];
+};
+
 const readPreferences = () => {
   try {
     const parsed = JSON.parse(getLocalStorageItem(FINDER_STORAGE_KEY) || '{}');
-    const hasCustomBudget = Boolean(parsed.budgetCustomized)
-      || (Array.isArray(parsed.budget) && (Number(parsed.budget[0]) !== DEFAULT_BUDGET[0] || Number(parsed.budget[1]) !== DEFAULT_BUDGET[1]));
+    const hasExplicitBudgetFlag = typeof parsed.budgetCustomized === 'boolean';
+    const hasCustomBudget = hasExplicitBudgetFlag
+      ? parsed.budgetCustomized === true
+      : (Array.isArray(parsed.budget) && (Number(parsed.budget[0]) !== DEFAULT_BUDGET[0] || Number(parsed.budget[1]) !== DEFAULT_BUDGET[1]));
     return {
       petType: (parsed.petType || 'all') as PetType,
       need: (parsed.need || 'all') as NeedType,
       priority: (parsed.priority || 'best') as Priority,
-      budget: normalizeBudget(parsed.budget),
+      budget: normalizeStoredBudget(parsed.budget),
       budgetCustomized: hasCustomBudget,
     };
   } catch (error) {
@@ -268,8 +281,9 @@ const PetFinder: React.FC = () => {
   }, [budget, budgetCustomized, need, petType, priority]);
 
   useEffect(() => {
+    if (products.length === 0) return;
     setBudget((current) => (budgetCustomized ? normalizeBudget(current, maxBudget) : [0, maxBudget]));
-  }, [budgetCustomized, maxBudget]);
+  }, [budgetCustomized, maxBudget, products.length]);
 
   const matches = useMemo(() => {
     const selectedKeywords = [
@@ -425,8 +439,8 @@ const PetFinder: React.FC = () => {
                 <ShopRangeSlider
                   className="pet-finder-page__budgetSlider"
                   min={0}
-                  max={maxBudget}
-                  step={maxBudget > 1000 ? 50 : 10}
+                  max={Math.max(maxBudget, budget[1])}
+                  step={Math.max(maxBudget, budget[1]) > 1000 ? 50 : 10}
                   value={budget}
                   ariaLabelForHandle={[
                     `${t('pages.petFinder.budget')} ${formatMoney(budget[0])}`,
@@ -434,7 +448,7 @@ const PetFinder: React.FC = () => {
                   ]}
                   onChange={(value) => {
                     setBudgetCustomized(true);
-                    setBudget(normalizeBudget(value, maxBudget));
+                    setBudget(normalizeBudget(value, Math.max(maxBudget, budget[1])));
                   }}
                 />
                 <span className="pet-finder-page__text pet-finder-page__text--secondary commerce-atomic">{formatMoney(budget[0])} - {formatMoney(budget[1])}</span>

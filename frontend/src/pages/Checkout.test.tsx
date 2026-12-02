@@ -66,7 +66,7 @@ jest.mock('../api', () => ({
   appConfigApi: { get: jest.fn() },
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
   couponApi: { quote: jest.fn(), redeemCode: jest.fn(), quoteGuestPromoCode: jest.fn() },
-  loyaltyApi: { getMyLoyalty: jest.fn() },
+  loyaltyApi: { getMyLoyalty: jest.fn(), redeemReward: jest.fn() },
   orderApi: { checkout: jest.fn(), guestCheckout: jest.fn(), getById: jest.fn(), cancel: jest.fn() },
   paymentApi: { getChannels: jest.fn(), create: jest.fn(), simulateCallback: jest.fn(), getLatestByOrder: jest.fn() },
   productApi: { getAddOnCandidates: jest.fn(), getByIds: jest.fn() },
@@ -160,6 +160,15 @@ jest.mock('../i18n', () => {
     'pages.checkout.promoCodeGuestInvalid': 'Promo code is invalid or not eligible for this order.',
     'pages.checkout.promoCodeRemove': 'Remove',
     'pages.checkout.promoCodeGuestDiscount': 'Promo code ({code})',
+    'pages.checkout.promoCodeCartChangedNotice': 'Your cart changed — please re-apply your promo code to refresh the discount.',
+    'pages.checkout.promoReasonCodes.MIN_SPEND_NOT_MET': 'Your cart subtotal does not meet the minimum spend for this promo code.',
+    'pages.checkout.promoReasonCodes.COUPON_EXPIRED': 'This promo code has expired.',
+    'pages.checkout.loyaltyRedeemTitle': 'Redeem Loyalty Points',
+    'pages.checkout.loyaltyRedeemBalance': 'Available: {points} pts',
+    'pages.checkout.loyaltyRedeemButton': 'Redeem {points} pts for {amount} off',
+    'pages.checkout.loyaltyRedeemSuccess': 'Voucher redeemed and applied to your checkout!',
+    'pages.checkout.loyaltyRedeemFailed': 'Unable to redeem points right now. Please try again.',
+    'pages.checkout.loyaltyRedeemInsufficient': 'Earn {needed} more pts to unlock a reward voucher.',
     'pages.checkout.loyaltyEarnTitle': 'Paw Rewards',
     'pages.checkout.loyaltyEarnEstimate': 'You will earn ~{points} pts upon order completion',
     'pages.checkout.loyaltyEarnGuestHint': 'Create an account after checkout to earn ~{points} pts on future orders',
@@ -2169,5 +2178,192 @@ describe('Checkout payment availability', () => {
 
     expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
     expect(document.querySelector('[data-checkout-loyalty-points="430"]')).not.toBeNull();
+  });
+
+  it('maps guest promo reasonCode to localized copy and shows cart-changed warning when cart subtotal changes', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => false);
+    (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [905]);
+    (getGuestCartItems as jest.Mock).mockReturnValue([{
+      id: 905,
+      userId: 0,
+      productId: 505,
+      quantity: 1,
+      price: 300,
+      effectivePrice: 300,
+      productName: 'Deluxe Cat Tree',
+      stock: 10,
+      productStatus: 'ACTIVE',
+      imageUrl: '/tree.jpg',
+    }]);
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (productApi.getAddOnCandidates as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 610,
+        name: 'Catnip Toy',
+        price: 120,
+        stock: 8,
+        status: 'ACTIVE',
+        imageUrl: '/toy.jpg',
+      }],
+    });
+    (couponApi.quoteGuestPromoCode as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          valid: false,
+          code: 'NEEDMORE',
+          couponName: null,
+          subtotal: 300,
+          discountAmount: 0,
+          finalAmount: 300,
+          reason: 'Raw backend English text',
+          reasonCode: 'MIN_SPEND_NOT_MET',
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          valid: true,
+          code: 'SAVE30',
+          couponName: 'Save 30',
+          subtotal: 300,
+          discountAmount: 30,
+          finalAmount: 270,
+          reason: null,
+          reasonCode: null,
+        },
+      });
+
+    renderCheckout();
+
+    const promoInput = await screen.findByLabelText('Promo / Coupon Code');
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+
+    await runCheckoutFormEvent(() => fireEvent.change(promoInput, { target: { value: 'needmore' } }));
+    await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
+
+    // Localized reasonCode message takes precedence over raw backend English string
+    expect((await screen.findAllByText('Your cart subtotal does not meet the minimum spend for this promo code.')).length).toBeGreaterThan(0);
+
+    // Apply valid code
+    await runCheckoutFormEvent(() => fireEvent.change(promoInput, { target: { value: 'save30' } }));
+    await runCheckoutFormEvent(() => fireEvent.click(applyBtn));
+    await waitFor(() => {
+      expect(document.querySelector('[data-checkout-discount-line="true"]')).toHaveTextContent('Promo code (SAVE30): -$30.00');
+    });
+
+    // Adding an add-on changes subtotal -> clears stale discount and surfaces cart-changed warning notice
+    const addOnBtn = await screen.findByRole('button', { name: /Catnip Toy/i });
+    await runCheckoutFormEvent(() => fireEvent.click(addOnBtn));
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-checkout-discount-line="true"]')).toBeNull();
+    });
+    expect((await screen.findAllByText('Your cart changed — please re-apply your promo code to refresh the discount.')).length).toBeGreaterThan(0);
+  });
+
+  it('supports in-checkout 1-click loyalty points redemption that refreshes coupons, auto-selects issued userCouponId, and dispatches loyalty update', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'member-jwt' : null));
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [701]);
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 701,
+        userId: 1,
+        productId: 301,
+        quantity: 2,
+        price: 250,
+        effectivePrice: 250,
+        productName: 'Organic Pet Food',
+        stock: 15,
+        productStatus: 'ACTIVE',
+        imageUrl: '/food.jpg',
+      }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          subtotal: 500,
+          discountAmount: 0,
+          shippingFee: 30,
+          payableAmount: 530,
+          availableCoupons: [],
+        },
+      })
+      .mockResolvedValue({
+        data: {
+          subtotal: 500,
+          discountAmount: 50,
+          shippingFee: 30,
+          payableAmount: 480,
+          availableCoupons: [{
+            id: 888,
+            couponId: 44,
+            couponName: 'Loyalty $50 Off',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 300,
+            reductionAmount: 50,
+            status: 'UNUSED',
+          }],
+        },
+      });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
+      data: {
+        pointsBalance: 600,
+        tierMultiplier: 1.5,
+        rewardCatalog: [
+          { code: 'REWARD_50', pointsCost: 500, reductionAmount: 50, thresholdAmount: 300, validDays: 30 },
+          { code: 'REWARD_120', pointsCost: 1000, reductionAmount: 120, thresholdAmount: 600, validDays: 30 },
+        ],
+      },
+    });
+    (loyaltyApi.redeemReward as jest.Mock).mockResolvedValue({
+      data: {
+        pointsBalance: 100,
+        coupon: { id: 44, name: 'Loyalty $50 Off', code: 'LOY50' },
+        userCoupon: { id: 888, couponId: 44, couponName: 'Loyalty $50 Off', status: 'UNUSED' },
+      },
+    });
+
+    const loyaltyEvents: Array<CustomEvent> = [];
+    const onLoyaltyUpdated = (event: Event) => { loyaltyEvents.push(event as CustomEvent); };
+    window.addEventListener('shop:loyalty-updated', onLoyaltyUpdated);
+
+    try {
+      renderCheckout();
+
+      const redeemSection = await waitFor(() => {
+        const el = document.querySelector('[data-checkout-loyalty-redeem="true"]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+      expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 600 pts');
+      const redeemBtn = redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement;
+      expect(redeemBtn).not.toBeNull();
+      expect(redeemSection.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_120"]')).toBeNull();
+
+      await runCheckoutFormEvent(() => fireEvent.click(redeemBtn));
+
+      await waitFor(() => {
+        expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
+      });
+      await waitFor(() => {
+        expect(couponApi.quote).toHaveBeenCalledWith(expect.objectContaining({ userCouponId: 888 }), expect.any(Object));
+      });
+      expect(loyaltyEvents.length).toBeGreaterThan(0);
+      expect(loyaltyEvents[loyaltyEvents.length - 1].detail).toEqual({ pointsBalance: 100 });
+      expect(redeemSection.querySelector('[data-checkout-loyalty-balance="true"]')).toHaveTextContent('Available: 100 pts');
+      expect(redeemSection.querySelector('[data-checkout-loyalty-insufficient="true"]')).toHaveTextContent(
+        'Earn 400 more pts to unlock a reward voucher.',
+      );
+      expect((await screen.findAllByText('Voucher redeemed and applied to your checkout!')).length).toBeGreaterThan(0);
+    } finally {
+      window.removeEventListener('shop:loyalty-updated', onLoyaltyUpdated);
+    }
   });
 });

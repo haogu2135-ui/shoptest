@@ -8,10 +8,13 @@ jest.mock('../api', () => ({
   paymentApi: { getChannels: jest.fn(), create: jest.fn() },
 }));
 
+const mockUseMarket = jest.fn(() => ({
+  currency: 'MXN' as string | undefined,
+  formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+}));
+
 jest.mock('../hooks/useMarket', () => ({
-  useMarket: () => ({
-    formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
-  }),
+  useMarket: () => mockUseMarket(),
 }));
 
 jest.mock('../i18n', () => {
@@ -25,6 +28,8 @@ jest.mock('../i18n', () => {
     'pages.checkout.paymentRequired': 'Select payment',
     'pages.checkout.paymentUnavailable': 'Payment methods are temporarily unavailable',
     'pages.checkout.paymentUnavailableDescription': 'Please try again later.',
+    'pages.checkout.mxnBillingDisclosure': 'Displayed in {currency}; final payment settles in MXN ({amount}).',
+    'pages.cart.fxRateNotice': 'Exchange rates are indicative.',
     'pages.payment.amount': 'Amount {amount}',
     'pages.payment.channelFallback': 'Secure payment channel',
     'pages.payment.confirm': 'Confirm payment',
@@ -73,6 +78,10 @@ describe('Payment channel loading', () => {
   beforeEach(() => {
     (paymentApi.getChannels as jest.Mock).mockReset();
     (paymentApi.create as jest.Mock).mockReset();
+    mockUseMarket.mockReturnValue({
+      currency: 'MXN',
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
   });
 
   it('loads configured channels and selects the recommended method', async () => {
@@ -153,5 +162,34 @@ describe('Payment channel loading', () => {
     expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
     const css = require('fs').readFileSync(require('path').resolve(__dirname, 'Payment.css'), 'utf8') as string;
     expect(css).toMatch(/\.payment-modal__method:focus-visible\s*\{[\s\S]*?outline:\s*2px solid #124734;[\s\S]*?outline-offset:\s*2px;/);
+  });
+
+  it('renders MXN billing disclosure for non-MXN currencies and hides it for MXN', async () => {
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [channel] });
+    mockUseMarket.mockReturnValue({
+      currency: 'USD',
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+
+    const { unmount } = render(
+      <Payment amount={250} orderId={12} orderNo="SO-12" onSuccess={jest.fn()} onCancel={jest.fn()} />,
+    );
+
+    expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
+    const disclosure = document.querySelector('[data-payment-mxn-disclosure="true"]');
+    expect(disclosure).not.toBeNull();
+    expect(disclosure).toHaveTextContent('Displayed in USD; final payment settles in MXN');
+    expect(disclosure).toHaveTextContent('Exchange rates are indicative.');
+    unmount();
+
+    mockUseMarket.mockReturnValue({
+      currency: 'MXN',
+      formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    });
+    render(
+      <Payment amount={250} orderId={12} orderNo="SO-12" onSuccess={jest.fn()} onCancel={jest.fn()} />,
+    );
+    expect(await screen.findByRole('radio', { name: /Stripe/ })).toBeChecked();
+    expect(document.querySelector('[data-payment-mxn-disclosure="true"]')).toBeNull();
   });
 });

@@ -452,4 +452,88 @@ describe('Seckill page', () => {
     const mxnDialog = await screen.findByRole('dialog');
     expect(mxnDialog.querySelector('[data-seckill-mxn-disclosure="true"]')).toBeNull();
   });
+
+  it('wires WCAG roving tabIndex, aria-controls/tabpanel, and Arrow/Home/End keyboard navigation on campaign tabs', async () => {
+    const upcomingCampaign = {
+      ...sampleCampaign,
+      id: 2,
+      title: 'Tomorrow Preview Deal',
+      state: 'UPCOMING',
+      startAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endAt: new Date(Date.now() + 7_200_000).toISOString(),
+      items: [{ ...sampleCampaign.items[0], id: 20, productName: 'Upcoming Cat Fountain', sold: 0, quota: 10, remaining: 10 }],
+    };
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({ data: [sampleCampaign, upcomingCampaign] });
+
+    renderSeckill();
+
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    const allTab = screen.getByRole('tab', { name: /All Campaigns/i });
+    const liveTab = screen.getByRole('tab', { name: /Live Now/i });
+    const upcomingTab = screen.getByRole('tab', { name: /Upcoming/i });
+    const tabpanel = screen.getByRole('tabpanel');
+
+    expect(allTab).toHaveAttribute('tabindex', '0');
+    expect(liveTab).toHaveAttribute('tabindex', '-1');
+    expect(upcomingTab).toHaveAttribute('tabindex', '-1');
+    expect(allTab).toHaveAttribute('aria-controls', tabpanel.id);
+    expect(tabpanel).toHaveAttribute('aria-labelledby', allTab.id);
+
+    fireEvent.keyDown(allTab, { key: 'ArrowRight' });
+    expect(liveTab).toHaveAttribute('aria-selected', 'true');
+    expect(liveTab).toHaveAttribute('tabindex', '0');
+    expect(allTab).toHaveAttribute('tabindex', '-1');
+    expect(tabpanel).toHaveAttribute('aria-labelledby', liveTab.id);
+
+    fireEvent.keyDown(liveTab, { key: 'End' });
+    expect(upcomingTab).toHaveAttribute('aria-selected', 'true');
+    expect(upcomingTab).toHaveAttribute('tabindex', '0');
+    expect(screen.getByText('Tomorrow Preview Deal')).toBeInTheDocument();
+    expect(screen.queryByText('Weekend Flash Deal')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(upcomingTab, { key: 'Home' });
+    expect(allTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Weekend Flash Deal')).toBeInTheDocument();
+  });
+
+  it('persists idempotency key across network-timeout retries and rotates after terminal 4xx error', async () => {
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [sampleCampaign] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', market: 'GLOBAL' }],
+    });
+    (seckillApi.purchase as jest.Mock)
+      .mockRejectedValueOnce(new Error('Network Timeout'))
+      .mockRejectedValueOnce({ response: { status: 409, data: { error: 'Limit reached' } } })
+      .mockResolvedValueOnce({ data: { orderNo: 'SK-ORDER-1' } });
+
+    renderSeckill();
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const addressInput = within(dialog).getByLabelText('Shipping address');
+    fireEvent.change(addressInput, { target: { value: 'Av Reforma 222, CDMX' } });
+
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Confirm purchase' });
+    // Attempt 1: network timeout (non-terminal)
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(1));
+    const firstKey = (seckillApi.purchase as jest.Mock).mock.calls[0][2];
+    expect(typeof firstKey).toBe('string');
+
+    // Attempt 2: retry after network timeout reuses exact same key, then fails with terminal 409
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(2));
+    const secondKey = (seckillApi.purchase as jest.Mock).mock.calls[1][2];
+    expect(secondKey).toBe(firstKey);
+
+    // Attempt 3: after terminal 409 error, a fresh idempotency key is generated
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(3));
+    const thirdKey = (seckillApi.purchase as jest.Mock).mock.calls[2][2];
+    expect(thirdKey).not.toBe(firstKey);
+    expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-ORDER-1');
+  });
 });

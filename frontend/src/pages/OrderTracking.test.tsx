@@ -1143,4 +1143,99 @@ describe('OrderTracking after-sales return and refund polish', () => {
       (hasStoredValue as jest.Mock).mockImplementation(() => false);
     }
   });
+
+  it('builds structured OrderReorderResponse diff for guest reorders and opens ReorderSummaryModal on stock/price/unavailability changes', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    const { dispatchDomEvent } = require('../utils/domEvents');
+    const { productApi } = require('../api');
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          { id: 21, productId: 601, quantity: 4, price: 100, productName: 'Deluxe Carrier' },
+          { id: 22, productId: 602, quantity: 1, price: 35, productName: 'Sold Out Collar' },
+        ],
+        order: makeTrackedOrder({
+          id: 95,
+          orderNo: 'SO202606080095',
+          status: 'COMPLETED',
+          guestOrder: true,
+        }),
+      },
+    });
+    (productApi.getByIds as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 601, name: 'Deluxe Carrier', price: 120, effectivePrice: 120, stock: 2, status: 'ACTIVE' },
+        { id: 602, name: 'Sold Out Collar', price: 35, effectivePrice: 35, stock: 0, status: 'ACTIVE' },
+      ],
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080095' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const reorderBtn = await screen.findByRole('button', { name: /Buy again/i });
+    fireEvent.click(reorderBtn);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-reorder-summary-modal="true"]')).not.toBeNull();
+    });
+    expect(document.querySelector('[data-profile-reorder-adjusted="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-profile-reorder-unavailable="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-profile-reorder-price-changes="true"]')).not.toBeNull();
+    expect(dispatchDomEvent).not.toHaveBeenCalledWith('shop:open-cart');
+    unmount();
+  });
+
+  it('opens CartDrawer directly without ReorderSummaryModal when guest reorder has zero diffs', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    const { dispatchDomEvent } = require('../utils/domEvents');
+    const { productApi } = require('../api');
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          { id: 31, productId: 701, quantity: 2, price: 80, productName: 'Clean Reorder Bed' },
+        ],
+        order: makeTrackedOrder({
+          id: 96,
+          orderNo: 'SO202606080096',
+          status: 'COMPLETED',
+          guestOrder: true,
+        }),
+      },
+    });
+    (productApi.getByIds as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 701, name: 'Clean Reorder Bed', price: 80, effectivePrice: 80, stock: 10, status: 'ACTIVE' },
+      ],
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080096' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const reorderBtn = await screen.findByRole('button', { name: /Buy again/i });
+    fireEvent.click(reorderBtn);
+
+    await waitFor(() => {
+      expect(dispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
+    });
+    expect(document.querySelector('[data-reorder-summary-modal="true"]')).toBeNull();
+    unmount();
+  });
 });
