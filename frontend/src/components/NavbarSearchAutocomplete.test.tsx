@@ -343,4 +343,18 @@ describe('Navbar Live Search Autocomplete', () => {
     fireEvent.click(smallPetsBtn);
     expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=small%20pets');
   });
+
+  it('routes popular suggestion chips and quick buttons to canonical search queries', () => {
+    renderNavbar();
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+
+    const popularChip = screen.getByRole('option', { name: /dog toys/i });
+    fireEvent.click(popularChip);
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=toys');
+
+    const litterButton = screen.getByRole('button', { name: 'cat litter' });
+    fireEvent.click(litterButton);
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=litter');
+  });
 });

@@ -662,7 +662,8 @@
       "publishConfirm": "Publish this flash-sale campaign live now?",
       "endAfterStart": "End time must be later than start time.",
       "closeModal": "Close campaign modal",
-      "loadErrorTitle": "Unable to load flash-sale campaigns"
+      "loadErrorTitle": "Unable to load flash-sale campaigns",
+      "baseMxnInputHint": "Flash-sale prices are stored and validated in base MXN."
     },
     "auth": {
       "loginTitle": "Log in",
@@ -1064,7 +1065,8 @@
       "applicableProducts": "Eligible Products",
       "maxClaimsPerUser": "Max Claims Per User",
       "discountPreview": "Preview: {orderAmount} order saves {savings}",
-      "privateScope": "Private (Loyalty)"
+      "privateScope": "Private (Loyalty)",
+      "baseMxnInputHint": "Stored in base MXN regardless of display currency."
     },
     "cart": {
       "title": "Cart",
@@ -1795,7 +1797,10 @@
       "loyaltyRedeemButton": "Redeem {points} pts for {amount} off",
       "loyaltyRedeemSuccess": "Voucher redeemed and applied to your checkout!",
       "loyaltyRedeemFailed": "Unable to redeem points right now. Please try again.",
-      "loyaltyRedeemInsufficient": "Earn {needed} more pts to unlock a reward voucher."
+      "loyaltyRedeemInsufficient": "Earn {needed} more pts to unlock a reward voucher.",
+      "loyaltyRedeemMinSpend": "Min. spend {amount}",
+      "loyaltyRedeemAddMore": "Add {amount} more to use on this order",
+      "loyaltyRedeemWalletOnly": "Voucher saved to your wallet. Add more items to meet the minimum spend for this order."
     },
     "orderTracking": {
       "title": "Track order",
@@ -3363,7 +3368,16 @@
       "packingSlipQty": "Qty",
       "packingSlipTotal": "Total",
       "returnApproved": "Return Approved",
-      "returnRefunding": "Return Refunding"
+      "returnRefunding": "Return Refunding",
+      "internalNotesTitle": "Internal ops notes",
+      "internalNotesPlaceholder": "Add an internal handoff note for warehouse, support, or finance...",
+      "internalNotesAdd": "Add note",
+      "internalNotesEmpty": "No internal notes yet.",
+      "internalNotesAdded": "Internal note added",
+      "internalNotesFailed": "Failed to load or save internal notes",
+      "timelineTitle": "Order event timeline",
+      "timelineEmpty": "No timeline events recorded yet.",
+      "timelineFailed": "Failed to load order timeline"
     },
     "logisticsCarriers": {
       "title": "Carrier configuration",
@@ -3573,7 +3587,9 @@
         "DOCKER_STOP": "Stop Docker container",
         "DOCKER_RESTART": "Restart Docker container",
         "LOYALTY_POINTS_ADJUST": "Adjust loyalty points",
-        "ABANDONED_CART_REMIND": "Send abandoned-cart reminders"
+        "ABANDONED_CART_REMIND": "Send abandoned-cart reminders",
+        "PRODUCT_BATCH_UPDATE": "Bulk product update",
+        "ORDER_INTERNAL_NOTE_ADD": "Add order internal note"
       },
       "resourceTypeLabels": {
         "USER": "User",
@@ -3929,7 +3945,28 @@
       "zeroStockConfirmTitle": "Set stock to 0 for selected products?",
       "zeroStockConfirmDescription": "Setting stock to 0 will immediately mark {count} product(s) as out of stock on the storefront.",
       "zeroStockConfirmOk": "Yes, set stock to 0",
-      "pageFilterNotice": "Stock level filter applies to the current page ({shown} of {total} items shown)."
+      "pageFilterNotice": "Stock level filter applies to the current page ({shown} of {total} items shown).",
+      "stockLedgerButton": "Stock ledger",
+      "stockLedgerTitle": "Stock movement ledger — {product}",
+      "stockLedgerEmpty": "No stock movements recorded yet.",
+      "stockLedgerEvent": "Event",
+      "stockLedgerDelta": "Delta",
+      "stockLedgerBeforeAfter": "Before → After",
+      "stockLedgerActor": "Actor",
+      "stockLedgerReason": "Reason / Ref",
+      "stockLedgerTime": "Time",
+      "stockLedgerEventLabels": {
+        "CHECKOUT": "Order checkout",
+        "CANCEL": "Order cancel",
+        "RETURN": "Return restock",
+        "REFUND": "Refund restock",
+        "SECKILL": "Flash sale",
+        "ADMIN_EDIT": "Admin edit",
+        "BATCH_ADJUST": "Batch adjust",
+        "IMPORT": "CSV import",
+        "ORDER_RESERVE": "Order reserve",
+        "ORDER_RESTOCK": "Order restock"
+      }
     },
     "productAdmin": {
       "title": "Products",
@@ -4291,7 +4328,21 @@
       "fbtPreviewFailed": "Failed to load Frequently Bought Together preview",
       "fbtSourceCoPurchase": "Co-purchase ({count}x)",
       "fbtSourceFallback": "Category fallback",
-      "fbtPreviewRefresh": "Refresh pairings"
+      "fbtPreviewRefresh": "Refresh pairings",
+      "batchEditButton": "Bulk Edit ({count})",
+      "batchEditModalTitle": "Bulk edit selected products",
+      "batchEditModeLabel": "Update field",
+      "batchEditModeSetPrice": "Set exact price (MXN)",
+      "batchEditModePercentDelta": "Adjust price by percentage (%)",
+      "batchEditModeSetOriginalPrice": "Set original / compare-at price (MXN)",
+      "batchEditModeSetCategory": "Change category",
+      "batchEditModeSetFeatured": "Set featured flag",
+      "batchEditValueLabel": "New value",
+      "batchEditPercentHint": "Use positive numbers to increase or negative numbers to discount (e.g. -10 for 10% off). Floor is 0.01 MXN.",
+      "batchEditBaseMxnHint": "All product prices are stored in base MXN.",
+      "batchEditSubmit": "Apply bulk update",
+      "batchEditSuccess": "Updated {count} products.",
+      "batchEditFailed": "Bulk product update failed"
     },
     "productList": {
       "title": "Categories",
@@ -4446,7 +4497,8 @@
       "recoveryChipDogFood": "Dog food",
       "recoveryChipCatTreats": "Cat treats",
       "recoveryChipToys": "Pet toys",
-      "recoveryChipBestsellers": "Bestsellers"
+      "recoveryChipBestsellers": "Bestsellers",
+      "petShopForChip": "Shop for {pet}"
     },
     "compare": {
       "title": "Product comparison",
@@ -4951,7 +5003,10 @@
       "fbtFreeShippingUnlocked": "This bundle unlocks free shipping!",
       "fbtFreeShippingRemaining": "Add {amount} more to unlock free shipping",
       "loyaltyEarnEstimate": "Earn ~{points} Paw Points on this item",
-      "loyaltyEarnSignInHint": "Sign in to earn ~{points} Paw Points"
+      "loyaltyEarnSignInHint": "Sign in to earn ~{points} Paw Points",
+      "petAutoFitTitle": "Recommended for {pet}",
+      "petAutoFitHint": "Based on {pet} ({weight} kg): recommended size {size}",
+      "petAutoFitApplySize": "Select size {size}"
     },
     "permissions": {
       "title": "Permission management",
@@ -5197,7 +5252,9 @@
     "productReview": {
       "customerPhotosTitle": "Customer Photos ({count})",
       "verifiedPurchaseBadge": "Verified Purchase",
-      "reviewedVariantLabel": "Option: {variant}"
+      "reviewedVariantLabel": "Option: {variant}",
+      "photoLightboxBy": "Photo by {user}",
+      "photoLightboxRating": "{rating} / 5 stars"
     }
   }
 }

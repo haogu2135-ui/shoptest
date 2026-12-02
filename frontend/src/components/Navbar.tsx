@@ -66,16 +66,25 @@ export type LoyaltyUpdatedEventDetail = {
 const NAV_SEARCH_MAX_LENGTH = 80;
 const NAV_SEARCH_SUGGEST_DEBOUNCE_MS = 250;
 const NAV_SEARCH_SUGGEST_LIMIT = 8;
-const POPULAR_SUGGESTION_KEYS = [
-  'nav.suggestions.dogToys',
-  'nav.suggestions.catLitter',
-  'nav.suggestions.petBeds',
-  'nav.suggestions.leashes',
+const POPULAR_SUGGESTIONS = [
+  { key: 'nav.suggestions.dogToys', query: 'toys' },
+  { key: 'nav.suggestions.catLitter', query: 'litter' },
+  { key: 'nav.suggestions.petBeds', query: 'bed' },
+  { key: 'nav.suggestions.leashes', query: 'leash' },
 ] as const;
+
+const POPULAR_SUGGESTION_QUERY_BY_KEY: Record<string, string> = {
+  'nav.suggestions.dogFood': 'food',
+  'nav.suggestions.catTreats': 'treats',
+  'nav.suggestions.dogToys': 'toys',
+  'nav.suggestions.catLitter': 'litter',
+  'nav.suggestions.petBeds': 'bed',
+  'nav.suggestions.leashes': 'leash',
+};
 
 type NavSuggestOption =
   | { id: string; kind: 'recent'; value: string }
-  | { id: string; kind: 'popular'; value: string }
+  | { id: string; kind: 'popular'; value: string; query: string }
   | { id: string; kind: 'keyword'; value: string }
   | { id: string; kind: 'category'; category: SearchSuggestCategory }
   | { id: string; kind: 'product'; product: SearchSuggestProduct }
@@ -832,7 +841,8 @@ const Navbar: React.FC = () => {
   };
 
   const searchBySuggestion = (key: string) => {
-    const keyword = normalizeNavKeyword(t(key));
+    const canonicalQuery = POPULAR_SUGGESTION_QUERY_BY_KEY[key];
+    const keyword = normalizeNavKeyword(canonicalQuery || t(key));
     if (keyword) navigate(`/products?keyword=${encodeURIComponent(keyword)}`);
   };
 
@@ -843,7 +853,9 @@ const Navbar: React.FC = () => {
 
   const trimmedSearchQuery = normalizeNavKeyword(searchQuery);
   const popularSuggestionTerms = useMemo(
-    () => POPULAR_SUGGESTION_KEYS.map((key) => ({ key, label: normalizeNavKeyword(t(key)) })).filter((item) => Boolean(item.label)),
+    () => POPULAR_SUGGESTIONS
+      .map((item) => ({ key: item.key, label: normalizeNavKeyword(t(item.key)), query: item.query }))
+      .filter((item) => Boolean(item.label)),
     [t],
   );
 
@@ -943,7 +955,7 @@ const Navbar: React.FC = () => {
         options.push({ id: `${suggestListboxId}-recent-${index}`, kind: 'recent', value: term });
       });
       popularSuggestionTerms.forEach((item, index) => {
-        options.push({ id: `${suggestListboxId}-popular-${index}`, kind: 'popular', value: item.label });
+        options.push({ id: `${suggestListboxId}-popular-${index}`, kind: 'popular', value: item.label, query: item.query });
       });
       return options;
     }
@@ -963,7 +975,7 @@ const Navbar: React.FC = () => {
         options.push({ id: `${suggestListboxId}-fallback-recent-${index}`, kind: 'recent', value: term });
       });
       popularSuggestionTerms.forEach((item, index) => {
-        options.push({ id: `${suggestListboxId}-fallback-popular-${index}`, kind: 'popular', value: item.label });
+        options.push({ id: `${suggestListboxId}-fallback-popular-${index}`, kind: 'popular', value: item.label, query: item.query });
       });
     }
 
@@ -1030,6 +1042,11 @@ const Navbar: React.FC = () => {
     }
     if (option.kind === 'product') {
       navigate(`/products/${option.product.id}`);
+      return;
+    }
+    if (option.kind === 'popular') {
+      setSearchQuery(option.value);
+      handleSearch(option.query || option.value);
       return;
     }
     setSearchQuery(option.value);

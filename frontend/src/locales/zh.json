@@ -662,7 +662,8 @@
       "publishConfirm": "确认立即发布上线该秒杀活动吗？",
       "endAfterStart": "结束时间必须晚于开始时间。",
       "closeModal": "关闭活动弹窗",
-      "loadErrorTitle": "无法加载秒杀活动列表"
+      "loadErrorTitle": "无法加载秒杀活动列表",
+      "baseMxnInputHint": "秒杀价均以基础货币 MXN 存储与校验。"
     },
     "support": {
       "title": "在线客服",
@@ -977,7 +978,8 @@
       "applicableProducts": "适用商品",
       "maxClaimsPerUser": "每人限领次数",
       "discountPreview": "预览：满 {orderAmount} 可省 {savings}",
-      "privateScope": "专属（积分兑换）"
+      "privateScope": "专属（积分兑换）",
+      "baseMxnInputHint": "无论当前展示币种如何，金额均按基础货币 MXN 保存。"
     },
     "cart": {
       "title": "购物车",
@@ -1537,7 +1539,8 @@
       "recoveryChipDogFood": "狗粮",
       "recoveryChipCatTreats": "猫零食",
       "recoveryChipToys": "宠物玩具",
-      "recoveryChipBestsellers": "热销爆款"
+      "recoveryChipBestsellers": "热销爆款",
+      "petShopForChip": "为 {pet} 挑选"
     },
     "compare": {
       "title": "商品对比",
@@ -2055,7 +2058,10 @@
       "loyaltyRedeemButton": "用 {points} 积分兑换立减 {amount}",
       "loyaltyRedeemSuccess": "积分优惠券已兑换并自动应用到本次结算！",
       "loyaltyRedeemFailed": "暂时无法兑换积分，请稍后重试。",
-      "loyaltyRedeemInsufficient": "再赚取 {needed} 积分即可兑换奖励优惠券。"
+      "loyaltyRedeemInsufficient": "再赚取 {needed} 积分即可兑换奖励优惠券。",
+      "loyaltyRedeemMinSpend": "满 {amount} 可用",
+      "loyaltyRedeemAddMore": "还差 {amount} 即可在本单使用",
+      "loyaltyRedeemWalletOnly": "优惠券已存入卡包，继续加购满足门槛后即可在本单使用。"
     },
     "orderTracking": {
       "title": "订单追踪",
@@ -3074,7 +3080,16 @@
       "packingSlipQty": "数量",
       "packingSlipTotal": "合计",
       "returnApproved": "退货已批准",
-      "returnRefunding": "退货退款中"
+      "returnRefunding": "退货退款中",
+      "internalNotesTitle": "内部运营备注",
+      "internalNotesPlaceholder": "添加仅供仓储、客服或财务可见的内部交接备注...",
+      "internalNotesAdd": "添加备注",
+      "internalNotesEmpty": "暂无内部备注。",
+      "internalNotesAdded": "内部备注已添加",
+      "internalNotesFailed": "加载或保存内部备注失败",
+      "timelineTitle": "订单事件时间线",
+      "timelineEmpty": "暂无订单事件记录。",
+      "timelineFailed": "加载订单时间线失败"
     },
     "logisticsCarriers": {
       "title": "快递公司配置",
@@ -3344,7 +3359,28 @@
       "zeroStockConfirmTitle": "确认将所选商品库存设为 0 吗？",
       "zeroStockConfirmDescription": "将库存设为 0 会立即把 {count} 件商品在前台标记为售罄。",
       "zeroStockConfirmOk": "确认设为 0",
-      "pageFilterNotice": "库存状态筛选仅作用于当前页（当前显示 {shown} / {total} 项）。"
+      "pageFilterNotice": "库存状态筛选仅作用于当前页（当前显示 {shown} / {total} 项）。",
+      "stockLedgerButton": "库存流水",
+      "stockLedgerTitle": "库存变动流水 — {product}",
+      "stockLedgerEmpty": "暂无库存变动记录。",
+      "stockLedgerEvent": "事件类型",
+      "stockLedgerDelta": "变动",
+      "stockLedgerBeforeAfter": "变动前 → 变动后",
+      "stockLedgerActor": "操作人",
+      "stockLedgerReason": "原因 / 关联单据",
+      "stockLedgerTime": "时间",
+      "stockLedgerEventLabels": {
+        "CHECKOUT": "下单扣减",
+        "CANCEL": "取消回补",
+        "RETURN": "退货回补",
+        "REFUND": "退款回补",
+        "SECKILL": "秒杀扣减",
+        "ADMIN_EDIT": "后台编辑",
+        "BATCH_ADJUST": "批量调库存",
+        "IMPORT": "表格导入",
+        "ORDER_RESERVE": "订单预扣库存",
+        "ORDER_RESTOCK": "订单退回补库"
+      }
     },
     "productAdmin": {
       "title": "商品",
@@ -3706,7 +3742,21 @@
       "fbtPreviewFailed": "加载常买搭配预览失败",
       "fbtSourceCoPurchase": "共同购买 ({count}次)",
       "fbtSourceFallback": "类目兜底",
-      "fbtPreviewRefresh": "刷新搭配"
+      "fbtPreviewRefresh": "刷新搭配",
+      "batchEditButton": "批量编辑（{count}）",
+      "batchEditModalTitle": "批量编辑所选商品",
+      "batchEditModeLabel": "更新方式",
+      "batchEditModeSetPrice": "设置固定售价（MXN）",
+      "batchEditModePercentDelta": "按百分比调价（%）",
+      "batchEditModeSetOriginalPrice": "设置原价 / 划线价（MXN）",
+      "batchEditModeSetCategory": "修改分类",
+      "batchEditModeSetFeatured": "设置精选状态",
+      "batchEditValueLabel": "新值",
+      "batchEditPercentHint": "正数表示涨价，负数表示降价（如 -10 表示九折），最低保留 0.01 MXN。",
+      "batchEditBaseMxnHint": "所有商品价格均以基础货币 MXN 保存。",
+      "batchEditSubmit": "应用批量更新",
+      "batchEditSuccess": "已更新 {count} 件商品。",
+      "batchEditFailed": "批量更新商品失败"
     },
     "productDetail": {
       "notFound": "商品不存在",
@@ -3922,7 +3972,10 @@
       "fbtFreeShippingUnlocked": "此组合已满足包邮条件！",
       "fbtFreeShippingRemaining": "再加 {amount} 即可享包邮",
       "loyaltyEarnEstimate": "购买本商品预计可得约 {points} 积分",
-      "loyaltyEarnSignInHint": "登录购买预计可得约 {points} 积分"
+      "loyaltyEarnSignInHint": "登录购买预计可得约 {points} 积分",
+      "petAutoFitTitle": "为 {pet} 推荐尺码",
+      "petAutoFitHint": "根据 {pet}（{weight} kg）的体型档案，推荐 {size} 码",
+      "petAutoFitApplySize": "一键选 {size} 码"
     },
     "profile": {
       "printReceipt": "打印购物凭证",
@@ -4704,7 +4757,9 @@
         "DOCKER_STOP": "停止容器",
         "DOCKER_RESTART": "重启容器",
         "LOYALTY_POINTS_ADJUST": "人工调整会员积分",
-        "ABANDONED_CART_REMIND": "发送弃单召回提醒"
+        "ABANDONED_CART_REMIND": "发送弃单召回提醒",
+        "PRODUCT_BATCH_UPDATE": "批量更新商品",
+        "ORDER_INTERNAL_NOTE_ADD": "添加订单内部备注"
       },
       "resourceTypeLabels": {
         "USER": "用户",
@@ -5197,7 +5252,9 @@
     "productReview": {
       "customerPhotosTitle": "买家实拍 ({count})",
       "verifiedPurchaseBadge": "已购验证",
-      "reviewedVariantLabel": "所购规格：{variant}"
+      "reviewedVariantLabel": "所购规格：{variant}",
+      "photoLightboxBy": "由 {user} 晒图",
+      "photoLightboxRating": "{rating} / 5 星"
     }
   }
 }

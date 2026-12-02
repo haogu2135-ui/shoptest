@@ -571,7 +571,9 @@
         "DOCKER_STOP": "Detener contenedor Docker",
         "DOCKER_RESTART": "Reiniciar contenedor Docker",
         "LOYALTY_POINTS_ADJUST": "Ajustar puntos de lealtad",
-        "ABANDONED_CART_REMIND": "Enviar recordatorios de carrito"
+        "ABANDONED_CART_REMIND": "Enviar recordatorios de carrito",
+        "PRODUCT_BATCH_UPDATE": "Actualización masiva de productos",
+        "ORDER_INTERNAL_NOTE_ADD": "Agregar nota interna de pedido"
       },
       "resourceTypeLabels": {
         "USER": "Usuario",
@@ -1275,7 +1277,28 @@
       "zeroStockConfirmTitle": "¿Establecer el stock en 0 para los productos seleccionados?",
       "zeroStockConfirmDescription": "Establecer el stock en 0 marcará de inmediato {count} producto(s) como agotados en la tienda.",
       "zeroStockConfirmOk": "Sí, establecer en 0",
-      "pageFilterNotice": "El filtro de nivel de stock se aplica solo a la página actual (mostrando {shown} de {total})."
+      "pageFilterNotice": "El filtro de nivel de stock se aplica solo a la página actual (mostrando {shown} de {total}).",
+      "stockLedgerButton": "Historial de stock",
+      "stockLedgerTitle": "Historial de movimientos — {product}",
+      "stockLedgerEmpty": "Aún no hay movimientos de stock registrados.",
+      "stockLedgerEvent": "Evento",
+      "stockLedgerDelta": "Cambio",
+      "stockLedgerBeforeAfter": "Antes → Después",
+      "stockLedgerActor": "Responsable",
+      "stockLedgerReason": "Motivo / Referencia",
+      "stockLedgerTime": "Fecha",
+      "stockLedgerEventLabels": {
+        "CHECKOUT": "Compra / pedido",
+        "CANCEL": "Cancelación",
+        "RETURN": "Devolución",
+        "REFUND": "Reembolso",
+        "SECKILL": "Venta relámpago",
+        "ADMIN_EDIT": "Edición manual",
+        "BATCH_ADJUST": "Ajuste masivo",
+        "IMPORT": "Importación CSV",
+        "ORDER_RESERVE": "Reserva de pedido",
+        "ORDER_RESTOCK": "Reposición de pedido"
+      }
     },
     "productAdmin": {
       "title": "Productos",
@@ -1637,7 +1660,21 @@
       "fbtPreviewFailed": "No se pudo cargar la vista previa de comprados juntos",
       "fbtSourceCoPurchase": "Compra conjunta ({count}x)",
       "fbtSourceFallback": "Respaldo de categoría",
-      "fbtPreviewRefresh": "Actualizar combinaciones"
+      "fbtPreviewRefresh": "Actualizar combinaciones",
+      "batchEditButton": "Edición masiva ({count})",
+      "batchEditModalTitle": "Editar productos seleccionados en lote",
+      "batchEditModeLabel": "Campo a actualizar",
+      "batchEditModeSetPrice": "Fijar precio exacto (MXN)",
+      "batchEditModePercentDelta": "Ajustar precio por porcentaje (%)",
+      "batchEditModeSetOriginalPrice": "Fijar precio original / anterior (MXN)",
+      "batchEditModeSetCategory": "Cambiar categoría",
+      "batchEditModeSetFeatured": "Definir destacado",
+      "batchEditValueLabel": "Nuevo valor",
+      "batchEditPercentHint": "Usa números positivos para subir o negativos para descontar (ej. -10 para 10% menos). Mínimo 0.01 MXN.",
+      "batchEditBaseMxnHint": "Todos los precios se guardan en MXN base.",
+      "batchEditSubmit": "Aplicar actualización masiva",
+      "batchEditSuccess": "Se actualizaron {count} productos.",
+      "batchEditFailed": "No se pudo completar la actualización masiva"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -1919,7 +1956,8 @@
       "applicableProducts": "Productos elegibles",
       "maxClaimsPerUser": "Máximo de canjes por usuario",
       "discountPreview": "Vista previa: pedido de {orderAmount} ahorra {savings}",
-      "privateScope": "Privado (Lealtad)"
+      "privateScope": "Privado (Lealtad)",
+      "baseMxnInputHint": "Se guarda en MXN base sin importar la moneda mostrada."
     },
     "adminOrders": {
       "title": "Pedidos",
@@ -2125,7 +2163,16 @@
       "packingSlipQty": "Cant.",
       "packingSlipTotal": "Total",
       "returnApproved": "Devolución aprobada",
-      "returnRefunding": "Reembolso en curso"
+      "returnRefunding": "Reembolso en curso",
+      "internalNotesTitle": "Notas internas de operación",
+      "internalNotesPlaceholder": "Agrega una nota interna para almacén, soporte o finanzas...",
+      "internalNotesAdd": "Agregar nota",
+      "internalNotesEmpty": "Aún no hay notas internas.",
+      "internalNotesAdded": "Nota interna agregada",
+      "internalNotesFailed": "No se pudieron cargar o guardar las notas internas",
+      "timelineTitle": "Cronología del pedido",
+      "timelineEmpty": "Aún no hay eventos registrados.",
+      "timelineFailed": "No se pudo cargar la cronología del pedido"
     },
     "adminReviews": {
       "title": "Reseñas",
@@ -2248,6 +2295,9 @@
       "customer360ViewOrder": "Ver pedido",
       "customer360InsertOrderSnippet": "Insertar estado",
       "customer360NoPermission": "Se requieren permisos adicionales de pedidos o lealtad para ver esta sección."
+    },
+    "adminSeckill": {
+      "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base."
     }
   },
   "adminLayout": {

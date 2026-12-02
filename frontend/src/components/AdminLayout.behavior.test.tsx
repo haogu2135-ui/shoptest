@@ -25,6 +25,7 @@ jest.mock('../api/admin', () => ({
       data: { openCount: 0, acknowledgedCount: 0, resolvedCount: 0, openBySeverity: {}, checkedAt: '' },
     }),
     getOrdersPage: jest.fn().mockResolvedValue({ data: { items: [] } }),
+    getUsersPage: jest.fn().mockResolvedValue({ data: { items: [] } }),
     getUsers: jest.fn().mockResolvedValue({ data: [] }),
     getProducts: jest.fn().mockResolvedValue({ data: { items: [] } }),
   },
@@ -380,6 +381,7 @@ describe('AdminLayout session preservation & header upgrades', () => {
       { keyword: '9001', page: 0, size: 5 },
       expect.objectContaining({ signal: expect.any(Object) }),
     );
+    expect(adminApi.getUsersPage).not.toHaveBeenCalled();
     expect(adminApi.getUsers).not.toHaveBeenCalled();
 
     const orderOption = await screen.findByRole('option', { name: /#ORD-9001/i });
@@ -389,5 +391,73 @@ describe('AdminLayout session preservation & header upgrades', () => {
       expect(screen.getByTestId('admin-location')).toHaveTextContent('/admin/orders?keyword=ORD-9001');
     });
     expect(screen.queryByTestId('admin-command-palette')).not.toBeInTheDocument();
+  });
+
+  it('uses paginated getUsersPage and wires ARIA combobox + scrollIntoView on the Command Palette', async () => {
+    (userApi.getProfile as jest.Mock).mockResolvedValue({
+      data: { id: 6, username: 'ops_users', email: 'ops@shopmx.com', role: 'ADMIN', roleCode: 'ADMIN' },
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['dashboard', 'users'] },
+    });
+    (adminApi.getUsersPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          { id: 101, username: 'sofia_mx', email: 'sofia@shopmx.com', role: 'USER' },
+          { id: 102, username: 'sofia_vip', email: 'vip@shopmx.com', role: 'USER' },
+        ],
+      },
+    });
+
+    const scrollSpy = jest.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <Routes>
+            <Route path="/admin/*" element={<AdminLayout />}>
+              <Route path="dashboard" element={<div data-testid="dashboard-outlet">Dashboard Page</div>} />
+              <Route path="users" element={<div data-testid="users-outlet">Users Page</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByTestId('dashboard-outlet')).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      const paletteInput = await screen.findByTestId('admin-command-palette-input');
+      expect(paletteInput).toHaveAttribute('role', 'combobox');
+      expect(paletteInput).toHaveAttribute('aria-expanded', 'true');
+      const controlsId = paletteInput.getAttribute('aria-controls');
+      expect(controlsId).toBeTruthy();
+      expect(document.getElementById(controlsId!)).toHaveAttribute('role', 'listbox');
+
+      fireEvent.change(paletteInput, { target: { value: 'sofia' } });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 260));
+      });
+
+      expect(adminApi.getUsersPage).toHaveBeenCalledWith(
+        { keyword: 'sofia', page: 1, size: 5 },
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
+      expect(adminApi.getUsers).not.toHaveBeenCalled();
+
+      const firstOption = await screen.findByRole('option', { name: /sofia_mx/i });
+      const secondOption = await screen.findByRole('option', { name: /sofia_vip/i });
+      expect(firstOption.id).toBeTruthy();
+      expect(secondOption.id).toBeTruthy();
+      expect(paletteInput).toHaveAttribute('aria-activedescendant', firstOption.id);
+
+      scrollSpy.mockClear();
+      fireEvent.keyDown(paletteInput, { key: 'ArrowDown' });
+      expect(paletteInput).toHaveAttribute('aria-activedescendant', secondOption.id);
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 });

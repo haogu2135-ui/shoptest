@@ -637,19 +637,21 @@ export const adminApi = {
         );
     },
     getOrdersPage: (
-        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean; page?: number; size?: number },
+        params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean; userId?: number; page?: number; size?: number },
         options?: ApiRequestOptions,
     ) => {
         const normalizedInvoiceRequested = params?.invoiceRequested === undefined ? undefined : Boolean(params.invoiceRequested);
+        const normalizedUserId = params?.userId == null ? undefined : (normalizePositiveInt(params.userId) || undefined);
         const normalizedParams = {
             status: normalizeTextParam(params?.status, 40) || undefined,
             search: normalizeTextParam(params?.search, 120) || undefined,
             quick: normalizeTextParam(params?.quick, 40) || undefined,
             ...(normalizedInvoiceRequested !== undefined ? { invoiceRequested: normalizedInvoiceRequested } : {}),
+            ...(normalizedUserId !== undefined ? { userId: normalizedUserId } : {}),
             page: normalizeBoundedPositiveInt(params?.page, 1, 100000),
             size: normalizeBoundedPositiveInt(params?.size, 20, 100),
         };
-        const cacheKey = `page:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.quick || ''}:${normalizedInvoiceRequested ?? ''}:${normalizedParams.page}:${normalizedParams.size}`;
+        const cacheKey = `page:${normalizedParams.status || ''}:${normalizedParams.search || ''}:${normalizedParams.quick || ''}:${normalizedInvoiceRequested ?? ''}:${normalizedUserId ?? ''}:${normalizedParams.page}:${normalizedParams.size}`;
         return cachedGet(
             adminOrderCache,
             adminOrderRequests,
@@ -730,6 +732,13 @@ export const adminApi = {
     },
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
+    getOrderNotes: (orderId: number, options?: ApiRequestOptions) => api.get<AdminOrderInternalNote[]>(`/admin/orders/${toPathId(orderId)}/notes`, withRequestOptions({}, options)).then(withArrayData),
+    addOrderNote: (orderId: number, content: string, options?: ApiRequestOptions) => postWithOptions<AdminOrderInternalNote>(
+        `/admin/orders/${toPathId(orderId)}/notes`,
+        { content: normalizeTextParam(content, 1000) },
+        options,
+    ),
+    getOrderTimeline: (orderId: number, options?: ApiRequestOptions) => api.get<AdminOrderTimelineEvent[]>(`/admin/orders/${toPathId(orderId)}/timeline`, withRequestOptions({}, options)).then(withArrayData),
     syncOrderPayment: (paymentId: number, options?: ApiRequestOptions) => postWithOptions<AdminPayment>(`/admin/orders/payments/${toPathId(paymentId)}/sync`, null, options).finally(clearAdminOrderCache),
     getProducts: (params?: { keyword?: string; categoryId?: number; status?: string; level?: InventoryLevelFilter | string; featured?: boolean; discount?: boolean; minPrice?: number; maxPrice?: number; page?: number; size?: number; sort?: string }, options?: ApiRequestOptions) =>
         api.get<AdminProductPage | Product[]>('/admin/products', withRequestOptions({
@@ -765,6 +774,31 @@ export const adminApi = {
             amount: normalizeNonNegativeIntParam(payload.amount, 0, 1_000_000),
         }, options).finally(() => clearAdminProductCaches());
     },
+    batchUpdateProducts: (payload: AdminProductBatchUpdateRequest, options?: ApiRequestOptions) => {
+        const normalizedMode = normalizeTextParam(payload.mode, 32).toUpperCase();
+        const mode: AdminProductBatchUpdateMode = (
+            normalizedMode === 'SET_PRICE'
+            || normalizedMode === 'PRICE_PERCENT_DELTA'
+            || normalizedMode === 'SET_ORIGINAL_PRICE'
+            || normalizedMode === 'SET_CATEGORY'
+            || normalizedMode === 'SET_FEATURED'
+        ) ? normalizedMode : 'SET_PRICE';
+        return postWithOptions<AdminProductBatchUpdateResponse>('/admin/products/batch-update', {
+            productIds: normalizePositiveIntList(payload.productIds, 100),
+            mode,
+            value: payload.value,
+        }, options).finally(() => clearAdminProductCaches());
+    },
+    getProductStockLedger: (
+        productId: number,
+        params?: { page?: number; size?: number },
+        options?: ApiRequestOptions,
+    ) => api.get<AdminProductStockLedgerPage>(`/admin/products/${toPathId(productId)}/stock-ledger`, withRequestOptions({
+        params: {
+            page: normalizeNonNegativeIntParam(params?.page, 0, 1_000_000),
+            size: normalizeBoundedPositiveInt(params?.size, 20, 100),
+        },
+    }, options)),
     exportInventory: (
         params?: { keyword?: string; categoryId?: number; level?: InventoryLevelFilter | string },
         options?: ApiRequestOptions,

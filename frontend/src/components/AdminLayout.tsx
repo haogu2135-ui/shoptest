@@ -54,6 +54,10 @@ import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import message from './ShopMessage';
 import './AdminLayout.css';
 import '../styles/admin-table-selection.css';
+import '../styles/admin-shared.css';
+
+const COMMAND_PALETTE_LISTBOX_ID = 'admin-command-palette-listbox';
+const buildCommandOptionDomId = (itemId: string) => `admin-command-option-${itemId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
 const { Header, Sider, Content } = Layout;
 const Title = ShopTypography.Title;
@@ -460,12 +464,26 @@ const AdminLayout: React.FC = () => {
     return map;
   }, [commandPaletteItems]);
 
+  const activeCommandOptionId = useMemo(() => {
+    if (!commandPaletteOpen || commandPaletteItems.length === 0) return undefined;
+    const activeItem = commandPaletteItems[commandActiveIndex];
+    return activeItem ? buildCommandOptionDomId(activeItem.id) : undefined;
+  }, [commandActiveIndex, commandPaletteItems, commandPaletteOpen]);
+
   useEffect(() => {
     setCommandActiveIndex((current) => {
       if (commandPaletteItems.length === 0) return 0;
       return current >= commandPaletteItems.length ? 0 : current;
     });
   }, [commandPaletteItems.length]);
+
+  useEffect(() => {
+    if (!commandPaletteOpen || !activeCommandOptionId || typeof document === 'undefined') return;
+    const activeElement = document.getElementById(activeCommandOptionId);
+    if (activeElement && typeof activeElement.scrollIntoView === 'function') {
+      activeElement.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeCommandOptionId, commandActiveIndex, commandPaletteOpen]);
 
   useEffect(() => {
     if (checking || verifyUnavailable || !defaultAdminPath) return;
@@ -512,7 +530,7 @@ const AdminLayout: React.FC = () => {
     }
 
     const canFetchOrders = canSearchOrders && typeof adminApi?.getOrdersPage === 'function';
-    const canFetchUsers = canSearchUsers && typeof adminApi?.getUsers === 'function';
+    const canFetchUsers = canSearchUsers && typeof adminApi?.getUsersPage === 'function';
     const canFetchProducts = canSearchProducts && typeof adminApi?.getProducts === 'function';
     if (!canFetchOrders && !canFetchUsers && !canFetchProducts) {
       setCommandSearching(false);
@@ -560,10 +578,10 @@ const AdminLayout: React.FC = () => {
 
       if (canFetchUsers) {
         tasks.push(
-          adminApi.getUsers({ keyword: trimmedCommandQuery }, { signal: controller.signal })
+          adminApi.getUsersPage({ keyword: trimmedCommandQuery, page: 1, size: COMMAND_PALETTE_ENTITY_LIMIT }, { signal: controller.signal })
             .then((res) => {
               if (!isCurrent()) return;
-              const items = Array.isArray(res?.data) ? res.data : [];
+              const items = Array.isArray(res?.data?.items) ? res.data.items : [];
               setCommandUsers(items.slice(0, COMMAND_PALETTE_ENTITY_LIMIT));
             })
             .catch((error) => {
@@ -1165,6 +1183,12 @@ const AdminLayout: React.FC = () => {
             <SearchOutlined className="admin-layout__commandInputIcon" aria-hidden="true" />
             <input
               type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-haspopup="listbox"
+              aria-expanded={commandPaletteOpen}
+              aria-controls={COMMAND_PALETTE_LISTBOX_ID}
+              aria-activedescendant={activeCommandOptionId}
               value={commandQuery}
               onChange={(event) => {
                 setCommandQuery(event.target.value);
@@ -1184,16 +1208,18 @@ const AdminLayout: React.FC = () => {
               {t('adminLayout.commandPaletteSearching')}
             </div>
           ) : null}
-          <div className="admin-layout__commandResults" role="listbox" aria-label={t('adminLayout.commandPaletteTitle')}>
+          <div id={COMMAND_PALETTE_LISTBOX_ID} className="admin-layout__commandResults" role="listbox" aria-label={t('adminLayout.commandPaletteTitle')}>
             {commandPaletteSections.length > 0 ? commandPaletteSections.map((section) => (
               <div key={section.key} className="admin-layout__commandGroup">
                 <div className="admin-layout__commandGroupLabel">{section.label}</div>
                 {section.items.map((item) => {
                   const index = commandItemIndexById.get(item.id) ?? -1;
                   const isActive = index === commandActiveIndex;
+                  const optionDomId = buildCommandOptionDomId(item.id);
                   return (
                     <button
                       key={item.id}
+                      id={optionDomId}
                       type="button"
                       role="option"
                       aria-selected={isActive}

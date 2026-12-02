@@ -761,6 +761,8 @@ export interface AdminProductBatchUpdateResponse {
 
 export type InventoryStockLedgerEventType =
     | 'CHECKOUT'
+    | 'ORDER_RESERVE'
+    | 'ORDER_RESTOCK'
     | 'CANCEL'
     | 'RETURN'
     | 'REFUND'

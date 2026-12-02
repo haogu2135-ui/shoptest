@@ -1274,7 +1274,8 @@
       "recoveryChipDogFood": "Alimento para perro",
       "recoveryChipCatTreats": "Premios para gato",
       "recoveryChipToys": "Juguetes para mascotas",
-      "recoveryChipBestsellers": "Más vendidos"
+      "recoveryChipBestsellers": "Más vendidos",
+      "petShopForChip": "Comprar para {pet}"
     },
     "compare": {
       "title": "Comparación de productos",
@@ -2022,7 +2023,10 @@
       "loyaltyRedeemButton": "Canjear {points} pts por {amount} de descuento",
       "loyaltyRedeemSuccess": "¡Cupón canjeado y aplicado a tu compra!",
       "loyaltyRedeemFailed": "No se pudieron canjear los puntos en este momento. Inténtalo de nuevo.",
-      "loyaltyRedeemInsufficient": "Acumula {needed} pts más para desbloquear un cupón de recompensa."
+      "loyaltyRedeemInsufficient": "Acumula {needed} pts más para desbloquear un cupón de recompensa.",
+      "loyaltyRedeemMinSpend": "Compra mín. {amount}",
+      "loyaltyRedeemAddMore": "Agrega {amount} más para usarlo en este pedido",
+      "loyaltyRedeemWalletOnly": "Cupón guardado en tu cartera. Agrega más productos para alcanzar el mínimo de este pedido."
     },
     "orderTracking": {
       "title": "Rastrear pedido",
@@ -2336,7 +2340,10 @@
       "fbtFreeShippingUnlocked": "¡Este paquete desbloquea envío gratis!",
       "fbtFreeShippingRemaining": "Agrega {amount} más para envío gratis",
       "loyaltyEarnEstimate": "Gana aprox. {points} puntos con este producto",
-      "loyaltyEarnSignInHint": "Inicia sesión para ganar aprox. {points} puntos"
+      "loyaltyEarnSignInHint": "Inicia sesión para ganar aprox. {points} puntos",
+      "petAutoFitTitle": "Recomendado para {pet}",
+      "petAutoFitHint": "Según {pet} ({weight} kg): talla recomendada {size}",
+      "petAutoFitApplySize": "Seleccionar talla {size}"
     },
     "profile": {
       "printReceipt": "Imprimir recibo",
@@ -2924,7 +2931,9 @@
     "productReview": {
       "customerPhotosTitle": "Fotos de clientes ({count})",
       "verifiedPurchaseBadge": "Compra verificada",
-      "reviewedVariantLabel": "Opción: {variant}"
+      "reviewedVariantLabel": "Opción: {variant}",
+      "photoLightboxBy": "Foto de {user}",
+      "photoLightboxRating": "{rating} / 5 estrellas"
     }
   }
 }
