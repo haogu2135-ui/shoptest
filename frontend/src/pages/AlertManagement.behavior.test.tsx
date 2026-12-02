@@ -390,7 +390,8 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
       expect(adminApi.getAlerts).toHaveBeenCalledTimes(1);
     });
 
-    const categoryInput = screen.getByPlaceholderText('Category');
+    const categoryInput = await screen.findByPlaceholderText('Category');
+    expect(adminApi.getAlerts).toHaveBeenCalledTimes(1);
     fireEvent.change(categoryInput, { target: { value: 'D' } });
     fireEvent.change(categoryInput, { target: { value: 'DA' } });
     fireEvent.change(categoryInput, { target: { value: 'DAT' } });
