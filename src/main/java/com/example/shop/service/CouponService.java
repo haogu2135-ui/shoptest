@@ -340,8 +340,14 @@ public class CouponService implements CouponModule {
         }
         Coupon found = couponRepository.findByCodeIgnoreCase(code)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
+        if (!PUBLIC.equalsIgnoreCase(found.getScope())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
+        }
         Coupon coupon = couponRepository.findByIdForUpdate(found.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
+        if (!PUBLIC.equalsIgnoreCase(coupon.getScope())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
+        }
         if (!"ACTIVE".equals(coupon.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coupon is inactive");
         }
@@ -410,7 +416,10 @@ public class CouponService implements CouponModule {
             throw new IllegalArgumentException("Coupon code is too long");
         }
         Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
-                .orElseThrow(() -> new IllegalArgumentException("Coupon code not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
+        if (!PUBLIC.equalsIgnoreCase(coupon.getScope())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
+        }
         UserCoupon unused = userCouponMapper.findUnusedByCouponIdAndUserId(coupon.getId(), userId);
         if (unused != null) {
             return unused;
@@ -432,8 +441,11 @@ public class CouponService implements CouponModule {
         try {
             return redeemByCode(code, userId);
         } catch (ResponseStatusException e) {
+            if (e.getStatus() == HttpStatus.NOT_FOUND) {
+                throw e;
+            }
             String message = e.getReason() != null ? e.getReason() : "Coupon code is unavailable";
-            if (e.getStatus() == HttpStatus.NOT_FOUND || e.getStatus() == HttpStatus.BAD_REQUEST) {
+            if (e.getStatus() == HttpStatus.BAD_REQUEST) {
                 throw new IllegalArgumentException(message, e);
             }
             throw new IllegalStateException(message, e);
@@ -600,7 +612,9 @@ public class CouponService implements CouponModule {
         BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         if (request == null || request.getCode() == null || request.getCode().isBlank()) {
             BigDecimal baseSubtotal = resolveGuestQuoteSubtotal(request, Map.of());
-            return new GuestCouponQuoteResponse(false, "", null, baseSubtotal, zero, baseSubtotal, "Promo code is required");
+            return new GuestCouponQuoteResponse(
+                    false, "", null, baseSubtotal, zero, baseSubtotal,
+                    "Promo code is required", GuestCouponQuoteResponse.REASON_CODE_REQUIRED);
         }
         String normalizedCode = request.getCode().trim().toUpperCase(Locale.ROOT);
         Map<Long, Product> resolvedProducts = loadProductsForGuestQuote(request.getItems());
@@ -613,36 +627,44 @@ public class CouponService implements CouponModule {
                 : resolveGuestQuoteSubtotal(request, resolvedProducts);
 
         if (normalizedCode.length() > 64) {
-            return new GuestCouponQuoteResponse(false, normalizedCode, null, subtotal, zero, subtotal, "Promo code is invalid");
+            return new GuestCouponQuoteResponse(
+                    false, normalizedCode, null, subtotal, zero, subtotal,
+                    "Promo code is invalid", GuestCouponQuoteResponse.REASON_INVALID_CODE);
         }
 
         Coupon coupon = couponRepository.findByCodeIgnoreCase(normalizedCode).orElse(null);
         // Never leak PRIVATE/ASSIGNED codes to unauthenticated guests.
         if (coupon == null || !PUBLIC.equalsIgnoreCase(coupon.getScope())) {
             return new GuestCouponQuoteResponse(
-                    false, normalizedCode, null, subtotal, zero, subtotal, "Promo code is not valid for guest checkout");
+                    false, normalizedCode, null, subtotal, zero, subtotal,
+                    "Promo code is not valid for guest checkout", GuestCouponQuoteResponse.REASON_COUPON_NOT_FOUND);
         }
         if (!"ACTIVE".equals(coupon.getStatus())) {
             return new GuestCouponQuoteResponse(
-                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is inactive");
+                    false, coupon.getCode(), null, subtotal, zero, subtotal,
+                    "Promo code is inactive", GuestCouponQuoteResponse.REASON_COUPON_INACTIVE);
         }
         LocalDateTime now = LocalDateTime.now();
         if (coupon.getStartAt() != null && now.isBefore(coupon.getStartAt())) {
             return new GuestCouponQuoteResponse(
-                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is not active yet");
+                    false, coupon.getCode(), null, subtotal, zero, subtotal,
+                    "Promo code is not active yet", GuestCouponQuoteResponse.REASON_COUPON_NOT_STARTED);
         }
         if (coupon.getEndAt() != null && now.isAfter(coupon.getEndAt())) {
             return new GuestCouponQuoteResponse(
-                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code has expired");
+                    false, coupon.getCode(), null, subtotal, zero, subtotal,
+                    "Promo code has expired", GuestCouponQuoteResponse.REASON_COUPON_EXPIRED);
         }
         int claimed = coupon.getClaimedQuantity() == null ? 0 : Math.max(0, coupon.getClaimedQuantity());
         if (coupon.getTotalQuantity() != null && (coupon.getTotalQuantity() <= 0 || claimed >= coupon.getTotalQuantity())) {
             return new GuestCouponQuoteResponse(
-                    false, coupon.getCode(), null, subtotal, zero, subtotal, "Promo code is out of stock");
+                    false, coupon.getCode(), null, subtotal, zero, subtotal,
+                    "Promo code is out of stock", GuestCouponQuoteResponse.REASON_COUPON_OUT_OF_STOCK);
         }
         if (subtotal.compareTo(BigDecimal.ZERO) <= 0) {
             return new GuestCouponQuoteResponse(
-                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal, "Cart subtotal must be greater than zero");
+                    false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
+                    "Cart subtotal must be greater than zero", GuestCouponQuoteResponse.REASON_EMPTY_CART);
         }
 
         UserCoupon couponView = toTransientUserCoupon(coupon);
@@ -652,23 +674,24 @@ public class CouponService implements CouponModule {
         if (!APPLICABLE_SCOPE_ALL.equals(applicableScope) && eligibleSubtotal.compareTo(BigDecimal.ZERO) <= 0) {
             return new GuestCouponQuoteResponse(
                     false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
-                    "Promo code is not applicable to selected items");
+                    "Promo code is not applicable to selected items", GuestCouponQuoteResponse.REASON_SCOPE_NOT_APPLICABLE);
         }
         BigDecimal minSpend = defaultMoney(coupon.getThresholdAmount());
         if (eligibleSubtotal.compareTo(minSpend) < 0) {
             return new GuestCouponQuoteResponse(
                     false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
-                    "Order amount does not meet minimum spend of " + minSpend.toPlainString());
+                    "Order amount does not meet minimum spend of " + minSpend.toPlainString(),
+                    GuestCouponQuoteResponse.REASON_MIN_SPEND_NOT_MET);
         }
         BigDecimal discount = calculateDiscount(couponView, eligibleSubtotal);
         if (discount.compareTo(BigDecimal.ZERO) <= 0) {
             return new GuestCouponQuoteResponse(
                     false, coupon.getCode(), coupon.getName(), subtotal, zero, subtotal,
-                    "Promo code cannot be applied to this order");
+                    "Promo code cannot be applied to this order", GuestCouponQuoteResponse.REASON_COUPON_NOT_APPLICABLE);
         }
         BigDecimal finalAmount = subtotal.subtract(discount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         return new GuestCouponQuoteResponse(
-                true, coupon.getCode(), coupon.getName(), subtotal, discount, finalAmount, null);
+                true, coupon.getCode(), coupon.getName(), subtotal, discount, finalAmount, null, null);
     }
 
     private Map<Long, Product> loadProductsForGuestQuote(List<GuestCouponQuoteRequest.GuestQuoteItem> items) {

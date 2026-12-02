@@ -603,6 +603,12 @@ class CommerceSchemaContractTest {
         int dropOldLoyaltyUk = round5Migration.indexOf("DROP INDEX uk_loyalty_event_ref");
         assertTrue(createLoyaltyEventRefIdx > 0 && createLoyaltyRefKeyUk > 0 && dropOldLoyaltyUk > createLoyaltyRefKeyUk,
                 "V17 must add replacement loyalty_ledger indexes before dropping uk_loyalty_event_ref");
+
+        String round6Migration = readResource("db/migration/V18__round6_commercial_integrity.sql");
+        assertTrue(round6Migration.contains("information_schema.statistics"),
+                "V18 should guard index additions idempotently");
+        assertTrue(round6Migration.contains("idx_cart_items_user_updated_qty (user_id, updated_at, quantity)"),
+                "V18 should add covering cart_items (user_id, updated_at, quantity) index for abandoned-cart grouping");
     }
 
     @Test

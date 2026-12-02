@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,11 +14,22 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AdminAnalyticsServiceTest {
@@ -282,18 +294,19 @@ class AdminAnalyticsServiceTest {
         when(analyticsRepository.findStaleAbandonedCartUsers(eq(cutoff), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(candidates);
         when(emailService.trySendAbandonedCartReminderEmail(
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyInt(),
-                org.mockito.ArgumentMatchers.any(BigDecimal.class),
-                org.mockito.ArgumentMatchers.anyString()))
+                anyString(),
+                anyString(),
+                anyInt(),
+                any(BigDecimal.class),
+                anyString(),
+                any(Runnable.class)))
                 .thenReturn(true);
 
         Map<String, Object> dryRun = remindService.remindAbandonedCarts(24, 10, true);
         assertEquals(true, dryRun.get("dryRun"));
         assertEquals(2, dryRun.get("eligibleCount"));
         assertEquals(0, dryRun.get("sent"));
-        org.mockito.Mockito.verifyNoInteractions(emailService);
+        verifyNoInteractions(emailService);
 
         Map<String, Object> firstRun = remindService.remindAbandonedCarts(24, 10, false);
         assertEquals(false, firstRun.get("dryRun"));
@@ -305,5 +318,94 @@ class AdminAnalyticsServiceTest {
         assertEquals(0, secondRun.get("eligibleCount"));
         assertEquals(0, secondRun.get("sent"));
         assertEquals(2, secondRun.get("skippedCooldown"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void remindAbandonedCartsReleasesLocalAndRedisCooldownWhenAsyncEmailFails() {
+        OrderEmailNotificationService emailService = mock(OrderEmailNotificationService.class);
+        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        ObjectProvider<StringRedisTemplate> redisProvider = mock(ObjectProvider.class);
+        when(redisProvider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        when(valueOps.setIfAbsent(eq("shop:abandoned-cart:remind:user:10"), eq("1"), eq(Duration.ofHours(24))))
+                .thenReturn(Boolean.TRUE, Boolean.TRUE);
+
+        AdminAnalyticsService remindService = new AdminAnalyticsService(analyticsRepository, emailService, redisProvider);
+        remindService.setClock(Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC));
+
+        LocalDateTime cutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+        when(analyticsRepository.findStaleAbandonedCartUsers(eq(cutoff), anyInt())).thenReturn(List.of(
+                Map.of("userId", 10L, "username", "alice", "email", "alice@example.com",
+                        "itemCount", 2L, "cartValue", new BigDecimal("250.00"), "topProductName", "Kibble")
+        ));
+
+        ArgumentCaptor<Runnable> onFailureCaptor = ArgumentCaptor.forClass(Runnable.class);
+        when(emailService.trySendAbandonedCartReminderEmail(
+                eq("alice@example.com"), eq("alice"), eq(2), eq(new BigDecimal("250.00")), eq("Kibble"),
+                onFailureCaptor.capture()))
+                .thenReturn(true);
+
+        Map<String, Object> firstRun = remindService.remindAbandonedCarts(24, 10, false);
+        assertEquals(1, firstRun.get("sent"));
+
+        // Simulate async SMTP failure firing the callback
+        onFailureCaptor.getValue().run();
+        verify(redisTemplate).delete("shop:abandoned-cart:remind:user:10");
+
+        // User is eligible again immediately after async failure released the cooldown
+        Map<String, Object> retryRun = remindService.remindAbandonedCarts(24, 10, false);
+        assertEquals(1, retryRun.get("eligibleCount"));
+        assertEquals(1, retryRun.get("sent"));
+        assertEquals(0, retryRun.get("skippedCooldown"));
+    }
+
+    @Test
+    void scheduledAbandonedCartRemindersIsConfigGatedAndUsesSchedulerLease() {
+        OrderEmailNotificationService emailService = mock(OrderEmailNotificationService.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        SchedulerLeaseService leaseService = mock(SchedulerLeaseService.class);
+
+        when(runtimeConfig.getBoolean(AdminAnalyticsService.AUTO_REMIND_ENABLED_KEY, false)).thenReturn(false);
+        AdminAnalyticsService scheduledService = new AdminAnalyticsService(
+                analyticsRepository, emailService, null, runtimeConfig, leaseService);
+        scheduledService.setClock(Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC));
+
+        // Disabled by default -> no lease, no repository query, no emails
+        scheduledService.scheduledAbandonedCartReminders();
+        verifyNoInteractions(leaseService);
+        verifyNoInteractions(analyticsRepository);
+        verifyNoInteractions(emailService);
+
+        // Enable auto-remind, but lease is held by another pod -> skips reminder query
+        when(runtimeConfig.getBoolean(AdminAnalyticsService.AUTO_REMIND_ENABLED_KEY, false)).thenReturn(true);
+        when(runtimeConfig.getInt(AdminAnalyticsService.AUTO_REMIND_STALE_HOURS_KEY, 24)).thenReturn(24);
+        when(runtimeConfig.getInt(AdminAnalyticsService.AUTO_REMIND_LIMIT_KEY, 20)).thenReturn(15);
+        when(leaseService.runWithLease(eq(AdminAnalyticsService.AUTO_REMIND_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenReturn(false);
+        scheduledService.scheduledAbandonedCartReminders();
+        verify(leaseService).runWithLease(eq(AdminAnalyticsService.AUTO_REMIND_LEASE_KEY), any(Duration.class), any(Runnable.class));
+        verify(analyticsRepository, never()).findStaleAbandonedCartUsers(any(), anyInt());
+
+        // Lease acquired -> executes abandoned cart reminders
+        LocalDateTime cutoff = LocalDateTime.of(2026, 6, 14, 12, 0);
+        when(analyticsRepository.findStaleAbandonedCartUsers(eq(cutoff), anyInt())).thenReturn(List.of(
+                Map.of("userId", 10L, "username", "alice", "email", "alice@example.com",
+                        "itemCount", 2L, "cartValue", new BigDecimal("250.00"), "topProductName", "Kibble")
+        ));
+        when(emailService.trySendAbandonedCartReminderEmail(
+                eq("alice@example.com"), eq("alice"), eq(2), eq(new BigDecimal("250.00")), eq("Kibble"), any(Runnable.class)))
+                .thenReturn(true);
+        when(leaseService.runWithLease(eq(AdminAnalyticsService.AUTO_REMIND_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable task = invocation.getArgument(2);
+                    task.run();
+                    return true;
+                });
+
+        scheduledService.scheduledAbandonedCartReminders();
+        verify(emailService).trySendAbandonedCartReminderEmail(
+                eq("alice@example.com"), eq("alice"), eq(2), eq(new BigDecimal("250.00")), eq("Kibble"), any(Runnable.class));
     }
 }

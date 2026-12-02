@@ -262,7 +262,7 @@ class CommercialEnhancementsServiceIntegrationTest {
         req.setCode("  summer_10  ");
         req.setCouponType("DISCOUNT");
         req.setDiscountPercent(90);
-        req.setScope("ASSIGNED");
+        req.setScope("PUBLIC");
         req.setStatus("ACTIVE");
         req.setTotalQuantity(5);
         req.setStartAt(LocalDateTime.now().minusDays(1));

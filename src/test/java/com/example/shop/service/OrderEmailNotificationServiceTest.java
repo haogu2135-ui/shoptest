@@ -17,6 +17,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.mail.Session;
+import javax.mail.internet.MimeMessage;
+
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -265,5 +272,95 @@ class OrderEmailNotificationServiceTest {
                 Locale.forLanguageTag("es-MX"));
         assertTrue(esHtml.contains("lang=\"es-MX\""));
         assertTrue(esHtml.contains("Completar mi pedido"));
+    }
+
+    @Test
+    void abandonedCartReminderInvokesOnFailureCallbackOnAsyncSmtpFailureAndSkipsOnSuccess() {
+        MailAccountProperties properties = new MailAccountProperties();
+        MailAccountProperties.Account account = new MailAccountProperties.Account();
+        account.setHost("smtp.example.com");
+        account.setPort(465);
+        account.setUsername("no-reply@example.com");
+        account.setPassword("mail-password");
+        account.setFrom("no-reply@example.com");
+        properties.setAccounts(List.of(account));
+
+        List<Runnable> queued = new ArrayList<>();
+        OrderEmailNotificationService failingService = new OrderEmailNotificationService(properties, queued::add) {
+            @Override
+            JavaMailSenderImpl createMailSender(MailAccountProperties.Account ignored) {
+                return new JavaMailSenderImpl() {
+                    @Override
+                    public MimeMessage createMimeMessage() {
+                        return new MimeMessage((Session) null);
+                    }
+
+                    @Override
+                    public void send(MimeMessage mimeMessage) {
+                        throw new MailSendException("SMTP timeout");
+                    }
+                };
+            }
+        };
+
+        AtomicInteger failureCalls = new AtomicInteger(0);
+        boolean queuedResult = failingService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree",
+                failureCalls::incrementAndGet);
+        assertTrue(queuedResult);
+        assertEquals(0, failureCalls.get());
+        assertEquals(1, queued.size());
+
+        queued.get(0).run();
+        assertEquals(1, failureCalls.get());
+
+        // Callback exception must be contained and not crash worker thread
+        boolean queuedWithThrowingCallback = failingService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree",
+                Locale.ENGLISH,
+                () -> {
+                    failureCalls.incrementAndGet();
+                    throw new IllegalStateException("callback boom");
+                });
+        assertTrue(queuedWithThrowingCallback);
+        queued.get(1).run();
+        assertEquals(2, failureCalls.get());
+
+        // Successful async SMTP delivery must NOT invoke onFailure
+        List<Runnable> successQueue = new ArrayList<>();
+        OrderEmailNotificationService succeedingService = new OrderEmailNotificationService(properties, successQueue::add) {
+            @Override
+            JavaMailSenderImpl createMailSender(MailAccountProperties.Account ignored) {
+                return new JavaMailSenderImpl() {
+                    @Override
+                    public MimeMessage createMimeMessage() {
+                        return new MimeMessage((Session) null);
+                    }
+
+                    @Override
+                    public void send(MimeMessage mimeMessage) {
+                        // no-op simulated SMTP success
+                    }
+                };
+            }
+        };
+        AtomicInteger successFailureCalls = new AtomicInteger(0);
+        assertTrue(succeedingService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree",
+                successFailureCalls::incrementAndGet));
+        assertEquals(1, successQueue.size());
+        successQueue.get(0).run();
+        assertEquals(0, successFailureCalls.get());
+
+        // RejectedExecutionException invokes onFailure and returns false
+        Executor rejectingExecutor = task -> {
+            throw new RejectedExecutionException("queue full");
+        };
+        OrderEmailNotificationService saturatedService = new OrderEmailNotificationService(properties, rejectingExecutor);
+        AtomicInteger rejectedFailureCalls = new AtomicInteger(0);
+        assertFalse(saturatedService.trySendAbandonedCartReminderEmail(
+                "buyer@example.com", "Alex", 2, new BigDecimal("320.00"), "Cat Tree",
+                rejectedFailureCalls::incrementAndGet));
+        assertEquals(1, rejectedFailureCalls.get());
     }
 }

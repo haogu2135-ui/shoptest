@@ -726,6 +726,8 @@ public class PaymentService implements PaymentModule {
         String paymentIntent = null;
         String chargeId = null;
         String refundReference = null;
+        String currency = null;
+        Long amountRefundedMinor = null;
         boolean fullyRefunded = false;
 
         Object stripeObject = deserializeStripeObjectSafely(event);
@@ -733,11 +735,13 @@ public class PaymentService implements PaymentModule {
             Charge charge = (Charge) stripeObject;
             paymentIntent = trimToNull(charge.getPaymentIntent());
             chargeId = trimToNull(charge.getId());
+            currency = trimToNull(charge.getCurrency());
             if (charge.getRefunds() != null && charge.getRefunds().getData() != null && !charge.getRefunds().getData().isEmpty()) {
                 refundReference = trimToNull(charge.getRefunds().getData().get(0).getId());
             }
             Long amount = charge.getAmount();
             Long amountRefunded = charge.getAmountRefunded();
+            amountRefundedMinor = amountRefunded;
             fullyRefunded = Boolean.TRUE.equals(charge.getRefunded())
                     || (amount != null && amountRefunded != null && amount > 0 && amountRefunded >= amount);
         } else {
@@ -748,12 +752,17 @@ public class PaymentService implements PaymentModule {
             }
             paymentIntent = readText(raw, "payment_intent");
             chargeId = readText(raw, "id");
+            currency = readText(raw, "currency");
             JsonNode refundsData = raw.path("refunds").path("data");
             if (refundsData.isArray() && refundsData.size() > 0) {
                 refundReference = readText(refundsData.get(0), "id");
             }
             long amount = raw.path("amount").asLong(0L);
-            long amountRefunded = raw.path("amount_refunded").asLong(0L);
+            JsonNode amountRefundedNode = raw.get("amount_refunded");
+            long amountRefunded = amountRefundedNode == null || amountRefundedNode.isNull() ? 0L : amountRefundedNode.asLong(0L);
+            if (amountRefundedNode != null && !amountRefundedNode.isNull()) {
+                amountRefundedMinor = amountRefunded;
+            }
             fullyRefunded = raw.path("refunded").asBoolean(false) || (amount > 0L && amountRefunded >= amount);
         }
 
@@ -767,9 +776,38 @@ public class PaymentService implements PaymentModule {
         if (fullyRefunded) {
             return recordExternalProviderRefund(payment, effectiveRef, "Stripe webhook charge.refunded");
         }
+        if (REFUNDED.equals(payment.getStatus())) {
+            log.debug("Stripe webhook partial charge.refunded ignored because payment is already REFUNDED: paymentId={}, ref={}",
+                    payment.getId(), effectiveRef);
+            return payment;
+        }
+        BigDecimal webhookRefundedAmount = fromStripeMinorUnit(amountRefundedMinor, resolveStripeCurrencyForPayment(payment, currency));
+        BigDecimal recordedRefunded = payment.getRefundedAmount() == null
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : payment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+        boolean refAlreadyRecorded = containsRefundReference(payment.getRefundReference(), refundReference)
+                || containsRefundReference(payment.getRefundReference(), effectiveRef);
+        boolean amountAlreadyRecorded = webhookRefundedAmount != null
+                && webhookRefundedAmount.compareTo(BigDecimal.ZERO) > 0
+                && recordedRefunded.compareTo(webhookRefundedAmount) >= 0;
+        if (refAlreadyRecorded || amountAlreadyRecorded) {
+            log.info("Stripe webhook partial charge.refunded already recorded idempotently: paymentId={}, ref={}, recordedRefunded={}, webhookRefunded={}",
+                    payment.getId(), effectiveRef, recordedRefunded, webhookRefundedAmount);
+            return payment;
+        }
+        if (webhookRefundedAmount != null && webhookRefundedAmount.compareTo(BigDecimal.ZERO) > 0) {
+            if (payment.getAmount() != null && webhookRefundedAmount.compareTo(payment.getAmount()) >= 0) {
+                return recordExternalProviderRefund(payment, effectiveRef, "Stripe webhook charge.refunded");
+            }
+            return recordExternalProviderRefund(
+                    payment,
+                    effectiveRef,
+                    "Stripe webhook partial charge.refunded",
+                    webhookRefundedAmount);
+        }
         return markPaymentReconciliationRequiredForPostPaidEvent(
                 payment,
-                "Stripe webhook partial charge.refunded: ref=" + effectiveRef);
+                "Stripe webhook partial charge.refunded missing refunded amount: ref=" + effectiveRef);
     }
 
     private Payment handleStripeDisputeCreatedEvent(Event event) {
@@ -864,13 +902,53 @@ public class PaymentService implements PaymentModule {
             finalizeOrderForExternalProviderRefund(payment, refundedAmount, refundReference, eventLabel);
             return payment;
         }
+        String combinedReference = appendRefundReference(payment.getRefundReference(), refundReference);
+        BigDecimal paymentAmount = payment.getAmount();
+        boolean partialRefund = refundedAmount != null
+                && refundedAmount.compareTo(BigDecimal.ZERO) > 0
+                && paymentAmount != null
+                && refundedAmount.compareTo(paymentAmount) < 0;
+        if (partialRefund) {
+            BigDecimal normalizedRefunded = refundedAmount.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal existingRefunded = payment.getRefundedAmount() == null
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : payment.getRefundedAmount().setScale(2, RoundingMode.HALF_UP);
+            if (containsRefundReference(payment.getRefundReference(), refundReference)
+                    || existingRefunded.compareTo(normalizedRefunded) >= 0) {
+                log.debug("{} partial refund already recorded idempotently: paymentId={}, ref={}, refundedAmount={}",
+                        eventLabel, payment.getId(), refundReference, existingRefunded);
+                return payment;
+            }
+            String nextStatus = RECONCILE_REQUIRED.equals(payment.getStatus()) ? RECONCILE_REQUIRED : PAID;
+            if (PAID.equals(payment.getStatus()) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
+                paymentRepository.markRefunding(payment.getId());
+            }
+            if (PAID.equals(payment.getStatus())
+                    || RECONCILE_REQUIRED.equals(payment.getStatus())
+                    || REFUNDING.equals(payment.getStatus())) {
+                int updated = paymentRepository.recordPartialRefund(
+                        payment.getId(), normalizedRefunded, combinedReference, nextStatus);
+                Payment latest = paymentRepository.findById(payment.getId());
+                if (updated > 0 || (latest != null
+                        && latest.getRefundedAmount() != null
+                        && latest.getRefundedAmount().compareTo(normalizedRefunded) >= 0)) {
+                    Payment finalized = latest == null ? payment : latest;
+                    logPaymentLifecycle(eventLabel + " recorded partial refund", finalized, nextStatus);
+                    finalizeOrderForExternalProviderRefund(finalized, normalizedRefunded, refundReference, eventLabel);
+                    return finalized;
+                }
+            }
+            return markPaymentReconciliationRequiredForPostPaidEvent(
+                    payment,
+                    eventLabel + " partial refund received in unexpected local status=" + payment.getStatus());
+        }
         if (PAID.equals(payment.getStatus()) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
             paymentRepository.markRefunding(payment.getId());
         }
         if (PAID.equals(payment.getStatus())
                 || RECONCILE_REQUIRED.equals(payment.getStatus())
                 || REFUNDING.equals(payment.getStatus())) {
-            int updated = paymentRepository.markRefunded(payment.getId(), refundReference);
+            int updated = paymentRepository.markRefunded(payment.getId(), combinedReference);
             Payment latest = paymentRepository.findById(payment.getId());
             if (updated > 0 || (latest != null && REFUNDED.equals(latest.getStatus()))) {
                 Payment finalized = latest == null ? payment : latest;
@@ -882,6 +960,63 @@ public class PaymentService implements PaymentModule {
         return markPaymentReconciliationRequiredForPostPaidEvent(
                 payment,
                 eventLabel + " received in unexpected local status=" + payment.getStatus());
+    }
+
+    private String resolveStripeCurrencyForPayment(Payment payment, String webhookCurrency) {
+        String normalizedWebhook = trimToNull(webhookCurrency);
+        if (normalizedWebhook != null) {
+            return normalizedWebhook.toUpperCase(Locale.ROOT);
+        }
+        if (paymentChannelConfig != null && payment != null && !isBlank(payment.getChannel())) {
+            PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            if (channel != null) {
+                return resolveCurrency(channel);
+            }
+        }
+        if (paymentChannelConfig != null && !isBlank(paymentChannelConfig.getDefaultCurrency())) {
+            return paymentChannelConfig.getDefaultCurrency().trim().toUpperCase(Locale.ROOT);
+        }
+        return "MXN";
+    }
+
+    private BigDecimal fromStripeMinorUnit(Long minorUnits, String currency) {
+        if (minorUnits == null || minorUnits <= 0L) {
+            return null;
+        }
+        int fractionDigits = currencyFractionDigits(currency == null ? "MXN" : currency.toUpperCase(Locale.ROOT));
+        return BigDecimal.valueOf(minorUnits)
+                .movePointLeft(fractionDigits)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private boolean containsRefundReference(String existingReferences, String candidateReference) {
+        String existing = trimToNull(existingReferences);
+        String candidate = trimToNull(candidateReference);
+        if (existing == null || candidate == null) {
+            return false;
+        }
+        for (String token : existing.split(",")) {
+            if (candidate.equals(token.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String appendRefundReference(String existingReference, String newReference) {
+        String existing = trimToNull(existingReference);
+        String next = trimToNull(newReference);
+        if (existing == null) {
+            return next;
+        }
+        if (next == null || containsRefundReference(existing, next)) {
+            return existing;
+        }
+        String combined = existing + "," + next;
+        if (combined.length() <= 128) {
+            return combined;
+        }
+        return next.length() <= 128 ? next : next.substring(0, 128);
     }
 
     private void finalizeOrderForExternalProviderRefund(Payment payment,

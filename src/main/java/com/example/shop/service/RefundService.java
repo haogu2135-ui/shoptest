@@ -150,7 +150,7 @@ public class RefundService {
             }
             Payment latest = paymentRepository.findLatestByOrderId(order.getId());
             if (latest != null && STATUS_REFUNDING.equals(latest.getStatus())) {
-                assertRefundingNotActivelyInFlight(latest);
+                claimExpiredRefundingPaymentOrThrow(latest);
                 BigDecimal already = safeRefundedAmount(latest);
                 BigDecimal effective = resolveEffectiveRefundAmount(latest, already, requestedAmount);
                 boolean partial = already.add(effective).compareTo(latest.getAmount()) < 0;
@@ -171,7 +171,7 @@ public class RefundService {
             if (STATUS_REFUNDING.equals(latestStatus)) {
                 Payment latest = paymentRepository.findById(payment.getId());
                 Payment target = latest == null ? payment : latest;
-                assertRefundingNotActivelyInFlight(target);
+                claimExpiredRefundingPaymentOrThrow(target);
                 BigDecimal latestAlready = safeRefundedAmount(target);
                 BigDecimal latestEffective = resolveEffectiveRefundAmount(target, latestAlready, requestedAmount);
                 boolean latestPartial = latestAlready.add(latestEffective).compareTo(target.getAmount()) < 0;
@@ -255,13 +255,13 @@ public class RefundService {
                 throw e;
             }
             final String finalizedRefundReference = refundReference;
+            String combinedReference = appendRefundReference(payment.getRefundReference(), finalizedRefundReference);
             if (partialRefund) {
                 BigDecimal cumulativeRefunded = alreadyRefundedAmount.add(effectiveRefundAmount).setScale(2, RoundingMode.HALF_UP);
-                String combinedReference = appendRefundReference(payment.getRefundReference(), finalizedRefundReference);
                 return executeInNewTransaction(() -> finalizePartialRefundedPayment(
                         payment.getId(), cumulativeRefunded, combinedReference, claimedStatus));
             }
-            return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), finalizedRefundReference));
+            return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), combinedReference));
         } finally {
             if (paymentId != null) {
                 inFlightRefundPaymentIds.remove(paymentId);
@@ -286,7 +286,7 @@ public class RefundService {
         if (existing == null) {
             return next;
         }
-        if (next == null || existing.equals(next)) {
+        if (next == null || containsRefundReference(existing, next)) {
             return existing;
         }
         String combined = existing + "," + next;
@@ -294,6 +294,15 @@ public class RefundService {
             return combined;
         }
         return next.length() <= 128 ? next : next.substring(0, 128);
+    }
+
+    private boolean containsRefundReference(String existingReferences, String candidate) {
+        for (String token : existingReferences.split(",")) {
+            if (candidate.equals(token.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Payment finalizeRefundedPayment(Long paymentId, String refundReference) {
@@ -358,13 +367,23 @@ public class RefundService {
         }
     }
 
-    private void assertRefundingNotActivelyInFlight(Payment payment) {
+    private void claimExpiredRefundingPaymentOrThrow(Payment payment) {
         if (payment == null) {
             return;
         }
         Long paymentId = payment.getId();
         if ((paymentId != null && inFlightRefundPaymentIds.contains(paymentId)) || isRecentlyClaimedRefunding(payment)) {
             throw new IllegalStateException("Refund is already in progress for this payment");
+        }
+        if (paymentId != null) {
+            long guardSeconds = refundInFlightGuardSeconds();
+            LocalDateTime cutoff = guardSeconds > 0
+                    ? LocalDateTime.now().minusSeconds(guardSeconds)
+                    : LocalDateTime.now().plusSeconds(1);
+            int claimed = paymentRepository.claimExpiredRefundingPayment(paymentId, cutoff);
+            if (claimed == 0) {
+                throw new IllegalStateException("Refund is already in progress for this payment");
+            }
         }
     }
 
@@ -885,7 +904,10 @@ public class RefundService {
         }
     }
 
-    private boolean isDeterministicRefundRejection(RuntimeException ex) {
+    public boolean isDeterministicRefundRejection(Throwable ex) {
+        if (ex == null) {
+            return false;
+        }
         if (ex instanceof IllegalArgumentException || ex instanceof DeterministicRefundRejectionException) {
             return true;
         }

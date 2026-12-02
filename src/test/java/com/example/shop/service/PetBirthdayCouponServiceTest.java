@@ -1,12 +1,26 @@
 package com.example.shop.service;
 
+import com.example.shop.entity.PetBirthdayCouponConfig;
+import com.example.shop.repository.CouponRepository;
+import com.example.shop.repository.PetBirthdayCouponConfigRepository;
+import com.example.shop.repository.PetBirthdayCouponGrantMapper;
+import com.example.shop.repository.PetProfileMapper;
+import com.example.shop.repository.UserCouponMapper;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class PetBirthdayCouponServiceTest {
     private static final Path SOURCE = Path.of("src/main/java/com/example/shop/service/PetBirthdayCouponService.java");
@@ -60,5 +74,38 @@ class PetBirthdayCouponServiceTest {
         assertTrue(source.contains("grantMapper.deleteByPetIdAndBirthdayYear(pet.getId(), date.getYear());"));
         assertTrue(source.contains("\"pet-profile.max-per-user\", 10"));
         assertTrue(source.contains("birthdayReissuePetLimit()"));
+    }
+
+    @Test
+    void scheduledGrantTodayBirthdayCouponsUsesDistributedSchedulerLease() {
+        PetProfileMapper petProfileMapper = mock(PetProfileMapper.class);
+        CouponRepository couponRepository = mock(CouponRepository.class);
+        PetBirthdayCouponConfigRepository configRepository = mock(PetBirthdayCouponConfigRepository.class);
+        UserCouponMapper userCouponMapper = mock(UserCouponMapper.class);
+        PetBirthdayCouponGrantMapper grantMapper = mock(PetBirthdayCouponGrantMapper.class);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        SchedulerLeaseService leaseService = mock(SchedulerLeaseService.class);
+
+        PetBirthdayCouponService service = new PetBirthdayCouponService(
+                petProfileMapper, couponRepository, configRepository, userCouponMapper, grantMapper, runtimeConfig);
+        service.setSchedulerLeaseService(leaseService);
+
+        when(leaseService.runWithLease(eq(PetBirthdayCouponService.BIRTHDAY_COUPON_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenReturn(false);
+        service.grantTodayBirthdayCoupons();
+        verify(leaseService).runWithLease(eq(PetBirthdayCouponService.BIRTHDAY_COUPON_LEASE_KEY), any(Duration.class), any(Runnable.class));
+        verifyNoInteractions(configRepository);
+
+        PetBirthdayCouponConfig disabledConfig = new PetBirthdayCouponConfig();
+        disabledConfig.setEnabled(false);
+        when(configRepository.findById(1L)).thenReturn(Optional.of(disabledConfig));
+        when(leaseService.runWithLease(eq(PetBirthdayCouponService.BIRTHDAY_COUPON_LEASE_KEY), any(Duration.class), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable task = invocation.getArgument(2);
+                    task.run();
+                    return true;
+                });
+        service.grantTodayBirthdayCoupons();
+        verify(configRepository).findById(1L);
     }
 }

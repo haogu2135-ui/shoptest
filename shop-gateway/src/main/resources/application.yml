@@ -54,7 +54,7 @@ spring:
               - Retry-After
             allowCredentials: true
       default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy Content-Security-Policy Permissions-Policy Strict-Transport-Security, RETAIN_FIRST
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Request-Id X-Content-Type-Options X-Frame-Options Referrer-Policy Content-Security-Policy Permissions-Policy Strict-Transport-Security Cache-Control, RETAIN_FIRST
       routes:
         # Nginx serves the static storefront at / and proxies /api/* to this gateway
         # with the /api prefix stripped. Keep these direct paths alongside the
@@ -69,6 +69,21 @@ spring:
             - Path=/gateway/app/app,/gateway/app/app/**,/gateway/app/errors,/gateway/app/home,/gateway/app/home/**,/gateway/app/sitemap.xml
           filters:
             - StripPrefix=2
+            - name: Retry
+              args:
+                retries: 2
+                series: ""
+                statuses:
+                  - BAD_GATEWAY
+                  - SERVICE_UNAVAILABLE
+                  - GATEWAY_TIMEOUT
+                methods:
+                  - GET
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 500ms
+                  factor: 2
+                  basedOnPreviousValue: false
         - id: shop-identity
           uri: lb://shop-backend
           predicates:
@@ -81,6 +96,21 @@ spring:
             - Path=/gateway/catalog/products,/gateway/catalog/products/**,/gateway/catalog/categories,/gateway/catalog/categories/**,/gateway/catalog/brands,/gateway/catalog/brands/**,/gateway/catalog/reviews,/gateway/catalog/reviews/**,/gateway/catalog/product-questions,/gateway/catalog/product-questions/**,/gateway/catalog/pet-gallery,/gateway/catalog/pet-gallery/**,/gateway/catalog/search,/gateway/catalog/search/**
           filters:
             - StripPrefix=2
+            - name: Retry
+              args:
+                retries: 2
+                series: ""
+                statuses:
+                  - BAD_GATEWAY
+                  - SERVICE_UNAVAILABLE
+                  - GATEWAY_TIMEOUT
+                methods:
+                  - GET
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 500ms
+                  factor: 2
+                  basedOnPreviousValue: false
         - id: shop-customer
           uri: lb://shop-backend
           predicates:
@@ -147,6 +177,9 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,backendReadiness
 
 logging:
   pattern:

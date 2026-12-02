@@ -33,6 +33,7 @@ class AdminAnalyticsRepositoryIntegrationTest {
 
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS payments");
             statement.execute("DROP TABLE IF EXISTS stock_alerts");
             statement.execute("DROP TABLE IF EXISTS cart_items");
             statement.execute("DROP TABLE IF EXISTS user_coupons");
@@ -45,7 +46,7 @@ class AdminAnalyticsRepositoryIntegrationTest {
 
             statement.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, username VARCHAR(80), email VARCHAR(120), role VARCHAR(20), status VARCHAR(20))");
             statement.execute("CREATE TABLE categories (id BIGINT PRIMARY KEY, name VARCHAR(100))");
-            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10, price DECIMAL(10,2) DEFAULT 0.00)");
+            statement.execute("CREATE TABLE products (id BIGINT PRIMARY KEY, name VARCHAR(200), brand VARCHAR(100), category_id BIGINT, stock INT DEFAULT 10, price DECIMAL(10,2) DEFAULT 0.00, status VARCHAR(20) DEFAULT 'ACTIVE')");
             statement.execute("CREATE TABLE coupons (id BIGINT PRIMARY KEY, name VARCHAR(120), code VARCHAR(64))");
             statement.execute("CREATE TABLE orders ("
                     + "id BIGINT PRIMARY KEY, user_id BIGINT, coupon_id BIGINT NULL, status VARCHAR(30), "
@@ -53,6 +54,9 @@ class AdminAnalyticsRepositoryIntegrationTest {
                     + "refunded_amount DECIMAL(10,2) DEFAULT 0.00, "
                     + "shipped_at TIMESTAMP NULL, completed_at TIMESTAMP NULL, "
                     + "refunded_at TIMESTAMP NULL, created_at TIMESTAMP NOT NULL)");
+            statement.execute("CREATE TABLE payments ("
+                    + "id BIGINT PRIMARY KEY, order_id BIGINT, status VARCHAR(30), "
+                    + "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NULL)");
             statement.execute("CREATE TABLE order_items ("
                     + "id BIGINT PRIMARY KEY, order_id BIGINT, product_id BIGINT, quantity INT, price DECIMAL(10,2))");
             statement.execute("CREATE TABLE user_coupons ("
@@ -192,6 +196,48 @@ class AdminAnalyticsRepositoryIntegrationTest {
             assertEquals("alice@example.com", staleUsers.get(0).get("email"));
             assertEquals(2L, ((Number) staleUsers.get(1).get("userid")).longValue());
             assertEquals("bob@example.com", staleUsers.get(1).get("email"));
+        }
+    }
+
+    @Test
+    void commerceHealthQueriesDetectHighDemandLowStockStuckPaymentsAndOverdueShipments() throws Exception {
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            try (Statement statement = session.getConnection().createStatement()) {
+                // Inactive OOS product with active alert must be excluded
+                statement.execute("INSERT INTO products (id, name, brand, category_id, stock, price, status) VALUES "
+                        + "(13, 'Archived Toy', 'MeowPlay', 2, 0, 15.00, 'INACTIVE')");
+                statement.execute("INSERT INTO stock_alerts (id, user_id, product_id, status) VALUES (6, 2, 13, 'ACTIVE')");
+
+                // Payments: 1 stuck REFUNDING (>10m), 1 fresh REFUNDING, 1 stuck RECONCILE_REQUIRED (>1h), 1 fresh RECONCILE_REQUIRED, 1 PAID
+                statement.execute("INSERT INTO payments (id, order_id, status, created_at, updated_at) VALUES "
+                        + "(1, 100, 'REFUNDING', '2026-06-15 10:00:00', '2026-06-15 11:40:00'), "
+                        + "(2, 101, 'REFUNDING', '2026-06-15 11:55:00', '2026-06-15 11:55:00'), "
+                        + "(3, 102, 'RECONCILE_REQUIRED', '2026-06-15 09:00:00', '2026-06-15 10:30:00'), "
+                        + "(4, 103, 'RECONCILE_REQUIRED', '2026-06-15 11:30:00', '2026-06-15 11:30:00'), "
+                        + "(5, 104, 'PAID', '2026-06-10 09:00:00', '2026-06-10 09:00:00')");
+
+                // Orders: 2 overdue PENDING_SHIPMENT (>48h), 1 fresh PENDING_SHIPMENT (<48h)
+                statement.execute("INSERT INTO orders (id, user_id, coupon_id, status, total_amount, created_at) VALUES "
+                        + "(200, 1, NULL, 'PENDING_SHIPMENT', 120.00, '2026-06-12 08:00:00'), "
+                        + "(201, 2, NULL, 'PENDING_SHIPMENT', 90.00, '2026-06-13 11:00:00'), "
+                        + "(202, 3, NULL, 'PENDING_SHIPMENT', 75.00, '2026-06-14 15:00:00')");
+            }
+
+            AdminAnalyticsRepository repo = session.getMapper(AdminAnalyticsRepository.class);
+
+            // Active products with stock <= 5 and ACTIVE stock_alerts: #10 (stock 0, 2 alerts), #11 (stock 5, 1 alert), #12 (stock 0, 1 alert)
+            Map<String, Object> lowStock = repo.highDemandLowStockSummary(5);
+            assertEquals(3L, ((Number) lowStock.get("affectedskucount")).longValue());
+            assertEquals(2L, ((Number) lowStock.get("oosskucount")).longValue());
+            assertEquals(4L, ((Number) lowStock.get("activealertcount")).longValue());
+
+            LocalDateTime now = LocalDateTime.of(2026, 6, 15, 12, 0);
+            Map<String, Object> stuckPayments = repo.stuckPaymentsSummary(now.minusMinutes(10), now.minusHours(1));
+            assertEquals(1L, ((Number) stuckPayments.get("stuckrefundingcount")).longValue());
+            assertEquals(1L, ((Number) stuckPayments.get("stuckreconcilecount")).longValue());
+
+            long overdueShipments = repo.countOverduePendingShipmentOrders(now.minusHours(48));
+            assertEquals(2L, overdueShipments);
         }
     }
 }

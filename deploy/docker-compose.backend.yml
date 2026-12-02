@@ -25,10 +25,10 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
-      - /app/logs
-      - /home/shoptest/logs
-      - /home/shoptest/nacos
+      - /tmp:size=128m
+      - /app/logs:size=64m
+      - /home/shoptest/logs:size=64m
+      - /home/shoptest/nacos:size=64m
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/actuator/health >/dev/null || exit 1"]
       interval: 15s

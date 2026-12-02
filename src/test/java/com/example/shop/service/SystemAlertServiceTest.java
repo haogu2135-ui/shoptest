@@ -4,13 +4,20 @@ import com.example.shop.config.RequestCorrelationFilter;
 import com.example.shop.dto.ClientErrorReportRequest;
 import com.example.shop.dto.SystemAlertBatchActionResponse;
 import com.example.shop.dto.SystemAlertPurgeResponse;
+import com.example.shop.repository.AdminAnalyticsRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -247,5 +254,138 @@ class SystemAlertServiceTest {
                 mock(ObjectProvider.class),
                 mock(ObjectProvider.class),
                 mock(ObjectProvider.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void runSelfCheckRecordsFingerprintedProactiveCommerceHealthAlerts() throws Exception {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        RuntimeConfigService runtimeConfig = runtimeConfig();
+        when(runtimeConfig.getInt("alerts.self-check.memory-used-percent", 90)).thenReturn(101);
+        when(runtimeConfig.getInt("alerts.self-check.disk-used-percent", 90)).thenReturn(101);
+        when(runtimeConfig.getInt("alerts.self-check.commerce.critical-stock-threshold", 5)).thenReturn(5);
+        when(runtimeConfig.getInt("alerts.self-check.commerce.refunding-stuck-minutes", 10)).thenReturn(10);
+        when(runtimeConfig.getInt("alerts.self-check.commerce.reconcile-stuck-minutes", 60)).thenReturn(60);
+        when(runtimeConfig.getInt("alerts.self-check.commerce.shipment-sla-hours", 48)).thenReturn(48);
+
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.isValid(2)).thenReturn(true);
+        ObjectProvider<DataSource> dsProvider = mock(ObjectProvider.class);
+        when(dsProvider.getIfAvailable()).thenReturn(dataSource);
+
+        AdminAnalyticsRepository analyticsRepository = mock(AdminAnalyticsRepository.class);
+        ObjectProvider<AdminAnalyticsRepository> analyticsProvider = mock(ObjectProvider.class);
+        when(analyticsProvider.getIfAvailable()).thenReturn(analyticsRepository);
+
+        Instant fixedNow = Instant.parse("2026-06-15T12:00:00Z");
+        LocalDateTime now = LocalDateTime.of(2026, 6, 15, 12, 0);
+        when(analyticsRepository.highDemandLowStockSummary(5)).thenReturn(Map.of(
+                "affectedSkuCount", 3L,
+                "oosSkuCount", 2L,
+                "activeAlertCount", 9L));
+        when(analyticsRepository.stuckPaymentsSummary(now.minusMinutes(10), now.minusMinutes(60))).thenReturn(Map.of(
+                "stuckRefundingCount", 1L,
+                "stuckReconcileCount", 2L));
+        when(analyticsRepository.countOverduePendingShipmentOrders(now.minusHours(48))).thenReturn(4L);
+
+        SystemAlertService service = new SystemAlertService(
+                jdbcTemplate,
+                runtimeConfig,
+                dsProvider,
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                analyticsProvider,
+                mock(ObjectProvider.class));
+        service.setClock(Clock.fixed(fixedNow, ZoneOffset.UTC));
+
+        service.runSelfCheck();
+
+        verify(jdbcTemplate).update(
+                startsWith("INSERT INTO system_alerts"),
+                eq("WARNING"),
+                eq(SystemAlertService.STATUS_OPEN),
+                eq("SELF_CHECK"),
+                eq(SystemAlertService.CATEGORY_COMMERCE_OOS_HIGH_DEMAND),
+                eq("High-demand SKUs are out of stock or critical"),
+                anyString(),
+                eq("self-check:commerce:oos-high-demand"),
+                eq("affectedSkus=3, oosSkus=2, activeAlerts=9, stockThreshold=5"));
+
+        verify(jdbcTemplate).update(
+                startsWith("INSERT INTO system_alerts"),
+                eq("ERROR"),
+                eq(SystemAlertService.STATUS_OPEN),
+                eq("SELF_CHECK"),
+                eq(SystemAlertService.CATEGORY_COMMERCE_PAYMENT_STUCK),
+                eq("Payments stuck in REFUNDING or RECONCILE_REQUIRED"),
+                anyString(),
+                eq("self-check:commerce:payment-stuck"),
+                eq("stuckRefunding=1, stuckReconcile=2, refundingMinutes=10, reconcileMinutes=60"));
+
+        verify(jdbcTemplate).update(
+                startsWith("INSERT INTO system_alerts"),
+                eq("WARNING"),
+                eq(SystemAlertService.STATUS_OPEN),
+                eq("SELF_CHECK"),
+                eq(SystemAlertService.CATEGORY_COMMERCE_SHIPMENT_SLA_OVERDUE),
+                eq("Pending shipments exceeded fulfillment SLA"),
+                anyString(),
+                eq("self-check:commerce:shipment-sla-overdue"),
+                eq("overdueOrders=4, slaHours=48"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void scheduledSelfCheckUsesDistributedSchedulerLeaseAndHandlesAbsentAnalyticsRepository() throws Exception {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        RuntimeConfigService runtimeConfig = runtimeConfig();
+        when(runtimeConfig.getBoolean("alerts.self-check.enabled", true)).thenReturn(true);
+        when(runtimeConfig.getLong("alerts.self-check.lease-seconds", 55L)).thenReturn(55L);
+        when(runtimeConfig.getInt("alerts.self-check.memory-used-percent", 90)).thenReturn(101);
+        when(runtimeConfig.getInt("alerts.self-check.disk-used-percent", 90)).thenReturn(101);
+
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.isValid(2)).thenReturn(true);
+        ObjectProvider<DataSource> dsProvider = mock(ObjectProvider.class);
+        when(dsProvider.getIfAvailable()).thenReturn(dataSource);
+
+        SchedulerLeaseService leaseService = mock(SchedulerLeaseService.class);
+        ObjectProvider<SchedulerLeaseService> leaseProvider = mock(ObjectProvider.class);
+        when(leaseProvider.getIfAvailable()).thenReturn(leaseService);
+
+        SystemAlertService service = new SystemAlertService(
+                jdbcTemplate,
+                runtimeConfig,
+                dsProvider,
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
+                null,
+                leaseProvider);
+
+        // Lease held elsewhere -> skips runSelfCheck
+        when(leaseService.runWithLease(eq(SystemAlertService.SELF_CHECK_LEASE_KEY), eq(Duration.ofSeconds(55)), any(Runnable.class)))
+                .thenReturn(false);
+        service.scheduledSelfCheck();
+        verify(leaseService).runWithLease(eq(SystemAlertService.SELF_CHECK_LEASE_KEY), eq(Duration.ofSeconds(55)), any(Runnable.class));
+        verifyNoInteractions(dataSource);
+
+        // Lease acquired -> runs self-check cleanly even with null analytics repository
+        when(leaseService.runWithLease(eq(SystemAlertService.SELF_CHECK_LEASE_KEY), eq(Duration.ofSeconds(55)), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable task = invocation.getArgument(2);
+                    task.run();
+                    return true;
+                });
+        service.scheduledSelfCheck();
+        verify(dataSource).getConnection();
+        verifyNoInteractions(jdbcTemplate);
     }
 }

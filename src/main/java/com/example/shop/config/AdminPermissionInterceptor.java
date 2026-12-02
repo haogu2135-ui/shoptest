@@ -100,7 +100,8 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
     private boolean isReadOnlyUserLoyaltyRequest(HttpServletRequest request, String path) {
         return HttpMethod.GET.matches(request.getMethod())
                 && path != null
-                && path.matches("^/admin/users/[^/]+/loyalty(?:/ledger)?$");
+                && ("/admin/loyalty/summary".equals(path)
+                || path.matches("^/admin/users/[^/]+/loyalty(?:/ledger)?$"));
     }
 
     private boolean isLoyaltyAdjustRequest(HttpServletRequest request, String path) {
@@ -111,18 +112,33 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
     }
 
     private String resolvePath(HttpServletRequest request) {
+        String rawPath;
         String servletPath = request.getServletPath();
         if (servletPath != null && !servletPath.isEmpty()) {
-            return servletPath;
+            rawPath = servletPath;
+        } else {
+            String requestUri = request.getRequestURI();
+            if (requestUri == null) {
+                return "";
+            }
+            String contextPath = request.getContextPath();
+            if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
+                rawPath = requestUri.substring(contextPath.length());
+            } else {
+                rawPath = requestUri;
+            }
         }
-        String requestUri = request.getRequestURI();
-        if (requestUri == null) {
-            return "";
+        return stripTrailingSlashes(rawPath);
+    }
+
+    private String stripTrailingSlashes(String path) {
+        if (path == null || path.length() <= 1) {
+            return path == null ? "" : path;
         }
-        String contextPath = request.getContextPath();
-        if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
-            return requestUri.substring(contextPath.length());
+        int end = path.length();
+        while (end > 1 && path.charAt(end - 1) == '/') {
+            end--;
         }
-        return requestUri;
+        return end == path.length() ? path : path.substring(0, end);
     }
 }

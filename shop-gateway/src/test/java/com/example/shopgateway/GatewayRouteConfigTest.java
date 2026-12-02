@@ -3,18 +3,28 @@ package com.example.shopgateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cloud.gateway.config.GatewayProperties;
 import org.springframework.cloud.gateway.config.GlobalCorsProperties;
+import org.springframework.cloud.gateway.filter.FilterDefinition;
+import org.springframework.cloud.gateway.filter.GatewayFilter;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.route.RouteDefinition;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +37,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GatewayRouteConfigTest {
     @Autowired
     private RouteLocator routeLocator;
+
+    @Autowired
+    private GatewayProperties gatewayProperties;
 
     @Autowired
     private GlobalCorsProperties globalCorsProperties;
@@ -182,6 +195,147 @@ class GatewayRouteConfigTest {
             .contains("Permissions-Policy")
             .contains("Strict-Transport-Security")
             .contains("X-Frame-Options")
+            .contains("Cache-Control")
             .contains("RETAIN_FIRST");
+        assertThat(environment.getProperty("management.endpoint.health.probes.enabled")).isEqualTo("true");
+        assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
+            .contains("readinessState")
+            .contains("backendReadiness");
+    }
+
+    @Test
+    void retryFilterIsConfiguredOnlyOnSafePublicReadRoutesWithGetAndTransientStatuses() {
+        Set<String> routesWithRetry = gatewayProperties.getRoutes().stream()
+            .filter(route -> route.getFilters().stream().anyMatch(f -> "Retry".equalsIgnoreCase(f.getName())))
+            .map(RouteDefinition::getId)
+            .collect(Collectors.toSet());
+
+        assertThat(routesWithRetry).containsExactlyInAnyOrder("shop-app", "shop-catalog");
+
+        for (String safeRouteId : List.of("shop-app", "shop-catalog")) {
+            RouteDefinition routeDef = gatewayProperties.getRoutes().stream()
+                .filter(route -> safeRouteId.equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+            FilterDefinition retryDef = routeDef.getFilters().stream()
+                .filter(f -> "Retry".equalsIgnoreCase(f.getName()))
+                .findFirst()
+                .orElseThrow();
+
+            Map<String, String> args = retryDef.getArgs();
+            assertThat(args.get("retries")).isEqualTo("2");
+            assertThat(args.get("series")).isEmpty();
+            assertThat(args.entrySet().stream()
+                .filter(e -> e.getKey().startsWith("methods"))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList()))
+                .containsExactly("GET");
+            assertThat(args.entrySet().stream()
+                .filter(e -> e.getKey().startsWith("statuses"))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList()))
+                .containsExactlyInAnyOrder("BAD_GATEWAY", "SERVICE_UNAVAILABLE", "GATEWAY_TIMEOUT");
+            assertThat(args.get("backoff.firstBackoff")).isEqualTo("100ms");
+            assertThat(args.get("backoff.maxBackoff")).isEqualTo("500ms");
+        }
+    }
+
+    @Test
+    void retryFilterRetriesGetOnTransient502_503_504ButNeverRetriesPostOr500() {
+        Route catalogRoute = routeLocator.getRoutes()
+            .filter(route -> "shop-catalog".equals(route.getId()))
+            .next()
+            .block();
+        assertThat(catalogRoute).isNotNull();
+
+        // 1) GET + transient 503 twice then 200 succeeds on attempt #3 (2 retries)
+        AtomicInteger transientAttempts = new AtomicInteger();
+        MockServerWebExchange getRecoveryExchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/gateway/catalog/products").build()
+        );
+        executeRouteFilters(catalogRoute.getFilters(), getRecoveryExchange, (ex) -> Mono.defer(() -> {
+            int attempt = transientAttempts.incrementAndGet();
+            ex.getResponse().setStatusCode(attempt <= 2 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK);
+            return Mono.empty();
+        })).block();
+        assertThat(transientAttempts.get()).isEqualTo(3);
+        assertThat(getRecoveryExchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        // 2) GET + 502 and 504 both retry up to 2 times (3 total attempts)
+        for (HttpStatus retryableStatus : List.of(HttpStatus.BAD_GATEWAY, HttpStatus.GATEWAY_TIMEOUT)) {
+            AtomicInteger attempts = new AtomicInteger();
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/gateway/catalog/categories").build()
+            );
+            executeRouteFilters(catalogRoute.getFilters(), exchange, (ex) -> Mono.defer(() -> {
+                attempts.incrementAndGet();
+                ex.getResponse().setStatusCode(retryableStatus);
+                return Mono.empty();
+            })).block();
+            assertThat(attempts.get())
+                .as("Expected 3 total attempts (1 + 2 retries) for GET %s", retryableStatus)
+                .isEqualTo(3);
+        }
+
+        // 3) GET + 500 Internal Server Error must NOT retry (series cleared)
+        AtomicInteger internalErrorAttempts = new AtomicInteger();
+        MockServerWebExchange get500Exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/gateway/catalog/products/1").build()
+        );
+        executeRouteFilters(catalogRoute.getFilters(), get500Exchange, (ex) -> Mono.defer(() -> {
+            internalErrorAttempts.incrementAndGet();
+            ex.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            return Mono.empty();
+        })).block();
+        assertThat(internalErrorAttempts.get()).isEqualTo(1);
+
+        // 4) POST + 503 must NEVER retry
+        AtomicInteger postAttempts = new AtomicInteger();
+        MockServerWebExchange post503Exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/gateway/catalog/reviews").build()
+        );
+        executeRouteFilters(catalogRoute.getFilters(), post503Exchange, (ex) -> Mono.defer(() -> {
+            postAttempts.incrementAndGet();
+            ex.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+            return Mono.empty();
+        })).block();
+        assertThat(postAttempts.get()).isEqualTo(1);
+    }
+
+    @Test
+    void defaultDedupeFilterDeduplicatesDuplicateCacheControlHeadersRetainingFirst() {
+        Route orderRoute = routeLocator.getRoutes()
+            .filter(route -> "shop-order".equals(route.getId()))
+            .next()
+            .block();
+        assertThat(orderRoute).isNotNull();
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/gateway/order/orders").build()
+        );
+        exchange.getResponse().getHeaders().add(HttpHeaders.CACHE_CONTROL, "no-store");
+
+        executeRouteFilters(orderRoute.getFilters(), exchange, (ex) -> {
+            ex.getResponse().getHeaders().add(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, max-age=0, must-revalidate");
+            ex.getResponse().setStatusCode(HttpStatus.OK);
+            return Mono.empty();
+        }).block();
+
+        assertThat(exchange.getResponse().getHeaders().get(HttpHeaders.CACHE_CONTROL))
+            .containsExactly("no-store");
+    }
+
+    private static Mono<Void> executeRouteFilters(
+        List<GatewayFilter> filters,
+        ServerWebExchange exchange,
+        GatewayFilterChain terminalChain
+    ) {
+        GatewayFilterChain chain = terminalChain;
+        for (int i = filters.size() - 1; i >= 0; i--) {
+            GatewayFilter filter = filters.get(i);
+            GatewayFilterChain next = chain;
+            chain = (ex) -> filter.filter(ex, next);
+        }
+        return chain.filter(exchange);
     }
 }

@@ -4,6 +4,7 @@ import http.client
 import http.server
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -270,6 +271,23 @@ class ContainerNginxTest(unittest.TestCase):
 
 
 class ContainerHardeningContractTest(unittest.TestCase):
+    TMPFS_SIZE_PATTERN = re.compile(r'(?:^|,)size=[1-9]\d*[kKmMgG](?:,|$)')
+
+    def _parse_and_validate_bounded_tmpfs(self, svc, label):
+        tmpfs = svc.get('tmpfs', [])
+        self.assertIsInstance(tmpfs, list, f'{label} tmpfs must be a list')
+        parsed = {}
+        for entry in tmpfs:
+            self.assertIsInstance(entry, str, f'{label} tmpfs entry {entry!r} must be a mount string with size=')
+            path, sep, opts = entry.partition(':')
+            self.assertTrue(path.startswith('/'), f'{label} tmpfs path {entry!r} must be absolute')
+            self.assertTrue(
+                sep and self.TMPFS_SIZE_PATTERN.search(opts),
+                f'{label} tmpfs entry {entry!r} must include a bounded size= cap (e.g. size=64m)',
+            )
+            parsed[path] = opts
+        return parsed
+
     def test_frontend_container_runs_unprivileged_on_port_8080(self):
         dockerfile = (ROOT / 'deploy/frontend.Dockerfile').read_text()
         container_conf = (ROOT / 'frontend/nginx.container.conf').read_text()
@@ -302,6 +320,7 @@ class ContainerHardeningContractTest(unittest.TestCase):
             'deploy/docker-compose.frontend-edge.yml',
         )
         loaded = {}
+        loaded_docs = {}
         for rel_path in compose_files:
             doc = yaml.safe_load((ROOT / rel_path).read_text())
             self.assertIsInstance(doc, dict, rel_path)
@@ -309,6 +328,7 @@ class ContainerHardeningContractTest(unittest.TestCase):
             self.assertIsInstance(services, dict, rel_path)
             self.assertTrue(services, rel_path)
             loaded[rel_path] = services
+            loaded_docs[rel_path] = doc
 
             for svc_name, svc in services.items():
                 label = f'{rel_path}:{svc_name}'
@@ -319,8 +339,8 @@ class ContainerHardeningContractTest(unittest.TestCase):
                     svc.get('security_opt', []),
                     f'{label} must set security_opt no-new-privileges:true',
                 )
-                tmpfs = svc.get('tmpfs', [])
-                self.assertIn('/tmp', tmpfs, f'{label} must mount /tmp as tmpfs')
+                tmpfs_mounts = self._parse_and_validate_bounded_tmpfs(svc, label)
+                self.assertIn('/tmp', tmpfs_mounts, f'{label} must mount /tmp as bounded tmpfs')
                 if rel_path != 'deploy/docker-compose.frontend-edge.yml':
                     self.assertFalse(svc.get('cap_add'), f'{label} must not add Linux capabilities')
 
@@ -329,23 +349,46 @@ class ContainerHardeningContractTest(unittest.TestCase):
             '${SHOP_BIND_IP:-127.0.0.1}:${SHOP_HTTP_PORT:-8088}:8080',
             container_services['frontend'].get('ports', []),
         )
+        container_frontend_tmpfs = self._parse_and_validate_bounded_tmpfs(
+            container_services['frontend'], 'deploy/docker-compose.container.yml:frontend'
+        )
         for path in ('/tmp', '/var/cache/nginx', '/var/run'):
-            self.assertIn(path, container_services['frontend'].get('tmpfs', []))
+            self.assertIn(path, container_frontend_tmpfs)
         self.assertIn('uploads:/app/uploads', container_services['backend'].get('volumes', []))
 
         backend_services = loaded['deploy/docker-compose.backend.yml']
         self.assertIn('../uploads:/app/uploads', backend_services['shoptest-backend'].get('volumes', []))
 
         nacos_services = loaded['deploy/docker-compose.nacos-gateway.yml']
+        nacos_volumes_def = loaded_docs['deploy/docker-compose.nacos-gateway.yml'].get('volumes', {})
+        self.assertEqual(
+            str(nacos_services['redis'].get('user')),
+            '999:999',
+            'deploy/docker-compose.nacos-gateway.yml:redis must run as non-root user 999:999',
+        )
         self.assertIn('redis-data:/data', nacos_services['redis'].get('volumes', []))
         self.assertIn('../uploads:/app/uploads', nacos_services['backend'].get('volumes', []))
         self.assertIn('nacos-data:/home/nacos/data', nacos_services['nacos'].get('volumes', []))
         self.assertIn('nacos-logs:/home/nacos/logs', nacos_services['nacos'].get('volumes', []))
+        self.assertIn('nacos-conf:/home/nacos/conf', nacos_services['nacos'].get('volumes', []))
+        self.assertIn('nacos-conf', nacos_volumes_def)
+        nacos_tmpfs = self._parse_and_validate_bounded_tmpfs(
+            nacos_services['nacos'], 'deploy/docker-compose.nacos-gateway.yml:nacos'
+        )
+        for path in ('/tmp', '/home/nacos/work'):
+            self.assertIn(path, nacos_tmpfs)
 
         edge_frontend = loaded['deploy/docker-compose.frontend-edge.yml']['shoptest-frontend']
-        self.assertEqual(edge_frontend.get('cap_add'), ['NET_BIND_SERVICE'])
+        self.assertEqual(
+            set(edge_frontend.get('cap_add', [])),
+            {'NET_BIND_SERVICE', 'CHOWN', 'SETUID', 'SETGID'},
+            'deploy/docker-compose.frontend-edge.yml:shoptest-frontend must grant NET_BIND_SERVICE, CHOWN, SETUID, SETGID for nginx:1.27-alpine',
+        )
+        edge_frontend_tmpfs = self._parse_and_validate_bounded_tmpfs(
+            edge_frontend, 'deploy/docker-compose.frontend-edge.yml:shoptest-frontend'
+        )
         for path in ('/tmp', '/var/cache/nginx', '/var/run', '/etc/nginx/conf.d'):
-            self.assertIn(path, edge_frontend.get('tmpfs', []))
+            self.assertIn(path, edge_frontend_tmpfs)
 
     def test_java_compose_log_paths_tmpfs_and_curl_healthchecks(self):
         backend_dockerfiles = (
@@ -400,9 +443,9 @@ class ContainerHardeningContractTest(unittest.TestCase):
             svc = doc['services'][svc_name]
             label = f'{rel_path}:{svc_name}'
 
-            tmpfs = svc.get('tmpfs', [])
+            tmpfs_mounts = self._parse_and_validate_bounded_tmpfs(svc, label)
             for path in required_tmpfs:
-                self.assertIn(path, tmpfs, f'{label} must mount {path} as tmpfs')
+                self.assertIn(path, tmpfs_mounts, f'{label} must mount {path} as bounded tmpfs')
 
             if require_log_env:
                 env = svc.get('environment', {})

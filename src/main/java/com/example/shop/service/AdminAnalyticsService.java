@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -38,6 +39,11 @@ public class AdminAnalyticsService {
     public static final int DEFAULT_REMIND_LIMIT = 20;
     public static final int MAX_REMIND_LIMIT = 100;
     public static final long REMINDER_COOLDOWN_HOURS = 24L;
+    public static final String AUTO_REMIND_ENABLED_KEY = "analytics.abandoned-cart.auto-remind-enabled";
+    public static final String AUTO_REMIND_STALE_HOURS_KEY = "analytics.abandoned-cart.auto-remind-stale-hours";
+    public static final String AUTO_REMIND_LIMIT_KEY = "analytics.abandoned-cart.auto-remind-limit";
+    static final String AUTO_REMIND_LEASE_KEY = "abandoned-cart-auto-remind";
+    private static final Duration AUTO_REMIND_LEASE_TTL = Duration.ofMinutes(55);
     private static final long DASHBOARD_CACHE_TTL_MS = 45_000L;
     private static final int MAX_DASHBOARD_CACHE_ENTRIES = 64;
     private static final int MAX_LOCAL_COOLDOWN_ENTRIES = 10_000;
@@ -46,22 +52,35 @@ public class AdminAnalyticsService {
     private final AdminAnalyticsRepository analyticsRepository;
     private final OrderEmailNotificationService orderEmailNotificationService;
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
+    private final RuntimeConfigService runtimeConfigService;
+    private final SchedulerLeaseService schedulerLeaseService;
     private final ConcurrentMap<String, CachedAnalyticsEntry> dashboardAnalyticsCache = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, Long> localReminderCooldowns = new ConcurrentHashMap<>();
     private Clock clock = Clock.systemDefaultZone();
 
     public AdminAnalyticsService(AdminAnalyticsRepository analyticsRepository) {
-        this(analyticsRepository, null, null);
+        this(analyticsRepository, null, null, null, null);
+    }
+
+    public AdminAnalyticsService(
+            AdminAnalyticsRepository analyticsRepository,
+            OrderEmailNotificationService orderEmailNotificationService,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        this(analyticsRepository, orderEmailNotificationService, redisTemplateProvider, null, null);
     }
 
     @Autowired
     public AdminAnalyticsService(
             AdminAnalyticsRepository analyticsRepository,
             @Autowired(required = false) OrderEmailNotificationService orderEmailNotificationService,
-            @Autowired(required = false) ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+            @Autowired(required = false) ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+            @Autowired(required = false) RuntimeConfigService runtimeConfigService,
+            @Autowired(required = false) SchedulerLeaseService schedulerLeaseService) {
         this.analyticsRepository = analyticsRepository;
         this.orderEmailNotificationService = orderEmailNotificationService;
         this.redisTemplateProvider = redisTemplateProvider;
+        this.runtimeConfigService = runtimeConfigService;
+        this.schedulerLeaseService = schedulerLeaseService;
     }
 
     void setClock(Clock clock) {
@@ -195,7 +214,7 @@ public class AdminAnalyticsService {
             String topProductName = mapString(row, "topProductName");
             boolean dispatched = orderEmailNotificationService != null
                     && orderEmailNotificationService.trySendAbandonedCartReminderEmail(
-                    email, username, itemCount, cartValue, topProductName);
+                    email, username, itemCount, cartValue, topProductName, () -> releaseReminderCooldown(userId));
             if (dispatched) {
                 sent++;
             } else {
@@ -217,6 +236,31 @@ public class AdminAnalyticsService {
         log.info("Abandoned cart reminder run completed: staleHours={}, limit={}, dryRun={}, eligible={}, sent={}, skippedCooldown={}, failed={}",
                 safeStaleHours, safeLimit, isDryRun, eligibleCount, sent, skippedCooldown, failed);
         return summary;
+    }
+
+    @Scheduled(
+            fixedDelayString = "${analytics.abandoned-cart.auto-remind-interval-ms:3600000}",
+            initialDelayString = "${analytics.abandoned-cart.auto-remind-initial-delay-ms:300000}")
+    public void scheduledAbandonedCartReminders() {
+        if (runtimeConfigService == null
+                || !runtimeConfigService.getBoolean(AUTO_REMIND_ENABLED_KEY, false)) {
+            return;
+        }
+        int configuredStaleHours = runtimeConfigService.getInt(
+                AUTO_REMIND_STALE_HOURS_KEY, DEFAULT_ABANDONED_CART_STALE_HOURS);
+        int staleHours = configuredStaleHours > 0 ? configuredStaleHours : DEFAULT_ABANDONED_CART_STALE_HOURS;
+        int configuredLimit = runtimeConfigService.getInt(AUTO_REMIND_LIMIT_KEY, DEFAULT_REMIND_LIMIT);
+        int limit = configuredLimit > 0 ? configuredLimit : DEFAULT_REMIND_LIMIT;
+        Runnable task = () -> {
+            Map<String, Object> summary = remindAbandonedCarts(staleHours, limit, false);
+            log.info("Scheduled abandoned cart reminder sweep completed: eligible={}, sent={}, skippedCooldown={}, failed={}",
+                    summary.get("eligibleCount"), summary.get("sent"), summary.get("skippedCooldown"), summary.get("failed"));
+        };
+        if (schedulerLeaseService != null) {
+            schedulerLeaseService.runWithLease(AUTO_REMIND_LEASE_KEY, AUTO_REMIND_LEASE_TTL, task);
+            return;
+        }
+        task.run();
     }
 
     private void cacheDashboardAnalytics(String cacheKey, Map<String, Object> payload, long nowMs) {

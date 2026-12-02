@@ -248,7 +248,21 @@ public class OrderEmailNotificationService {
             BigDecimal estimatedValue,
             String topProductName
     ) {
-        return trySendAbandonedCartReminderEmail(email, customerName, itemCount, estimatedValue, topProductName, Locale.ENGLISH);
+        return trySendAbandonedCartReminderEmail(
+                email, customerName, itemCount, estimatedValue, topProductName, Locale.ENGLISH, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendAbandonedCartReminderEmail(
+            String email,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            Runnable onFailure
+    ) {
+        return trySendAbandonedCartReminderEmail(
+                email, customerName, itemCount, estimatedValue, topProductName, Locale.ENGLISH, onFailure);
     }
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
@@ -259,6 +273,20 @@ public class OrderEmailNotificationService {
             BigDecimal estimatedValue,
             String topProductName,
             Locale locale
+    ) {
+        return trySendAbandonedCartReminderEmail(
+                email, customerName, itemCount, estimatedValue, topProductName, locale, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean trySendAbandonedCartReminderEmail(
+            String email,
+            String customerName,
+            int itemCount,
+            BigDecimal estimatedValue,
+            String topProductName,
+            Locale locale,
+            Runnable onFailure
     ) {
         String normalizedEmail = normalizeEmail(email);
         if (normalizedEmail == null || itemCount <= 0) {
@@ -284,7 +312,8 @@ public class OrderEmailNotificationService {
                 "abandoned-cart-reminder",
                 normalizedEmail,
                 () -> sendAbandonedCartReminderInternal(
-                        accounts, normalizedEmail, title, safeName, itemCount, safeValue, safeProductName, plainText, cartUrl, locale));
+                        accounts, normalizedEmail, title, safeName, itemCount, safeValue, safeProductName, plainText, cartUrl, locale),
+                onFailure);
     }
 
     private boolean sendAbandonedCartReminderInternal(
@@ -437,21 +466,55 @@ public class OrderEmailNotificationService {
     }
 
     private boolean dispatchEmailTask(String category, String normalizedEmail, java.util.function.BooleanSupplier deliveryAction) {
+        return dispatchEmailTask(category, normalizedEmail, deliveryAction, null);
+    }
+
+    private boolean dispatchEmailTask(
+            String category,
+            String normalizedEmail,
+            java.util.function.BooleanSupplier deliveryAction,
+            Runnable onFailure
+    ) {
         if (emailTaskExecutor == null) {
-            return deliveryAction.getAsBoolean();
+            boolean delivered = false;
+            try {
+                delivered = deliveryAction.getAsBoolean();
+            } catch (RuntimeException ex) {
+                log.warn("Unexpected failure during {} email delivery to {}", category, maskEmail(normalizedEmail), ex);
+            }
+            if (!delivered) {
+                invokeFailureCallback(category, normalizedEmail, onFailure);
+            }
+            return delivered;
         }
         try {
             emailTaskExecutor.execute(() -> {
+                boolean delivered = false;
                 try {
-                    deliveryAction.getAsBoolean();
+                    delivered = deliveryAction.getAsBoolean();
                 } catch (RuntimeException ex) {
                     log.warn("Unexpected failure during async {} email delivery to {}", category, maskEmail(normalizedEmail), ex);
+                }
+                if (!delivered) {
+                    invokeFailureCallback(category, normalizedEmail, onFailure);
                 }
             });
             return true;
         } catch (RejectedExecutionException ex) {
             log.warn("Async email executor saturated; dropping {} email for {}", category, maskEmail(normalizedEmail), ex);
+            invokeFailureCallback(category, normalizedEmail, onFailure);
             return false;
+        }
+    }
+
+    private void invokeFailureCallback(String category, String normalizedEmail, Runnable onFailure) {
+        if (onFailure == null) {
+            return;
+        }
+        try {
+            onFailure.run();
+        } catch (RuntimeException callbackEx) {
+            log.warn("Failure callback failed for {} email to {}", category, maskEmail(normalizedEmail), callbackEx);
         }
     }
 
@@ -948,7 +1011,7 @@ public class OrderEmailNotificationService {
         return mailSenderCache.computeIfAbsent(accountCacheKey(account), ignored -> createMailSender(account));
     }
 
-    private JavaMailSenderImpl createMailSender(MailAccountProperties.Account account) {
+    JavaMailSenderImpl createMailSender(MailAccountProperties.Account account) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(account.getHost().trim());
         sender.setPort(account.getPort());

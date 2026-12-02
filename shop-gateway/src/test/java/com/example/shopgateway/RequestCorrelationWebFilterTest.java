@@ -1,9 +1,15 @@
 package com.example.shopgateway;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -13,6 +19,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RequestCorrelationWebFilterTest {
 
@@ -198,6 +205,95 @@ class RequestCorrelationWebFilterTest {
             assertThat(exchange.getResponse().getHeaders().getFirst(HttpHeaders.CACHE_CONTROL))
                 .as("Expected Cache-Control: no-store on %s %s", request.getMethod(), request.getPath())
                 .isEqualTo("no-store");
+        }
+    }
+
+    @Test
+    void logsStructuredAccessAndErrorWithRequestIdMdcWithoutThreadLocalLeak() {
+        Logger logger = (Logger) LoggerFactory.getLogger(RequestCorrelationWebFilter.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            // 1) Normal 200 request across async scheduler hop (query string must NOT appear in access log)
+            MockServerWebExchange okExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/gateway/catalog/products?token=secret-query")
+                    .header(RequestCorrelationWebFilter.REQUEST_ID_HEADER, "req-access-200")
+            );
+            AtomicReference<String> workerMdcAfterLog = new AtomicReference<>();
+            filter.filter(okExchange, (ex) -> Mono.just("ok")
+                .publishOn(Schedulers.boundedElastic())
+                .doOnNext((ignored) -> ex.getResponse().setStatusCode(HttpStatus.OK))
+                .then()
+            ).doFinally((signal) -> workerMdcAfterLog.set(MDC.get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE)))
+                .block();
+
+            assertThat(MDC.get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE)).isNull();
+            assertThat(workerMdcAfterLog.get()).isNull();
+            assertThat(appender.list).hasSize(1);
+            ILoggingEvent okEvent = appender.list.get(0);
+            assertThat(okEvent.getLevel()).isEqualTo(Level.INFO);
+            assertThat(okEvent.getMDCPropertyMap().get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE))
+                .isEqualTo("req-access-200");
+            assertThat(okEvent.getFormattedMessage())
+                .contains("gateway_access")
+                .contains("requestId=req-access-200")
+                .contains("method=GET")
+                .contains("path=/gateway/catalog/products")
+                .contains("status=200")
+                .contains("durationMs=")
+                .doesNotContain("secret-query");
+
+            // 2) 503 response logs at WARN with requestId
+            MockServerWebExchange warnExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/gateway/app/home")
+                    .header(RequestCorrelationWebFilter.REQUEST_ID_HEADER, "req-access-503")
+            );
+            filter.filter(warnExchange, (ex) -> {
+                ex.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+                return Mono.empty();
+            }).block();
+            assertThat(appender.list).hasSize(2);
+            ILoggingEvent warnEvent = appender.list.get(1);
+            assertThat(warnEvent.getLevel()).isEqualTo(Level.WARN);
+            assertThat(warnEvent.getMDCPropertyMap().get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE))
+                .isEqualTo("req-access-503");
+            assertThat(warnEvent.getFormattedMessage())
+                .contains("requestId=req-access-503")
+                .contains("status=503");
+
+            // 3) Downstream exception logs at ERROR with sanitized message and cleans up MDC
+            MockServerWebExchange errorExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/gateway/order/orders")
+                    .header(RequestCorrelationWebFilter.REQUEST_ID_HEADER, "req-err-500")
+            );
+            assertThatThrownBy(() -> filter.filter(errorExchange, (ex) ->
+                Mono.error(new IllegalStateException("upstream\nfailed\tbadly"))
+            ).block())
+                .isInstanceOf(IllegalStateException.class);
+
+            assertThat(MDC.get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE)).isNull();
+            assertThat(appender.list).hasSize(3);
+            ILoggingEvent errEvent = appender.list.get(2);
+            assertThat(errEvent.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(errEvent.getMDCPropertyMap().get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE))
+                .isEqualTo("req-err-500");
+            assertThat(errEvent.getFormattedMessage())
+                .contains("gateway_error")
+                .contains("requestId=req-err-500")
+                .contains("method=POST")
+                .contains("path=/gateway/order/orders")
+                .contains("errorType=IllegalStateException")
+                .contains("message=upstream_failed_badly");
+
+            // 4) Pre-existing MDC value is restored cleanly rather than leaked or clobbered
+            MDC.put(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE, "outer-req");
+            RequestCorrelationWebFilter.withRequestIdMdc("inner-req", () ->
+                assertThat(MDC.get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE)).isEqualTo("inner-req")
+            );
+            assertThat(MDC.get(RequestCorrelationWebFilter.REQUEST_ID_ATTRIBUTE)).isEqualTo("outer-req");
+        } finally {
+            logger.detachAppender(appender);
         }
     }
 }

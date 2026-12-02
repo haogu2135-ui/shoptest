@@ -222,4 +222,31 @@
         ORDER BY cartValue DESC, lastUpdatedAt ASC, u.id ASC
         LIMIT #{limit}
     </select>
+
+    <select id="highDemandLowStockSummary" resultType="java.util.HashMap">
+        SELECT
+            COUNT(DISTINCT p.id) AS affectedSkuCount,
+            COUNT(DISTINCT CASE WHEN COALESCE(p.stock, 0) &lt;= 0 THEN p.id END) AS oosSkuCount,
+            COUNT(*) AS activeAlertCount
+        FROM stock_alerts sa
+        INNER JOIN products p ON p.id = sa.product_id
+        WHERE sa.status = 'ACTIVE'
+          AND UPPER(COALESCE(p.status, 'ACTIVE')) = 'ACTIVE'
+          AND COALESCE(p.stock, 0) &lt;= #{criticalStockThreshold}
+    </select>
+
+    <select id="stuckPaymentsSummary" resultType="java.util.HashMap">
+        SELECT
+            COUNT(CASE WHEN status = 'REFUNDING' AND COALESCE(updated_at, created_at) &lt; #{refundingCutoff} THEN 1 END) AS stuckRefundingCount,
+            COUNT(CASE WHEN status = 'RECONCILE_REQUIRED' AND COALESCE(updated_at, created_at) &lt; #{reconcileCutoff} THEN 1 END) AS stuckReconcileCount
+        FROM payments
+        WHERE status IN ('REFUNDING', 'RECONCILE_REQUIRED')
+    </select>
+
+    <select id="countOverduePendingShipmentOrders" resultType="long">
+        SELECT COUNT(*)
+        FROM orders
+        WHERE status = 'PENDING_SHIPMENT'
+          AND created_at &lt; #{cutoff}
+    </select>
 </mapper>

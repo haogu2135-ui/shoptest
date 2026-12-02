@@ -116,5 +116,19 @@ class GatewayDiagnosticsControllerTest {
             .expectHeader().valueEquals("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
             .expectHeader().valueEquals("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
             .expectHeader().valueEquals("Cache-Control", "no-store");
+
+        webTestClient.get()
+            .uri("/actuator/health/readiness")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.status").isEqualTo("UP");
+
+        webTestClient.get()
+            .uri("/actuator/health/liveness")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.status").isEqualTo("UP");
     }
 }

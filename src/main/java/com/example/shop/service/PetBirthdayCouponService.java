@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -38,6 +39,8 @@ public class PetBirthdayCouponService {
     private static final int HARD_BIRTHDAY_REISSUE_PET_LIMIT = 50;
     private static final String FULL_REDUCTION = "FULL_REDUCTION";
     private static final String DISCOUNT = "DISCOUNT";
+    static final String BIRTHDAY_COUPON_LEASE_KEY = "pet-birthday-coupons";
+    private static final Duration BIRTHDAY_COUPON_LEASE_TTL = Duration.ofMinutes(10);
 
     private final PetProfileMapper petProfileMapper;
     private final CouponRepository couponRepository;
@@ -47,11 +50,24 @@ public class PetBirthdayCouponService {
     private final RuntimeConfigService runtimeConfig;
     @Autowired(required = false)
     private NotificationService notificationService;
+    @Autowired(required = false)
+    private SchedulerLeaseService schedulerLeaseService;
+
+    void setSchedulerLeaseService(SchedulerLeaseService schedulerLeaseService) {
+        this.schedulerLeaseService = schedulerLeaseService;
+    }
 
     @Scheduled(cron = "${pet.birthday-coupon.cron:0 10 0 * * *}")
     @Transactional(rollbackFor = Exception.class)
     public void grantTodayBirthdayCoupons() {
-        grantBirthdayCoupons(LocalDate.now());
+        Runnable task = () -> {
+            grantBirthdayCoupons(LocalDate.now());
+        };
+        if (schedulerLeaseService != null) {
+            schedulerLeaseService.runWithLease(BIRTHDAY_COUPON_LEASE_KEY, BIRTHDAY_COUPON_LEASE_TTL, task);
+            return;
+        }
+        task.run();
     }
 
     public PetBirthdayCouponConfig getConfig() {

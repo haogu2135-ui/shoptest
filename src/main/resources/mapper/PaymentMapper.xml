@@ -200,6 +200,14 @@
         WHERE id = #{id} AND status IN ('PAID', 'RECONCILE_REQUIRED')
     </update>
 
+    <update id="claimExpiredRefundingPayment">
+        UPDATE payments
+        SET updated_at = NOW()
+        WHERE id = #{id}
+          AND status = 'REFUNDING'
+          AND (updated_at IS NULL OR updated_at &lt; #{cutoff})
+    </update>
+
     <update id="markRefunded">
         UPDATE payments
         SET status = 'REFUNDED',

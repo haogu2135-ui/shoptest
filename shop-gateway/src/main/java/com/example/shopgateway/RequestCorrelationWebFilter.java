@@ -1,5 +1,8 @@
 package com.example.shopgateway;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -14,17 +17,22 @@ import reactor.util.context.Context;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestCorrelationWebFilter implements WebFilter {
+    private static final Logger log = LoggerFactory.getLogger(RequestCorrelationWebFilter.class);
+
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
     public static final String REQUEST_ID_ATTRIBUTE = "requestId";
     public static final String REQUEST_ID_CONTEXT_KEY = REQUEST_ID_ATTRIBUTE;
 
     private static final int MAX_REQUEST_ID_LENGTH = 96;
+    private static final int MAX_LOG_VALUE_LENGTH = 256;
     private static final Pattern SAFE_REQUEST_ID = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_REQUEST_ID_LENGTH + "}");
 
     @Override
@@ -41,8 +49,72 @@ public class RequestCorrelationWebFilter implements WebFilter {
         HttpHeaders responseHeaders = correlatedExchange.getResponse().getHeaders();
         responseHeaders.set(REQUEST_ID_HEADER, requestId);
         applyDefaultSecurityHeaders(responseHeaders, request);
+        AtomicLong startNanos = new AtomicLong(System.nanoTime());
         return chain.filter(correlatedExchange)
+            .doOnSubscribe((ignored) -> startNanos.set(System.nanoTime()))
+            .doOnSuccess((ignored) -> logAccess(correlatedExchange, requestId, startNanos.get()))
+            .doOnError((error) -> logError(correlatedExchange, requestId, startNanos.get(), error))
             .contextWrite(Context.of(REQUEST_ID_CONTEXT_KEY, requestId));
+    }
+
+    static void withRequestIdMdc(String requestId, Runnable logAction) {
+        String previous = MDC.get(REQUEST_ID_ATTRIBUTE);
+        try {
+            if (requestId != null) {
+                MDC.put(REQUEST_ID_ATTRIBUTE, requestId);
+            }
+            logAction.run();
+        } finally {
+            if (previous == null) {
+                MDC.remove(REQUEST_ID_ATTRIBUTE);
+            } else {
+                MDC.put(REQUEST_ID_ATTRIBUTE, previous);
+            }
+        }
+    }
+
+    private void logAccess(ServerWebExchange exchange, String requestId, long startNanos) {
+        String method = sanitizeLogValue(exchange.getRequest().getMethodValue());
+        String path = sanitizeLogValue(exchange.getRequest().getPath().pathWithinApplication().value());
+        Integer status = exchange.getResponse().getRawStatusCode();
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startNanos));
+        withRequestIdMdc(requestId, () -> {
+            if (status != null && status >= 500) {
+                log.warn(
+                    "gateway_access requestId={} method={} path={} status={} durationMs={}",
+                    requestId, method, path, status, durationMs
+                );
+            } else {
+                log.info(
+                    "gateway_access requestId={} method={} path={} status={} durationMs={}",
+                    requestId, method, path, status != null ? status : "-", durationMs
+                );
+            }
+        });
+    }
+
+    private void logError(ServerWebExchange exchange, String requestId, long startNanos, Throwable error) {
+        String method = sanitizeLogValue(exchange.getRequest().getMethodValue());
+        String path = sanitizeLogValue(exchange.getRequest().getPath().pathWithinApplication().value());
+        Integer status = exchange.getResponse().getRawStatusCode();
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startNanos));
+        String errorType = error == null ? "UnknownError" : error.getClass().getSimpleName();
+        String errorMessage = sanitizeLogValue(error == null ? null : error.getMessage());
+        withRequestIdMdc(requestId, () -> log.error(
+            "gateway_error requestId={} method={} path={} status={} durationMs={} errorType={} message={}",
+            requestId, method, path, status != null ? status : 500, durationMs, errorType, errorMessage
+        ));
+    }
+
+    private static String sanitizeLogValue(String value) {
+        if (value == null || value.isBlank()) {
+            return "-";
+        }
+        String sanitized = value.replaceAll("[\\r\\n\\t]+", "_").trim();
+        if (sanitized.length() > MAX_LOG_VALUE_LENGTH) {
+            return sanitized.substring(0, MAX_LOG_VALUE_LENGTH);
+        }
+        return sanitized;
     }
 
     private void applyDefaultSecurityHeaders(HttpHeaders headers, ServerHttpRequest request) {

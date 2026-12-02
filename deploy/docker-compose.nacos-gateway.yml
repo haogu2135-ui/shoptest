@@ -16,9 +16,12 @@ services:
     volumes:
       - nacos-data:/home/nacos/data
       - nacos-logs:/home/nacos/logs
+      # Named volume preserves image default conf files (application.properties, nacos-logback.xml)
+      # while remaining writable for docker-startup.sh under read_only: true.
+      - nacos-conf:/home/nacos/conf
     tmpfs:
-      - /tmp
-      - /home/nacos/work
+      - /tmp:size=64m
+      - /home/nacos/work:size=64m
     environment:
       MODE: standalone
       NACOS_AUTH_ENABLE: "true"
@@ -47,13 +50,14 @@ services:
     memswap_limit: 256m
     cpus: 0.50
     pids_limit: 128
+    user: "999:999"
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
     env_file:
       - ./backend.env
     command: sh -c 'test -n "$${REDIS_PASSWORD}" || { echo "REDIS_PASSWORD is required" >&2; exit 1; }; exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"'
@@ -86,10 +90,10 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
-      - /app/logs
-      - /home/shoptest/logs
-      - /home/shoptest/nacos
+      - /tmp:size=128m
+      - /app/logs:size=64m
+      - /home/shoptest/logs:size=64m
+      - /home/shoptest/nacos:size=64m
     env_file:
       - ./backend.env
     environment:
@@ -130,9 +134,9 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
-      - /home/shoptest/logs
-      - /home/shoptest/nacos
+      - /tmp:size=64m
+      - /home/shoptest/logs:size=64m
+      - /home/shoptest/nacos:size=64m
     env_file:
       - ./gateway.env
     ports:
@@ -152,4 +156,5 @@ services:
 volumes:
   nacos-data:
   nacos-logs:
+  nacos-conf:
   redis-data:

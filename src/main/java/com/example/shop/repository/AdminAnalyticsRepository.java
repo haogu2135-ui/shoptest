@@ -42,4 +42,11 @@ public interface AdminAnalyticsRepository {
 
     List<Map<String, Object>> findStaleAbandonedCartUsers(@Param("cutoff") LocalDateTime cutoff,
                                                           @Param("limit") int limit);
+
+    Map<String, Object> highDemandLowStockSummary(@Param("criticalStockThreshold") int criticalStockThreshold);
+
+    Map<String, Object> stuckPaymentsSummary(@Param("refundingCutoff") LocalDateTime refundingCutoff,
+                                             @Param("reconcileCutoff") LocalDateTime reconcileCutoff);
+
+    long countOverduePendingShipmentOrders(@Param("cutoff") LocalDateTime cutoff);
 }

@@ -7,10 +7,11 @@ import com.example.shop.dto.SystemAlertBatchActionResponse;
 import com.example.shop.dto.SystemAlertPurgeResponse;
 import com.example.shop.dto.TrafficControlStatusResponse;
 import com.example.shop.entity.SystemAlert;
+import com.example.shop.repository.AdminAnalyticsRepository;
 import com.example.shop.util.SensitiveDataMasker;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,8 @@ import java.net.URISyntaxException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -40,12 +43,20 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SystemAlertService {
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_ACKNOWLEDGED = "ACKNOWLEDGED";
     public static final String STATUS_RESOLVED = "RESOLVED";
+    public static final String CATEGORY_COMMERCE_OOS_HIGH_DEMAND = "COMMERCE_OOS_HIGH_DEMAND";
+    public static final String CATEGORY_COMMERCE_PAYMENT_STUCK = "COMMERCE_PAYMENT_STUCK";
+    public static final String CATEGORY_COMMERCE_SHIPMENT_SLA_OVERDUE = "COMMERCE_SHIPMENT_SLA_OVERDUE";
+    static final String SELF_CHECK_LEASE_KEY = "system-alert-self-check";
+    private static final long DEFAULT_SELF_CHECK_LEASE_SECONDS = 55L;
+    private static final int DEFAULT_CRITICAL_STOCK_THRESHOLD = 5;
+    private static final int DEFAULT_REFUNDING_STUCK_MINUTES = 10;
+    private static final int DEFAULT_RECONCILE_STUCK_MINUTES = 60;
+    private static final int DEFAULT_SHIPMENT_SLA_HOURS = 48;
     private static final int DEFAULT_SEARCH_MAX_ROWS = 1000;
     private static final int DEFAULT_BATCH_MAX_SIZE = 200;
     private static final int DEFAULT_RETENTION_MAX_DAYS = 3650;
@@ -71,6 +82,55 @@ public class SystemAlertService {
     private final ObjectProvider<RateLimitService> rateLimitServices;
     private final ObjectProvider<LogManagementService> logManagementServices;
     private final ObjectProvider<ConfigCenterService> configCenterServices;
+    private final ObjectProvider<AdminAnalyticsRepository> adminAnalyticsRepositories;
+    private final ObjectProvider<SchedulerLeaseService> schedulerLeaseServices;
+    private Clock clock = Clock.systemDefaultZone();
+
+    public SystemAlertService(
+            JdbcTemplate jdbcTemplate,
+            RuntimeConfigService runtimeConfig,
+            ObjectProvider<DataSource> dataSources,
+            ObjectProvider<CircuitBreakerService> circuitBreakerServices,
+            ObjectProvider<RateLimitService> rateLimitServices,
+            ObjectProvider<LogManagementService> logManagementServices,
+            ObjectProvider<ConfigCenterService> configCenterServices) {
+        this(
+                jdbcTemplate,
+                runtimeConfig,
+                dataSources,
+                circuitBreakerServices,
+                rateLimitServices,
+                logManagementServices,
+                configCenterServices,
+                null,
+                null);
+    }
+
+    @Autowired
+    public SystemAlertService(
+            JdbcTemplate jdbcTemplate,
+            RuntimeConfigService runtimeConfig,
+            ObjectProvider<DataSource> dataSources,
+            ObjectProvider<CircuitBreakerService> circuitBreakerServices,
+            ObjectProvider<RateLimitService> rateLimitServices,
+            ObjectProvider<LogManagementService> logManagementServices,
+            ObjectProvider<ConfigCenterService> configCenterServices,
+            @Autowired(required = false) ObjectProvider<AdminAnalyticsRepository> adminAnalyticsRepositories,
+            @Autowired(required = false) ObjectProvider<SchedulerLeaseService> schedulerLeaseServices) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.runtimeConfig = runtimeConfig;
+        this.dataSources = dataSources;
+        this.circuitBreakerServices = circuitBreakerServices;
+        this.rateLimitServices = rateLimitServices;
+        this.logManagementServices = logManagementServices;
+        this.configCenterServices = configCenterServices;
+        this.adminAnalyticsRepositories = adminAnalyticsRepositories;
+        this.schedulerLeaseServices = schedulerLeaseServices;
+    }
+
+    void setClock(Clock clock) {
+        this.clock = clock == null ? Clock.systemDefaultZone() : clock;
+    }
 
     public void recordException(Exception exception, HttpStatus status, HttpServletRequest request) {
         if (!runtimeConfig.getBoolean("alerts.exception.enabled", true) || exception == null) {
@@ -111,6 +171,14 @@ public class SystemAlertService {
         if (!runtimeConfig.getBoolean("alerts.self-check.enabled", true)) {
             return;
         }
+        SchedulerLeaseService leaseService = schedulerLeaseServices == null ? null : schedulerLeaseServices.getIfAvailable();
+        if (leaseService != null) {
+            long leaseSeconds = positiveLongOrDefault(
+                    runtimeConfig.getLong("alerts.self-check.lease-seconds", DEFAULT_SELF_CHECK_LEASE_SECONDS),
+                    DEFAULT_SELF_CHECK_LEASE_SECONDS);
+            leaseService.runWithLease(SELF_CHECK_LEASE_KEY, Duration.ofSeconds(leaseSeconds), this::runSelfCheck);
+            return;
+        }
         runSelfCheck();
     }
 
@@ -122,6 +190,7 @@ public class SystemAlertService {
         checkConfigCenter();
         checkCircuitBreakers();
         checkRateLimitRejections();
+        checkCommerceHealth();
     }
 
     public List<SystemAlert> search(String status, String severity, String category, int limit) {
@@ -418,6 +487,134 @@ public class SystemAlertService {
             record("WARNING", "SELF_CHECK", "RATE_LIMIT", "Rate limit rejections are high",
                     "Rejected requests reached " + rejected, "self-check:rate-limit:rejections", "threshold=" + threshold);
         }
+    }
+
+    private void checkCommerceHealth() {
+        AdminAnalyticsRepository repository = adminAnalyticsRepositories == null
+                ? null
+                : adminAnalyticsRepositories.getIfAvailable();
+        if (repository == null) {
+            return;
+        }
+        checkCommerceHighDemandLowStock(repository);
+        checkCommerceStuckPayments(repository);
+        checkCommerceShipmentSlaOverdue(repository);
+    }
+
+    private void checkCommerceHighDemandLowStock(AdminAnalyticsRepository repository) {
+        try {
+            int configuredThreshold = runtimeConfig.getInt(
+                    "alerts.self-check.commerce.critical-stock-threshold", DEFAULT_CRITICAL_STOCK_THRESHOLD);
+            int stockThreshold = Math.max(0, Math.min(configuredThreshold, 100));
+            Map<String, Object> summary = repository.highDemandLowStockSummary(stockThreshold);
+            long affectedSkus = mapLong(summary, "affectedSkuCount");
+            if (affectedSkus <= 0) {
+                return;
+            }
+            long oosSkus = mapLong(summary, "oosSkuCount");
+            long activeAlerts = mapLong(summary, "activeAlertCount");
+            record("WARNING", "SELF_CHECK", CATEGORY_COMMERCE_OOS_HIGH_DEMAND,
+                    "High-demand SKUs are out of stock or critical",
+                    affectedSkus + " active SKU(s) at or below stock " + stockThreshold
+                            + " (" + oosSkus + " out of stock) have " + activeAlerts + " pending stock alert(s)",
+                    "self-check:commerce:oos-high-demand",
+                    "affectedSkus=" + affectedSkus + ", oosSkus=" + oosSkus
+                            + ", activeAlerts=" + activeAlerts + ", stockThreshold=" + stockThreshold);
+        } catch (RuntimeException e) {
+            log.warn("Commerce high-demand low-stock self-check failed", e);
+        }
+    }
+
+    private void checkCommerceStuckPayments(AdminAnalyticsRepository repository) {
+        try {
+            int refundingMinutes = positiveIntOrDefault(
+                    runtimeConfig.getInt("alerts.self-check.commerce.refunding-stuck-minutes", DEFAULT_REFUNDING_STUCK_MINUTES),
+                    DEFAULT_REFUNDING_STUCK_MINUTES);
+            int reconcileMinutes = positiveIntOrDefault(
+                    runtimeConfig.getInt("alerts.self-check.commerce.reconcile-stuck-minutes", DEFAULT_RECONCILE_STUCK_MINUTES),
+                    DEFAULT_RECONCILE_STUCK_MINUTES);
+            LocalDateTime now = LocalDateTime.now(clock);
+            Map<String, Object> summary = repository.stuckPaymentsSummary(
+                    now.minusMinutes(refundingMinutes),
+                    now.minusMinutes(reconcileMinutes));
+            long stuckRefunding = mapLong(summary, "stuckRefundingCount");
+            long stuckReconcile = mapLong(summary, "stuckReconcileCount");
+            long totalStuck = stuckRefunding + stuckReconcile;
+            if (totalStuck <= 0) {
+                return;
+            }
+            record("ERROR", "SELF_CHECK", CATEGORY_COMMERCE_PAYMENT_STUCK,
+                    "Payments stuck in REFUNDING or RECONCILE_REQUIRED",
+                    totalStuck + " payment(s) require attention: " + stuckRefunding
+                            + " stuck in REFUNDING > " + refundingMinutes + "m, "
+                            + stuckReconcile + " in RECONCILE_REQUIRED > " + reconcileMinutes + "m",
+                    "self-check:commerce:payment-stuck",
+                    "stuckRefunding=" + stuckRefunding + ", stuckReconcile=" + stuckReconcile
+                            + ", refundingMinutes=" + refundingMinutes + ", reconcileMinutes=" + reconcileMinutes);
+        } catch (RuntimeException e) {
+            log.warn("Commerce stuck-payments self-check failed", e);
+        }
+    }
+
+    private void checkCommerceShipmentSlaOverdue(AdminAnalyticsRepository repository) {
+        try {
+            int slaHours = positiveIntOrDefault(
+                    runtimeConfig.getInt("alerts.self-check.commerce.shipment-sla-hours", DEFAULT_SHIPMENT_SLA_HOURS),
+                    DEFAULT_SHIPMENT_SLA_HOURS);
+            LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(slaHours);
+            long overdueOrders = repository.countOverduePendingShipmentOrders(cutoff);
+            if (overdueOrders <= 0) {
+                return;
+            }
+            record("WARNING", "SELF_CHECK", CATEGORY_COMMERCE_SHIPMENT_SLA_OVERDUE,
+                    "Pending shipments exceeded fulfillment SLA",
+                    overdueOrders + " PENDING_SHIPMENT order(s) are older than " + slaHours + "h SLA",
+                    "self-check:commerce:shipment-sla-overdue",
+                    "overdueOrders=" + overdueOrders + ", slaHours=" + slaHours);
+        } catch (RuntimeException e) {
+            log.warn("Commerce shipment SLA self-check failed", e);
+        }
+    }
+
+    private long mapLong(Map<String, Object> row, String key) {
+        if (row == null || row.isEmpty() || key == null) {
+            return 0L;
+        }
+        Object value = row.get(key);
+        if (value == null) {
+            value = row.get(key.toLowerCase(Locale.ROOT));
+        }
+        if (value == null) {
+            value = row.get(key.toUpperCase(Locale.ROOT));
+        }
+        if (value == null) {
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
+                    value = entry.getValue();
+                    break;
+                }
+            }
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String && !((String) value).isBlank()) {
+            try {
+                return Long.parseLong(((String) value).trim());
+            } catch (NumberFormatException ex) {
+                log.debug("Unable to parse numeric metric {}={}", key, value, ex);
+                return 0L;
+            }
+        }
+        return 0L;
+    }
+
+    private int positiveIntOrDefault(int configured, int defaultValue) {
+        return configured > 0 ? configured : defaultValue;
+    }
+
+    private long positiveLongOrDefault(long configured, long defaultValue) {
+        return configured > 0L ? configured : defaultValue;
     }
 
     private void updateStatus(Long id, String status, String actor) {
