@@ -1974,6 +1974,8 @@ const AdminDashboard: React.FC = () => {
                         size="small"
                         type="primary"
                         icon={<MailOutlined />}
+                        aria-label={t('pages.adminDashboard.abandonedRemindAction')}
+                        title={t('pages.adminDashboard.abandonedRemindAction')}
                         disabled={abandonedLoading || abandonedRemindLoading !== null}
                         loading={abandonedRemindLoading === 'send'}
                         onClick={() => setAbandonedRemindConfirmOpen(true)}

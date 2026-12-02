@@ -2087,11 +2087,12 @@ describe('Checkout payment availability', () => {
   });
 
   it('validates guest promo codes via couponApi.quoteGuestPromoCode, applies real discount totals, and supports removal', async () => {
-    (hasAuthenticatedCartSession as jest.Mock).mockReturnValue(false);
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => false);
     (getLocalStorageItem as jest.Mock).mockReturnValue(null);
-    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [-101]);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [902]);
     (getGuestCartItems as jest.Mock).mockReturnValue([{
-      id: -101,
+      id: 902,
+      userId: 0,
       productId: 501,
       quantity: 2,
       price: 200,

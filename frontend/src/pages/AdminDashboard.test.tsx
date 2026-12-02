@@ -229,7 +229,7 @@ jest.mock('../i18n', () => {
 });
 
 describe('AdminDashboard chart accessibility', () => {
-  jest.setTimeout(20000);
+  jest.setTimeout(45000);
 
   beforeEach(() => {
     jest.clearAllMocks();

@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import StockAlerts from './StockAlerts';
+import { getCachedActiveStockAlerts, readStockAlerts } from '../utils/stockAlerts';
 
 const mockSyncGuestStockAlertsToAccount = jest.fn();
 const mockGetProductsByIds = jest.fn();
@@ -24,16 +25,19 @@ jest.mock('../utils/stockAlerts', () => ({
   unsubscribeStockAlert: jest.fn(),
 }));
 
+const mockTranslate = (key: string) => key;
+const mockFormatMoney = (value?: number | null) => `$${Number(value || 0).toFixed(2)}`;
+
 jest.mock('../i18n', () => ({
   useLanguage: () => ({
     language: 'en',
-    t: (key: string) => key,
+    t: mockTranslate,
   }),
 }));
 
 jest.mock('../hooks/useMarket', () => ({
   useMarket: () => ({
-    formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
+    formatMoney: mockFormatMoney,
   }),
 }));
 
@@ -58,6 +62,8 @@ const deferred = <T,>() => {
 describe('StockAlerts authenticated loading & error race guard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (readStockAlerts as jest.Mock).mockReturnValue([]);
+    (getCachedActiveStockAlerts as jest.Mock).mockReturnValue(null);
     localStorage.clear();
     localStorage.setItem('token', 'auth-member-token');
   });

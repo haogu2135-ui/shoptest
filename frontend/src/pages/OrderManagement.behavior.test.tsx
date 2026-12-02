@@ -638,7 +638,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       expect(document.querySelector('button[aria-label="Refund now: ORD-202"]')).not.toBeNull();
 
       // Invoice filter wired to getOrdersPage & exportOrdersCsv
-      const invoiceSelect = document.querySelector<HTMLButtonElement>('.order-management-page__invoiceFilter button');
+      const invoiceSelect = document.querySelector<HTMLButtonElement>('button[aria-label="All invoices: All invoices"]');
       expect(invoiceSelect).not.toBeNull();
       fireEvent.click(invoiceSelect as HTMLButtonElement);
       const cfdiOption = await screen.findByRole('option', { name: 'CFDI requested' });

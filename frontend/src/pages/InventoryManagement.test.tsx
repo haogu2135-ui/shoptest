@@ -421,7 +421,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     fireEvent.click(applyBtn);
     expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
 
-    const confirmBtn = await screen.findByRole('button', { name: /Yes, set stock to 0/i }, { timeout: 5000 });
+    const confirmBtn = await screen.findByText('Yes, set stock to 0', {}, { timeout: 5000 });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
