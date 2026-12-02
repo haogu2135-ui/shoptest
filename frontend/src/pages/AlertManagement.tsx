@@ -79,7 +79,7 @@ const AlertManagement: React.FC = () => {
   const [category, setCategory] = useState('');
   const [selectedAlertIds, setSelectedAlertIds] = useState<number[]>([]);
   const [retentionDays, setRetentionDays] = useState(30);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
   const [currentRole, setCurrentRole] = useState('');
@@ -222,6 +222,7 @@ const AlertManagement: React.FC = () => {
       && permissionsAbortRef.current === abortController
       && !abortController.signal.aborted;
     setPermissionsError(null);
+    setLoading(true);
     adminApi.getMyPermissions({ signal: abortController.signal })
       .then((response) => {
         if (!isCurrentRequest()) return;
@@ -235,6 +236,7 @@ const AlertManagement: React.FC = () => {
         setCurrentRole('');
         setAdminPermissions([]);
         setPermissionsLoaded(false);
+        setLoading(false);
         setPermissionsError(getApiErrorMessage(error, tRef.current('pages.alertAdmin.permissionsLoadFailed'), languageRef.current));
       })
       .finally(() => {
