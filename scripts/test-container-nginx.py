@@ -217,6 +217,29 @@ class ContainerNginxTest(unittest.TestCase):
             container_sw_match.group(0),
         )
 
+        static_admin_loyalty_matches = re.findall(
+            r'location ~ \^/admin\(\?:/\(\?:[^\n]*\bloyalty\b[^\n]*\)',
+            static_conf,
+        )
+        self.assertEqual(
+            len(static_admin_loyalty_matches),
+            1,
+            'deploy/nginx/shoptest-static.conf must allow /admin/loyalty in its SPA allowlist',
+        )
+        static_sw_match = re.search(r'location = /sw\.js \{[^}]+\}', static_conf, flags=re.DOTALL)
+        self.assertIsNotNone(static_sw_match, 'deploy/nginx/shoptest-static.conf must define location = /sw.js')
+        self.assertIn(
+            'add_header Cache-Control "no-cache, no-store, must-revalidate" always;',
+            static_sw_match.group(0),
+        )
+        self.assertIn('add_header X-Content-Type-Options "nosniff" always;', static_sw_match.group(0))
+        self.assertIn('add_header X-Frame-Options "DENY" always;', static_sw_match.group(0))
+        self.assertIn(
+            'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;',
+            static_sw_match.group(0),
+        )
+        self.assertIn('client_max_body_size 10m;', static_conf)
+
     def test_edge_template_nginx_syntax_and_untrusted_xfp_rejection(self):
         edge_template = (ROOT / 'deploy/nginx/shoptest-edge.conf.template').read_text()
         with tempfile.TemporaryDirectory(prefix='shop-edge-nginx-') as tmpdir:
@@ -253,7 +276,7 @@ class ContainerNginxTest(unittest.TestCase):
                 '${HTTPS_LISTEN_PORT}': '8443',
                 '${SSL_CERTIFICATE}': str(cert_path),
                 '${SSL_CERTIFICATE_KEY}': str(key_path),
-                '${CLIENT_MAX_BODY_SIZE}': '6m',
+                '${CLIENT_MAX_BODY_SIZE}': '10m',
                 '${BACKEND_ORIGIN}': f'http://127.0.0.1:{self.backend.server_port}',
             }
             rendered = edge_template
@@ -320,7 +343,7 @@ class ContainerNginxTest(unittest.TestCase):
                 '${HTTPS_LISTEN_PORT}': str(https_port),
                 '${SSL_CERTIFICATE}': str(cert_path),
                 '${SSL_CERTIFICATE_KEY}': str(key_path),
-                '${CLIENT_MAX_BODY_SIZE}': '6m',
+                '${CLIENT_MAX_BODY_SIZE}': '10m',
                 '${BACKEND_ORIGIN}': f'http://127.0.0.1:{self.backend.server_port}',
             }
             rendered = edge_template
@@ -404,6 +427,122 @@ class ContainerNginxTest(unittest.TestCase):
                     js_status, js_headers, _ = fetch(scheme, '/assets/bundle.js')
                     self.assertEqual(js_status, 200, f'{scheme} /assets/bundle.js')
                     self.assertEqual(js_headers.get('Cache-Control'), 'public, max-age=2592000')
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+                proc.stderr.close()
+
+    def test_static_conf_admin_loyalty_spa_and_sw_js_headers(self):
+        static_conf = (ROOT / 'deploy/nginx/shoptest-static.conf').read_text()
+        with tempfile.TemporaryDirectory(prefix='shop-static-live-') as tmpdir:
+            tmp_path = Path(tmpdir)
+            os.chmod(tmp_path, 0o755)
+            html = tmp_path / 'html'
+            html.mkdir()
+            (html / 'index.html').write_text('shop-shell')
+            (html / 'sw.js').write_text('self.addEventListener("install", () => {});')
+            (html / 'assets').mkdir()
+            (html / 'assets/bundle.js').write_text('console.log("ok");')
+            cert_path = tmp_path / 'dummy.crt'
+            key_path = tmp_path / 'dummy.key'
+            subprocess.run(
+                [
+                    'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-keyout', str(key_path), '-out', str(cert_path),
+                    '-days', '1', '-subj', '/CN=petsanything.com',
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            with socket.socket() as s1, socket.socket() as s2:
+                s1.bind(('127.0.0.1', 0))
+                s2.bind(('127.0.0.1', 0))
+                http_port = s1.getsockname()[1]
+                https_port = s2.getsockname()[1]
+
+            rendered = static_conf
+            rendered = rendered.replace('listen 80;', f'listen 127.0.0.1:{http_port};')
+            rendered = rendered.replace('listen 443 ssl;', f'listen 127.0.0.1:{https_port} ssl;')
+            rendered = rendered.replace(
+                '/etc/letsencrypt/live/petsanything.com/fullchain.pem',
+                str(cert_path),
+            )
+            rendered = rendered.replace(
+                '/etc/letsencrypt/live/petsanything.com/privkey.pem',
+                str(key_path),
+            )
+            rendered = rendered.replace('root /var/www/shoptest;', f'root {html};')
+            rendered = rendered.replace(
+                'http://127.0.0.1:8081',
+                f'http://127.0.0.1:{self.backend.server_port}',
+            )
+            conf_file = tmp_path / 'nginx.conf'
+            conf_file.write_text(
+                f'pid {tmp_path}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\n{rendered}\n}}\n'
+            )
+
+            syntax = subprocess.run(
+                ['nginx', '-t', '-p', str(tmp_path), '-c', str(conf_file)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+            proc = subprocess.Popen(
+                ['nginx', '-p', str(tmp_path), '-c', str(conf_file), '-g', 'daemon off;'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            try:
+                for port in (http_port, https_port):
+                    for _ in range(100):
+                        if proc.poll() is not None:
+                            raise RuntimeError(proc.stderr.read().decode())
+                        try:
+                            conn = socket.create_connection(('127.0.0.1', port), timeout=0.1)
+                            conn.close()
+                            break
+                        except OSError:
+                            time.sleep(0.05)
+                    else:
+                        raise RuntimeError(f'static nginx did not listen on port {port}')
+
+                ssl_ctx = ssl._create_unverified_context()
+
+                def fetch_https(path):
+                    conn = http.client.HTTPSConnection('127.0.0.1', https_port, timeout=3, context=ssl_ctx)
+                    try:
+                        conn.request('GET', path, headers={'Host': 'petsanything.com'})
+                        resp = conn.getresponse()
+                        return resp.status, dict(resp.getheaders()), resp.read().decode()
+                    finally:
+                        conn.close()
+
+                for loyalty_path in ('/admin/loyalty', '/admin/loyalty/', '/admin/loyalty/tiers'):
+                    status, headers, body = fetch_https(loyalty_path)
+                    self.assertEqual(
+                        (status, body),
+                        (200, 'shop-shell'),
+                        f'static conf {loyalty_path} must serve SPA shell instead of 404',
+                    )
+                    self.assertIn('no-store', headers.get('Cache-Control', ''), f'static conf {loyalty_path}')
+
+                unknown_status, _, _ = fetch_https('/admin/does-not-exist')
+                self.assertEqual(unknown_status, 404, 'static conf unknown admin route must still 404')
+
+                sw_status, sw_headers, sw_body = fetch_https('/sw.js')
+                self.assertEqual(sw_status, 200, 'static conf /sw.js')
+                self.assertEqual(sw_body, 'self.addEventListener("install", () => {});')
+                self.assertEqual(
+                    sw_headers.get('Cache-Control'),
+                    'no-cache, no-store, must-revalidate',
+                    'static conf /sw.js must never be 30d cached',
+                )
+                self.assertEqual(sw_headers.get('X-Content-Type-Options'), 'nosniff')
+                self.assertEqual(sw_headers.get('X-Frame-Options'), 'DENY')
+                self.assertIn("object-src 'none'", sw_headers.get('Content-Security-Policy', ''))
+                self.assertIn('max-age=31536000', sw_headers.get('Strict-Transport-Security', ''))
+
+                js_status, js_headers, _ = fetch_https('/assets/bundle.js')
+                self.assertEqual(js_status, 200, 'static conf /assets/bundle.js')
+                self.assertEqual(js_headers.get('Cache-Control'), 'public, max-age=2592000')
             finally:
                 proc.terminate()
                 proc.wait(timeout=5)
@@ -569,6 +708,11 @@ class ContainerHardeningContractTest(unittest.TestCase):
         )
         for path in ('/tmp', '/var/cache/nginx', '/var/run', '/etc/nginx/conf.d'):
             self.assertIn(path, edge_frontend_tmpfs)
+        self.assertEqual(
+            edge_frontend.get('environment', {}).get('CLIENT_MAX_BODY_SIZE'),
+            '${CLIENT_MAX_BODY_SIZE:-10m}',
+            'deploy/docker-compose.frontend-edge.yml must default CLIENT_MAX_BODY_SIZE to 10m to match backend upload limits',
+        )
 
     def test_java_compose_log_paths_tmpfs_and_curl_healthchecks(self):
         backend_dockerfiles = (

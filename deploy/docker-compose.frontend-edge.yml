@@ -47,7 +47,7 @@ services:
       F2B_SSL_CERTIFICATE_KEY: ${F2B_SSL_CERTIFICATE_KEY:-/etc/nginx/ssl/fail2ban.686888666.xyz.key}
       F2B_AUTH_FILE: ${F2B_AUTH_FILE:-/etc/nginx/fail2ban-dashboard.htpasswd}
       BACKEND_ORIGIN: ${BACKEND_ORIGIN:?BACKEND_ORIGIN is required}
-      CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-6m}
+      CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-10m}
       CSP_EXTRA_CONNECT_SRC: ${CSP_EXTRA_CONNECT_SRC:-}
     volumes:
       - ${FRONTEND_STATIC_ROOT:-../frontend/build}:/usr/share/nginx/html:ro

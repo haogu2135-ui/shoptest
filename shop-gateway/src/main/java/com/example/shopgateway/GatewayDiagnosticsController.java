@@ -1,9 +1,10 @@
 package com.example.shopgateway;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.ServiceInstance;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.cloud.client.discovery.ReactiveDiscoveryClient;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.core.env.Environment;
@@ -13,10 +14,12 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,7 +36,10 @@ public class GatewayDiagnosticsController {
 
     public static final String DIAGNOSTICS_TOKEN_HEADER = "X-Gateway-Diagnostics-Token";
 
-    private static final Set<String> REQUIRED_ROUTE_IDS = new LinkedHashSet<>(List.of(
+    private static final long DEFAULT_DISCOVERY_TIMEOUT_MS = 3000L;
+
+    static final Set<String> REQUIRED_ROUTE_IDS = Collections.unmodifiableSet(new LinkedHashSet<>(List.of(
+        "shop-direct-api",
         "shop-app",
         "shop-identity",
         "shop-catalog",
@@ -47,62 +53,71 @@ public class GatewayDiagnosticsController {
         "shop-admin",
         "shop-uploads",
         "shop-support-websocket"
-    ));
+    )));
 
     private final RouteLocator routeLocator;
     private final Environment environment;
-    private final ObjectProvider<DiscoveryClient> discoveryClients;
+    private final ObjectProvider<ReactiveDiscoveryClient> reactiveDiscoveryClients;
 
     @Value("${spring.application.name:shop-gateway}")
-    private String applicationName;
+    private String applicationName = "shop-gateway";
 
     @Value("${server.port:8080}")
-    private String serverPort;
+    private String serverPort = "8080";
 
     @Value("${spring.cloud.nacos.discovery.enabled:false}")
-    private boolean discoveryEnabled;
+    private boolean discoveryEnabled = false;
 
     @Value("${spring.cloud.nacos.discovery.server-addr:}")
-    private String nacosServerAddr;
+    private String nacosServerAddr = "";
 
     @Value("${spring.cloud.nacos.discovery.namespace:}")
-    private String namespace;
+    private String namespace = "";
 
     @Value("${spring.cloud.nacos.discovery.group:DEFAULT_GROUP}")
-    private String group;
+    private String group = "DEFAULT_GROUP";
 
     @Value("${spring.cloud.gateway.httpclient.connect-timeout:}")
-    private String connectTimeout;
+    private String connectTimeout = "";
 
     @Value("${spring.cloud.gateway.httpclient.response-timeout:}")
-    private String responseTimeout;
+    private String responseTimeout = "";
 
     @Value("${shop.gateway.backend-service-id:shop-backend}")
-    private String backendServiceId;
+    private String backendServiceId = "shop-backend";
 
     @Value("${shop.gateway.diagnostics.token:}")
-    private String diagnosticsToken;
+    private String diagnosticsToken = "";
 
     @Value("${shop.gateway.diagnostics.expose-details:false}")
-    private boolean exposeDetails;
+    private boolean exposeDetails = false;
 
+    @Value("${shop.gateway.diagnostics.discovery-timeout-ms:${shop.gateway.readiness.timeout-ms:" + DEFAULT_DISCOVERY_TIMEOUT_MS + "}}")
+    private long discoveryTimeoutMs = DEFAULT_DISCOVERY_TIMEOUT_MS;
+
+    @Autowired
     public GatewayDiagnosticsController(
         RouteLocator routeLocator,
         Environment environment,
-        ObjectProvider<DiscoveryClient> discoveryClients
+        ObjectProvider<ReactiveDiscoveryClient> reactiveDiscoveryClients
     ) {
         this.routeLocator = routeLocator;
         this.environment = environment;
-        this.discoveryClients = discoveryClients;
+        this.reactiveDiscoveryClients = reactiveDiscoveryClients;
     }
 
     @GetMapping
     public Mono<Map<String, Object>> getGatewayStatus(ServerHttpRequest request) {
         boolean authorized = isDiagnosticsAuthorized(request);
-        return routeLocator.getRoutes()
-            .collectList()
-            .map((routes) -> buildPayload(routes, null, authorized))
-            .onErrorResume((error) -> Mono.just(buildPayload(Collections.emptyList(), error, authorized)));
+        Mono<RoutesResult> routesMono = Mono.defer(() -> {
+                Flux<Route> routes = routeLocator.getRoutes();
+                return routes == null ? Mono.just(Collections.<Route>emptyList()) : routes.collectList();
+            })
+            .map((routes) -> new RoutesResult(routes, null))
+            .onErrorResume((error) -> Mono.just(new RoutesResult(Collections.emptyList(), error)));
+
+        return Mono.zip(routesMono, fetchDiscoverySnapshot())
+            .map((tuple) -> buildPayload(tuple.getT1().routes, tuple.getT1().error, tuple.getT2(), authorized));
     }
 
     @GetMapping("/readiness")
@@ -116,7 +131,12 @@ public class GatewayDiagnosticsController {
             });
     }
 
-    private Map<String, Object> buildPayload(List<Route> routes, Throwable routeError, boolean includeDetails) {
+    private Map<String, Object> buildPayload(
+        List<Route> routes,
+        Throwable routeError,
+        DiscoverySnapshot discoverySnapshot,
+        boolean includeDetails
+    ) {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         if (routeError != null) {
@@ -136,7 +156,9 @@ public class GatewayDiagnosticsController {
             warnings.add("Missing required gateway routes: " + String.join(", ", missingRequiredRouteIds));
         }
 
-        DiscoverySnapshot discoverySnapshot = discoverySnapshot(errors, warnings);
+        errors.addAll(discoverySnapshot.errors);
+        warnings.addAll(discoverySnapshot.warnings);
+
         String status = resolveStatus(errors, missingRequiredRouteIds, discoverySnapshot.backendMissing);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("applicationName", applicationName);
@@ -217,7 +239,7 @@ public class GatewayDiagnosticsController {
         return payload;
     }
 
-    private DiscoverySnapshot discoverySnapshot(List<String> errors, List<String> warnings) {
+    private Map<String, Object> baseDiscoveryPayload() {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("serviceId", backendServiceId);
         payload.put("discoveryCheckEnabled", discoveryEnabled);
@@ -225,31 +247,87 @@ public class GatewayDiagnosticsController {
         payload.put("visible", false);
         payload.put("instanceCount", 0);
         payload.put("instances", Collections.emptyList());
+        return payload;
+    }
 
+    private Duration discoveryTimeout() {
+        return Duration.ofMillis(discoveryTimeoutMs > 0 ? discoveryTimeoutMs : DEFAULT_DISCOVERY_TIMEOUT_MS);
+    }
+
+    private Mono<DiscoverySnapshot> fetchDiscoverySnapshot() {
         if (!discoveryEnabled) {
-            return new DiscoverySnapshot(false, payload);
+            return Mono.just(new DiscoverySnapshot(
+                false,
+                baseDiscoveryPayload(),
+                Collections.emptyList(),
+                Collections.emptyList()
+            ));
         }
 
-        DiscoveryClient discoveryClient = discoveryClients.orderedStream().findFirst().orElse(null);
+        ReactiveDiscoveryClient discoveryClient = reactiveDiscoveryClients == null
+            ? null
+            : reactiveDiscoveryClients.orderedStream().findFirst().orElse(null);
         if (discoveryClient == null) {
-            errors.add("DiscoveryClient bean is unavailable");
-            return new DiscoverySnapshot(true, payload);
+            return Mono.just(new DiscoverySnapshot(
+                true,
+                baseDiscoveryPayload(),
+                List.of("ReactiveDiscoveryClient bean is unavailable"),
+                Collections.emptyList()
+            ));
         }
 
-        List<String> knownServices = safeServices(discoveryClient, errors);
-        List<ServiceInstance> backendInstances = safeInstances(discoveryClient, backendServiceId, errors);
-        boolean backendVisible = !backendInstances.isEmpty();
-        if (!backendVisible) {
-            warnings.add("Backend service is not visible in discovery results: " + backendServiceId);
-        }
+        Duration timeout = discoveryTimeout();
+        Mono<LookupResult<String>> servicesMono = Mono.defer(() -> {
+                Flux<String> services = discoveryClient.getServices();
+                return services == null ? Mono.just(Collections.<String>emptyList()) : services.collectList();
+            })
+            .timeout(timeout)
+            .map((services) -> new LookupResult<>(services, null))
+            .onErrorResume((error) -> Mono.just(new LookupResult<>(
+                Collections.emptyList(),
+                "Failed to read discovered services: " + sanitizeError(error)
+            )));
 
-        payload.put("knownServices", knownServices);
-        payload.put("visible", backendVisible);
-        payload.put("instanceCount", backendInstances.size());
-        payload.put("instances", backendInstances.stream()
-            .map(this::toInstancePayload)
-            .collect(Collectors.toList()));
-        return new DiscoverySnapshot(!backendVisible, payload);
+        Mono<LookupResult<ServiceInstance>> instancesMono = Mono.defer(() -> {
+                Flux<ServiceInstance> instances = discoveryClient.getInstances(backendServiceId);
+                return instances == null ? Mono.just(Collections.<ServiceInstance>emptyList()) : instances.collectList();
+            })
+            .timeout(timeout)
+            .map((instances) -> new LookupResult<>(instances, null))
+            .onErrorResume((error) -> Mono.just(new LookupResult<>(
+                Collections.emptyList(),
+                "Failed to read instances for " + backendServiceId + ": " + sanitizeError(error)
+            )));
+
+        return Mono.zip(servicesMono, instancesMono)
+            .map((tuple) -> {
+                LookupResult<String> servicesResult = tuple.getT1();
+                LookupResult<ServiceInstance> instancesResult = tuple.getT2();
+
+                List<String> discoveryErrors = new ArrayList<>();
+                List<String> discoveryWarnings = new ArrayList<>();
+                if (servicesResult.error != null) {
+                    discoveryErrors.add(servicesResult.error);
+                }
+                if (instancesResult.error != null) {
+                    discoveryErrors.add(instancesResult.error);
+                }
+
+                List<ServiceInstance> backendInstances = instancesResult.items;
+                boolean backendVisible = !backendInstances.isEmpty();
+                if (!backendVisible) {
+                    discoveryWarnings.add("Backend service is not visible in discovery results: " + backendServiceId);
+                }
+
+                Map<String, Object> payload = baseDiscoveryPayload();
+                payload.put("knownServices", servicesResult.items);
+                payload.put("visible", backendVisible);
+                payload.put("instanceCount", backendInstances.size());
+                payload.put("instances", backendInstances.stream()
+                    .map(this::toInstancePayload)
+                    .collect(Collectors.toList()));
+                return new DiscoverySnapshot(!backendVisible, payload, discoveryErrors, discoveryWarnings);
+            });
     }
 
     private Map<String, Object> toRoutePayload(Route route) {
@@ -300,29 +378,10 @@ public class GatewayDiagnosticsController {
         return payload;
     }
 
-    private List<String> safeServices(DiscoveryClient discoveryClient, List<String> errors) {
-        try {
-            return discoveryClient.getServices();
-        } catch (RuntimeException e) {
-            errors.add("Failed to read discovered services: " + sanitizeError(e));
-            return Collections.emptyList();
-        }
-    }
-
-    private List<ServiceInstance> safeInstances(
-        DiscoveryClient discoveryClient,
-        String serviceId,
-        List<String> errors
-    ) {
-        try {
-            return discoveryClient.getInstances(serviceId);
-        } catch (RuntimeException e) {
-            errors.add("Failed to read instances for " + serviceId + ": " + sanitizeError(e));
-            return Collections.emptyList();
-        }
-    }
-
     private String sanitizeError(Throwable error) {
+        if (error == null) {
+            return "Unknown error";
+        }
         String message = error.getMessage() == null ? "" : error.getMessage();
         String normalized = message.replaceAll("[\\r\\n\\t]+", " ").trim();
         if (normalized.length() > 240) {
@@ -331,13 +390,42 @@ public class GatewayDiagnosticsController {
         return error.getClass().getSimpleName() + (normalized.isBlank() ? "" : ": " + normalized);
     }
 
+    private static class RoutesResult {
+        private final List<Route> routes;
+        private final Throwable error;
+
+        private RoutesResult(List<Route> routes, Throwable error) {
+            this.routes = routes;
+            this.error = error;
+        }
+    }
+
+    private static class LookupResult<T> {
+        private final List<T> items;
+        private final String error;
+
+        private LookupResult(List<T> items, String error) {
+            this.items = items;
+            this.error = error;
+        }
+    }
+
     private static class DiscoverySnapshot {
         private final boolean backendMissing;
         private final Map<String, Object> payload;
+        private final List<String> errors;
+        private final List<String> warnings;
 
-        private DiscoverySnapshot(boolean backendMissing, Map<String, Object> payload) {
+        private DiscoverySnapshot(
+            boolean backendMissing,
+            Map<String, Object> payload,
+            List<String> errors,
+            List<String> warnings
+        ) {
             this.backendMissing = backendMissing;
             this.payload = payload;
+            this.errors = errors;
+            this.warnings = warnings;
         }
     }
 }
