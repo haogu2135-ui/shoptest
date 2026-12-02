@@ -81,10 +81,12 @@ const InteractiveHarness: React.FC<{ onAddBundle: jest.Mock; navigate: jest.Mock
     currentProductPrice: 450,
     fbtItems,
     selectedIds,
+    selectedVariants: {},
     fbtAdding: false,
     onToggleItem: (id) => {
       setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
     },
+    onSelectVariant: jest.fn(),
     onSelectAll: () => setSelectedIds(fbtItems.map((item) => item.id)),
     onAddBundle,
   };
@@ -148,8 +150,10 @@ describe('ProductDetail FBT bundle card', () => {
       currentProductPrice: 450,
       fbtItems: [],
       selectedIds: [],
+      selectedVariants: {},
       fbtAdding: false,
       onToggleItem: jest.fn(),
+      onSelectVariant: jest.fn(),
       onSelectAll: jest.fn(),
       onAddBundle: jest.fn(),
     };

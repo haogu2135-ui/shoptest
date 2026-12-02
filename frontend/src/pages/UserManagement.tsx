@@ -1248,7 +1248,7 @@ const UserManagement: React.FC = () => {
               }}
               columns={[
                 {
-                  title: t('common.type', { defaultValue: 'Event' }),
+                  title: t('pages.auditLogs.action'),
                   dataIndex: 'eventType',
                   key: 'eventType',
                   width: 150,

@@ -640,6 +640,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       // Invoice filter wired to getOrdersPage & exportOrdersCsv
       const invoiceSelect = document.querySelector<HTMLButtonElement>('button[aria-label="All invoices: All invoices"]');
       expect(invoiceSelect).not.toBeNull();
+      await waitFor(() => expect(invoiceSelect).not.toBeDisabled());
       fireEvent.click(invoiceSelect as HTMLButtonElement);
       const cfdiOption = await screen.findByRole('option', { name: 'CFDI requested' });
       fireEvent.click(cfdiOption);
@@ -651,9 +652,13 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
         );
       });
 
-      const exportBtn = document.querySelector<HTMLButtonElement>('button[aria-label*="Export filtered orders"]');
-      expect(exportBtn).not.toBeNull();
-      fireEvent.click(exportBtn as HTMLButtonElement);
+      let exportBtn: HTMLButtonElement | null = null;
+      await waitFor(() => {
+        exportBtn = document.querySelector<HTMLButtonElement>('button[aria-label*="Export filtered orders"]');
+        expect(exportBtn).not.toBeNull();
+        expect(exportBtn).not.toBeDisabled();
+      });
+      fireEvent.click(exportBtn as unknown as HTMLButtonElement);
       await waitFor(() => {
         expect(adminApi.exportOrdersCsv).toHaveBeenCalledWith(
           expect.objectContaining({ invoiceRequested: true }),
