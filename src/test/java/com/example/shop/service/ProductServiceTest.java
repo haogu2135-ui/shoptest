@@ -268,9 +268,9 @@ class ProductServiceTest {
         CategoryRepository categoryRepository = mock(CategoryRepository.class);
         InventoryStockLedgerService ledgerService = mock(InventoryStockLedgerService.class);
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
-        when(runtimeConfig.getInt(anyString(), org.mockito.ArgumentMatchers.anyInt()))
+        when(runtimeConfig.getInt(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenAnswer(inv -> inv.getArgument(1));
-        when(runtimeConfig.getLong(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+        when(runtimeConfig.getLong(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(inv -> inv.getArgument(1));
         ReflectionTestUtils.setField(service, "productRepository", productRepository);
         ReflectionTestUtils.setField(service, "categoryRepository", categoryRepository);
