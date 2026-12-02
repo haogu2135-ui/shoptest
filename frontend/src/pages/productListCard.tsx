@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ProductPublic as Product, ProductVariant } from '../types';
+import type { PetProfile, ProductPublic as Product, ProductVariant } from '../types';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
@@ -34,6 +34,69 @@ import {
 
 const preselectedQuickAddOptionsByProduct = new WeakMap<Product, Record<string, string>>();
 
+export const ProductListActivePetContext = React.createContext<PetProfile | null>(null);
+
+const PET_SPECIES_MATCHERS: Record<string, { latin: RegExp; cjk?: RegExp }> = {
+  DOG: {
+    latin: /\b(dog|dogs|puppy|puppies|canine|hound|perro|perros|cachorro|cachorros)\b/i,
+    cjk: /狗|犬|汪/,
+  },
+  CAT: {
+    latin: /\b(cat|cats|kitten|kittens|feline|litter|scratcher|gato|gatos|gatito|gatitos)\b/i,
+    cjk: /猫|喵/,
+  },
+  SMALL_PET: {
+    latin: /\b(small\s+pet|hamster|rabbit|bunny|guinea|ferret|chinchilla|conejo|roedor)\b/i,
+    cjk: /小宠|仓鼠|兔|龙猫|豚鼠/,
+  },
+  BIRD: {
+    latin: /\b(bird|birds|parrot|parakeet|cockatiel|ave|aves|pajaro|loro)\b/i,
+    cjk: /鸟|鹦鹉/,
+  },
+  FISH: {
+    latin: /\b(fish|aquarium|tank|pez|peces|acuario)\b/i,
+    cjk: /鱼|水族/,
+  },
+  REPTILE: {
+    latin: /\b(reptile|turtle|lizard|gecko|terrarium|reptil|tortuga)\b/i,
+    cjk: /爬宠|龟|蜥蜴/,
+  },
+};
+
+export const doesProductFitPet = (product: Product, pet?: PetProfile | null): boolean => {
+  const petName = String(pet?.name || '').trim();
+  if (!pet || !petName) return false;
+  const specValues = product.specifications
+    ? Object.values(product.specifications).map((value) => String(value || ''))
+    : [];
+  const haystack = [
+    product.name,
+    product.description,
+    product.brand,
+    (product as { categoryName?: string }).categoryName,
+    ...specValues,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (!haystack.trim()) return false;
+
+  const breed = String(pet.breed || '').trim().toLowerCase();
+  if (breed.length >= 3 && haystack.toLowerCase().includes(breed)) {
+    return true;
+  }
+
+  const normalizedType = String(pet.petType || '').trim().toUpperCase();
+  const matcher = PET_SPECIES_MATCHERS[normalizedType];
+  if (matcher) {
+    if (matcher.latin.test(haystack)) return true;
+    if (matcher.cjk && matcher.cjk.test(haystack)) return true;
+    return false;
+  }
+
+  const fallbackToken = normalizedType.toLowerCase().replace(/_/g, ' ').trim();
+  return fallbackToken.length >= 3 && haystack.toLowerCase().includes(fallbackToken);
+};
+
 export const consumePreselectedQuickAddOptions = (product: Product): Record<string, string> | null => {
   const options = preselectedQuickAddOptionsByProduct.get(product) || null;
   if (options) {
@@ -43,16 +106,28 @@ export const consumePreselectedQuickAddOptions = (product: Product): Record<stri
 };
 
 export const ProductListConfidenceStrip: React.FC<{
+  activePet?: PetProfile | null;
   product: Product;
   selectedVariant?: ProductVariant | null;
   t: ProductListTranslate;
-}> = ({ product, selectedVariant = null, t }) => {
+}> = ({ activePet = null, product, selectedVariant = null, t }) => {
   const effectiveStock = selectedVariant?.stock ?? product.stock;
   const soldOut = effectiveStock !== undefined ? effectiveStock <= 0 : isProductSoldOut(product);
   const quickReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
   const lowStock = getLowStockCount(effectiveStock);
+  const activePetName = String(activePet?.name || '').trim();
+  const fitsActivePet = Boolean(activePetName && doesProductFitPet(product, activePet));
   return (
     <div className="product-list__confidenceStrip">
+      {fitsActivePet ? (
+        <span
+          className="product-list__confidencePill product-list__confidencePill--petFit"
+          data-fits-pet-badge="true"
+        >
+          <ShopIcon path={SI.heart} aria-hidden="true" />
+          {t('pages.productList.fitsPetBadge', { pet: activePetName })}
+        </span>
+      ) : null}
       {!soldOut && (
         <span className={`product-list__confidencePill${quickReady ? ' product-list__confidencePill--ready' : ''}`}>
           <ShopIcon path={SI.check} />
@@ -76,6 +151,7 @@ export const ProductListConfidenceStrip: React.FC<{
 };
 
 export const ProductListCard = React.memo(({
+  activePet: activePetProp,
   product,
   index,
   currentPage,
@@ -93,7 +169,9 @@ export const ProductListCard = React.memo(({
   onStockAlert,
   onWishlistToggle,
   onCompare,
-}: ProductListCardProps) => {
+}: ProductListCardProps & { activePet?: PetProfile | null }) => {
+  const contextActivePet = useContext(ProductListActivePetContext);
+  const activePet = activePetProp !== undefined ? activePetProp : contextActivePet;
   const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(null);
   useEffect(() => {
     setSelectedVariantIndex(null);
@@ -325,7 +403,7 @@ export const ProductListCard = React.memo(({
             {isListView && product.description ? (
               <p className="product-list__listDescription">{product.description}</p>
             ) : null}
-            <ProductListConfidenceStrip product={product} selectedVariant={selectedVariant} t={t} />
+            <ProductListConfidenceStrip activePet={activePet} product={product} selectedVariant={selectedVariant} t={t} />
           </div>
         </div>
         <div className="product-list__actions" role="group" aria-label={productName}>

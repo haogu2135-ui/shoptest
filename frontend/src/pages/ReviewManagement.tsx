@@ -10,14 +10,13 @@ import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { Review } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import {
-  getEffectiveRole,
-  hasAdminPermission,
   REVIEWS_DELETE_PERMISSION,
   REVIEWS_MODERATE_PERMISSION,
   REVIEWS_REPLY_PERMISSION,
@@ -57,8 +56,11 @@ const ReviewManagement: React.FC = () => {
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, totalPages: 0 });
   const [reviewSummary, setReviewSummary] = useState<Record<string, number>>({});
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
   const reviewFetchSeqRef = useRef(0);
   const reviewAbortRef = useRef<AbortController | null>(null);
@@ -66,9 +68,9 @@ const ReviewManagement: React.FC = () => {
   const mutationRef = useRef(false);
   const [mutationPending, setMutationPending] = useState(false);
   const { t, language } = useLanguage();
-  const canModerateReviews = hasAdminPermission(adminPermissions, currentRole, REVIEWS_MODERATE_PERMISSION);
-  const canReplyReviews = hasAdminPermission(adminPermissions, currentRole, REVIEWS_REPLY_PERMISSION);
-  const canDeleteReviews = hasAdminPermission(adminPermissions, currentRole, REVIEWS_DELETE_PERMISSION);
+  const canModerateReviews = hasPermission(REVIEWS_MODERATE_PERMISSION);
+  const canReplyReviews = hasPermission(REVIEWS_REPLY_PERMISSION);
+  const canDeleteReviews = hasPermission(REVIEWS_DELETE_PERMISSION);
   const actionsDisabledByStaleData = Boolean(loadError) || mutationPending;
   const adminReviewProductName = (record: Review) => (
     (record.productName || record.product?.name || '').trim()
@@ -141,26 +143,6 @@ const ReviewManagement: React.FC = () => {
     createdAt: t('pages.adminReviews.createdAt'),
     actions: t('common.actions'),
   };
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const fetchReviews = useCallback(async (
     nextPage: number,
@@ -564,6 +546,19 @@ const ReviewManagement: React.FC = () => {
     <div className={`review-management-page review-management-page--${language}`}>
       <Title level={4}>{t('pages.adminReviews.title')}</Title>
       <ShopDivider />
+      {permissionsError ? (
+        <ShopAlert
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
       <section className="review-ops-panel">
         <div className="review-ops-panel__copy">
           <span>{t('pages.adminReviews.opsEyebrow')}</span>

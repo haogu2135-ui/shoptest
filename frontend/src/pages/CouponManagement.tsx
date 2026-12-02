@@ -16,6 +16,7 @@ import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
 import type { Category, Coupon, CouponAdminSummary, PetBirthdayCouponConfig, Product, User } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
 import { BASE_CURRENCY } from '../utils/market';
 import { useDebounce } from '../hooks/useDebounce';
@@ -28,8 +29,6 @@ import {
   COUPONS_DELETE_PERMISSION,
   COUPONS_GRANT_PERMISSION,
   COUPONS_WRITE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { getCouponPayablePercent } from '../utils/couponCenter';
@@ -105,8 +104,11 @@ const CouponManagement: React.FC = () => {
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [grantCoupon, setGrantCoupon] = useState<Coupon | null>(null);
   const [mutationPending, setMutationPending] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const [form] = Form.useForm();
   const [grantForm] = Form.useForm();
   const [birthdayConfigForm] = Form.useForm();
@@ -155,11 +157,11 @@ const CouponManagement: React.FC = () => {
     if (!Number.isFinite(amount)) return '-';
     return (allowZero ? amount >= 0 : amount > 0) ? formatBaseMxn(amount) : '-';
   };
-  const canWriteCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_WRITE_PERMISSION);
-  const canDeleteCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_DELETE_PERMISSION);
-  const canGrantCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_GRANT_PERMISSION);
-  const canRunBirthdayCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_BIRTHDAY_RUN_PERMISSION);
-  const canConfigureBirthdayCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_BIRTHDAY_CONFIG_PERMISSION);
+  const canWriteCoupons = hasPermission(COUPONS_WRITE_PERMISSION);
+  const canDeleteCoupons = hasPermission(COUPONS_DELETE_PERMISSION);
+  const canGrantCoupons = hasPermission(COUPONS_GRANT_PERMISSION);
+  const canRunBirthdayCoupons = hasPermission(COUPONS_BIRTHDAY_RUN_PERMISSION);
+  const canConfigureBirthdayCoupons = hasPermission(COUPONS_BIRTHDAY_CONFIG_PERMISSION);
   const couponMutationDisabled = loading || Boolean(couponLoadError) || !couponSnapshotLoaded || mutationPending;
   const birthdayConfigActionDisabled = birthdayConfigLoading || Boolean(birthdayConfigLoadError) || !birthdayConfigLoaded || mutationPending;
   const localCouponOpsStats = useMemo(() => {
@@ -486,26 +488,6 @@ const CouponManagement: React.FC = () => {
       disposed = true;
     };
   }, [loadBirthdayConfig]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = new AbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   useEffect(() => {
     if (!modalVisible) return;
@@ -1056,6 +1038,21 @@ const CouponManagement: React.FC = () => {
           {canWriteCoupons ? <ShopButton type="primary" icon={<PlusOutlined />} disabled={couponMutationDisabled} aria-label={createCouponLabel} title={createCouponLabel} onClick={openCreate}>{t('pages.adminCoupons.createCoupon')}</ShopButton> : null}
         </ShopSpace>
       </div>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="coupon-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       {couponLoadError && couponSnapshotLoaded ? (
         <ShopAlert

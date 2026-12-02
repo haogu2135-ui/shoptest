@@ -11,7 +11,10 @@ jest.mock('../api/admin', () => ({
     getAlerts: jest.fn(),
     getAlertSummary: jest.fn(),
     getEmailDeliveries: jest.fn(),
+    getEmailDeliveryDetail: jest.fn(),
     replayEmailDelivery: jest.fn(),
+    batchReplayEmailDeliveries: jest.fn(),
+    purgeEmailDeliveries: jest.fn(),
     runAlertSelfCheck: jest.fn(),
     acknowledgeAlert: jest.fn(),
     resolveAlert: jest.fn(),
@@ -47,8 +50,24 @@ jest.mock('../i18n', () => {
     'pages.alertAdmin.emailDeliveriesEmpty': 'No email delivery failures recorded.',
     'pages.alertAdmin.emailStatusAll': 'All statuses',
     'pages.alertAdmin.emailStatusPendingRetry': 'Pending Retry',
+    'pages.alertAdmin.emailStatusRetrying': 'Retrying',
     'pages.alertAdmin.emailStatusFailed': 'Failed',
     'pages.alertAdmin.emailStatusSent': 'Sent',
+    'pages.alertAdmin.emailTemplateFilterAll': 'All templates',
+    'pages.alertAdmin.emailBatchReplay': 'Replay selected',
+    'pages.alertAdmin.emailBatchReplaySuccess': 'Replayed {count} email deliveries',
+    'pages.alertAdmin.emailBatchReplayPartial': 'Replayed {replayed}, skipped {skipped}, failed {failed}',
+    'pages.alertAdmin.emailBatchReplayEmpty': 'Select at least one failed or pending-retry email delivery',
+    'pages.alertAdmin.emailPurge': 'Purge old logs',
+    'pages.alertAdmin.emailPurgeConfirm': 'Purge completed or failed email delivery logs older than {days} days?',
+    'pages.alertAdmin.emailPurgeSuccess': 'Purged {count} email delivery logs',
+    'pages.alertAdmin.emailDetailTitle': 'Email delivery details',
+    'pages.alertAdmin.emailDetailPreview': 'View payload',
+    'pages.alertAdmin.emailNoReplayPermission': 'Requires alerts resolve permission to replay email deliveries',
+    'pages.alertAdmin.days': 'days',
+    'common.confirm': 'Confirm',
+    'common.cancel': 'Cancel',
+    'common.close': 'Close',
     'pages.alertAdmin.emailTemplate': 'Template',
     'pages.alertAdmin.emailRecipient': 'Recipient',
     'pages.alertAdmin.emailSubject': 'Subject',
@@ -82,7 +101,13 @@ jest.mock('../i18n', () => {
     'common.loading': 'Loading',
   };
   const t = (key: string, params?: Record<string, string | number>) => {
-    if (map[key]) return map[key];
+    let text = map[key];
+    if (text) {
+      Object.entries(params || {}).forEach(([name, value]) => {
+        text = text.replace(`{${name}}`, String(value));
+      });
+      return text;
+    }
     if (params?.defaultValue !== undefined) return String(params.defaultValue);
     return key;
   };
@@ -169,6 +194,27 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
         delivery: { id: 77, status: 'SENT' },
       },
     });
+    (adminApi.getEmailDeliveryDetail as jest.Mock).mockResolvedValue({
+      data: {
+        id: 77,
+        templateType: 'ORDER_PAID',
+        recipientEmail: 'buyer@example.com',
+        subject: 'Order #1001 Confirmed',
+        status: 'FAILED',
+        attemptCount: 3,
+        maxAttempts: 5,
+        lastError: 'SMTP timeout',
+        bodyText: 'Plain text order confirmation payload',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-01T10:05:00Z',
+      },
+    });
+    (adminApi.batchReplayEmailDeliveries as jest.Mock).mockResolvedValue({
+      data: { requested: 1, replayed: 1, skipped: 0, failed: 0, results: [] },
+    });
+    (adminApi.purgeEmailDeliveries as jest.Mock).mockResolvedValue({
+      data: { deleted: 4, olderThanDays: 30, status: 'SENT' },
+    });
   });
 
   it('shows retryable PageError instead of false no-permission lockout when getMyPermissions fails', async () => {
@@ -229,5 +275,134 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     await waitFor(() => {
       expect(adminApi.getEmailDeliveries).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('locks single and batch replay for read-only alerts viewers while allowing detail preview', async () => {
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', permissions: ['alerts'] },
+    });
+
+    render(
+      <MemoryRouter>
+        <AlertManagement />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Email Deliveries/i }));
+    expect(await screen.findByTestId('email-no-replay-permission')).toHaveTextContent(
+      'Requires alerts resolve permission to replay email deliveries',
+    );
+    expect(screen.getByRole('button', { name: 'Replay: buyer@example.com' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Replay selected/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Purge old logs/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View payload: buyer@example.com' }));
+    await waitFor(() => {
+      expect(adminApi.getEmailDeliveryDetail).toHaveBeenCalledWith(77, { signal: expect.any(AbortSignal) });
+    });
+    expect(await screen.findByTestId('email-delivery-detail-body')).toHaveTextContent(
+      'Plain text order confirmation payload',
+    );
+  });
+
+  it('supports batch replay (empty warning + success), RETRYING display, and purge with confirmation', async () => {
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', permissions: ['alerts', 'alerts:resolve', 'alerts:purge'] },
+    });
+    (adminApi.getEmailDeliveries as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 77,
+            templateType: 'ORDER_STATUS',
+            recipientEmail: 'buyer@example.com',
+            subject: 'Order #1001 Confirmed',
+            status: 'FAILED',
+            attemptCount: 3,
+            maxAttempts: 5,
+            lastError: 'SMTP timeout',
+            createdAt: '2026-12-01T10:00:00Z',
+            updatedAt: '2026-12-01T10:05:00Z',
+          },
+          {
+            id: 78,
+            templateType: 'BACK_IN_STOCK',
+            recipientEmail: 'waitlist@example.com',
+            subject: 'Back in stock',
+            status: 'RETRYING',
+            attemptCount: 1,
+            maxAttempts: 5,
+            createdAt: '2026-12-01T10:00:00Z',
+            updatedAt: '2026-12-01T10:05:00Z',
+          },
+        ],
+        page: 0,
+        size: 15,
+        total: 2,
+        totalPages: 1,
+        summary: { total: 2, pendingRetry: 0, retrying: 1, failed: 1, sent: 0 },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AlertManagement />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Email Deliveries/i }));
+    expect(await screen.findByText('waitlist@example.com')).toBeInTheDocument();
+    expect(screen.getAllByText('Retrying').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: 'Replay: waitlist@example.com' })).toBeDisabled();
+
+    // Empty batch replay warns operator
+    fireEvent.click(screen.getByRole('button', { name: /Replay selected/i }));
+    expect(message.warning).toHaveBeenCalledWith('Select at least one failed or pending-retry email delivery');
+    expect(adminApi.batchReplayEmailDeliveries).not.toHaveBeenCalled();
+
+    // Select failed row and batch replay
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Replay: buyer@example.com' }));
+    fireEvent.click(screen.getByRole('button', { name: /Replay selected/i }));
+    await waitFor(() => {
+      expect(adminApi.batchReplayEmailDeliveries).toHaveBeenCalledWith([77]);
+    });
+    expect(message.success).toHaveBeenCalledWith('Replayed 1 email deliveries');
+
+    // Purge old logs via ShopPopconfirm
+    fireEvent.click(screen.getByRole('button', { name: /Purge old logs/i }));
+    const confirmBtn = await screen.findByRole('button', { name: 'Purge old logs: 30 days' });
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(adminApi.purgeEmailDeliveries).toHaveBeenCalledWith({ olderThanDays: 30, status: 'SENT' });
+    });
+    expect(message.success).toHaveBeenCalledWith('Purged 4 email delivery logs');
+  });
+
+  it('debounces Alerts category input instead of firing getAlerts on every keystroke', async () => {
+    render(
+      <MemoryRouter>
+        <AlertManagement />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(adminApi.getAlerts).toHaveBeenCalledTimes(1);
+    });
+
+    const categoryInput = screen.getByPlaceholderText('Category');
+    fireEvent.change(categoryInput, { target: { value: 'D' } });
+    fireEvent.change(categoryInput, { target: { value: 'DA' } });
+    fireEvent.change(categoryInput, { target: { value: 'DAT' } });
+    fireEvent.change(categoryInput, { target: { value: 'DATA' } });
+
+    expect(adminApi.getAlerts).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      expect(adminApi.getAlerts).toHaveBeenCalledTimes(2);
+    }, { timeout: 2000 });
+    expect(adminApi.getAlerts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ category: 'DATA' }),
+      { signal: expect.any(AbortSignal) },
+    );
   });
 });

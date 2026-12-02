@@ -23,6 +23,16 @@ export type ProfileOrdersPanelTab = {
   statuses?: string[];
 };
 
+const PROFILE_FULFILLMENT_STEP_INDEX: Record<string, number> = {
+  PENDING_PAYMENT: 0,
+  PAID: 1,
+  PENDING_SHIPMENT: 1,
+  SHIPPED: 2,
+  PENDING_RECEIPT: 2,
+  DELIVERED: 3,
+  COMPLETED: 3,
+};
+
 type ProfileOrdersPanelProps = {
   afterSaleCount: number;
   afterSaleFocusText: string;
@@ -442,6 +452,15 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                   const writeReviewActionLabel = t('pages.profile.writeReviewAria', { orderNo: order.orderNo || order.id });
                   const isBuyingAgainThisOrder = reorderingOrderId === order.id;
                   const canWriteReview = order.status === 'COMPLETED' && Boolean(primaryItem?.productId);
+                  const fulfillmentStepIndex = PROFILE_FULFILLMENT_STEP_INDEX[String(order.status || '').trim().toUpperCase()];
+                  const fulfillmentSteps = fulfillmentStepIndex !== undefined
+                    ? [
+                        { key: 'ordered', label: t('pages.profile.stepOrdered') },
+                        { key: 'paid', label: t('pages.profile.stepPaid') },
+                        { key: 'shipped', label: t('pages.profile.stepShipped') },
+                        { key: 'delivered', label: t('pages.profile.stepDelivered') },
+                      ]
+                    : null;
                   return (
                     <div className="profile-order-card" key={order.id}>
                       <div className="profile-order-card__top">
@@ -455,6 +474,36 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                         </div>
                         <span className="profile-page__text profile-page__text--secondary">{order.trackingNumber ? t('pages.profile.trackingNo', { number: order.trackingNumber }) : ''}</span>
                       </div>
+                      {fulfillmentSteps && fulfillmentStepIndex !== undefined ? (
+                        <ol
+                          className="profile-order-stepper"
+                          data-profile-order-stepper={order.status}
+                          aria-label={`${t('pages.profile.orderNo')}${order.orderNo || order.id}: ${formatOrderStatusLabel(order.status)}`}
+                        >
+                          {fulfillmentSteps.map((step, index) => {
+                            const isComplete = index < fulfillmentStepIndex || (fulfillmentStepIndex === 3 && index === 3);
+                            const isCurrent = index === fulfillmentStepIndex;
+                            const stateClass = isCurrent
+                              ? 'profile-order-stepper__step--current'
+                              : isComplete
+                                ? 'profile-order-stepper__step--done'
+                                : 'profile-order-stepper__step--upcoming';
+                            return (
+                              <li
+                                key={step.key}
+                                className={`profile-order-stepper__step ${stateClass}`}
+                                aria-current={isCurrent ? 'step' : undefined}
+                                data-step-state={isCurrent ? 'current' : isComplete ? 'done' : 'upcoming'}
+                              >
+                                <span className="profile-order-stepper__dot" aria-hidden="true">
+                                  {isComplete ? '✓' : index + 1}
+                                </span>
+                                <span className="profile-order-stepper__label">{step.label}</span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      ) : null}
                       <div className="profile-order-card__body">
                         <div className="profile-order-card__items">
                           {primaryItem ? (

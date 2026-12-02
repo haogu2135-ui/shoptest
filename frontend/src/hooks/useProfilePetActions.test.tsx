@@ -2,6 +2,7 @@ import React, { useImperativeHandle, type Dispatch, type MutableRefObject, type 
 import { act, render } from '@testing-library/react';
 import type { Language } from '../i18n';
 import type { PetProfile } from '../types';
+import { PETS_UPDATED_EVENT } from './usePetProfiles';
 import { useProfilePetActions } from './useProfilePetActions';
 
 const mockCreate = jest.fn();
@@ -135,5 +136,38 @@ describe('useProfilePetActions', () => {
 
     expect(fetchPetProfiles).toHaveBeenCalledTimes(1);
     expect(mockAnnounce).toHaveBeenCalledWith('messages.deleteSuccess', 'success');
+  });
+
+  it('dispatches shop:pets-updated after create, update, and delete succeed', async () => {
+    const events: Event[] = [];
+    const listener = (event: Event) => events.push(event);
+    window.addEventListener(PETS_UPDATED_EVENT, listener);
+    try {
+      const mountedRef = { current: true };
+      const ref = React.createRef<PetActions>();
+      const { rerender } = render(<ActionProbe ref={ref} params={createParams(mountedRef)} />);
+
+      await act(async () => {
+        await ref.current?.handleSavePet();
+      });
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(events).toHaveLength(1);
+
+      const editingPet: PetProfile = { id: 12, name: 'Milo', petType: 'DOG', size: 'MEDIUM' };
+      rerender(<ActionProbe ref={ref} params={createParams(mountedRef, { editingPet })} />);
+      await act(async () => {
+        await ref.current?.handleSavePet();
+      });
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(events).toHaveLength(2);
+
+      await act(async () => {
+        await ref.current?.handleDeletePet(12);
+      });
+      expect(mockDelete).toHaveBeenCalledTimes(1);
+      expect(events).toHaveLength(3);
+    } finally {
+      window.removeEventListener(PETS_UPDATED_EVENT, listener);
+    }
   });
 });

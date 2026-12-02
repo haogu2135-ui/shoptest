@@ -13,16 +13,20 @@ const mockGetAppConfig = jest.fn();
 const mockCreateWebSocketTicket = jest.fn();
 
 const mockGetMyPermissions = jest.fn();
+const mockGetOrder = jest.fn();
+const mockGetOrderItems = jest.fn();
 const mockGetOrdersPage = jest.fn();
 const mockGetUserLoyalty = jest.fn();
+const mockAdjustUserLoyalty = jest.fn();
 
 jest.mock('../api/admin', () => ({
   adminApi: {
     getMyPermissions: (...args: unknown[]) => mockGetMyPermissions(...args),
-    getOrder: jest.fn(),
-    getOrderItems: jest.fn(),
+    getOrder: (...args: unknown[]) => mockGetOrder(...args),
+    getOrderItems: (...args: unknown[]) => mockGetOrderItems(...args),
     getOrdersPage: (...args: unknown[]) => mockGetOrdersPage(...args),
     getUserLoyalty: (...args: unknown[]) => mockGetUserLoyalty(...args),
+    adjustUserLoyalty: (...args: unknown[]) => mockAdjustUserLoyalty(...args),
   },
   adminSupportApi: {
     getSessions: (...args: unknown[]) => mockGetSessions(...args),
@@ -655,5 +659,122 @@ describe('SupportManagement', () => {
     expect(screen.getByRole('button', { name: /Insert Status: ORD-OWN-7/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Insert Status: ORD-OTHER-99/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Insert Status: ORD-NO-USER/i })).not.toBeInTheDocument();
+  });
+
+  it('shows retryable Customer 360 error alerts on order/loyalty failure, supports inline Inspect Order and Adjust Points modal', async () => {
+    jest.setTimeout(20000);
+    window.localStorage.setItem('token', 'test-admin-token');
+    mockGetMyPermissions.mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'ADMIN',
+        permissions: ['support', 'support:reply', 'orders', 'loyalty', 'loyalty:adjust'],
+      },
+    });
+    mockGetOrdersPage
+      .mockRejectedValueOnce(new Error('Orders service down'))
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            {
+              id: 9001,
+              orderNo: 'ORD-9001',
+              userId: 7,
+              status: 'SHIPPED',
+              totalAmount: 420.5,
+              createdAt: '2026-06-05T10:00:00Z',
+            },
+          ],
+          page: 1,
+          size: 5,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+    mockGetUserLoyalty
+      .mockRejectedValueOnce(new Error('Loyalty service down'))
+      .mockResolvedValue({
+        data: {
+          user: { id: 7, username: 'Customer A', email: 'customera@example.com', status: 'ACTIVE' },
+          account: {
+            userId: 7,
+            pointsBalance: 880,
+            lifetimePoints: 1200,
+            lifetimeSpend: 1540.0,
+            tier: 'GOLD',
+            tierMultiplier: 1.5,
+            nextTier: 'PAW_VIP',
+            spendToNextTier: 460,
+          },
+          ledger: { items: [], page: 0, size: 5, total: 0, totalPages: 0 },
+        },
+      });
+    mockGetOrder.mockResolvedValue({
+      data: {
+        id: 9001,
+        orderNo: 'ORD-9001',
+        userId: 7,
+        status: 'SHIPPED',
+        totalAmount: 420.5,
+        shippingAddress: 'Av. Reforma 123',
+      },
+    });
+    mockGetOrderItems.mockResolvedValue({ data: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/support']}>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /Customer A/i }, { timeout: 6000 }));
+
+    expect(await screen.findByTestId('support-customer360-orders-error')).toBeInTheDocument();
+    expect(await screen.findByTestId('support-customer360-loyalty-error')).toBeInTheDocument();
+
+    const retryButtons = screen.getAllByRole('button', { name: /^Retry$/i });
+    await userEvent.click(retryButtons[0]);
+
+    expect(await screen.findByText('ORD-9001')).toBeInTheDocument();
+    expect(await screen.findByTestId('support-customer360-points')).toHaveTextContent('880');
+
+    // Inline Inspect Order modal
+    await userEvent.click(screen.getByRole('button', { name: /Inspect order: ORD-9001/i }));
+    await waitFor(() => {
+      expect(mockGetOrder).toHaveBeenCalledWith(9001, { signal: expect.any(AbortSignal) });
+      expect(mockGetOrderItems).toHaveBeenCalledWith(9001, { signal: expect.any(AbortSignal) });
+    });
+    expect(await screen.findByText('Av. Reforma 123')).toBeInTheDocument();
+
+    // Open Adjust Points modal
+    await userEvent.click(screen.getByRole('button', { name: /Adjust points: Customer A/i }));
+    expect(await screen.findByTestId('admin-loyalty-modal')).toBeInTheDocument();
+  });
+
+  it('surfaces a non-blocking retryable warning banner when admin permissions fail to load', async () => {
+    jest.setTimeout(15000);
+    mockGetMyPermissions
+      .mockRejectedValueOnce(new Error('Permissions timeout'))
+      .mockResolvedValueOnce({
+        data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['support'] },
+      });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    const retryPermBtn = await screen.findByRole('button', { name: /Retry permissions/i }, { timeout: 6000 });
+    expect(retryPermBtn).toBeInTheDocument();
+    await userEvent.click(retryPermBtn);
+    await waitFor(() => {
+      expect(mockGetMyPermissions).toHaveBeenCalledTimes(2);
+    });
   });
 });

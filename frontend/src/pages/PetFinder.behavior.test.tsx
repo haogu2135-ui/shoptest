@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { petProfileApi, productApi } from '../api';
 import { clearPetProfilesCache } from '../hooks/usePetProfiles';
 import PetFinder from './PetFinder';
@@ -198,5 +198,39 @@ describe('PetFinder repeat-visit budget persistence', () => {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
     expect(saved.petType).toBe('dog');
     expect(window.sessionStorage.getItem('shop-active-pet-id')).toBe('8');
+  });
+
+  it('maps petType and need to canonical single-term tokens when clicking Search all matching products', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        petType: 'dog',
+        need: 'play',
+        priority: 'best',
+        budget: [0, 1200],
+        budgetCustomized: false,
+      }),
+    );
+
+    const ProductsLocationProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="products-search-target">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/pet-finder']}>
+        <Routes>
+          <Route path="/pet-finder" element={<PetFinder />} />
+          <Route path="/products" element={<ProductsLocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Budget Dog Ball');
+    const searchAllButtons = screen.getAllByRole('button', { name: 'pages.petFinder.searchAll' });
+    fireEvent.click(searchAllButtons[0]);
+
+    const probe = await screen.findByTestId('products-search-target');
+    expect(probe).toHaveTextContent('/products?keyword=dog+toy');
   });
 });

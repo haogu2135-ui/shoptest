@@ -15,7 +15,7 @@ import {
 } from '@ant-design/icons';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
-import type { InventoryStockLedgerEntry, Product } from '../types';
+import type { AdminInventoryLedgerEntry, InventoryStockLedgerEntry, Product } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
@@ -36,6 +36,7 @@ import ShopProgress from '../components/ShopProgress';
 import ShopSegmented from '../components/ShopSegmented';
 import ShopSelect from '../components/ShopSelect';
 import ShopSpace from '../components/ShopSpace';
+import ShopTabs from '../components/ShopTabs';
 import ShopTag from '../components/ShopTag';
 import ShopTypography from '../components/ShopTypography';
 import message from '../components/ShopMessage';
@@ -58,6 +59,15 @@ const Text = ShopTypography.Text;
 
 const INVENTORY_PAGE_SIZE = 20;
 const STOCK_LEDGER_PAGE_SIZE = 15;
+const GLOBAL_LEDGER_PAGE_SIZE = 20;
+const GLOBAL_LEDGER_EVENT_OPTIONS = [
+  'ORDER_RESERVE',
+  'ORDER_RESTORE',
+  'RETURN_RESTOCK',
+  'SECKILL',
+  'ADMIN_EDIT',
+  'IMPORT',
+] as const;
 const STOCK_LEDGER_EVENT_KEYS = new Set([
   'CHECKOUT',
   'ORDER_RESERVE',
@@ -127,6 +137,15 @@ const InventoryManagement: React.FC = () => {
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'levels' | 'ledger'>('levels');
+  const [globalLedgerItems, setGlobalLedgerItems] = useState<AdminInventoryLedgerEntry[]>([]);
+  const [globalLedgerPage, setGlobalLedgerPage] = useState(1);
+  const [globalLedgerTotal, setGlobalLedgerTotal] = useState(0);
+  const [globalLedgerLoading, setGlobalLedgerLoading] = useState(false);
+  const [globalLedgerError, setGlobalLedgerError] = useState<string | null>(null);
+  const [ledgerEventType, setLedgerEventType] = useState<string>('ALL');
+  const [ledgerProductIdInput, setLedgerProductIdInput] = useState<string>('');
+  const [exportingGlobalLedger, setExportingGlobalLedger] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [zeroStockConfirmOpen, setZeroStockConfirmOpen] = useState(false);
@@ -141,6 +160,9 @@ const InventoryManagement: React.FC = () => {
   const inventoryAbortRef = useRef<AbortController | null>(null);
   const ledgerFetchSeqRef = useRef(0);
   const ledgerAbortRef = useRef<AbortController | null>(null);
+  const globalLedgerSeqRef = useRef(0);
+  const globalLedgerAbortRef = useRef<AbortController | null>(null);
+  const globalLedgerExportLockRef = useRef(false);
   const lastUrlFiltersRef = useRef({
     keyword: parseInitialKeyword(searchParams),
     level: parseInitialLevelFilter(searchParams.get('level')),
@@ -155,6 +177,13 @@ const InventoryManagement: React.FC = () => {
   const batchMode = Form.useWatch('mode', batchForm);
   const batchAmount = Form.useWatch('amount', batchForm);
   const debouncedKeyword = useDebounce(keyword);
+  const debouncedLedgerProductId = useDebounce(ledgerProductIdInput.trim());
+  const parsedLedgerProductId = useMemo(() => {
+    const trimmed = debouncedLedgerProductId.trim();
+    if (!/^\d+$/.test(trimmed)) return undefined;
+    const numeric = Number(trimmed);
+    return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
+  }, [debouncedLedgerProductId]);
 
   const canAdjustStock = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_WRITE_PERMISSION);
   const actionsDisabled = loading || Boolean(loadError) || !snapshotLoaded || adjustPending;
@@ -223,6 +252,10 @@ const InventoryManagement: React.FC = () => {
       ledgerFetchSeqRef.current += 1;
       ledgerAbortRef.current?.abort();
       ledgerAbortRef.current = null;
+      globalLedgerSeqRef.current += 1;
+      globalLedgerAbortRef.current?.abort();
+      globalLedgerAbortRef.current = null;
+      globalLedgerExportLockRef.current = false;
       adjustRef.current = false;
       batchAdjustRef.current = false;
       exportRef.current = false;
@@ -398,8 +431,104 @@ const InventoryManagement: React.FC = () => {
     if (STOCK_LEDGER_EVENT_KEYS.has(normalized)) {
       return t(`pages.inventoryAdmin.stockLedgerEventLabels.${normalized}`);
     }
+    if (normalized === 'ORDER_RESTORE') {
+      return t('pages.inventoryAdmin.stockLedgerEventLabels.ORDER_RESTOCK');
+    }
+    if (normalized === 'RETURN_RESTOCK') {
+      return t('pages.inventoryAdmin.stockLedgerEventLabels.RETURN');
+    }
     return normalized || '-';
   }, [t]);
+
+  const fetchGlobalLedger = useCallback(async (targetPage = globalLedgerPage) => {
+    const requestSeq = globalLedgerSeqRef.current + 1;
+    globalLedgerSeqRef.current = requestSeq;
+    globalLedgerAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    globalLedgerAbortRef.current = abortController;
+    const isCurrent = () => mountedRef.current
+      && globalLedgerSeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+
+    setGlobalLedgerLoading(true);
+    setGlobalLedgerError(null);
+    try {
+      const response = await adminApi.getInventoryLedger(
+        {
+          eventType: ledgerEventType && ledgerEventType !== 'ALL' ? ledgerEventType : undefined,
+          productId: parsedLedgerProductId,
+          page: Math.max(0, targetPage - 1),
+          size: GLOBAL_LEDGER_PAGE_SIZE,
+        },
+        { signal: abortController.signal },
+      );
+      if (!isCurrent()) return;
+      setGlobalLedgerItems(Array.isArray(response.data?.items) ? response.data.items : []);
+      setGlobalLedgerTotal(Number(response.data?.total || 0));
+    } catch (error: unknown) {
+      if (!isCurrent()) return;
+      const errorMessage = getApiErrorMessage(error, t('pages.inventoryAdmin.fetchFailed'), language);
+      setGlobalLedgerError(errorMessage);
+      message.error(errorMessage);
+    } finally {
+      const shouldUpdateLoading = isCurrent();
+      if (globalLedgerAbortRef.current === abortController) {
+        globalLedgerAbortRef.current = null;
+      }
+      if (shouldUpdateLoading) {
+        setGlobalLedgerLoading(false);
+      }
+    }
+  }, [globalLedgerPage, language, ledgerEventType, parsedLedgerProductId, t]);
+
+  useEffect(() => {
+    if (activeTab !== 'ledger') return;
+    void fetchGlobalLedger(globalLedgerPage);
+  }, [activeTab, fetchGlobalLedger, globalLedgerPage]);
+
+  const handleExportGlobalLedgerCsv = async () => {
+    if (!mountedRef.current || globalLedgerExportLockRef.current) return;
+    globalLedgerExportLockRef.current = true;
+    setExportingGlobalLedger(true);
+    try {
+      const result = await adminApi.exportInventoryLedgerCsv({
+        eventType: ledgerEventType && ledgerEventType !== 'ALL' ? ledgerEventType : undefined,
+        productId: parsedLedgerProductId,
+      });
+      if (!mountedRef.current) return;
+      const blob = result.blob instanceof Blob
+        ? result.blob
+        : result.data instanceof Blob
+          ? result.data
+          : new Blob([result.data ?? ''], { type: 'text/csv;charset=utf-8;' });
+      const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(blob)
+        : '';
+      if (url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename || 'inventory-ledger-export.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+      const exportedCount = Number(result.rowCount || globalLedgerTotal || 0);
+      if (result.truncated) {
+        message.warning(t('pages.inventoryAdmin.ledgerExportTruncated', { count: exportedCount }));
+      } else {
+        message.success(t('pages.inventoryAdmin.ledgerExportSuccess', { count: exportedCount }));
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.ledgerExportFailed'), language));
+    } finally {
+      globalLedgerExportLockRef.current = false;
+      if (mountedRef.current) {
+        setExportingGlobalLedger(false);
+      }
+    }
+  };
 
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
 
@@ -637,13 +766,8 @@ const InventoryManagement: React.FC = () => {
   const snapshotUnavailable = Boolean(loadError) && !snapshotLoaded;
   const canRenderSnapshot = !showInitialLoading && !snapshotUnavailable;
 
-  return (
-    <div className="inventory-page">
-      <div className="inventory-page__header">
-        <Title level={4}>{pageLabel}</Title>
-        <Text type="secondary">{t('pages.inventoryAdmin.description')}</Text>
-      </div>
-
+  const stockLevelsTabContent = (
+    <>
       {loadError && snapshotLoaded ? (
         <ShopAlert
           className="inventory-page__alert"
@@ -974,6 +1098,204 @@ const InventoryManagement: React.FC = () => {
           />
         </>
       ) : null}
+    </>
+  );
+
+  const ledgerEventFilterOptions = useMemo(() => ([
+    { value: 'ALL', label: t('pages.inventoryAdmin.ledgerEventTypeAll') },
+    ...GLOBAL_LEDGER_EVENT_OPTIONS.map((eventKey) => ({
+      value: eventKey,
+      label: formatStockLedgerEventLabel(eventKey),
+    })),
+  ]), [formatStockLedgerEventLabel, t]);
+
+  const stockLedgerTabContent = (
+    <div className="admin-ops-panel" data-testid="inventory-global-ledger-panel">
+      <div className="admin-ops-panel__header">
+        <ShopSpace wrap className="inventory-page__filters">
+          <ShopSelect
+            value={ledgerEventType}
+            onChange={(value) => {
+              setLedgerEventType(value || 'ALL');
+              setGlobalLedgerPage(1);
+            }}
+            ariaLabel={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerColEvent')}`}
+            title={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerColEvent')}`}
+            popupClassName="shop-mobile-popup-layer"
+            options={ledgerEventFilterOptions}
+          />
+          <ShopInput
+            allowClear
+            maxLength={20}
+            value={ledgerProductIdInput}
+            onChange={(event) => {
+              setLedgerProductIdInput(event.target.value);
+              setGlobalLedgerPage(1);
+            }}
+            onPressEnter={() => {
+              setGlobalLedgerPage(1);
+              void fetchGlobalLedger(1);
+            }}
+            placeholder={t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}
+            aria-label={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}`}
+            title={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}`}
+          />
+          <ShopButton
+            icon={<ReloadOutlined />}
+            loading={globalLedgerLoading}
+            onClick={() => { void fetchGlobalLedger(globalLedgerPage); }}
+            aria-label={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabStockLedger')}`}
+            title={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabStockLedger')}`}
+          >
+            {t('common.refresh')}
+          </ShopButton>
+        </ShopSpace>
+        <ShopButton
+          icon={<DownloadOutlined />}
+          loading={exportingGlobalLedger}
+          disabled={exportingGlobalLedger}
+          onClick={() => { void handleExportGlobalLedgerCsv(); }}
+          data-inventory-ledger-export-csv="true"
+        >
+          {t('pages.inventoryAdmin.ledgerExportCsv')}
+        </ShopButton>
+      </div>
+
+      {globalLedgerError ? (
+        <ShopAlert
+          type="error"
+          showIcon
+          message={globalLedgerError}
+          action={(
+            <ShopButton
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => { void fetchGlobalLedger(globalLedgerPage); }}
+            >
+              {t('common.retry')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
+
+      <Table
+        rowKey="id"
+        size="middle"
+        bordered
+        loading={globalLedgerLoading}
+        dataSource={globalLedgerItems}
+        className="admin-shared-card-table"
+        scroll={{ x: 860 }}
+        locale={{ emptyText: t('pages.inventoryAdmin.ledgerEmpty') }}
+        pagination={{
+          current: globalLedgerPage,
+          pageSize: GLOBAL_LEDGER_PAGE_SIZE,
+          total: globalLedgerTotal,
+          showTotal: (count) => t('pages.inventoryAdmin.tableTotal', { count }),
+          itemRender: paginationItemRender,
+          onChange: (nextPage) => {
+            setGlobalLedgerPage(nextPage);
+          },
+        }}
+        columns={[
+          {
+            title: t('pages.inventoryAdmin.ledgerColTime'),
+            dataIndex: 'createdAt',
+            key: 'createdAt',
+            width: 160,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColTime')),
+            render: (value: string) => formatSafeDateTime(value, dateLocale, '-'),
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColProduct'),
+            key: 'product',
+            width: 210,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColProduct')),
+            render: (_: unknown, entry: AdminInventoryLedgerEntry) => (
+              <div className="inventory-page__product">
+                <strong>{entry.productName || `${t('pages.inventoryAdmin.product')} #${entry.productId}`}</strong>
+                <Text type="secondary">{entry.sku || `SKU-${entry.productId}`}</Text>
+              </div>
+            ),
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColEvent'),
+            dataIndex: 'eventType',
+            key: 'eventType',
+            width: 145,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColEvent')),
+            render: (value: string) => <ShopTag>{formatStockLedgerEventLabel(value)}</ShopTag>,
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColDelta'),
+            dataIndex: 'delta',
+            key: 'delta',
+            width: 90,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColDelta')),
+            render: (delta: number) => (
+              <strong className={delta >= 0 ? 'admin-ops-delta--pos' : 'admin-ops-delta--neg'}>
+                {delta > 0 ? `+${delta}` : delta}
+              </strong>
+            ),
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColAfter'),
+            dataIndex: 'stockAfter',
+            key: 'stockAfter',
+            width: 110,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColAfter')),
+            render: (stockAfter: number) => <strong>{stockAfter}</strong>,
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColReference'),
+            key: 'reference',
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColReference')),
+            render: (_: unknown, entry: AdminInventoryLedgerEntry) => {
+              const refText = entry.referenceType
+                ? `${entry.referenceType}${entry.referenceId != null ? ` #${entry.referenceId}` : ''}`
+                : '';
+              if (entry.reason && refText) return `${entry.reason} (${refText})`;
+              return entry.reason || refText || '-';
+            },
+          },
+          {
+            title: t('pages.inventoryAdmin.ledgerColActor'),
+            dataIndex: 'actorName',
+            key: 'actorName',
+            width: 130,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.ledgerColActor')),
+            render: (value?: string | null) => value || '-',
+          },
+        ]}
+      />
+    </div>
+  );
+
+  return (
+    <div className="inventory-page">
+      <div className="inventory-page__header">
+        <Title level={4}>{pageLabel}</Title>
+        <Text type="secondary">{t('pages.inventoryAdmin.description')}</Text>
+      </div>
+
+      <ShopTabs
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key === 'ledger' ? 'ledger' : 'levels')}
+        items={[
+          {
+            key: 'levels',
+            label: t('pages.inventoryAdmin.tabStockLevels'),
+            children: stockLevelsTabContent,
+          },
+          {
+            key: 'ledger',
+            label: t('pages.inventoryAdmin.tabStockLedger'),
+            children: stockLedgerTabContent,
+          },
+        ]}
+      />
 
       <ShopModal
         className="profile-mobile-safe-modal inventory-page__adjustModal"

@@ -68,7 +68,7 @@ import {
   ProductListFilterPanel,
   type ProductListDiscoveryAction,
 } from './productListPanels';
-import { consumePreselectedQuickAddOptions } from './productListCard';
+import { consumePreselectedQuickAddOptions, ProductListActivePetContext } from './productListCard';
 import {
   ProductListMainShell,
   type ProductListMainShellProps,
@@ -1290,7 +1290,11 @@ const ProductList: React.FC = () => {
     onViewModeChange: handleViewModeChange,
   });
 
-  return <ProductListMainShell {...shellProps} />;
+  return (
+    <ProductListActivePetContext.Provider value={savedPetProfile}>
+      <ProductListMainShell {...shellProps} />
+    </ProductListActivePetContext.Provider>
+  );
 };
 
 export default ProductList;

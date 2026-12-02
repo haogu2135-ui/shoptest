@@ -11,11 +11,12 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminPetGalleryPhoto } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
-import { PET_GALLERY_DELETE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { PET_GALLERY_DELETE_PERMISSION } from '../utils/roles';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import ShopButton from '../components/ShopButton';
 import ShopEmpty from '../components/ShopEmpty';
@@ -78,15 +79,18 @@ const PetGalleryManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, totalPages: 0 });
   const [gallerySummary, setGallerySummary] = useState<Record<string, number>>({});
   const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
   const galleryFetchSeqRef = useRef(0);
   const galleryAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
-  const canDeletePhotos = hasAdminPermission(adminPermissions, currentRole, PET_GALLERY_DELETE_PERMISSION);
+  const canDeletePhotos = hasPermission(PET_GALLERY_DELETE_PERMISSION);
   const galleryActionDisabled = loading || Boolean(galleryLoadError) || !gallerySnapshotLoaded;
   const galleryActionUnavailableMessage = galleryLoadError || (loading ? t('common.loading') : t('pages.petGalleryAdmin.fetchFailed'));
 
@@ -189,26 +193,6 @@ const PetGalleryManagement: React.FC = () => {
   useEffect(() => {
     fetchPhotos(1, pageSizeRef.current, statusFilter, sourceFilter, debouncedKeyword);
   }, [debouncedKeyword, fetchPhotos, sourceFilter, statusFilter]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const galleryStats = useMemo(() => {
     const summaryNumber = (key: string) => Number(gallerySummary[key] ?? 0);
@@ -383,6 +367,21 @@ const PetGalleryManagement: React.FC = () => {
           {t('common.refresh')}
         </ShopButton>
       </div>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="pet-gallery-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       {galleryLoadError && gallerySnapshotLoaded ? (
         <ShopAlert

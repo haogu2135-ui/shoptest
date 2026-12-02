@@ -816,6 +816,436 @@ const Cart: React.FC = () => {
     t,
   });
 
+  useEffect(() => () => {
+    promoQuoteAbortRef.current?.abort();
+    promoQuoteAbortRef.current = null;
+    optionSwitcherAbortRef.current?.abort();
+    optionSwitcherAbortRef.current = null;
+  }, []);
+
+  const selectedIdsKey = useMemo(
+    () => selectedItems.map((item) => item.id).join(','),
+    [selectedItems],
+  );
+
+  useEffect(() => {
+    if (selectedItems.length === 0 || hasStaleCartData) {
+      if (selectedItems.length === 0) {
+        setWalletCouponsCount(0);
+        walletCouponsRef.current = [];
+        setAppliedPromoPreview(null);
+      }
+      return;
+    }
+    if (!hasAuthenticatedCartSession() || typeof couponApi?.quote !== 'function') {
+      setWalletCouponsCount(0);
+      walletCouponsRef.current = [];
+      return;
+    }
+    const controller = createApiAbortController();
+    let disposed = false;
+    const itemIds = selectedIdsKey.split(',').map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    const loadWalletCoupons = async () => {
+      try {
+        const response = await couponApi.quote(
+          { cartItemIds: itemIds, autoSelectCoupon: false },
+          { signal: controller.signal },
+        );
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        const available = Array.isArray(response?.data?.availableCoupons) ? response.data.availableCoupons : [];
+        walletCouponsRef.current = available;
+        setWalletCouponsCount(available.length);
+      } catch (error: unknown) {
+        if (disposed || !mountedRef.current || controller.signal.aborted) return;
+        reportNonBlockingError('Cart.loadWalletCoupons', error);
+      }
+    };
+    void loadWalletCoupons();
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [hasStaleCartData, mountedRef, selectedIdsKey, selectedItems.length]);
+
+  const handlePromoCodeInputChange = useCallback((value: string) => {
+    setPromoCodeInput(value);
+    if (promoErrorMessage) setPromoErrorMessage(null);
+  }, [promoErrorMessage]);
+
+  const handleRemovePromoCode = useCallback(() => {
+    promoQuoteAbortRef.current?.abort();
+    promoQuoteAbortRef.current = null;
+    setAppliedPromoPreview(null);
+    setPromoCodeInput('');
+    setPromoErrorMessage(null);
+    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+  }, []);
+
+  const handleApplyPromoCode = useCallback(async () => {
+    if (promoApplyingRef.current || hasStaleCartData || selectedItems.length === 0) return;
+    const trimmed = promoCodeInput.trim().toUpperCase().slice(0, 64);
+    if (!trimmed) return;
+    promoQuoteAbortRef.current?.abort();
+    const controller = createApiAbortController();
+    promoQuoteAbortRef.current = controller;
+    promoApplyingRef.current = true;
+    setPromoApplying(true);
+    setPromoErrorMessage(null);
+    try {
+      const authenticated = hasAuthenticatedCartSession();
+      let resolvedCode = trimmed;
+      let resolvedDiscount = 0;
+      let valid = false;
+      let reason = '';
+
+      if (authenticated && typeof couponApi?.quote === 'function') {
+        let availableCoupons = walletCouponsRef.current;
+        if (availableCoupons.length === 0) {
+          const listRes = await couponApi.quote(
+            { cartItemIds: selectedItems.map((item) => item.id), autoSelectCoupon: false },
+            { signal: controller.signal },
+          );
+          if (!mountedRef.current || controller.signal.aborted) return;
+          availableCoupons = Array.isArray(listRes?.data?.availableCoupons) ? listRes.data.availableCoupons : [];
+          walletCouponsRef.current = availableCoupons;
+          setWalletCouponsCount(availableCoupons.length);
+        }
+        const matchedWallet = availableCoupons.find(
+          (coupon) => String(coupon.code || '').trim().toUpperCase() === trimmed,
+        );
+        if (matchedWallet) {
+          const quoteRes = await couponApi.quote(
+            { cartItemIds: selectedItems.map((item) => item.id), userCouponId: matchedWallet.id },
+            { signal: controller.signal },
+          );
+          if (!mountedRef.current || controller.signal.aborted) return;
+          resolvedDiscount = Math.min(selectedTotal, Math.max(0, roundCartMoney(Number(quoteRes?.data?.discountAmount) || 0)));
+          valid = resolvedDiscount > 0;
+        }
+      }
+
+      if (!valid && typeof couponApi?.quoteGuestPromoCode === 'function') {
+        const quoteRes = await couponApi.quoteGuestPromoCode(
+          {
+            code: trimmed,
+            subtotal: selectedTotal,
+            shippingFee: freeShippingUnlocked ? 0 : market.defaultShippingFee,
+            items: selectedItems.map((item) => ({
+              productId: item.productId,
+              quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
+              ...(item.selectedSpecs ? { selectedSpecs: item.selectedSpecs } : {}),
+            })),
+          },
+          { signal: controller.signal },
+        );
+        if (!mountedRef.current || controller.signal.aborted) return;
+        const quote = quoteRes?.data;
+        if (quote?.valid) {
+          resolvedCode = String(quote.code || trimmed).trim().toUpperCase();
+          resolvedDiscount = Math.min(selectedTotal, Math.max(0, roundCartMoney(Number(quote.discountAmount) || 0)));
+          valid = true;
+        } else {
+          reason = String(quote?.reason || '').trim();
+        }
+      }
+
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (valid) {
+        setAppliedPromoPreview({ code: resolvedCode, discountAmount: resolvedDiscount });
+        setPromoCodeInput(resolvedCode);
+        setPromoErrorMessage(null);
+        setSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY, resolvedCode);
+        announceAccessibleMessage(
+          t('pages.cart.promoPreviewApplied', {
+            code: resolvedCode,
+            amount: formatMoney(resolvedDiscount),
+          }),
+          'success',
+        );
+      } else {
+        setAppliedPromoPreview(null);
+        removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+        const errorText = reason || t('pages.checkout.promoCodeGuestInvalid');
+        setPromoErrorMessage(errorText);
+        announceAccessibleMessage(errorText, 'error');
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setAppliedPromoPreview(null);
+      removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+      const errorText = getApiErrorMessage(error, t('pages.checkout.promoCodeGuestInvalid'), language);
+      setPromoErrorMessage(errorText);
+      announceAccessibleMessage(errorText, 'error');
+    } finally {
+      promoApplyingRef.current = false;
+      if (promoQuoteAbortRef.current === controller) promoQuoteAbortRef.current = null;
+      if (mountedRef.current) setPromoApplying(false);
+    }
+  }, [formatMoney, freeShippingUnlocked, hasStaleCartData, language, market.defaultShippingFee, mountedRef, promoCodeInput, selectedItems, selectedTotal, t]);
+
+  const closeOptionSwitcher = useCallback(() => {
+    if (optionSwitcherSubmittingRef.current) return;
+    optionSwitcherAbortRef.current?.abort();
+    optionSwitcherAbortRef.current = null;
+    setOptionSwitcherItem(null);
+    setOptionSwitcherProduct(null);
+    setOptionSwitcherLoading(false);
+    setOptionSwitcherOptions({});
+    setOptionSwitcherError(null);
+  }, []);
+
+  useNativeBackHandler(Boolean(optionSwitcherItem), () => {
+    closeOptionSwitcher();
+    return true;
+  });
+
+  const openOptionSwitcher = useCallback(async (item: CartItem) => {
+    if (hasStaleCartData || optionSwitcherSubmittingRef.current) return;
+    optionSwitcherAbortRef.current?.abort();
+    const controller = createApiAbortController();
+    optionSwitcherAbortRef.current = controller;
+
+    const parsedSpecs = parseSelectedSpecs(item.selectedSpecs);
+    const initialOptions: Record<string, string> = {};
+    for (const key of Object.keys(parsedSpecs)) {
+      if (!key.startsWith('_') && parsedSpecs[key]) {
+        initialOptions[key] = parsedSpecs[key];
+      }
+    }
+    setOptionSwitcherItem(item);
+    setOptionSwitcherProduct(null);
+    setOptionSwitcherOptions(initialOptions);
+    setOptionSwitcherError(null);
+    setOptionSwitcherLoading(true);
+    try {
+      const response = await productApi.getById(item.productId, { signal: controller.signal });
+      if (!mountedRef.current || controller.signal.aborted) return;
+      const localized = localizeProduct(response.data as Product, language);
+      setOptionSwitcherProduct(localized);
+      const groups = getProductOptionGroups(localized);
+      const nextInitial: Record<string, string> = {};
+      for (const group of groups) {
+        if (initialOptions[group.name] && group.values.includes(initialOptions[group.name])) {
+          nextInitial[group.name] = initialOptions[group.name];
+        }
+      }
+      setOptionSwitcherOptions(nextInitial);
+    } catch (error: unknown) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setOptionSwitcherError(getApiErrorMessage(error, t('pages.cart.changeOptionFailed'), language));
+    } finally {
+      if (optionSwitcherAbortRef.current === controller) optionSwitcherAbortRef.current = null;
+      if (mountedRef.current) setOptionSwitcherLoading(false);
+    }
+  }, [hasStaleCartData, language, mountedRef, t]);
+
+  const optionSwitcherGroups = useMemo(
+    () => getProductOptionGroups(optionSwitcherProduct),
+    [optionSwitcherProduct],
+  );
+  const optionSwitcherVariants = useMemo(
+    () => getProductVariants(optionSwitcherProduct),
+    [optionSwitcherProduct],
+  );
+  const optionSwitcherMatchedVariant = useMemo<ProductVariant | null>(() => {
+    if (!optionSwitcherVariants.length) return null;
+    return optionSwitcherVariants.find((variant) => {
+      const variantOptions = variant.options || {};
+      const keys = Object.keys(variantOptions);
+      if (keys.length === 0) return false;
+      return keys.every((key) => optionSwitcherOptions[key] === variantOptions[key]);
+    }) || null;
+  }, [optionSwitcherOptions, optionSwitcherVariants]);
+
+  const handleSelectOptionSwitcherValue = useCallback((groupName: string, value: string) => {
+    setOptionSwitcherError(null);
+    setOptionSwitcherOptions((current) => selectCompatibleProductOption(
+      optionSwitcherGroups,
+      optionSwitcherVariants,
+      current,
+      groupName,
+      value,
+    ));
+  }, [optionSwitcherGroups, optionSwitcherVariants]);
+
+  const confirmOptionSwitch = useCallback(async () => {
+    if (!optionSwitcherItem || !optionSwitcherProduct || optionSwitcherSubmittingRef.current) return;
+    const missingGroup = optionSwitcherGroups.find((group) => !optionSwitcherOptions[group.name]);
+    if (missingGroup) {
+      setOptionSwitcherError(t('pages.productDetail.selectOption', { option: getLocalizedOptionLabel(missingGroup.name, language) }));
+      return;
+    }
+    if (optionSwitcherVariants.length > 0 && !optionSwitcherMatchedVariant) {
+      setOptionSwitcherError(t('pages.productDetail.variantUnavailable'));
+      return;
+    }
+    const availableStock = optionSwitcherMatchedVariant?.stock ?? optionSwitcherProduct.stock;
+    if (availableStock !== undefined && availableStock <= 0) {
+      setOptionSwitcherError(t('pages.productDetail.insufficientStock'));
+      return;
+    }
+    const targetQuantity = availableStock !== undefined
+      ? Math.max(1, Math.min(optionSwitcherItem.quantity, availableStock))
+      : Math.max(1, optionSwitcherItem.quantity);
+
+    const parsedOriginal = parseSelectedSpecs(optionSwitcherItem.selectedSpecs);
+    const preservedMeta: Record<string, string> = {};
+    for (const key of Object.keys(parsedOriginal)) {
+      if (key.startsWith('_') && key !== '_variantSku') {
+        preservedMeta[key] = parsedOriginal[key];
+      }
+    }
+    const nextSpecsObj: Record<string, string> = {
+      ...optionSwitcherOptions,
+      ...preservedMeta,
+      ...(optionSwitcherMatchedVariant?.sku ? { _variantSku: optionSwitcherMatchedVariant.sku } : {}),
+    };
+    const nextSelectedSpecs = JSON.stringify(nextSpecsObj);
+    if (nextSelectedSpecs === (optionSwitcherItem.selectedSpecs || '')) {
+      closeOptionSwitcher();
+      return;
+    }
+
+    optionSwitcherSubmittingRef.current = true;
+    setOptionSwitcherSubmitting(true);
+    setOptionSwitcherError(null);
+    const mutationRequestId = invalidateCartSnapshotRequests();
+    cancelPendingQuantitySync([optionSwitcherItem.id]);
+
+    const authenticated = hasAuthenticatedCartSession();
+    const nextPrice = optionSwitcherMatchedVariant?.price ?? optionSwitcherProduct.effectivePrice ?? optionSwitcherProduct.price ?? optionSwitcherItem.price;
+    const nextImage = optionSwitcherMatchedVariant?.imageUrl || optionSwitcherProduct.imageUrl || optionSwitcherItem.imageUrl;
+
+    if (!authenticated) {
+      const previousGuestItems = getGuestCartItems();
+      try {
+        const nextItems: CartItem[] = [];
+        let mergedIntoExisting = false;
+        for (const existing of previousGuestItems) {
+          if (existing.id === optionSwitcherItem.id) continue;
+          if (existing.productId === optionSwitcherItem.productId && (existing.selectedSpecs || '') === nextSelectedSpecs) {
+            const combinedQty = availableStock !== undefined
+              ? Math.max(1, Math.min(existing.quantity + targetQuantity, availableStock))
+              : existing.quantity + targetQuantity;
+            nextItems.push({
+              ...existing,
+              quantity: combinedQty,
+              price: nextPrice,
+              stock: availableStock,
+              imageUrl: nextImage,
+            });
+            mergedIntoExisting = true;
+          } else {
+            nextItems.push(existing);
+          }
+        }
+        if (!mergedIntoExisting) {
+          const originalIndex = previousGuestItems.findIndex((entry) => entry.id === optionSwitcherItem.id);
+          const updatedLine: CartItem = {
+            ...optionSwitcherItem,
+            quantity: targetQuantity,
+            selectedSpecs: nextSelectedSpecs,
+            price: nextPrice,
+            stock: availableStock,
+            imageUrl: nextImage,
+          };
+          if (originalIndex >= 0 && originalIndex <= nextItems.length) {
+            nextItems.splice(originalIndex, 0, updatedLine);
+          } else {
+            nextItems.push(updatedLine);
+          }
+        }
+        replaceGuestCartItems(nextItems);
+        if (!mountedRef.current) return;
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
+        setSelectedIds(nextItems.filter(canCheckout).map((entry) => entry.id));
+        resetCheckoutStateAfterCartMutation();
+        announceAccessibleMessage(t('pages.cart.changeOptionUpdated'), 'success');
+        optionSwitcherSubmittingRef.current = false;
+        setOptionSwitcherSubmitting(false);
+        closeOptionSwitcher();
+      } catch (error: unknown) {
+        replaceGuestCartItems(previousGuestItems);
+        if (!mountedRef.current) return;
+        const message = getApiErrorMessage(error, t('pages.cart.changeOptionFailed'), language);
+        setOptionSwitcherError(message);
+        announceAccessibleMessage(message, 'error');
+        optionSwitcherSubmittingRef.current = false;
+        setOptionSwitcherSubmitting(false);
+      }
+      return;
+    }
+
+    let addedNewLine = false;
+    try {
+      await cartApi.addItem(0, optionSwitcherItem.productId, targetQuantity, nextSelectedSpecs);
+      addedNewLine = true;
+      await cartApi.removeItem(optionSwitcherItem.id);
+      const snapshotRes = await cartApi.getItems(0);
+      if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
+      const nextItems = Array.isArray(snapshotRes.data) ? snapshotRes.data : [];
+      cartItemsRef.current = nextItems;
+      setCartItems(nextItems);
+      setSelectedIds(nextItems.filter(canCheckout).map((entry) => entry.id));
+      resetCheckoutStateAfterCartMutation();
+      dispatchDomEvent('shop:cart-updated', { items: nextItems });
+      announceAccessibleMessage(t('pages.cart.changeOptionUpdated'), 'success');
+      optionSwitcherSubmittingRef.current = false;
+      setOptionSwitcherSubmitting(false);
+      closeOptionSwitcher();
+    } catch (error: unknown) {
+      if (addedNewLine) {
+        try {
+          const rollbackRes = await cartApi.getItems(0);
+          if (mountedRef.current) {
+            const currentItems = Array.isArray(rollbackRes.data) ? rollbackRes.data : [];
+            const duplicateNewLine = currentItems.find(
+              (entry) => entry.id !== optionSwitcherItem.id
+                && entry.productId === optionSwitcherItem.productId
+                && (entry.selectedSpecs || '') === nextSelectedSpecs,
+            );
+            if (duplicateNewLine) {
+              await cartApi.removeItem(duplicateNewLine.id);
+              const restoredRes = await cartApi.getItems(0);
+              if (mountedRef.current && Array.isArray(restoredRes.data)) {
+                cartItemsRef.current = restoredRes.data;
+                setCartItems(restoredRes.data);
+                dispatchDomEvent('shop:cart-updated', { items: restoredRes.data });
+              }
+            } else {
+              cartItemsRef.current = currentItems;
+              setCartItems(currentItems);
+            }
+          }
+        } catch (rollbackError: unknown) {
+          reportNonBlockingError('Cart.rollbackOptionSwitch', rollbackError);
+        }
+      }
+      if (!mountedRef.current) return;
+      const message = getApiErrorMessage(error, t('pages.cart.changeOptionFailed'), language);
+      setOptionSwitcherError(message);
+      announceAccessibleMessage(message, 'error');
+      optionSwitcherSubmittingRef.current = false;
+      setOptionSwitcherSubmitting(false);
+    }
+  }, [
+    cancelPendingQuantitySync,
+    closeOptionSwitcher,
+    invalidateCartSnapshotRequests,
+    isCurrentCartSnapshotRequest,
+    language,
+    mountedRef,
+    optionSwitcherGroups,
+    optionSwitcherItem,
+    optionSwitcherMatchedVariant,
+    optionSwitcherOptions,
+    optionSwitcherProduct,
+    optionSwitcherVariants.length,
+    resetCheckoutStateAfterCartMutation,
+    t,
+  ]);
+
   const paymentReturnBanner = paymentReturnIncomplete ? (
     <CartPaymentReturnBanner
       cartItemCount={cartItems.length}
@@ -949,6 +1379,7 @@ const Cart: React.FC = () => {
             <CartLineItems
               allSelected={allSelected}
               cartItems={cartItems}
+              changingOptionItemId={optionSwitcherSubmitting ? optionSwitcherItem?.id ?? null : null}
               checkoutSubmitting={checkoutSubmitting}
               formatMoney={formatMoney}
               getCartItemName={getCartItemName}
@@ -956,6 +1387,7 @@ const Cart: React.FC = () => {
               language={language}
               loading={loading}
               moveToWishlist={moveItemToWishlist}
+              onChangeOption={openOptionSwitcher}
               quantityDrafts={quantityDrafts}
               removeItem={removeItem}
               removingItemIds={removingItemIds}
@@ -984,6 +1416,7 @@ const Cart: React.FC = () => {
           </div>
           <aside className="cart-page__summaryColumn" aria-label={t('pages.cart.orderSummary')}>
             <CartOrderSummary
+              appliedPromoPreview={appliedPromoPreview}
               checkoutActionLabel={checkoutActionLabel}
               checkoutBlocked={checkoutBlocked}
               checkoutSubmitting={checkoutSubmitting}
@@ -995,10 +1428,17 @@ const Cart: React.FC = () => {
               goCheckout={goCheckout}
               hasStaleCartData={hasStaleCartData}
               mxnBillingDisclosure={mxnBillingDisclosure}
+              onApplyPromoCode={handleApplyPromoCode}
+              onPromoCodeInputChange={handlePromoCodeInputChange}
+              onRemovePromoCode={handleRemovePromoCode}
               originalSubtotal={savingsBreakdown.originalSubtotal}
+              promoApplying={promoApplying}
+              promoCodeInput={promoCodeInput}
+              promoErrorMessage={promoErrorMessage}
               selectedTotal={selectedTotal}
               selectedUnitCount={selectedUnitCount}
               t={t}
+              walletCouponsCount={walletCouponsCount}
             />
           </aside>
         </div>
@@ -1032,6 +1472,73 @@ const Cart: React.FC = () => {
         savedValueText={savedValueText}
         t={t}
       />
+      <ShopModal
+        open={Boolean(optionSwitcherItem)}
+        title={t('pages.cart.changeOptionTitle')}
+        ariaLabel={t('pages.cart.changeOptionTitle')}
+        closeLabel={t('common.close')}
+        onClose={closeOptionSwitcher}
+        className="cart-page__optionModal"
+        footer={(
+          <div className="cart-page__optionModalFooter">
+            <ShopButton onClick={closeOptionSwitcher} disabled={optionSwitcherSubmitting}>
+              {t('common.cancel')}
+            </ShopButton>
+            <ShopButton
+              type="primary"
+              loading={optionSwitcherSubmitting}
+              disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionSwitcherProduct || optionSwitcherGroups.length === 0}
+              onClick={() => void confirmOptionSwitch()}
+            >
+              {t('pages.cart.changeOptionConfirm')}
+            </ShopButton>
+          </div>
+        )}
+      >
+        <div className="cart-page__optionModalBody" data-cart-option-modal="true">
+          {optionSwitcherItem ? (
+            <p className="cart-page__optionModalProduct">{getCartItemName(optionSwitcherItem)}</p>
+          ) : null}
+          {optionSwitcherLoading ? (
+            <p className="cart-page__text cart-page__text--secondary" role="status">{t('common.loading')}</p>
+          ) : (
+            optionSwitcherGroups.map((group) => (
+              <div key={group.name} className="cart-page__optionGroup" role="group" aria-label={getLocalizedOptionLabel(group.name, language)}>
+                <span className="cart-page__optionGroupLabel">{getLocalizedOptionLabel(group.name, language)}</span>
+                <div className="cart-page__optionPills">
+                  {group.values.map((value) => {
+                    const stockState = getOptionValueStockState(optionSwitcherVariants, optionSwitcherOptions, group.name, value);
+                    const disabled = stockState === 'unavailable' || stockState === 'out-of-stock';
+                    const selected = optionSwitcherOptions[group.name] === value;
+                    const valueLabel = getLocalizedOptionLabel(value, language);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`cart-page__optionPill${selected ? ' cart-page__optionPill--selected' : ''}`}
+                        aria-pressed={selected}
+                        disabled={disabled || optionSwitcherSubmitting}
+                        onClick={() => handleSelectOptionSwitcherValue(group.name, value)}
+                      >
+                        {valueLabel}
+                        {stockState === 'out-of-stock' ? ` (${t('pages.productDetail.soldOut')})` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+          {optionSwitcherMatchedVariant ? (
+            <p className="cart-page__optionModalPrice commerce-money">
+              {formatMoney(optionSwitcherMatchedVariant.price)}
+            </p>
+          ) : null}
+          {optionSwitcherError ? (
+            <p className="cart-page__promoError" role="alert">{optionSwitcherError}</p>
+          ) : null}
+        </div>
+      </ShopModal>
     </div>
   );
 };

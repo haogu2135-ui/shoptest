@@ -262,7 +262,7 @@ describe('useProductListProductActions lifecycle', () => {
     expect(mockAnnounce).toHaveBeenCalledWith('pages.stockAlerts.removed', 'success');
   });
 
-  it('toggles compare in-place without navigating away and dispatches compare updated event', () => {
+  it('toggles compare in-place without navigating away or double-dispatching compare event', () => {
     mockIsProductCompared.mockReturnValueOnce(false);
     mockAddCompareProduct.mockReturnValueOnce({ status: 'added', ids: [product.id] });
     const ref = React.createRef<ProductListActions>();
@@ -273,7 +273,7 @@ describe('useProductListProductActions lifecycle', () => {
       ref.current?.handleCompare(event, product);
     });
     expect(mockAddCompareProduct).toHaveBeenCalledWith(product);
-    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:compare-updated');
+    expect(mockDispatchDomEvent).not.toHaveBeenCalledWith('shop:compare-updated');
     expect(mockAnnounce).toHaveBeenCalledWith('pages.productList.compareAdded', 'success');
     expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -283,8 +283,27 @@ describe('useProductListProductActions lifecycle', () => {
       ref.current?.handleCompare(event, product);
     });
     expect(mockRemoveCompareProduct).toHaveBeenCalledWith(product.id);
-    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:compare-updated');
+    expect(mockDispatchDomEvent).not.toHaveBeenCalledWith('shop:compare-updated');
     expect(mockAnnounce).toHaveBeenCalledWith('pages.compare.trayRemoveItem', 'info');
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps async quick-add active under React.StrictMode double mount', async () => {
+    const setQuickAddProduct = setState<Product | null>();
+    const ref = React.createRef<ProductListActions>();
+    render(
+      <React.StrictMode>
+        <ActionProbe ref={ref} params={createParams({ setQuickAddProduct })} />
+      </React.StrictMode>,
+    );
+
+    await act(async () => {
+      await ref.current?.submitQuickAdd();
+    });
+
+    expect(mockAddItem).toHaveBeenCalledTimes(1);
+    expect(mockOpenCartDrawerWithSnapshot).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith('messages.addCartSuccess', 'success');
+    expect(setQuickAddProduct).toHaveBeenCalledWith(null);
   });
 });

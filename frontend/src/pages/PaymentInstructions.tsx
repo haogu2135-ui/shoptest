@@ -13,6 +13,7 @@ import { loadGuestSupportContext, normalizeGuestSupportContext, saveGuestSupport
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopModal from '../components/ShopModal';
 import ShopSelect from '../components/ShopSelect';
 import ShopButton from '../components/ShopButton';
@@ -92,6 +93,20 @@ const formatPaymentAmount = (amount: number, currency: string, language: string)
 };
 
 const normalizePaymentStatus = (value?: string | null) => String(value || '').trim().toUpperCase();
+
+const buildGuestRegisterUrl = (orderNo?: string | null, email?: string | null) => {
+  const params = new URLSearchParams();
+  const cleanOrderNo = String(orderNo || '').trim();
+  const redirectTarget = cleanOrderNo
+    ? `/track-order?orderNo=${encodeURIComponent(cleanOrderNo)}`
+    : '/track-order';
+  params.set('redirect', redirectTarget);
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail) {
+    params.set('email', cleanEmail);
+  }
+  return `/register?${params.toString()}`;
+};
 
 export const formatPaymentCountdown = (remainingMs: number): string => {
   const safeMs = Number.isFinite(remainingMs) ? Math.max(0, remainingMs) : 0;
@@ -817,6 +832,56 @@ const PaymentInstructions: React.FC = () => {
         verifying={verifying}
         verifyError={verifyError}
       />
+      {!isAuthenticated && isPaid && Boolean(order || normalizedOrderNo) ? (
+        <section
+          className="payment-instructions-page__hero payment-instructions-page__guestJoinCard shop-print-hide"
+          data-payment-guest-join="true"
+          data-print-hide="true"
+          aria-label={t('pages.paymentInstructions.guestJoinTitle')}
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginTop: 16,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0, flex: '1 1 260px' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: '#eef7f1',
+                color: '#124734',
+                flexShrink: 0,
+              }}
+            >
+              <ShopIcon path={SI.gift} />
+            </span>
+            <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 16, lineHeight: 1.3, color: '#124734' }}>
+                {t('pages.paymentInstructions.guestJoinTitle')}
+              </h2>
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: '#4a5b53' }}>
+                {t('pages.paymentInstructions.guestJoinSubtitle')}
+              </p>
+            </div>
+          </div>
+          <ShopButton
+            type="primary"
+            style={{ minHeight: 44 }}
+            onClick={() => navigate(buildGuestRegisterUrl(order?.orderNo || normalizedOrderNo, guestEmail))}
+          >
+            {t('pages.paymentInstructions.guestJoinCta')}
+          </ShopButton>
+        </section>
+      ) : null}
       <PaymentInstructionsStickyBars
         amountText={amountText}
         canVerify={canVerify}

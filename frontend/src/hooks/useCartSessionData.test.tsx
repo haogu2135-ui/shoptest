@@ -372,4 +372,50 @@ describe('useCartSessionData recently-viewed loads', () => {
 
     view.unmount();
   });
+
+  it('keeps cart snapshot hydration alive under React.StrictMode double mount', async () => {
+    const { cartApi: mockCartApi } = require('../api');
+    (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
+    const items = [
+      { id: 201, productId: 9, quantity: 1, price: 30, stock: 4, productStatus: 'ACTIVE', productName: 'Strict Harness' },
+    ];
+    (mockCartApi.getItems as jest.Mock).mockResolvedValue({ data: items });
+    (mockLoadPreferences as jest.Mock).mockReturnValue({ recent: [], categories: [], brands: [] });
+
+    let latestCart: Array<{ id: number }> = [];
+    let isMountedFn: (() => boolean) | null = null;
+    const StrictHarness: React.FC = () => {
+      const [cartItems, setCartItems] = React.useState<Array<{ id: number }>>([]);
+      const noop = React.useCallback(() => undefined, []);
+      latestCart = cartItems;
+      const api = useCartSessionData({
+        cartItems: cartItems as never,
+        language: 'en',
+        setCartItems: setCartItems as never,
+        setLoadError: noop as never,
+        setLoadErrorMessage: noop as never,
+        setLoading: noop as never,
+        setQuantityDrafts: noop as never,
+        setRecentProducts: noop as never,
+        setSavedItems: noop as never,
+        setSelectedIds: noop as never,
+        t: ((key: string) => key) as never,
+      });
+      isMountedFn = api.isCartMounted;
+      return null;
+    };
+
+    const view = render(
+      <React.StrictMode>
+        <StrictHarness />
+      </React.StrictMode>,
+    );
+    await flushMicrotasks();
+
+    expect(isMountedFn?.()).toBe(true);
+    expect(latestCart.map((item) => item.id)).toEqual([201]);
+
+    view.unmount();
+    expect(isMountedFn?.()).toBe(false);
+  });
 });

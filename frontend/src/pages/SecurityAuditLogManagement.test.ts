@@ -52,30 +52,43 @@ describe('SecurityAuditLogManagement i18n labels', () => {
     expect(auditActionOptions).toContain('ABANDONED_CART_REMIND');
     expect(auditActionOptions).toContain('BUG_SCAN');
     expect(auditActionOptions).toContain('EMAIL_DELIVERY_REPLAY');
+    expect(auditActionOptions).toContain('EMAIL_DELIVERY_BATCH_REPLAY');
+    expect(auditActionOptions).toContain('EMAIL_DELIVERY_PURGE');
+    expect(auditActionOptions).toContain('INVENTORY_LEDGER_EXPORT');
     expect(auditActionOptions).toContain('LOYALTY_ACCOUNTS_EXPORT');
     expect(auditActionOptions).toContain('PRODUCT_CATALOG_EXPORT');
     expect(auditActionOptions).toContain('REVIEW_BATCH_STATUS');
-    for (const actionKey of ['EMAIL_DELIVERY_REPLAY', 'LOYALTY_ACCOUNTS_EXPORT', 'PRODUCT_CATALOG_EXPORT', 'REVIEW_BATCH_STATUS']) {
+    for (const actionKey of [
+      'EMAIL_DELIVERY_REPLAY',
+      'EMAIL_DELIVERY_BATCH_REPLAY',
+      'EMAIL_DELIVERY_PURGE',
+      'INVENTORY_LEDGER_EXPORT',
+      'LOYALTY_ACCOUNTS_EXPORT',
+      'PRODUCT_CATALOG_EXPORT',
+      'REVIEW_BATCH_STATUS',
+    ]) {
       expect(localeString(enLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
       expect(localeString(zhLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
       expect(localeString(esLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
     }
     expect(auditActionOptions).not.toContain('SECKILL_ACTIVITY_CREATE');
     expect(auditActionOptions).not.toContain('INVENTORY_EXPORT');
+    expect(auditResourceTypeOptions).toContain('EMAIL_DELIVERY');
+    expect(auditResourceTypeOptions).toContain('INVENTORY');
     expect(auditResourceTypeOptions).toContain('DOCKER_CONTAINER');
     expect(auditResourceTypeOptions).toContain('SECKILL_CAMPAIGN');
     expect(auditResourceTypeOptions).toContain('ADMIN_BUG_REPORT');
     expect(auditResourceTypeOptions).not.toContain('DOCKER');
     expect(auditResourceTypeOptions).not.toContain('SECKILL');
-    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
-    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
-    expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
-    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
-    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
-    expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
-    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'DOCKER_CONTAINER'])).toBeTruthy();
-    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'SECKILL_CAMPAIGN'])).toBeTruthy();
-    expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', 'ADMIN_BUG_REPORT'])).toBeTruthy();
+    for (const resourceKey of ['EMAIL_DELIVERY', 'INVENTORY', 'DOCKER_CONTAINER', 'SECKILL_CAMPAIGN', 'ADMIN_BUG_REPORT']) {
+      expect(localeString(enLocale, ['pages', 'auditLogs', 'resourceTypeLabels', resourceKey])).toBeTruthy();
+      expect(localeString(zhLocale, ['pages', 'auditLogs', 'resourceTypeLabels', resourceKey])).toBeTruthy();
+      expect(localeString(esLocale, ['pages', 'auditLogs', 'resourceTypeLabels', resourceKey])).toBeTruthy();
+    }
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).toContain("t('common.permissionsLoadWarning')");
+    expect(pageSource).toContain("t('common.retryPermissions')");
+    expect(pageSource.match(/showSearch/g)?.length).toBeGreaterThanOrEqual(2);
     expect(pageSource).not.toContain('ShopTextArea');
     expect(pageSource).not.toContain(' - start`');
     expect(pageSource).not.toContain(' - end`');

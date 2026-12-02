@@ -6,6 +6,8 @@ import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } f
 import type { CartItem, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
+import ShopButton from '../components/ShopButton';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -50,6 +52,20 @@ import {
 import './OrderTracking.css';
 
 export { ORDER_TRACKING_AUTO_REFRESH_MS, shouldAutoRefreshTrackedOrder } from './orderTrackingHelpers';
+
+const buildGuestOrderRegisterUrl = (orderNo?: string | null, email?: string | null) => {
+  const params = new URLSearchParams();
+  const cleanOrderNo = String(orderNo || '').trim();
+  const redirectTarget = cleanOrderNo
+    ? `/track-order?orderNo=${encodeURIComponent(cleanOrderNo)}`
+    : '/track-order';
+  params.set('redirect', redirectTarget);
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail) {
+    params.set('email', cleanEmail);
+  }
+  return `/register?${params.toString()}`;
+};
 
 const OrderTracking: React.FC = () => {
   const [form] = Form.useForm();
@@ -1101,9 +1117,39 @@ const OrderTracking: React.FC = () => {
           signInForOrder,
           supportOpen,
         });
+        const showGuestJoinCard = !isSignedIn
+          && Boolean(order)
+          && !detailsRestricted
+          && isGuestTrackedOrder(order)
+          && order?.status !== 'CANCELLED'
+          && order?.status !== 'REFUNDED';
         return (
           <>
             <OrderTrackingMainPanels {...panelProps} />
+            {showGuestJoinCard && order ? (
+              <section
+                className="order-tracking-page__guestJoinCard"
+                data-order-tracking-guest-join="true"
+                aria-label={t('pages.orderTracking.guestJoinTitle')}
+              >
+                <div className="order-tracking-page__guestJoinCopy">
+                  <span className="order-tracking-page__guestJoinIcon" aria-hidden="true">
+                    <ShopIcon path={SI.gift} />
+                  </span>
+                  <div className="order-tracking-page__guestJoinText">
+                    <h2 className="order-tracking-page__guestJoinTitle">{t('pages.orderTracking.guestJoinTitle')}</h2>
+                    <p className="order-tracking-page__guestJoinSubtitle">{t('pages.orderTracking.guestJoinSubtitle')}</p>
+                  </div>
+                </div>
+                <ShopButton
+                  type="primary"
+                  className="order-tracking-page__guestJoinBtn"
+                  onClick={() => navigate(buildGuestOrderRegisterUrl(order.orderNo, trackedEmail))}
+                >
+                  {t('pages.orderTracking.guestJoinCta')}
+                </ShopButton>
+              </section>
+            ) : null}
             <OrderTrackingDialogs
               {...panelProps}
               reorderSummary={reorderSummary}

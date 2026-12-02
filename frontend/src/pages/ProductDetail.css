@@ -7919,3 +7919,69 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
   border-color: #124734;
   color: #ffffff;
 }
+
+/* Round 9: PDP 1-click pet-fit chip & above-the-fold commerce confidence strip */
+.product-option-header__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.product-pet-size-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid #9cc7b0;
+  border-radius: 999px;
+  background: #eef9f2;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.product-pet-size-chip--applied {
+  background: #124734;
+  border-color: #124734;
+  color: #ffffff;
+}
+
+.product-confidence-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border: 1px solid #d7e5dc;
+  border-radius: 10px;
+  background: #f8fbf9;
+}
+
+.product-confidence-strip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #2f4338;
+}
+
+.product-confidence-strip__item--positive {
+  color: #124734;
+}
+
+.product-confidence-strip__item--points {
+  color: #8a4b08;
+}
+
+@media (max-width: 520px) {
+  .product-confidence-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

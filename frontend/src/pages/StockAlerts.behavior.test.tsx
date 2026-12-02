@@ -99,4 +99,38 @@ describe('StockAlerts authenticated loading & error race guard', () => {
     expect(document.querySelector('[data-stock-alerts-empty-actions="true"]')).toBeNull();
     expect(screen.getByText('pages.stockAlerts.loadFailed')).toBeInTheDocument();
   });
+
+  it('keeps mountedRef active and hydrates synced account alerts under React.StrictMode', async () => {
+    mockSyncGuestStockAlertsToAccount.mockResolvedValue([
+      {
+        productId: 404,
+        productName: 'Strict Mode Cat Tree',
+        imageUrl: '/uploads/tree.jpg',
+        createdAt: '2026-12-01T00:00:00Z',
+        status: 'ACTIVE',
+      },
+    ]);
+    mockGetProductsByIds.mockResolvedValue({
+      data: [
+        {
+          id: 404,
+          name: 'Strict Mode Cat Tree',
+          price: 199,
+          effectivePrice: 199,
+          stock: 6,
+          imageUrl: '/uploads/tree.jpg',
+        },
+      ],
+    });
+
+    render(
+      <React.StrictMode>
+        <MemoryRouter>
+          <StockAlerts />
+        </MemoryRouter>
+      </React.StrictMode>,
+    );
+
+    await screen.findByText('Strict Mode Cat Tree');
+  });
 });

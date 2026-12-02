@@ -7,7 +7,7 @@ const styleSource = fs.readFileSync(path.resolve(__dirname, 'SeckillManagement.c
 describe('SeckillManagement', () => {
   it('keeps campaign controls and validation in the admin surface', () => {
     expect(pageSource).toContain('adminApi.getSeckillCampaigns({ signal: abortController.signal })');
-    expect(pageSource).toContain('const [campaignsResult, productsResult, permissionsResult] = await Promise.allSettled([');
+    expect(pageSource).toContain('const [campaignsResult, productsResult] = await Promise.allSettled([');
     expect(pageSource).toContain("reportNonBlockingError('SeckillManagement.loadProducts', productsResult.reason);");
     expect(pageSource).toContain('adminApi.createSeckillCampaign(payload)');
     expect(pageSource).toContain('adminApi.updateSeckillCampaign(editing.id, payload)');
@@ -19,9 +19,11 @@ describe('SeckillManagement', () => {
     expect(pageSource).toContain('const dataAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('dataAbortRef.current?.abort();');
     expect(pageSource).toContain('adminApi.getProducts({ page: 0, size: 50 }, { signal: abortController.signal })');
-    expect(pageSource).toContain('{ keyword: keyword?.trim() || undefined, page: 0, size: 50 }');
+    expect(pageSource).toContain('{ keyword: trimmedKeyword, page: 0, size: 50 }');
     expect(pageSource).toContain('handleProductSearchChange');
     expect(pageSource).toContain('knownProductsById');
+    expect(pageSource).toContain('defaultProductsRef');
+    expect(pageSource).toContain('productSearchFilteredRef');
     expect(pageSource).not.toContain('adminApi.getProducts({ page: 1, size: 500 }');
     expect(pageSource).toContain('mountedRef.current = false;');
   });
@@ -56,7 +58,13 @@ describe('SeckillManagement', () => {
   it('gates seckill mutations by RBAC permissions, guards live pause with ShopPopconfirm, and uses safe formatters and image fallbacks', () => {
     expect(pageSource).toContain('SECKILL_WRITE_PERMISSION');
     expect(pageSource).toContain('SECKILL_STATUS_PERMISSION');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).toContain("t('common.permissionsLoadWarning')");
+    expect(pageSource).toContain("t('common.retryPermissions')");
+    expect(pageSource).toContain("t('pages.adminSeckill.statusPermissionHint')");
+    expect(pageSource).toContain("disabled: !canUpdateSeckillStatus && editing?.status !== 'PUBLISHED'");
+    expect(pageSource).toContain("disabled: !canUpdateSeckillStatus && editing?.status !== 'PAUSED'");
+    expect(pageSource).toContain('status: canUpdateSeckillStatus ? values.status : lockedStatus');
     expect(pageSource).toContain('<ShopPopconfirm');
     expect(pageSource).toContain("title={t('pages.adminSeckill.pauseConfirm')}");
     expect(pageSource).toContain("title={t('pages.adminSeckill.publishConfirm')}");

@@ -1,9 +1,10 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import PaymentInstructions, { formatPaymentCountdown } from './PaymentInstructions';
 import { orderApi, paymentApi } from '../api';
 import { getLocalStorageItem } from '../utils/safeStorage';
+import { loadGuestSupportContext } from '../utils/guestSupportContext';
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new globalThis.AbortController(),
@@ -366,5 +367,63 @@ describe('PaymentInstructions countdown and copy order number', () => {
         value: originalPrint,
       });
     }
+  });
+
+  it('shows Guest-to-Member Loyalty CTA card on paid guest payment page and links to /register with redirect and email', async () => {
+    (getLocalStorageItem as jest.Mock).mockImplementation(() => null);
+    (loadGuestSupportContext as jest.Mock).mockReturnValue({
+      orderNo: 'ORD-20261128-5005',
+      email: 'guest@example.com',
+    });
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        order: {
+          id: 105,
+          orderNo: 'ORD-20261128-5005',
+          status: 'PENDING_SHIPMENT',
+          totalAmount: 420,
+          paymentMethod: 'STRIPE',
+          currency: 'MXN',
+          guestOrder: true,
+        },
+        items: [],
+      },
+    });
+    (paymentApi.getLatestByOrder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 207,
+        orderId: 105,
+        status: 'PAID',
+        channel: 'STRIPE',
+        amount: 420,
+        currency: 'MXN',
+      },
+    });
+
+    const RegisterLocationProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="register-target">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/payment/ORD-20261128-5005']}>
+        <Routes>
+          <Route path="/payment/:orderNo" element={<PaymentInstructions />} />
+          <Route path="/register" element={<RegisterLocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const joinCard = await waitFor(() => {
+      const el = container.querySelector('[data-payment-guest-join="true"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    const ctaBtn = joinCard.querySelector('button') as HTMLButtonElement;
+    fireEvent.click(ctaBtn);
+
+    const registerProbe = await screen.findByTestId('register-target');
+    expect(registerProbe).toHaveTextContent('/register?redirect=%2Ftrack-order%3ForderNo%3DORD-20261128-5005&email=guest%40example.com');
+    unmount();
   });
 });

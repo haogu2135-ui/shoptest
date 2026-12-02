@@ -81,4 +81,29 @@ describe('PetGallery live vs fallback rendering (#330.7)', () => {
     expect(screen.getAllByText('pages.petGallery.sampleBadge')).toHaveLength(6);
     expect(screen.getByText('pages.petGallery.sampleFallback')).toBeInTheDocument();
   });
+
+  it('keeps mountedRef active and loads live photos cleanly under React.StrictMode', async () => {
+    (petGalleryApi.getAll as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 21,
+          username: 'strict_mode_pup',
+          imageUrl: '/uploads/strict-pup.jpg',
+          likeCount: 5,
+          likedByMe: false,
+          canDelete: false,
+        },
+      ],
+    });
+
+    render(
+      <React.StrictMode>
+        <MemoryRouter>
+          <PetGallery />
+        </MemoryRouter>
+      </React.StrictMode>,
+    );
+
+    await screen.findByText('@strict_mode_pup');
+  });
 });

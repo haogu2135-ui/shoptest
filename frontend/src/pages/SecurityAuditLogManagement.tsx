@@ -12,12 +12,13 @@ import { adminApi } from '../api/admin';
 import type { SecurityAuditLog, SecurityAuditSummary } from '../types';
 import { useLanguage } from '../i18n';
 import type { TranslateFn } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
-import { AUDIT_LOGS_EXPORT_PERMISSION, AUDIT_LOGS_PURGE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { AUDIT_LOGS_EXPORT_PERMISSION, AUDIT_LOGS_PURGE_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSpin from '../components/ShopSpin';
 import ShopProgress from '../components/ShopProgress';
@@ -80,6 +81,9 @@ const actionColors: Record<string, string> = {
   ALERT_BATCH_RESOLVE: 'green',
   ALERT_PURGE_RESOLVED: 'red',
   EMAIL_DELIVERY_REPLAY: 'geekblue',
+  EMAIL_DELIVERY_BATCH_REPLAY: 'geekblue',
+  EMAIL_DELIVERY_PURGE: 'red',
+  INVENTORY_LEDGER_EXPORT: 'volcano',
   IP_BLACKLIST_BLOCK: 'red',
   IP_BLACKLIST_RELEASE: 'green',
   IP_BLACKLIST_BATCH_RELEASE: 'green',
@@ -192,6 +196,9 @@ export const auditActionOptions = [
   'ALERT_BATCH_RESOLVE',
   'ALERT_PURGE_RESOLVED',
   'EMAIL_DELIVERY_REPLAY',
+  'EMAIL_DELIVERY_BATCH_REPLAY',
+  'EMAIL_DELIVERY_PURGE',
+  'INVENTORY_LEDGER_EXPORT',
   'IP_BLACKLIST_BLOCK',
   'IP_BLACKLIST_RELEASE',
   'IP_BLACKLIST_BATCH_RELEASE',
@@ -280,6 +287,8 @@ const highRiskActions = new Set([
   'PAYMENT_SIMULATE_CALLBACK',
   'PAYMENT_SIMULATE_PAID',
   'ALERT_PURGE_RESOLVED',
+  'EMAIL_DELIVERY_PURGE',
+  'INVENTORY_LEDGER_EXPORT',
   'IP_BLACKLIST_BLOCK',
   'TRAFFIC_RATE_LIMIT_CLEAR',
   'TRAFFIC_CIRCUIT_RESET',
@@ -346,6 +355,8 @@ export const auditResourceTypeOptions = [
   'CONFIG_CENTER',
   'LOGGING',
   'SYSTEM_ALERT',
+  'EMAIL_DELIVERY',
+  'INVENTORY',
   'IP_BLACKLIST',
   'TRAFFIC_CONTROL',
   'PRODUCT_IMPORT',
@@ -383,8 +394,11 @@ const SecurityAuditLogManagement: React.FC = () => {
   const [auditSnapshotLoaded, setAuditSnapshotLoaded] = useState(false);
   const [purging, setPurging] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    reloadPermissions,
+    hasPermission,
+  } = useAdminPermissions();
   const [action, setAction] = useState<string | undefined>(searchParams.get('action') || undefined);
   const [result, setResult] = useState<string | undefined>(searchParams.get('result') || undefined);
   const [resourceType, setResourceType] = useState<string | undefined>(searchParams.get('resourceType') || undefined);
@@ -395,10 +409,9 @@ const SecurityAuditLogManagement: React.FC = () => {
   const fetchLogsRequestSeqRef = useRef(0);
   const fetchLogsTimerRef = useRef<number | null>(null);
   const fetchLogsAbortRef = useRef<AbortController | null>(null);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
-  const canExportAuditLogs = hasAdminPermission(adminPermissions, currentRole, AUDIT_LOGS_EXPORT_PERMISSION);
-  const canPurgeAuditLogs = hasAdminPermission(adminPermissions, currentRole, AUDIT_LOGS_PURGE_PERMISSION);
+  const canExportAuditLogs = hasPermission(AUDIT_LOGS_EXPORT_PERMISSION);
+  const canPurgeAuditLogs = hasPermission(AUDIT_LOGS_PURGE_PERMISSION);
   const auditActionDisabled = loading || Boolean(loadError) || !auditSnapshotLoaded;
 
   const actionLabel = useCallback((value?: string) => auditLocaleValue(t, 'actionLabels', value), [t]);
@@ -711,35 +724,8 @@ const SecurityAuditLogManagement: React.FC = () => {
         fetchLogsTimerRef.current = null;
       }
       fetchLogsAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       fetchLogsAbortRef.current = null;
-      permissionsAbortRef.current = null;
     };
-  }, []);
-
-  useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
   }, []);
 
   const exportLogs = async () => {
@@ -801,6 +787,21 @@ const SecurityAuditLogManagement: React.FC = () => {
   return (
     <div className="audit-log-page">
       <Title level={4}>{t('pages.auditLogs.title')}</Title>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="audit-log-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       {loadError && auditSnapshotLoaded ? (
         <ShopAlert
@@ -1112,6 +1113,8 @@ const SecurityAuditLogManagement: React.FC = () => {
         <ShopSpace wrap>
           <ShopSelect
             allowClear
+            showSearch
+            searchPlaceholder={t('common.search')}
             value={action}
             onChange={(value) => updateAuditFilters({ action: value, result, resourceType })}
             placeholder={t('pages.auditLogs.action')}
@@ -1135,6 +1138,8 @@ const SecurityAuditLogManagement: React.FC = () => {
           />
           <ShopSelect
             allowClear
+            showSearch
+            searchPlaceholder={t('common.search')}
             value={resourceType}
             onChange={(value) => updateAuditFilters({ action, result, resourceType: value })}
             placeholder={t('pages.auditLogs.resource')}

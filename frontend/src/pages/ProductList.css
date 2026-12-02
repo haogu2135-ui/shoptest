@@ -6202,3 +6202,12 @@ body .product-list__quickAddPopup.shop-select__popup {
   border-color: #124734;
   color: #ffffff;
 }
+
+/* Round 9: PLP Fits [Pet Name] confidence pill */
+.product-list__confidencePill--petFit {
+  background: #eaf6ef;
+  border: 1px solid #a8d4bc;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 700;
+}

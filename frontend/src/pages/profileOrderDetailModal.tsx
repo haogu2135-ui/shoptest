@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
@@ -15,6 +16,44 @@ import {
 const LazyOrderInvoiceModal = lazy(
   () => import(/* webpackChunkName: "order-invoice-modal" */ '../components/OrderInvoiceModal'),
 );
+
+const ProfileOrderItemReviewLink: React.FC<{
+  productId: number;
+  ariaLabel: string;
+  label: string;
+  onNavigate?: () => void;
+}> = ({ productId, ariaLabel, label, onNavigate }) => {
+  const inRouter = useInRouterContext();
+  const target = `/products/${productId}#reviews`;
+  if (inRouter) {
+    return (
+      <Link
+        to={target}
+        className="profile-order-detail__reviewLink"
+        data-profile-item-review-link={productId}
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        onClick={onNavigate}
+      >
+        <ShopIcon path={SI.star} />
+        <span>{label}</span>
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={target}
+      className="profile-order-detail__reviewLink"
+      data-profile-item-review-link={productId}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      onClick={onNavigate}
+    >
+      <ShopIcon path={SI.star} />
+      <span>{label}</span>
+    </a>
+  );
+};
 
 type ProfileOrderDetailModalProps = {
   dateLocale: string;
@@ -92,6 +131,9 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
   const canEditSelectedInvoice = Boolean(
     selectedOrder && selectedOrder.status !== 'CANCELLED' && selectedOrder.status !== 'REFUNDED' && handleSaveTaxInvoice,
   );
+  const normalizedSelectedOrderStatus = String(selectedOrder?.status || '').trim().toUpperCase();
+  const canReviewSelectedOrderItems = normalizedSelectedOrderStatus === 'COMPLETED'
+    || normalizedSelectedOrderStatus === 'DELIVERED';
 
   return (
     <>
@@ -325,7 +367,17 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                           </div>
                         </div>
                       </div>
-                      <span className="profile-page__text profile-page__text--strong profile-price-text commerce-money">{formatMoney(item.price * item.quantity)}</span>
+                      <div className="profile-order-detail__itemEnd">
+                        <span className="profile-page__text profile-page__text--strong profile-price-text commerce-money">{formatMoney(item.price * item.quantity)}</span>
+                        {canReviewSelectedOrderItems && Number(item.productId) > 0 ? (
+                          <ProfileOrderItemReviewLink
+                            productId={item.productId}
+                            ariaLabel={`${t('pages.profile.writeItemReview')}: ${itemName}`}
+                            label={t('pages.profile.writeItemReview')}
+                            onNavigate={handleCloseDetailModal}
+                          />
+                        ) : null}
+                      </div>
                     </li>
                   );
                 })}

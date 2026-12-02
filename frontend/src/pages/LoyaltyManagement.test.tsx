@@ -432,10 +432,11 @@ describe('LoyaltyManagement', () => {
     expect(mockAdminApi.getMyPermissions).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps CSS font sizes >= 12px and source free of broad any types', () => {
+  it('keeps CSS font sizes >= 12px, wires admin-shared-card-table, and stays free of broad any types', () => {
     const tsxSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.tsx'), 'utf8');
     const cssSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.css'), 'utf8');
 
+    expect(tsxSource).toContain('loyalty-management-page__table admin-shared-card-table');
     expect(tsxSource).not.toMatch(/\bany\b/);
     expect(cssSource).not.toMatch(/font-size:\s*(?:[0-9]|1[01])px/);
   });

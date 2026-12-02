@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { OrderCustomer, OrderItemCustomer, UserProfile } from '../types';
 import { ProfileInfoPanel } from './profileInfoPanel';
 import { ProfileOrderDetailModal } from './profileOrderDetailModal';
+import { ProfileOrdersPanel } from './profileOrdersPanel';
 import { ProfileReturnModals } from './profileReturnModals';
 import ShopUpload from '../components/ShopUpload';
 
@@ -241,6 +242,142 @@ describe('Profile post-purchase Round 3 fixes', () => {
     rerender(<Harness shipping />);
     const cancelShipBtn = screen.getByRole('button', { name: 'common.cancel: Submit Shipment' });
     expect(cancelShipBtn).toBeDisabled();
+    unmount();
+  });
+
+  it('exposes per-item Write Review links for multi-item completed orders in ProfileOrderDetailModal and hides them for unpaid orders', () => {
+    const multiItems: OrderItemCustomer[] = [
+      { id: 1, productId: 101, quantity: 1, price: 45, productName: 'Plush Dog Toy', imageUrl: '/toy.jpg' },
+      { id: 2, productId: 202, quantity: 2, price: 60, productName: 'Cozy Cat Bed', imageUrl: '/bed.jpg' },
+    ];
+    const completedOrder: OrderCustomer = {
+      id: 77,
+      orderNo: 'SO-77',
+      totalAmount: 165,
+      status: 'COMPLETED',
+    };
+
+    const { rerender, unmount } = render(
+      <ProfileOrderDetailModal
+        dateLocale="en-US"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => String(status || '')}
+        getOrderStatusColor={() => 'green'}
+        handleReorder={jest.fn()}
+        handleTrackShipment={jest.fn()}
+        language="en"
+        openProductDetail={jest.fn()}
+        orderDetailVisible
+        orderItems={multiItems}
+        profileOrderItemName={(item) => item.productName || `#${item.productId}`}
+        reorderSelectedOrderActionLabel="Reorder"
+        reordering={false}
+        selectedOrder={completedOrder}
+        selectedOrderTrackActionLabel="Track"
+        setOrderDetailVisible={jest.fn()}
+        t={translate}
+      />,
+    );
+
+    const firstReviewLink = document.querySelector('[data-profile-item-review-link="101"]') as HTMLAnchorElement | null;
+    const secondReviewLink = document.querySelector('[data-profile-item-review-link="202"]') as HTMLAnchorElement | null;
+    expect(firstReviewLink).not.toBeNull();
+    expect(secondReviewLink).not.toBeNull();
+    expect(firstReviewLink?.getAttribute('href')).toBe('/products/101#reviews');
+    expect(secondReviewLink?.getAttribute('href')).toBe('/products/202#reviews');
+
+    rerender(
+      <ProfileOrderDetailModal
+        dateLocale="en-US"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => String(status || '')}
+        getOrderStatusColor={() => 'orange'}
+        handleReorder={jest.fn()}
+        handleTrackShipment={jest.fn()}
+        language="en"
+        openProductDetail={jest.fn()}
+        orderDetailVisible
+        orderItems={multiItems}
+        profileOrderItemName={(item) => item.productName || `#${item.productId}`}
+        reorderSelectedOrderActionLabel="Reorder"
+        reordering={false}
+        selectedOrder={{ ...completedOrder, status: 'PENDING_PAYMENT' }}
+        selectedOrderTrackActionLabel="Track"
+        setOrderDetailVisible={jest.fn()}
+        t={translate}
+      />,
+    );
+
+    expect(document.querySelector('[data-profile-item-review-link="101"]')).toBeNull();
+    expect(document.querySelector('[data-profile-item-review-link="202"]')).toBeNull();
+    unmount();
+  });
+
+  it('renders a 4-step accessible fulfillment stepper on active ProfileOrdersPanel cards and omits it on cancelled orders', () => {
+    const orders: OrderCustomer[] = [
+      { id: 1, orderNo: 'SO-1', totalAmount: 99, status: 'SHIPPED', createdAt: '2026-12-01T10:00:00Z' },
+      { id: 2, orderNo: 'SO-2', totalAmount: 80, status: 'CANCELLED', createdAt: '2026-12-01T10:00:00Z' },
+    ];
+
+    const { container, unmount } = render(
+      <ProfileOrdersPanel
+        afterSaleCount={0}
+        afterSaleFocusText="None"
+        afterSaleStatuses={[]}
+        confirmReceiptOrder={jest.fn()}
+        dateLocale="en-US"
+        fetchOrders={jest.fn()}
+        filteredOrders={orders}
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => String(status || '')}
+        getOrderActionHint={() => ({ title: 'Next', text: 'Track package', tone: 'info' })}
+        getOrderStatusColor={() => 'blue'}
+        handleCancelOrder={jest.fn()}
+        handleContinuePayment={jest.fn()}
+        handleTrackShipment={jest.fn()}
+        handleViewOrder={jest.fn()}
+        isPaymentReturnIncomplete={false}
+        isPaymentReturnSuccess={false}
+        isReturnableOrder={() => false}
+        language="en"
+        navigate={jest.fn()}
+        openProductDetail={jest.fn()}
+        openReturnModal={jest.fn()}
+        openSupport={jest.fn()}
+        orderItemPreviewFailedByOrderId={{}}
+        orderItemsByOrderId={{}}
+        orderListContextLabel="Orders"
+        orderSearchInputLabel="Search"
+        orderSearchText=""
+        orderStatusFilter="all"
+        orderStatusTabs={[{ key: 'all', label: 'All' }]}
+        orders={orders}
+        ordersLoadFailed={false}
+        ordersStale={false}
+        payingOrderId={null}
+        paymentReturnOrderNo=""
+        paymentReturnStatus=""
+        profileOrderItemName={(item) => item.productName || `#${item.productId}`}
+        returnApprovedCount={0}
+        returnableOrdersCount={0}
+        setOrderSearchText={jest.fn()}
+        setOrderStatusFilter={jest.fn()}
+        setReturnShipmentOrder={jest.fn()}
+        setReturnTrackingNumber={jest.fn()}
+        t={translate}
+      />,
+    );
+
+    const shippedStepper = container.querySelector('[data-profile-order-stepper="SHIPPED"]');
+    expect(shippedStepper).not.toBeNull();
+    const steps = shippedStepper?.querySelectorAll('li') || [];
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toHaveAttribute('data-step-state', 'done');
+    expect(steps[1]).toHaveAttribute('data-step-state', 'done');
+    expect(steps[2]).toHaveAttribute('aria-current', 'step');
+    expect(steps[2]).toHaveAttribute('data-step-state', 'current');
+    expect(steps[3]).toHaveAttribute('data-step-state', 'upcoming');
+    expect(container.querySelector('[data-profile-order-stepper="CANCELLED"]')).toBeNull();
     unmount();
   });
 });

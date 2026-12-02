@@ -202,4 +202,29 @@ describe('AdminUserLoyaltyModal', () => {
     expect(await screen.findByTestId('admin-loyalty-points-balance')).toHaveTextContent('1,450');
     expect(adminApi.getUserLoyalty).toHaveBeenCalledTimes(2);
   });
+
+  it('disables Adjust Points submit while load failed or loyaltyData is missing and re-enables after retry', async () => {
+    (adminApi.getUserLoyalty as jest.Mock)
+      .mockRejectedValueOnce(new Error('Service unavailable'))
+      .mockResolvedValueOnce({ data: sampleLoyaltyResponse });
+
+    render(
+      <AdminUserLoyaltyModal
+        open
+        user={{ id: 42, username: 'sofia_mx' }}
+        canAdjust
+        onClose={jest.fn()}
+      />,
+    );
+
+    const retryBtn = await screen.findByRole('button', { name: /common\.retry/i });
+    const submitBtn = screen.getByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.click(retryBtn);
+    expect(await screen.findByTestId('admin-loyalty-points-balance')).toHaveTextContent('1,450');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' })).not.toBeDisabled();
+    });
+  });
 });

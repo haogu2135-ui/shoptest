@@ -13,6 +13,7 @@ import type {
   DashboardCouponRoiItem,
   DashboardStats,
   DashboardStockAlertDemandItem,
+  Order,
 } from '../types';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../i18n';
@@ -549,7 +550,6 @@ const AdminDashboard: React.FC = () => {
     refundDueText: t('pages.adminDashboard.operationsSla.refundDueText'),
   };
   const dashboardPageLabel = t('pages.adminDashboard.title');
-  const dashboardReloadActionLabel = `${t('common.refresh')}: ${dashboardPageLabel}`;
   const commercialReadinessTitle = t('pages.adminDashboard.commercialReadiness.title');
   const actionCenterLabel = t('pages.adminDashboard.actionCenterTitle');
   const dashboardDrilldownLabel = (section: string, label: string, value: number | string) => `${section}: ${label} (${value})`;
@@ -791,6 +791,12 @@ const AdminDashboard: React.FC = () => {
     };
   }, [stats]);
 
+  const handleRetryLoad = useCallback(() => {
+    setLoading(true);
+    setLoadError('');
+    setReloadTick((prev) => prev + 1);
+  }, []);
+
   if (loading) {
     return (
       <div
@@ -821,8 +827,8 @@ const AdminDashboard: React.FC = () => {
           actions={[
             {
               key: 'retry',
-              label: dashboardReloadActionLabel,
-              onClick: () => window.location.reload(),
+              label: t('pages.adminDashboard.retryLoad'),
+              onClick: handleRetryLoad,
               type: 'primary',
             },
             ...(canSeeOrders ? [{
@@ -870,6 +876,25 @@ const AdminDashboard: React.FC = () => {
       key: 'createdAt',
       render: (v: string) => formatSafeDateTime(v, language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US', '-'),
     },
+    ...(canSeeOrders ? [{
+      title: t('common.actions'),
+      key: 'orderDrilldown',
+      width: 112,
+      render: (_value: unknown, record: Order) => {
+        const keyword = String(record.orderNo || record.id);
+        return (
+          <ShopButton
+            size="small"
+            type="link"
+            className="admin-dashboard__panelAction"
+            aria-label={`${t('pages.adminDashboard.viewOrderAction')}: ${keyword}`}
+            onClick={() => navigate(`/admin/orders?keyword=${encodeURIComponent(keyword)}`)}
+          >
+            {t('pages.adminDashboard.viewOrderAction')}
+          </ShopButton>
+        );
+      },
+    }] : []),
   ];
 
   let maxPaymentCount = 1;
@@ -1001,7 +1026,7 @@ const AdminDashboard: React.FC = () => {
       title: t('pages.adminDashboard.actionLowStock'),
       text: t('pages.adminDashboard.actionLowStockText'),
       tone: lowStockProducts > 0 ? 'danger' : 'calm',
-      target: '/admin/inventory',
+      target: '/admin/inventory?level=low',
       canNavigate: canSeeInventory,
     },
     {
@@ -1055,7 +1080,7 @@ const AdminDashboard: React.FC = () => {
       icon: <ShopOutlined />,
       label: t('pages.adminDashboard.commercialReadiness.stock'),
       value: lowStockProducts,
-      target: '/admin/inventory',
+      target: '/admin/inventory?level=low',
       tone: lowStockProducts > 0 ? 'watch' : 'ready',
       canNavigate: canSeeInventory,
     },
@@ -1421,6 +1446,25 @@ const AdminDashboard: React.FC = () => {
       width: 110,
       render: (value: number) => <ShopTag color="blue">{Number(value || 0)}</ShopTag>,
     },
+    ...(canSeeInventory ? [{
+      title: t('common.actions'),
+      key: 'restockAction',
+      width: 112,
+      render: (_value: unknown, record: DashboardStockAlertDemandItem) => {
+        const keyword = record.productName || String(record.productId);
+        return (
+          <ShopButton
+            size="small"
+            type="link"
+            className="admin-dashboard__panelAction"
+            aria-label={`${t('pages.adminDashboard.restockAction')}: ${keyword}`}
+            onClick={() => navigate(`/admin/inventory?keyword=${encodeURIComponent(keyword)}`)}
+          >
+            {t('pages.adminDashboard.restockAction')}
+          </ShopButton>
+        );
+      },
+    }] : []),
   ];
   const abandonedCartColumns = [
     {
@@ -1716,7 +1760,7 @@ const AdminDashboard: React.FC = () => {
                 className="admin-dashboard__statCardButton"
                 aria-label={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
                 title={dashboardDrilldownLabel(t('pages.inventoryAdmin.title'), t('pages.adminDashboard.lowStock'), lowStockProducts)}
-                onClick={() => navigate('/admin/inventory')}
+                onClick={() => navigate('/admin/inventory?level=low')}
               >
                 {renderScopeBadge('allTime')}
                 <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
@@ -2398,7 +2442,7 @@ const AdminDashboard: React.FC = () => {
                 size="small"
                 type="link"
                 className="admin-dashboard__panelAction"
-                onClick={() => navigate('/admin/inventory')}
+                onClick={() => navigate('/admin/inventory?level=low')}
               >
                 {t('pages.inventoryAdmin.title')}
               </ShopButton>
@@ -2410,6 +2454,7 @@ const AdminDashboard: React.FC = () => {
               locale={{ emptyText: t('pages.adminDashboard.noLowStock') }}
               renderItem={(item) => {
                 const productName = dashboardProductName(item);
+                const restockKeyword = item.name || String(item.id);
                 return (
                   <ShopList.Item>
                     <ShopList.Item.Meta
@@ -2417,7 +2462,20 @@ const AdminDashboard: React.FC = () => {
                       title={productName}
                       description={`${t('common.id')}: ${item.id}`}
                     />
-                    <ShopTag color={(item.stock || 0) <= 0 ? 'red' : 'orange'}>{item.stock}</ShopTag>
+                    <ShopSpace size="small">
+                      <ShopTag color={(item.stock || 0) <= 0 ? 'red' : 'orange'}>{item.stock}</ShopTag>
+                      {canSeeInventory ? (
+                        <ShopButton
+                          size="small"
+                          type="link"
+                          className="admin-dashboard__panelAction"
+                          aria-label={`${t('pages.adminDashboard.restockAction')}: ${productName}`}
+                          onClick={() => navigate(`/admin/inventory?keyword=${encodeURIComponent(restockKeyword)}`)}
+                        >
+                          {t('pages.adminDashboard.restockAction')}
+                        </ShopButton>
+                      ) : null}
+                    </ShopSpace>
                   </ShopList.Item>
                 );
               }}

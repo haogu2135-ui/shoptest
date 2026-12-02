@@ -1337,4 +1337,52 @@ describe('OrderTracking after-sales return and refund polish', () => {
     expect(document.querySelector('[data-reorder-summary-modal="true"]')).toBeNull();
     unmount();
   });
+
+  it('shows Guest-to-Member Loyalty CTA card for unauthenticated guest tracked orders and routes to /register with redirect and email', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    const { Route, Routes, useLocation } = require('react-router-dom');
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [],
+        order: makeTrackedOrder({
+          id: 97,
+          orderNo: 'SO202606080097',
+          status: 'PENDING_SHIPMENT',
+          guestOrder: true,
+        }),
+      },
+    });
+
+    const RegisterProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="tracking-register-target">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <Routes>
+          <Route path="/track-order" element={<OrderTracking />} />
+          <Route path="/register" element={<RegisterProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080097' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const joinCard = await waitFor(() => {
+      const el = document.querySelector('[data-order-tracking-guest-join="true"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    const ctaBtn = joinCard.querySelector('button') as HTMLButtonElement;
+    fireEvent.click(ctaBtn);
+
+    const probe = await screen.findByTestId('tracking-register-target');
+    expect(probe).toHaveTextContent('/register?redirect=%2Ftrack-order%3ForderNo%3DSO202606080097&email=guest%40example.com');
+    unmount();
+  });
 });

@@ -775,4 +775,13 @@ ${paymentModal}`;
     expect(mobileEntrySource).toContain("t('pages.profile.orders', { count: Math.max(ordersTotal ?? 0, orders.length) })");
   });
 
+  it('targets .shop-modal__body for address-modal scroll reset and keeps Profile.css free of dead .ant-modal* selectors', () => {
+    const source = readProfileSource();
+    const css = readProfileCss();
+
+    expect(source).toContain("document.querySelector('.profile-address-modal .shop-modal__body')?.scrollTo");
+    expect(source).not.toContain('.profile-address-modal .ant-modal-body');
+    expect(css).not.toContain('.ant-modal');
+  });
+
 });

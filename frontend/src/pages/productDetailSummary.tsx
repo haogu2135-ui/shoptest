@@ -13,6 +13,7 @@ import type { CouponPublic, PetProfile, ProductPublic as Product, ProductVariant
 import { useMarket } from '../hooks/useMarket';
 import type { CurrencyCode } from '../utils/market';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { getCouponPayablePercent, getCouponRemaining, isCouponInValidWindow } from '../utils/couponCenter';
 import {
@@ -433,7 +434,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   useRecommendedPathActionLabel,
   variants,
 }) => {
-  const { currency: marketCurrency } = useMarket();
+  const { currency: marketCurrency, market } = useMarket();
   const activeCurrency: CurrencyCode = currencyProp || marketCurrency || 'MXN';
   const isMexicoMarket = activeCurrency === 'MXN';
   const postalRule = MARKET_POSTAL_RULES[activeCurrency] || MARKET_POSTAL_RULES.MXN;
@@ -533,6 +534,16 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   const estimatedLoyaltyPoints = Math.floor(
     Math.max(0, Number(purchaseSubtotal || displayPrice || 0)) * effectiveLoyaltyMultiplier,
   );
+  const confidenceLineSubtotal = Math.max(0, Number(purchaseSubtotal || displayPrice || 0));
+  const confidenceFreeShippingThreshold = product.freeShipping
+    ? 0
+    : typeof product.freeShippingThreshold === 'number' && Number.isFinite(product.freeShippingThreshold) && product.freeShippingThreshold >= 0
+      ? product.freeShippingThreshold
+      : (market?.freeShippingThreshold ?? 0);
+  const confidenceFreeShippingRemaining = Math.max(0, confidenceFreeShippingThreshold - confidenceLineSubtotal);
+  const confidenceDeliveryWindow = deliveryEstimate
+    ? `${deliveryEstimate.minDays}–${deliveryEstimate.maxDays}d (${deliveryEstimate.postalCode})`
+    : deliveryPromise.windowText;
   const deliveryEtaLabel = isMexicoMarket
     ? t('pages.productDetail.deliveryEtaLabel')
     : t('pages.productDetail.deliveryEtaMarketLabel', { defaultValue: 'Postal / ZIP code' });
@@ -624,6 +635,39 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 	                  </div>
 	                </div>
 
+                <ul
+                  className="product-confidence-strip"
+                  data-testid="product-confidence-strip"
+                  aria-label={t('pages.productDetail.service')}
+                >
+                  {confidenceDeliveryWindow ? (
+                    <li className="product-confidence-strip__item">
+                      <ShopIcon path={SI.truck} aria-hidden="true" />
+                      <span>{t('pages.productDetail.confidenceDelivery', { window: confidenceDeliveryWindow })}</span>
+                    </li>
+                  ) : null}
+                  <li className={`product-confidence-strip__item${confidenceFreeShippingRemaining <= 0 ? ' product-confidence-strip__item--positive' : ''}`}>
+                    <ShopIcon path={SI.checkCircle} aria-hidden="true" />
+                    <span>
+                      {confidenceFreeShippingRemaining <= 0
+                        ? t('pages.productDetail.confidenceFreeShippingUnlocked')
+                        : t('pages.productDetail.confidenceFreeShippingAway', {
+                            amount: formatMoney(confidenceFreeShippingRemaining),
+                          })}
+                    </span>
+                  </li>
+                  <li className="product-confidence-strip__item">
+                    <ShopIcon path={SI.safety} aria-hidden="true" />
+                    <span>{t('pages.productDetail.confidenceReturns')}</span>
+                  </li>
+                  {estimatedLoyaltyPoints > 0 ? (
+                    <li className="product-confidence-strip__item product-confidence-strip__item--points">
+                      <ShopIcon path={SI.star} aria-hidden="true" />
+                      <span>{t('pages.productDetail.confidencePoints', { points: estimatedLoyaltyPoints.toLocaleString() })}</span>
+                    </li>
+                  ) : null}
+                </ul>
+
                 <ProductDetailMobileBuyBar
                   buyNowBlocked={buyNowBlocked}
                   buyNowBlockedReason={buyNowBlockedReason}
@@ -661,15 +705,45 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                         <div className="product-option-header">
                           <span className="product-detail-page__text product-detail-page__text--strong">{getLocalizedOptionLabel(group.name, language)}</span>
                           {isSizeOptionName(group.name) ? (
-                            <ShopButton
-                              size="small"
-                              type="link"
-                              aria-label={sizeGuideActionLabel}
-                              title={sizeGuideActionLabel}
-                              onClick={() => setSizeGuideOpen(true)}
-                            >
-                              {t('pages.productDetail.sizeGuide')}
-                            </ShopButton>
+                            <div className="product-option-header__actions">
+                              {petAutoFit?.recommendedSizeValue
+                                && group.values.includes(petAutoFit.recommendedSizeValue)
+                                && getOptionValueStockState(variants, selectedOptions, group.name, petAutoFit.recommendedSizeValue) !== 'unavailable' ? (
+                                <button
+                                  type="button"
+                                  className={`product-pet-size-chip${selectedOptions[group.name] === petAutoFit.recommendedSizeValue ? ' product-pet-size-chip--applied' : ''}`}
+                                  data-pet-size-chip="true"
+                                  aria-pressed={selectedOptions[group.name] === petAutoFit.recommendedSizeValue}
+                                  onClick={() => {
+                                    selectOptionValue(group.name, petAutoFit.recommendedSizeValue as string);
+                                    announceAccessibleMessage(
+                                      t('pages.productDetail.petSizeApplied', {
+                                        size: petAutoFit.recommendedSizeLabel,
+                                        pet: petAutoFit.petName,
+                                      }),
+                                      'success',
+                                    );
+                                  }}
+                                >
+                                  <ShopIcon path={SI.checkCircle} aria-hidden="true" />
+                                  <span>
+                                    {t('pages.productDetail.applyPetSizeChip', {
+                                      size: petAutoFit.recommendedSizeLabel,
+                                      pet: petAutoFit.petName,
+                                    })}
+                                  </span>
+                                </button>
+                              ) : null}
+                              <ShopButton
+                                size="small"
+                                type="link"
+                                aria-label={sizeGuideActionLabel}
+                                title={sizeGuideActionLabel}
+                                onClick={() => setSizeGuideOpen(true)}
+                              >
+                                {t('pages.productDetail.sizeGuide')}
+                              </ShopButton>
+                            </div>
                           ) : null}
                         </div>
                         <div

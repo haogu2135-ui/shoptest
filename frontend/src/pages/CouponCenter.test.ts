@@ -226,4 +226,15 @@ describe('CouponCenter mobile coupon rail contract', () => {
     expect(panels).toContain("t('pages.coupons.remainingClaims'");
     expect(panels).toContain("t('pages.coupons.maxClaimsPerUser'");
   });
+
+  it('guards claimCoupon and claimAllCoupons with synchronous refs and mountedRef checks', () => {
+    const page = readCouponCenterPage();
+
+    expect(page).toContain('const claimingIdRef = useRef<number | null>(null);');
+    expect(page).toContain('const claimingAllRef = useRef(false);');
+    expect(page).toContain('if (!mountedRef.current || claimingIdRef.current != null || claimingAllRef.current || claimingId != null || claimingAll) return;');
+    expect(page).toContain('claimingIdRef.current = couponId;');
+    expect(page).toContain('if (!mountedRef.current || claimingAllRef.current || claimingIdRef.current != null || claimingAll || claimingId != null) return;');
+    expect(page).toContain('claimingAllRef.current = true;');
+  });
 });
