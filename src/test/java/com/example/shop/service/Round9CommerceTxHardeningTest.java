@@ -424,10 +424,12 @@ class Round9CommerceTxHardeningTest {
         OrderItemRepository orderItemRepository = mock(OrderItemRepository.class);
         ProductRepository productRepository = mock(ProductRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
-        ProductVariantService variantService = mock(ProductVariantService.class);
+        ProductVariantService variantService = new ProductVariantService();
         RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
         when(runtimeConfig.getBoolean(anyString(), eq(false))).thenReturn(false);
         when(runtimeConfig.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
+        when(runtimeConfig.getBigDecimal(eq("order.free-shipping-threshold"), any())).thenReturn(new BigDecimal("500.00"));
+        when(runtimeConfig.getBigDecimal(eq("order.default-shipping-fee"), any())).thenReturn(new BigDecimal("30.00"));
 
         User guest = new User();
         guest.setId(88L);
