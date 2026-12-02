@@ -3,7 +3,7 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageProvider } from '../i18n';
-import { brandApi, categoryApi, petProfileApi, productApi } from '../api';
+import { brandApi, categoryApi, petProfileApi, productApi, wishlistApi } from '../api';
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { clearProductListSessionCaches } from './productListHelpers';
@@ -1101,8 +1101,9 @@ describe('ProductList active result context', () => {
 
       const card = container.querySelector('.product-list__card') as HTMLElement;
       expect(within(card).getByText('$145.00')).toBeInTheDocument();
-      expect(within(card).getByText('Quick add')).toBeInTheDocument();
-      expect(within(card).getByText('Only 4 left')).toBeInTheDocument();
+      const confidenceStrip = card.querySelector('.product-list__confidenceStrip') as HTMLElement;
+      expect(within(confidenceStrip).getByText('Quick add')).toBeInTheDocument();
+      expect(within(confidenceStrip).getByText('4 left')).toBeInTheDocument();
       const primaryImg = card.querySelector('.product-list__image--primary') as HTMLImageElement;
       expect(primaryImg.getAttribute('src')).toContain('harness-blue.jpg');
       const titleLink = card.querySelector('.product-list__titleLink') as HTMLAnchorElement;
@@ -1153,6 +1154,8 @@ describe('ProductList active result context', () => {
 
   it('surfaces a Shop for {pet} chip for signed-in shoppers with a saved pet profile and filters by species', async () => {
     mockStorage.set('token', 'signed-in-token');
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getPersonalizedRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
       data: [{ id: 9, name: 'Luna', petType: 'DOG', breed: 'Beagle', weight: 12, size: 'MEDIUM' }],
     });

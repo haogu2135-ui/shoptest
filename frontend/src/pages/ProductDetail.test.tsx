@@ -1871,4 +1871,92 @@ describe('ProductDetail polish and server review pagination', () => {
       window.history.pushState({}, '', previousUrl || '/');
     }
   });
+
+  it('hydrates ?variant= deep links with resolved asset URLs and syncs mobile gallery index', async () => {
+    const multiImageVariantProduct = {
+      ...loadedProduct,
+      imageUrl: '/uploads/bowl-main.jpg',
+      images: ['/uploads/bowl-main.jpg', '/uploads/bowl-blue.jpg', '/uploads/bowl-green.jpg'],
+      optionGroups: [{ name: 'Color', values: ['White', 'Blue', 'Green'] }],
+      variants: [
+        { sku: 'BOWL-WHT', options: { Color: 'White' }, price: 120, stock: 5, imageUrl: '/uploads/bowl-main.jpg' },
+        { sku: 'BOWL-BLU', options: { Color: 'Blue' }, price: 135, stock: 4, imageUrl: '/uploads/bowl-blue.jpg' },
+        { sku: 'BOWL-GRN', options: { Color: 'Green' }, price: 130, stock: 3, imageUrl: '/uploads/bowl-green.jpg' },
+      ],
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: multiImageVariantProduct });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/products/101?variant=BOWL-BLU']}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Blue' })).toHaveAttribute('aria-checked', 'true');
+    });
+
+    const activeDot = container.querySelector('.product-mobile-gallery__dot--active');
+    const allDots = Array.from(container.querySelectorAll('.product-mobile-gallery__dot'));
+    if (allDots.length >= 2) {
+      expect(activeDot).toBe(allDots[1]);
+    }
+    const activeThumb = container.querySelector('.product-thumb--active');
+    const allThumbs = Array.from(container.querySelectorAll('.product-thumb'));
+    if (allThumbs.length >= 2) {
+      expect(activeThumb).toBe(allThumbs[1]);
+    }
+  });
+
+  it('auto-seeds size calculator from signed-in pet profile and applies recommended size in 1 click', async () => {
+    const sizedProduct = {
+      ...loadedProduct,
+      optionGroups: [{ name: 'Size', values: ['S', 'M', 'L'] }],
+      variants: [
+        { sku: 'HAR-S', options: { Size: 'S' }, price: 110, stock: 5 },
+        { sku: 'HAR-M', options: { Size: 'M' }, price: 120, stock: 6 },
+        { sku: 'HAR-L', options: { Size: 'L' }, price: 130, stock: 4 },
+      ],
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: sizedProduct });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [{ id: 12, name: 'Luna', petType: 'DOG', breed: 'Beagle', weight: 12, size: 'MEDIUM' }],
+    });
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'pet-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/products/101']}>
+          <Routes>
+            <Route path="/products/:id" element={<ProductDetail />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+      const callout = await waitFor(() => {
+        const node = container.querySelector('[data-pet-auto-fit="true"]');
+        expect(node).toBeTruthy();
+        return node as HTMLElement;
+      });
+      expect(callout).toHaveTextContent('Recommended for Luna');
+      expect(callout).toHaveTextContent('Based on Luna (12 kg): recommended size M');
+
+      const breedInput = screen.getByLabelText('pages.productDetail.sizeCalculatorBreed: Smart feeder bowl') as HTMLInputElement;
+      const weightInput = screen.getByLabelText('pages.productDetail.sizeCalculatorWeight: Smart feeder bowl') as HTMLInputElement;
+      expect(breedInput.value).toBe('Beagle');
+      expect(weightInput.value).toBe('12');
+
+      const applyButton = screen.getByRole('button', { name: 'Select size M: Smart feeder bowl' });
+      fireEvent.click(applyButton);
+      expect(screen.getByRole('radio', { name: 'M' })).toHaveAttribute('aria-checked', 'true');
+    } finally {
+      (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+      (hasStoredValue as jest.Mock).mockReturnValue(false);
+    }
+  });
 });

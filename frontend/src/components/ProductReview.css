@@ -1121,3 +1121,44 @@
   line-height: 1.3;
 }
 
+.product-review__lightboxMeta {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e4ebe4;
+  border-radius: 10px;
+  background: #f8fcf9;
+  display: grid;
+  gap: 6px;
+}
+
+.product-review__lightboxMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.product-review__lightboxAuthor {
+  font-size: 13px;
+  font-weight: 700;
+  color: #173f2b;
+}
+
+.product-review__lightboxRating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #355244;
+}
+
+.product-review__lightboxSnippet {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #2f4a3c;
+  overflow-wrap: anywhere;
+}
+

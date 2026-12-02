@@ -52,6 +52,15 @@ interface ProductReviewProps {
     onAddReview: (orderId: number, rating: number, comment: string, imageUrls: string[], options?: ApiRequestOptions) => Promise<void>;
 }
 
+type ReviewLightboxPhoto = {
+    key: string;
+    url: string;
+    reviewId: number;
+    username?: string;
+    rating?: number;
+    commentSnippet?: string;
+};
+
 type ExtendedPublicReview = PublicReview & {
     verifiedPurchase?: boolean;
     orderId?: number | null;
@@ -64,32 +73,44 @@ const isVerifiedPurchaseReview = (review: ExtendedPublicReview): boolean => (
     review.verifiedPurchase !== false
 );
 
+const formatSpecRecordValues = (record: Record<string, unknown>): string => {
+    const values: string[] = [];
+    for (const [key, rawValue] of Object.entries(record)) {
+        if (key.startsWith('_')) continue;
+        if (rawValue && typeof rawValue === 'object') continue;
+        const normalized = String(rawValue || '').trim();
+        if (normalized) values.push(normalized);
+    }
+    return values.join(' / ');
+};
+
+const parseSpecStringLabel = (rawSpecs?: string | null): string => {
+    if (typeof rawSpecs !== 'string' || !rawSpecs.trim()) return '';
+    const trimmed = rawSpecs.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+            const parsed = JSON.parse(trimmed) as unknown;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                return formatSpecRecordValues(parsed as Record<string, unknown>);
+            }
+        } catch (_error) {
+            return trimmed;
+        }
+    }
+    return trimmed;
+};
+
 const resolveReviewedVariantLabel = (review: ExtendedPublicReview): string => {
     if (typeof review.variantLabel === 'string' && review.variantLabel.trim()) {
         return review.variantLabel.trim();
     }
     if (review.selectedOptions && typeof review.selectedOptions === 'object') {
-        const values = Object.values(review.selectedOptions)
-            .map((value) => String(value || '').trim())
-            .filter(Boolean);
-        if (values.length > 0) return values.join(' / ');
+        const formatted = formatSpecRecordValues(review.selectedOptions);
+        if (formatted) return formatted;
     }
-    if (typeof review.specs === 'string' && review.specs.trim()) {
-        const trimmed = review.specs.trim();
-        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-            try {
-                const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-                const values = Object.values(parsed)
-                    .map((value) => String(value || '').trim())
-                    .filter(Boolean);
-                if (values.length > 0) return values.join(' / ');
-            } catch (_error) {
-                return trimmed;
-            }
-        }
-        return trimmed;
-    }
-    return '';
+    const fromSelectedSpecs = parseSpecStringLabel(review.selectedSpecs);
+    if (fromSelectedSpecs) return fromSelectedSpecs;
+    return parseSpecStringLabel(review.specs);
 };
 
 const buildFallbackSummary = (productId: number, reviews: PublicReview[]): ReviewStatsSummary => {
@@ -148,7 +169,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     });
     const [helpfulOverrides, setHelpfulOverrides] = useState<Record<number, { count: number; voted: boolean }>>({});
     const [helpfulPendingIds, setHelpfulPendingIds] = useState<number[]>([]);
-    const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
+    const [lightboxState, setLightboxState] = useState<{ items: ReviewLightboxPhoto[]; index: number } | null>(null);
     const [composerUserToggled, setComposerUserToggled] = useState(false);
     const [composerManualOpen, setComposerManualOpen] = useState(false);
     const [editedReviews, setEditedReviews] = useState<Record<number, PublicReview>>({});
@@ -231,18 +252,18 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 setLightboxState(null);
-            } else if (event.key === 'ArrowLeft' && lightboxState.images.length > 1) {
+            } else if (event.key === 'ArrowLeft' && lightboxState.items.length > 1) {
                 event.preventDefault();
                 setLightboxState((prev) => (
                     prev
-                        ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
+                        ? { ...prev, index: (prev.index - 1 + prev.items.length) % prev.items.length }
                         : null
                 ));
-            } else if (event.key === 'ArrowRight' && lightboxState.images.length > 1) {
+            } else if (event.key === 'ArrowRight' && lightboxState.items.length > 1) {
                 event.preventDefault();
                 setLightboxState((prev) => (
                     prev
-                        ? { ...prev, index: (prev.index + 1) % prev.images.length }
+                        ? { ...prev, index: (prev.index + 1) % prev.items.length }
                         : null
                 ));
             }
@@ -266,11 +287,34 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     );
 
     const aggregatedReviewPhotos = useMemo(() => {
-        const items: Array<{ key: string; url: string; reviewId: number }> = [];
+        const summaryPhotos = Array.isArray(reviewSummary?.recentPhotos)
+            ? reviewSummary.recentPhotos
+            : [];
+        if (summaryPhotos.length > 0) {
+            const items: ReviewLightboxPhoto[] = [];
+            summaryPhotos.forEach((photo, photoIndex) => {
+                if (!photo || deletedReviewIds.includes(photo.reviewId)) return;
+                const trimmed = String(photo.url || '').trim();
+                if (!trimmed) return;
+                const ratingNum = Number(photo.rating);
+                items.push({
+                    key: `summary-${photo.reviewId}-${photoIndex}-${trimmed}`,
+                    url: trimmed,
+                    reviewId: photo.reviewId,
+                    username: String(photo.username || '').trim() || undefined,
+                    rating: Number.isFinite(ratingNum) && ratingNum > 0 ? ratingNum : undefined,
+                    commentSnippet: String(photo.commentSnippet || '').trim() || undefined,
+                });
+            });
+            if (items.length > 0) return items;
+        }
+        const items: ReviewLightboxPhoto[] = [];
         for (const review of effectiveReviews) {
             const photos = Array.isArray(review.imageUrls)
                 ? review.imageUrls.slice(0, MAX_REVIEW_IMAGES)
                 : [];
+            const reviewSnippet = String(review.comment || '').trim().slice(0, 140) || undefined;
+            const reviewRating = Number(review.rating);
             photos.forEach((rawUrl, photoIndex) => {
                 const trimmed = String(rawUrl || '').trim();
                 if (!trimmed) return;
@@ -278,16 +322,14 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                     key: `${review.id}-${photoIndex}-${trimmed}`,
                     url: trimmed,
                     reviewId: review.id,
+                    username: String(review.username || '').trim() || undefined,
+                    rating: Number.isFinite(reviewRating) && reviewRating > 0 ? reviewRating : undefined,
+                    commentSnippet: reviewSnippet,
                 });
             });
         }
         return items;
-    }, [effectiveReviews]);
-
-    const aggregatedPhotoUrls = useMemo(
-        () => aggregatedReviewPhotos.map((item) => item.url),
-        [aggregatedReviewPhotos],
-    );
+    }, [deletedReviewIds, effectiveReviews, reviewSummary?.recentPhotos]);
 
     const applyFilterUpdate = (next: ProductReviewFilterState) => {
         setReviewPage(1);
@@ -720,7 +762,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                             className="product-review__photoStripItem"
                                             aria-label={`${t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })} - ${t('pages.review.imageAlt', { index: index + 1 })}`}
                                             title={`${t('components.productReview.customerPhotosTitle', { count: aggregatedReviewPhotos.length })} - ${t('pages.review.imageAlt', { index: index + 1 })}`}
-                                            onClick={() => setLightboxState({ images: aggregatedPhotoUrls, index })}
+                                            onClick={() => setLightboxState({ items: aggregatedReviewPhotos, index })}
                                         >
                                             <img
                                                 src={resolveProductImage(photo.url)}
@@ -1042,7 +1084,19 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                                         className="product-review__galleryBtn"
                                                         aria-label={t('pages.review.lightboxTitle', { current: index + 1, total: reviewPhotos.length })}
                                                         title={t('pages.review.lightboxTitle', { current: index + 1, total: reviewPhotos.length })}
-                                                        onClick={() => setLightboxState({ images: reviewPhotos, index })}
+                                                        onClick={() => setLightboxState({
+                                                            items: reviewPhotos.map((photoUrl, photoIndex) => ({
+                                                                key: `${review.id}-${photoIndex}-${photoUrl}`,
+                                                                url: photoUrl,
+                                                                reviewId: review.id,
+                                                                username: String(review.username || '').trim() || undefined,
+                                                                rating: Number.isFinite(Number(review.rating)) && Number(review.rating) > 0
+                                                                    ? Number(review.rating)
+                                                                    : undefined,
+                                                                commentSnippet: String(review.comment || '').trim().slice(0, 140) || undefined,
+                                                            })),
+                                                            index,
+                                                        })}
                                                     >
                                                         <img
                                                             src={resolveProductImage(imageUrl)}
@@ -1249,69 +1303,97 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                 rootClassName="product-review__lightboxModalRoot"
                 closeLabel={t('pages.review.lightboxClose')}
                 ariaLabel={lightboxState
-                    ? t('pages.review.lightboxTitle', { current: lightboxState.index + 1, total: lightboxState.images.length })
+                    ? t('pages.review.lightboxTitle', { current: lightboxState.index + 1, total: lightboxState.items.length })
                     : t('pages.review.lightboxClose')}
             >
-                {lightboxState ? (
-                    <>
-                        <div className="product-review__lightboxStage">
-                            {lightboxState.images.length > 1 ? (
-                                <button
-                                    type="button"
-                                    className="product-review__lightboxNav product-review__lightboxNav--prev"
-                                    aria-label={t('pages.review.lightboxPrev')}
-                                    title={t('pages.review.lightboxPrev')}
-                                    onClick={() => setLightboxState((prev) => (
-                                        prev
-                                            ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
-                                            : null
-                                    ))}
-                                >
-                                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-                                        <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
-                                    </svg>
-                                </button>
-                            ) : null}
-                            <img
-                                className="product-review__lightboxImg"
-                                src={resolveProductImage(lightboxState.images[lightboxState.index])}
-                                alt={t('pages.review.lightboxTitle', {
+                {lightboxState && lightboxState.items[lightboxState.index] ? (() => {
+                    const activePhoto = lightboxState.items[lightboxState.index];
+                    const hasPhotoMeta = Boolean(activePhoto.username || activePhoto.rating || activePhoto.commentSnippet);
+                    return (
+                        <>
+                            <div className="product-review__lightboxStage">
+                                {lightboxState.items.length > 1 ? (
+                                    <button
+                                        type="button"
+                                        className="product-review__lightboxNav product-review__lightboxNav--prev"
+                                        aria-label={t('pages.review.lightboxPrev')}
+                                        title={t('pages.review.lightboxPrev')}
+                                        onClick={() => setLightboxState((prev) => (
+                                            prev
+                                                ? { ...prev, index: (prev.index - 1 + prev.items.length) % prev.items.length }
+                                                : null
+                                        ))}
+                                    >
+                                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                            <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+                                        </svg>
+                                    </button>
+                                ) : null}
+                                <img
+                                    className="product-review__lightboxImg"
+                                    src={resolveProductImage(activePhoto.url)}
+                                    alt={t('pages.review.lightboxTitle', {
+                                        current: lightboxState.index + 1,
+                                        total: lightboxState.items.length,
+                                    })}
+                                    decoding="async"
+                                    onError={(event) => {
+                                        if (event.currentTarget.src !== productImageFallback) {
+                                            event.currentTarget.src = productImageFallback;
+                                        }
+                                    }}
+                                />
+                                {lightboxState.items.length > 1 ? (
+                                    <button
+                                        type="button"
+                                        className="product-review__lightboxNav product-review__lightboxNav--next"
+                                        aria-label={t('pages.review.lightboxNext')}
+                                        title={t('pages.review.lightboxNext')}
+                                        onClick={() => setLightboxState((prev) => (
+                                            prev
+                                                ? { ...prev, index: (prev.index + 1) % prev.items.length }
+                                                : null
+                                        ))}
+                                    >
+                                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                            <path fill="currentColor" d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
+                                        </svg>
+                                    </button>
+                                ) : null}
+                            </div>
+                            <div className="product-review__lightboxCounter" aria-live="polite">
+                                {t('pages.review.lightboxTitle', {
                                     current: lightboxState.index + 1,
-                                    total: lightboxState.images.length,
+                                    total: lightboxState.items.length,
                                 })}
-                                decoding="async"
-                                onError={(event) => {
-                                    if (event.currentTarget.src !== productImageFallback) {
-                                        event.currentTarget.src = productImageFallback;
-                                    }
-                                }}
-                            />
-                            {lightboxState.images.length > 1 ? (
-                                <button
-                                    type="button"
-                                    className="product-review__lightboxNav product-review__lightboxNav--next"
-                                    aria-label={t('pages.review.lightboxNext')}
-                                    title={t('pages.review.lightboxNext')}
-                                    onClick={() => setLightboxState((prev) => (
-                                        prev
-                                            ? { ...prev, index: (prev.index + 1) % prev.images.length }
-                                            : null
-                                    ))}
-                                >
-                                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-                                        <path fill="currentColor" d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
-                                    </svg>
-                                </button>
+                            </div>
+                            {hasPhotoMeta ? (
+                                <div className="product-review__lightboxMeta" data-review-lightbox-meta="true">
+                                    <div className="product-review__lightboxMetaRow">
+                                        {activePhoto.username ? (
+                                            <span className="product-review__lightboxAuthor">
+                                                {t('components.productReview.photoLightboxBy', { user: activePhoto.username })}
+                                            </span>
+                                        ) : null}
+                                        {typeof activePhoto.rating === 'number' && activePhoto.rating > 0 ? (
+                                            <span className="product-review__lightboxRating">
+                                                <ShopRate
+                                                    disabled
+                                                    value={activePhoto.rating}
+                                                    ariaLabel={t('components.productReview.photoLightboxRating', { rating: activePhoto.rating })}
+                                                />
+                                                <span>{t('components.productReview.photoLightboxRating', { rating: activePhoto.rating })}</span>
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    {activePhoto.commentSnippet ? (
+                                        <p className="product-review__lightboxSnippet">{activePhoto.commentSnippet}</p>
+                                    ) : null}
+                                </div>
                             ) : null}
-                        </div>
-                        <div className="product-review__lightboxCounter" aria-live="polite">
-                            {t('pages.review.lightboxTitle', {
-                                current: lightboxState.index + 1,
-                                total: lightboxState.images.length,
-                            })}
-                        </div>
-                    </>
-                ) : null}
+                        </>
+                    );
+                })() : null}
             </ShopModal>
         </div>
     );

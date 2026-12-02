@@ -588,4 +588,80 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
     expect(variantChips).toHaveLength(1);
     expect(variantChips[0]).toHaveTextContent('components.productReview.reviewedVariantLabel');
   });
+
+  it('hydrates reviewedVariantLabel from selectedSpecs, populates photo strip from reviewSummary.recentPhotos, and shows reviewer context in lightbox', () => {
+    const reviewsWithSelectedSpecs: PublicReview[] = [
+      {
+        id: 41,
+        productId: 55,
+        rating: 5,
+        username: 'm***a',
+        comment: 'Fits our beagle perfectly',
+        selectedSpecs: '{"Size":"Large","Color":"Black","_variantSku":"HAR-LG-BLK"}',
+        imageUrls: [],
+        createdAt: '2026-09-05T10:00:00Z',
+      },
+    ];
+    const summaryWithRecentPhotos: ReviewStatsSummary = {
+      productId: 55,
+      totalCount: 12,
+      averageRating: 4.8,
+      withPhotosCount: 2,
+      distribution: { '5': 10, '4': 2, '3': 0, '2': 0, '1': 0 },
+      recentPhotos: [
+        {
+          url: '/uploads/reviews/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg',
+          reviewId: 91,
+          username: 'l***a',
+          rating: 5,
+          commentSnippet: 'Super plush cushion for Luna',
+        },
+        {
+          url: '/uploads/reviews/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg',
+          reviewId: 92,
+          username: 'c***o',
+          rating: 4,
+          commentSnippet: 'Easy to wash cover',
+        },
+      ],
+    };
+
+    const { container } = render(
+      <MemoryRouter>
+        <ProductReview
+          productId={55}
+          reviews={reviewsWithSelectedSpecs}
+          reviewSummary={summaryWithRecentPhotos}
+          reviewableOrders={[]}
+          onAddReview={jest.fn().mockResolvedValue(undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    // selectedSpecs hydrates variant chip without internal _variantSku key.
+    const variantChip = container.querySelector('[data-review-variant="true"]') as HTMLElement;
+    expect(variantChip).toBeInTheDocument();
+    expect(variantChip).toHaveTextContent('components.productReview.reviewedVariantLabel:variant=Large / Black');
+    expect(variantChip).not.toHaveTextContent('HAR-LG-BLK');
+
+    // Photo strip stays populated from reviewSummary.recentPhotos even though current-page review has no photos.
+    const strip = container.querySelector('[data-review-photo-strip="true"]') as HTMLElement;
+    expect(strip).toBeInTheDocument();
+    const stripButtons = strip.querySelectorAll('button.product-review__photoStripItem');
+    expect(stripButtons).toHaveLength(2);
+
+    fireEvent.click(stripButtons[0]);
+    const dialog = screen.getByRole('dialog');
+    const lightboxMeta = dialog.querySelector('[data-review-lightbox-meta="true"]') as HTMLElement;
+    expect(lightboxMeta).toBeInTheDocument();
+    expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxBy:user=l***a');
+    expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxRating:rating=5');
+    expect(lightboxMeta).toHaveTextContent('Super plush cushion for Luna');
+
+    // Navigating to next photo updates lightbox reviewer metadata.
+    fireEvent.click(screen.getByRole('button', { name: 'pages.review.lightboxNext' }));
+    expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxBy:user=c***o');
+    expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxRating:rating=4');
+    expect(lightboxMeta).toHaveTextContent('Easy to wash cover');
+  });
 });
