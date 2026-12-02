@@ -51,6 +51,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -69,6 +70,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -212,6 +214,10 @@ public class OrderService implements OrderModule {
     private LoyaltyService loyaltyService;
     @Autowired(required = false)
     private SystemAlertService systemAlertService;
+    @Autowired(required = false)
+    private SchedulerLeaseService schedulerLeaseService;
+    @Autowired(required = false)
+    private InventoryStockLedgerService inventoryStockLedgerService;
 
     /**
      * 创建新订单
@@ -790,6 +796,16 @@ public class OrderService implements OrderModule {
             if (product.getStock() != null && product.getStock() <= 0) {
                 product.setIsFeatured(false);
             }
+            recordStockLedgerSafely(
+                    product.getId(),
+                    "ORDER_RESERVE",
+                    -quantity,
+                    currentStock,
+                    currentStock - quantity,
+                    "ORDER",
+                    null,
+                    "CHECKOUT",
+                    "Order stock reservation");
             reservedScalarStock = true;
         }
         boolean reservedVariantStock = productVariantService.decreaseVariantStock(product, selectedSpecs, variantQuantity);
@@ -2290,6 +2306,25 @@ public class OrderService implements OrderModule {
 
     @Scheduled(fixedDelayString = "${order.expiry-scan-ms:60000}")
     public ExpiredOrderCancellationResult cancelExpiredUnpaidOrders() {
+        if (schedulerLeaseService != null) {
+            AtomicReference<ExpiredOrderCancellationResult> holder = new AtomicReference<>();
+            long scanMs = runtimeConfig == null
+                    ? 60_000L
+                    : Math.max(5_000L, runtimeConfig.getLong("order.expiry-scan-ms", 60_000L));
+            Duration leaseTtl = Duration.ofMillis(Math.max(15_000L, Math.min(scanMs, 300_000L)));
+            boolean ran = schedulerLeaseService.runWithLease(
+                    "order:cancel-expired-unpaid",
+                    leaseTtl,
+                    () -> holder.set(runCancelExpiredUnpaidOrdersSweep()));
+            if (!ran) {
+                return new ExpiredOrderCancellationResult(0, 0, 0, 0, List.of(), List.of(), Map.of());
+            }
+            return holder.get();
+        }
+        return runCancelExpiredUnpaidOrdersSweep();
+    }
+
+    private ExpiredOrderCancellationResult runCancelExpiredUnpaidOrdersSweep() {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(orderUnpaidTimeoutMinutes());
         int batchSize = orderExpiryScanBatchSize();
         Long afterId = null;
@@ -2501,6 +2536,25 @@ public class OrderService implements OrderModule {
 
     @Scheduled(fixedDelayString = "${order.auto-complete-scan-ms:3600000}")
     public AutoCompleteOrdersResult autoCompleteShippedOrders() {
+        if (schedulerLeaseService != null) {
+            AtomicReference<AutoCompleteOrdersResult> holder = new AtomicReference<>();
+            long scanMs = runtimeConfig == null
+                    ? 3_600_000L
+                    : Math.max(30_000L, runtimeConfig.getLong("order.auto-complete-scan-ms", 3_600_000L));
+            Duration leaseTtl = Duration.ofMillis(Math.max(30_000L, Math.min(scanMs, 600_000L)));
+            boolean ran = schedulerLeaseService.runWithLease(
+                    "order:auto-complete-shipped",
+                    leaseTtl,
+                    () -> holder.set(runAutoCompleteShippedOrdersSweep()));
+            if (!ran) {
+                return new AutoCompleteOrdersResult(0, 0, 0, 0, List.of(), List.of(), Map.of());
+            }
+            return holder.get();
+        }
+        return runAutoCompleteShippedOrdersSweep();
+    }
+
+    private AutoCompleteOrdersResult runAutoCompleteShippedOrdersSweep() {
         int autoCompleteDays = orderAutoCompleteDays();
         if (autoCompleteDays <= 0) {
             return new AutoCompleteOrdersResult(0, 0, 0, 0, List.of(), List.of(), Map.of());
@@ -3592,6 +3646,20 @@ public class OrderService implements OrderModule {
             int updated = productRepository.increaseStock(entry.getKey(), totalQuantity);
             if (updated <= 0) {
                 logMissingStockRestorationItems(entry.getValue());
+            } else if (inventoryStockLedgerService != null && totalQuantity > 0) {
+                Product after = productRepository.findById(entry.getKey()).orElse(null);
+                int stockAfter = after != null && after.getStock() != null ? after.getStock() : totalQuantity;
+                int stockBefore = Math.max(0, stockAfter - totalQuantity);
+                recordStockLedgerSafely(
+                        entry.getKey(),
+                        "ORDER_RESTOCK",
+                        totalQuantity,
+                        stockBefore,
+                        stockAfter,
+                        "ORDER",
+                        firstOrderId(entry.getValue()),
+                        "SYSTEM",
+                        "Order cancel/return/refund restock");
             }
         }
     }
@@ -3604,6 +3672,8 @@ public class OrderService implements OrderModule {
                 logMissingStockRestorationItems(entry.getValue());
                 continue;
             }
+            int stockBefore = product.getStock() == null ? 0 : product.getStock();
+            int totalScalarUnits = 0;
             for (OrderItem item : entry.getValue()) {
                 boolean restoredVariantStock = productVariantService.increaseVariantStock(
                         product,
@@ -3614,6 +3684,7 @@ public class OrderService implements OrderModule {
                         ? 1
                         : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, item.getSelectedSpecs()));
                 int scalarUnits = item.getQuantity() * unitsPerQuantity;
+                totalScalarUnits += scalarUnits;
                 if (product.getStock() != null) {
                     product.setStock(product.getStock() + scalarUnits);
                 } else if (!restoredVariantStock) {
@@ -3621,6 +3692,52 @@ public class OrderService implements OrderModule {
                 }
             }
             productRepository.save(product);
+            if (totalScalarUnits > 0) {
+                int stockAfter = product.getStock() == null ? stockBefore + totalScalarUnits : product.getStock();
+                recordStockLedgerSafely(
+                        product.getId(),
+                        "ORDER_RESTOCK",
+                        totalScalarUnits,
+                        stockBefore,
+                        stockAfter,
+                        "ORDER",
+                        firstOrderId(entry.getValue()),
+                        "SYSTEM",
+                        "Order cancel/return/refund restock");
+            }
+        }
+    }
+
+    private String firstOrderId(List<OrderItem> items) {
+        if (items == null) {
+            return null;
+        }
+        for (OrderItem item : items) {
+            if (item != null && item.getOrderId() != null) {
+                return String.valueOf(item.getOrderId());
+            }
+        }
+        return null;
+    }
+
+    private void recordStockLedgerSafely(Long productId,
+                                         String eventType,
+                                         int delta,
+                                         int stockBefore,
+                                         int stockAfter,
+                                         String referenceType,
+                                         String referenceId,
+                                         String actorName,
+                                         String reason) {
+        if (inventoryStockLedgerService == null || productId == null || delta == 0) {
+            return;
+        }
+        try {
+            inventoryStockLedgerService.recordMovement(
+                    productId, eventType, delta, stockBefore, stockAfter, referenceType, referenceId, actorName, reason);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to record stock ledger movement for productId={}, eventType={}: {}",
+                    productId, eventType, ex.getMessage());
         }
     }
 

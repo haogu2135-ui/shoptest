@@ -432,9 +432,9 @@ class SystemAlertServiceTest {
                 eq(SystemAlertService.STATUS_OPEN),
                 eq("SELF_CHECK"),
                 eq("JVM"),
-                eq("High JVM heap memory usage"),
+                eq("JVM memory usage is high"),
                 anyString(),
-                eq("self-check:jvm-memory"),
+                eq("self-check:jvm:memory"),
                 anyString());
         verifyNoInteractions(dataSource);
         verifyNoInteractions(analyticsRepository);

@@ -91,6 +91,8 @@ public class PaymentService implements PaymentModule {
     private static final long MERCADO_PAGO_WEBHOOK_TOLERANCE_SECONDS = 300L;
     private static final int DEFAULT_EXPIRY_SCAN_BATCH_SIZE = 500;
     private static final int HARD_EXPIRY_SCAN_BATCH_SIZE_LIMIT = 5000;
+    private static final int DEFAULT_PRE_EXPIRY_SYNC_MAX_PER_RUN = 50;
+    private static final int HARD_PRE_EXPIRY_SYNC_MAX_PER_RUN = 200;
     private static final int DEFAULT_GATEWAY_HTTP_MAX_ATTEMPTS = 3;
     private static final int HARD_GATEWAY_HTTP_MAX_ATTEMPTS = 5;
     private static final long DEFAULT_GATEWAY_HTTP_RETRY_INITIAL_DELAY_MS = 500L;
@@ -118,6 +120,8 @@ public class PaymentService implements PaymentModule {
     private PlatformTransactionManager transactionManager;
     @Autowired(required = false)
     private StringRedisTemplate stringRedisTemplate;
+    @Autowired(required = false)
+    private SchedulerLeaseService schedulerLeaseService;
 
     private RestTemplate restTemplate = HttpClientConfig.defaultRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -980,7 +984,9 @@ public class PaymentService implements PaymentModule {
             return normalizedWebhook.toUpperCase(Locale.ROOT);
         }
         if (paymentChannelConfig != null && payment != null && !isBlank(payment.getChannel())) {
-            PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
             if (channel != null) {
                 return resolveCurrency(channel);
             }
@@ -1410,7 +1416,21 @@ public class PaymentService implements PaymentModule {
 
     @Scheduled(fixedDelayString = "${payment.expiry-scan-ms:60000}")
     public void expirePendingPayments() {
+        if (schedulerLeaseService != null) {
+            long scanMs = runtimeConfig == null
+                    ? 60_000L
+                    : Math.max(5_000L, runtimeConfig.getLong("payment.expiry-scan-ms", 60_000L));
+            Duration leaseTtl = Duration.ofMillis(Math.max(15_000L, Math.min(scanMs, 300_000L)));
+            schedulerLeaseService.runWithLease("payment:expire-pending", leaseTtl, this::runExpirePendingPaymentsSweep);
+            return;
+        }
+        runExpirePendingPaymentsSweep();
+    }
+
+    private void runExpirePendingPaymentsSweep() {
         int batchSize = paymentExpiryScanBatchSize();
+        int maxPreExpiryPolls = paymentPreExpirySyncMaxPerRun();
+        int preExpiryPolls = 0;
         Long afterId = null;
         while (true) {
             List<Payment> expiredPayments = paymentRepository.findExpiredPending(afterId, batchSize);
@@ -1422,6 +1442,19 @@ public class PaymentService implements PaymentModule {
                 if (payment == null || payment.getId() == null) {
                     continue;
                 }
+                if (preExpiryPolls < maxPreExpiryPolls && shouldPreExpirySyncProvider(payment)) {
+                    preExpiryPolls++;
+                    Payment synced = reconcilePendingPaymentBeforeExpiry(payment);
+                    if (synced != null && !PENDING.equals(synced.getStatus())) {
+                        log.info(
+                                "Pre-expiry provider sync resolved payment without expiring: paymentId={}, orderId={}, channel={}, status={}",
+                                payment.getId(),
+                                payment.getOrderId(),
+                                payment.getChannel(),
+                                synced.getStatus());
+                        continue;
+                    }
+                }
                 expirePendingPaymentRow(payment);
             }
             if (expiredPayments.size() < batchSize || nextAfterId == null || nextAfterId.equals(afterId)) {
@@ -1429,6 +1462,44 @@ public class PaymentService implements PaymentModule {
             }
             afterId = nextAfterId;
         }
+    }
+
+    private boolean shouldPreExpirySyncProvider(Payment payment) {
+        if (payment == null || !PENDING.equals(payment.getStatus()) || isBlank(payment.getProviderReference())) {
+            return false;
+        }
+        String channelName = payment.getChannel() == null ? "" : payment.getChannel().trim().toUpperCase(Locale.ROOT);
+        if ("STRIPE".equals(channelName) || "MERCADO_PAGO".equals(channelName)) {
+            return true;
+        }
+        if (paymentChannelConfig != null) {
+            PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            return channel != null && (channel.isStripeProvider() || channel.isMercadoPagoProvider());
+        }
+        return false;
+    }
+
+    Payment reconcilePendingPaymentBeforeExpiry(Payment payment) {
+        try {
+            return syncProviderPaymentState(payment);
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "Pre-expiry provider sync failed for paymentId={}, orderId={}, channel={}; proceeding with expiry check",
+                    payment.getId(),
+                    payment.getOrderId(),
+                    payment.getChannel(),
+                    ex);
+            return null;
+        }
+    }
+
+    private int paymentPreExpirySyncMaxPerRun() {
+        int configured = runtimeConfig == null
+                ? DEFAULT_PRE_EXPIRY_SYNC_MAX_PER_RUN
+                : runtimeConfig.getInt("payment.pre-expiry-sync-max-per-run", DEFAULT_PRE_EXPIRY_SYNC_MAX_PER_RUN);
+        return Math.max(1, Math.min(configured, HARD_PRE_EXPIRY_SYNC_MAX_PER_RUN));
     }
 
     private void expirePendingPaymentRow(Payment payment) {
@@ -2231,7 +2302,9 @@ public class PaymentService implements PaymentModule {
         if (!PENDING.equals(payment.getStatus()) && !requiresProviderPaidReconciliation(payment)) {
             return null;
         }
-        PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
         if (channel != null && channel.isStripeProvider()) {
             return syncStripePaymentState(payment, channel);
         }
@@ -2516,7 +2589,9 @@ public class PaymentService implements PaymentModule {
     }
 
     private PaymentChannelConfig.Channel requireStripePaymentChannel(Payment payment) {
-        PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
         if (channel == null || !channel.isStripeProvider()) {
             throw new IllegalStateException("Payment channel is not configured for Stripe");
         }
@@ -3087,7 +3162,9 @@ public class PaymentService implements PaymentModule {
         if (payment == null || providerPayment == null) {
             throw new IllegalArgumentException("Mercado Pago payment payload is required");
         }
-        PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+        PaymentChannelConfig.Channel channel = paymentChannelConfig == null
+                ? null
+                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
         if (channel == null) {
             throw new IllegalStateException("Mercado Pago payment channel is not configured");
         }

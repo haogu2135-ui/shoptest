@@ -212,12 +212,12 @@ class ProductServiceTest {
         verify(productRepository).findAllByIdForUpdate(List.of(5L, 10L));
 
         // SET_PRICE clears stale originalPrice < newPrice
+        when(productRepository.findAllByIdForUpdate(List.of(10L))).thenReturn(List.of(p1));
         service.batchUpdateProducts(List.of(10L), "SET_PRICE", new BigDecimal("150.00"), 100);
         assertEquals(new BigDecimal("150.00"), p1.getPrice());
         assertNull(p1.getOriginalPrice());
 
         // SET_ORIGINAL_PRICE sets valid original price and rejects < price
-        when(productRepository.findAllByIdForUpdate(List.of(10L))).thenReturn(List.of(p1));
         service.batchUpdateProducts(List.of(10L), "SET_ORIGINAL_PRICE", new BigDecimal("180.00"), 100);
         assertEquals(new BigDecimal("180.00"), p1.getOriginalPrice());
         assertThrows(IllegalArgumentException.class,

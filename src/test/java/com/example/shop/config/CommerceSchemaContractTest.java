@@ -609,6 +609,19 @@ class CommerceSchemaContractTest {
                 "V18 should guard index additions idempotently");
         assertTrue(round6Migration.contains("idx_cart_items_user_updated_qty (user_id, updated_at, quantity)"),
                 "V18 should add covering cart_items (user_id, updated_at, quantity) index for abandoned-cart grouping");
+
+        String round7Migration = readResource("db/migration/V19__round7_commercial_ops.sql");
+        assertTrue(round7Migration.contains("information_schema.statistics"),
+                "V19 should guard index additions idempotently");
+        for (String snippet : java.util.List.of(
+                "idx_stock_alerts_status_product (status, product_id)",
+                "idx_loyalty_accounts_tier_points (tier, points_balance, lifetime_spend, user_id)",
+                "CREATE TABLE IF NOT EXISTS order_internal_notes",
+                "idx_order_internal_notes_order_created (order_id, created_at, id)",
+                "CREATE TABLE IF NOT EXISTS inventory_stock_ledger",
+                "idx_inventory_stock_ledger_prod_created (product_id, created_at, id)")) {
+            assertTrue(round7Migration.contains(snippet), "V19 should include: " + snippet);
+        }
     }
 
     @Test
