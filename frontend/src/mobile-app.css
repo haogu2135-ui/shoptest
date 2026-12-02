@@ -274,7 +274,7 @@ body.shop-mobile-app :where(.ant-card-body) {
   padding: 14px !important;
 }
 
-body.shop-mobile-app :where(.product-list-page, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .browsing-history-page, .notifications-page) {
+body.shop-mobile-app :where(.cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page) {
   width: min(100% - 20px, 720px) !important;
   margin-right: auto !important;
   margin-left: auto !important;
@@ -347,7 +347,7 @@ body.shop-mobile-app {
 }
 
 body.shop-mobile-app .shopee-container,
-body.shop-mobile-app :where(.product-list-page, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .browsing-history-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
+body.shop-mobile-app :where(.cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
   width: calc(100% - 20px) !important;
   max-width: none !important;
 }
@@ -405,19 +405,7 @@ body.shop-mobile-app :where(
   .ant-cascader-menu-item,
   .shop-nav__bottomItem,
   .shop-nav__megaButton
-):focus-visible,
-body.shop-mobile-app :where(
-  .ant-input-affix-wrapper-focused,
-  .ant-input-number-focused,
-  .ant-picker-focused,
-  .ant-select-focused .ant-select-selector,
-  .ant-cascader-picker-focused,
-  .ant-cascader-focused .ant-cascader-picker,
-  .ant-checkbox-wrapper:has(input:focus-visible),
-  .ant-radio-wrapper:has(input:focus-visible),
-  .ant-segmented-item:has(input:focus-visible),
-  .ant-tabs-tab:has(.ant-tabs-tab-btn:focus-visible)
-) {
+):focus-visible {
   outline: 3px solid rgba(238, 77, 45, 0.82) !important;
   outline-offset: 3px;
   box-shadow:
@@ -740,18 +728,6 @@ body.shop-mobile-app .shopee-conversion-strip__item strong {
   font-size: 20px;
 }
 
-body.shop-mobile-app .shopee-coupon-entry {
-  min-height: 64px;
-  border-radius: 8px;
-  padding: 12px;
-}
-
-body.shop-mobile-app .shopee-coupon-entry__icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-}
-
 @media (orientation: landscape) {
   body.shop-mobile-app .shopee-mobile-quick-panel {
     grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -953,12 +929,12 @@ body.shop-mobile-app .shop-nav__bottomItem--active .anticon {
   color: var(--app-primary);
 }
 
-body.shop-mobile-app :where(.shopee-home, .product-list-page, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .browsing-history-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
+body.shop-mobile-app :where(.shopee-home, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
   background: transparent !important;
 }
 
 body.shop-mobile-app .shopee-container,
-body.shop-mobile-app :where(.product-list-page, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .browsing-history-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
+body.shop-mobile-app :where(.cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
   width: calc(100% - 24px) !important;
   margin-inline: auto !important;
 }
@@ -1094,8 +1070,6 @@ body.shop-mobile-app .shopee-categories button {
   box-shadow: 0 8px 18px rgba(21, 40, 30, 0.06);
 }
 
-body.shop-mobile-app .shopee-products,
-body.shop-mobile-app .product-grid,
 body.shop-mobile-app .products-grid {
   gap: 10px !important;
 }
@@ -1121,8 +1095,7 @@ body.shop-mobile-app .shopee-product__imageWrap {
   background: var(--app-surface-muted);
 }
 
-body.shop-mobile-app .shopee-product__image,
-body.shop-mobile-app .shopee-product__carousel img {
+body.shop-mobile-app .shopee-product__image {
   padding: 8px;
   object-fit: contain;
 }
@@ -1196,14 +1169,14 @@ body.shop-mobile-app .shopee-product__reviewCount {
   font-size: 12px;
 }
 
-body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-collapse, .ant-descriptions, .ant-tabs) {
+body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-descriptions, .ant-tabs) {
   border: 0 !important;
   border-radius: 8px !important;
   background: #ffffff !important;
   box-shadow: 0 9px 22px rgba(21, 40, 30, 0.07) !important;
 }
 
-body.shop-mobile-app :where(.ant-card-body, .ant-list-item, .ant-collapse-content-box) {
+body.shop-mobile-app :where(.ant-card-body, .ant-list-item) {
   padding: 12px !important;
 }
 
@@ -1302,10 +1275,6 @@ body.shop-mobile-app .shop-nav__actions :where(button, a) {
 
 body.shop-mobile-app .shop-nav__mobile-auth {
   overflow: hidden;
-}
-
-body.shop-mobile-app .shop-nav__bottomBar .shop-nav__bottomItem--support {
-  display: none !important;
 }
 
 body.shop-mobile-app .shop-nav__bottomItem {
@@ -1438,7 +1407,6 @@ body.shop-mobile-app .product-list__filterButton.ant-btn {
   box-shadow: none !important;
 }
 
-body.shop-mobile-app .product-list__refinementChips,
 body.shop-mobile-app .product-list__recentSearches {
   display: flex;
   flex-wrap: nowrap;
@@ -1448,7 +1416,6 @@ body.shop-mobile-app .product-list__recentSearches {
   scrollbar-width: none;
 }
 
-body.shop-mobile-app .product-list__refinementChips::-webkit-scrollbar,
 body.shop-mobile-app .product-list__recentSearches::-webkit-scrollbar {
   display: none;
 }
@@ -1475,16 +1442,6 @@ body.shop-mobile-app .product-list__mobileNextStep {
   border-radius: 8px !important;
   background: #ffffff !important;
   box-shadow: 0 8px 20px rgba(21, 40, 30, 0.07) !important;
-}
-
-body.shop-mobile-app .product-list__mobileNextStepCopy strong {
-  color: var(--app-ink);
-  font-size: 15px;
-}
-
-body.shop-mobile-app .product-list__mobileNextStepCopy .ant-typography {
-  color: var(--app-muted);
-  font-size: 12px;
 }
 
 body.shop-mobile-app .product-list__mobileConversionBar,
@@ -1759,65 +1716,26 @@ body.shop-mobile-app .product-list__previewMedia img {
   border-radius: 8px !important;
 }
 
-body.shop-mobile-app :where(
-  .cart-page__hero,
-  .cart-page__summaryStrip,
-  .cart-page__checkoutPath,
-  .coupon-center-page__hero,
-  .coupon-center-page__statGrid,
-  .coupon-center-page__claimGuide,
-  .order-tracking-page__journey,
-  .order-tracking-page__assurance,
-  .wishlist-page__header,
-  .wishlist-page__insightBar,
-  .wishlist-page__nextAction,
-  .notifications-page__assistant,
-  .notifications-page__actionPlan,
-  .pet-gallery-conversion,
-  .product-conversion-nudges
-) {
+body.shop-mobile-app :where(.cart-page__hero, .cart-page__summaryStrip, .coupon-center-page__hero, .coupon-center-page__statGrid, .order-tracking-page__journey, .order-tracking-page__assurance, .wishlist-page__header, .notifications-page__actionPlan, .pet-gallery-conversion, .product-conversion-nudges) {
   border-radius: 8px !important;
   background: #ffffff !important;
   box-shadow: 0 8px 20px rgba(21, 40, 30, 0.07) !important;
 }
 
-body.shop-mobile-app :where(
-  .cart-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .order-tracking-page__assurance,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .notifications-page__actionPlan,
-  .pet-gallery-conversion
-) {
+body.shop-mobile-app :where(.cart-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .order-tracking-page__assurance, .wishlist-page__header, .notifications-page__actionPlan, .pet-gallery-conversion) {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) !important;
   gap: 10px !important;
   padding: 12px !important;
 }
 
-body.shop-mobile-app :where(
-  .cart-page__heroContent h2.ant-typography,
-  .coupon-center-page__heroCopy h2,
-  .order-tracking-page__journeyCopy h2,
-  .wishlist-page__header h3.ant-typography,
-  .notifications-page__title h3.ant-typography,
-  .pet-gallery-conversion h4.ant-typography
-) {
+body.shop-mobile-app :where(.cart-page__heroContent h2.ant-typography, .coupon-center-page__heroCopy h2, .order-tracking-page__journeyCopy h2, .wishlist-page__header h3.ant-typography, .notifications-page__title h3.ant-typography, .pet-gallery-conversion h4.ant-typography) {
   color: var(--app-ink) !important;
   font-size: 20px !important;
   line-height: 1.18 !important;
 }
 
-body.shop-mobile-app :where(
-  .cart-page__heroContent .ant-typography,
-  .coupon-center-page__heroText,
-  .order-tracking-page__journeyCopy .ant-typography,
-  .wishlist-page__header .ant-typography,
-  .notifications-page__assistantCopy .ant-typography,
-  .pet-gallery-conversion .ant-typography
-) {
+body.shop-mobile-app :where(.cart-page__heroContent .ant-typography, .coupon-center-page__heroText, .order-tracking-page__journeyCopy .ant-typography, .wishlist-page__header .ant-typography, .notifications-page__assistantCopy .ant-typography, .pet-gallery-conversion .ant-typography) {
   color: var(--app-muted) !important;
 }
 
@@ -1825,9 +1743,9 @@ body.shop-mobile-app :where(
   
 
   body.shop-mobile-app .shop-nav__inner,
-  body.shop-mobile-app .shop-nav__inner--main,
-  body.shop-mobile-app .shopee-container,
-  body.shop-mobile-app :where(.product-list-page, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .browsing-history-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
+body.shop-mobile-app .shop-nav__inner--main,
+body.shop-mobile-app .shopee-container,
+body.shop-mobile-app :where(.cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
     width: calc(100% - 18px) !important;
   }
 
@@ -1963,7 +1881,7 @@ body.shop-mobile-app .shopee-hero__eyebrow {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-collapse, .ant-descriptions, .ant-tabs),
+body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-descriptions, .ant-tabs),
 body.shop-mobile-app .shopee-product,
 body.shop-mobile-app .product-list__card.ant-card {
   border: 1px solid rgba(18, 71, 52, 0.08) !important;
@@ -1989,14 +1907,7 @@ body.shop-mobile-app .product-list--empty .product-list__mobileConversionBar {
 }
 
 body.shop-mobile-app .product-list__heroBand,
-body.shop-mobile-app :where(
-  .cart-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) {
+body.shop-mobile-app :where(.cart-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .wishlist-page__header, .pet-gallery-conversion) {
   border: 1px solid rgba(214, 234, 220, 0.42) !important;
   background:
     linear-gradient(135deg, rgba(18, 71, 52, 0.98), rgba(18, 71, 52, 0.9) 54%, rgba(32, 91, 108, 0.9)) !important;
@@ -2008,27 +1919,11 @@ body.shop-mobile-app .cart-page__heroEyebrow {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app :where(
-  .product-list__heroContent h1,
-  .cart-page__heroContent h2.ant-typography,
-  .coupon-center-page__heroCopy h2,
-  .order-tracking-page__journeyCopy h2,
-  .wishlist-page__header h3.ant-typography,
-  .notifications-page__title h3.ant-typography,
-  .pet-gallery-conversion h4.ant-typography
-) {
+body.shop-mobile-app :where(.product-list__heroContent h1, .cart-page__heroContent h2.ant-typography, .coupon-center-page__heroCopy h2, .order-tracking-page__journeyCopy h2, .wishlist-page__header h3.ant-typography, .notifications-page__title h3.ant-typography, .pet-gallery-conversion h4.ant-typography) {
   color: #ffffff !important;
 }
 
-body.shop-mobile-app :where(
-  .product-list__heroContent .ant-typography,
-  .cart-page__heroContent .ant-typography,
-  .coupon-center-page__heroText,
-  .order-tracking-page__journeyCopy .ant-typography,
-  .wishlist-page__header .ant-typography,
-  .notifications-page__assistantCopy .ant-typography,
-  .pet-gallery-conversion .ant-typography
-) {
+body.shop-mobile-app :where(.product-list__heroContent .ant-typography, .cart-page__heroContent .ant-typography, .coupon-center-page__heroText, .order-tracking-page__journeyCopy .ant-typography, .wishlist-page__header .ant-typography, .notifications-page__assistantCopy .ant-typography, .pet-gallery-conversion .ant-typography) {
   color: rgba(255, 255, 255, 0.84) !important;
 }
 
@@ -2071,21 +1966,7 @@ body.shop-mobile-app .shop-nav__inner--main {
 }
 
 body.shop-mobile-app .shopee-container,
-body.shop-mobile-app :where(
-  .product-list-page,
-  .cart-page,
-  .checkout-page,
-  .profile-page,
-  .order-tracking-page,
-  .coupon-center-page,
-  .wishlist-page,
-  .stock-alerts-page,
-  .browsing-history-page,
-  .notifications-page,
-  .pet-finder-page,
-  .pet-gallery-page,
-  .product-detail-page
-) {
+body.shop-mobile-app :where(.cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
   width: 100vw !important;
   max-width: 100vw !important;
   margin-right: 0 !important;
@@ -2174,7 +2055,6 @@ body.shop-mobile-app :where(.shopee-section, .product-list__heroBand, .product-l
 }
 
 body.shop-mobile-app .shopee-home,
-body.shop-mobile-app .product-list-page,
 body.shop-mobile-app .cart-page,
 body.shop-mobile-app .checkout-page,
 body.shop-mobile-app .profile-page,
@@ -2246,7 +2126,6 @@ body.shop-mobile-app .shopee-section__header h2 {
   font-size: 19px !important;
 }
 
-body.shop-mobile-app .shopee-products,
 body.shop-mobile-app .product-list__grid.ant-row {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 10px !important;
@@ -2288,8 +2167,7 @@ body.shop-mobile-app .cart-page__hero,
 body.shop-mobile-app .checkout-page__hero,
 body.shop-mobile-app .coupon-center-page__hero,
 body.shop-mobile-app .order-tracking-page__journey,
-body.shop-mobile-app .wishlist-page__header,
-body.shop-mobile-app .notifications-page__assistant {
+body.shop-mobile-app .wishlist-page__header {
   border-radius: var(--app-radius) !important;
   box-shadow: var(--app-shadow-card) !important;
 }
@@ -2304,7 +2182,6 @@ body.shop-mobile-app .product-list__toolbar .ant-card-body {
 
 body.shop-mobile-app .product-list__mobileContextBar,
 body.shop-mobile-app .product-list__mobileDiscovery,
-body.shop-mobile-app .product-list__refinementChips,
 body.shop-mobile-app .product-list__recentSearches {
   margin-right: calc(var(--app-screen-gutter) * -1) !important;
   margin-left: calc(var(--app-screen-gutter) * -1) !important;
@@ -2380,14 +2257,11 @@ body.shop-mobile-app .forgot-password-page {
     linear-gradient(180deg, #124734 0, #124734 132px, #f8fcf9 132px, #f4f8f5 100%) !important;
 }
 
-body.shop-mobile-app .shopee-login-card,
-body.shop-mobile-app .register-card,
-body.shop-mobile-app .forgot-password-card {
+body.shop-mobile-app .shopee-login-card {
   border-radius: var(--app-radius) !important;
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app .shopee-products,
   body.shop-mobile-app .product-list__grid.ant-row {
     gap: 8px !important;
   }
@@ -2463,7 +2337,7 @@ body.shop-mobile-app .shop-nav__admin {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 22px rgba(10, 33, 24, 0.18) !important;
 }
 
-body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-collapse, .ant-descriptions, .ant-tabs),
+body.shop-mobile-app :where(.ant-card, .ant-list, .ant-table-wrapper, .ant-descriptions, .ant-tabs),
 body.shop-mobile-app .shopee-product,
 body.shop-mobile-app .product-list__card.ant-card,
 body.shop-mobile-app .cart-page__mobileItem,
@@ -2509,7 +2383,6 @@ body.shop-mobile-app .checkout-page__hero,
 body.shop-mobile-app .coupon-center-page__hero,
 body.shop-mobile-app .order-tracking-page__journey,
 body.shop-mobile-app .wishlist-page__header,
-body.shop-mobile-app .notifications-page__assistant,
 body.shop-mobile-app .pet-gallery-conversion,
 body.shop-mobile-app .shopee-hero__main {
   box-shadow: var(--app-shadow-float) !important;
@@ -2575,41 +2448,13 @@ body.shop-mobile-app .shop-app-shell .ant-layout-content {
   touch-action: pan-y pinch-zoom !important;
 }
 
-body.shop-mobile-app :where(
-  .shopee-home,
-  .product-list-page,
-  .cart-page,
-  .checkout-page,
-  .profile-page,
-  .order-tracking-page,
-  .coupon-center-page,
-  .wishlist-page,
-  .stock-alerts-page,
-  .browsing-history-page,
-  .notifications-page,
-  .pet-finder-page,
-  .pet-gallery-page,
-  .product-detail-page
-) {
+body.shop-mobile-app :where(.shopee-home, .cart-page, .checkout-page, .profile-page, .order-tracking-page, .coupon-center-page, .wishlist-page, .stock-alerts-page, .notifications-page, .pet-finder-page, .pet-gallery-page, .product-detail-page) {
   min-height: auto !important;
   overflow-y: visible !important;
   touch-action: pan-y pinch-zoom !important;
 }
 
-body.shop-mobile-app :where(
-  .shopee-mobile-quick-panel,
-  .shopee-home-actions,
-  .product-list__mobileContextBar,
-  .product-list__mobileDiscovery,
-  .product-list__refinementChips,
-  .product-list__recentSearches,
-  .product-detail-tabs .product-detail-tabs__nav,
-  .product-detail-tabs .product-detail-tabs__nav-wrap,
-  .coupon-center-page__quickNav,
-  .wishlist-page__insightStats,
-  .order-tracking-page__steps,
-  .pet-gallery-toolbar
-) {
+body.shop-mobile-app :where(.shopee-mobile-quick-panel, .shopee-home-actions, .product-list__mobileContextBar, .product-list__mobileDiscovery, .product-list__recentSearches, .product-detail-tabs .product-detail-tabs__nav, .coupon-center-page__quickNav, .wishlist-page__insightStats, .order-tracking-page__steps, .pet-gallery-toolbar) {
   touch-action: pan-x pan-y pinch-zoom !important;
 }
 
@@ -2645,68 +2490,22 @@ body.shop-mobile-app :where(.shopee-product, .product-list__card.ant-card) {
   contain: none !important;
 }
 
-body.shop-mobile-app :where(
-  .shopee-product:active,
-  .product-list__card.ant-card:active,
-  .shopee-mobile-quick-panel button:active,
-  .shopee-categories button:active
-) {
+body.shop-mobile-app :where(.shopee-product:active, .product-list__card.ant-card:active, .shopee-mobile-quick-panel button:active, .shopee-categories button:active) {
   transform: none !important;
 }
 
 /* Native App readable surfaces: keep warm ShopMX surfaces without white-on-white controls. */
-body.shop-mobile-app :where(
-  .ant-card,
-  .ant-list,
-  .ant-alert,
-  .ant-collapse,
-  .ant-descriptions,
-  .ant-tabs,
-  .ant-table,
-  .ant-table-container,
-  .ant-modal-content,
-  .ant-drawer-content,
-  .ant-dropdown-menu,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown
-) {
+body.shop-mobile-app :where(.ant-card, .ant-list, .ant-alert, .ant-descriptions, .ant-tabs, .ant-table, .ant-table-container, .ant-modal-content, .ant-drawer-content, .ant-dropdown-menu, .ant-select-dropdown) {
   border-color: rgba(18, 71, 52, 0.12) !important;
   background: linear-gradient(180deg, #fffdf8 0%, #f8fcf9 100%) !important;
   color: #173f2b !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-card-head-title,
-  .ant-form-item-label > label,
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-select-selector,
-  .ant-select-selection-item,
-  .ant-select-item-option-content,
-  .ant-cascader-menu-item,
-  .ant-radio-wrapper,
-  .ant-checkbox-wrapper,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-list-item-meta-title,
-  .ant-list-item-meta-description,
-  .ant-empty-description,
-  .ant-typography,
-  .ant-table,
-  .ant-table-cell
-) {
+body.shop-mobile-app :where(.ant-card-head-title, .ant-form-item-label > label, .ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-select-selection-item, .ant-select-item-option-content, .ant-radio-wrapper, .ant-checkbox-wrapper, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-list-item-meta-title, .ant-list-item-meta-description, .ant-empty-description, .ant-typography, .ant-table, .ant-table-cell) {
   color: #173f2b !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  .ant-form-item-extra,
-  .ant-input::placeholder,
-  .ant-select-selection-placeholder
-) {
+body.shop-mobile-app :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description, .ant-form-item-extra, .ant-input::placeholder, .ant-select-selection-placeholder) {
   color: #627064 !important;
 }
 
@@ -2715,16 +2514,7 @@ body.shop-mobile-app :where(.ant-input, .ant-input-affix-wrapper, .ant-input-num
   color: #173f2b !important;
 }
 
-body.shop-mobile-app :where(
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small) {
+body.shop-mobile-app :where(.product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .wishlist-page__header, .pet-gallery-conversion) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small) {
   color: #ffffff !important;
 }
 
@@ -2822,16 +2612,7 @@ body.shop-mobile-app .shop-mobile-popup-layer.shop-cascader__popup .shop-cascade
 }
 
 /* Coupon next action: do not truncate the savings instruction on App screens. */
-body.shop-mobile-app .coupon-center-page__heroPlan {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) !important;
-  align-content: start !important;
-  min-height: auto !important;
-  overflow: visible !important;
-}
 
-body.shop-mobile-app .coupon-center-page__heroPlan strong,
-body.shop-mobile-app .coupon-center-page__heroPlan > span:not(.ant-typography),
 body.shop-mobile-app .coupon-next-action h3,
 body.shop-mobile-app .coupon-next-action p,
 body.shop-mobile-app .coupon-center-page__mobileActionInsight span,
@@ -2844,7 +2625,6 @@ body.shop-mobile-app .coupon-center-page__mobileActionInsight strong {
   -webkit-line-clamp: unset !important;
 }
 
-body.shop-mobile-app .coupon-center-page__heroPlan .ant-btn,
 body.shop-mobile-app .coupon-next-action > .ant-btn {
   width: 100% !important;
   min-height: 44px !important;
@@ -2940,20 +2720,7 @@ body.shop-mobile-app .shop-nav__bottomItem--active .ant-badge {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-input-number-input,
-  .ant-picker,
-  textarea.ant-input,
-  .ant-select-selector,
-  .ant-cascader-picker,
-  .ant-radio-button-wrapper,
-  .ant-segmented,
-  .ant-upload,
-  .ant-upload-drag
-) {
+body.shop-mobile-app :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-picker, textarea.ant-input, .ant-select-selector, .ant-radio-button-wrapper, .ant-upload, .ant-upload-drag) {
   background: var(--app-control-bg) !important;
   border-color: rgba(18, 71, 52, 0.18) !important;
   color: var(--app-ink) !important;
@@ -2979,12 +2746,7 @@ body.shop-mobile-app :is(
   color: #124734 !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-tag,
-  .ant-badge-status-text,
-  .ant-statistic,
-  .ant-empty
-) {
+body.shop-mobile-app :is(.ant-tag, .ant-badge-status-text, .ant-statistic, .ant-empty) {
   color: var(--app-ink) !important;
 }
 
@@ -3008,237 +2770,60 @@ body.shop-mobile-app :is(.ant-tag-red, .ant-tag-volcano, .ant-tag-error) {
   color: #8f2d17 !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-list,
-  .ant-alert,
-  .ant-collapse,
-  .ant-descriptions,
-  .ant-tabs,
-  .ant-table-wrapper,
-  .ant-table,
-  .shopee-product,
-  .shopee-mobile-quick-panel,
-  .shopee-home-actions,
-  .shopee-mobile-priority,
-  .shopee-conversion-band,
-  .shopee-conversion-strip,
-  .shopee-categories button,
-  .product-list__card,
-  .product-list__toolbar,
-  .product-list__mobileContextBar,
-  .product-list__mobileDiscovery,
-  .product-list__refinementChips,
-  .product-list__recentSearches,
-  .product-list__mobileNextStep,
-  .product-list__mobileConversionBar,
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__nextAction,
-  .cart-page__recentRecovery,
-  .cart-page__savedCard,
-  .checkout-page .ant-card,
-  .profile-page .ant-card,
-  .order-tracking-page .ant-card,
-  .coupon-center-page .ant-card,
-  .coupon-next-action,
-  .coupon-center-page__mobileActionBar,
-  .wishlist-page .ant-card,
-  .stock-alerts .ant-list,
-  .stock-alerts__assistant,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction,
-  .stock-alerts__mobileAction,
-  .browsing-history-page .ant-card,
-  .notifications-page .ant-card,
-  .pet-finder-page .ant-card,
-  .pet-gallery-page .ant-card
-) {
+body.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-list, .ant-alert, .ant-descriptions, .ant-tabs, .ant-table-wrapper, .ant-table, .shopee-product, .shopee-mobile-quick-panel, .shopee-home-actions, .shopee-mobile-priority, .shopee-conversion-band, .shopee-conversion-strip, .shopee-categories button, .product-list__card, .product-list__toolbar, .product-list__mobileContextBar, .product-list__mobileDiscovery, .product-list__recentSearches, .product-list__mobileNextStep, .product-list__mobileConversionBar, .cart-page__mobileItem, .cart-page__summary, .cart-page__bulkActions, .cart-page__recentRecovery, .cart-page__savedCard, .checkout-page .ant-card, .profile-page .ant-card, .order-tracking-page .ant-card, .coupon-center-page .ant-card, .coupon-next-action, .coupon-center-page__mobileActionBar, .wishlist-page .ant-card, .stock-alerts .ant-list, .stock-alerts__assistant, .stock-alerts__mobileAction, .notifications-page .ant-card, .pet-finder-page .ant-card, .pet-gallery-page .ant-card) {
   border-color: var(--app-line) !important;
   background:
     linear-gradient(145deg, rgba(255, 241, 223, 0.98) 0%, rgba(235, 246, 237, 0.98) 100%) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-list,
-  .ant-alert,
-  .ant-collapse,
-  .ant-descriptions,
-  .ant-tabs,
-  .ant-table-wrapper,
-  .shopee-product,
-  .product-list__card,
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .checkout-page .ant-card,
-  .profile-page .ant-card,
-  .order-tracking-page .ant-card,
-  .coupon-center-page .ant-card,
-  .wishlist-page .ant-card,
-  .notifications-page .ant-card
-) {
+body.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-list, .ant-alert, .ant-descriptions, .ant-tabs, .ant-table-wrapper, .shopee-product, .product-list__card, .cart-page__mobileItem, .cart-page__summary, .checkout-page .ant-card, .profile-page .ant-card, .order-tracking-page .ant-card, .coupon-center-page .ant-card, .wishlist-page .ant-card, .notifications-page .ant-card) {
   box-shadow: 0 16px 34px rgba(18, 71, 52, 0.12), 0 4px 12px rgba(18, 71, 52, 0.06) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-list,
-  .ant-alert,
-  .ant-collapse,
-  .ant-descriptions,
-  .ant-tabs,
-  .ant-table,
-  .shopee-product,
-  .product-list__card,
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__nextAction,
-  .cart-page__recentRecovery,
-  .cart-page__savedCard,
-  .coupon-next-action,
-  .coupon-center-page__mobileActionBar,
-  .stock-alerts__assistant,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction,
-  .stock-alerts__mobileAction
-) :is(
-  .ant-card-head-title,
-  .ant-form-item-label > label,
-  .ant-list-item-meta-title,
-  .ant-list-item-meta-description,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-typography,
-  .ant-table-cell,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  small
-) {
+body.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-list, .ant-alert, .ant-descriptions, .ant-tabs, .ant-table, .shopee-product, .product-list__card, .cart-page__mobileItem, .cart-page__summary, .cart-page__bulkActions, .cart-page__recentRecovery, .cart-page__savedCard, .coupon-next-action, .coupon-center-page__mobileActionBar, .stock-alerts__assistant, .stock-alerts__mobileAction) :is(.ant-card-head-title, .ant-form-item-label > label, .ant-list-item-meta-title, .ant-list-item-meta-description, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-typography, .ant-table-cell, h1, h2, h3, h4, h5, h6, p, small) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-list,
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .coupon-next-action,
-  .stock-alerts__assistant,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction
-) :is(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  .ant-form-item-extra
-) {
+body.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-list, .cart-page__mobileItem, .cart-page__summary, .coupon-next-action, .stock-alerts__assistant) :is(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description, .ant-form-item-extra) {
   color: var(--app-muted) !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-modal-content,
-  .ant-drawer-content,
-  .ant-popover-inner,
-  .ant-dropdown-menu,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown,
-  .ant-picker-dropdown .ant-picker-panel-container,
-  .ant-message-notice-content,
-  .ant-notification-notice
-) {
+body.shop-mobile-app :is(.ant-modal-content, .ant-drawer-content, .ant-popover-inner, .ant-dropdown-menu, .ant-select-dropdown, .ant-picker-dropdown .ant-picker-panel-container) {
   border-color: var(--app-line) !important;
   background:
     linear-gradient(145deg, rgba(255, 241, 223, 0.99) 0%, rgba(235, 246, 237, 0.99) 100%) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-dropdown-menu-item,
-  .ant-select-item,
-  .ant-cascader-menu,
-  .ant-cascader-menu-item,
-  .ant-picker-panel,
-  .ant-picker-header,
-  .ant-picker-content th,
-  .ant-picker-cell
-) {
+body.shop-mobile-app :is(.ant-dropdown-menu-item, .ant-select-item, .ant-picker-panel, .ant-picker-header, .ant-picker-content th, .ant-picker-cell) {
   background: transparent !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-dropdown-menu-item-active,
-  .ant-select-item-option-active,
-  .ant-select-item-option-selected,
-  .ant-cascader-menu-item-active,
-  .ant-cascader-menu-item:hover,
-  .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner
-) {
+body.shop-mobile-app :is(.ant-dropdown-menu-item-active, .ant-select-item-option-active, .ant-select-item-option-selected, .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner) {
   background: #dcefe3 !important;
   color: #124734 !important;
 }
 
-body.shop-mobile-app :is(
-  .ant-table-thead > tr > th,
-  .ant-table-tbody > tr > td,
-  .ant-list-item,
-  .ant-collapse-content,
-  .ant-collapse-content-box,
-  .ant-tabs-content-holder,
-  .ant-card-head
-) {
+body.shop-mobile-app :is(.ant-table-thead > tr > th, .ant-table-tbody > tr > td, .ant-list-item, .ant-tabs-content-holder, .ant-card-head) {
   background: transparent !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .shopee-product__imageWrap,
-  .product-list__imageWrap,
-  .cart-page__mobileItemImage,
-  .cart-page__tableImage,
-  .order-tracking-page__image
-) {
+body.shop-mobile-app :is(.shopee-product__imageWrap, .product-list__imageWrap, .cart-page__mobileItemImage, .cart-page__tableImage, .order-tracking-page__image) {
   background:
     radial-gradient(circle at 18% 16%, rgba(238, 77, 45, 0.12), transparent 4rem),
     linear-gradient(135deg, #fff1df, #dfeee5) !important;
 }
 
-body.shop-mobile-app :is(
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) {
+body.shop-mobile-app :is(.product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .wishlist-page__header, .pet-gallery-conversion) {
   background:
     linear-gradient(135deg, rgba(18, 71, 52, 0.98), rgba(18, 71, 52, 0.9) 54%, rgba(238, 77, 45, 0.74)) !important;
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app :is(
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) :is(.ant-typography, h1, h2, h3, h4, p, span, strong, small) {
+body.shop-mobile-app :is(.product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .wishlist-page__header, .pet-gallery-conversion) :is(.ant-typography, h1, h2, h3, h4, p, span, strong, small) {
   color: #fff7f0 !important;
 }
 
@@ -3258,116 +2843,25 @@ body.shop-mobile-app {
   --shop-mobile-bottom-nav-height: 72px;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card,
-  .ant-card-body,
-  .ant-card-head,
-  .ant-list,
-  .ant-list-item,
-  .ant-alert,
-  .ant-collapse,
-  .ant-collapse-item,
-  .ant-collapse-content,
-  .ant-collapse-content-box,
-  .ant-descriptions,
-  .ant-descriptions-view,
-  .ant-tabs,
-  .ant-tabs-nav,
-  .ant-tabs-content-holder,
-  .ant-result,
-  .ant-empty,
-  .ant-statistic,
-  .ant-table-wrapper,
-  .ant-table,
-  .ant-table-container,
-  .ant-table-content,
-  .ant-table-thead > tr > th,
-  .ant-table-tbody > tr > td,
-  .ant-table-placeholder,
-  .ant-table-expanded-row-fixed,
-  .ant-table-cell-fix-left,
-  .ant-table-cell-fix-right
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .ant-alert, .ant-descriptions, .ant-descriptions-view, .ant-tabs, .ant-tabs-nav, .ant-tabs-content-holder, .ant-empty, .ant-statistic, .ant-table-wrapper, .ant-table, .ant-table-container, .ant-table-content, .ant-table-thead > tr > th, .ant-table-tbody > tr > td, .ant-table-placeholder, .ant-table-expanded-row-fixed, .ant-table-cell-fix-left, .ant-table-cell-fix-right) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient-soft) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card-body,
-  .ant-list-item,
-  .ant-collapse-content-box,
-  .ant-tabs-tabpane,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-table-thead > tr > th,
-  .ant-table-tbody > tr > td
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card-body, .ant-list-item, .ant-tabs-tabpane, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-table-thead > tr > th, .ant-table-tbody > tr > td) {
   background: transparent !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-typography,
-  .ant-card-meta-title,
-  .ant-card-head-title,
-  .ant-list-item-meta-title,
-  .ant-descriptions-title,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-form-item-label > label,
-  .ant-checkbox-wrapper,
-  .ant-radio-wrapper,
-  .ant-statistic-title,
-  .ant-statistic-content,
-  .ant-table-cell,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  strong,
-  small,
-  label
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-typography, .ant-card-meta-title, .ant-card-head-title, .ant-list-item-meta-title, .ant-descriptions-title, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-form-item-label > label, .ant-checkbox-wrapper, .ant-radio-wrapper, .ant-statistic-title, .ant-statistic-content, .ant-table-cell, h1, h2, h3, h4, h5, h6, p, strong, small, label) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  .ant-form-item-extra,
-  .ant-form-item-explain,
-  .ant-empty-description,
-  .ant-statistic-title,
-  .ant-table-column-sorter,
-  .ant-table-filter-trigger
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description, .ant-form-item-extra, .ant-form-item-explain, .ant-empty-description, .ant-statistic-title, .ant-table-column-sorter, .ant-table-filter-trigger) {
   color: var(--app-muted) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-input-number-input,
-  .ant-input-number-handler-wrap,
-  .ant-input-group-addon,
-  .ant-picker,
-  .ant-picker-input > input,
-  textarea.ant-input,
-  .ant-select-selector,
-  .ant-select-selection-item,
-  .ant-select-selection-search-input,
-  .ant-cascader-picker,
-  .ant-segmented,
-  .ant-segmented-item,
-  .ant-radio-button-wrapper,
-  .ant-upload,
-  .ant-upload-drag
-) {
+body.shop-mobile-app :where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-input-number-handler-wrap, .ant-input-group-addon, .ant-picker, .ant-picker-input > input, textarea.ant-input, .ant-select-selector, .ant-select-selection-item, .ant-select-selection-search-input, .ant-radio-button-wrapper, .ant-upload, .ant-upload-drag) {
   border-color: var(--app-line) !important;
   background: var(--app-surface-strong) !important;
   color: var(--app-ink) !important;
@@ -3400,252 +2894,40 @@ body.shop-mobile-app :where(.ant-btn-text, .ant-btn-link) {
   color: var(--app-primary) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-modal-content,
-  .ant-modal-header,
-  .ant-modal-footer,
-  .ant-drawer-content,
-  .ant-drawer-header,
-  .ant-drawer-body,
-  .ant-drawer-footer,
-  .ant-popover-inner,
-  .ant-popover-title,
-  .ant-dropdown-menu,
-  .ant-dropdown-menu-submenu,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown,
-  .ant-picker-dropdown .ant-picker-panel-container,
-  .ant-message-notice-content,
-  .ant-notification-notice
-) {
+body.shop-mobile-app :where(.ant-modal-content, .ant-modal-header, .ant-modal-footer, .ant-drawer-content, .ant-drawer-header, .ant-drawer-body, .ant-drawer-footer, .ant-popover-inner, .ant-popover-title, .ant-dropdown-menu, .ant-dropdown-menu-submenu, .ant-select-dropdown, .ant-picker-dropdown .ant-picker-panel-container) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu-item,
-  .ant-dropdown-menu-submenu-title,
-  .ant-select-item,
-  .ant-cascader-menu,
-  .ant-cascader-menu-item,
-  .ant-picker-panel,
-  .ant-picker-header,
-  .ant-picker-content th,
-  .ant-picker-cell
-) {
+body.shop-mobile-app :where(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title, .ant-select-item, .ant-picker-panel, .ant-picker-header, .ant-picker-content th, .ant-picker-cell) {
   background: transparent !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu-item-active,
-  .ant-dropdown-menu-submenu-title-active,
-  .ant-select-item-option-active,
-  .ant-select-item-option-selected,
-  .ant-cascader-menu-item-active,
-  .ant-cascader-menu-item:hover,
-  .ant-segmented-item-selected
-) {
+body.shop-mobile-app :where(.ant-dropdown-menu-item-active, .ant-dropdown-menu-submenu-title-active, .ant-select-item-option-active, .ant-select-item-option-selected) {
   background: #dcefe3 !important;
   color: var(--app-primary) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shopee-mobile-priority,
-  .shopee-mobile-quick-panel,
-  .shopee-home-actions,
-  .shopee-conversion-band,
-  .shopee-conversion-band__card,
-  .shopee-conversion-strip,
-  .shopee-conversion-strip__item,
-  .shopee-coupon-entry,
-  .shopee-categories button,
-  .product-list__toolbar,
-  .product-list__mobileNextStep,
-  .product-list__mobileConversionBar,
-  .product-list__mobileContextChip,
-  .product-list__mobileDiscoveryButton,
-  .product-list__refinementChips .ant-tag,
-  .cart-page__summaryStripCard,
-  .cart-page__heroStat,
-  .cart-page__emptyHero,
-  .cart-page__emptyPanel,
-  .cart-page__emptySignals,
-  .cart-page__recentRecovery,
-  .cart-page__recentItem,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__confidencePanel,
-  .cart-page__confidenceItem,
-  .cart-page__nextAction,
-  .cart-page__savedCard,
-  .cart-page__savedItem,
-  .cart-page__addOn,
-  .checkout-page__summaryStripCard,
-  .checkout-page__expressCard,
-  .checkout-page__paymentMethod,
-  .checkout-page__benefitStrip,
-  .checkout-page__benefitItem,
-  .checkout-page__savingsCoach,
-  .checkout-page__addOnDock,
-  .checkout-page__couponOpportunity,
-  .checkout-page__readiness,
-  .checkout-page__sectionCard,
-  .checkout-page__item,
-  .checkout-page__addressOption,
-  .checkout-page__couponRules,
-  .checkout-page__couponSummary,
-  .checkout-page__paymentConfidence,
-  .checkout-page__submitReview,
-  .checkout-page__mobilePayBar,
-  .coupon-center-page__quickNav,
-  .coupon-center-page__mobileActionBar,
-  .coupon-center-page__statCard,
-  .coupon-center-page__heroBadge,
-  .coupon-priority-card,
-  .coupon-savings-path,
-  .coupon-next-action,
-  .coupon-claim-section,
-  .coupon-claim-section__toolbar,
-  .coupon-claim-section__notice,
-  .coupon-claim-section__claimResult,
-  .coupon-claim-section__filterButtons,
-  .coupon-claim-section__activeContext,
-  .coupon-claim-section__resultSummary,
-  .coupon-center-page__couponCard,
-  .coupon-wallet,
-  .coupon-wallet__summary,
-  .coupon-wallet__guide,
-  .coupon-wallet__filters,
-  .coupon-wallet__item,
-  .wishlist-page__insightBar,
-  .wishlist-page__recovery,
-  .wishlist-page__readiness,
-  .wishlist-page__nextAction,
-  .wishlist-page__bestPick,
-  .wishlist-page__card,
-  .stock-alerts__assistant,
-  .stock-alerts__signal,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction,
-  .stock-alerts__mobileAction,
-  .browsing-history-page .ant-card,
-  .notifications-page__actionPlan,
-  .notifications-page__card,
-  .pet-finder-page .ant-card,
-  .pet-gallery-page .ant-card,
-  .payment-modal__summary,
-  .payment-modal__method,
-  .payment-modal__channelNote,
-  .payment-instructions-page__card,
-  .payment-instructions-page__status,
-  .payment-instructions-page__notice,
-  .customer-support-widget,
-  .customer-support-widget__panel,
-  .customer-support-widget__message,
-  .cart-drawer__item,
-  .cart-drawer__summary,
-  .cart-drawer__footer
-) {
+body.shop-mobile-app .shop-app-shell :is(.shopee-mobile-priority, .shopee-mobile-quick-panel, .shopee-home-actions, .shopee-conversion-band, .shopee-conversion-band__card, .shopee-conversion-strip, .shopee-conversion-strip__item, .shopee-categories button, .product-list__toolbar, .product-list__mobileNextStep, .product-list__mobileConversionBar, .product-list__mobileContextChip, .product-list__mobileDiscoveryButton, .cart-page__summaryStripCard, .cart-page__heroStat, .cart-page__emptyHero, .cart-page__emptyPanel, .cart-page__emptySignals, .cart-page__recentRecovery, .cart-page__recentItem, .cart-page__bulkActions, .cart-page__confidencePanel, .cart-page__savedCard, .cart-page__savedItem, .cart-page__addOn, .checkout-page__summaryStripCard, .checkout-page__expressCard, .checkout-page__paymentMethod, .checkout-page__benefitStrip, .checkout-page__benefitItem, .checkout-page__savingsCoach, .checkout-page__addOnDock, .checkout-page__couponOpportunity, .checkout-page__readiness, .checkout-page__sectionCard, .checkout-page__item, .checkout-page__couponRules, .checkout-page__couponSummary, .checkout-page__paymentConfidence, .checkout-page__submitReview, .checkout-page__mobilePayBar, .coupon-center-page__quickNav, .coupon-center-page__mobileActionBar, .coupon-center-page__statCard, .coupon-center-page__heroBadge, .coupon-priority-card, .coupon-savings-path, .coupon-next-action, .coupon-claim-section, .coupon-claim-section__toolbar, .coupon-claim-section__notice, .coupon-claim-section__claimResult, .coupon-claim-section__filterButtons, .coupon-claim-section__activeContext, .coupon-wallet, .coupon-wallet__summary, .coupon-wallet__guide, .coupon-wallet__filters, .coupon-wallet__item, .wishlist-page__readiness, .wishlist-page__bestPick, .wishlist-page__card, .stock-alerts__assistant, .stock-alerts__signal, .stock-alerts__mobileAction, .notifications-page__actionPlan, .pet-finder-page .ant-card, .pet-gallery-page .ant-card, .payment-modal__summary, .payment-modal__method, .payment-modal__channelNote, .payment-instructions-page__card, .payment-instructions-page__status, .payment-instructions-page__notice, .customer-support-widget, .customer-support-widget__panel, .customer-support-widget__message, .cart-drawer__item, .cart-drawer__footer) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient) !important;
   color: var(--app-ink) !important;
   box-shadow: var(--app-shadow-card, 0 16px 34px rgba(18, 71, 52, 0.12), 0 4px 12px rgba(18, 71, 52, 0.06)) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shopee-mobile-priority,
-  .shopee-mobile-quick-panel,
-  .shopee-home-actions,
-  .shopee-conversion-band,
-  .shopee-conversion-band__card,
-  .shopee-conversion-strip,
-  .shopee-conversion-strip__item,
-  .shopee-coupon-entry,
-  .cart-page__summaryStripCard,
-  .cart-page__heroStat,
-  .cart-page__emptyHero,
-  .cart-page__emptyPanel,
-  .cart-page__emptySignals,
-  .cart-page__recentRecovery,
-  .cart-page__recentItem,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__confidencePanel,
-  .cart-page__confidenceItem,
-  .cart-page__nextAction,
-  .cart-page__savedCard,
-  .cart-page__savedItem,
-  .checkout-page__summaryStripCard,
-  .checkout-page__expressCard,
-  .checkout-page__paymentMethod,
-  .checkout-page__benefitStrip,
-  .checkout-page__benefitItem,
-  .checkout-page__savingsCoach,
-  .checkout-page__couponOpportunity,
-  .checkout-page__readiness,
-  .checkout-page__sectionCard,
-  .checkout-page__item,
-  .checkout-page__addressOption,
-  .coupon-center-page__quickNav,
-  .coupon-center-page__statCard,
-  .coupon-priority-card,
-  .coupon-savings-path,
-  .coupon-next-action,
-  .coupon-claim-section,
-  .coupon-wallet,
-  .coupon-wallet__item,
-  .wishlist-page__insightBar,
-  .wishlist-page__recovery,
-  .wishlist-page__readiness,
-  .wishlist-page__nextAction,
-  .wishlist-page__bestPick,
-  .wishlist-page__card,
-  .stock-alerts__assistant,
-  .stock-alerts__signal,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction,
-  .stock-alerts__mobileAction,
-  .notifications-page__actionPlan,
-  .notifications-page__card,
-  .payment-modal__summary,
-  .payment-modal__method,
-  .payment-instructions-page__card,
-  .customer-support-widget__panel,
-  .cart-drawer__item,
-  .cart-drawer__summary
-) :where(.ant-typography, h1, h2, h3, h4, h5, h6, p, span, strong, small, label, a) {
+body.shop-mobile-app .shop-app-shell :is(.shopee-mobile-priority, .shopee-mobile-quick-panel, .shopee-home-actions, .shopee-conversion-band, .shopee-conversion-band__card, .shopee-conversion-strip, .shopee-conversion-strip__item, .cart-page__summaryStripCard, .cart-page__heroStat, .cart-page__emptyHero, .cart-page__emptyPanel, .cart-page__emptySignals, .cart-page__recentRecovery, .cart-page__recentItem, .cart-page__bulkActions, .cart-page__confidencePanel, .cart-page__savedCard, .cart-page__savedItem, .checkout-page__summaryStripCard, .checkout-page__expressCard, .checkout-page__paymentMethod, .checkout-page__benefitStrip, .checkout-page__benefitItem, .checkout-page__savingsCoach, .checkout-page__couponOpportunity, .checkout-page__readiness, .checkout-page__sectionCard, .checkout-page__item, .coupon-center-page__quickNav, .coupon-center-page__statCard, .coupon-priority-card, .coupon-savings-path, .coupon-next-action, .coupon-claim-section, .coupon-wallet, .coupon-wallet__item, .wishlist-page__readiness, .wishlist-page__bestPick, .wishlist-page__card, .stock-alerts__assistant, .stock-alerts__signal, .stock-alerts__mobileAction, .notifications-page__actionPlan, .payment-modal__summary, .payment-modal__method, .payment-instructions-page__card, .customer-support-widget__panel, .cart-drawer__item) :where(.ant-typography, h1, h2, h3, h4, h5, h6, p, span, strong, small, label, a) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .profile-overview,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) {
+body.shop-mobile-app .shop-app-shell :is(.product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) {
   background:
     linear-gradient(135deg, rgba(18, 71, 52, 0.99), rgba(18, 71, 52, 0.92) 56%, rgba(238, 77, 45, 0.78)) !important;
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .profile-overview,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small, label, a) {
+body.shop-mobile-app .shop-app-shell :is(.product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small, label, a) {
   color: #fff7f0 !important;
 }
 
@@ -3663,56 +2945,17 @@ body.shop-mobile-app .shop-app-shell .profile-overview .ant-btn-default {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center,
-  .profile-action-center__card,
-  .profile-mobile-entry__item,
-  .profile-section-card,
-  .profile-address-card,
-  .profile-order-card,
-  .profile-pet-next-step,
-  .profile-pet-shop-path,
-  .profile-address-readiness,
-  .profile-after-sale-panel,
-  .profile-order-card__summary,
-  .profile-order-card__item,
-  .profile-payment-card,
-  .profile-return-card
-) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center, .profile-action-center__card, .profile-mobile-entry__item, .profile-section-card, .profile-address-card, .profile-order-card, .profile-pet-next-step, .profile-pet-shop-path, .profile-address-readiness, .profile-after-sale-panel) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center,
-  .profile-action-center__card,
-  .profile-mobile-entry__item,
-  .profile-section-card,
-  .profile-address-card,
-  .profile-order-card,
-  .profile-pet-next-step,
-  .profile-pet-shop-path,
-  .profile-address-readiness,
-  .profile-after-sale-panel,
-  .profile-order-card__summary,
-  .profile-order-card__item,
-  .profile-payment-card,
-  .profile-return-card
-) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small, label, a) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center, .profile-action-center__card, .profile-mobile-entry__item, .profile-section-card, .profile-address-card, .profile-order-card, .profile-pet-next-step, .profile-pet-shop-path, .profile-address-readiness, .profile-after-sale-panel) :where(.ant-typography, h1, h2, h3, h4, p, span, strong, small, label, a) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center,
-  .profile-section-card,
-  .profile-address-card,
-  .profile-order-card,
-  .profile-pet-next-step,
-  .profile-pet-shop-path,
-  .profile-address-readiness,
-  .profile-after-sale-panel
-) :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center, .profile-section-card, .profile-address-card, .profile-order-card, .profile-pet-next-step, .profile-pet-shop-path, .profile-address-readiness, .profile-after-sale-panel) :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description) {
   color: var(--app-muted) !important;
 }
 
@@ -3792,72 +3035,22 @@ body.shop-mobile-app .shop-app-shell .ant-layout-content {
   overflow: visible !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card,
-  .ant-card-body,
-  .ant-list,
-  .ant-list-item,
-  .ant-alert,
-  .ant-collapse,
-  .ant-tabs,
-  .ant-tabs-nav,
-  .ant-table-wrapper,
-  .ant-table,
-  .ant-table-container,
-  .profile-mobile-entry__item,
-  .profile-health-panel,
-  .profile-pet-insights__card,
-  .profile-payment-recovery,
-  .profile-payment-method-hint,
-  .profile-payment-history__item,
-  .coupon-center-page__coupon,
-  .coupon-center-page__couponFit,
-  .coupon-wallet__coupon,
-  .coupon-wallet__quickFact,
-  .coupon-wallet__fit
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-list, .ant-list-item, .ant-alert, .ant-tabs, .ant-tabs-nav, .ant-table-wrapper, .ant-table, .ant-table-container, .profile-mobile-entry__item, .profile-health-panel, .profile-pet-insights__card, .profile-payment-recovery, .profile-payment-method-hint, .profile-payment-history__item, .coupon-center-page__coupon, .coupon-center-page__couponFit, .coupon-wallet__coupon, .coupon-wallet__quickFact, .coupon-wallet__fit) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient-soft) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card-body,
-  .ant-list-item,
-  .ant-tabs-content-holder,
-  .ant-table-thead > tr > th,
-  .ant-table-tbody > tr > td
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card-body, .ant-list-item, .ant-tabs-content-holder, .ant-table-thead > tr > th, .ant-table-tbody > tr > td) {
   background: transparent !important;
 }
 
 body.shop-mobile-app .shop-app-shell .profile-overview,
-body.shop-mobile-app .shop-app-shell .profile-overview :where(
-  .ant-typography,
-  .ant-typography-secondary,
-  .ant-statistic,
-  .ant-statistic-title,
-  .ant-statistic-content,
-  .anticon,
-  h1,
-  h2,
-  h3,
-  p,
-  span,
-  strong,
-  small,
-  label,
-  a
-) {
+body.shop-mobile-app .shop-app-shell .profile-overview :where(.ant-typography, .ant-typography-secondary, .ant-statistic, .ant-statistic-title, .ant-statistic-content, .anticon, h1, h2, h3, p, span, strong, small, label, a) {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-overview :where(
-  .profile-overview__text,
-  .profile-overview__eyebrow,
-  .profile-overview__stat span,
-  .ant-typography-secondary
-) {
+body.shop-mobile-app .shop-app-shell .profile-overview :where(.profile-overview__text, .profile-overview__eyebrow, .profile-overview__stat span, .ant-typography-secondary) {
   color: rgba(255, 247, 240, 0.88) !important;
 }
 
@@ -3871,55 +3064,22 @@ body.shop-mobile-app .shop-app-shell .profile-overview :where(.ant-btn-default, 
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return
-) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-action-center__card--pay, .profile-action-center__card--return) {
   background: #124734 !important;
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return
-) :where(.ant-typography, span, strong, small, .anticon) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-action-center__card--pay, .profile-action-center__card--return) :where(.ant-typography, span, strong, small, .anticon) {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .coupon-center-page :where(
-  .coupon-center-page__heroPlan,
-  .coupon-center-page__mobileActionInsight,
-  .coupon-next-action,
-  .coupon-next-action__meta,
-  .coupon-next-action__metaItem,
-  .coupon-next-action__progressLabel,
-  .coupon-priority-card,
-  .coupon-savings-path,
-  .coupon-center-page__couponFit,
-  .coupon-wallet__fit
-) {
+body.shop-mobile-app .coupon-center-page :where(.coupon-center-page__mobileActionInsight, .coupon-next-action, .coupon-next-action__meta, .coupon-next-action__metaItem, .coupon-next-action__progressLabel, .coupon-priority-card, .coupon-savings-path, .coupon-center-page__couponFit, .coupon-wallet__fit) {
   min-width: 0 !important;
   max-width: 100% !important;
   overflow: visible !important;
 }
 
-body.shop-mobile-app .coupon-center-page :where(
-  .coupon-center-page__heroPlan,
-  .coupon-center-page__heroPlan *,
-  .coupon-center-page__mobileActionInsight,
-  .coupon-center-page__mobileActionInsight *,
-  .coupon-next-action,
-  .coupon-next-action *,
-  .coupon-priority-card h3,
-  .coupon-priority-card p,
-  .coupon-savings-path *,
-  .coupon-center-page__couponFit span,
-  .coupon-wallet__fit span
-) {
+body.shop-mobile-app .coupon-center-page :where(.coupon-center-page__mobileActionInsight, .coupon-center-page__mobileActionInsight *, .coupon-next-action, .coupon-next-action *, .coupon-priority-card h3, .coupon-priority-card p, .coupon-savings-path *, .coupon-center-page__couponFit span, .coupon-wallet__fit span) {
   text-overflow: clip !important;
   white-space: normal !important;
   overflow-wrap: anywhere;
@@ -3976,22 +3136,14 @@ body.shop-mobile-app .shop-app-shell--cart .cart-page__summary .ant-btn-primary 
 }
 
 /* Profile green contrast fix: prevent success-green text from sitting on green app panels. */
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) {
   border-color: rgba(18, 71, 52, 0.26) !important;
   background: #fff4e8 !important;
   color: #173f2b !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55) !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) :where(span, .anticon) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) :where(span, .anticon) {
   color: #173f2b !important;
 }
 
@@ -4005,31 +3157,13 @@ body.shop-mobile-app .shop-app-shell .profile-overview__stat :where(strong, span
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-order-card__next--success,
-  .profile-address-readiness__stats span:first-child,
-  .profile-after-sale-panel__metrics button,
-  .profile-pet-shop-path__actions .ant-tag-green
-) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-address-readiness__stats span:first-child, .profile-after-sale-panel__metrics button, .profile-pet-shop-path__actions .ant-tag-green) {
   border-color: rgba(255, 247, 240, 0.22) !important;
   background: #124734 !important;
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .profile-page :is(
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-order-card__next--success,
-  .profile-address-readiness__stats span:first-child,
-  .profile-after-sale-panel__metrics button,
-  .profile-pet-shop-path__actions .ant-tag-green
-) :where(.ant-typography, .ant-typography-secondary, span, strong, small, label, .anticon) {
+body.shop-mobile-app .shop-app-shell .profile-page :is(.profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-address-readiness__stats span:first-child, .profile-after-sale-panel__metrics button, .profile-pet-shop-path__actions .ant-tag-green) :where(.ant-typography, .ant-typography-secondary, span, strong, small, label, .anticon) {
   color: #fff7f0 !important;
 }
 
@@ -4062,250 +3196,62 @@ body.shop-mobile-app .shop-app-shell .profile-page :is(
   color: #173f2b !important;
 }
 
-body.shop-mobile-app :is(
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) {
+body.shop-mobile-app :is(.profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) {
   border-color: rgba(18, 71, 52, 0.26) !important;
   background: #fff4e8 !important;
   color: #173f2b !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55) !important;
 }
 
-body.shop-mobile-app :is(
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) :where(span, .anticon) {
+body.shop-mobile-app :is(.profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) :where(span, .anticon) {
   color: #173f2b !important;
 }
 
 /* App route color closure: cover late-loaded page CSS and body-mounted Drawer/Modal portals. */
-body.shop-mobile-app .shop-app-shell :is(
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .cart-page__summaryStripCard,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__confidencePanel,
-  .cart-page__confidenceItem,
-  .cart-page__nextAction,
-  .cart-page__recentRecovery,
-  .cart-page__recentItem,
-  .cart-page__savedCard,
-  .cart-page__savedItem,
-  .cart-page__addOn,
-  .coupon-center-page__quickNav,
-  .coupon-center-page__mobileActionBar,
-  .coupon-claim-section__controls,
-  .coupon-claim-section__toolbar,
-  .coupon-claim-section__notice,
-  .coupon-claim-section__claimResult,
-  .coupon-claim-section__activeContext,
-  .coupon-claim-section__resultSummary,
-  .coupon-center-page__couponCard,
-  .coupon-center-page__coupon,
-  .coupon-center-page__couponFit,
-  .coupon-wallet__coupon,
-  .coupon-wallet__summary,
-  .coupon-wallet__guide,
-  .coupon-wallet__filters,
-  .coupon-wallet__fit
-),
-body.shop-mobile-app :is(
-  .cart-drawer .ant-drawer-content,
-  .cart-drawer .ant-drawer-header,
-  .cart-drawer .ant-drawer-body,
-  .cart-drawer .ant-drawer-footer,
-  .cart-drawer__hero,
-  .cart-drawer__heroStat,
-  .cart-drawer__shipping,
-  .cart-drawer__nextAction,
-  .cart-drawer__express,
-  .cart-drawer__unavailable,
-  .cart-drawer__boostPanel,
-  .cart-drawer__boostPanel > summary,
-  .cart-drawer__item,
-  .cart-drawer__footer,
-  .cart-drawer__trustRow span,
-  .profile-mobile-safe-modal .ant-modal-content,
-  .profile-mobile-safe-modal .ant-modal-header,
-  .profile-mobile-safe-modal .ant-modal-body,
-  .profile-mobile-safe-modal .ant-modal-footer,
-  .profile-payment-recovery,
-  .profile-payment-recovery > div,
-  .profile-payment-method-hint,
-  .profile-payment-recommend,
-  .profile-payment-recommend__chip,
-  .profile-flow-actions__card,
-  .profile-order-flow,
-  .profile-flow-focus,
-  .profile-order-flow__step,
-  .profile-order-detail,
-  .profile-payment-history__item
-) {
+body.shop-mobile-app .shop-app-shell :is(.cart-page__mobileItem, .cart-page__summary, .cart-page__summaryStripCard, .cart-page__bulkActions, .cart-page__confidencePanel, .cart-page__recentRecovery, .cart-page__recentItem, .cart-page__savedCard, .cart-page__savedItem, .cart-page__addOn, .coupon-center-page__quickNav, .coupon-center-page__mobileActionBar, .coupon-claim-section__controls, .coupon-claim-section__toolbar, .coupon-claim-section__notice, .coupon-claim-section__claimResult, .coupon-claim-section__activeContext, .coupon-center-page__coupon, .coupon-center-page__couponFit, .coupon-wallet__coupon, .coupon-wallet__summary, .coupon-wallet__guide, .coupon-wallet__filters, .coupon-wallet__fit),
+body.shop-mobile-app :is(.cart-drawer .ant-drawer-content, .cart-drawer .ant-drawer-header, .cart-drawer .ant-drawer-body, .cart-drawer .ant-drawer-footer, .cart-drawer__hero, .cart-drawer__heroStat, .cart-drawer__shipping, .cart-drawer__nextAction, .cart-drawer__express, .cart-drawer__unavailable, .cart-drawer__boostPanel, .cart-drawer__boostPanel > summary, .cart-drawer__item, .cart-drawer__footer, .cart-drawer__trustRow span, .profile-mobile-safe-modal .ant-modal-content, .profile-mobile-safe-modal .ant-modal-header, .profile-mobile-safe-modal .ant-modal-body, .profile-mobile-safe-modal .ant-modal-footer, .profile-payment-recovery, .profile-payment-recovery > div, .profile-payment-method-hint, .profile-payment-history__item) {
   border-color: var(--app-line) !important;
   background: var(--app-panel-gradient-soft) !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .profile-address-modal .ant-modal-header,
-  .profile-address-modal .ant-modal-footer,
-  .profile-payment-modal .ant-modal-footer,
-  .cart-drawer .ant-drawer-header,
-  .cart-drawer__footer,
-  .coupon-center-page__quickNav,
-  .coupon-center-page__mobileActionBar,
-  .coupon-claim-section__controls,
-  .cart-page__summary
-) {
+body.shop-mobile-app :is(.profile-address-modal .ant-modal-header, .profile-address-modal .ant-modal-footer, .profile-payment-modal .ant-modal-footer, .cart-drawer .ant-drawer-header, .cart-drawer__footer, .coupon-center-page__quickNav, .coupon-center-page__mobileActionBar, .coupon-claim-section__controls, .cart-page__summary) {
   background: linear-gradient(180deg, rgba(255, 244, 232, 0.98), rgba(232, 243, 234, 0.98)) !important;
   color: var(--app-ink) !important;
   backdrop-filter: blur(12px);
 }
 
-body.shop-mobile-app :is(
-  .cart-drawer,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :where(
-  .ant-drawer-title,
-  .ant-modal-title,
-  .ant-typography,
-  .ant-form-item-label > label,
-  .ant-descriptions-item-label,
-  .ant-descriptions-item-content,
-  .ant-list-item-meta-title,
-  .ant-list-item-meta-description,
-  p,
-  label
-) {
+body.shop-mobile-app :is(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(.ant-drawer-title, .ant-modal-title, .ant-typography, .ant-form-item-label > label, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-list-item-meta-title, .ant-list-item-meta-description, p, label) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .cart-drawer,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :where(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  .cart-drawer__shippingStatus,
-  .cart-drawer__shippingGift,
-  .cart-drawer__footerHint,
-  .profile-payment-history__time
-) {
+body.shop-mobile-app :is(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description, .cart-drawer__shippingStatus, .cart-drawer__shippingGift, .cart-drawer__footerHint, .profile-payment-history__time) {
   color: var(--app-muted) !important;
 }
 
-body.shop-mobile-app :is(
-  .cart-page,
-  .cart-drawer,
-  .coupon-center-page,
-  .profile-page,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) {
+body.shop-mobile-app :is(.cart-page, .cart-drawer, .coupon-center-page, .profile-page, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) {
   border-color: rgba(18, 71, 52, 0.24) !important;
   background: #fff4e8 !important;
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app :is(
-  .cart-page,
-  .cart-drawer,
-  .coupon-center-page,
-  .profile-page,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :is(
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag[color='green']
-) :where(span, .anticon) {
+body.shop-mobile-app :is(.cart-page, .cart-drawer, .coupon-center-page, .profile-page, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :is(.ant-tag-green, .ant-tag-success, .ant-tag[color='green']) :where(span, .anticon) {
   color: var(--app-ink) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active,
-  .coupon-center-page__couponReady,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-order-card__next--success,
-  .cart-page__nextAction--ready,
-  .cart-page__confidenceItem--ready > .anticon,
-  .cart-page__checkoutPathStep--ready > span:first-child
-),
-body.shop-mobile-app :is(
-  .cart-drawer__shippingIcon--ready,
-  .cart-drawer__nextAction--ready .cart-drawer__nextActionIcon
-) {
+body.shop-mobile-app .shop-app-shell :is(.coupon-claim-section__filterButton--active, .coupon-wallet__filter--active, .coupon-center-page__couponReady, .profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active),
+body.shop-mobile-app :is(.cart-drawer__shippingIcon--ready) {
   border-color: rgba(255, 247, 240, 0.26) !important;
   background: var(--app-primary) !important;
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active,
-  .coupon-center-page__couponReady,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-order-card__next--success,
-  .cart-page__nextAction--ready
-) :where(.ant-typography, span, strong, small, .anticon),
-body.shop-mobile-app :is(
-  .cart-drawer__shippingIcon--ready,
-  .cart-drawer__nextAction--ready .cart-drawer__nextActionIcon
-) :where(span, .anticon) {
+body.shop-mobile-app .shop-app-shell :is(.coupon-claim-section__filterButton--active, .coupon-wallet__filter--active, .coupon-center-page__couponReady, .profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active) :where(.ant-typography, span, strong, small, .anticon),
+body.shop-mobile-app :is(.cart-drawer__shippingIcon--ready) :where(span, .anticon) {
   color: #fff7f0 !important;
 }
 
-body.shop-mobile-app :is(
-  .cart-drawer,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :where(
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-input-number-input,
-  .ant-select-selector,
-  .ant-picker,
-  textarea.ant-input
-) {
+body.shop-mobile-app :is(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-select-selector, .ant-picker, textarea.ant-input) {
   border-color: var(--app-line) !important;
   background: var(--app-surface-strong) !important;
   color: var(--app-ink) !important;
@@ -4323,152 +3269,13 @@ body.shop-mobile-app {
   --app-chip-light: #fff4e8;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card,
-  .ant-card-body,
-  .ant-card-head,
-  .ant-list,
-  .ant-list-item,
-  .ant-alert,
-  .ant-collapse,
-  .ant-collapse-content,
-  .ant-descriptions,
-  .ant-empty,
-  .ant-result,
-  .ant-statistic,
-  .ant-table,
-  .ant-table-wrapper,
-  .ant-tabs,
-  .ant-tabs-content-holder,
-  .ant-timeline-item-content,
-  .cart-page__mobileItem,
-  .cart-page__summary,
-  .cart-page__summaryStripCard,
-  .cart-page__bulkActions,
-  .cart-page__readiness,
-  .cart-page__confidencePanel,
-  .cart-page__confidenceItem,
-  .cart-page__nextAction,
-  .cart-page__recentRecovery,
-  .cart-page__recentItem,
-  .cart-page__savedCard,
-  .cart-page__savedItem,
-  .checkout-page__sectionCard,
-  .checkout-page__summaryStripCard,
-  .checkout-page__expressCard,
-  .checkout-page__paymentMethod,
-  .checkout-page__benefitStrip,
-  .checkout-page__benefitItem,
-  .checkout-page__savingsCoach,
-  .checkout-page__couponOpportunity,
-  .checkout-page__readiness,
-  .checkout-page__item,
-  .checkout-page__addressOption,
-  .coupon-center-page__quickNav,
-  .coupon-center-page__mobileActionBar,
-  .coupon-center-page__statCard,
-  .coupon-center-page__heroBadge,
-  .coupon-priority-card,
-  .coupon-savings-path,
-  .coupon-next-action,
-  .coupon-claim-section,
-  .coupon-claim-section__controls,
-  .coupon-claim-section__toolbar,
-  .coupon-claim-section__notice,
-  .coupon-claim-section__claimResult,
-  .coupon-claim-section__activeContext,
-  .coupon-claim-section__resultSummary,
-  .coupon-center-page__couponCard,
-  .coupon-center-page__coupon,
-  .coupon-center-page__couponFit,
-  .coupon-wallet,
-  .coupon-wallet__coupon,
-  .coupon-wallet__summary,
-  .coupon-wallet__guide,
-  .coupon-wallet__filters,
-  .coupon-wallet__fit,
-  .profile-action-center,
-  .profile-action-center__card,
-  .profile-mobile-entry__item,
-  .profile-section-card,
-  .profile-address-card,
-  .profile-order-card,
-  .profile-pet-next-step,
-  .profile-pet-shop-path,
-  .profile-address-readiness,
-  .profile-after-sale-panel,
-  .profile-order-card__summary,
-  .profile-order-card__item,
-  .profile-payment-card,
-  .profile-return-card,
-  .wishlist-page__insightBar,
-  .wishlist-page__recovery,
-  .wishlist-page__readiness,
-  .wishlist-page__nextAction,
-  .wishlist-page__bestPick,
-  .wishlist-page__card,
-  .stock-alerts__assistant,
-  .stock-alerts__signal,
-  .stock-alerts__recovery,
-  .stock-alerts__nextAction,
-  .stock-alerts__mobileAction,
-  .notifications-page__actionPlan,
-  .notifications-page__card,
-  .customer-support-widget__panel
-),
-body.shop-mobile-app :where(
-  .cart-drawer,
-  .cart-drawer .ant-drawer-content,
-  .cart-drawer .ant-drawer-header,
-  .cart-drawer .ant-drawer-body,
-  .cart-drawer .ant-drawer-footer,
-  .profile-mobile-safe-modal .ant-modal-content,
-  .profile-mobile-safe-modal .ant-modal-header,
-  .profile-mobile-safe-modal .ant-modal-body,
-  .profile-mobile-safe-modal .ant-modal-footer,
-  .profile-payment-modal .ant-modal-content,
-  .profile-payment-modal .ant-modal-header,
-  .profile-payment-modal .ant-modal-body,
-  .profile-payment-modal .ant-modal-footer,
-  .profile-order-detail-modal .ant-modal-content,
-  .profile-order-detail-modal .ant-modal-header,
-  .profile-order-detail-modal .ant-modal-body,
-  .profile-order-detail-modal .ant-modal-footer,
-  .profile-address-modal .ant-modal-content,
-  .profile-address-modal .ant-modal-header,
-  .profile-address-modal .ant-modal-body,
-  .profile-address-modal .ant-modal-footer
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .ant-alert, .ant-descriptions, .ant-empty, .ant-statistic, .ant-table, .ant-table-wrapper, .ant-tabs, .ant-tabs-content-holder, .cart-page__mobileItem, .cart-page__summary, .cart-page__summaryStripCard, .cart-page__bulkActions, .cart-page__confidencePanel, .cart-page__recentRecovery, .cart-page__recentItem, .cart-page__savedCard, .cart-page__savedItem, .checkout-page__sectionCard, .checkout-page__summaryStripCard, .checkout-page__expressCard, .checkout-page__paymentMethod, .checkout-page__benefitStrip, .checkout-page__benefitItem, .checkout-page__savingsCoach, .checkout-page__couponOpportunity, .checkout-page__readiness, .checkout-page__item, .coupon-center-page__quickNav, .coupon-center-page__mobileActionBar, .coupon-center-page__statCard, .coupon-center-page__heroBadge, .coupon-priority-card, .coupon-savings-path, .coupon-next-action, .coupon-claim-section, .coupon-claim-section__controls, .coupon-claim-section__toolbar, .coupon-claim-section__notice, .coupon-claim-section__claimResult, .coupon-claim-section__activeContext, .coupon-center-page__coupon, .coupon-center-page__couponFit, .coupon-wallet, .coupon-wallet__coupon, .coupon-wallet__summary, .coupon-wallet__guide, .coupon-wallet__filters, .coupon-wallet__fit, .profile-action-center, .profile-action-center__card, .profile-mobile-entry__item, .profile-section-card, .profile-address-card, .profile-order-card, .profile-pet-next-step, .profile-pet-shop-path, .profile-address-readiness, .profile-after-sale-panel, .wishlist-page__readiness, .wishlist-page__bestPick, .wishlist-page__card, .stock-alerts__assistant, .stock-alerts__signal, .stock-alerts__mobileAction, .notifications-page__actionPlan, .customer-support-widget__panel),
+body.shop-mobile-app :where(.cart-drawer, .cart-drawer .ant-drawer-content, .cart-drawer .ant-drawer-header, .cart-drawer .ant-drawer-body, .cart-drawer .ant-drawer-footer, .profile-mobile-safe-modal .ant-modal-content, .profile-mobile-safe-modal .ant-modal-header, .profile-mobile-safe-modal .ant-modal-body, .profile-mobile-safe-modal .ant-modal-footer, .profile-payment-modal .ant-modal-content, .profile-payment-modal .ant-modal-header, .profile-payment-modal .ant-modal-body, .profile-payment-modal .ant-modal-footer, .profile-order-detail-modal .ant-modal-content, .profile-order-detail-modal .ant-modal-header, .profile-order-detail-modal .ant-modal-body, .profile-order-detail-modal .ant-modal-footer, .profile-address-modal .ant-modal-content, .profile-address-modal .ant-modal-header, .profile-address-modal .ant-modal-body, .profile-address-modal .ant-modal-footer) {
   background: var(--app-panel-gradient-soft) !important;
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-card,
-  .ant-card-body,
-  .ant-card-head,
-  .ant-list,
-  .ant-list-item,
-  .ant-alert,
-  .ant-collapse,
-  .ant-collapse-content,
-  .ant-descriptions,
-  .ant-empty,
-  .ant-result,
-  .ant-statistic,
-  .ant-table,
-  .ant-table-wrapper,
-  .ant-tabs,
-  .ant-tabs-content-holder,
-  .cart-page,
-  .checkout-page,
-  .coupon-center-page,
-  .profile-page,
-  .wishlist-page,
-  .stock-alerts-page,
-  .notifications-page,
-  .customer-support-widget__panel
-) :where(
+body.shop-mobile-app .shop-app-shell :where(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .ant-alert, .ant-descriptions, .ant-empty, .ant-statistic, .ant-table, .ant-table-wrapper, .ant-tabs, .ant-tabs-content-holder, .cart-page, .checkout-page, .coupon-center-page, .profile-page, .wishlist-page, .stock-alerts-page, .notifications-page, .customer-support-widget__panel) :where(
   .ant-typography,
   .ant-card-meta-title,
   .ant-card-head-title,
@@ -4505,13 +3312,7 @@ body.shop-mobile-app .shop-app-shell :where(
   a,
   span:not(.anticon):not(.ant-badge-count):not(.ant-scroll-number):not(.ant-progress-text)
 ),
-body.shop-mobile-app :where(
-  .cart-drawer,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :where(
+body.shop-mobile-app :where(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(
   .ant-drawer-title,
   .ant-modal-title,
   .ant-typography,
@@ -4540,117 +3341,32 @@ body.shop-mobile-app :where(
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :where(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  .ant-form-item-extra,
-  .ant-form-item-explain,
-  .ant-table-column-sorter,
-  .ant-table-filter-trigger,
-  .cart-drawer__shippingStatus,
-  .cart-drawer__shippingGift,
-  .cart-drawer__footerHint,
-  .profile-payment-history__time
-),
-body.shop-mobile-app :where(
-  .cart-drawer,
-  .profile-mobile-safe-modal,
-  .profile-payment-modal,
-  .profile-order-detail-modal,
-  .profile-address-modal
-) :where(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description
-) {
+body.shop-mobile-app .shop-app-shell :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description, .ant-form-item-extra, .ant-form-item-explain, .ant-table-column-sorter, .ant-table-filter-trigger, .cart-drawer__shippingStatus, .cart-drawer__shippingGift, .cart-drawer__footerHint, .profile-payment-history__time),
+body.shop-mobile-app :where(.cart-drawer, .profile-mobile-safe-modal, .profile-payment-modal, .profile-order-detail-modal, .profile-address-modal) :where(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description) {
   color: var(--app-on-light-muted) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-tag,
-  .ant-tag-default,
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag-blue,
-  .ant-tag-cyan,
-  .ant-tag-purple,
-  .ant-tag-geekblue,
-  .ant-tag-gold,
-  .ant-tag-warning,
-  .ant-tag-orange,
-  .ant-tag-volcano,
-  .ant-tag-magenta,
-  .ant-tag-red,
-  .ant-tag-error
-) {
+body.shop-mobile-app :where(.ant-tag, .ant-tag-default, .ant-tag-green, .ant-tag-success, .ant-tag-blue, .ant-tag-cyan, .ant-tag-purple, .ant-tag-geekblue, .ant-tag-gold, .ant-tag-warning, .ant-tag-orange, .ant-tag-volcano, .ant-tag-magenta, .ant-tag-red, .ant-tag-error) {
   border-color: rgba(18, 71, 52, 0.22) !important;
   background: var(--app-chip-light) !important;
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-tag,
-  .ant-tag-default,
-  .ant-tag-green,
-  .ant-tag-success,
-  .ant-tag-blue,
-  .ant-tag-cyan,
-  .ant-tag-purple,
-  .ant-tag-geekblue,
-  .ant-tag-gold,
-  .ant-tag-warning,
-  .ant-tag-orange,
-  .ant-tag-volcano,
-  .ant-tag-magenta,
-  .ant-tag-red,
-  .ant-tag-error
-) :where(span, strong, small, .anticon) {
+body.shop-mobile-app :where(.ant-tag, .ant-tag-default, .ant-tag-green, .ant-tag-success, .ant-tag-blue, .ant-tag-cyan, .ant-tag-purple, .ant-tag-geekblue, .ant-tag-gold, .ant-tag-warning, .ant-tag-orange, .ant-tag-volcano, .ant-tag-magenta, .ant-tag-red, .ant-tag-error) :where(span, strong, small, .anticon) {
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-btn-primary,
-  .ant-btn-primary:hover,
-  .ant-btn-primary:focus,
-  .ant-btn-primary:active,
-  .ant-badge-count,
-  .ant-switch-checked,
-  .cart-drawer__shippingIcon--ready,
-  .cart-drawer__nextAction--ready .cart-drawer__nextActionIcon
-) {
+body.shop-mobile-app :where(.ant-btn-primary, .ant-btn-primary:hover, .ant-btn-primary:focus, .ant-btn-primary:active, .ant-badge-count, .ant-switch-checked, .cart-drawer__shippingIcon--ready) {
   border-color: rgba(255, 247, 240, 0.28) !important;
   background: var(--app-primary) !important;
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-btn-primary,
-  .ant-btn-primary *,
-  .ant-badge-count,
-  .ant-switch-checked,
-  .cart-drawer__shippingIcon--ready,
-  .cart-drawer__nextAction--ready .cart-drawer__nextActionIcon
-) :where(span, strong, small, .anticon) {
+body.shop-mobile-app :where(.ant-btn-primary, .ant-btn-primary *, .ant-badge-count, .ant-switch-checked, .cart-drawer__shippingIcon--ready) :where(span, strong, small, .anticon) {
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-input-number-input,
-  .ant-input-group-addon,
-  .ant-picker,
-  .ant-picker-input > input,
-  .ant-select-selector,
-  .ant-select-selection-item,
-  .ant-select-selection-placeholder,
-  .ant-segmented,
-  .ant-segmented-item,
-  .ant-radio-button-wrapper,
-  textarea.ant-input
-) {
+body.shop-mobile-app :where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-input-group-addon, .ant-picker, .ant-picker-input > input, .ant-select-selector, .ant-select-selection-item, .ant-select-selection-placeholder, .ant-radio-button-wrapper, textarea.ant-input) {
   background: var(--app-surface-strong) !important;
   color: var(--app-on-light) !important;
 }
@@ -4662,35 +3378,13 @@ body.shop-mobile-app {
   --app-danger-chip-bg: #ffe5da;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shopee-hero__main,
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .profile-overview,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) {
+body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) {
   background:
     linear-gradient(135deg, rgba(18, 71, 52, 0.99), rgba(18, 71, 52, 0.92) 56%, rgba(238, 77, 45, 0.78)) !important;
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shopee-hero__main,
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .profile-overview,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) :where(
+body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) :where(
   .ant-typography,
   .ant-typography-secondary,
   .ant-statistic-title,
@@ -4715,35 +3409,11 @@ body.shop-mobile-app .shop-app-shell :is(
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shopee-hero__main,
-  .product-list__heroBand,
-  .cart-page__hero,
-  .checkout-page__hero,
-  .coupon-center-page__hero,
-  .order-tracking-page__journey,
-  .profile-overview,
-  .wishlist-page__header,
-  .notifications-page__assistant,
-  .pet-gallery-conversion
-) :where(
-  .ant-typography-secondary,
-  .cart-page__heroContent .ant-typography,
-  .coupon-center-page__heroText,
-  .profile-overview__text,
-  .profile-overview__eyebrow,
-  .wishlist-page__header .ant-typography,
-  .notifications-page__assistantCopy .ant-typography
-) {
+body.shop-mobile-app .shop-app-shell :is(.shopee-hero__main, .product-list__heroBand, .cart-page__hero, .checkout-page__hero, .coupon-center-page__hero, .order-tracking-page__journey, .profile-overview, .wishlist-page__header, .pet-gallery-conversion) :where(.ant-typography-secondary, .cart-page__heroContent .ant-typography, .coupon-center-page__heroText, .profile-overview__text, .profile-overview__eyebrow, .wishlist-page__header .ant-typography, .notifications-page__assistantCopy .ant-typography) {
   color: var(--app-on-dark-muted) !important;
 }
 
-body.shop-mobile-app .shop-app-shell .coupon-center-page__hero :where(
-  .coupon-center-page__heroBadge,
-  .coupon-center-page__heroBadge *,
-  .coupon-center-page__statCard,
-  .coupon-center-page__statCard *
-) {
+body.shop-mobile-app .shop-app-shell .coupon-center-page__hero :where(.coupon-center-page__heroBadge, .coupon-center-page__heroBadge *, .coupon-center-page__statCard, .coupon-center-page__statCard *) {
   color: var(--app-on-light) !important;
 }
 
@@ -4753,89 +3423,22 @@ body.shop-mobile-app .shop-app-shell .coupon-center-page__hero .coupon-center-pa
   color: #8f2d17 !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shop-nav__bottomItem--active,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-payment-recommend__chip.is-active,
-  .profile-flow-focus.is-ready,
-  .profile-order-card__next--done,
-  .profile-address-readiness__stats span:first-child,
-  .profile-after-sale-panel__metrics button,
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active,
-  .coupon-center-page__couponReady,
-  .coupon-center-page__couponFit--ready,
-  .coupon-wallet__fit--ready,
-  .cart-page__nextAction--ready,
-  .cart-page__confidenceItem--ready,
-  .cart-page__checkoutPathStep--ready > span:first-child
-) {
+body.shop-mobile-app .shop-app-shell :is(.shop-nav__bottomItem--active, .profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-address-readiness__stats span:first-child, .profile-after-sale-panel__metrics button, .coupon-claim-section__filterButton--active, .coupon-wallet__filter--active, .coupon-center-page__couponReady, .coupon-center-page__couponFit--ready, .coupon-wallet__fit--ready) {
   border-color: rgba(255, 247, 240, 0.26) !important;
   background: var(--app-primary) !important;
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .shop-nav__bottomItem--active,
-  .profile-action-center__card--pay,
-  .profile-action-center__card--return,
-  .profile-mobile-entry__item--active,
-  .profile-orders__tab--active,
-  .profile-payment-recommend__chip.is-active,
-  .profile-flow-focus.is-ready,
-  .profile-order-card__next--done,
-  .profile-address-readiness__stats span:first-child,
-  .profile-after-sale-panel__metrics button,
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active,
-  .coupon-center-page__couponReady,
-  .coupon-center-page__couponFit--ready,
-  .coupon-wallet__fit--ready,
-  .cart-page__nextAction--ready,
-  .cart-page__confidenceItem--ready,
-  .cart-page__checkoutPathStep--ready
-) :where(
-  .ant-typography,
-  .ant-typography-secondary,
-  h1,
-  h2,
-  h3,
-  h4,
-  p,
-  label,
-  span,
-  strong,
-  small,
-  em,
-  b,
-  a,
-  .anticon
-) {
+body.shop-mobile-app .shop-app-shell :is(.shop-nav__bottomItem--active, .profile-action-center__card--pay, .profile-action-center__card--return, .profile-mobile-entry__item--active, .profile-orders__tab--active, .profile-address-readiness__stats span:first-child, .profile-after-sale-panel__metrics button, .coupon-claim-section__filterButton--active, .coupon-wallet__filter--active, .coupon-center-page__couponReady, .coupon-center-page__couponFit--ready, .coupon-wallet__fit--ready) :where(.ant-typography, .ant-typography-secondary, h1, h2, h3, h4, p, label, span, strong, small, em, b, a, .anticon) {
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app .shop-app-shell :is(
-  .coupon-claim-section__filterButton--active,
-  .coupon-wallet__filter--active
-) strong {
+body.shop-mobile-app .shop-app-shell :is(.coupon-claim-section__filterButton--active, .coupon-wallet__filter--active) strong {
   background: var(--app-on-dark) !important;
   color: var(--app-primary) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-btn-primary,
-  .ant-btn-primary *,
-  .ant-badge-count,
-  .ant-switch-checked,
-  .ant-switch-checked *,
-  .cart-drawer__shippingIcon--ready,
-  .cart-drawer__nextActionIcon,
-  .coupon-wallet__emptyIcon,
-  .profile-return-helper > .anticon
-) {
+body.shop-mobile-app :where(.ant-btn-primary, .ant-btn-primary *, .ant-badge-count, .ant-switch-checked, .ant-switch-checked *, .cart-drawer__shippingIcon--ready, .cart-drawer__nextActionIcon, .coupon-wallet__emptyIcon) {
   color: var(--app-on-dark) !important;
 }
 
@@ -4854,91 +3457,26 @@ body.shop-mobile-app :where(
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu-item,
-  .ant-dropdown-menu-submenu-title,
-  .ant-select-item,
-  .ant-select-item-option-content,
-  .ant-cascader-menu,
-  .ant-cascader-menu-item,
-  .ant-picker-panel,
-  .ant-picker-header,
-  .ant-picker-cell,
-  .ant-picker-content th,
-  .ant-segmented,
-  .ant-segmented-item,
-  .ant-radio-button-wrapper,
-  .ant-checkbox-wrapper
-) {
+body.shop-mobile-app :where(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title, .ant-select-item, .ant-select-item-option-content, .ant-picker-panel, .ant-picker-header, .ant-picker-cell, .ant-picker-content th, .ant-radio-button-wrapper, .ant-checkbox-wrapper) {
   background-color: transparent !important;
   color: var(--app-on-light) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu-item-active,
-  .ant-dropdown-menu-item-selected,
-  .ant-dropdown-menu-submenu-title-active,
-  .ant-select-item-option-active,
-  .ant-select-item-option-selected,
-  .ant-cascader-menu-item-active,
-  .ant-cascader-menu-item:hover,
-  .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner,
-  .ant-segmented-item-selected,
-  .ant-radio-button-wrapper-checked,
-  .ant-pagination-item-active
-) {
+body.shop-mobile-app :where(.ant-dropdown-menu-item-active, .ant-dropdown-menu-item-selected, .ant-dropdown-menu-submenu-title-active, .ant-select-item-option-active, .ant-select-item-option-selected, .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner, .ant-radio-button-wrapper-checked, .ant-pagination-item-active) {
   border-color: rgba(255, 247, 240, 0.26) !important;
   background: var(--app-primary) !important;
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-dropdown-menu-item-active,
-  .ant-dropdown-menu-item-selected,
-  .ant-dropdown-menu-submenu-title-active,
-  .ant-select-item-option-active,
-  .ant-select-item-option-selected,
-  .ant-cascader-menu-item-active,
-  .ant-cascader-menu-item:hover,
-  .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner,
-  .ant-segmented-item-selected,
-  .ant-radio-button-wrapper-checked,
-  .ant-pagination-item-active
-) :where(span, strong, small, .anticon) {
+body.shop-mobile-app :where(.ant-dropdown-menu-item-active, .ant-dropdown-menu-item-selected, .ant-dropdown-menu-submenu-title-active, .ant-select-item-option-active, .ant-select-item-option-selected, .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner, .ant-radio-button-wrapper-checked, .ant-pagination-item-active) :where(span, strong, small, .anticon) {
   color: var(--app-on-dark) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-tabs-tab-active,
-  .ant-tabs-tab-active .ant-tabs-tab-btn,
-  .ant-steps-item-process .ant-steps-item-title,
-  .ant-steps-item-process .ant-steps-item-description,
-  .ant-steps-item-finish .ant-steps-item-title,
-  .ant-steps-item-finish .ant-steps-item-description
-) {
+body.shop-mobile-app :where(.ant-tabs-tab-active, .ant-tabs-tab-active .ant-tabs-tab-btn) {
   color: var(--app-primary) !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-alert-success,
-  .ant-alert-info,
-  .ant-alert-warning,
-  .ant-alert-error,
-  .ant-result,
-  .ant-empty,
-  .ant-table-placeholder
-) :where(
-  .ant-alert-message,
-  .ant-alert-description,
-  .ant-result-title,
-  .ant-result-subtitle,
-  .ant-empty-description,
-  .ant-typography,
-  span,
-  strong,
-  small,
-  p
-) {
+body.shop-mobile-app :where(.ant-alert-success, .ant-alert-info, .ant-alert-warning, .ant-alert-error, .ant-empty, .ant-table-placeholder) :where(.ant-alert-message, .ant-alert-description, .ant-empty-description, .ant-typography, span, strong, small, p) {
   color: var(--app-on-light) !important;
 }
 
@@ -5013,22 +3551,7 @@ body.shop-mobile-app .shop-app-shell--checkout-flow .checkout-page__submitReview
   margin-left: 0 !important;
 }
 
-body.shop-mobile-app :where(
-  .ant-modal-root,
-  .ant-modal-mask,
-  .ant-modal-wrap,
-  .ant-drawer,
-  .ant-drawer-mask,
-  .ant-drawer-content-wrapper,
-  .ant-dropdown,
-  .ant-select-dropdown,
-  .ant-cascader-dropdown,
-  .ant-picker-dropdown,
-  .ant-popover,
-  .ant-message,
-  .ant-notification,
-  .shop-mobile-popup-layer
-) {
+body.shop-mobile-app :where(.ant-modal-root, .ant-modal-mask, .ant-modal-wrap, .ant-drawer, .ant-drawer-mask, .ant-drawer-content-wrapper, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, .shop-mobile-popup-layer) {
   z-index: var(--shop-mobile-overlay-z) !important;
 }
 
@@ -5224,13 +3747,7 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__authActions .ant
 
 /* Native App header hit-area guard: keep core icon actions at commercial tap size. */
 
-body.shop-mobile-app :where(
-  .shop-nav__mobile-locale,
-  .shop-nav__secondary-action,
-  .shop-nav__actions button[aria-label],
-  .shop-nav__actions a[aria-label],
-  .shop-nav__actions .shop-nav__admin
-) {
+body.shop-mobile-app :where(.shop-nav__mobile-locale, .shop-nav__secondary-action, .shop-nav__actions button[aria-label], .shop-nav__actions a[aria-label], .shop-nav__actions .shop-nav__admin) {
   flex: 0 0 44px !important;
   width: 44px !important;
   min-width: 44px !important;
@@ -5251,10 +3768,6 @@ body.shop-mobile-app .shop-nav__bottomBar {
   align-items: stretch !important;
   justify-items: stretch !important;
   column-gap: 2px !important;
-}
-
-body.shop-mobile-app .shop-nav__bottomItem--support {
-  display: none !important;
 }
 
 body.shop-mobile-app .shop-nav__bottomItem--home {
@@ -5647,27 +4160,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav__bottomItem--acti
   transform: none !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-card-body,
-  .ant-card-head,
-  .ant-list,
-  .ant-list-item,
-  .shopee-product,
-  .shopee-mobile-quick-panel button,
-  .shopee-coupon-entry,
-  .shopee-categories button,
-  .product-list__card,
-  .product-list__toolbar,
-  .product-list__mobileNextStep,
-  .product-list__mobileConversionBar,
-  .cart-page__summaryStripCard,
-  .cart-page__recentRecovery,
-  .cart-page__savedCard,
-  .checkout-page__sectionCard,
-  .checkout-page__paymentMethod,
-  .checkout-page__mobilePayBar
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .shopee-product, .shopee-mobile-quick-panel button, .shopee-categories button, .product-list__card, .product-list__toolbar, .product-list__mobileNextStep, .product-list__mobileConversionBar, .cart-page__summaryStripCard, .cart-page__recentRecovery, .cart-page__savedCard, .checkout-page__sectionCard, .checkout-page__paymentMethod, .checkout-page__mobilePayBar) {
   border-color: var(--app-polish-line) !important;
   background: var(--app-polish-surface) !important;
   color: var(--app-polish-ink) !important;
@@ -5675,23 +4168,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
   box-shadow: var(--app-polish-shadow) !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .ant-card,
-  .ant-card-body,
-  .ant-card-head,
-  .ant-list,
-  .ant-list-item,
-  .shopee-product,
-  .product-list__card,
-  .product-list__toolbar,
-  .product-list__mobileNextStep,
-  .product-list__mobileConversionBar,
-  .cart-page__summaryStripCard,
-  .cart-page__recentRecovery,
-  .cart-page__savedCard,
-  .checkout-page__sectionCard,
-  .checkout-page__paymentMethod
-) :where(
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-card, .ant-card-body, .ant-card-head, .ant-list, .ant-list-item, .shopee-product, .product-list__card, .product-list__toolbar, .product-list__mobileNextStep, .product-list__mobileConversionBar, .cart-page__summaryStripCard, .cart-page__recentRecovery, .cart-page__savedCard, .checkout-page__sectionCard, .checkout-page__paymentMethod) :where(
   .ant-typography,
   h1,
   h2,
@@ -5709,17 +4186,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
   -webkit-text-fill-color: var(--app-polish-ink) !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .ant-typography-secondary,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.ant-typography-secondary, .ant-card-meta-description, .ant-list-item-meta-description) {
   color: var(--app-polish-muted) !important;
   -webkit-text-fill-color: var(--app-polish-muted) !important;
 }
 
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shopee-home,
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list-page,
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .cart-page,
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .checkout-page,
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-detail-page {
@@ -5772,13 +4244,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shopee-categories button {
   padding: 8px 6px !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shopee-categories :where(img, .shopee-category__image) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shopee-categories :where(img) {
   width: 44px !important;
   height: 44px !important;
   border-radius: 8px !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shopee-products,
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list__grid.ant-row {
   gap: 8px !important;
 }
@@ -5880,16 +4351,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list__mobileNextSt
   align-items: center !important;
   gap: 8px !important;
   padding: 10px 12px !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list__mobileNextStepCopy strong {
-  font-size: 15px !important;
-  line-height: 1.2 !important;
-  text-transform: none !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .product-list__mobileNextStepCopy .ant-typography {
-  display: none !important;
 }
 
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list:not(.product-list--empty) .product-list__mobileConversionBar {
@@ -6342,16 +4803,14 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn
   -webkit-text-fill-color: #124734 !important;
 }
 
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button,
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry {
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button {
   border-color: rgba(18, 71, 52, 0.14) !important;
   background: #ffffff !important;
   color: #173f2b !important;
   -webkit-text-fill-color: #173f2b !important;
 }
 
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button :where(span, strong),
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry :where(strong, span:not(.shopee-coupon-entry__icon), .ant-typography) {
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button :where(span, strong) {
   color: #173f2b !important;
   -webkit-text-fill-color: #173f2b !important;
 }
@@ -6360,23 +4819,6 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel__ic
   background: #eaf4ef !important;
   color: #124734 !important;
   -webkit-text-fill-color: #124734 !important;
-}
-
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon {
-  background: #124734 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry--deal .shopee-coupon-entry__icon {
-  background: #8f2d17 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon :where(.anticon, svg) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
 }
 
 /* Submitted BUG closure: native product options must tap immediately and remain readable. */
@@ -6631,8 +5073,7 @@ body.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__actionSummary {
 
 body.shop-mobile-app .shop-app-shell--product-list .product-list__search .ant-input-search-button,
 body.shop-mobile-app .shop-app-shell--product-list .product-list__filterButton.ant-btn,
-body.shop-mobile-app .order-tracking-page .order-tracking-page__lookupButton.ant-btn,
-body.shop-mobile-app .browsing-history-page .browsing-history__tools .ant-btn {
+body.shop-mobile-app .order-tracking-page .order-tracking-page__lookupButton.ant-btn {
   min-width: 44px !important;
   min-height: 44px !important;
   height: 44px !important;
@@ -6688,25 +5129,12 @@ body.shop-mobile-app .shop-app-shell--auth-flow .register-page__brand {
   color: #173f2b !important;
 }
 
-body.shop-mobile-app .shop-app-shell--auth-flow :where(
-  .register-page__cardHint,
-  .register-page__footer,
-  .register-page__codeHint,
-  .register-page__title,
-  .register-page__card .ant-form-item-label > label,
-  .register-page__card .ant-form-item-explain
-) {
+body.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__cardHint, .register-page__footer, .register-page__codeHint, .register-page__title, .register-page__card .ant-form-item-label > label, .register-page__card .ant-form-item-explain) {
   color: #3f5147 !important;
   opacity: 1 !important;
 }
 
-body.shop-mobile-app .shop-app-shell--auth-flow .register-page__card :where(
-  .ant-input,
-  .ant-input-affix-wrapper,
-  .ant-select-selector,
-  .ant-input-group-addon,
-  .ant-btn
-) {
+body.shop-mobile-app .shop-app-shell--auth-flow .register-page__card :where(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-group-addon, .ant-btn) {
   min-height: 44px !important;
   border-radius: 13px !important;
 }
@@ -6754,39 +5182,14 @@ html.shop-mobile-app-root {
   overflow-x: hidden !important;
 }
 
-body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer, .ant-popover, .ant-dropdown, .ant-select-dropdown, .ant-cascader-dropdown, .ant-picker-dropdown) :is(
-  button,
-  a[role="button"],
-  .ant-btn,
-  .ant-input-affix-wrapper,
-  .ant-input-number,
-  .ant-select-selector,
-  .ant-picker,
-  .ant-radio-button-wrapper,
-  .ant-segmented-item,
-  .ant-pagination-item,
-  .ant-pagination-prev,
-  .ant-pagination-next,
-  .ant-upload,
-  .ant-upload-select,
-  .ant-tabs-tab,
-  .ant-switch
-) {
+body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer, .ant-popover, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown) :is(button, a[role="button"], .ant-btn, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-radio-button-wrapper, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-upload, .ant-upload-select, .ant-tabs-tab, .ant-switch) {
   box-sizing: border-box !important;
   min-height: 44px !important;
   touch-action: manipulation !important;
   -webkit-tap-highlight-color: transparent !important;
 }
 
-body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer, .ant-popover, .ant-dropdown, .ant-select-dropdown, .ant-cascader-dropdown, .ant-picker-dropdown) :is(
-  .ant-btn-icon-only,
-  .ant-modal-close,
-  .ant-drawer-close,
-  .ant-pagination-prev,
-  .ant-pagination-next,
-  button[aria-label],
-  a[aria-label][role="button"]
-) {
+body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer, .ant-popover, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown) :is(.ant-btn-icon-only, .ant-modal-close, .ant-drawer-close, .ant-pagination-prev, .ant-pagination-next, button[aria-label], a[aria-label][role="button"]) {
   min-width: 44px !important;
 }
 
@@ -6802,28 +5205,7 @@ body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-mo
   font-size: 16px !important;
 }
 
-body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer) :is(
-  small,
-  .ant-tag,
-  .ant-badge-status-text,
-  .ant-form-item-explain,
-  .ant-card-meta-description,
-  .ant-list-item-meta-description,
-  [class*="__badge"],
-  [class*="__Badge"],
-  [class*="__fit"],
-  [class*="__Fit"],
-  [class*="__hint"],
-  [class*="__Hint"],
-  [class*="__label"],
-  [class*="__Label"],
-  [class*="__meta"],
-  [class*="__Meta"],
-  [class*="__signal"],
-  [class*="__Signal"],
-  [class*="__tag"],
-  [class*="__Tag"]
-) {
+body.shop-mobile-app.shop-mobile-app :is(.shop-app-shell, .admin-layout, .ant-modal-root, .ant-drawer) :is(small, .ant-tag, .ant-badge-status-text, .ant-form-item-explain, .ant-card-meta-description, .ant-list-item-meta-description, [class*="__badge"], [class*="__Badge"], [class*="__fit"], [class*="__Fit"], [class*="__hint"], [class*="__Hint"], [class*="__label"], [class*="__Label"], [class*="__meta"], [class*="__Meta"], [class*="__signal"], [class*="__Signal"], [class*="__tag"], [class*="__Tag"]) {
   font-size: 12px !important;
   line-height: 1.3 !important;
 }
@@ -6963,14 +5345,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-hom
 
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:not(:first-child) :where(span, .anticon),
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-hero__actions .ant-btn:not(:first-child) svg,
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry :where(strong, span:not(.shopee-coupon-entry__icon), .ant-typography),
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button :where(span, strong) {
   color: #173f2b !important;
   -webkit-text-fill-color: #173f2b !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button,
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-mobile-quick-panel button {
   border-color: rgba(18, 71, 52, 0.14) !important;
   background: #ffffff !important;
   color: #173f2b !important;
@@ -6981,21 +5361,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-hom
   background: #eaf4ef !important;
   color: #124734 !important;
   -webkit-text-fill-color: #124734 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon {
-  background: #124734 !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry--deal .shopee-coupon-entry__icon {
-  background: #8f2d17 !important;
-}
-
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home .shopee-coupon-entry__icon :where(.anticon, svg) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
 }
 
 body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-detail-page .product-option-radio {
@@ -7309,13 +5674,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
    so visible native header controls need the last word here. */
 @media (max-width: 780px) {
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brand,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__control,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__input-search-button,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__submit {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__more-trigger,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__actions > .shop-nav__cart-action,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__control,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__submit {
     box-sizing: border-box !important;
     height: 44px !important;
     min-height: 44px !important;
@@ -7332,7 +5696,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     max-width: 44px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__input-search-button,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__search .shop-search-field__submit {
     width: 46px !important;
     min-width: 46px !important;
@@ -7391,10 +5754,9 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .browsing-history-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .pet-gallery-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .stock-alerts-page {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .pet-gallery-page,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .stock-alerts-page {
     padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 22px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
@@ -7469,67 +5831,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     top: auto !important;
     z-index: auto !important;
     margin-bottom: 12px !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message {
-    position: absolute !important;
-    top: calc(8px + env(safe-area-inset-top, 0px)) !important;
-    right: 10px !important;
-    left: 10px !important;
-    z-index: var(--shop-z-inline-floating) !important;
-    width: auto !important;
-    max-height: 46px !important;
-    overflow: hidden !important;
-    padding: 0 !important;
-    pointer-events: none !important;
-    transform: none !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice-wrapper {
-    width: 100% !important;
-    transform: none !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice-wrapper:nth-of-type(n + 2) {
-    display: none !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice {
-    width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice:nth-of-type(n + 2) {
-    display: none !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice-content {
-    box-sizing: border-box !important;
-    width: 100% !important;
-    min-height: 42px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 8px !important;
-    padding: 8px 12px !important;
-    border: 1px solid rgba(18, 71, 52, 0.14) !important;
-    border-radius: 8px !important;
-    background: rgba(255, 255, 255, 0.96) !important;
-    color: #173f2b !important;
-    font-size: 12px !important;
-    font-weight: 800 !important;
-    line-height: 1.25 !important;
-    box-shadow: 0 10px 24px rgba(18, 71, 52, 0.16) !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .ant-message-notice-content > span:last-child {
-    min-width: 0 !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
   }
 }
 
@@ -7962,8 +6263,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .pet-finder-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .pet-gallery-page,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .browsing-history-page {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .pet-gallery-page {
     padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 96px + env(safe-area-inset-bottom, 0px)) !important;
     scroll-padding-bottom: calc(var(--shop-mobile-bottom-nav-height, 72px) + 110px + env(safe-area-inset-bottom, 0px)) !important;
   }
@@ -8017,8 +6317,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__insightStats,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__summaryBar,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals {
     width: 100% !important;
     max-width: 100% !important;
     display: grid !important;
@@ -8033,8 +6332,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__insightStats .ant-tag,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__summaryCard,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals span {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals span {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -8048,12 +6346,11 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
 
 @media (max-width: 380px) {
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .order-management-page__summaryGrid,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .review-ops-panel__metrics,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .user-management-page__healthGrid,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .profile-action-center__cards,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__insightStats,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__summaryBar,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .review-ops-panel__metrics,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .user-management-page__healthGrid,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .profile-action-center__cards,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .support-management__insightStats,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .notifications-page__actionSignals {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
@@ -8201,14 +6498,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-de
     max-width: 100% !important;
     overflow-wrap: anywhere !important;
     white-space: normal !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .review-management-page__table .ant-rate {
-    max-width: 100% !important;
-    display: inline-flex !important;
-    flex-wrap: wrap !important;
-    gap: 2px !important;
-    font-size: 16px !important;
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .review-management-page__table .ant-space {
@@ -8419,20 +6708,20 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     padding: 14px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .registry-management__actions, .traffic-control__actions, .alert-management__actions) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .traffic-control__actions, .alert-management__actions) {
     width: 100% !important;
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .registry-management__actions, .traffic-control__actions, .alert-management__actions) .ant-space-item,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .registry-management__actions, .traffic-control__actions, .alert-management__actions) .ant-btn {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .traffic-control__actions, .alert-management__actions) .ant-space-item,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .traffic-control__actions, .alert-management__actions) .ant-btn {
     width: 100% !important;
     min-width: 0 !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__stats, .log-management__stats, .config-center__stats, .registry-management__stats, .traffic-control__stats, .alert-management__summary) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__stats, .log-management__stats, .config-center__stats, .registry-management__stats, .traffic-control__stats) {
     width: 100% !important;
     max-width: 100% !important;
     display: grid !important;
@@ -8482,8 +6771,8 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .registry-management__actions, .traffic-control__actions, .alert-management__actions),
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__stats, .log-management__stats, .config-center__stats, .registry-management__stats, .traffic-control__stats, .alert-management__summary) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__actions, .log-management__actions, .config-center__actions, .traffic-control__actions, .alert-management__actions),
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .admin-layout__content :where(.ip-blacklist__stats, .log-management__stats, .config-center__stats, .registry-management__stats, .traffic-control__stats) {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
@@ -8598,31 +6887,14 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     overflow-x: hidden !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page:not(.cart-page--empty) :where(
-    .cart-page__hero,
-    .cart-page__heroContent,
-    .cart-page__heroStats,
-    .cart-page__summaryStrip,
-    .cart-page__summaryStripCard,
-    .cart-page__bulkActions,
-    .cart-page__readiness,
-    .cart-page__nextAction,
-    .cart-page__mobileList,
-    .cart-page__mobileItem,
-    .cart-page__summary,
-    .cart-page__savedCard,
-    .cart-page__savedGrid,
-    .cart-page__savedItem
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page:not(.cart-page--empty) :where(.cart-page__hero, .cart-page__heroContent, .cart-page__heroStats, .cart-page__summaryStrip, .cart-page__summaryStripCard, .cart-page__bulkActions, .cart-page__mobileList, .cart-page__mobileItem, .cart-page__summary, .cart-page__savedCard, .cart-page__savedGrid, .cart-page__savedItem) {
     min-width: 0 !important;
     max-width: 100% !important;
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__hero,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__summaryStrip,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__readiness,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__nextAction,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__summaryStrip,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--cart .cart-page__summary {
     margin-right: 0 !important;
     margin-left: 0 !important;
   }
@@ -8976,22 +7248,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     align-items: stretch !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy span,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy strong {
-    max-width: 100% !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
-    white-space: normal !important;
-    overflow-wrap: break-word !important;
-  }
-
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
@@ -9267,29 +7523,20 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 
 /* APP auth closure: verification-code controls, links and primary CTAs stay readable on 360-430px WebView. */
 @media (max-width: 520px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) :where(.ant-input-group, .ant-input-wrapper) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) :where(.ant-input-group, .ant-input-wrapper) {
     width: 100% !important;
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 8px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) .ant-input-group .ant-input-affix-wrapper {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) .ant-input-group .ant-input-affix-wrapper {
     width: 100% !important;
     border: 1px solid rgba(18, 71, 52, 0.18) !important;
     border-radius: 13px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) .ant-input-group-addon {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) .ant-input-group-addon {
     width: 100% !important;
     display: block !important;
     border: 0 !important;
@@ -9297,10 +7544,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     padding: 0 !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField .ant-input-group-addon .ant-btn,
-    .shopee-login-form__field--code .shopee-login-codeButton
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField .ant-input-group-addon .ant-btn, .shopee-login-form__field--code .shopee-login-codeButton) {
     width: 100% !important;
     max-width: none !important;
     min-height: 44px !important;
@@ -9314,31 +7558,18 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     white-space: normal !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__footer a,
-    .register-page__legalNotice a,
-    .shopee-login-links a,
-    .shopee-login-links button,
-    .shopee-login-quickLinks a,
-    .shopee-login-quickLinks button
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__footer a, .register-page__legalNotice a, .shopee-login-links a, .shopee-login-links button, .shopee-login-quickLinks a, .shopee-login-quickLinks button) {
     text-decoration: none !important;
     text-underline-offset: 0 !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__card .ant-btn-primary,
-    .shopee-login-card .ant-btn-primary
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__card .ant-btn-primary, .shopee-login-card .ant-btn-primary) {
     border-color: #124734 !important;
     background: #124734 !important;
     color: #ffffff !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__card .ant-btn-primary,
-    .shopee-login-card .ant-btn-primary
-  ) :where(span, .anticon) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__card .ant-btn-primary, .shopee-login-card .ant-btn-primary) :where(span, .anticon) {
     color: #ffffff !important;
   }
 }
@@ -9346,23 +7577,13 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 /* UI-20260607-55: auth APP forms need readable brand CTAs, unclipped
    verification-code controls, and link styling that does not look like web chrome. */
 @media (max-width: 860px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__card,
-    .shopee-login-card,
-    .register-page__card .ant-form,
-    .shopee-login-form,
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__card, .shopee-login-card, .register-page__card .ant-form, .shopee-login-form, .register-page__codeField, .shopee-login-form__field--code) {
     min-width: 0 !important;
     max-width: 100% !important;
     overflow: visible !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__card .ant-btn-primary,
-    .shopee-login-card .ant-btn-primary
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__card .ant-btn-primary, .shopee-login-card .ant-btn-primary) {
     border-color: #a8321f !important;
     background: #a8321f !important;
     color: #ffffff !important;
@@ -9370,18 +7591,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     box-shadow: none !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__card .ant-btn-primary,
-    .shopee-login-card .ant-btn-primary
-  ) :where(span, .anticon) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__card .ant-btn-primary, .shopee-login-card .ant-btn-primary) :where(span, .anticon) {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) :where(.ant-input-group, .ant-input-wrapper) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) :where(.ant-input-group, .ant-input-wrapper) {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -9390,10 +7605,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     gap: 8px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) :where(.ant-input-group .ant-input-affix-wrapper, .ant-input-group > .ant-input) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) :where(.ant-input-group .ant-input-affix-wrapper, .ant-input-group > .ant-input) {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -9401,10 +7613,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     border-radius: 13px !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField,
-    .shopee-login-form__field--code
-  ) .ant-input-group-addon {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField, .shopee-login-form__field--code) .ant-input-group-addon {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -9414,10 +7623,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     padding: 0 !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__codeField .ant-input-group-addon .ant-btn,
-    .shopee-login-form__field--code .shopee-login-codeButton
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__codeField .ant-input-group-addon .ant-btn, .shopee-login-form__field--code .shopee-login-codeButton) {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -9449,14 +7655,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     overflow-wrap: anywhere !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(
-    .register-page__footer a,
-    .register-page__legalNotice a,
-    .shopee-login-links a,
-    .shopee-login-links button,
-    .shopee-login-quickLinks a,
-    .shopee-login-quickLinks button
-  ) {
+  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--auth-flow :where(.register-page__footer a, .register-page__legalNotice a, .shopee-login-links a, .shopee-login-links button, .shopee-login-quickLinks a, .shopee-login-quickLinks button) {
     min-width: 44px !important;
     min-height: 44px !important;
     display: inline-flex !important;
@@ -9505,21 +7704,6 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__heroStats span {
     min-width: 0 !important;
     overflow: visible !important;
-    text-overflow: clip !important;
-    white-space: normal !important;
-    overflow-wrap: anywhere !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__heroBadges,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__heroBadges {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--coupon-center .coupon-center-page__heroBadges span,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.coupon-center-page) .coupon-center-page__heroBadges span {
-    justify-content: flex-start !important;
-    overflow: visible !important;
-    text-align: left !important;
     text-overflow: clip !important;
     white-space: normal !important;
     overflow-wrap: anywhere !important;
@@ -9911,12 +8095,8 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     overflow-x: hidden !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-insights,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-insights,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-actions,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-actions,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion {
     width: 100% !important;
     max-width: 100% !important;
     display: grid !important;
@@ -9927,39 +8107,12 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     mask-image: none !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-insights,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-insights,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card {
-    min-height: 0 !important;
-    padding: 12px !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-insights__copy,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-insights__copy,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion > div:first-child,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion > div:first-child {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion > div:first-child {
     min-width: 0 !important;
     max-width: 100% !important;
     align-items: stretch !important;
     overflow: visible !important;
-  }
-
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-insights__grid,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-insights__grid {
-    width: 100% !important;
-    max-width: 100% !important;
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    gap: 8px !important;
-    margin-inline: 0 !important;
-    padding-inline: 0 !important;
-    overflow: visible !important;
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
-    touch-action: manipulation !important;
   }
 
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-insights__item,
@@ -9992,10 +8145,8 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     line-height: 1.25 !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card .ant-space,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card .ant-space,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion__actions,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions {
     width: 100% !important;
     max-width: 100% !important;
     display: grid !important;
@@ -10004,14 +8155,10 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
     justify-content: stretch !important;
   }
 
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card .ant-space-item,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card .ant-space-item,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card .ant-btn,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card .ant-btn,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion__actions .ant-space-item,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions .ant-space-item,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion__actions .ant-btn,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions .ant-btn {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions .ant-space-item,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion__actions .ant-btn,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions .ant-btn {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -10106,10 +8253,8 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 }
 
 @media (max-width: 380px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-action-card .ant-space,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-action-card .ant-space,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--pet-gallery .pet-gallery-conversion__actions,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app:has(.pet-gallery-page) .pet-gallery-conversion__actions {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
@@ -10415,12 +8560,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-nav .shop-nav__brandC
 
 /* Final native CTA closure. This stays after route CSS so WebView text fill
    cannot be replaced by the broad page readability rules. */
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn,
-  .shopee-hero__authActions .home-btn,
-  .shopee-hero__featuredActions .home-btn,
-  .shopee-hero__spotlight .home-btn
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(.shopee-hero__actions .home-btn, .shopee-hero__authActions .home-btn, .shopee-hero__featuredActions .home-btn) {
   border-color: rgba(18, 71, 52, 0.22) !important;
   background: #ffffff !important;
   color: #173f2b !important;
@@ -10428,23 +8568,14 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-hom
   opacity: 1 !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn:first-child,
-  .shopee-hero__featuredActions .home-btn--primary,
-  .shopee-hero__spotlight .home-btn--primary
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(.shopee-hero__actions .home-btn:first-child, .shopee-hero__featuredActions .home-btn--primary) {
   border-color: #124734 !important;
   background: #124734 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(
-  .shopee-hero__actions .home-btn,
-  .shopee-hero__authActions .home-btn,
-  .shopee-hero__featuredActions .home-btn,
-  .shopee-hero__spotlight .home-btn
-) :where(span, strong, small, .anticon, svg, svg *) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .shopee-home :is(.shopee-hero__actions .home-btn, .shopee-hero__authActions .home-btn, .shopee-hero__featuredActions .home-btn) :where(span, strong, small, .anticon, svg, svg *) {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   fill: currentColor !important;
@@ -10459,15 +8590,7 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-li
   opacity: 1 !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-list__actionButton.ant-btn-primary :where(
-  .ant-btn-icon,
-  .shop-button__icon,
-  .shop-button__label,
-  .product-list__actionLabel,
-  .anticon,
-  svg,
-  svg *
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-list__actionButton.ant-btn-primary :where(.ant-btn-icon, .shop-button__icon, .shop-button__label, .product-list__actionLabel, .anticon, svg, svg *) {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   fill: currentColor !important;
@@ -10572,23 +8695,13 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .product-li
 /* Keep Hero statistics readable while the asynchronous contrast guard loads.
    These surfaces are light panels inside dark mobile Heroes, so they need an
    explicit dark-text treatment instead of inheriting the Hero foreground. */
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .profile-overview__stat,
-  .pet-gallery-hero__stats,
-  .pet-gallery-hero__stats .pet-gallery-hero__stat,
-  .coupon-center-page__statCard
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profile-overview__stat, .pet-gallery-hero__stats, .pet-gallery-hero__stats .pet-gallery-hero__stat, .coupon-center-page__statCard) {
   border-color: rgba(18, 71, 52, 0.22) !important;
   background: #fbfdfb !important;
   color: #102f22 !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .profile-overview__stat,
-  .pet-gallery-hero__stats,
-  .pet-gallery-hero__stats .pet-gallery-hero__stat,
-  .coupon-center-page__statCard
-) :where(strong, span, .ant-typography, .anticon) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profile-overview__stat, .pet-gallery-hero__stats, .pet-gallery-hero__stats .pet-gallery-hero__stat, .coupon-center-page__statCard) :where(strong, span, .ant-typography, .anticon) {
   color: #102f22 !important;
   -webkit-text-fill-color: #102f22 !important;
 }
@@ -10616,22 +8729,14 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell .coupon-cen
   stroke: currentColor !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .profile-overview .ant-btn-default,
-  .pet-gallery-hero .ant-btn-default,
-  .coupon-center-page__heroBadge
-) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profile-overview .ant-btn-default, .pet-gallery-hero .ant-btn-default, .coupon-center-page__heroBadge) {
   border-color: rgba(18, 71, 52, 0.22) !important;
   background: #fff4e8 !important;
   color: #173f2b !important;
   -webkit-text-fill-color: #173f2b !important;
 }
 
-body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(
-  .profile-overview .ant-btn-default,
-  .pet-gallery-hero .ant-btn-default,
-  .coupon-center-page__heroBadge
-) :where(span, strong, small, .anticon, svg, svg *) {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell :is(.profile-overview .ant-btn-default, .pet-gallery-hero .ant-btn-default, .coupon-center-page__heroBadge) :where(span, strong, small, .anticon, svg, svg *) {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   fill: currentColor !important;
