@@ -611,19 +611,17 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                       </ShopTag>
                     )}
                   </div>
-                  <div className="product-price-delivery">
-                    <span><ShopIcon path={SI.truck} /> {deliveryPromise.enabled ? t('pages.productDetail.deliveryPromise', { window: deliveryPromise.windowText }) : productShippingText}</span>
-                    <span><ShopIcon path={SI.checkCircle} /> {productFreeShippingText}</span>
-                  </div>
-                  <div
-                    className="product-mobile-promo"
-                    role={limitedTimePromoActive ? 'status' : undefined}
-                    aria-live={limitedTimePromoActive ? 'polite' : undefined}
-                    aria-atomic={limitedTimePromoActive ? 'true' : undefined}
-                  >
-                    <span>{limitedTimePromoActive ? t('pages.productDetail.limitedTimeCountdown') : productFreeShippingText}</span>
-                    <strong>{limitedTimePromoActive ? formatCountdown(limitedTimeRemaining) : t('pages.productDetail.authentic')}</strong>
-                  </div>
+                  {limitedTimePromoActive ? (
+                    <div
+                      className="product-mobile-promo"
+                      role={limitedTimePromoActive ? 'status' : undefined}
+                      aria-live={limitedTimePromoActive ? 'polite' : undefined}
+                      aria-atomic={limitedTimePromoActive ? 'true' : undefined}
+                    >
+                      <span>{limitedTimePromoActive ? t('pages.productDetail.limitedTimeCountdown') : productFreeShippingText}</span>
+                      <strong>{limitedTimePromoActive ? formatCountdown(limitedTimeRemaining) : t('pages.productDetail.authentic')}</strong>
+                    </div>
+                  ) : null}
 
 	                  <div className="product-compact-signals">
 	                    <span className={isLowStock ? 'product-detail__stockMeta product-detail__stockMeta--low' : 'product-detail__stockMeta'}>
@@ -640,12 +638,31 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   data-testid="product-confidence-strip"
                   aria-label={t('pages.productDetail.service')}
                 >
-                  {confidenceDeliveryWindow ? (
-                    <li className="product-confidence-strip__item">
+                  <li className="product-confidence-strip__item">
+                    <a
+                      href="#product-cp-estimator"
+                      className="product-confidence-strip__anchor"
+                      data-testid="product-confidence-delivery-anchor"
+                      onClick={(event) => {
+                        const target = document.getElementById('product-cp-estimator');
+                        if (target) {
+                          event.preventDefault();
+                          if (typeof target.scrollIntoView === 'function') {
+                            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }
+                          const input = target.querySelector<HTMLInputElement>('input');
+                          input?.focus();
+                        }
+                      }}
+                    >
                       <ShopIcon path={SI.truck} aria-hidden="true" />
-                      <span>{t('pages.productDetail.confidenceDelivery', { window: confidenceDeliveryWindow })}</span>
-                    </li>
-                  ) : null}
+                      <span>
+                        {confidenceDeliveryWindow
+                          ? t('pages.productDetail.confidenceDelivery', { window: confidenceDeliveryWindow })
+                          : productShippingText}
+                      </span>
+                    </a>
+                  </li>
                   <li className={`product-confidence-strip__item${confidenceFreeShippingRemaining <= 0 ? ' product-confidence-strip__item--positive' : ''}`}>
                     <ShopIcon path={SI.checkCircle} aria-hidden="true" />
                     <span>
@@ -746,46 +763,93 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                             </div>
                           ) : null}
                         </div>
-                        <div
-                          className="product-option-radio"
-                          role="radiogroup"
-                          aria-label={optionGroupLabel}
-                        >
-                          {group.values.map((value) => {
+                        {(() => {
+                          const optionEntries = group.values.map((value) => {
                             const stockState = getOptionValueStockState(variants, selectedOptions, group.name, value);
-                            const disabled = stockState === 'unavailable';
-                            const optionOutOfStock = stockState === 'out-of-stock';
-                            const selected = selectedOptions[group.name] === value;
-                            const optionLabel = getLocalizedOptionLabel(value, language);
-                            const optionAriaLabel = disabled
-                              ? `${optionLabel} (${t('pages.cart.unavailable')})`
-                              : optionOutOfStock
-                                ? `${optionLabel} (${t('pages.productDetail.soldOut')})`
-                                : optionLabel;
-                            return (
-                              <button
-                                key={value}
-                                type="button"
-                                role="radio"
-                                data-option-stock-state={stockState}
-                                className={`product-option-radio__option${selected ? ' product-option-radio__option--selected' : ''}${disabled ? ' product-option-radio__option--disabled' : ''}${optionOutOfStock ? ' product-option-radio__option--out-of-stock' : ''}`}
-                                aria-checked={selected}
-                                aria-label={optionAriaLabel}
-                                title={optionAriaLabel}
-                                disabled={disabled}
-                                onClick={() => {
-                                  if (!disabled) selectOptionValue(group.name, value);
-                                }}
-                              >
-                                {selected ? <ShopIcon path={SI.checkCircle} className="product-option-radio__check" /> : null}
-                                <span className={optionOutOfStock ? 'product-option-radio__label--soldOut' : undefined}>{optionLabel}</span>
-                                {optionOutOfStock ? (
-                                  <span className="product-option-radio__stockTag">{t('pages.productDetail.soldOut')}</span>
-                                ) : null}
-                              </button>
-                            );
-                          })}
-                        </div>
+                            return {
+                              value,
+                              stockState,
+                              disabled: stockState === 'unavailable',
+                              optionOutOfStock: stockState === 'out-of-stock',
+                              selected: selectedOptions[group.name] === value,
+                            };
+                          });
+                          const selectedEnabledIndex = optionEntries.findIndex((entry) => entry.selected && !entry.disabled);
+                          const firstEnabledIndex = optionEntries.findIndex((entry) => !entry.disabled);
+                          const activeTabIndex = selectedEnabledIndex >= 0 ? selectedEnabledIndex : firstEnabledIndex;
+                          const enabledIndices = optionEntries
+                            .map((entry, idx) => (entry.disabled ? -1 : idx))
+                            .filter((idx) => idx >= 0);
+
+                          return (
+                            <div
+                              className="product-option-radio"
+                              role="radiogroup"
+                              aria-label={optionGroupLabel}
+                            >
+                              {optionEntries.map((entry, entryIndex) => {
+                                const { value, stockState, disabled, optionOutOfStock, selected } = entry;
+                                const optionLabel = getLocalizedOptionLabel(value, language);
+                                const optionAriaLabel = disabled
+                                  ? `${optionLabel} (${t('pages.cart.unavailable')})`
+                                  : optionOutOfStock
+                                    ? `${optionLabel} (${t('pages.productDetail.soldOut')})`
+                                    : optionLabel;
+                                return (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    role="radio"
+                                    tabIndex={entryIndex === activeTabIndex ? 0 : -1}
+                                    data-option-stock-state={stockState}
+                                    className={`product-option-radio__option${selected ? ' product-option-radio__option--selected' : ''}${disabled ? ' product-option-radio__option--disabled' : ''}${optionOutOfStock ? ' product-option-radio__option--out-of-stock' : ''}`}
+                                    aria-checked={selected}
+                                    aria-label={optionAriaLabel}
+                                    title={optionAriaLabel}
+                                    disabled={disabled}
+                                    onClick={() => {
+                                      if (!disabled) selectOptionValue(group.name, value);
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (enabledIndices.length === 0) return;
+                                      const currentPos = enabledIndices.indexOf(entryIndex);
+                                      let nextPos = -1;
+                                      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                                        nextPos = currentPos >= 0 ? (currentPos + 1) % enabledIndices.length : 0;
+                                      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                                        nextPos = currentPos >= 0
+                                          ? (currentPos - 1 + enabledIndices.length) % enabledIndices.length
+                                          : enabledIndices.length - 1;
+                                      } else if (event.key === 'Home') {
+                                        nextPos = 0;
+                                      } else if (event.key === 'End') {
+                                        nextPos = enabledIndices.length - 1;
+                                      } else {
+                                        return;
+                                      }
+                                      event.preventDefault();
+                                      const targetIndex = enabledIndices[nextPos];
+                                      const targetEntry = optionEntries[targetIndex];
+                                      if (!targetEntry) return;
+                                      selectOptionValue(group.name, targetEntry.value);
+                                      const groupEl = event.currentTarget.closest('[role="radiogroup"]');
+                                      const radioButtons = groupEl
+                                        ? Array.from(groupEl.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+                                        : [];
+                                      radioButtons[targetIndex]?.focus();
+                                    }}
+                                  >
+                                    {selected ? <ShopIcon path={SI.checkCircle} className="product-option-radio__check" /> : null}
+                                    <span className={optionOutOfStock ? 'product-option-radio__label--soldOut' : undefined}>{optionLabel}</span>
+                                    {optionOutOfStock ? (
+                                      <span className="product-option-radio__stockTag">{t('pages.productDetail.soldOut')}</span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -1121,7 +1185,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </button>
                 ) : null}
 
-                <div className="product-cp-estimator" data-testid="product-cp-estimator" data-market-currency={activeCurrency}>
+                <div id="product-cp-estimator" className="product-cp-estimator" data-testid="product-cp-estimator" data-market-currency={activeCurrency}>
                   <div className="product-cp-estimator__header">
                     <ShopIcon path={SI.environment} />
                     <span>{t('pages.productDetail.deliveryEtaTitle')}</span>

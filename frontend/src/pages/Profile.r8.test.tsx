@@ -217,7 +217,7 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
           {
             id: 502,
             orderNo: 'SO-502',
-            status: 'DELIVERED',
+            status: 'COMPLETED',
             returnable: true,
             totalAmount: 300,
             createdAt: '2026-12-01T12:00:00Z',

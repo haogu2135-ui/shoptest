@@ -1345,6 +1345,11 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     closeAndGo('/products');
   }, [closeAndGo]);
 
+  const appliedPromoDiscount = appliedPromoPreview && appliedPromoPreview.discountAmount > 0
+    ? Math.min(subtotal, roundCartMoney(appliedPromoPreview.discountAmount))
+    : 0;
+  const netSubtotal = roundCartMoney(Math.max(0, subtotal - appliedPromoDiscount));
+
   const drawerNextAction = (() => {
     if (items.length === 0) {
       return null;
@@ -1391,13 +1396,13 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       tone: 'ready',
       icon: <ShopIcon path={SI.checkCircle} />,
       title: t('pages.cart.nextActionCheckoutTitle'),
-      text: renderDrawerAmountText(t('pages.cart.nextActionCheckoutText', { amount: formatMoney(subtotal) }), formatMoney(subtotal)),
+      text: renderDrawerAmountText(t('pages.cart.nextActionCheckoutText', { amount: formatMoney(netSubtotal) }), formatMoney(netSubtotal)),
       label: t('pages.cart.checkout'),
       onClick: () => goCheckout(),
     };
   })();
   const clearBlockedActionLabel = `${t('pages.cart.drawerClearBlocked')}: ${t('pages.cart.blockedItems', { count: blockedCount })}`;
-  const checkoutDrawerActionLabel = `${t('pages.cart.checkout')}: ${formatMoney(subtotal)}`;
+  const checkoutDrawerActionLabel = `${t('pages.cart.checkout')}: ${formatMoney(netSubtotal)}`;
   const fullCartActionLabel = `${t('pages.cart.viewFullCart')}: ${t('pages.cart.yourCart')}`;
   const emptyDrawerBrowseActionLabel = `${t('pages.cart.browse')}: ${t('pages.cart.empty')}`;
   const emptyDrawerCouponsActionLabel = `${t('nav.coupons')}: ${t('pages.cart.empty')}`;
@@ -1405,6 +1410,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const emptyDrawerHistoryActionLabel = `${t('nav.history')}: ${t('pages.cart.recentRecoveryTitle')}`;
 
   return (
+    <>
     <ShopDrawer
       title={t('pages.cart.yourCart')}
       placement="right"
@@ -1415,7 +1421,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       className={`cart-drawer cart-drawer--${language}`}
       ariaLabel={t('pages.cart.yourCart')}
       closeLabel={t('common.close', { defaultValue: 'Close' })}
-      extra={<span className="cart-drawer__text cart-drawer__text--strong commerce-money">{formatMoney(subtotal)}</span>}
+      extra={<span className="cart-drawer__text cart-drawer__text--strong commerce-money" data-cart-drawer-header-total="true">{formatMoney(netSubtotal)}</span>}
     >
       <div className="cart-drawer__content">
         <div className={`cart-drawer__shipping${drawerReady ? ' cart-drawer__shipping--ready' : ''}`} role="status" aria-live="polite">
@@ -1539,7 +1545,22 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
                     <button type="button" className="cart-drawer__productLink" aria-label={productLinkLabel} title={productLinkLabel} onClick={() => { setOpen(false); navigate(`/products/${item.productId}`); }}>{itemName}</button>
                     <div className="cart-drawer__itemDetails">
                       {!canCheckout(item) ? <ShopTag color="red">{t('pages.cart.unavailable')}</ShopTag> : null}
-                      {item.selectedSpecs ? <span className="cart-drawer__text cart-drawer__text--secondary">{formatSelectedSpecs(item.selectedSpecs, t, language)}</span> : null}
+                      {item.selectedSpecs ? (
+                        <div className="cart-drawer__specsRow">
+                          <span className="cart-drawer__text cart-drawer__text--secondary">{formatSelectedSpecs(item.selectedSpecs, t, language)}</span>
+                          <button
+                            type="button"
+                            className="cart-drawer__changeOptionBtn"
+                            data-cart-drawer-change-option={item.id}
+                            aria-label={`${t('components.cartDrawer.changeOption')}: ${itemName}`}
+                            title={`${t('components.cartDrawer.changeOption')}: ${itemName}`}
+                            disabled={hasStaleCartData || checkoutSubmitting || (optionSwitcherSubmitting && optionSwitcherItem?.id === item.id)}
+                            onClick={() => void openOptionSwitcher(item)}
+                          >
+                            {t('components.cartDrawer.changeOption')}
+                          </button>
+                        </div>
+                      ) : null}
                       {canCheckout(item) && getCartItemLowStockCount(item) !== null ? (
                         <ShopTag color="orange" className="cart-drawer__urgency">
                           {t('pages.cart.lowStockLeft', { count: getCartItemLowStockCount(item) ?? 0 })}
@@ -1768,6 +1789,33 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
                     </span>
                     <span className="cart-drawer__promoPillAction">{t('components.cartDrawer.promoPreviewApply')}</span>
                   </button>
+                  {walletCouponChips.length > 0 ? (
+                    <div
+                      className="cart-drawer__walletChips"
+                      role="group"
+                      aria-label={t('components.cartDrawer.walletCouponsReady', { count: walletCouponsCount })}
+                      data-cart-drawer-wallet-chips="true"
+                    >
+                      {walletCouponChips.map((chip) => {
+                        const chipLabel = t('components.cartDrawer.walletChipApply', { code: chip.code });
+                        return (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            className="cart-drawer__walletChip"
+                            data-cart-drawer-wallet-chip={chip.code}
+                            aria-label={chipLabel}
+                            title={chip.name ? `${chipLabel} — ${chip.name}` : chipLabel}
+                            disabled={promoApplying || hasStaleCartData}
+                            onClick={() => void handleApplyDrawerPromo(chip.code)}
+                          >
+                            <ShopIcon path={SI.gift} aria-hidden="true" />
+                            <span>{chipLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   {promoPanelExpanded ? (
                     <form
                       className="cart-drawer__promoForm"
@@ -1810,7 +1858,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           <div className="cart-drawer__subtotal">
             <span className="cart-drawer__text">{t('common.subtotal')}</span>
             <span className="cart-drawer__text cart-drawer__text--strong commerce-money">
-              {formatMoney(Math.max(0, subtotal - (appliedPromoPreview?.discountAmount || 0)))}
+              {formatMoney(netSubtotal)}
             </span>
           </div>
           {isNonBaseCurrency(currency) && checkoutItems.length > 0 ? (
@@ -1823,7 +1871,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
               <span>
                 {t('pages.cart.mxnBillingDisclosure', {
                   currency,
-                  amount: formatMarketMoney(subtotal, 'MXN'),
+                  amount: formatMarketMoney(netSubtotal, 'MXN'),
                 })}
               </span>
             </p>
@@ -1857,6 +1905,75 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         </div>
       </div>
     </ShopDrawer>
+    <ShopModal
+      open={Boolean(optionSwitcherItem)}
+      title={t('components.cartDrawer.changeOptionTitle')}
+      ariaLabel={t('components.cartDrawer.changeOptionTitle')}
+      closeLabel={t('common.close', { defaultValue: 'Close' })}
+      onClose={closeOptionSwitcher}
+      rootClassName="cart-drawer__optionModalRoot"
+      className="cart-drawer__optionModal"
+      footer={(
+        <div className="cart-drawer__optionModalFooter">
+          <ShopButton onClick={closeOptionSwitcher} disabled={optionSwitcherSubmitting}>
+            {t('common.cancel')}
+          </ShopButton>
+          <ShopButton
+            type="primary"
+            loading={optionSwitcherSubmitting}
+            disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionSwitcherProduct || optionSwitcherGroups.length === 0}
+            onClick={() => void confirmOptionSwitch()}
+          >
+            {t('components.cartDrawer.changeOptionConfirm')}
+          </ShopButton>
+        </div>
+      )}
+    >
+      <div className="cart-drawer__optionModalBody" data-cart-drawer-option-modal="true">
+        {optionSwitcherItem ? (
+          <p className="cart-drawer__optionModalProduct">{getCartItemName(optionSwitcherItem)}</p>
+        ) : null}
+        {optionSwitcherLoading ? (
+          <p className="cart-drawer__text cart-drawer__text--secondary" role="status">{t('common.loading')}</p>
+        ) : (
+          optionSwitcherGroups.map((group) => (
+            <div key={group.name} className="cart-drawer__optionGroup" role="group" aria-label={getLocalizedOptionLabel(group.name, language)}>
+              <span className="cart-drawer__optionGroupLabel">{getLocalizedOptionLabel(group.name, language)}</span>
+              <div className="cart-drawer__optionPills">
+                {group.values.map((value) => {
+                  const stockState = getOptionValueStockState(optionSwitcherVariants, optionSwitcherOptions, group.name, value);
+                  const disabled = stockState === 'unavailable' || stockState === 'out-of-stock';
+                  const selected = optionSwitcherOptions[group.name] === value;
+                  const valueLabel = getLocalizedOptionLabel(value, language);
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`cart-drawer__optionPill${selected ? ' cart-drawer__optionPill--selected' : ''}`}
+                      aria-pressed={selected}
+                      disabled={disabled || optionSwitcherSubmitting}
+                      onClick={() => handleSelectOptionSwitcherValue(group.name, value)}
+                    >
+                      {valueLabel}
+                      {stockState === 'out-of-stock' ? ` (${t('pages.productDetail.soldOut')})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+        {optionSwitcherMatchedVariant ? (
+          <p className="cart-drawer__optionModalPrice commerce-money">
+            {formatMoney(optionSwitcherMatchedVariant.price)}
+          </p>
+        ) : null}
+        {optionSwitcherError ? (
+          <p className="cart-drawer__promoError" role="alert">{optionSwitcherError}</p>
+        ) : null}
+      </div>
+    </ShopModal>
+    </>
   );
 };
 

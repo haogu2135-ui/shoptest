@@ -206,6 +206,9 @@ describe('LoyaltyManagement', () => {
       await waitFor(() => {
         expect(warningSpy).toHaveBeenCalledWith('pages.adminLoyalty.exportTruncated');
       });
+      await waitFor(() => {
+        expect(revokeObjectUrlMock).toHaveBeenCalledTimes(2);
+      }, { timeout: 2500 });
       warningSpy.mockRestore();
     } finally {
       clickSpy.mockRestore();

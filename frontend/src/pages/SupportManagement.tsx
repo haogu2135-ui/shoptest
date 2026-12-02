@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { AlertOutlined, CheckCircleOutlined, CrownOutlined, CustomerServiceOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, CopyOutlined, CrownOutlined, CustomerServiceOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
@@ -24,6 +24,7 @@ import { getLocalStorageItem } from '../utils/safeStorage';
 import { useReconnectingWebSocket } from '../hooks/useReconnectingWebSocket';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
+import { copyTextWithFallback } from '../utils/clipboard';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
@@ -63,6 +64,18 @@ const SUPPORT_LOYALTY_TIER_COLORS: Record<string, string> = {
   PAW_VIP: 'purple',
 };
 type LegacyAudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+
+const resolveOrderTrackingInfo = (order: Order | null) => {
+  if (!order) return { trackingNumber: '', carrier: '' };
+  const trackingNumber = String(order.trackingNumber || '').trim();
+  const carrier = String(
+    order.trackingCarrierName
+    || order.trackingCarrierCode
+    || (order as Order & { trackingCarrier?: string }).trackingCarrier
+    || '',
+  ).trim();
+  return { trackingNumber, carrier };
+};
 const supportOrderImageFallback = productImageFallback;
 const resolveSupportOrderImage = resolveProductImage;
 const SUPPORT_MANAGEMENT_STATUS_LABEL_KEYS = new Set([
@@ -1098,6 +1111,37 @@ const SupportManagement: React.FC = () => {
     applyQuickReply(`${t('pages.support.order')} ${orderCode} (${statusText})`);
   };
 
+  const detailTracking = useMemo(() => resolveOrderTrackingInfo(detailOrder), [detailOrder]);
+
+  const handleCopyOrderTracking = async () => {
+    const textToCopy = detailTracking.trackingNumber || detailTracking.carrier;
+    if (!textToCopy) return;
+    const copied = await copyTextWithFallback(textToCopy);
+    if (!mountedRef.current) return;
+    if (copied) {
+      message.success(t('pages.supportAdmin.trackingCopied'));
+    } else {
+      message.error(t('messages.operationFailed'));
+    }
+  };
+
+  const handleInsertOrderTrackingSnippet = () => {
+    if (!detailOrder || (!detailTracking.trackingNumber && !detailTracking.carrier)) return;
+    if (!canReplySupport) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    const orderNo = detailOrder.orderNo || `#${detailOrder.id}`;
+    const snippet = t('pages.supportAdmin.trackingSnippetTemplate', {
+      orderNo,
+      carrier: detailTracking.carrier || '-',
+      trackingNumber: detailTracking.trackingNumber || '-',
+    });
+    applyQuickReply(snippet);
+    closeOrderDetail();
+    message.success(t('pages.supportAdmin.trackingSnippetInserted'));
+  };
+
   const changeQueueFilter = (nextFilter?: string) => {
     queueFilterRef.current = nextFilter;
     resetCurrentQueue();
@@ -1966,6 +2010,34 @@ const SupportManagement: React.FC = () => {
             </ShopSpace>
 
             {detailOrder.shippingAddress ? <Text type="secondary">{detailOrder.shippingAddress}</Text> : null}
+
+            {(detailTracking.trackingNumber || detailTracking.carrier) ? (
+              <div className="admin-ops-panel" data-testid="support-order-detail-tracking">
+                <div className="admin-ops-panel__header">
+                  <ShopSpace wrap size="small">
+                    {detailTracking.carrier ? <ShopTag color="cyan">{detailTracking.carrier}</ShopTag> : null}
+                    {detailTracking.trackingNumber ? <Text strong>{detailTracking.trackingNumber}</Text> : null}
+                  </ShopSpace>
+                  <ShopSpace wrap size="small">
+                    <ShopButton
+                      size="small"
+                      icon={<CopyOutlined />}
+                      onClick={() => { void handleCopyOrderTracking(); }}
+                    >
+                      {t('pages.supportAdmin.copyTracking')}
+                    </ShopButton>
+                    <ShopButton
+                      size="small"
+                      type="primary"
+                      disabled={!canReplySupport || selectedSession?.status !== 'OPEN' || conversationUnavailable || actionPending}
+                      onClick={handleInsertOrderTrackingSnippet}
+                    >
+                      {t('pages.supportAdmin.insertTrackingSnippet')}
+                    </ShopButton>
+                  </ShopSpace>
+                </div>
+              </div>
+            ) : null}
 
             <ShopList
 

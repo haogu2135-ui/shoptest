@@ -107,4 +107,15 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain("t('common.permissionsLoadWarning')");
     expect(pageSource).toContain("t('common.retryPermissions')");
   });
+
+  it('resets mountedRef on mount for React 18 StrictMode and gates metrics, toolbar, and table behind fatal initial load recovery', () => {
+    expect(pageSource).toMatch(/useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;/);
+    const fatalErrorIndex = pageSource.indexOf('{loadError && !reviewSnapshotLoaded ? (');
+    const opsPanelIndex = pageSource.indexOf('<section className="review-ops-panel">');
+    const tableIndex = pageSource.indexOf('<Table');
+    expect(fatalErrorIndex).toBeGreaterThan(-1);
+    expect(opsPanelIndex).toBeGreaterThan(fatalErrorIndex);
+    expect(tableIndex).toBeGreaterThan(opsPanelIndex);
+    expect(pageSource.slice(fatalErrorIndex, opsPanelIndex)).toContain(') : (');
+  });
 });

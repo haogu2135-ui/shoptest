@@ -58,4 +58,12 @@ describe('AdminDashboard type-safety guards', () => {
     expect(source).toContain('abortController.abort();');
     expect(source).toContain('dashboardAbortRef.current !== abortController');
   });
+
+  it('latches abandoned cart reminders with abandonedRemindLockRef and StrictMode-safe mountedRef', () => {
+    expect(source).toContain('const mountedRef = useRef(true);');
+    expect(source).toContain('const abandonedRemindLockRef = useRef(false);');
+    expect(source).toContain('if (!mountedRef.current || abandonedRemindLockRef.current) return;');
+    expect(source).toContain('abandonedRemindLockRef.current = true;');
+    expect(source).toContain('abandonedRemindLockRef.current = false;');
+  });
 });

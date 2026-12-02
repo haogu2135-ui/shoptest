@@ -40,4 +40,15 @@ describe('PetGalleryManagement delete confirmation guards', () => {
     expect(pageSource).toContain("t('common.permissionsLoadWarning')");
     expect(pageSource).toContain("t('common.retryPermissions')");
   });
+
+  it('latches photo deletes with deletingLockRef + mountedRef and wires admin-shared-card-table with data-label cells', () => {
+    expect(pageSource).toContain('const deletingLockRef = useRef(false);');
+    expect(pageSource).toContain('deletingId !== null');
+    expect(pageSource).toContain('if (!mountedRef.current || deletingLockRef.current) return;');
+    expect(pageSource).toContain('deletingLockRef.current = true;');
+    expect(pageSource).toContain('deletingLockRef.current = false;');
+    expect(pageSource).toContain('className="admin-shared-card-table"');
+    expect(pageSource).toContain("Record<'data-label', string>");
+    expect(pageSource.match(/onCell:\s*\(\)\s*=>\s*galleryTableCell\(/g)?.length).toBeGreaterThanOrEqual(9);
+  });
 });

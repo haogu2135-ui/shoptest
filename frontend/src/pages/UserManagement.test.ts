@@ -13,4 +13,14 @@ describe('UserManagement type-safety guards', () => {
     expect(pageSource).not.toContain('render: (_: any, record: User)');
     expect(pageSource).not.toContain('error?.errorFields');
   });
+
+  it('latches user export and profile submit with ref locks + mountedRef and uses downloadBlob', () => {
+    expect(pageSource).toContain('const exportingLockRef = useRef(false);');
+    expect(pageSource).toContain('const profileSubmitLockRef = useRef(false);');
+    expect(pageSource).toContain('if (!mountedRef.current || exportingLockRef.current) return;');
+    expect(pageSource).toContain('if (!mountedRef.current || profileSubmitLockRef.current || !editingUser) return;');
+    expect(pageSource).toContain("import { downloadBlob } from '../utils/adminDownload';");
+    expect(pageSource).toContain("downloadBlob(blob, 'admin-users.csv');");
+    expect(pageSource).not.toContain('URL.createObjectURL');
+  });
 });

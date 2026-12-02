@@ -96,7 +96,9 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
   sendRegisterCode,
   isGuestOrderOnboarding = false,
   loginUrl = '/login',
-}) => (
+}) => {
+  const navigateToLogin = () => (loginUrl !== '/login' ? navigate(loginUrl) : navigate('/login'));
+  return (
     <div className="register-page">
       <section className="register-page__panel">
         <div className="register-page__copy">
@@ -127,7 +129,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
             </div>
           </div>
           <div className="register-page__actions">
-            <ShopButton type="primary" size="large" aria-label={registerLoginActionLabel} title={registerLoginActionLabel} onClick={() => navigate(loginUrl)}>
+            <ShopButton type="primary" size="large" aria-label={registerLoginActionLabel} title={registerLoginActionLabel} onClick={navigateToLogin}>
               {t('pages.auth.loginNow')}
             </ShopButton>
             <ShopButton ghost size="large" aria-label={registerTrackOrderActionLabel} title={registerTrackOrderActionLabel} onClick={() => navigate('/track-order')}>
@@ -180,7 +182,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
                   type="primary"
                   block
                   size="large"
-                  onClick={() => navigate(loginUrl)}
+                  onClick={navigateToLogin}
                   aria-label={t('pages.auth.loginNow')}
                   title={t('pages.auth.loginNow')}
                 >
@@ -423,4 +425,5 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
         </Form>
       </section>
     </div>
-);
+  );
+};

@@ -215,4 +215,14 @@ describe('OrderManagement modal evidence guards', () => {
     expect(pageSource).toContain('imgClassName="order-management-page__returnPhotoPreviewImg"');
   });
 
+  it('latches order status/note/export mutations with synchronous refs and uses downloadBlob + readExportTruncatedMeta', () => {
+    expect(pageSource).toContain('const statusUpdatingLockRef = useRef<Set<number>>(new Set());');
+    expect(pageSource).toContain('const addingNoteLockRef = useRef(false);');
+    expect(pageSource).toContain('const exportingLockRef = useRef(false);');
+    expect(pageSource).toContain("import { downloadBlob, readExportTruncatedMeta } from '../utils/adminDownload';");
+    expect(pageSource).toContain('downloadBlob(blob, `orders${suffix ? \'-\' + suffix : \'\'}.csv`);');
+    expect(pageSource).toContain('const exportMeta = readExportTruncatedMeta(res);');
+    expect(pageSource).not.toContain("res.headers?.['x-export-truncated']");
+  });
+
 });

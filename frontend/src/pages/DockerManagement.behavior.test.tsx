@@ -137,6 +137,7 @@ describe('DockerManagement confirmation & locale behavior', () => {
     await waitFor(() => {
       expect(adminApi.dockerContainerAction).toHaveBeenCalledWith('shop-api', 'stop');
     });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     // Restart also requires confirmation
     const restartBtn = within(apiRow).getByRole('button', { name: /Restart/i });
@@ -198,9 +199,10 @@ describe('DockerManagement confirmation & locale behavior', () => {
       }),
     );
 
-    render(<DockerManagement />);
+    const { container } = render(<DockerManagement />);
 
-    const statusRegion = screen.getByRole('status');
+    const statusRegion = container.querySelector('.docker-management[role="status"]');
+    expect(statusRegion).toBeInTheDocument();
     expect(statusRegion).toHaveAttribute('aria-live', 'polite');
     expect(statusRegion).toHaveAttribute('aria-busy', 'true');
 

@@ -7980,6 +7980,29 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
   color: #8a4b08;
 }
 
+.product-confidence-strip__anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.product-confidence-strip__anchor:hover,
+.product-confidence-strip__anchor:focus-visible {
+  color: #124734;
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .product-pet-size-chip {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+}
+
 @media (max-width: 520px) {
   .product-confidence-strip {
     grid-template-columns: minmax(0, 1fr);

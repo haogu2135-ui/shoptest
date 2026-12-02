@@ -255,7 +255,7 @@ export const buildGuestCartOptionSwappedItems = (params: {
         quantity: combinedQty,
         price: nextPrice,
         stock: availableStock,
-        imageUrl: nextImage,
+        imageUrl: nextImage || existing.imageUrl,
       });
       mergedIntoExisting = true;
     } else {
@@ -270,7 +270,7 @@ export const buildGuestCartOptionSwappedItems = (params: {
       selectedSpecs: nextSelectedSpecs,
       price: nextPrice,
       stock: availableStock,
-      imageUrl: nextImage,
+      imageUrl: nextImage || sourceItem.imageUrl,
     };
     if (originalIndex >= 0 && originalIndex <= nextItems.length) {
       nextItems.splice(originalIndex, 0, updatedLine);

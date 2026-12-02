@@ -42,6 +42,11 @@ jest.mock('../api/admin', () => ({
 }));
 
 const mockGetProfile = jest.fn();
+const mockCopyTextWithFallback = jest.fn();
+
+jest.mock('../utils/clipboard', () => ({
+  copyTextWithFallback: (...args: unknown[]) => mockCopyTextWithFallback(...args),
+}));
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
@@ -778,5 +783,97 @@ describe('SupportManagement', () => {
     await waitFor(() => {
       expect(mockGetMyPermissions).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('displays tracking info in inline Customer 360 Order Detail modal with 1-click copy and reply snippet insertion', async () => {
+    jest.setTimeout(15000);
+    mockCopyTextWithFallback.mockResolvedValueOnce(true);
+    mockGetMyPermissions.mockResolvedValue({
+      data: { role: 'ADMIN', permissions: ['support', 'support:reply', 'users', 'loyalty'] },
+    });
+    mockGetOrdersPage.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 9001,
+            orderNo: 'ORD-9001',
+            userId: 7,
+            status: 'SHIPPED',
+            totalAmount: 420.5,
+            createdAt: '2026-12-01T12:00:00Z',
+          },
+        ],
+        page: 1,
+        size: 5,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    mockGetUserLoyalty.mockResolvedValue({
+      data: {
+        user: { id: 7, username: 'Customer A', email: 'customera@example.com', status: 'ACTIVE' },
+        account: {
+          userId: 7,
+          pointsBalance: 880,
+          lifetimePoints: 1200,
+          lifetimeSpend: 1540.0,
+          tier: 'GOLD',
+          tierMultiplier: 1.5,
+          nextTier: 'PAW_VIP',
+          spendToNextTier: 460,
+        },
+        ledger: { items: [], page: 0, size: 5, total: 0, totalPages: 0 },
+      },
+    });
+    mockGetOrder.mockResolvedValue({
+      data: {
+        id: 9001,
+        orderNo: 'ORD-9001',
+        userId: 7,
+        status: 'SHIPPED',
+        totalAmount: 420.5,
+        shippingAddress: 'Av. Reforma 123',
+        trackingCarrierName: 'DHL Express',
+        trackingNumber: 'DHL-99887766',
+      },
+    });
+    mockGetOrderItems.mockResolvedValue({ data: [] });
+
+    const messageApi = require('../components/ShopMessage').default as { success: jest.Mock };
+    const successSpy = jest.spyOn(messageApi, 'success').mockImplementation(() => undefined);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/support']}>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /Customer A/i }, { timeout: 6000 }));
+    expect(await screen.findByText('ORD-9001')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Inspect order: ORD-9001/i }));
+    const trackingPanel = await screen.findByTestId('support-order-detail-tracking');
+    expect(trackingPanel).toHaveTextContent('DHL Express');
+    expect(trackingPanel).toHaveTextContent('DHL-99887766');
+
+    await userEvent.click(screen.getByRole('button', { name: /Copy Tracking/i }));
+    await waitFor(() => {
+      expect(mockCopyTextWithFallback).toHaveBeenCalledWith('DHL-99887766');
+    });
+    expect(successSpy).toHaveBeenCalledWith('Tracking number copied');
+
+    await userEvent.click(screen.getByRole('button', { name: /Insert Tracking Update/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('support-order-detail-tracking')).not.toBeInTheDocument();
+    });
+    expect(successSpy).toHaveBeenCalledWith('Tracking update inserted into reply');
+
+    const replyBox = screen.getByRole('textbox', { name: /Reply|Send|message/i }) as HTMLTextAreaElement;
+    expect(replyBox.value).toContain('Order ORD-9001 shipped via DHL Express. Tracking number: DHL-99887766.');
+
+    successSpy.mockRestore();
   });
 });

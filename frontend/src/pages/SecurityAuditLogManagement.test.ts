@@ -159,4 +159,16 @@ describe('SecurityAuditLogManagement mobile filter layout guards', () => {
     expect(pageSource).toContain("title: t('pages.auditLogs.ipLabel')");
     expect(pageSource).not.toContain("title: 'IP'");
   });
+
+  it('latches exportLogs and purgeOldLogs with ref locks + mountedRef and uses downloadBlob + readExportTruncatedMeta', () => {
+    expect(pageSource).toContain('const exportingLockRef = useRef(false);');
+    expect(pageSource).toContain('const purgingLockRef = useRef(false);');
+    expect(pageSource).toContain('if (!mountedRef.current || exportingLockRef.current) return;');
+    expect(pageSource).toContain('if (!mountedRef.current || purgingLockRef.current) return;');
+    expect(pageSource).toContain("import { downloadBlob, readExportTruncatedMeta } from '../utils/adminDownload';");
+    expect(pageSource).toContain("downloadBlob(blob, 'security-audit-logs.csv');");
+    expect(pageSource).toContain('const exportMeta = readExportTruncatedMeta(res);');
+    expect(pageSource).not.toContain("res.headers?.['x-export-truncated']");
+    expect(pageSource).not.toContain('URL.createObjectURL');
+  });
 });

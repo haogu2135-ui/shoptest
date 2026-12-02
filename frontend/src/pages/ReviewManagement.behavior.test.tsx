@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ReviewManagement from './ReviewManagement';
 import { adminApi } from '../api/admin';
@@ -18,20 +18,27 @@ jest.mock('../api/admin', () => ({
   },
 }));
 
-jest.mock('../hooks/useAdminPermissions', () => ({
-  useAdminPermissions: () => ({
-    error: null,
-    reloadPermissions: jest.fn(),
-    hasPermission: () => true,
-  }),
-}));
+jest.mock('../hooks/useAdminPermissions', () => {
+  const reloadPermissions = jest.fn();
+  const hasPermission = () => true;
+  return {
+    useAdminPermissions: () => ({
+      error: null,
+      reloadPermissions,
+      hasPermission,
+    }),
+  };
+});
 
-jest.mock('../i18n', () => ({
-  useLanguage: () => ({
-    language: 'en' as const,
-    t: (key: string) => key,
-  }),
-}));
+jest.mock('../i18n', () => {
+  const t = (key: string) => key;
+  return {
+    useLanguage: () => ({
+      language: 'en' as const,
+      t,
+    }),
+  };
+});
 
 jest.mock('../components/ShopMessage', () => ({
   __esModule: true,
@@ -91,9 +98,10 @@ describe('ReviewManagement StrictMode & fatal error recovery behavior', () => {
     expect(await screen.findByText('Deluxe Cat Tree')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /pages\.adminReviews\.replyAction: Deluxe Cat Tree/i }));
-    const replyBox = await screen.findByPlaceholderText('pages.adminReviews.replyPlaceholder');
+    const dialog = await screen.findByRole('dialog');
+    const replyBox = screen.getByPlaceholderText('pages.adminReviews.replyPlaceholder');
     fireEvent.change(replyBox, { target: { value: 'Thank you for your feedback!' } });
-    fireEvent.click(screen.getByRole('button', { name: /^pages\.adminReviews\.replyAction: Deluxe Cat Tree$/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^pages\.adminReviews\.replyAction: Deluxe Cat Tree$/i }));
 
     await waitFor(() => {
       expect(adminApi.replyReview).toHaveBeenCalledWith(101, 'Thank you for your feedback!');

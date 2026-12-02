@@ -83,4 +83,8 @@ describe('SeckillManagement', () => {
     expect(pageSource).toContain('prefix={BASE_CURRENCY}');
     expect(pageSource).toContain("t('pages.adminSeckill.baseMxnInputHint')");
   });
+
+  it('disables campaign Edit, Pause, Publish, and Delete buttons while another status update or delete is in flight', () => {
+    expect(pageSource.match(/statusUpdatingId !== null \|\| deletingId !== null/g)?.length).toBeGreaterThanOrEqual(7);
+  });
 });

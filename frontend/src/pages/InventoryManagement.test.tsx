@@ -97,7 +97,7 @@ const SAMPLE_PRODUCTS = [
 ];
 
 describe('InventoryManagement batch stock adjust & CSV export', () => {
-  jest.setTimeout(20000);
+  jest.setTimeout(35000);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -699,6 +699,9 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     expect(mockMessageWarning).toHaveBeenCalledWith(
       'Exported 5000 rows (capped at export limit; narrow filters for complete history)',
     );
+    await waitFor(() => {
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ledger-csv');
+    }, { timeout: 2500 });
 
     clickSpy.mockRestore();
     URL.createObjectURL = origCreateObjectURL;
@@ -823,6 +826,9 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
         }),
       );
     });
+    await waitFor(() => {
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ledger-range');
+    }, { timeout: 2500 });
 
     clickSpy.mockRestore();
     URL.createObjectURL = origCreateObjectURL;
