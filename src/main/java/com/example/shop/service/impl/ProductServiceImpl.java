@@ -1124,9 +1124,10 @@ public class ProductServiceImpl implements ProductService {
         validateDirectProduct(product);
         applyOutOfStockFeaturedHygiene(product);
         validateDirectProductNameUniqueness(product);
+        boolean isNewProduct = product.getId() == null;
         Integer previousStockValue = null;
         boolean wasOutOfStock = false;
-        if (product.getId() != null && (stockAlertService != null || inventoryStockLedgerService != null)) {
+        if (!isNewProduct && (stockAlertService != null || inventoryStockLedgerService != null)) {
             Optional<Integer> previousStock = productRepository.findStockById(product.getId());
             if (previousStock.isPresent()) {
                 previousStockValue = previousStock.get();
@@ -1136,22 +1137,36 @@ public class ProductServiceImpl implements ProductService {
         try {
             Product saved = productRepository.save(product);
             if (inventoryStockLedgerService != null
-                    && previousStockValue != null
                     && saved.getId() != null
                     && saved.getStock() != null) {
                 int newStockValue = saved.getStock();
-                int delta = newStockValue - previousStockValue;
-                if (delta != 0) {
-                    inventoryStockLedgerService.recordMovement(
-                            saved.getId(),
-                            "ADMIN_EDIT",
-                            delta,
-                            previousStockValue,
-                            newStockValue,
-                            "PRODUCT",
-                            String.valueOf(saved.getId()),
-                            resolveCurrentActorName(),
-                            "Admin product stock edit");
+                if (isNewProduct) {
+                    if (newStockValue > 0) {
+                        inventoryStockLedgerService.recordMovement(
+                                saved.getId(),
+                                "ADMIN_EDIT",
+                                newStockValue,
+                                0,
+                                newStockValue,
+                                "PRODUCT",
+                                String.valueOf(saved.getId()),
+                                resolveCurrentActorName(),
+                                "Admin product created with initial stock");
+                    }
+                } else if (previousStockValue != null) {
+                    int delta = newStockValue - previousStockValue;
+                    if (delta != 0) {
+                        inventoryStockLedgerService.recordMovement(
+                                saved.getId(),
+                                "ADMIN_EDIT",
+                                delta,
+                                previousStockValue,
+                                newStockValue,
+                                "PRODUCT",
+                                String.valueOf(saved.getId()),
+                                resolveCurrentActorName(),
+                                "Admin product stock edit");
+                    }
                 }
             }
             invalidateProductSearchCacheForProduct(saved);
@@ -2991,13 +3006,39 @@ public class ProductServiceImpl implements ProductService {
 
     private Product saveImportRow(ProductImportRow row) {
         if (row.existingProduct != null) {
+            int previousStock = row.existingProduct.getStock() == null ? 0 : row.existingProduct.getStock();
             mergeForImport(row.existingProduct, row.importedProduct, row.updateFields);
-            return productRepository.save(row.existingProduct);
+            Product saved = productRepository.save(row.existingProduct);
+            recordImportStockLedgerMovement(saved != null ? saved : row.existingProduct, previousStock, false);
+            return saved;
         }
         row.importedProduct.setId(null);
         reconcileVariantStock(row.importedProduct);
         applyOutOfStockFeaturedHygiene(row.importedProduct);
-        return productRepository.save(row.importedProduct);
+        Product saved = productRepository.save(row.importedProduct);
+        recordImportStockLedgerMovement(saved != null ? saved : row.importedProduct, 0, true);
+        return saved;
+    }
+
+    private void recordImportStockLedgerMovement(Product product, int previousStock, boolean created) {
+        if (inventoryStockLedgerService == null || product == null || product.getId() == null) {
+            return;
+        }
+        int newStock = product.getStock() == null ? 0 : product.getStock();
+        int delta = newStock - previousStock;
+        if (delta == 0) {
+            return;
+        }
+        inventoryStockLedgerService.recordMovement(
+                product.getId(),
+                "IMPORT",
+                delta,
+                previousStock,
+                newStock,
+                "CSV_IMPORT",
+                String.valueOf(product.getId()),
+                resolveCurrentActorName(),
+                created ? "CSV import created product stock" : "CSV import stock update");
     }
 
     private Set<String> importUpdateFields(Map<String, Integer> headerIndex) {
@@ -4928,24 +4969,26 @@ public class ProductServiceImpl implements ProductService {
         if (uniqueIds.isEmpty()) {
             return;
         }
-        productSearchCacheEpoch.incrementAndGet();
-        synchronized (productSearchCacheLock) {
-            productSearchCache.entrySet().removeIf(entry -> {
-                String key = entry.getKey();
-                if (key.startsWith("public:page:") || key.startsWith("featured:") || key.startsWith("discount:")
-                        || key.startsWith("add-on:") || key.startsWith("fbt:")) {
-                    return true;
-                }
-                for (Long productId : uniqueIds) {
-                    if (entry.getValue().containsProductId(productId)
-                            || key.startsWith("related:" + productId + ":")
-                            || key.startsWith("fbt:" + productId + ":")) {
+        runAfterCommitOrNow(() -> {
+            productSearchCacheEpoch.incrementAndGet();
+            synchronized (productSearchCacheLock) {
+                productSearchCache.entrySet().removeIf(entry -> {
+                    String key = entry.getKey();
+                    if (key.startsWith("public:page:") || key.startsWith("featured:") || key.startsWith("discount:")
+                            || key.startsWith("add-on:") || key.startsWith("fbt:")) {
                         return true;
                     }
-                }
-                return false;
-            });
-        }
+                    for (Long productId : uniqueIds) {
+                        if (entry.getValue().containsProductId(productId)
+                                || key.startsWith("related:" + productId + ":")
+                                || key.startsWith("fbt:" + productId + ":")) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+            }
+        });
     }
 
     private void invalidateProductSearchCacheForProduct(Product product) {
@@ -4968,12 +5011,14 @@ public class ProductServiceImpl implements ProductService {
         if (productId == null && categoryId == null && !featuredCandidate && !discountCandidate && !publicCandidate) {
             return;
         }
-        productSearchCacheEpoch.incrementAndGet();
-        synchronized (productSearchCacheLock) {
-            productSearchCache.entrySet().removeIf(entry -> shouldInvalidateProductSearchCacheEntry(
-                    entry.getKey(), entry.getValue(), productId, categoryId, featuredCandidate, discountCandidate,
-                    publicCandidate));
-        }
+        runAfterCommitOrNow(() -> {
+            productSearchCacheEpoch.incrementAndGet();
+            synchronized (productSearchCacheLock) {
+                productSearchCache.entrySet().removeIf(entry -> shouldInvalidateProductSearchCacheEntry(
+                        entry.getKey(), entry.getValue(), productId, categoryId, featuredCandidate, discountCandidate,
+                        publicCandidate));
+            }
+        });
     }
 
     private boolean shouldInvalidateProductSearchCacheEntry(String cacheKey,
@@ -5010,9 +5055,27 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void clearProductSearchCache() {
-        productSearchCacheEpoch.incrementAndGet();
-        synchronized (productSearchCacheLock) {
-            productSearchCache.clear();
+        runAfterCommitOrNow(() -> {
+            productSearchCacheEpoch.incrementAndGet();
+            synchronized (productSearchCacheLock) {
+                productSearchCache.clear();
+            }
+        });
+    }
+
+    private void runAfterCommitOrNow(Runnable action) {
+        if (action == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 

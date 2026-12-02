@@ -779,6 +779,62 @@ public class ReviewServiceImpl implements ReviewService {
         return AdminReviewResponse.from(updateReviewStatus(id, status));
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> batchUpdateReviewStatus(List<Long> reviewIds, String status) {
+        if (reviewIds == null || reviewIds.isEmpty()) {
+            throw new IllegalArgumentException("reviewIds must not be empty");
+        }
+        String normalizedStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!"PENDING".equals(normalizedStatus)
+                && !"APPROVED".equals(normalizedStatus)
+                && !"HIDDEN".equals(normalizedStatus)) {
+            throw new IllegalArgumentException("Unsupported review status");
+        }
+        LinkedHashSet<Long> uniqueIdSet = new LinkedHashSet<>(reviewIds.size());
+        for (Long id : reviewIds) {
+            if (id == null || id <= 0) {
+                throw new IllegalArgumentException("reviewIds must contain positive IDs");
+            }
+            uniqueIdSet.add(id);
+        }
+        if (uniqueIdSet.size() > 100) {
+            throw new IllegalArgumentException("At most 100 reviews can be updated per batch");
+        }
+        List<Long> uniqueIds = new ArrayList<>(uniqueIdSet);
+        List<Review> reviews = reviewRepository.findAllById(uniqueIds);
+        int updatedCount = 0;
+        Set<Long> affectedProductIds = new LinkedHashSet<>();
+        if (reviews != null && !reviews.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            for (Review review : reviews) {
+                if (review == null) {
+                    continue;
+                }
+                review.setStatus(normalizedStatus);
+                review.setUpdatedAt(now);
+                updatedCount++;
+                Long productId = review.getProductId();
+                if (productId != null && productId > 0) {
+                    affectedProductIds.add(productId);
+                }
+            }
+            reviewRepository.saveAll(reviews);
+            reviewRepository.flush();
+            for (Long productId : affectedProductIds) {
+                syncProductRatingStats(productId);
+            }
+            if (!affectedProductIds.isEmpty() && productService != null) {
+                productService.evictProductCaches(affectedProductIds);
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", normalizedStatus);
+        result.put("updatedCount", updatedCount);
+        result.put("requestedCount", uniqueIds.size());
+        return result;
+    }
+
     private String normalizeReviewText(String value, int maxChars, String label) {
         String normalized = REVIEW_WHITESPACE_PATTERN.matcher(
                 REVIEW_CONTROL_PATTERN.matcher(stripHtml(String.valueOf(value == null ? "" : value))).replaceAll(" "))

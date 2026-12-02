@@ -53,6 +53,8 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
         if (isReadOnlyUserLoyaltyRequest(request, path)) {
             if (adminRoleService.hasPermission(user.getId(), AdminRoleService.LOYALTY_PAGE_PERMISSION)
                     || adminRoleService.hasPermission(user.getId(), "users")
+                    || (isReadOnlySpecificUserLoyaltyRequest(path)
+                            && adminRoleService.hasPermission(user.getId(), "support"))
                     || adminRoleService.canAccess(user.getId(), path)) {
                 return true;
             }
@@ -101,7 +103,11 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
         return HttpMethod.GET.matches(request.getMethod())
                 && path != null
                 && ("/admin/loyalty/summary".equals(path)
-                || path.matches("^/admin/users/[^/]+/loyalty(?:/ledger)?$"));
+                || isReadOnlySpecificUserLoyaltyRequest(path));
+    }
+
+    private boolean isReadOnlySpecificUserLoyaltyRequest(String path) {
+        return path != null && path.matches("^/admin/users/[^/]+/loyalty(?:/ledger)?$");
     }
 
     private boolean isLoyaltyAdjustRequest(HttpServletRequest request, String path) {

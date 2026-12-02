@@ -23,8 +23,10 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import javax.servlet.http.HttpServletRequest;
 import javax.sql.DataSource;
 import java.io.File;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -74,6 +76,7 @@ public class SystemAlertService {
     private static final Pattern TOKEN_FINGERPRINT_PATTERN = Pattern.compile("\\b[a-z0-9._~+\\-=]{64,}\\b");
     private static final Pattern CONTROL_TEXT_PATTERN = Pattern.compile("[\\r\\n\\t]+");
     private static final Pattern WHITESPACE_TEXT_PATTERN = Pattern.compile("\\s+");
+    private static final Pattern NODE_ID_UNSAFE_PATTERN = Pattern.compile("[^a-z0-9._-]");
 
     private final JdbcTemplate jdbcTemplate;
     private final RuntimeConfigService runtimeConfig;
@@ -85,6 +88,7 @@ public class SystemAlertService {
     private final ObjectProvider<AdminAnalyticsRepository> adminAnalyticsRepositories;
     private final ObjectProvider<SchedulerLeaseService> schedulerLeaseServices;
     private Clock clock = Clock.systemDefaultZone();
+    private String nodeIdentifier = resolveDefaultNodeIdentifier();
 
     public SystemAlertService(
             JdbcTemplate jdbcTemplate,
@@ -130,6 +134,14 @@ public class SystemAlertService {
 
     void setClock(Clock clock) {
         this.clock = clock == null ? Clock.systemDefaultZone() : clock;
+    }
+
+    void setNodeIdentifier(String nodeIdentifier) {
+        this.nodeIdentifier = formatNodeFingerprintTag(nodeIdentifier);
+    }
+
+    String getNodeIdentifier() {
+        return this.nodeIdentifier;
     }
 
     public void recordException(Exception exception, HttpStatus status, HttpServletRequest request) {
@@ -416,8 +428,11 @@ public class SystemAlertService {
         double usedPercent = max <= 0 ? 0 : (used * 100.0) / max;
         double threshold = runtimeConfig.getInt("alerts.self-check.memory-used-percent", 90);
         if (usedPercent >= threshold) {
+            String nodeTag = nodeFingerprintTag();
             record("WARNING", "SELF_CHECK", "JVM", "JVM memory usage is high",
-                    "Used memory is " + round(usedPercent) + "%", "self-check:jvm:memory", "threshold=" + threshold + ", usedBytes=" + used + ", maxBytes=" + max);
+                    "Used memory is " + round(usedPercent) + "%",
+                    "self-check:jvm:memory:" + nodeTag,
+                    "node=" + nodeTag + ", threshold=" + threshold + ", usedBytes=" + used + ", maxBytes=" + max);
         }
     }
 
@@ -428,8 +443,11 @@ public class SystemAlertService {
         double usedPercent = total <= 0 ? 0 : ((total - free) * 100.0) / total;
         double threshold = runtimeConfig.getInt("alerts.self-check.disk-used-percent", 90);
         if (usedPercent >= threshold) {
+            String nodeTag = nodeFingerprintTag();
             record("WARNING", "SELF_CHECK", "DISK", "Disk usage is high",
-                    "Disk usage is " + round(usedPercent) + "% at " + root.getPath(), "self-check:disk:" + root.getPath(), "threshold=" + threshold + ", freeBytes=" + free + ", totalBytes=" + total);
+                    "Disk usage is " + round(usedPercent) + "% at " + root.getPath(),
+                    "self-check:disk:" + nodeTag + ":" + root.getPath(),
+                    "node=" + nodeTag + ", threshold=" + threshold + ", freeBytes=" + free + ", totalBytes=" + total);
         }
     }
 
@@ -438,16 +456,21 @@ public class SystemAlertService {
         if (service == null) {
             return;
         }
+        String nodeTag = nodeFingerprintTag();
         try {
             long totalBytes = service.status(null).getTotalLogBytes();
             long threshold = runtimeConfig.getLong("alerts.self-check.log-max-bytes", 1024L * 1024L * 1024L);
             if (totalBytes >= threshold) {
                 record("WARNING", "SELF_CHECK", "LOGGING", "Log files are large",
-                        "Total log size is " + totalBytes + " bytes", "self-check:logging:size", "threshold=" + threshold);
+                        "Total log size is " + totalBytes + " bytes",
+                        "self-check:logging:size:" + nodeTag,
+                        "node=" + nodeTag + ", threshold=" + threshold);
             }
         } catch (RuntimeException e) {
             record("WARNING", "SELF_CHECK", "LOGGING", "Log self-check failed",
-                    sanitize(e.getMessage()), "self-check:logging:error", "");
+                    sanitize(e.getMessage()),
+                    "self-check:logging:error:" + nodeTag,
+                    "node=" + nodeTag);
         }
     }
 
@@ -475,12 +498,13 @@ public class SystemAlertService {
         if (service == null) {
             return;
         }
+        String nodeTag = nodeFingerprintTag();
         for (TrafficControlStatusResponse.CircuitStatus circuit : service.status()) {
             if ("OPEN".equals(circuit.getState())) {
                 record("ERROR", "SELF_CHECK", "CIRCUIT_BREAKER", "Circuit breaker is open",
                         circuit.getName() + " is open until " + circuit.getOpenedUntil(),
-                        "self-check:circuit:" + circuit.getName(),
-                        "failureCount=" + circuit.getFailureCount() + ", lastFailure=" + sanitize(circuit.getLastFailureMessage()));
+                        "self-check:circuit:" + nodeTag + ":" + circuit.getName(),
+                        "node=" + nodeTag + ", failureCount=" + circuit.getFailureCount() + ", lastFailure=" + sanitize(circuit.getLastFailureMessage()));
             }
         }
     }
@@ -493,9 +517,57 @@ public class SystemAlertService {
         long rejected = service.status().getRejectedRequests();
         long threshold = runtimeConfig.getLong("alerts.self-check.rate-limit-rejections", 100);
         if (rejected >= threshold) {
+            String nodeTag = nodeFingerprintTag();
             record("WARNING", "SELF_CHECK", "RATE_LIMIT", "Rate limit rejections are high",
-                    "Rejected requests reached " + rejected, "self-check:rate-limit:rejections", "threshold=" + threshold);
+                    "Rejected requests reached " + rejected,
+                    "self-check:rate-limit:rejections:" + nodeTag,
+                    "node=" + nodeTag + ", threshold=" + threshold);
         }
+    }
+
+    private String nodeFingerprintTag() {
+        return nodeIdentifier == null || nodeIdentifier.isBlank() ? "node_local" : nodeIdentifier;
+    }
+
+    private static String resolveDefaultNodeIdentifier() {
+        String candidate = System.getProperty("shop.node.id");
+        if (candidate == null || candidate.isBlank()) {
+            candidate = System.getenv("SHOP_NODE_ID");
+        }
+        if (candidate == null || candidate.isBlank()) {
+            candidate = System.getenv("HOSTNAME");
+        }
+        if (candidate == null || candidate.isBlank()) {
+            try {
+                candidate = InetAddress.getLocalHost().getHostName();
+            } catch (UnknownHostException ex) {
+                log.debug("Unable to resolve local hostname for node alert fingerprint; falling back to local", ex);
+                candidate = "local";
+            }
+        }
+        return formatNodeFingerprintTag(candidate);
+    }
+
+    private static String formatNodeFingerprintTag(String raw) {
+        String trimmed = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        int dot = trimmed.indexOf('.');
+        if (dot > 0) {
+            trimmed = trimmed.substring(0, dot);
+        }
+        String cleaned = NODE_ID_UNSAFE_PATTERN.matcher(trimmed).replaceAll("-");
+        while (cleaned.startsWith("-") || cleaned.startsWith("_")) {
+            cleaned = cleaned.substring(1);
+        }
+        while (cleaned.endsWith("-") || cleaned.endsWith("_")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1);
+        }
+        if (cleaned.isEmpty()) {
+            cleaned = "local";
+        }
+        if (cleaned.length() > 24) {
+            cleaned = cleaned.substring(0, 24);
+        }
+        return cleaned.startsWith("node_") ? cleaned : "node_" + cleaned;
     }
 
     private void checkCommerceHealth() {

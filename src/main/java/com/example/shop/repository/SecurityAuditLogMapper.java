@@ -19,6 +19,10 @@ public interface SecurityAuditLogMapper {
                                   @Param("endAt") LocalDateTime endAt,
                                   @Param("limit") int limit);
 
+    List<SecurityAuditLog> findByResource(@Param("resourceType") String resourceType,
+                                          @Param("resourceId") String resourceId,
+                                          @Param("limit") int limit);
+
     long countWebhookSuccess(@Param("action") String action);
 
     SecurityAuditLog findLatestWebhookSuccess(@Param("action") String action);

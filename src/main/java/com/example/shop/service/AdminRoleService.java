@@ -74,8 +74,10 @@ public class AdminRoleService {
     public static final String IP_BLACKLIST_RECORD_FAILURE_PERMISSION = "ip-blacklist:record-failure";
     public static final String LOGS_DEBUG_PERMISSION = "logs:debug";
     public static final String LOGS_DOWNLOAD_PERMISSION = "logs:download";
+    public static final String AUDIT_LOGS_PAGE_PERMISSION = "audit-logs";
     public static final String AUDIT_LOGS_EXPORT_PERMISSION = "audit-logs:export";
     public static final String AUDIT_LOGS_PURGE_PERMISSION = "audit-logs:purge";
+    public static final String ALERTS_PAGE_PERMISSION = "alerts";
     public static final String TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION = "traffic-control:rate-limit-clear";
     public static final String TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION = "traffic-control:circuit-reset";
     public static final String CONFIG_CENTER_APPLY_PERMISSION = "config-center:apply";
@@ -222,8 +224,9 @@ public class AdminRoleService {
             Map.entry("/notifications", "notifications"),
             Map.entry("/announcements", "announcements"),
             Map.entry("/seckill", "seckill"),
-            Map.entry("/audit-logs", "audit-logs"),
-            Map.entry("/alerts", "alerts"),
+            Map.entry("/audit-logs", AUDIT_LOGS_PAGE_PERMISSION),
+            Map.entry("/alerts", ALERTS_PAGE_PERMISSION),
+            Map.entry("/email-deliveries", ALERTS_PAGE_PERMISSION),
             Map.entry("/bugs", BUGS_PAGE_PERMISSION),
             Map.entry("/ip-blacklist", "ip-blacklist"),
             Map.entry("/logs", "logs"),
@@ -608,9 +611,7 @@ public class AdminRoleService {
     private List<String> sanitizePermissions(List<String> permissions, boolean allowPermissionsPage) {
         Set<String> allowed = new LinkedHashSet<>(ALL_ADMIN_PERMISSIONS);
         if (!allowPermissionsPage) {
-            allowed.remove("permissions");
-            allowed.remove("system");
-            allowed.remove(SYSTEM_STATUS_PERMISSION);
+            allowed.removeAll(SUPER_ADMIN_ONLY_PERMISSIONS);
         }
         List<String> source = permissions == null ? List.of() : permissions;
         Set<String> seenRaw = new LinkedHashSet<>(source.size());

@@ -2,6 +2,7 @@ package com.example.shop.service;
 
 import com.example.shop.config.EmailAsyncConfig;
 import com.example.shop.config.MailAccountProperties;
+import com.example.shop.entity.EmailDeliveryLog;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import lombok.AllArgsConstructor;
@@ -45,6 +46,9 @@ public class OrderEmailNotificationService {
     private final Executor emailTaskExecutor;
     private final Map<String, JavaMailSenderImpl> mailSenderCache = new ConcurrentHashMap<>();
 
+    @Autowired(required = false)
+    private EmailDeliveryOutboxService emailDeliveryOutboxService;
+
     @Value("${app.storefront-base-url:https://petsanything.com}")
     private String storefrontBaseUrlConfig = "https://petsanything.com";
 
@@ -58,6 +62,10 @@ public class OrderEmailNotificationService {
             @Qualifier(EmailAsyncConfig.EMAIL_NOTIFICATION_EXECUTOR) @Autowired(required = false) Executor emailTaskExecutor) {
         this.mailAccountProperties = mailAccountProperties;
         this.emailTaskExecutor = emailTaskExecutor;
+    }
+
+    void setEmailDeliveryOutboxService(EmailDeliveryOutboxService emailDeliveryOutboxService) {
+        this.emailDeliveryOutboxService = emailDeliveryOutboxService;
     }
 
     @Data
@@ -150,33 +158,20 @@ public class OrderEmailNotificationService {
             return false;
         }
         OrderEmailContext snapshot = copyContext(context);
-        return dispatchEmailTask(
-                "order-status",
+        String brandName = brandName();
+        String fullSubject = brandName + " - " + normalizedTitle;
+        String plainText = buildPlainText(normalizedMessage, snapshot);
+        String htmlBody = renderHtml(brandName, normalizedTitle, normalizedMessage, snapshot);
+        String orderNo = snapshot == null ? null : trimmedOrNull(snapshot.getOrderNo());
+        EmailDeliveryPayload payload = new EmailDeliveryPayload(
+                "ORDER_STATUS",
                 normalizedEmail,
-                () -> sendOrderStatusEmailInternal(accounts, normalizedEmail, normalizedTitle, normalizedMessage, snapshot));
-    }
-
-    private boolean sendOrderStatusEmailInternal(
-            List<MailAccountProperties.Account> accounts,
-            String normalizedEmail,
-            String normalizedTitle,
-            String normalizedMessage,
-            OrderEmailContext context
-    ) {
-        Exception lastFailure = null;
-        for (MailAccountProperties.Account account : accounts) {
-            try {
-                sendMailWithAccount(account, normalizedEmail, normalizedTitle, normalizedMessage, context);
-                return true;
-            } catch (Exception e) {
-                lastFailure = e;
-                log.warn("Order status email send failed through SMTP account {}", maskEmail(account.getUsername()), e);
-            }
-        }
-        if (lastFailure != null) {
-            log.warn("Order status email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
-        }
-        return false;
+                fullSubject,
+                plainText,
+                htmlBody,
+                orderNo == null ? null : "ORDER",
+                orderNo);
+        return dispatchEmailTask("order-status", accounts, payload, null);
     }
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
@@ -209,35 +204,18 @@ public class OrderEmailNotificationService {
                 safeProductName + " 已重新补货，现可下单购买。\n\n查看商品：" + productUrl,
                 safeProductName + " vuelve a estar disponible y listo para ordenar.\n\nVer producto: " + productUrl
         );
-        return dispatchEmailTask(
-                "back-in-stock",
+        String brandName = brandName();
+        String fullSubject = brandName + " - " + title;
+        String htmlBody = renderBackInStockHtml(brandName, title, safeProductName, productUrl, locale);
+        EmailDeliveryPayload payload = new EmailDeliveryPayload(
+                "BACK_IN_STOCK",
                 normalizedEmail,
-                () -> sendBackInStockEmailInternal(accounts, normalizedEmail, title, safeProductName, plainText, productUrl, locale));
-    }
-
-    private boolean sendBackInStockEmailInternal(
-            List<MailAccountProperties.Account> accounts,
-            String normalizedEmail,
-            String title,
-            String safeProductName,
-            String plainText,
-            String productUrl,
-            Locale locale
-    ) {
-        Exception lastFailure = null;
-        for (MailAccountProperties.Account account : accounts) {
-            try {
-                sendBackInStockMailWithAccount(account, normalizedEmail, title, safeProductName, plainText, productUrl, locale);
-                return true;
-            } catch (Exception e) {
-                lastFailure = e;
-                log.warn("Back-in-stock email send failed through SMTP account {}", maskEmail(account.getUsername()), e);
-            }
-        }
-        if (lastFailure != null) {
-            log.warn("Back-in-stock email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
-        }
-        return false;
+                fullSubject,
+                plainText,
+                htmlBody,
+                "PRODUCT",
+                String.valueOf(productId));
+        return dispatchEmailTask("back-in-stock", accounts, payload, null);
     }
 
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
@@ -308,70 +286,45 @@ public class OrderEmailNotificationService {
                 "Tienes artículos esperando en tu carrito"
         );
         String plainText = buildAbandonedCartPlainText(language, safeName, itemCount, safeValue, safeProductName, cartUrl);
-        return dispatchEmailTask(
-                "abandoned-cart-reminder",
+        String brandName = brandName();
+        String fullSubject = brandName + " - " + title;
+        String htmlBody = renderAbandonedCartReminderHtml(
+                brandName, title, safeName, itemCount, safeValue, safeProductName, cartUrl, locale);
+        EmailDeliveryPayload payload = new EmailDeliveryPayload(
+                "ABANDONED_CART",
                 normalizedEmail,
-                () -> sendAbandonedCartReminderInternal(
-                        accounts, normalizedEmail, title, safeName, itemCount, safeValue, safeProductName, plainText, cartUrl, locale),
-                onFailure);
+                fullSubject,
+                plainText,
+                htmlBody,
+                "CART",
+                null);
+        return dispatchEmailTask("abandoned-cart-reminder", accounts, payload, onFailure);
     }
 
-    private boolean sendAbandonedCartReminderInternal(
-            List<MailAccountProperties.Account> accounts,
-            String normalizedEmail,
-            String title,
-            String customerName,
-            int itemCount,
-            BigDecimal estimatedValue,
-            String topProductName,
-            String plainText,
-            String cartUrl,
-            Locale locale
-    ) {
-        Exception lastFailure = null;
-        for (MailAccountProperties.Account account : accounts) {
-            try {
-                sendAbandonedCartMailWithAccount(
-                        account, normalizedEmail, title, customerName, itemCount, estimatedValue, topProductName, plainText, cartUrl, locale);
-                return true;
-            } catch (Exception e) {
-                lastFailure = e;
-                log.warn("Abandoned cart reminder email send failed through SMTP account {}", maskEmail(account.getUsername()), e);
-            }
+    @Transactional(rollbackFor = Exception.class, propagation = Propagation.NOT_SUPPORTED)
+    public boolean replayEmailDelivery(EmailDeliveryLog entry) {
+        if (entry == null) {
+            return false;
         }
-        if (lastFailure != null) {
-            log.warn("Abandoned cart reminder email was not delivered to {}", maskEmail(normalizedEmail), lastFailure);
+        String normalizedEmail = normalizeEmail(entry.getRecipientEmail());
+        String subject = trimmedOrNull(entry.getSubject());
+        if (normalizedEmail == null || subject == null) {
+            return false;
         }
-        return false;
-    }
-
-    private void sendAbandonedCartMailWithAccount(
-            MailAccountProperties.Account account,
-            String to,
-            String title,
-            String customerName,
-            int itemCount,
-            BigDecimal estimatedValue,
-            String topProductName,
-            String plainText,
-            String cartUrl,
-            Locale locale
-    ) {
-        try {
-            JavaMailSenderImpl sender = mailSenderFor(account);
-            MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            String brandName = brandName();
-            String from = account.getFrom().trim();
-            helper.setFrom(from, brandName);
-            helper.setTo(to);
-            helper.setSubject(brandName + " - " + title);
-            helper.setText(plainText, renderAbandonedCartReminderHtml(
-                    brandName, title, customerName, itemCount, estimatedValue, topProductName, cartUrl, locale));
-            sender.send(message);
-        } catch (MessagingException | UnsupportedEncodingException e) {
-            throw new MailPreparationException("Unable to prepare abandoned cart reminder email", e);
+        List<MailAccountProperties.Account> accounts = randomizedConfiguredAccounts();
+        if (accounts.isEmpty()) {
+            return false;
         }
+        EmailDeliveryPayload payload = new EmailDeliveryPayload(
+                entry.getTemplateType(),
+                normalizedEmail,
+                subject,
+                entry.getBodyText() == null ? "" : entry.getBodyText(),
+                trimmedOrNull(entry.getBodyHtml()),
+                entry.getReferenceType(),
+                entry.getReferenceId());
+        String failure = sendRenderedPayloadWithAccounts("email-replay", accounts, payload);
+        return failure == null;
     }
 
     private String buildAbandonedCartPlainText(
@@ -465,45 +418,156 @@ public class OrderEmailNotificationService {
                 + "</div></body></html>";
     }
 
-    private boolean dispatchEmailTask(String category, String normalizedEmail, java.util.function.BooleanSupplier deliveryAction) {
-        return dispatchEmailTask(category, normalizedEmail, deliveryAction, null);
-    }
-
     private boolean dispatchEmailTask(
             String category,
-            String normalizedEmail,
-            java.util.function.BooleanSupplier deliveryAction,
+            List<MailAccountProperties.Account> accounts,
+            EmailDeliveryPayload payload,
             Runnable onFailure
     ) {
         if (emailTaskExecutor == null) {
-            boolean delivered = false;
+            String failure = null;
             try {
-                delivered = deliveryAction.getAsBoolean();
+                failure = sendRenderedPayloadWithAccounts(category, accounts, payload);
             } catch (RuntimeException ex) {
-                log.warn("Unexpected failure during {} email delivery to {}", category, maskEmail(normalizedEmail), ex);
+                failure = formatFailureMessage(ex);
+                log.warn("Unexpected failure during {} email delivery to {}", category, maskEmail(payload.recipientEmail), ex);
             }
-            if (!delivered) {
-                invokeFailureCallback(category, normalizedEmail, onFailure);
+            if (failure != null) {
+                recordOutboxFailure(payload, failure);
+                invokeFailureCallback(category, payload.recipientEmail, onFailure);
+                return false;
             }
-            return delivered;
+            return true;
         }
         try {
             emailTaskExecutor.execute(() -> {
-                boolean delivered = false;
+                String failure = null;
                 try {
-                    delivered = deliveryAction.getAsBoolean();
+                    failure = sendRenderedPayloadWithAccounts(category, accounts, payload);
                 } catch (RuntimeException ex) {
-                    log.warn("Unexpected failure during async {} email delivery to {}", category, maskEmail(normalizedEmail), ex);
+                    failure = formatFailureMessage(ex);
+                    log.warn("Unexpected failure during async {} email delivery to {}", category, maskEmail(payload.recipientEmail), ex);
                 }
-                if (!delivered) {
-                    invokeFailureCallback(category, normalizedEmail, onFailure);
+                if (failure != null) {
+                    recordOutboxFailure(payload, failure);
+                    invokeFailureCallback(category, payload.recipientEmail, onFailure);
                 }
             });
             return true;
         } catch (RejectedExecutionException ex) {
-            log.warn("Async email executor saturated; dropping {} email for {}", category, maskEmail(normalizedEmail), ex);
-            invokeFailureCallback(category, normalizedEmail, onFailure);
+            log.warn("Async email executor saturated; recording {} email failure for {}", category, maskEmail(payload.recipientEmail), ex);
+            recordOutboxFailure(payload, "Async email executor rejected task: " + formatFailureMessage(ex));
+            invokeFailureCallback(category, payload.recipientEmail, onFailure);
             return false;
+        }
+    }
+
+    private String sendRenderedPayloadWithAccounts(
+            String category,
+            List<MailAccountProperties.Account> accounts,
+            EmailDeliveryPayload payload
+    ) {
+        Exception lastFailure = null;
+        for (MailAccountProperties.Account account : accounts) {
+            try {
+                sendRenderedMailWithAccount(account, payload.recipientEmail, payload.subject, payload.bodyText, payload.bodyHtml);
+                return null;
+            } catch (Exception e) {
+                lastFailure = e;
+                log.warn("{} email send failed through SMTP account {}", category, maskEmail(account.getUsername()), e);
+            }
+        }
+        if (lastFailure != null) {
+            log.warn("{} email was not delivered to {}", category, maskEmail(payload.recipientEmail), lastFailure);
+            return formatFailureMessage(lastFailure);
+        }
+        return "No configured SMTP accounts succeeded";
+    }
+
+    private void sendRenderedMailWithAccount(
+            MailAccountProperties.Account account,
+            String to,
+            String subject,
+            String plainText,
+            String htmlBody
+    ) {
+        try {
+            JavaMailSenderImpl sender = mailSenderFor(account);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            String brandName = brandName();
+            String from = account.getFrom().trim();
+            helper.setFrom(from, brandName);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            String safePlainText = plainText == null ? "" : plainText;
+            if (htmlBody != null && !htmlBody.isBlank()) {
+                helper.setText(safePlainText, htmlBody);
+            } else {
+                helper.setText(safePlainText, false);
+            }
+            sender.send(message);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailPreparationException("Unable to prepare email delivery", e);
+        }
+    }
+
+    private void recordOutboxFailure(EmailDeliveryPayload payload, String errorMessage) {
+        if (emailDeliveryOutboxService == null || payload == null) {
+            return;
+        }
+        try {
+            emailDeliveryOutboxService.recordFailure(
+                    payload.templateType,
+                    payload.recipientEmail,
+                    payload.subject,
+                    payload.bodyText,
+                    payload.bodyHtml,
+                    payload.referenceType,
+                    payload.referenceId,
+                    errorMessage);
+        } catch (RuntimeException ex) {
+            log.warn("Unable to persist email delivery failure outbox entry for templateType={}, recipient={}",
+                    payload.templateType, maskEmail(payload.recipientEmail), ex);
+        }
+    }
+
+    private String formatFailureMessage(Throwable throwable) {
+        if (throwable == null) {
+            return "Email delivery failed";
+        }
+        String message = trimmedOrNull(throwable.getMessage());
+        if (message == null) {
+            return throwable.getClass().getSimpleName();
+        }
+        return throwable.getClass().getSimpleName() + ": " + message;
+    }
+
+    private static final class EmailDeliveryPayload {
+        private final String templateType;
+        private final String recipientEmail;
+        private final String subject;
+        private final String bodyText;
+        private final String bodyHtml;
+        private final String referenceType;
+        private final String referenceId;
+
+        private EmailDeliveryPayload(
+                String templateType,
+                String recipientEmail,
+                String subject,
+                String bodyText,
+                String bodyHtml,
+                String referenceType,
+                String referenceId
+        ) {
+            this.templateType = templateType;
+            this.recipientEmail = recipientEmail;
+            this.subject = subject;
+            this.bodyText = bodyText;
+            this.bodyHtml = bodyHtml;
+            this.referenceType = referenceType;
+            this.referenceId = referenceId;
         }
     }
 

@@ -39,5 +39,8 @@ public interface ReviewService extends ReviewModule {
     void deleteReview(Long id);
     AdminReviewResponse replyReviewForAdmin(Long id, String reply);
     AdminReviewResponse updateReviewStatusForAdmin(Long id, String status);
+    default Map<String, Object> batchUpdateReviewStatus(List<Long> reviewIds, String status) {
+        throw new UnsupportedOperationException("batchUpdateReviewStatus is not implemented");
+    }
     List<ReviewableOrderResponse> getReviewableOrders(Long productId, Long userId);
 }

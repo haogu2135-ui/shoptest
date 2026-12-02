@@ -622,6 +622,31 @@ class CommerceSchemaContractTest {
                 "idx_inventory_stock_ledger_prod_created (product_id, created_at, id)")) {
             assertTrue(round7Migration.contains(snippet), "V19 should include: " + snippet);
         }
+
+        String round8Migration = readResource("db/migration/V20__round8_commercial_hardening.sql");
+        assertTrue(round8Migration.contains("information_schema.statistics"),
+                "V20 should guard index additions idempotently");
+        for (String snippet : java.util.List.of(
+                "idx_audit_resource_created (resource_type, resource_id, created_at, id)",
+                "idx_payments_status_updated (status, updated_at)",
+                "idx_orders_invoice_status_created (invoice_requested, status, created_at)",
+                "idx_inventory_stock_ledger_created_event (created_at, event_type)",
+                "CREATE TABLE IF NOT EXISTS email_delivery_logs",
+                "template_type VARCHAR(40) NOT NULL",
+                "recipient_email VARCHAR(255) NOT NULL",
+                "subject VARCHAR(255) NOT NULL",
+                "body_text TEXT NULL",
+                "body_html MEDIUMTEXT NULL",
+                "status VARCHAR(24) NOT NULL",
+                "attempt_count INT NOT NULL DEFAULT 0",
+                "max_attempts INT NOT NULL DEFAULT 3",
+                "next_retry_at DATETIME NULL",
+                "reference_type VARCHAR(40) NULL",
+                "reference_id VARCHAR(80) NULL",
+                "last_error VARCHAR(500) NULL",
+                "idx_email_delivery_status_retry (status, next_retry_at)")) {
+            assertTrue(round8Migration.contains(snippet), "V20 should include: " + snippet);
+        }
     }
 
     @Test

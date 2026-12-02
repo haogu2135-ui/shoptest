@@ -207,7 +207,15 @@ public class SecurityConfig {
                 RateLimitFilter.LIMIT_HEADER,
                 RateLimitFilter.REMAINING_HEADER,
                 RateLimitFilter.RESET_HEADER,
-                "Retry-After"));
+                "Retry-After",
+                "Content-Disposition",
+                "X-Template-Sample",
+                "X-Template-Row-Count",
+                "X-Export-Truncated",
+                "X-Export-Row-Count",
+                "X-Export-Total",
+                "X-Export-Returned",
+                "X-Export-Limit"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

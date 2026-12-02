@@ -55,6 +55,15 @@
         LIMIT #{limit}
     </select>
 
+    <select id="findByResource" resultMap="securityAuditLogMap">
+        SELECT *
+        FROM security_audit_logs
+        WHERE resource_type = #{resourceType}
+          AND resource_id = #{resourceId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="countWebhookSuccess" resultType="long">
         SELECT COUNT(*)
         FROM security_audit_logs

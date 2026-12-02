@@ -1577,7 +1577,7 @@ public class OrderService implements OrderModule {
                                      String quick,
                                      int maxRows,
                                      int batchSize) throws IOException {
-        exportAdminOrdersCsv(writer, status, search, quick, maxRows, batchSize, null);
+        exportAdminOrdersCsv(writer, status, search, quick, maxRows, batchSize, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
@@ -1588,6 +1588,18 @@ public class OrderService implements OrderModule {
                                      int maxRows,
                                      int batchSize,
                                      Boolean invoiceRequested) throws IOException {
+        exportAdminOrdersCsv(writer, status, search, quick, maxRows, batchSize, invoiceRequested, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public void exportAdminOrdersCsv(Writer writer,
+                                     String status,
+                                     String search,
+                                     String quick,
+                                     int maxRows,
+                                     int batchSize,
+                                     Boolean invoiceRequested,
+                                     Long userId) throws IOException {
         if (writer == null) {
             throw new IllegalArgumentException("CSV writer is required");
         }
@@ -1598,9 +1610,14 @@ public class OrderService implements OrderModule {
         writer.write("\r\n");
 
         for (int page = 1; remaining > 0; page++) {
-            List<Order> orders = invoiceRequested == null
-                    ? searchAdminOrders(status, search, quick, page, safeBatchSize)
-                    : searchAdminOrders(status, search, quick, invoiceRequested, page, safeBatchSize);
+            List<Order> orders;
+            if (userId != null) {
+                orders = searchAdminOrders(status, search, quick, invoiceRequested, userId, page, safeBatchSize);
+            } else if (invoiceRequested != null) {
+                orders = searchAdminOrders(status, search, quick, invoiceRequested, page, safeBatchSize);
+            } else {
+                orders = searchAdminOrders(status, search, quick, page, safeBatchSize);
+            }
             if (orders == null || orders.isEmpty()) {
                 break;
             }

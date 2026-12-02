@@ -88,14 +88,23 @@ public class OrderTimelineService {
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<Map<String, Object>> getTimeline(Long orderId) {
+        return getTimeline(orderId, true, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Map<String, Object>> getTimeline(Long orderId, boolean includePayments, boolean includeAuditLogs) {
         Order order = requireExistingOrder(orderId);
         List<TimelineEntry> entries = new ArrayList<>();
         int sequence = 0;
 
         sequence = appendOrderMilestones(order, entries, sequence);
-        sequence = appendPaymentEvents(orderId, entries, sequence);
+        if (includePayments) {
+            sequence = appendPaymentEvents(orderId, entries, sequence);
+        }
         sequence = appendInternalNotes(orderId, entries, sequence);
-        appendAuditLogs(orderId, entries, sequence);
+        if (includeAuditLogs) {
+            appendAuditLogs(orderId, entries, sequence);
+        }
 
         entries.sort(Comparator
                 .comparing((TimelineEntry entry) -> entry.timestamp, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -380,14 +389,17 @@ public class OrderTimelineService {
             return sequence;
         }
         try {
-            List<SecurityAuditLog> logs = securityAuditLogMapper.search(
-                    null, null, null, "ORDER", null, null, AUDIT_LOG_FETCH_LIMIT);
+            String targetResourceId = String.valueOf(orderId);
+            List<SecurityAuditLog> logs = securityAuditLogMapper.findByResource(
+                    "ORDER", targetResourceId, AUDIT_LOG_FETCH_LIMIT);
             if (logs == null || logs.isEmpty()) {
                 return sequence;
             }
-            String targetResourceId = String.valueOf(orderId);
             for (SecurityAuditLog audit : logs) {
                 if (audit == null || !targetResourceId.equals(audit.getResourceId())) {
+                    continue;
+                }
+                if (isExcludedTimelineAuditAction(audit.getAction())) {
                     continue;
                 }
                 Map<String, Object> meta = new LinkedHashMap<>();
@@ -412,6 +424,14 @@ public class OrderTimelineService {
             log.warn("Failed to load security audit logs for orderId={} timeline: {}", orderId, ex.getMessage());
         }
         return sequence;
+    }
+
+    private static boolean isExcludedTimelineAuditAction(String action) {
+        if (action == null) {
+            return false;
+        }
+        String normalized = action.trim().toUpperCase(java.util.Locale.ROOT);
+        return "ORDER_INTERNAL_NOTE_ADD".equals(normalized) || normalized.endsWith("_VIEW");
     }
 
     private Map<String, Object> toNoteMap(OrderInternalNote note) {
