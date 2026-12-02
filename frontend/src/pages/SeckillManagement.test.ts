@@ -15,10 +15,13 @@ describe('SeckillManagement', () => {
     expect(pageSource).toContain('admin-seckill__items');
   });
 
-  it('cancels campaign and product option reads on refresh or unmount', () => {
+  it('cancels campaign and product option reads on refresh or unmount and supports debounced remote product search', () => {
     expect(pageSource).toContain('const dataAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('dataAbortRef.current?.abort();');
-    expect(pageSource).toContain('adminApi.getProducts({ page: 0, size: 500 }, { signal: abortController.signal })');
+    expect(pageSource).toContain('adminApi.getProducts({ page: 0, size: 50 }, { signal: abortController.signal })');
+    expect(pageSource).toContain('{ keyword: keyword?.trim() || undefined, page: 0, size: 50 }');
+    expect(pageSource).toContain('handleProductSearchChange');
+    expect(pageSource).toContain('knownProductsById');
     expect(pageSource).not.toContain('adminApi.getProducts({ page: 1, size: 500 }');
     expect(pageSource).toContain('mountedRef.current = false;');
   });

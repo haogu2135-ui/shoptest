@@ -14,7 +14,10 @@ import {
   cacheProductRecommendations,
   clearProductDetailSessionCaches,
   getCachedProductRecommendations,
+  normalizeProductImages,
 } from './productDetailHelpers';
+import { clearPetProfilesCache } from '../hooks/usePetProfiles';
+import { addCompareProduct, isProductCompared, removeCompareProduct } from '../utils/productCompare';
 
 const readProductDetailSource = () => require('fs').readFileSync(require('path').resolve(__dirname, 'ProductDetail.tsx'), 'utf8') as string;
 const readProductDetailHelpersSource = () => require('fs').readFileSync(require('path').resolve(__dirname, 'productDetailHelpers.tsx'), 'utf8') as string;
@@ -129,6 +132,27 @@ jest.mock('../i18n', () => ({
       if (key === 'pages.productDetail.petAutoFitApplySize') {
         return `Select size ${params?.size}`;
       }
+      if (key === 'pages.productDetail.petSwitcherLabel') {
+        return 'Check fit for another pet';
+      }
+      if (key === 'pages.productDetail.qaFilterAll') {
+        return `All (${params?.count})`;
+      }
+      if (key === 'pages.productDetail.qaFilterAnswered') {
+        return `Answered (${params?.count})`;
+      }
+      if (key === 'pages.productDetail.qaStartersLabel') {
+        return 'Quick question starters';
+      }
+      if (key === 'pages.productDetail.qaStarterSizing') {
+        return "Which size fits my pet's weight and measurements?";
+      }
+      if (key === 'pages.productDetail.qaStarterMaterials') {
+        return 'What materials or ingredients are used, and is it pet-safe?';
+      }
+      if (key === 'pages.productDetail.qaStarterDelivery') {
+        return 'How fast does it ship and how is it packaged?';
+      }
       return key;
     },
   }),
@@ -145,13 +169,25 @@ jest.mock('../hooks/useMarket', () => ({
   }),
 }));
 
-jest.mock('../utils/safeStorage', () => ({
-  getLocalStorageItem: jest.fn(() => null),
-  setLocalStorageItem: jest.fn(() => true),
-  removeLocalStorageItem: jest.fn(() => true),
-  hasStoredValue: jest.fn(() => false),
-  removeSessionStorageItem: jest.fn(),
-}));
+jest.mock('../utils/safeStorage', () => {
+  const sessionStore = new Map<string, string>();
+  return {
+    getLocalStorageItem: jest.fn(() => null),
+    setLocalStorageItem: jest.fn(() => true),
+    removeLocalStorageItem: jest.fn(() => true),
+    hasStoredValue: jest.fn(() => false),
+    getSessionStorageItem: jest.fn((key: string) => sessionStore.get(key) || null),
+    setSessionStorageItem: jest.fn((key: string, value: string) => {
+      sessionStore.set(key, value);
+      return true;
+    }),
+    removeSessionStorageItem: jest.fn((key: string) => {
+      sessionStore.delete(key);
+      return true;
+    }),
+    __mockSessionStore: sessionStore,
+  };
+});
 
 jest.mock('../utils/productCatalogSnapshot', () => ({
   loadFallbackProductCatalog: jest.fn(() => []),
@@ -183,6 +219,7 @@ jest.mock('../utils/stockAlerts', () => ({
 jest.mock('../utils/productCompare', () => ({
   addCompareProduct: jest.fn(),
   isProductCompared: jest.fn(() => false),
+  removeCompareProduct: jest.fn(() => []),
   MAX_COMPARE_ITEMS: 4,
 }));
 
@@ -563,6 +600,8 @@ describe('ProductDetail loading state', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     clearProductDetailSessionCaches();
+    clearPetProfilesCache();
+    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
     mockSuspendLazySubcomponents = false;
     window.requestAnimationFrame = window.requestAnimationFrame || ((callback: FrameRequestCallback) => window.setTimeout(callback, 0));
     window.cancelAnimationFrame = window.cancelAnimationFrame || ((handle: number) => window.clearTimeout(handle));
@@ -918,6 +957,8 @@ describe('ProductDetail polish and server review pagination', () => {
     (productApi.getBoughtTogether as jest.Mock).mockResolvedValue({ data: { productId: 101, items: [] } });
     (wishlistApi.check as jest.Mock).mockResolvedValue({ data: { wishlisted: false } });
     clearProductDetailSessionCaches();
+    clearPetProfilesCache();
+    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
     mockSuspendLazySubcomponents = false;
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({ data: [] });
@@ -1957,6 +1998,174 @@ describe('ProductDetail polish and server review pagination', () => {
     } finally {
       (getLocalStorageItem as jest.Mock).mockReturnValue(null);
       (hasStoredValue as jest.Mock).mockReturnValue(false);
+    }
+  });
+
+  it('appends unique variant-only photos in normalizeProductImages and pauses rotation on variant selection', async () => {
+    const variantOnlyUrl = 'https://cdn.example.com/variant-teal.jpg';
+    const variantProduct = {
+      ...loadedProduct,
+      images: ['https://cdn.example.com/main.jpg'],
+      optionGroups: [{ name: 'Color', options: ['Sand', 'Teal'] }],
+      variants: [
+        { sku: 'CLR-SAND', options: { Color: 'Sand' }, price: 24, stock: 5, imageUrl: 'https://cdn.example.com/main.jpg' },
+        { sku: 'CLR-TEAL', options: { Color: 'Teal' }, price: 26, stock: 4, imageUrl: variantOnlyUrl },
+      ],
+    };
+
+    const normalized = normalizeProductImages(variantProduct);
+    expect(normalized).toContain(variantOnlyUrl);
+    expect(normalized.filter((url) => url === 'https://cdn.example.com/main.jpg')).toHaveLength(1);
+
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: variantProduct });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/products/101?variant=CLR-TEAL']}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
+    });
+    const mobileSlides = container.querySelectorAll('.product-mobile-gallery__slide');
+    expect(mobileSlides.length).toBeGreaterThanOrEqual(2);
+    const pauseButton = container.querySelector('.product-gallery-controls__pause');
+    expect(pauseButton).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('renders multi-pet switcher when 2+ pets exist and updates fit guidance and calculator on switch', async () => {
+    const sizedProduct = {
+      ...loadedProduct,
+      optionGroups: [{ name: 'Size', options: ['S', 'M', 'L'] }],
+      variants: [
+        { sku: 'HAR-S', options: { Size: 'S' }, price: 110, stock: 5 },
+        { sku: 'HAR-M', options: { Size: 'M' }, price: 120, stock: 6 },
+        { sku: 'HAR-L', options: { Size: 'L' }, price: 130, stock: 4 },
+      ],
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: sizedProduct });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 12, name: 'Luna', petType: 'DOG', breed: 'Beagle', weight: 12, size: 'MEDIUM' },
+        { id: 13, name: 'Max', petType: 'DOG', breed: 'Labrador', weight: 28, size: 'LARGE' },
+      ],
+    });
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'multi-pet-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/products/101']}>
+          <Routes>
+            <Route path="/products/:id" element={<ProductDetail />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+      const switcher = await waitFor(() => {
+        const node = container.querySelector('[data-pet-switcher="true"]');
+        expect(node).toBeTruthy();
+        return node as HTMLElement;
+      });
+      expect(switcher).toHaveAttribute('aria-label', 'Check fit for another pet');
+      expect(container.querySelector('[data-pet-auto-fit="true"]')).toHaveTextContent('Recommended for Luna');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+      await waitFor(() => {
+        expect(container.querySelector('[data-pet-auto-fit="true"]')).toHaveTextContent('Recommended for Max');
+      });
+      const breedInput = screen.getByLabelText('pages.productDetail.sizeCalculatorBreed: Smart feeder bowl') as HTMLInputElement;
+      const weightInput = screen.getByLabelText('pages.productDetail.sizeCalculatorWeight: Smart feeder bowl') as HTMLInputElement;
+      expect(breedInput.value).toBe('Labrador');
+      expect(weightInput.value).toBe('28');
+    } finally {
+      (getLocalStorageItem as jest.Mock).mockReturnValue(null);
+      (hasStoredValue as jest.Mock).mockReturnValue(false);
+    }
+  });
+
+  it('toggles compare in-place on PDP without navigating away to /compare', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+    (isProductCompared as jest.Mock).mockReturnValue(false);
+    (addCompareProduct as jest.Mock).mockReturnValue({ status: 'added', ids: [101] });
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <span data-testid="pdp-location">{loc.pathname}</span>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/products/101']}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/compare" element={<div>Compare Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const compareButtons = screen.getAllByRole('button', { name: /pages\.productList\.compare: Smart feeder bowl/i });
+    fireEvent.click(compareButtons[0]);
+
+    expect(addCompareProduct).toHaveBeenCalledWith(expect.objectContaining({ id: 101 }));
+    expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/101');
+
+    (isProductCompared as jest.Mock).mockReturnValue(true);
+    const activeCompareButtons = screen.getAllByRole('button', { name: /pages\.productList\.viewCompare: Smart feeder bowl/i });
+    fireEvent.click(activeCompareButtons[0]);
+    expect(removeCompareProduct).toHaveBeenCalledWith(101);
+    expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/101');
+  });
+
+  it('supports Q&A All/Answered filter pills, one-click starter chips, and semantic h2 heading', async () => {
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+    (questionApi.getByProduct as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 1, question: 'Is it dishwasher safe?', answer: 'Yes, top rack safe.', createdAt: '2026-05-01T10:00:00Z' },
+        { id: 2, question: 'Does it include a battery backup?', answer: '', createdAt: '2026-05-02T10:00:00Z' },
+      ],
+    });
+
+    const intersectionCallbacks: IntersectionObserverCallback[] = [];
+    const OriginalIO = window.IntersectionObserver;
+    window.IntersectionObserver = jest.fn((cb: IntersectionObserverCallback) => {
+      intersectionCallbacks.push(cb);
+      return { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn(), root: null, rootMargin: '', thresholds: [], takeRecords: () => [] };
+    }) as unknown as typeof IntersectionObserver;
+
+    try {
+      renderProductDetail();
+      await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+
+      act(() => {
+        intersectionCallbacks.forEach((cb) => cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+      });
+
+      await screen.findByText('Is it dishwasher safe?');
+      expect(screen.getByRole('heading', { level: 2, name: 'pages.ask.title' })).toBeInTheDocument();
+
+      const answeredFilter = screen.getByRole('button', { name: 'Answered (1)' });
+      fireEvent.click(answeredFilter);
+      expect(answeredFilter).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('Is it dishwasher safe?')).toBeInTheDocument();
+      expect(screen.queryByText('Does it include a battery backup?')).not.toBeInTheDocument();
+
+      const allFilter = screen.getByRole('button', { name: 'All (2)' });
+      fireEvent.click(allFilter);
+      expect(screen.getByText('Does it include a battery backup?')).toBeInTheDocument();
+
+      const startersGroup = screen.getByTestId('product-qa-starters');
+      expect(startersGroup.querySelectorAll('[data-qa-starter]')).toHaveLength(3);
+      fireEvent.click(screen.getByRole('button', { name: "Which size fits my pet's weight and measurements?" }));
+      const textarea = screen.getByLabelText('pages.ask.title: Smart feeder bowl') as HTMLTextAreaElement;
+      expect(textarea.value).toBe("Which size fits my pet's weight and measurements?");
+    } finally {
+      window.IntersectionObserver = OriginalIO;
     }
   });
 });

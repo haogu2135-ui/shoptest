@@ -103,6 +103,7 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   t,
 }) => {
   const [qaSearchQuery, setQaSearchQuery] = useState('');
+  const [qaFilterMode, setQaFilterMode] = useState<'all' | 'answered'>('all');
   const publicSpecificationEntries = product.specifications
     ? Object.entries(product.specifications).filter(
       ([key]) => !key.startsWith('options.') && !key.startsWith('i18n.') && !key.startsWith('bundle.'),
@@ -113,14 +114,22 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
     [questions],
   );
   const normalizedQaQuery = qaSearchQuery.trim().toLowerCase();
-  const filteredQuestions = useMemo(() => {
-    if (!normalizedQaQuery) return questions;
-    return questions.filter((q) => {
+  const filteredQuestions = useMemo(() => (
+    questions.filter((q) => {
+      if (qaFilterMode === 'answered' && !String(q.answer || '').trim()) {
+        return false;
+      }
+      if (!normalizedQaQuery) return true;
       const questionMatches = String(q.question || '').toLowerCase().includes(normalizedQaQuery);
       const answerMatches = String(q.answer || '').toLowerCase().includes(normalizedQaQuery);
       return questionMatches || answerMatches;
-    });
-  }, [normalizedQaQuery, questions]);
+    })
+  ), [normalizedQaQuery, qaFilterMode, questions]);
+  const qaStarters = useMemo(() => ([
+    { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
+    { key: 'materials', text: t('pages.productDetail.qaStarterMaterials') },
+    { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
+  ]), [t]);
 
   return (
   <>
@@ -255,7 +264,7 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
 
         <section className="product-qa-card" id="product-qa-card" aria-label={t('pages.ask.title')}>
           <div className="product-qa-header">
-            <h4 className="product-detail-page__title product-detail-page__title--qa">{t('pages.ask.title')}</h4>
+            <h2 className="product-detail-page__title product-detail-page__title--qa">{t('pages.ask.title')}</h2>
             <span data-testid="product-qa-answered-count">
               <ShopTag color="green">
                 {t('pages.ask.answeredCount', { answered: answeredQuestionsCount, total: questions.length })}
@@ -263,6 +272,27 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
             </span>
           </div>
           <div className="product-qa-space">
+            <div
+              className="product-qa-starters"
+              role="group"
+              aria-label={t('pages.productDetail.qaStartersLabel')}
+              data-testid="product-qa-starters"
+            >
+              <span className="product-qa-starters__label">{t('pages.productDetail.qaStartersLabel')}</span>
+              <div className="product-qa-starters__chips">
+                {qaStarters.map((starter) => (
+                  <button
+                    key={starter.key}
+                    type="button"
+                    className="product-qa-starters__chip"
+                    data-qa-starter={starter.key}
+                    onClick={() => setQuestionText(starter.text)}
+                  >
+                    {starter.text}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ShopTextArea
               rows={3}
               value={questionText}
@@ -279,6 +309,31 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           </div>
           {questions.length > 0 ? (
             <div className="product-qa-search" data-testid="product-qa-search">
+              <div
+                className="product-qa-filters"
+                role="group"
+                aria-label={t('pages.ask.title')}
+                data-testid="product-qa-filters"
+              >
+                <button
+                  type="button"
+                  className={`product-qa-filters__pill${qaFilterMode === 'all' ? ' product-qa-filters__pill--active' : ''}`}
+                  aria-pressed={qaFilterMode === 'all'}
+                  data-qa-filter="all"
+                  onClick={() => setQaFilterMode('all')}
+                >
+                  {t('pages.productDetail.qaFilterAll', { count: questions.length })}
+                </button>
+                <button
+                  type="button"
+                  className={`product-qa-filters__pill${qaFilterMode === 'answered' ? ' product-qa-filters__pill--active' : ''}`}
+                  aria-pressed={qaFilterMode === 'answered'}
+                  data-qa-filter="answered"
+                  onClick={() => setQaFilterMode('answered')}
+                >
+                  {t('pages.productDetail.qaFilterAnswered', { count: answeredQuestionsCount })}
+                </button>
+              </div>
               <ShopSearchField
                 className="product-qa-search__field"
                 allowClear
@@ -289,7 +344,7 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
                 ariaLabel={t('pages.ask.searchAriaLabel')}
                 title={t('pages.ask.searchAriaLabel')}
               />
-              {normalizedQaQuery ? (
+              {(normalizedQaQuery || qaFilterMode === 'answered') ? (
                 <ShopTag color="blue">
                   {t('pages.ask.filteredCount', { shown: filteredQuestions.length, total: questions.length })}
                 </ShopTag>
@@ -337,7 +392,13 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           ) : filteredQuestions.length === 0 ? (
             <div className="product-qa-search__empty" role="status" aria-live="polite" data-testid="product-qa-search-empty">
               <span>{t('pages.ask.noSearchResults', { query: qaSearchQuery.trim() })}</span>
-              <ShopButton size="small" onClick={() => setQaSearchQuery('')}>
+              <ShopButton
+                size="small"
+                onClick={() => {
+                  setQaSearchQuery('');
+                  setQaFilterMode('all');
+                }}
+              >
                 {t('pages.ask.clearSearch')}
               </ShopButton>
             </div>

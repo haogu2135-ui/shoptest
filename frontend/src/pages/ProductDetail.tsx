@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { cartApi, createApiAbortController, loyaltyApi, petProfileApi, productApi, wishlistApi } from '../api';
+import { cartApi, createApiAbortController, loyaltyApi, productApi, wishlistApi } from '../api';
+import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
 import { useLanguage } from '../i18n';
 import type {
   BoughtTogetherProduct,
   CartItem,
   CouponPublic,
-  PetProfile,
   ProductPublic as Product,
   PublicReview,
   ProductQuestionPublic,
@@ -111,6 +111,7 @@ import { useProductDetailPurchaseActions } from '../hooks/useProductDetailPurcha
 import { useProductDetailEngagementActions } from '../hooks/useProductDetailEngagementActions';
 import { useProductDetailCommunityActions } from '../hooks/useProductDetailCommunityActions';
 import { useProductDetailRecommendationActions } from '../hooks/useProductDetailRecommendationActions';
+import { usePetProfiles } from '../hooks/usePetProfiles';
 import './ProductDetail.css';
 
 
@@ -176,8 +177,8 @@ const ProductDetail: React.FC = () => {
   const [isCompared, setIsCompared] = useState(false);
   const [authSessionVersion, setAuthSessionVersion] = useState(0);
   const [loyaltyTierMultiplier, setLoyaltyTierMultiplier] = useState(1);
-  const [savedPetProfile, setSavedPetProfile] = useState<PetProfile | null>(null);
-  const autoSeededPetIdRef = useRef<number | null>(null);
+  const { pets: savedPetProfiles, activePet: savedPetProfile, setActivePetId } = usePetProfiles();
+  const autoSeededPetRef = useRef<{ id: number; breed: string; weight: string } | null>(null);
   const [desktopStickyBarVisible, setDesktopStickyBarVisible] = useState(false);
   const detailContentRef = useRef<HTMLDivElement | null>(null);
   const optionsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -350,54 +351,46 @@ const ProductDetail: React.FC = () => {
   }, [authSessionVersion]);
 
   useEffect(() => {
-    const token = getLocalStorageItem('token');
-    if (!token || typeof petProfileApi?.getMine !== 'function') {
-      setSavedPetProfile(null);
-      return;
-    }
-    let active = true;
-    const abortController = createApiAbortController();
-    Promise.resolve(petProfileApi.getMine({ signal: abortController.signal }))
-      .then((res) => {
-        if (!active || abortController.signal.aborted) return;
-        const pets = Array.isArray(res?.data) ? res.data : [];
-        const primaryPet = pets.find((pet) => pet && String(pet.name || '').trim()) || null;
-        setSavedPetProfile(primaryPet);
-      })
-      .catch((error: unknown) => {
-        if (!active || abortController.signal.aborted) return;
-        reportNonBlockingError('ProductDetail.loadPetProfile', error);
-        setSavedPetProfile(null);
-      });
-    return () => {
-      active = false;
-      abortController.abort();
-    };
-  }, [authSessionVersion]);
-
-  useEffect(() => {
     if (!savedPetProfile) {
-      autoSeededPetIdRef.current = null;
+      autoSeededPetRef.current = null;
       return;
     }
-    if (autoSeededPetIdRef.current === savedPetProfile.id) return;
-    autoSeededPetIdRef.current = savedPetProfile.id;
+    const previousSeed = autoSeededPetRef.current;
+    if (previousSeed?.id === savedPetProfile.id) return;
     const petBreed = String(savedPetProfile.breed || '').trim();
-    if (petBreed) {
-      setSizeCalculatorBreed((current) => (current.trim() ? current : petBreed));
-    }
     const petWeight = Number(savedPetProfile.weight);
-    if (Number.isFinite(petWeight) && petWeight > 0) {
-      const normalizedWeight = normalizeSizeCalculatorWeight(String(petWeight));
-      if (normalizedWeight) {
-        setSizeCalculatorWeight((current) => (current.trim() ? current : normalizedWeight));
+    const normalizedWeight = Number.isFinite(petWeight) && petWeight > 0
+      ? normalizeSizeCalculatorWeight(String(petWeight))
+      : '';
+    autoSeededPetRef.current = {
+      id: savedPetProfile.id,
+      breed: petBreed,
+      weight: normalizedWeight,
+    };
+    setSizeCalculatorBreed((current) => {
+      const trimmed = current.trim();
+      if (!trimmed || (previousSeed && trimmed === previousSeed.breed)) {
+        return petBreed;
       }
-    }
+      return current;
+    });
+    setSizeCalculatorWeight((current) => {
+      const trimmed = current.trim();
+      if (!trimmed || (previousSeed && trimmed === previousSeed.weight)) {
+        return normalizedWeight;
+      }
+      return current;
+    });
   }, [savedPetProfile]);
 
   const loyaltyContextValue = useMemo(
-    () => ({ tierMultiplier: loyaltyTierMultiplier, savedPetProfile }),
-    [loyaltyTierMultiplier, savedPetProfile],
+    () => ({
+      tierMultiplier: loyaltyTierMultiplier,
+      savedPetProfile,
+      pets: savedPetProfiles,
+      setActivePetId,
+    }),
+    [loyaltyTierMultiplier, savedPetProfile, savedPetProfiles, setActivePetId],
   );
 
   const openProductDetailTab = useCallback((tabKey: string) => {
@@ -558,6 +551,10 @@ const ProductDetail: React.FC = () => {
   });
 
   useEffect(() => {
+    resumeImageRotation();
+  }, [id, resumeImageRotation]);
+
+  useEffect(() => {
     if (!product || !requestedVariantParam || variants.length === 0) return;
     const key = `${product.id}:${requestedVariantParam}`;
     if (appliedVariantParamRef.current === key) return;
@@ -576,6 +573,7 @@ const ProductDetail: React.FC = () => {
     appliedVariantParamRef.current = key;
     setSelectedOptions({ ...matched.options });
     if (matched.imageUrl) {
+      pauseImageRotation();
       const gallerySelection = resolveProductDetailVariantGallerySelection({
         galleryImages,
         variantImageUrl: matched.imageUrl,
@@ -588,7 +586,7 @@ const ProductDetail: React.FC = () => {
         }
       }
     }
-  }, [galleryImages, product, requestedVariantParam, selectGalleryImage, variants]);
+  }, [galleryImages, pauseImageRotation, product, requestedVariantParam, selectGalleryImage, variants]);
   const selectedSpecsPayload = useMemo(
     () => buildSelectedSpecsPayload(selectedOptions, selectedVariant, purchaseMode, bundleInfo),
     [bundleInfo, purchaseMode, selectedOptions, selectedVariant],
@@ -832,10 +830,10 @@ const ProductDetail: React.FC = () => {
 
   useEffect(() => {
     const syncCompareState = () => setIsCompared(isProductCompared(Number(id)));
-    window.addEventListener('shop:compare-updated', syncCompareState);
+    window.addEventListener(COMPARE_UPDATED_EVENT, syncCompareState);
     window.addEventListener('storage', syncCompareState);
     return () => {
-      window.removeEventListener('shop:compare-updated', syncCompareState);
+      window.removeEventListener(COMPARE_UPDATED_EVENT, syncCompareState);
       window.removeEventListener('storage', syncCompareState);
     };
   }, [id]);
@@ -1145,8 +1143,9 @@ const ProductDetail: React.FC = () => {
     if (typeof next !== 'function' && Object.keys(next).length === 0) {
       const primaryImage = normalizeProductImages(product)[0];
       if (primaryImage) {
-        selectGalleryImage(primaryImage, 0);
+        selectGalleryImage(primaryImage, 0, { pauseRotation: false });
       }
+      resumeImageRotation();
     }
   };
   const selectOptionValue = (groupName: string, value: string) => {
@@ -1160,6 +1159,7 @@ const ProductDetail: React.FC = () => {
       variantImageUrl: variantImage,
     });
     if (!gallerySelection) return;
+    pauseImageRotation();
     if (gallerySelection.galleryIndex >= 0) {
       selectGalleryImage(gallerySelection.imageUrl, gallerySelection.galleryIndex);
       return;

@@ -127,6 +127,7 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.internalNotesEmpty': 'No internal notes yet.',
       'pages.adminOrders.internalNotesAdded': 'Internal note added',
       'pages.adminOrders.internalNotesFailed': 'Failed to load or save internal notes',
+      'pages.adminOrders.internalNotesReadOnlyHint': 'Read-only access: status or fulfillment permission is required to add internal notes.',
       'pages.adminOrders.timelineTitle': 'Order event timeline',
       'pages.adminOrders.timelineEmpty': 'No timeline events recorded yet.',
       'pages.adminOrders.timelineFailed': 'Failed to load order timeline',
@@ -1076,5 +1077,36 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     });
     expect(adminApi.getOrderTimeline).toHaveBeenCalledTimes(2);
     expect((noteInput as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('hides internal note composer and shows read-only hint when operator only has read-only orders permission', async () => {
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        roleCode: 'ADMIN',
+        permissions: ['orders'],
+      },
+    });
+    (adminApi.getOrderNotes as jest.Mock).mockResolvedValue({ data: [] });
+    (adminApi.getOrderTimeline as jest.Mock).mockResolvedValue({ data: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+    const itemsBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Items: ORD-101"]');
+    expect(itemsBtn).not.toBeNull();
+    fireEvent.click(itemsBtn as HTMLButtonElement);
+
+    const toggleBtn = await screen.findByTestId('admin-order-ops-toggle');
+    fireEvent.click(toggleBtn);
+
+    expect(await screen.findByTestId('admin-order-notes-readonly-hint')).toHaveTextContent(
+      'Read-only access: status or fulfillment permission is required to add internal notes.',
+    );
+    expect(screen.queryByTestId('admin-order-add-note-btn')).not.toBeInTheDocument();
   });
 });

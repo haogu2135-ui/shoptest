@@ -51,6 +51,15 @@ describe('SecurityAuditLogManagement i18n labels', () => {
     expect(auditActionOptions).toContain('LOYALTY_POINTS_ADJUST');
     expect(auditActionOptions).toContain('ABANDONED_CART_REMIND');
     expect(auditActionOptions).toContain('BUG_SCAN');
+    expect(auditActionOptions).toContain('EMAIL_DELIVERY_REPLAY');
+    expect(auditActionOptions).toContain('LOYALTY_ACCOUNTS_EXPORT');
+    expect(auditActionOptions).toContain('PRODUCT_CATALOG_EXPORT');
+    expect(auditActionOptions).toContain('REVIEW_BATCH_STATUS');
+    for (const actionKey of ['EMAIL_DELIVERY_REPLAY', 'LOYALTY_ACCOUNTS_EXPORT', 'PRODUCT_CATALOG_EXPORT', 'REVIEW_BATCH_STATUS']) {
+      expect(localeString(enLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
+      expect(localeString(zhLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
+      expect(localeString(esLocale, ['pages', 'auditLogs', 'actionLabels', actionKey])).toBeTruthy();
+    }
     expect(auditActionOptions).not.toContain('SECKILL_ACTIVITY_CREATE');
     expect(auditActionOptions).not.toContain('INVENTORY_EXPORT');
     expect(auditResourceTypeOptions).toContain('DOCKER_CONTAINER');

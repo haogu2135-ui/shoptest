@@ -495,11 +495,56 @@ describe('SupportManagement', () => {
     expect(await screen.findByTestId('support-location-echo')).toHaveTextContent('/admin/orders?keyword=ORD-9001');
   });
 
-  it('shows Customer 360 permission notice and skips order/loyalty fetches when operator lacks permissions', async () => {
+  it('allows support role read-only Customer 360 loyalty lookup without orders permission', async () => {
     jest.setTimeout(15000);
     window.localStorage.setItem('token', 'test-admin-token');
     mockGetMyPermissions.mockResolvedValue({
       data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['support'] },
+    });
+    mockGetUserLoyalty.mockResolvedValue({
+      data: {
+        user: { id: 7, username: 'Customer A', email: 'customera@example.com', status: 'ACTIVE' },
+        account: {
+          userId: 7,
+          pointsBalance: 520,
+          lifetimePoints: 900,
+          lifetimeSpend: 1200,
+          tier: 'SILVER',
+          tierMultiplier: 1.25,
+          nextTier: 'GOLD',
+          spendToNextTier: 300,
+        },
+        ledger: { items: [], page: 0, size: 5, total: 0, totalPages: 0 },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <SupportManagement />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(mockGetSessions).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: /Customer A/i }, { timeout: 6000 }));
+
+    await waitFor(() => {
+      expect(mockGetUserLoyalty).toHaveBeenCalledWith(
+        7,
+        { page: 0, size: 5 },
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+    expect(mockGetOrdersPage).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('support-customer360-points')).toHaveTextContent('520');
+  });
+
+  it('shows Customer 360 permission notice and skips order/loyalty fetches when operator lacks permissions', async () => {
+    jest.setTimeout(15000);
+    window.localStorage.setItem('token', 'test-admin-token');
+    mockGetMyPermissions.mockResolvedValue({
+      data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: [] },
     });
 
     render(

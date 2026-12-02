@@ -3,7 +3,7 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
-import { cartApi, wishlistApi } from '../api';
+import { cartApi, productApi, wishlistApi } from '../api';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { hasStoredValue } from '../utils/safeStorage';
 import Wishlist from './Wishlist';
@@ -23,6 +23,7 @@ const readWishlistCss = () => fs.readFileSync(path.resolve(__dirname, 'Wishlist.
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   cartApi: { addItem: jest.fn() },
+  productApi: { getById: jest.fn() },
   wishlistApi: {
     getByUser: jest.fn(),
     remove: jest.fn(),
@@ -345,5 +346,210 @@ describe('Wishlist add-all guard', () => {
     expect(css).toContain('.wishlist-page__actions .shop-button');
     expect(panels).toContain('<ProductCardSkeleton');
     expect(panels).not.toContain('<span className="wishlist-page__spinner"');
+  });
+});
+
+describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (hasStoredValue as jest.Mock).mockReturnValue(true);
+  });
+
+  it('does not drop UI deletion or Navbar wishlist sync when remove and add-to-cart run concurrently', async () => {
+    const removeDeferred = createDeferred<{ data: unknown }>();
+    const cartDeferred = createDeferred<{ data: unknown }>();
+    const items = [
+      {
+        id: 1,
+        productId: 101,
+        productName: 'Dog Bowl',
+        productPrice: 20,
+        imageUrl: '/bowl.jpg',
+        stock: 8,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+      {
+        id: 2,
+        productId: 102,
+        productName: 'Cat Toy',
+        productPrice: 15,
+        imageUrl: '/toy.jpg',
+        stock: 6,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+    ];
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: items });
+    (wishlistApi.remove as jest.Mock).mockReturnValue(removeDeferred.promise);
+    (cartApi.addItem as jest.Mock).mockReturnValue(cartDeferred.promise);
+
+    renderWishlist();
+    await screen.findByText('Dog Bowl');
+
+    // Start removing item A (101)
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.remove: Dog Bowl' }));
+    fireEvent.click(await screen.findByText('common.confirm'));
+    await waitFor(() => expect(wishlistApi.remove).toHaveBeenCalledWith(0, 101));
+
+    // Concurrently click add-to-cart on item B (102)
+    fireEvent.click(screen.getByRole('button', { name: 'pages.productList.addToCart: Cat Toy' }));
+    await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledWith(
+      0,
+      102,
+      1,
+      undefined,
+      expect.objectContaining({ signal: expect.anything() }),
+    ));
+
+    // Settle item B cart add first, then item A remove
+    await act(async () => {
+      cartDeferred.resolve({ data: {} });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      removeDeferred.resolve({ data: {} });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(screen.queryByText('Dog Bowl')).not.toBeInTheDocument());
+    expect(screen.getByText('Cat Toy')).toBeInTheDocument();
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:wishlist-updated');
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+  });
+
+  it('supports interactive status filter pills, price sorting, and empty-filter reset', async () => {
+    const items = [
+      {
+        id: 1,
+        productId: 201,
+        productName: 'Expensive Ready Collar',
+        productPrice: 90,
+        imageUrl: '/collar.jpg',
+        stock: 10,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+      {
+        id: 2,
+        productId: 202,
+        productName: 'Cheap Low Stock Bed',
+        productPrice: 30,
+        imageUrl: '/bed.jpg',
+        stock: 2,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+      {
+        id: 3,
+        productId: 203,
+        productName: 'Harness With Sizes',
+        productPrice: 55,
+        imageUrl: '/harness.jpg',
+        stock: 9,
+        productStatus: 'ACTIVE',
+        requiresSelection: true,
+      },
+      {
+        id: 4,
+        productId: 204,
+        productName: 'Sold Out Treat',
+        productPrice: 12,
+        imageUrl: '/treat.jpg',
+        stock: 0,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+    ];
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: items });
+    (wishlistApi.remove as jest.Mock).mockResolvedValue({ data: {} });
+
+    renderWishlist();
+    await screen.findByText('Expensive Ready Collar');
+
+    // Filter to Needs options
+    const optionsPill = screen.getByRole('button', { name: 'pages.wishlist.filterOptions:{"count":1}' });
+    fireEvent.click(optionsPill);
+    expect(optionsPill).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Harness With Sizes')).toBeInTheDocument();
+    expect(screen.queryByText('Expensive Ready Collar')).not.toBeInTheDocument();
+
+    // Remove the only item in active filter -> empty filter state + resetFilter CTA
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.remove: Harness With Sizes' }));
+    fireEvent.click(await screen.findByText('common.confirm'));
+    await screen.findByText('pages.wishlist.filteredEmpty');
+
+    // Reset filter -> shows remaining saved items
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.resetFilter' }));
+    expect(screen.getByText('Expensive Ready Collar')).toBeInTheDocument();
+    expect(screen.getByText('Cheap Low Stock Bed')).toBeInTheDocument();
+
+    // Sort by price ascending via ShopSelect
+    const sortTrigger = screen.getByRole('button', { name: 'pages.wishlist.sortLabel' });
+    fireEvent.click(sortTrigger);
+    fireEvent.click(await screen.findByText('pages.wishlist.sortPriceAsc'));
+    const cardNames = screen.getAllByRole('button', { name: /pages\.productList\.viewPick:/i })
+      .filter((el) => el.classList.contains('wishlist-page__name'))
+      .map((el) => el.textContent);
+    expect(cardNames).toEqual(['Sold Out Treat', 'Cheap Low Stock Bed', 'Expensive Ready Collar']);
+  });
+
+  it('opens compact variant picker modal for requiresSelection items and adds selected variant to cart', async () => {
+    const items = [
+      {
+        id: 1,
+        productId: 301,
+        productName: 'Cozy Pet Sweater',
+        productPrice: 45,
+        imageUrl: '/sweater.jpg',
+        stock: 5,
+        productStatus: 'ACTIVE',
+        requiresSelection: true,
+      },
+    ];
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: items });
+    (productApi.getById as jest.Mock).mockResolvedValue({
+      data: {
+        id: 301,
+        name: 'Cozy Pet Sweater',
+        price: 45,
+        imageUrl: '/sweater.jpg',
+        stock: 5,
+        optionGroups: [{ name: 'Size', values: ['S', 'M'] }],
+        variants: [
+          { sku: 'SW-S', options: { Size: 'S' }, price: 45, stock: 2 },
+          { sku: 'SW-M', options: { Size: 'M' }, price: 49, stock: 3 },
+        ],
+      },
+    });
+    (cartApi.addItem as jest.Mock).mockResolvedValue({ data: {} });
+
+    renderWishlist();
+    await screen.findByText('Cozy Pet Sweater');
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.selectOptions: Cozy Pet Sweater' }));
+    await waitFor(() => expect(productApi.getById).toHaveBeenCalledWith(
+      301,
+      expect.objectContaining({ signal: expect.anything() }),
+    ));
+
+    // Confirming before selecting option shows required warning
+    const confirmBtn = await screen.findByRole('button', { name: 'pages.wishlist.variantPickerConfirm: Cozy Pet Sweater' });
+    fireEvent.click(confirmBtn);
+    await screen.findByText('pages.wishlist.variantPickerRequired');
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+
+    // Select M and confirm
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledWith(
+      0,
+      301,
+      1,
+      { Size: 'M', _variantSku: 'SW-M' },
+      expect.objectContaining({ signal: expect.anything() }),
+    ));
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
+    expect(dispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
   });
 });

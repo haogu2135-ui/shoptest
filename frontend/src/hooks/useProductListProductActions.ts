@@ -6,7 +6,8 @@ import { createApiAbortController, productApi, cartApi, wishlistApi } from '../a
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
 import { buildBundleSpecs, getBundleInfo } from '../utils/bundle';
-import { addCompareProduct, MAX_COMPARE_ITEMS } from '../utils/productCompare';
+import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
+import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import { selectCompatibleProductOption, type ProductOptionGroup } from '../utils/productOptions';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -80,14 +81,26 @@ export const useProductListProductActions = ({
 
   const handleCompare = useCallback((e: React.MouseEvent, product: Product) => {
     e.stopPropagation();
+    if (isProductCompared(product.id)) {
+      removeCompareProduct(product.id);
+      dispatchDomEvent(COMPARE_UPDATED_EVENT);
+      announceAccessibleMessage(
+        t('pages.compare.trayRemoveItem', { name: product.name || `#${product.id}` }),
+        'info',
+      );
+      return;
+    }
     const result = addCompareProduct(product);
     if (result.status === 'full') {
       announceAccessibleMessage(t('pages.productList.compareFull', { count: MAX_COMPARE_ITEMS }), 'warning');
       return;
     }
-    announceAccessibleMessage(result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'), 'success');
-    navigate('/compare');
-  }, [navigate, t]);
+    dispatchDomEvent(COMPARE_UPDATED_EVENT);
+    announceAccessibleMessage(
+      result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'),
+      'success',
+    );
+  }, [t]);
 
   const handleWishlistToggle = useCallback(async (e: React.MouseEvent, product: Product) => {
     e.stopPropagation();

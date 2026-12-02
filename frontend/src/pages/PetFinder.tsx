@@ -11,7 +11,8 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { buildBreadcrumbStructuredData } from '../utils/structuredData';
 import { useMarket } from '../hooks/useMarket';
-import type { ProductPublic as Product } from '../types';
+import { usePetProfiles } from '../hooks/usePetProfiles';
+import type { PetProfile, ProductPublic as Product } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { openCartDrawerWithSnapshot } from '../utils/cartDrawer';
@@ -169,6 +170,31 @@ const normalizeMatchPercent = (score: number, maxScore: number): number => {
   return Math.max(50, Math.min(99, Math.round(50 + ratio * 49)));
 };
 
+const mapProfilePetType = (petType: PetProfile['petType']): PetType => {
+  if (petType === 'DOG') return 'dog';
+  if (petType === 'CAT') return 'cat';
+  if (petType === 'SMALL_PET') return 'small';
+  return 'all';
+};
+
+const resolvePetSizeBucket = (pet: PetProfile): 'small' | 'medium' | 'large' | null => {
+  if (pet.size === 'SMALL') return 'small';
+  if (pet.size === 'MEDIUM') return 'medium';
+  if (pet.size === 'LARGE') return 'large';
+  if (typeof pet.weight === 'number' && Number.isFinite(pet.weight) && pet.weight > 0) {
+    if (pet.weight <= 8) return 'small';
+    if (pet.weight <= 22) return 'medium';
+    return 'large';
+  }
+  return null;
+};
+
+const petSizeKeywordTokens: Record<'small' | 'medium' | 'large', string[]> = {
+  small: ['small', 'mini', 'pequeñ', 'chico', '小型', '小号'],
+  medium: ['medium', 'mediano', '中型', '中号'],
+  large: ['large', 'xl', 'grande', '大型', '大号'],
+};
+
 const PetFinder: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
@@ -190,6 +216,7 @@ const PetFinder: React.FC = () => {
     jsonLd: petFinderJsonLd,
   });
   const { formatMoney } = useMarket();
+  const { pets, activePetId, setActivePetId } = usePetProfiles();
   const stored = useMemo(() => readPreferences(), []);
   const [products, setProducts] = useState<Product[]>([]);
   const [searchTextByProductId, setSearchTextByProductId] = useState<Record<number, string>>({});
@@ -202,7 +229,12 @@ const PetFinder: React.FC = () => {
   const [budget, setBudget] = useState<[number, number]>(stored.budget);
   const [budgetCustomized, setBudgetCustomized] = useState<boolean>(stored.budgetCustomized);
   const [priority, setPriority] = useState<Priority>(stored.priority);
+  const [prefilledPetId, setPrefilledPetId] = useState<number | null>(null);
   const [quickAddingId, setQuickAddingId] = useState<number | null>(null);
+  const prefilledPet = useMemo(
+    () => (prefilledPetId !== null ? pets.find((pet) => pet.id === prefilledPetId) || null : null),
+    [pets, prefilledPetId],
+  );
   const maxBudget = useMemo(() => {
     const highestPrice = products.reduce((max, product) => Math.max(max, productPrice(product)), DEFAULT_BUDGET[1]);
     return Math.max(DEFAULT_BUDGET[1], Math.ceil(highestPrice / 50) * 50);
@@ -290,6 +322,9 @@ const PetFinder: React.FC = () => {
       ...(petType === 'all' ? [] : multilingualKeywordsFor(petType)),
       ...(need === 'all' ? [] : multilingualKeywordsFor(need)),
     ];
+    const prefilledSizeBucket = prefilledPet ? resolvePetSizeBucket(prefilledPet) : null;
+    const prefilledSizeTokens = prefilledSizeBucket ? petSizeKeywordTokens[prefilledSizeBucket] : [];
+    const prefilledBreedToken = prefilledPet ? String(prefilledPet.breed || '').trim().toLowerCase() : '';
     const scored = products.reduce<Array<{ product: Product; score: number; keywordHits: number; budgetFit: boolean }>>((entries, product) => {
       const text = searchTextByProductId[product.id] || productText(product);
       const price = productPrice(product);
@@ -299,6 +334,12 @@ const PetFinder: React.FC = () => {
       const discount = product.effectiveDiscountPercent || product.discount || 0;
       const stockBonus = isInStock(product) ? 10 : -20;
       let score = keywordHits * 18 + (budgetFit ? 24 : -18) + rating * 4 + Math.min(discount, 40) * 0.6 + stockBonus;
+      if (prefilledSizeTokens.length > 0 && prefilledSizeTokens.some((token) => text.includes(token))) {
+        score += 12;
+      }
+      if (prefilledBreedToken && text.includes(prefilledBreedToken)) {
+        score += 10;
+      }
       if (product.isFeatured) score += 8;
       if (priority === 'rating') score += rating * 8;
       if (priority === 'deal') score += discount * 1.2;
@@ -311,7 +352,7 @@ const PetFinder: React.FC = () => {
     return scored
       .sort((a, b) => b.score - a.score)
       .slice(0, 12);
-  }, [budget, need, petType, priority, products, searchTextByProductId]);
+  }, [budget, need, petType, prefilledPet, priority, products, searchTextByProductId]);
 
   const finderInsights = useMemo(() => {
     const metrics = matches.reduce((acc, match) => {
@@ -342,12 +383,21 @@ const PetFinder: React.FC = () => {
     [matches],
   );
 
+  const applySavedPetProfile = (pet: PetProfile) => {
+    const nextPetType = mapProfilePetType(pet.petType);
+    setPetType(nextPetType);
+    setActivePetId(pet.id);
+    setPrefilledPetId(pet.id);
+    announceAccessibleMessage(t('pages.petFinder.prefilledForPet', { name: pet.name }), 'success');
+  };
+
   const resetFinderFilters = () => {
     setPetType('all');
     setNeed('all');
     setPriority('best');
     setBudgetCustomized(false);
     setBudget([0, maxBudget]);
+    setPrefilledPetId(null);
   };
 
   const handleQuickAdd = async (product: Product) => {
@@ -407,12 +457,57 @@ const PetFinder: React.FC = () => {
                 <p className="pet-finder-page__text pet-finder-page__paragraph pet-finder-page__text--secondary pet-finder-page__subtitle">{t('pages.petFinder.subtitle')}</p>
               </div>
             </div>
+            {pets.length > 0 ? (
+              <div
+                className="pet-finder-page__chipRow"
+                data-pet-finder-saved-pets="true"
+                role="group"
+                aria-label={t('pages.petFinder.savedPetsLabel')}
+              >
+                <span className="pet-finder-page__text pet-finder-page__text--strong">
+                  {t('pages.petFinder.savedPetsLabel')}
+                </span>
+                {pets.map((pet) => {
+                  const isMatched = prefilledPet?.id === pet.id;
+                  const isCurrentActive = isMatched || (prefilledPet === null && activePetId === pet.id);
+                  const sizeBucket = resolvePetSizeBucket(pet);
+                  const sizeMeta = [
+                    sizeBucket ? sizeBucket.toUpperCase() : '',
+                    typeof pet.weight === 'number' && Number.isFinite(pet.weight) && pet.weight > 0 ? `${pet.weight}kg` : '',
+                  ].filter(Boolean).join(' · ');
+                  const pillLabel = t('pages.petFinder.matchForPet', { name: pet.name });
+                  const accessiblePillLabel = sizeMeta ? `${pillLabel} (${sizeMeta})` : pillLabel;
+                  return (
+                    <ShopButton
+                      key={pet.id}
+                      type={isMatched ? 'primary' : 'default'}
+                      size="small"
+                      aria-pressed={isMatched}
+                      aria-label={accessiblePillLabel}
+                      title={accessiblePillLabel}
+                      data-active-pet={isCurrentActive ? 'true' : undefined}
+                      onClick={() => applySavedPetProfile(pet)}
+                    >
+                      {sizeMeta ? `${pillLabel} · ${sizeMeta}` : pillLabel}
+                    </ShopButton>
+                  );
+                })}
+                {prefilledPet ? (
+                  <ShopTag color="green" data-pet-finder-prefilled-tag="true">
+                    {t('pages.petFinder.prefilledForPet', { name: prefilledPet.name })}
+                  </ShopTag>
+                ) : null}
+              </div>
+            ) : null}
             <div className="pet-finder-page__finderControls">
               <div className="pet-finder-page__control">
                 <span className="pet-finder-page__text pet-finder-page__text--strong">{t('pages.petFinder.petType')}</span>
                 <ShopSelect
                   value={petType}
-                  onChange={(value) => setPetType(value as PetType)}
+                  onChange={(value) => {
+                    setPetType(value as PetType);
+                    setPrefilledPetId(null);
+                  }}
                   className="pet-finder-page__fieldControl"
                   ariaLabel={t('pages.petFinder.petType')}
                   title={t('pages.petFinder.petType')}

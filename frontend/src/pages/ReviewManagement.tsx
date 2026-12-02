@@ -347,22 +347,16 @@ const ReviewManagement: React.FC = () => {
     setMutationPending(true);
     setBatchModerating(status);
     try {
-      const results = await Promise.allSettled(
-        selectedVisibleReviewIds.map((reviewId) => adminApi.updateReviewStatus(reviewId, status)),
-      );
+      const response = await adminApi.batchUpdateReviewStatus(selectedVisibleReviewIds, status);
       if (!mountedRef.current) return;
-      const succeeded = results.filter((item) => item.status === 'fulfilled').length;
-      const failed = results.length - succeeded;
-      if (succeeded > 0 && failed === 0) {
-        message.success(t('messages.updateSuccess'));
-      } else if (succeeded > 0 && failed > 0) {
-        message.warning(t('messages.updateFailed'));
-      } else {
-        const firstRejected = results.find((item): item is PromiseRejectedResult => item.status === 'rejected');
-        message.error(getApiErrorMessage(firstRejected?.reason, t('messages.updateFailed'), language));
-      }
+      const updated = Number(response.data?.updatedCount ?? selectedVisibleReviewIds.length);
+      const requested = Number(response.data?.requestedCount ?? selectedVisibleReviewIds.length);
+      message.success(t('pages.adminReviews.batchUpdateSuccess', { updated, requested }));
       setSelectedReviewIds([]);
       if (mountedRef.current) await fetchReviews(pageState.page, pageState.size);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(err, t('pages.adminReviews.batchUpdateFailed'), language));
     } finally {
       mutationRef.current = false;
       if (mountedRef.current) {

@@ -6,10 +6,10 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import type { ColumnsType } from 'antd/es/table';
-import { AlertOutlined, CheckCircleOutlined, DeleteOutlined, ReloadOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, DeleteOutlined, MailOutlined, ReloadOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
-import type { SystemAlert, SystemAlertSummary } from '../types';
+import type { AdminEmailDeliveryItem, AdminEmailDeliverySummary, SystemAlert, SystemAlertSummary } from '../types';
 import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -52,11 +52,26 @@ const statusColor = (status: string) => {
 };
 
 const statusOptions = ['ALL', 'OPEN', 'ACKNOWLEDGED', 'RESOLVED'];
+const EMAIL_DELIVERY_PAGE_SIZE = 15;
+type AlertAdminTab = 'alerts' | 'emailDeliveries';
+type EmailDeliveryStatusFilter = 'ALL' | 'PENDING_RETRY' | 'FAILED' | 'SENT';
+
+const emailDeliveryStatusColor = (status: string) => {
+  if (status === 'FAILED') return 'red';
+  if (status === 'PENDING_RETRY') return 'gold';
+  if (status === 'SENT') return 'green';
+  return 'default';
+};
+
+const emailDeliveryCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
+  'data-label': label,
+});
 
 const AlertManagement: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
+  const [activeTab, setActiveTab] = useState<AlertAdminTab>('alerts');
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
   const [summary, setSummary] = useState<SystemAlertSummary | null>(null);
   const [status, setStatus] = useState('ALL');
@@ -70,10 +85,22 @@ const AlertManagement: React.FC = () => {
   const [currentRole, setCurrentRole] = useState('');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [permissionsError, setPermissionsError] = useState<string | null>(null);
+  const [emailDeliveries, setEmailDeliveries] = useState<AdminEmailDeliveryItem[]>([]);
+  const [emailDeliverySummary, setEmailDeliverySummary] = useState<AdminEmailDeliverySummary | null>(null);
+  const [emailDeliveryStatus, setEmailDeliveryStatus] = useState<EmailDeliveryStatusFilter>('ALL');
+  const [emailDeliveryPage, setEmailDeliveryPage] = useState({ page: 1, size: EMAIL_DELIVERY_PAGE_SIZE, total: 0 });
+  const [emailDeliveryLoading, setEmailDeliveryLoading] = useState(false);
+  const [emailDeliveryError, setEmailDeliveryError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const dataAbortRef = useRef<AbortController | null>(null);
+  const emailDeliveriesAbortRef = useRef<AbortController | null>(null);
   const permissionsAbortRef = useRef<AbortController | null>(null);
   const actingRef = useRef<string | null>(null);
+  const languageRef = useRef(language);
+  const tRef = useRef(t);
+  languageRef.current = language;
+  tRef.current = t;
   const formatTime = useCallback((value?: string) => value ? new Date(value).toLocaleString(dateLocale) : '-', [dateLocale]);
   const canReadAlerts = hasAdminPermission(adminPermissions, currentRole, 'alerts');
   const canPurgeResolved = hasAdminPermission(adminPermissions, currentRole, ALERTS_PURGE_PERMISSION);
@@ -187,13 +214,93 @@ const AlertManagement: React.FC = () => {
     }
   }, [canReadAlerts, category, language, permissionsLoaded, severity, status, t]);
 
+  const loadPermissions = useCallback(() => {
+    permissionsAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    permissionsAbortRef.current = abortController;
+    const isCurrentRequest = () => mountedRef.current
+      && permissionsAbortRef.current === abortController
+      && !abortController.signal.aborted;
+    setPermissionsError(null);
+    adminApi.getMyPermissions({ signal: abortController.signal })
+      .then((response) => {
+        if (!isCurrentRequest()) return;
+        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
+        setAdminPermissions(response.data.permissions || []);
+        setPermissionsError(null);
+        setPermissionsLoaded(true);
+      })
+      .catch((error: unknown) => {
+        if (!isCurrentRequest()) return;
+        setCurrentRole('');
+        setAdminPermissions([]);
+        setPermissionsLoaded(false);
+        setPermissionsError(getApiErrorMessage(error, tRef.current('pages.alertAdmin.permissionsLoadFailed'), languageRef.current));
+      })
+      .finally(() => {
+        if (permissionsAbortRef.current === abortController) {
+          permissionsAbortRef.current = null;
+        }
+      });
+  }, []);
+
+  const loadEmailDeliveries = useCallback(async (page = 1, nextStatus: EmailDeliveryStatusFilter = emailDeliveryStatus) => {
+    if (!mountedRef.current) return;
+    emailDeliveriesAbortRef.current?.abort();
+    if (!permissionsLoaded || !canReadAlerts) {
+      setEmailDeliveries([]);
+      setEmailDeliverySummary(null);
+      setEmailDeliveryError(null);
+      setEmailDeliveryLoading(false);
+      return;
+    }
+    const abortController = createApiAbortController();
+    emailDeliveriesAbortRef.current = abortController;
+    const isCurrentRequest = () => mountedRef.current
+      && emailDeliveriesAbortRef.current === abortController
+      && !abortController.signal.aborted;
+    setEmailDeliveryLoading(true);
+    try {
+      setEmailDeliveryError(null);
+      const response = await adminApi.getEmailDeliveries({
+        status: nextStatus === 'ALL' ? undefined : nextStatus,
+        page: Math.max(0, page - 1),
+        size: EMAIL_DELIVERY_PAGE_SIZE,
+      }, { signal: abortController.signal });
+      if (!isCurrentRequest()) return;
+      const data = response.data;
+      setEmailDeliveries(Array.isArray(data?.items) ? data.items : []);
+      setEmailDeliverySummary(data?.summary || null);
+      setEmailDeliveryPage({
+        page: (data?.page ?? Math.max(0, page - 1)) + 1,
+        size: data?.size || EMAIL_DELIVERY_PAGE_SIZE,
+        total: data?.total || 0,
+      });
+    } catch (error: unknown) {
+      if (!isCurrentRequest()) return;
+      const errorMessage = getApiErrorMessage(error, t('pages.alertAdmin.emailDeliveriesLoadFailed'), language);
+      setEmailDeliveryError(errorMessage);
+      message.error(errorMessage);
+    } finally {
+      const shouldUpdateLoading = isCurrentRequest();
+      if (emailDeliveriesAbortRef.current === abortController) {
+        emailDeliveriesAbortRef.current = null;
+      }
+      if (shouldUpdateLoading) {
+        setEmailDeliveryLoading(false);
+      }
+    }
+  }, [canReadAlerts, emailDeliveryStatus, language, permissionsLoaded, t]);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       dataAbortRef.current?.abort();
+      emailDeliveriesAbortRef.current?.abort();
       permissionsAbortRef.current?.abort();
       dataAbortRef.current = null;
+      emailDeliveriesAbortRef.current = null;
       permissionsAbortRef.current = null;
       actingRef.current = null;
     };
@@ -207,31 +314,15 @@ const AlertManagement: React.FC = () => {
   }, [loadData, permissionsLoaded]);
 
   useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-        setPermissionsLoaded(true);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-        setPermissionsLoaded(true);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
-  }, []);
+    if (!permissionsLoaded || !canReadAlerts || activeTab !== 'emailDeliveries') {
+      return;
+    }
+    void loadEmailDeliveries(1, emailDeliveryStatus);
+  }, [activeTab, canReadAlerts, emailDeliveryStatus, loadEmailDeliveries, permissionsLoaded]);
+
+  useEffect(() => {
+    loadPermissions();
+  }, [loadPermissions]);
 
   const runSelfCheck = async () => {
     if (!mountedRef.current || actingRef.current) return;
@@ -532,6 +623,131 @@ const AlertManagement: React.FC = () => {
     },
   ], [acknowledge, acting, alertActionDisabled, alertCategoryLabels, alertDisplayLabel, alertSeverityLabels, alertStatusLabels, canAcknowledgeAlerts, canResolveAlerts, formatTime, resolve, t]);
 
+  const replayEmailDelivery = useCallback(async (record: AdminEmailDeliveryItem) => {
+    if (!mountedRef.current || actingRef.current) return;
+    if (!canReadAlerts) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    const actionKey = `replay-email-${record.id}`;
+    actingRef.current = actionKey;
+    setActing(actionKey);
+    try {
+      const response = await adminApi.replayEmailDelivery(record.id);
+      if (!mountedRef.current) return;
+      if (response.data?.replayed === false) {
+        message.error(response.data?.lastError || t('pages.alertAdmin.emailReplayFailed'));
+      } else {
+        message.success(t('pages.alertAdmin.emailReplaySuccess'));
+      }
+      await loadEmailDeliveries(emailDeliveryPage.page, emailDeliveryStatus);
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        message.error(getApiErrorMessage(error, t('pages.alertAdmin.emailReplayFailed'), language));
+      }
+    } finally {
+      if (actingRef.current === actionKey) {
+        actingRef.current = null;
+        if (mountedRef.current) setActing(null);
+      }
+    }
+  }, [canReadAlerts, emailDeliveryPage.page, emailDeliveryStatus, language, loadEmailDeliveries, t]);
+
+  const emailDeliveryStatusLabels = useMemo<Record<EmailDeliveryStatusFilter, string>>(() => ({
+    ALL: t('pages.alertAdmin.emailStatusAll'),
+    PENDING_RETRY: t('pages.alertAdmin.emailStatusPendingRetry'),
+    FAILED: t('pages.alertAdmin.emailStatusFailed'),
+    SENT: t('pages.alertAdmin.emailStatusSent'),
+  }), [t]);
+
+  const emailDeliveryColumns: ColumnsType<AdminEmailDeliveryItem> = useMemo(() => [
+    {
+      title: t('pages.alertAdmin.emailTemplate'),
+      dataIndex: 'templateType',
+      key: 'templateType',
+      width: 150,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.emailTemplate')),
+      render: (value: string) => <ShopTag>{value || '-'}</ShopTag>,
+    },
+    {
+      title: t('pages.alertAdmin.emailRecipient'),
+      dataIndex: 'recipientEmail',
+      key: 'recipientEmail',
+      width: 210,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.emailRecipient')),
+      render: (value: string) => <Text strong>{value || '-'}</Text>,
+    },
+    {
+      title: t('pages.alertAdmin.emailSubject'),
+      dataIndex: 'subject',
+      key: 'subject',
+      width: 240,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.emailSubject')),
+      render: (value: string) => value || '-',
+    },
+    {
+      title: t('common.status'),
+      dataIndex: 'status',
+      key: 'status',
+      width: 130,
+      onCell: () => emailDeliveryCell(t('common.status')),
+      render: (value: string) => (
+        <ShopTag color={emailDeliveryStatusColor(value)}>
+          {emailDeliveryStatusLabels[value as EmailDeliveryStatusFilter] || value}
+        </ShopTag>
+      ),
+    },
+    {
+      title: t('pages.alertAdmin.emailAttempts'),
+      dataIndex: 'attemptCount',
+      key: 'attemptCount',
+      width: 100,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.emailAttempts')),
+      render: (_: unknown, record: AdminEmailDeliveryItem) => `${record.attemptCount ?? 0} / ${record.maxAttempts ?? 0}`,
+    },
+    {
+      title: t('pages.alertAdmin.emailLastError'),
+      dataIndex: 'lastError',
+      key: 'lastError',
+      width: 260,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.emailLastError')),
+      render: (value?: string | null) => <Text type="secondary">{value || '-'}</Text>,
+    },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 130,
+      onCell: () => emailDeliveryCell(t('common.actions')),
+      render: (_: unknown, record: AdminEmailDeliveryItem) => {
+        const replayLabel = `${t('pages.alertAdmin.emailReplay')}: ${record.recipientEmail || `#${record.id}`}`;
+        const replayDisabled = record.status === 'SENT' || Boolean(acting);
+        return (
+          <ShopButton
+            size="small"
+            type="primary"
+            icon={<ReloadOutlined />}
+            aria-label={replayLabel}
+            title={replayLabel}
+            loading={acting === `replay-email-${record.id}`}
+            disabled={replayDisabled}
+            onClick={() => { void replayEmailDelivery(record); }}
+          >
+            {t('pages.alertAdmin.emailReplay')}
+          </ShopButton>
+        );
+      },
+    },
+  ], [acting, emailDeliveryStatusLabels, replayEmailDelivery, t]);
+
+  const emailDeliveryStatusFilterLabel = `${t('pages.alertAdmin.tabEmailDeliveries')}: ${emailDeliveryStatusLabels[emailDeliveryStatus] || emailDeliveryStatus}`;
+  const handleHeroRefresh = () => {
+    if (activeTab === 'emailDeliveries') {
+      void loadEmailDeliveries(emailDeliveryPage.page, emailDeliveryStatus);
+      return;
+    }
+    void loadData();
+  };
+
   const openAlertCount = summary?.openCount || 0;
   const acknowledgedAlertCount = summary?.acknowledgedCount || 0;
   const resolvedAlertCount = summary?.resolvedCount || 0;
@@ -569,10 +785,10 @@ const AlertManagement: React.FC = () => {
           <Text type="secondary">{t('pages.alertAdmin.description')}</Text>
         </div>
         <ShopSpace className="alert-management__actions" wrap>
-          <ShopButton icon={<ReloadOutlined />} loading={loading} disabled={!permissionsLoaded || !canReadAlerts} aria-label={refreshAlertsActionLabel} title={refreshAlertsActionLabel} onClick={loadData}>
+          <ShopButton icon={<ReloadOutlined />} loading={activeTab === 'emailDeliveries' ? emailDeliveryLoading : loading} disabled={!permissionsLoaded || !canReadAlerts} aria-label={refreshAlertsActionLabel} title={refreshAlertsActionLabel} onClick={handleHeroRefresh}>
             {t('common.refresh')}
           </ShopButton>
-          {canRunSelfCheck ? (
+          {canRunSelfCheck && activeTab === 'alerts' ? (
             <ShopButton type="primary" icon={<ToolOutlined />} loading={acting === 'self-check'} disabled={alertActionDisabled} aria-label={selfCheckActionLabel} title={selfCheckActionLabel} onClick={runSelfCheck}>
               {t('pages.alertAdmin.selfCheck')}
             </ShopButton>
@@ -580,7 +796,18 @@ const AlertManagement: React.FC = () => {
         </ShopSpace>
       </div>
 
-      {permissionsLoaded && !canReadAlerts ? (
+      {permissionsError ? (
+        <div className="alert-management__error" data-admin-alerts-permission-error="true">
+          <PageError
+            title={t('pages.alertAdmin.permissionsLoadFailed')}
+            description={permissionsError}
+            actions={[
+              { key: 'retry', label: t('common.retry'), onClick: () => { loadPermissions(); }, type: 'primary' },
+              { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
+            ]}
+          />
+        </div>
+      ) : permissionsLoaded && !canReadAlerts ? (
         <ShopAlert
           type="warning"
           showIcon
@@ -594,6 +821,106 @@ const AlertManagement: React.FC = () => {
         </ShopCard>
       ) : (
         <>
+          <div className="admin-ops-panel__header" role="tablist" aria-label={t('pages.alertAdmin.title')}>
+            <ShopSpace wrap>
+              <ShopButton
+                role="tab"
+                aria-selected={activeTab === 'alerts'}
+                type={activeTab === 'alerts' ? 'primary' : 'default'}
+                icon={<AlertOutlined />}
+                onClick={() => setActiveTab('alerts')}
+              >
+                {t('pages.alertAdmin.tabAlerts')}
+              </ShopButton>
+              <ShopButton
+                role="tab"
+                aria-selected={activeTab === 'emailDeliveries'}
+                type={activeTab === 'emailDeliveries' ? 'primary' : 'default'}
+                icon={<MailOutlined />}
+                onClick={() => setActiveTab('emailDeliveries')}
+              >
+                {t('pages.alertAdmin.tabEmailDeliveries')}
+              </ShopButton>
+            </ShopSpace>
+          </div>
+
+          {activeTab === 'emailDeliveries' ? (
+            <div className="admin-ops-shell" role="tabpanel" aria-label={t('pages.alertAdmin.tabEmailDeliveries')}>
+              {emailDeliverySummary ? (
+                <div className="admin-ops-stats">
+                  <div className="admin-ops-stats__card">
+                    <span>{t('pages.alertAdmin.emailStatusAll')}</span>
+                    <strong>{emailDeliverySummary.total}</strong>
+                  </div>
+                  <div className="admin-ops-stats__card">
+                    <span>{t('pages.alertAdmin.emailStatusPendingRetry')}</span>
+                    <strong>{emailDeliverySummary.pendingRetry}</strong>
+                  </div>
+                  <div className="admin-ops-stats__card">
+                    <span>{t('pages.alertAdmin.emailStatusFailed')}</span>
+                    <strong>{emailDeliverySummary.failed}</strong>
+                  </div>
+                  <div className="admin-ops-stats__card">
+                    <span>{t('pages.alertAdmin.emailStatusSent')}</span>
+                    <strong>{emailDeliverySummary.sent}</strong>
+                  </div>
+                </div>
+              ) : null}
+
+              {emailDeliveryError ? (
+                <ShopAlert
+                  className="alert-management__alert"
+                  type="warning"
+                  showIcon
+                  message={emailDeliveryError}
+                  action={(
+                    <ShopButton size="small" type="primary" loading={emailDeliveryLoading} onClick={() => { void loadEmailDeliveries(emailDeliveryPage.page, emailDeliveryStatus); }}>
+                      {t('common.retry')}
+                    </ShopButton>
+                  )}
+                />
+              ) : null}
+
+              <ShopCard className="alert-management__card">
+                <ShopSpace className="alert-management__filters" wrap>
+                  <div role="group" aria-label={emailDeliveryStatusFilterLabel} title={emailDeliveryStatusFilterLabel}>
+                    <ShopSelect
+                      value={emailDeliveryStatus}
+                      onChange={(value) => setEmailDeliveryStatus((value as EmailDeliveryStatusFilter) || 'ALL')}
+                      popupClassName="shop-mobile-popup-layer"
+                      ariaLabel={emailDeliveryStatusFilterLabel}
+                      title={emailDeliveryStatusFilterLabel}
+                      options={(['ALL', 'PENDING_RETRY', 'FAILED', 'SENT'] as EmailDeliveryStatusFilter[]).map((value) => ({
+                        value,
+                        label: emailDeliveryStatusLabels[value],
+                      }))}
+                    />
+                  </div>
+                </ShopSpace>
+
+                {emailDeliveries.length > 0 || emailDeliveryLoading ? (
+                  <Table<AdminEmailDeliveryItem>
+                    className="admin-shared-card-table"
+                    rowKey="id"
+                    loading={emailDeliveryLoading}
+                    columns={emailDeliveryColumns}
+                    dataSource={emailDeliveries}
+                    pagination={{
+                      current: emailDeliveryPage.page,
+                      pageSize: emailDeliveryPage.size,
+                      total: emailDeliveryPage.total,
+                      hideOnSinglePage: true,
+                      onChange: (nextPage) => { void loadEmailDeliveries(nextPage, emailDeliveryStatus); },
+                    }}
+                    scroll={{ x: 1080 }}
+                  />
+                ) : (
+                  <ShopEmpty description={t('pages.alertAdmin.emailDeliveriesEmpty')} />
+                )}
+              </ShopCard>
+            </div>
+          ) : (
+            <>
         {loadError && (summary || alerts.length > 0) ? (
           <ShopAlert
             className="alert-management__alert"
@@ -904,6 +1231,8 @@ const AlertManagement: React.FC = () => {
         </ShopCard>
           </>
         )}
+            </>
+          )}
         </>
       )}
     </div>

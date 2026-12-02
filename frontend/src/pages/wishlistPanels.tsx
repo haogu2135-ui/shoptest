@@ -2,9 +2,18 @@ import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopPopconfirm from '../components/ShopPopconfirm';
-import type { WishlistItem } from '../types';
+import ShopModal from '../components/ShopModal';
+import ShopSelect from '../components/ShopSelect';
+import ShopSkeleton from '../components/ShopSkeleton';
+import type { ProductPublic, ProductVariant, WishlistItem } from '../types';
 import { buildLoginUrl } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { getOptionValueStockState, type ProductOptionGroup } from '../utils/productOptions';
+import {
+  resolveVariantSwatchColor,
+  resolveVariantSwatchLabel,
+  VARIANT_SWATCH_COLOR_MAP,
+} from '../utils/variantSwatches';
 import PageError from '../components/PageError';
 import PageEmpty from '../components/PageEmpty';
 import ShopButton from '../components/ShopButton';
@@ -21,6 +30,9 @@ import {
   type WishlistTranslate,
 } from './wishlistHelpers';
 
+export type WishlistStatusFilter = 'all' | 'ready' | 'options' | 'lowStock' | 'unavailable';
+export type WishlistSortOption = 'saved' | 'priceAsc' | 'priceDesc' | 'lowStock';
+
 export type WishlistAction = {
   tone?: string;
   title?: string;
@@ -36,6 +48,11 @@ export type WishlistPanelsProps = {
   navigate: NavigateFunction;
   formatMoney: (value?: number | null) => string;
   items: WishlistItem[];
+  filteredItems: WishlistItem[];
+  statusFilter: WishlistStatusFilter;
+  setStatusFilter: (filter: WishlistStatusFilter) => void;
+  sortBy: WishlistSortOption;
+  setSortBy: (sort: WishlistSortOption) => void;
   loading: boolean;
   loadError: string | null;
   directAddItems: WishlistItem[];
@@ -58,6 +75,33 @@ export type WishlistPanelsProps = {
   handleAddToCart: (productId: number) => void;
   handleRemove: (productId: number) => void;
   clearUnavailableItems: () => void;
+  variantPickerItem: WishlistItem | null;
+  variantPickerProduct: ProductPublic | null;
+  variantPickerLoading: boolean;
+  variantPickerOptionGroups: ProductOptionGroup[];
+  variantPickerVariants: ProductVariant[];
+  variantPickerSelectedOptions: Record<string, string>;
+  variantPickerSelectedIndex: number | null;
+  variantPickerMatchedVariant: ProductVariant | null;
+  variantPickerError: string | null;
+  variantPickerSubmitting: boolean;
+  openVariantPicker: (item: WishlistItem) => void;
+  closeVariantPicker: () => void;
+  handleSelectVariantOption: (groupName: string, value: string) => void;
+  handleSelectVariantDirect: (index: number) => void;
+  handleConfirmVariantPicker: () => void;
+};
+
+const resolveOptionColorDot = (groupName: string, value: string): string | null => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (!normalized) return null;
+  if (VARIANT_SWATCH_COLOR_MAP[normalized]) return VARIANT_SWATCH_COLOR_MAP[normalized];
+  if (/color|colour|颜色|色/i.test(groupName)) {
+    for (const [token, hex] of Object.entries(VARIANT_SWATCH_COLOR_MAP)) {
+      if (normalized.includes(token)) return hex;
+    }
+  }
+  return null;
 };
 
 const renderReadiness = (item: WishlistItem, t: WishlistTranslate) => {
@@ -83,7 +127,7 @@ const renderReadiness = (item: WishlistItem, t: WishlistTranslate) => {
 const primaryAction = (
   item: WishlistItem,
   t: WishlistTranslate,
-  navigate: NavigateFunction,
+  openVariantPicker: (item: WishlistItem) => void,
   actionsDisabledByStaleData: boolean,
   handleAddToCart: (productId: number) => void,
   wishlistProductName: (item: WishlistItem) => string,
@@ -100,7 +144,7 @@ const primaryAction = (
         disabled={!isPurchasable(item) || actionsDisabledByStaleData}
         aria-label={selectActionLabel}
         title={selectActionLabel}
-        onClick={() => navigate(`/products/${item.productId}`)}
+        onClick={() => openVariantPicker(item)}
       >
         {t('pages.wishlist.selectOptions')}
       </ShopButton>
@@ -285,6 +329,11 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   navigate,
   formatMoney,
   items,
+  filteredItems,
+  statusFilter,
+  setStatusFilter,
+  sortBy,
+  setSortBy,
   loading,
   loadError,
   directAddItems,
@@ -303,7 +352,74 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   handleAddToCart,
   handleRemove,
   clearUnavailableItems,
-}) => (
+  variantPickerItem,
+  variantPickerProduct,
+  variantPickerLoading,
+  variantPickerOptionGroups,
+  variantPickerVariants,
+  variantPickerSelectedOptions,
+  variantPickerSelectedIndex,
+  variantPickerMatchedVariant,
+  variantPickerError,
+  variantPickerSubmitting,
+  openVariantPicker,
+  closeVariantPicker,
+  handleSelectVariantOption,
+  handleSelectVariantDirect,
+  handleConfirmVariantPicker,
+}) => {
+  const filterPills: Array<{
+    key: WishlistStatusFilter;
+    label: string;
+    tone: 'default' | 'green' | 'blue' | 'orange' | 'red';
+    visible: boolean;
+  }> = [
+    {
+      key: 'all',
+      label: t('pages.wishlist.filterAll', { count: items.length }),
+      tone: 'default',
+      visible: true,
+    },
+    {
+      key: 'ready',
+      label: t('pages.wishlist.filterReady', { count: directAddItems.length }),
+      tone: 'green',
+      visible: true,
+    },
+    {
+      key: 'options',
+      label: t('pages.wishlist.filterOptions', { count: wishlistStats.optionCount }),
+      tone: 'blue',
+      visible: wishlistStats.optionCount > 0 || statusFilter === 'options',
+    },
+    {
+      key: 'lowStock',
+      label: t('pages.wishlist.filterLowStock', { count: wishlistStats.lowStockCount }),
+      tone: 'orange',
+      visible: wishlistStats.lowStockCount > 0 || statusFilter === 'lowStock',
+    },
+    {
+      key: 'unavailable',
+      label: t('pages.wishlist.filterUnavailable', { count: wishlistStats.unavailableCount }),
+      tone: 'red',
+      visible: wishlistStats.unavailableCount > 0 || statusFilter === 'unavailable',
+    },
+  ];
+
+  const variantPickerName = variantPickerItem ? wishlistProductName(variantPickerItem) : '';
+  const variantPickerPrice = variantPickerMatchedVariant
+    ? variantPickerMatchedVariant.price
+    : (variantPickerProduct?.effectivePrice ?? variantPickerProduct?.price ?? variantPickerItem?.productPrice ?? 0);
+  const variantPickerImage = resolveWishlistImage(
+    variantPickerMatchedVariant?.imageUrl || variantPickerProduct?.imageUrl || variantPickerItem?.imageUrl,
+  );
+  const variantPickerOutOfStock = Boolean(
+    variantPickerMatchedVariant
+    && variantPickerMatchedVariant.stock !== undefined
+    && variantPickerMatchedVariant.stock <= 0,
+  );
+
+  return (
   <div className={`wishlist-page wishlist-page--${language} wishlist-page--withMobileAction`}>
     {loadError ? (
       <ShopAlert
@@ -325,21 +441,42 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
           <ShopIcon path={SI.heartFill} className="wishlist-page__headerIcon" aria-hidden="true" />
           <h1 className="wishlist-page__title">{t('pages.wishlist.title', { count: items.length })}</h1>
         </div>
-        <div className="wishlist-page__insightStats" aria-label={t('pages.wishlist.insightTitle')}>
-          <ShopTag color="green">{t('pages.wishlist.readyToCart', { count: directAddItems.length })}</ShopTag>
+        <div className="wishlist-page__insightStats" role="group" aria-label={t('pages.wishlist.insightTitle')}>
+          {filterPills.filter((pill) => pill.visible).map((pill) => {
+            const active = statusFilter === pill.key;
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                className={`wishlist-page__filterPill wishlist-page__filterPill--${pill.tone}${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => setStatusFilter(pill.key)}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
           <ShopTag color="green"><span className="commerce-atomic">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span></ShopTag>
-          {wishlistStats.optionCount > 0 ? (
-            <ShopTag color="blue">{t('pages.wishlist.needOptions', { count: wishlistStats.optionCount })}</ShopTag>
-          ) : null}
-          {wishlistStats.lowStockCount > 0 ? (
-            <ShopTag color="orange">{t('pages.wishlist.lowStockItems', { count: wishlistStats.lowStockCount })}</ShopTag>
-          ) : null}
-          {wishlistStats.unavailableCount > 0 ? (
-            <ShopTag color="red">{t('pages.wishlist.unavailableItems', { count: wishlistStats.unavailableCount })}</ShopTag>
-          ) : null}
         </div>
       </div>
       <div className="wishlist-page__headerCtas">
+        <div className="wishlist-page__sortControl">
+          <ShopSelect
+            value={sortBy}
+            onChange={(value) => setSortBy(value as WishlistSortOption)}
+            className="wishlist-page__sortSelect"
+            ariaLabel={t('pages.wishlist.sortLabel')}
+            title={t('pages.wishlist.sortLabel')}
+            popupClassName="shop-mobile-popup-layer"
+            popupZIndex={2700}
+            options={[
+              { value: 'saved', label: t('pages.wishlist.sortSaved') },
+              { value: 'priceAsc', label: t('pages.wishlist.sortPriceAsc') },
+              { value: 'priceDesc', label: t('pages.wishlist.sortPriceDesc') },
+              { value: 'lowStock', label: t('pages.wishlist.sortLowStock') },
+            ]}
+          />
+        </div>
         <ShopButton
           type="primary"
           icon={<ShopIcon path={SI.cart} />}
@@ -368,94 +505,103 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
         ) : null}
       </div>
     </div>
-    <div className="wishlist-page__grid">
-      {items.map((item) => {
-        const removing = removingProductIds.includes(item.productId);
-        const lowStockCount = getLowStockCount(item);
-        const productName = wishlistProductName(item);
-        const viewActionLabel = `${t('pages.productList.viewPick')}: ${productName}`;
-        const removeActionLabel = `${t('pages.wishlist.remove')}: ${productName}`;
-        return (
-          <div key={item.id} className="wishlist-page__gridItem">
-            <article className="wishlist-page__card">
-              <button
-                type="button"
-                className="wishlist-page__coverButton"
-                onClick={() => navigate(`/products/${item.productId}`)}
-                aria-label={viewActionLabel}
-                title={viewActionLabel}
-              >
-                <img
-                  alt={productName}
-                  src={resolveWishlistImage(item.imageUrl)}
-                  width={240}
-                  height={240}
-                  loading="lazy"
-                  decoding="async"
-                  className="wishlist-page__cover"
-                  onError={(event) => {
-                    if (event.currentTarget.src !== wishlistImageFallback) {
-                      event.currentTarget.src = wishlistImageFallback;
-                    }
-                  }}
-                />
-              </button>
-              <div className="wishlist-page__body">
+    {filteredItems.length === 0 ? (
+      <div className="wishlist-page__filteredEmpty" data-wishlist-filtered-empty="true">
+        <p className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.filteredEmpty')}</p>
+        <ShopButton type="primary" onClick={() => setStatusFilter('all')}>
+          {t('pages.wishlist.resetFilter')}
+        </ShopButton>
+      </div>
+    ) : (
+      <div className="wishlist-page__grid">
+        {filteredItems.map((item) => {
+          const removing = removingProductIds.includes(item.productId);
+          const lowStockCount = getLowStockCount(item);
+          const productName = wishlistProductName(item);
+          const viewActionLabel = `${t('pages.productList.viewPick')}: ${productName}`;
+          const removeActionLabel = `${t('pages.wishlist.remove')}: ${productName}`;
+          return (
+            <div key={item.id} className="wishlist-page__gridItem">
+              <article className="wishlist-page__card">
                 <button
                   type="button"
-                  className="wishlist-page__name"
+                  className="wishlist-page__coverButton"
                   onClick={() => navigate(`/products/${item.productId}`)}
                   aria-label={viewActionLabel}
-                  title={productName}
+                  title={viewActionLabel}
                 >
-                  {productName}
+                  <img
+                    alt={productName}
+                    src={resolveWishlistImage(item.imageUrl)}
+                    width={240}
+                    height={240}
+                    loading="lazy"
+                    decoding="async"
+                    className="wishlist-page__cover"
+                    onError={(event) => {
+                      if (event.currentTarget.src !== wishlistImageFallback) {
+                        event.currentTarget.src = wishlistImageFallback;
+                      }
+                    }}
+                  />
                 </button>
-                <div className="wishlist-page__meta">
-                  <span className="wishlist-page__text wishlist-page__price commerce-money">{formatMoney(item.productPrice)}</span>
-                  <div className="wishlist-page__metaTags">
-                    {featuredWishlistItem?.productId === item.productId ? (
-                      <ShopTag color="volcano" className="wishlist-page__bestPickTag wishlist-page__bestPick">
-                        <ShopIcon path={SI.fire} /> {t('pages.wishlist.bestPickEyebrow')}
-                      </ShopTag>
-                    ) : null}
-                    {lowStockCount !== undefined ? (
-                      <ShopTag color="orange">{t('pages.wishlist.lowStockLeft', { count: lowStockCount })}</ShopTag>
-                    ) : null}
-                    {!isPurchasable(item) && <ShopTag color="red">{t('pages.wishlist.outOfStock')}</ShopTag>}
+                <div className="wishlist-page__body">
+                  <button
+                    type="button"
+                    className="wishlist-page__name"
+                    onClick={() => navigate(`/products/${item.productId}`)}
+                    aria-label={viewActionLabel}
+                    title={productName}
+                  >
+                    {productName}
+                  </button>
+                  <div className="wishlist-page__meta">
+                    <span className="wishlist-page__text wishlist-page__price commerce-money">{formatMoney(item.productPrice)}</span>
+                    <div className="wishlist-page__metaTags">
+                      {featuredWishlistItem?.productId === item.productId ? (
+                        <ShopTag color="volcano" className="wishlist-page__bestPickTag wishlist-page__bestPick">
+                          <ShopIcon path={SI.fire} /> {t('pages.wishlist.bestPickEyebrow')}
+                        </ShopTag>
+                      ) : null}
+                      {lowStockCount !== undefined ? (
+                        <ShopTag color="orange">{t('pages.wishlist.lowStockLeft', { count: lowStockCount })}</ShopTag>
+                      ) : null}
+                      {!isPurchasable(item) && <ShopTag color="red">{t('pages.wishlist.outOfStock')}</ShopTag>}
+                    </div>
+                  </div>
+                  {renderReadiness(item, t)}
+                  <div className="wishlist-page__actions">
+                    {primaryAction(item, t, openVariantPicker, actionsDisabledByStaleData, handleAddToCart, wishlistProductName)}
+                    <ShopPopconfirm
+                      rootClassName='shop-mobile-popup-layer wishlist-remove-popconfirm'
+                      title={t('pages.wishlist.removeConfirm')}
+                      onConfirm={() => handleRemove(item.productId)}
+                      okText={t('common.confirm')}
+                      cancelText={t('common.cancel')}
+                      okButtonProps={{ danger: true, disabled: actionsDisabledByStaleData, 'aria-label': removeActionLabel, title: removeActionLabel }}
+                      cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${removeActionLabel}`, title: `${t('common.cancel')}: ${removeActionLabel}` }}
+                    >
+                      <ShopButton
+                        danger
+                        icon={<ShopIcon path={SI.delete} />}
+                        className="wishlist-page__removeAction"
+                        block
+                        loading={removing}
+                        disabled={removing || actionsDisabledByStaleData}
+                        aria-label={removeActionLabel}
+                        title={removeActionLabel}
+                      >
+                        {t('pages.wishlist.remove')}
+                      </ShopButton>
+                    </ShopPopconfirm>
                   </div>
                 </div>
-                {renderReadiness(item, t)}
-                <div className="wishlist-page__actions">
-                  {primaryAction(item, t, navigate, actionsDisabledByStaleData, handleAddToCart, wishlistProductName)}
-                  <ShopPopconfirm
-                    rootClassName='shop-mobile-popup-layer wishlist-remove-popconfirm'
-                    title={t('pages.wishlist.removeConfirm')}
-                    onConfirm={() => handleRemove(item.productId)}
-                    okText={t('common.confirm')}
-                    cancelText={t('common.cancel')}
-                    okButtonProps={{ danger: true, disabled: actionsDisabledByStaleData, 'aria-label': removeActionLabel, title: removeActionLabel }}
-                    cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${removeActionLabel}`, title: `${t('common.cancel')}: ${removeActionLabel}` }}
-                  >
-                    <ShopButton
-                      danger
-                      icon={<ShopIcon path={SI.delete} />}
-                      className="wishlist-page__removeAction"
-                      block
-                      loading={removing}
-                      disabled={removing || actionsDisabledByStaleData}
-                      aria-label={removeActionLabel}
-                      title={removeActionLabel}
-                    >
-                      {t('pages.wishlist.remove')}
-                    </ShopButton>
-                  </ShopPopconfirm>
-                </div>
-              </div>
-            </article>
-          </div>
-        );
-      })}
-    </div>
+              </article>
+            </div>
+          );
+        })}
+      </div>
+    )}
     <div className={`wishlist-page__mobileAction wishlist-page__mobileAction--${wishlistNextAction.tone}`} aria-label={t('pages.wishlist.nextActionEyebrow')}>
       <span>
         <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.nextActionEyebrow')}</span>
@@ -474,5 +620,124 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
         {wishlistNextAction.label}
       </ShopButton>
     </div>
+    <ShopModal
+      open={Boolean(variantPickerItem)}
+      onClose={closeVariantPicker}
+      title={t('pages.wishlist.variantPickerTitle', { name: variantPickerName })}
+      width={480}
+      className="wishlist-page__variantModal"
+      rootClassName="wishlist-page__variantModalRoot"
+      okText={t('pages.wishlist.variantPickerConfirm')}
+      cancelText={t('common.cancel')}
+      onOk={handleConfirmVariantPicker}
+      confirmLoading={variantPickerSubmitting}
+      okButtonProps={{
+        disabled: variantPickerLoading || variantPickerSubmitting || variantPickerOutOfStock || actionsDisabledByStaleData,
+        'aria-label': `${t('pages.wishlist.variantPickerConfirm')}: ${variantPickerName}`,
+        title: `${t('pages.wishlist.variantPickerConfirm')}: ${variantPickerName}`,
+      }}
+    >
+      {variantPickerItem ? (
+        <div className="wishlist-page__variantPicker" data-wishlist-variant-picker="true">
+          <div className="wishlist-page__variantSummary">
+            <img
+              src={variantPickerImage}
+              alt={variantPickerName}
+              width={64}
+              height={64}
+              className="wishlist-page__variantThumb"
+              onError={(event) => {
+                if (event.currentTarget.src !== wishlistImageFallback) {
+                  event.currentTarget.src = wishlistImageFallback;
+                }
+              }}
+            />
+            <div className="wishlist-page__variantMeta">
+              <strong className="wishlist-page__variantName">{variantPickerName}</strong>
+              <span className="wishlist-page__variantPrice commerce-money">{formatMoney(variantPickerPrice)}</span>
+            </div>
+          </div>
+          {variantPickerLoading ? (
+            <ShopSkeleton active title={{ width: '60%' }} paragraph={{ rows: 2 }} aria-label={t('common.loading')} />
+          ) : (
+            <div className="wishlist-page__variantGroups">
+              {variantPickerOptionGroups.length > 0 ? (
+                variantPickerOptionGroups.map((group) => (
+                  <div key={group.name} className="wishlist-page__variantGroup" role="group" aria-label={group.name}>
+                    <span className="wishlist-page__variantGroupLabel">{group.name}</span>
+                    <div className="wishlist-page__variantOptions">
+                      {group.values.map((value) => {
+                        const selected = variantPickerSelectedOptions[group.name] === value;
+                        const stockState = getOptionValueStockState(
+                          variantPickerVariants,
+                          variantPickerSelectedOptions,
+                          group.name,
+                          value,
+                        );
+                        const disabled = stockState === 'out-of-stock';
+                        const swatchHex = resolveOptionColorDot(group.name, value);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            className={`wishlist-page__variantOption${selected ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`}
+                            aria-pressed={selected}
+                            disabled={disabled}
+                            onClick={() => handleSelectVariantOption(group.name, value)}
+                          >
+                            {swatchHex ? (
+                              <span
+                                className="wishlist-page__variantSwatchDot"
+                                style={{ backgroundColor: swatchHex }}
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <span>{value}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              ) : variantPickerVariants.length > 0 ? (
+                <div className="wishlist-page__variantGroup" role="group" aria-label={t('pages.wishlist.selectOptions')}>
+                  <div className="wishlist-page__variantOptions">
+                    {variantPickerVariants.map((variant, index) => {
+                      const selected = variantPickerSelectedIndex === index;
+                      const disabled = variant.stock !== undefined && variant.stock <= 0;
+                      const label = resolveVariantSwatchLabel(variant, index);
+                      const swatchHex = resolveVariantSwatchColor(variant);
+                      return (
+                        <button
+                          key={variant.sku || `${index}-${label}`}
+                          type="button"
+                          className={`wishlist-page__variantOption${selected ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`}
+                          aria-pressed={selected}
+                          disabled={disabled}
+                          onClick={() => handleSelectVariantDirect(index)}
+                        >
+                          {swatchHex ? (
+                            <span
+                              className="wishlist-page__variantSwatchDot"
+                              style={{ backgroundColor: swatchHex }}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+          {variantPickerError ? (
+            <ShopAlert type="warning" showIcon message={variantPickerError} className="wishlist-page__variantError" />
+          ) : null}
+        </div>
+      ) : null}
+    </ShopModal>
   </div>
-);
+  );
+};

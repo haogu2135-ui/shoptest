@@ -149,6 +149,13 @@ const GUEST_PROMO_REASON_CODES = new Set([
   'COUPON_NOT_APPLICABLE',
 ]);
 
+const createLoyaltyRedeemIdempotencyKey = (rewardCode: string): string => {
+  const randomPart = typeof window !== 'undefined' && window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `loy-chk-${rewardCode}-${randomPart}`.slice(0, 80);
+};
+
 const readGuestCartSnapshot = () => {
   const items = getGuestCartItems();
   return Array.isArray(items) ? items : [];
@@ -239,6 +246,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [loyaltyPointsBalance, setLoyaltyPointsBalance] = useState<number | null>(null);
   const [loyaltyRewardCatalog, setLoyaltyRewardCatalog] = useState<LoyaltyRewardOption[]>([]);
   const [redeemingLoyaltyCode, setRedeemingLoyaltyCode] = useState<string | null>(null);
+  const redeemingLoyaltyCodeRef = React.useRef<string | null>(null);
   const [loyaltyRedeemFeedback, setLoyaltyRedeemFeedback] = useState<{ type: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null);
   const redeemedLoyaltyTrackingRef = React.useRef<{
     couponId: number;
@@ -760,6 +768,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     selectedUserCouponId,
     mountedRef,
     couponAutoSelectedQuoteRef,
+    redeemedLoyaltyTrackingRef,
     checkoutLocalizationRef,
     setCouponQuote,
     setCouponQuoteStatus,
@@ -881,6 +890,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     if (
       isGuestCheckout
       || !normalizedCode
+      || redeemingLoyaltyCodeRef.current
       || redeemingLoyaltyCode
       || typeof loyaltyApi?.redeemReward !== 'function'
     ) {
@@ -910,11 +920,13 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       showCheckoutMessage('warning', minSpendMsg);
       return;
     }
+    redeemingLoyaltyCodeRef.current = normalizedCode;
     setRedeemingLoyaltyCode(normalizedCode);
     setLoyaltyRedeemFeedback(null);
     redeemedLoyaltyTrackingRef.current = null;
+    const idempotencyKey = createLoyaltyRedeemIdempotencyKey(normalizedCode);
     try {
-      const res = await loyaltyApi.redeemReward(normalizedCode);
+      const res = await loyaltyApi.redeemReward(normalizedCode, { idempotencyKey });
       if (!mountedRef.current) return;
       const nextPoints = Number(res.data?.pointsBalance);
       const hasNextPoints = Number.isFinite(nextPoints);
@@ -933,12 +945,16 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       const hasThreshold = Number.isFinite(effectiveThresholdMxn) && effectiveThresholdMxn > 0;
       const latestSubtotalMxn = toSafeMoney(cartTotalRef.current);
       const meetsCurrentSubtotal = !(hasThreshold && latestSubtotalMxn + 0.0001 < effectiveThresholdMxn);
+      const shouldAwaitCouponQuoteSettlement = meetsCurrentSubtotal
+        && hasCheckoutItems
+        && Number.isFinite(issuedUserCouponId)
+        && issuedUserCouponId > 0;
 
       couponAutoSelectedQuoteRef.current = null;
       setCouponQuoteErrorMessage(null);
       setCouponSelectionErrorMessage(null);
 
-      if (meetsCurrentSubtotal && Number.isFinite(issuedUserCouponId) && issuedUserCouponId > 0) {
+      if (shouldAwaitCouponQuoteSettlement) {
         setCouponManuallyChanged(true);
         redeemedLoyaltyTrackingRef.current = {
           couponId: issuedUserCouponId,
@@ -947,7 +963,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
           resolvedOnce: false,
         };
         setSelectedUserCouponId(issuedUserCouponId);
-      } else if (!meetsCurrentSubtotal) {
+      } else {
         redeemedLoyaltyTrackingRef.current = null;
       }
 
@@ -961,7 +977,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         const walletOnlyMsg = t('pages.checkout.loyaltyRedeemWalletOnly');
         setLoyaltyRedeemFeedback({ type: 'info', text: walletOnlyMsg });
         showCheckoutMessage('info', walletOnlyMsg);
-      } else {
+      } else if (!shouldAwaitCouponQuoteSettlement) {
         const successMsg = t('pages.checkout.loyaltyRedeemSuccess');
         setLoyaltyRedeemFeedback({ type: 'success', text: successMsg });
         showCheckoutMessage('success', successMsg);
@@ -973,12 +989,14 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       setLoyaltyRedeemFeedback({ type: 'error', text: errorMsg });
       showCheckoutMessage('error', errorMsg);
     } finally {
+      redeemingLoyaltyCodeRef.current = null;
       if (mountedRef.current) {
         setRedeemingLoyaltyCode(null);
       }
     }
   }, [
     formatMoney,
+    hasCheckoutItems,
     isGuestCheckout,
     language,
     loyaltyPointsBalance,
@@ -995,11 +1013,22 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       && toSafeMoney(cartTotal) + 0.0001 < pending.thresholdMxn;
 
     if (!pending.resolvedOnce) {
-      if (couponSelectionErrorMessage && selectedUserCouponId === null) {
+      if (
+        (couponSelectionErrorMessage && selectedUserCouponId === null)
+        || (couponQuoteStatus === 'error' && (selectedUserCouponId === pending.couponId || selectedUserCouponId === null))
+      ) {
         redeemedLoyaltyTrackingRef.current = null;
         const walletOnlyMsg = t('pages.checkout.loyaltyRedeemWalletOnly');
         setLoyaltyRedeemFeedback({ type: 'info', text: walletOnlyMsg });
+        showCheckoutMessage('info', walletOnlyMsg);
         setCouponSelectionErrorMessage(null);
+        if (selectedUserCouponId === pending.couponId) {
+          setSelectedUserCouponId(null);
+        }
+        return;
+      }
+      if (selectedUserCouponId !== null && selectedUserCouponId !== pending.couponId) {
+        redeemedLoyaltyTrackingRef.current = null;
         return;
       }
       if (couponQuoteStatus === 'ready' && couponQuote && couponQuote !== pending.previousQuote) {
@@ -1015,6 +1044,10 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
           if (selectedUserCouponId === pending.couponId) {
             setSelectedUserCouponId(null);
           }
+        } else {
+          const successMsg = t('pages.checkout.loyaltyRedeemSuccess');
+          setLoyaltyRedeemFeedback({ type: 'success', text: successMsg });
+          showCheckoutMessage('success', successMsg);
         }
       }
       return;

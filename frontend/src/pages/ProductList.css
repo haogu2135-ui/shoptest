@@ -1,4 +1,4 @@
-﻿.product-list {
+.product-list {
   width: min(1200px, calc(100% - 24px));
   margin: 0 auto;
   padding: 24px 0;
@@ -180,48 +180,10 @@
   backdrop-filter: blur(8px);
 }
 
-.product-list__focusBar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding: 14px 16px;
-  border: 1px solid #dce9df;
-  border-radius: var(--radius-card);
-  background:
-    linear-gradient(135deg, rgba(223, 245, 231, 0.78), rgba(232, 244, 255, 0.74)),
-    #fff;
-  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.06);
-}
-
-.product-list__focusIntro {
-  min-width: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.product-list__focusIntro .product-list__text {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.product-list__focusIntro .ant-tag,
-.product-list__focusActions .ant-btn {
-  margin: 0;
-}
-
-.product-list__focusActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.product-list__focusActions .ant-btn,
 .product-list__toolbar .ant-btn,
 .product-list__toolbar .ant-input-affix-wrapper,
-.product-list__toolbar .shop-select, .product-list__sortSelect.shop-select {
+.product-list__toolbar .shop-select,
+.product-list__sortSelect.shop-select {
   border-radius: 8px !important;
 }
 
@@ -292,23 +254,6 @@
   line-height: 1;
 }
 
-.product-list__refinementChips {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.product-list__refinementChips .ant-tag {
-  max-width: 100%;
-  margin: 0;
-  white-space: normal;
-  border-radius: var(--radius-pill);
-  padding-inline: 10px;
-  font-weight: 600;
-}
-
 .product-list__smartBar {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
@@ -360,14 +305,6 @@
   font-weight: 800;
 }
 
-.product-list__smartBarLeft {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
 .product-list__smartBar .ant-tag {
   border-radius: var(--radius-pill);
   margin: 0;
@@ -379,30 +316,6 @@
   min-width: 0;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.product-list__smartStat {
-  border: 0;
-  padding-inline: 9px;
-  margin: 0;
-  white-space: normal;
-  line-height: 1.2;
-}
-
-.product-list__smartStat--ready {
-  background: #ecf8ef;
-  color: #24720e;
-}
-
-.product-list__smartStat--value {
-  background: #fff7dc;
-  color: #9a6400;
-}
-
-.product-list__smartBarLeft > .anticon {
-  color: #124734;
-  font-size: 16px;
-  flex: 0 0 auto;
 }
 
 .product-list__smartActions {
@@ -889,14 +802,6 @@
   margin-top: 5px;
 }
 
-.product-list__metaAction {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  color: #124734 !important;
-  font-size: 12px !important;
-  font-weight: 700;
-}
-
 .product-list__confidenceStrip {
   display: flex;
   flex-wrap: wrap;
@@ -1160,18 +1065,6 @@
   background: #e4f1e9 !important;
 }
 
-.product-list__actionButton--soldout,
-.product-list__actionButton--soldout:disabled,
-.product-list__actionButton--soldout[disabled],
-.product-list__actionButton--soldout.ant-btn-disabled {
-  opacity: 1 !important;
-  border-color: #cad8cf !important;
-  background: #f2f7f3 !important;
-  color: #4f5d52 !important;
-  box-shadow: none !important;
-  cursor: not-allowed;
-}
-
 .product-list__drawerContent {
   display: grid;
   gap: 12px;
@@ -1339,15 +1232,6 @@
   -webkit-line-clamp: 3;
 }
 
-.product-list__emptyActions {
-  justify-content: center;
-}
-
-.product-list__emptyActions .ant-btn {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .product-list__loadFailed {
   min-height: 280px;
   display: grid;
@@ -1375,21 +1259,6 @@
 .product-list__recovery > .product-list__text {
   color: #5f493c;
   line-height: 1.55;
-}
-
-.product-list__recoveryGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.product-list__recoveryGrid .ant-btn {
-  min-height: 44px;
-  height: auto;
-  border-radius: 8px;
-  white-space: normal;
-  line-height: 1.15;
-  font-weight: 800;
 }
 
 .product-list__recoveryTips {
@@ -1478,18 +1347,6 @@
 
   .product-list__heroCard {
     display: none;
-  }
-
-  .product-list__focusBar {
-    display: none;
-  }
-
-  .product-list__focusActions {
-    justify-content: flex-start;
-  }
-
-  .product-list__focusActions .ant-btn {
-    flex: 1 1 140px;
   }
 
   .product-list__toolbar .product-list__panelBody, .product-list__toolbar .product-list__toolbarBody {
@@ -1656,13 +1513,8 @@
     padding-inline: 0;
   }
 
-  .product-list__recoveryGrid,
   .product-list__recoveryTips {
     grid-template-columns: 1fr;
-  }
-
-  .product-list__refinementChips {
-    align-items: flex-start;
   }
 
   .product-list__smartBar {
@@ -1683,18 +1535,8 @@
     width: 100%;
   }
 
-  .product-list__smartBarLeft {
-    width: 100%;
-  }
-
   .product-list__smartStats {
     width: 100%;
-  }
-
-  .product-list__smartStat {
-    flex: 1 1 128px;
-    justify-content: center;
-    min-height: 28px;
   }
 
   .product-list__smartActions {
@@ -2374,34 +2216,34 @@
 @media (max-width: 720px) {
 
   .product-list__heroBand,
-  .product-list__heroContent,
-  .product-list__toolbar,
-  .product-list__toolbar .product-list__panelBody, .product-list__toolbar .product-list__toolbarBody,
-  .product-list__toolbar .ant-row,
+.product-list__heroContent,
+.product-list__toolbar,
+.product-list__toolbar .product-list__panelBody,
+.product-list__toolbar .product-list__toolbarBody,
+.product-list__toolbar .ant-row,
 .product-list__toolbar .product-list__toolbarRow,
-  .product-list__toolbar .ant-col,
+.product-list__toolbar .ant-col,
 .product-list__toolbar .product-list__toolbarSearch,
 .product-list__toolbar .product-list__toolbarSort,
 .product-list__toolbar .product-list__toolbarMetaWrap,
-  .product-list__toolbarMeta,
-  .product-list__smartBar,
-  .product-list__focusBar,
-  .product-list__insightPanel,
-  .product-list__checkoutPath,
-  .product-list__snapshotNotice,
-  .product-list__card,
-  .product-list__card .product-list__body,
-  .product-list__card .product-list__body,
-  .product-list__card .product-list__metaTitle,
-  .product-list__card .product-list__metaDescription,
-  .product-list__priceLine,
-  .product-list__ratingLine,
-  .product-list__metaRow,
-  .product-list__valueLine,
-  .product-list__mobileConversionBar,
-  .product-list__mobileConversionActions,
-  .product-list__preview,
-  .product-list__previewBody {
+.product-list__toolbarMeta,
+.product-list__smartBar,
+.product-list__insightPanel,
+.product-list__checkoutPath,
+.product-list__snapshotNotice,
+.product-list__card,
+.product-list__card .product-list__body,
+.product-list__card .product-list__body,
+.product-list__card .product-list__metaTitle,
+.product-list__card .product-list__metaDescription,
+.product-list__priceLine,
+.product-list__ratingLine,
+.product-list__metaRow,
+.product-list__valueLine,
+.product-list__mobileConversionBar,
+.product-list__mobileConversionActions,
+.product-list__preview,
+.product-list__previewBody {
     min-width: 0;
   }
 
@@ -2585,48 +2427,6 @@
     box-shadow: 0 8px 18px rgba(18, 71, 52, 0.06);
   }
 
-  .product-list__mobileNextStepCopy {
-    min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 8px;
-    align-items: baseline;
-  }
-
-  .product-list__mobileNextStepCopy span,
-  .product-list__mobileNextStepCopy strong,
-  .product-list__mobileNextStepCopy .product-list__text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .product-list__mobileNextStepCopy span {
-    color: #124734;
-    font-size: 12px;
-    font-weight: 900;
-    line-height: 1.2;
-    text-transform: uppercase;
-  }
-
-  .product-list__mobileNextStepCopy strong {
-    color: #173f2b;
-    font-size: 12px;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-
-  .product-list__mobileNextStepCopy .product-list__text {
-    grid-column: 1 / -1;
-    display: -webkit-box;
-    color: #66736a;
-    font-size: 12px;
-    line-height: 1.35;
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
   .product-list__mobileNextStepActions {
     display: flex;
     gap: 6px;
@@ -2665,22 +2465,8 @@
     text-overflow: ellipsis;
   }
 
-  .product-list__mobileNextStep--empty {
-    gap: 6px;
-    margin-bottom: 6px;
-    padding: 8px 9px;
-    border-color: rgba(238, 77, 45, 0.14);
-    background:
-      linear-gradient(135deg, rgba(255, 247, 240, 0.96), rgba(255, 255, 255, 0.94)),
-      #fff;
-  }
-
   .product-list--empty .product-list__mobileNextStep {
     margin-bottom: 6px;
-  }
-
-  .product-list--empty .product-list__mobileNextStepCopy .product-list__text {
-    -webkit-line-clamp: 1;
   }
 
   .product-list--empty .product-list__mobileConversionBar {
@@ -2691,10 +2477,6 @@
 @media (max-width: 380px) {
   .product-list__mobileNextStep {
     padding: 8px;
-  }
-
-  .product-list__mobileNextStepCopy {
-    gap: 2px 6px;
   }
 
   .product-list__mobileNextStepActions .ant-btn {
@@ -2875,17 +2657,6 @@
 
   .product-list__mobileContextChip:active {
     transform: scale(0.97);
-  }
-
-  .product-list__mobileContextChip--clear {
-    order: -1;
-    position: sticky;
-    left: 1px;
-    z-index: 1;
-    border-color: rgba(238, 77, 45, 0.24);
-    background: #fff7f0;
-    color: #d94424;
-    box-shadow: 0 8px 18px rgba(238, 77, 45, 0.12);
   }
 
   .product-list--empty .product-list__mobileContextBar {
@@ -3118,12 +2889,10 @@
 @media (max-width: 720px) {
 
   .product-list__toolbar,
-  .product-list__toolbar .ant-space,
-  .product-list__toolbarActions,
-  .product-list__card,
-  .product-list__cardBody,
-  .product-list__mobileConversionBar,
-  .product-list__mobileConversionActions {
+.product-list__toolbar .ant-space,
+.product-list__card,
+.product-list__mobileConversionBar,
+.product-list__mobileConversionActions {
     min-width: 0;
     max-width: 100%;
   }
@@ -3217,7 +2986,6 @@
 .product-list__actionButton.ant-btn,
 .product-list__mobileConversionActions .ant-btn,
 .product-list__drawerFooter .ant-btn,
-.product-list__focusActions .ant-btn,
 .product-list__toolbar .ant-btn {
   white-space: nowrap;
 }
@@ -3226,7 +2994,6 @@
 .product-list__actionButton .product-list__actionLabel,
 .product-list__mobileConversionActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
 .product-list__drawerFooter .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-.product-list__focusActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
 .product-list__toolbar .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
   min-width: 0;
   overflow: hidden;
@@ -3298,7 +3065,6 @@
 .product-list__priceLine .product-list__text,
 .product-list__previewPrice,
 .product-list__previewDiscount,
-.product-list__smartStat,
 .product-list__confidencePill,
 .product-list__mobileContextChip {
   overflow-wrap: normal;
@@ -3312,7 +3078,6 @@
 .product-list__priceLine .product-list__text,
 .product-list__previewPrice,
 .product-list__previewDiscount,
-.product-list__smartStat,
 .product-list__confidencePill,
 .product-list__mobileContextChip {
   min-width: 0;
@@ -3324,7 +3089,6 @@
 .product-list__quickAddModal .shop-modal__footer .ant-btn,
 .product-list__previewActions .ant-btn,
 .product-list__smartActions .ant-btn,
-.product-list__emptyActions .ant-btn,
 .product-list__recentSearches .ant-btn {
   white-space: nowrap;
 }
@@ -3332,7 +3096,6 @@
 .product-list__quickAddModal .shop-modal__footer .ant-btn > span:not(.anticon):not(.ant-btn-icon),
 .product-list__previewActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
 .product-list__smartActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-.product-list__emptyActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
 .product-list__recentSearches .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
   min-width: 0;
   overflow: hidden;
@@ -3349,31 +3112,27 @@
   }
 
   .product-list__quickAddModal .shop-modal__footer,
-  .product-list__previewActions,
-  .product-list__smartActions,
-  .product-list__emptyActions {
+.product-list__previewActions,
+.product-list__smartActions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 
   .product-list__quickAddModal .shop-modal__footer .ant-btn,
-  .product-list__previewActions .ant-btn,
-  .product-list__smartActions .ant-btn,
-  .product-list__emptyActions .ant-btn,
-  .product-list__recentSearches .ant-btn,
-  .product-list__smartStat,
-  .product-list__confidencePill,
-  .product-list__mobileContextChip {
+.product-list__previewActions .ant-btn,
+.product-list__smartActions .ant-btn,
+.product-list__recentSearches .ant-btn,
+.product-list__confidencePill,
+.product-list__mobileContextChip {
     white-space: nowrap !important;
   }
 }
 
 @media (max-width: 380px) {
   .product-list__quickAddModal .shop-modal__footer,
-  .product-list__previewActions,
-  .product-list__smartActions,
-  .product-list__emptyActions {
+.product-list__previewActions,
+.product-list__smartActions {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -3477,8 +3236,7 @@
 }
 
 .product-list__insightMetrics span,
-.product-list__valueLine .product-list__text,
-.product-list__previewSavings span {
+.product-list__valueLine .product-list__text {
   min-width: 0;
   max-width: 100%;
 }
@@ -3517,7 +3275,6 @@
 }
 
 .product-list--es .product-list__toolbar,
-.product-list--es .product-list__refinementChips,
 .product-list--es .product-list__recentSearches {
   min-width: 0;
 }
@@ -3707,7 +3464,6 @@
     gap: 8px;
   }
 
-  .product-list__smartBarLeft,
   .product-list__smartActions {
     width: 100%;
   }
@@ -3800,28 +3556,6 @@
 @media (max-width: 780px) {
   .product-list__mobileNextStep {
     overflow: visible;
-  }
-
-  .product-list__mobileNextStepCopy {
-    grid-template-columns: minmax(0, 1fr) !important;
-    align-items: start;
-  }
-
-  .product-list__mobileNextStepCopy span,
-  .product-list__mobileNextStepCopy strong,
-  .product-list__mobileNextStepCopy .product-list__text {
-    max-width: 100%;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-    overflow-wrap: break-word;
-    word-break: normal;
-  }
-
-  .product-list__mobileNextStepCopy .product-list__text {
-    grid-column: auto;
-    display: block;
-    -webkit-line-clamp: unset;
   }
 
   .product-list__mobileNextStepActions {
@@ -3947,25 +3681,23 @@
     touch-action: manipulation;
   }
 
-  .product-list__focusActions .ant-btn,
   .product-list__toolbar .ant-btn,
-  .product-list__toolbar .ant-input-affix-wrapper,
-  .product-list__toolbar .shop-select, .product-list__sortSelect.shop-select,
-  .product-list__filterButton.ant-btn,
-  .product-list__refinementChips .ant-btn,
-  .product-list__mobileContextChip,
-  .product-list__mobileDiscoveryButton,
-  .product-list__mobileNextStepActions .ant-btn,
-  .product-list__mobileConversionActions .ant-btn,
-  .product-list__snapshotNotice .ant-btn,
-  .product-list__categoryButton.ant-btn,
-  .product-list__filterStack .ant-checkbox-wrapper,
-  .product-list__drawerFooter .ant-btn,
-  .product-list__quickAddModal .shop-modal__footer .ant-btn,
-  .product-list__quickAddModal .shop-select, .product-list__quickAddSelect.shop-select,
-  .product-list__previewActions .ant-btn,
-  .product-list__emptyActions .ant-btn,
-  .product-list__recoveryGrid .ant-btn {
+.product-list__toolbar .ant-input-affix-wrapper,
+.product-list__toolbar .shop-select,
+.product-list__sortSelect.shop-select,
+.product-list__filterButton.ant-btn,
+.product-list__mobileContextChip,
+.product-list__mobileDiscoveryButton,
+.product-list__mobileNextStepActions .ant-btn,
+.product-list__mobileConversionActions .ant-btn,
+.product-list__snapshotNotice .ant-btn,
+.product-list__categoryButton.ant-btn,
+.product-list__filterStack .ant-checkbox-wrapper,
+.product-list__drawerFooter .ant-btn,
+.product-list__quickAddModal .shop-modal__footer .ant-btn,
+.product-list__quickAddModal .shop-select,
+.product-list__quickAddSelect.shop-select,
+.product-list__previewActions .ant-btn {
     min-height: 44px;
   }
 
@@ -4039,18 +3771,14 @@
 }
 
 /* Commercial UI guard: improve catalog text contrast without changing layout. */
-.product-list .product-list__text-secondary,
 .product-list .ant-card-meta-description,
-.product-list__brand,
-.product-list__proof,
-.product-list__mobileNextStepCopy .product-list__text {
+.product-list__brand {
   color: #40564a !important;
 }
 
 .product-list__priceLine,
 .product-list__currentPrice,
 .product-list__priceLine .product-list__text,
-.product-list__recommendationPrice,
 .product-list__previewPrice,
 .product-list__mobileDiscoveryButton--active {
   color: #8f2d17 !important;
@@ -4476,16 +4204,13 @@
 
 /* A-12 final App catalog legibility floor for cards and conversion prompts. */
 @media (max-width: 780px) {
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy span,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy strong,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepCopy .product-list__text,
   body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions .ant-btn,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__priceLine del,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__priceLine .product-list__text,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__ratingLine .product-list__text,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__confidencePill,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__actionButton .product-list__actionLabel {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__mobileNextStepActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__priceLine del,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__priceLine .product-list__text,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__ratingLine .product-list__text,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__confidencePill,
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__actionButton .product-list__actionLabel {
     font-size: 12px !important;
     line-height: 1.15 !important;
   }
@@ -4573,8 +4298,7 @@
 /* A-23: final App catalog metric legibility floor. */
 @media (max-width: 780px) {
   .shop-app-shell--product-list .product-list__heroStats span,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__heroStats span,
-  body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__smartStat {
+body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-list .product-list__heroStats span {
     min-height: 32px !important;
     padding: 5px 8px !important;
     font-size: 12px !important;
@@ -4676,13 +4400,6 @@
   margin-top: 4px;
 }
 
-.product-list__recovery--secondary .product-list__recoveryGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
-
 
 /* COMMERCIAL_PRODUCT_LIST_BREADCRUMB_V1 */
 .product-list > .shop-breadcrumb {
@@ -4719,11 +4436,8 @@
 
 /* Commercial mobile: catalog next-step coaching stays >=12px. */
 @media (max-width: 780px) {
-  .product-list__mobileNextStepCopy span,
-  .product-list__mobileNextStepCopy strong,
-  .product-list__mobileNextStepCopy .product-list__text,
   .product-list__mobileContextChip,
-  .product-list__activeContextChip {
+.product-list__activeContextChip {
     font-size: 12px !important;
     line-height: 1.25 !important;
   }
@@ -4925,10 +4639,6 @@
 
 .product-list__text--danger {
   color: #ff4d4f;
-}
-
-.product-list__text--warning {
-  color: #faad14;
 }
 
 .product-list__text--success {
@@ -5466,9 +5176,8 @@ body .product-list__quickAddPopup.shop-select__popup {
     gap: 8px;
   }
 
-  .product-list__smartBarLeft,
   .product-list__smartStats,
-  .product-list__smartActions {
+.product-list__smartActions {
     width: 100%;
   }
 
@@ -5822,19 +5531,6 @@ body .product-list__quickAddPopup.shop-select__popup {
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-}
-
-.product-list__smartPickPrefix {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  color: #486054;
-  font-weight: 600;
-}
-
-.product-list__smartPickName {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 .product-list__insightPanel,
@@ -6460,3 +6156,49 @@ body .product-list__quickAddPopup.shop-select__popup {
   background: #eef6f1;
 }
 
+
+/* Round 8: Multi-pet active switcher pill */
+.product-list__petSwitcher {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #d5e2da;
+  border-radius: 10px;
+  background: #f4faf6;
+}
+
+.product-list__petSwitcherLabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: #124734;
+  line-height: 1.3;
+}
+
+.product-list__petSwitcherPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product-list__petSwitcherPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #c5d8cc;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.product-list__petSwitcherPill--active {
+  background: #124734;
+  border-color: #124734;
+  color: #ffffff;
+}

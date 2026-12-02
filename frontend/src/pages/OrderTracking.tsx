@@ -392,21 +392,25 @@ const OrderTracking: React.FC = () => {
   useEffect(() => {
     if (!autoRefreshEnabled) return;
 
+    let disposed = false;
     const runAutoRefresh = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (disposed || !mountedRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       await refreshTrackedOrder(true);
     };
 
     let refreshTimer: number | null = null;
     const scheduleAutoRefresh = () => {
-      if (refreshTimer !== null || document.hidden) return;
+      if (disposed || !mountedRef.current || refreshTimer !== null || (typeof document !== 'undefined' && document.hidden)) return;
       refreshTimer = window.setTimeout(async () => {
         refreshTimer = null;
+        if (disposed || !mountedRef.current) return;
         await runAutoRefresh();
+        if (disposed || !mountedRef.current) return;
         scheduleAutoRefresh();
       }, ORDER_TRACKING_AUTO_REFRESH_MS);
     };
     const handleVisibilityChange = () => {
+      if (disposed || !mountedRef.current) return;
       if (typeof document === 'undefined' || !document.hidden) {
         scheduleAutoRefresh();
       }
@@ -415,7 +419,11 @@ const OrderTracking: React.FC = () => {
     scheduleAutoRefresh();
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      disposed = true;
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [autoRefreshEnabled, refreshTrackedOrder]);

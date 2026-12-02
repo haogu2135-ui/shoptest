@@ -37,9 +37,12 @@ import { ProductDetailMobileBuyBar } from './productDetailBuyBar';
 export const ProductLoyaltyContext = React.createContext<{
   tierMultiplier: number;
   savedPetProfile?: PetProfile | null;
+  pets?: PetProfile[];
+  setActivePetId?: (petId: number | null) => void;
 }>({
   tierMultiplier: 1,
   savedPetProfile: null,
+  pets: [],
 });
 
 type MarketDeliveryEstimate = {
@@ -509,7 +512,13 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 
   const showDetailedPurchaseSummary = quantity > 1 || Boolean(bundleInfo);
   const showPurchaseReadiness = purchaseReadinessItems.some((item) => !item.ready);
-  const { tierMultiplier: loyaltyTierMultiplier, savedPetProfile = null } = useContext(ProductLoyaltyContext);
+  const {
+    tierMultiplier: loyaltyTierMultiplier,
+    savedPetProfile = null,
+    pets: savedPetProfiles = [],
+    setActivePetId,
+  } = useContext(ProductLoyaltyContext);
+  const namedSavedPets = savedPetProfiles.filter((pet) => Boolean(String(pet?.name || '').trim()));
   const petAutoFit = resolvePetProfileAutoFit({
     petProfile: savedPetProfile,
     sizeOptionGroup,
@@ -746,32 +755,63 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
 
                 {sizeOptionGroup ? (
                   <>
-                    {petAutoFit ? (
-                      <div data-pet-auto-fit="true">
-                        <ShopAlert
-                          type={petAutoFit.recommendedSizeValue ? 'success' : 'info'}
-                          showIcon
-                          message={t('pages.productDetail.petAutoFitTitle', { pet: petAutoFit.petName })}
-                          description={petAutoFit.weightText
-                            ? t('pages.productDetail.petAutoFitHint', {
-                                pet: petAutoFit.petName,
-                                weight: petAutoFit.weightText,
-                                size: petAutoFit.recommendedSizeLabel,
-                              })
-                            : t('pages.productDetail.sizeCalculatorResult', { size: petAutoFit.recommendedSizeLabel })}
-                          action={petAutoFit.recommendedSizeValue ? (
-                            <ShopButton
-                              size="small"
-                              type="primary"
-                              data-pet-auto-fit-apply="true"
-                              aria-label={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
-                              title={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
-                              onClick={() => selectOptionValue(sizeOptionGroup.name, petAutoFit.recommendedSizeValue as string)}
-                            >
-                              {t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}
-                            </ShopButton>
-                          ) : undefined}
-                        />
+                    {petAutoFit || namedSavedPets.length >= 2 ? (
+                      <div className="product-pet-autofit" data-pet-auto-fit="true">
+                        {namedSavedPets.length >= 2 && setActivePetId ? (
+                          <div
+                            className="product-pet-switcher"
+                            role="group"
+                            aria-label={t('pages.productDetail.petSwitcherLabel')}
+                            data-pet-switcher="true"
+                          >
+                            <span className="product-pet-switcher__label">
+                              {t('pages.productDetail.petSwitcherLabel')}
+                            </span>
+                            <div className="product-pet-switcher__pills">
+                              {namedSavedPets.map((pet) => {
+                                const selected = savedPetProfile?.id === pet.id;
+                                return (
+                                  <button
+                                    key={pet.id}
+                                    type="button"
+                                    className={`product-pet-switcher__pill${selected ? ' product-pet-switcher__pill--active' : ''}`}
+                                    aria-pressed={selected}
+                                    data-pet-switcher-id={pet.id}
+                                    onClick={() => setActivePetId(pet.id)}
+                                  >
+                                    {pet.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                        {petAutoFit ? (
+                          <ShopAlert
+                            type={petAutoFit.recommendedSizeValue ? 'success' : 'info'}
+                            showIcon
+                            message={t('pages.productDetail.petAutoFitTitle', { pet: petAutoFit.petName })}
+                            description={petAutoFit.weightText
+                              ? t('pages.productDetail.petAutoFitHint', {
+                                  pet: petAutoFit.petName,
+                                  weight: petAutoFit.weightText,
+                                  size: petAutoFit.recommendedSizeLabel,
+                                })
+                              : t('pages.productDetail.sizeCalculatorResult', { size: petAutoFit.recommendedSizeLabel })}
+                            action={petAutoFit.recommendedSizeValue ? (
+                              <ShopButton
+                                size="small"
+                                type="primary"
+                                data-pet-auto-fit-apply="true"
+                                aria-label={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
+                                title={`${t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}: ${productName}`}
+                                onClick={() => selectOptionValue(sizeOptionGroup.name, petAutoFit.recommendedSizeValue as string)}
+                              >
+                                {t('pages.productDetail.petAutoFitApplySize', { size: petAutoFit.recommendedSizeLabel })}
+                              </ShopButton>
+                            ) : undefined}
+                          />
+                        ) : null}
                       </div>
                     ) : null}
                     <details className="product-detail-disclosure">

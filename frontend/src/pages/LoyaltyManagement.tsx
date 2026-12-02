@@ -27,7 +27,6 @@ import {
   getEffectiveRole,
   hasAdminPermission,
 } from '../utils/roles';
-import { csvRow } from '../utils/csvExport';
 import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -86,8 +85,10 @@ const LoyaltyManagement: React.FC = () => {
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_LOYALTY_PAGE_SIZE, total: 0 });
 
   const [selectedAccount, setSelectedAccount] = useState<AdminLoyaltyAccountItem | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const mountedRef = useRef(true);
+  const exportingCsvRef = useRef(false);
   const pageSizeRef = useRef(DEFAULT_LOYALTY_PAGE_SIZE);
   const fetchSeqRef = useRef(0);
   const fetchAbortRef = useRef<AbortController | null>(null);
@@ -249,41 +250,44 @@ const LoyaltyManagement: React.FC = () => {
     await fetchLoyaltyConsole(pageState.page, pageState.size);
   }, [fetchLoyaltyConsole, pageState.page, pageState.size]);
 
-  const handleExportCsv = () => {
-    if (accounts.length === 0) {
+  const handleExportCsv = async () => {
+    if (!mountedRef.current || exportingCsvRef.current) return;
+    if (accounts.length === 0 && pageState.total === 0) {
       message.info(t('pages.adminLoyalty.emptyAccounts'));
       return;
     }
-    const header = [
-      'userId',
-      'username',
-      'email',
-      'tier',
-      'tierMultiplier',
-      'pointsBalance',
-      'lifetimePoints',
-      'lifetimeSpend',
-      'updatedAt',
-    ];
-    const rows = accounts.map((item) => [
-      item.userId,
-      item.username,
-      item.email || '',
-      item.tier,
-      item.tierMultiplier,
-      item.pointsBalance,
-      item.lifetimePoints,
-      Number(item.lifetimeSpend || 0).toFixed(2),
-      item.updatedAt || '',
-    ]);
-    const csv = [header, ...rows].map((row) => csvRow(row)).join('\r\n');
-    const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'loyalty-accounts.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    exportingCsvRef.current = true;
+    setExportingCsv(true);
+    try {
+      const response = await adminApi.exportLoyaltyAccountsCsv({
+        tier: tierFilter === 'ALL' ? undefined : tierFilter,
+        keyword: keyword.trim() || undefined,
+      });
+      if (!mountedRef.current) return;
+      const blob = response.data instanceof Blob
+        ? response.data
+        : new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'loyalty-accounts.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      const exportedCount = response.rowCount > 0 ? response.rowCount : pageState.total;
+      if (response.truncated) {
+        message.warning(t('pages.adminLoyalty.exportTruncated', { count: exportedCount }));
+      } else {
+        message.success(t('pages.adminLoyalty.exportSuccess', { count: exportedCount }));
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.adminLoyalty.exportFailed'), language));
+    } finally {
+      exportingCsvRef.current = false;
+      if (mountedRef.current) {
+        setExportingCsv(false);
+      }
+    }
   };
 
   const pageLabel = t('pages.adminLoyalty.title');
@@ -483,8 +487,9 @@ const LoyaltyManagement: React.FC = () => {
           </ShopButton>
           <ShopButton
             icon={<DownloadOutlined />}
-            disabled={loading || accounts.length === 0}
-            onClick={handleExportCsv}
+            loading={exportingCsv}
+            disabled={loading || exportingCsv || (accounts.length === 0 && pageState.total === 0)}
+            onClick={() => { void handleExportCsv(); }}
           >
             {t('pages.adminLoyalty.exportCsv')}
           </ShopButton>

@@ -7,6 +7,7 @@ import { brandApi, categoryApi, petProfileApi, productApi, wishlistApi } from '.
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
 import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import { clearProductListSessionCaches } from './productListHelpers';
+import { clearPetProfilesCache } from '../hooks/usePetProfiles';
 import { loadProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import ProductList from './ProductList';
 
@@ -69,17 +70,22 @@ jest.mock('../hooks/useMarket', () => ({
 
 jest.mock('../utils/safeStorage', () => {
   const store = new Map<string, string>();
+  const sessionStore = new Map<string, string>();
   return {
     __esModule: true,
     getLocalStorageItem: jest.fn((key: string) => store.get(key) || null),
-    getSessionStorageItem: jest.fn(() => null),
+    getSessionStorageItem: jest.fn((key: string) => sessionStore.get(key) || null),
     hasStoredValue: jest.fn((key?: string) => (key ? store.has(key) : store.size > 0)),
     removeLocalStorageItem: jest.fn((key: string) => store.delete(key)),
-    removeSessionStorageItem: jest.fn(),
+    removeSessionStorageItem: jest.fn((key: string) => sessionStore.delete(key)),
     setLocalStorageItem: jest.fn((key: string, value: string) => {
       store.set(key, value);
     }),
+    setSessionStorageItem: jest.fn((key: string, value: string) => {
+      sessionStore.set(key, value);
+    }),
     __mockStore: store,
+    __mockSessionStore: sessionStore,
   };
 });
 
@@ -322,7 +328,9 @@ describe('ProductList card render performance contracts', () => {
 describe('ProductList active result context', () => {
   beforeEach(() => {
     clearProductListSessionCaches();
+    clearPetProfilesCache();
     mockStorage.clear();
+    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
     mockStorage.set('shop-language', 'en');
     mockScrollMetrics = { scrollTop: 0, scrollHeight: 900, viewportHeight: 800 };
     mockScrollListener = undefined;
@@ -1180,5 +1188,76 @@ describe('ProductList active result context', () => {
     } finally {
       mockStorage.delete('token');
     }
+  });
+
+  it('clears conflicting categoryId and collection when activating the pet shop-for chip and supports switching between 2+ pets', async () => {
+    mockStorage.set('token', 'multi-pet-plp-token');
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getPersonalizedRecommendations as jest.Mock).mockResolvedValue({ data: [] });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 9, name: 'Luna', petType: 'DOG', breed: 'Beagle', weight: 12, size: 'MEDIUM' },
+        { id: 10, name: 'Mochi', petType: 'CAT', breed: 'Siamese', weight: 4, size: 'SMALL' },
+      ],
+    });
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [catalogProduct],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      const { container } = renderProductList('/products?categoryId=2&collection=smart-devices');
+      const petChip = await screen.findByRole('button', { name: 'Shop for Luna' });
+      const switcher = container.querySelector('[data-pet-switcher="true"]');
+      expect(switcher).toBeTruthy();
+
+      fireEvent.click(petChip);
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=dog');
+      });
+      expect(screen.getByTestId('location').textContent).not.toContain('categoryId=');
+      expect(screen.getByTestId('location').textContent).not.toContain('collection=');
+
+      const mochiPill = within(switcher as HTMLElement).getByRole('button', { name: 'Mochi' });
+      fireEvent.click(mochiPill);
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=cat');
+      });
+      expect(await screen.findByRole('button', { name: 'Shop for Mochi' })).toBeInTheDocument();
+    } finally {
+      mockStorage.delete('token');
+    }
+  });
+
+  it('toggles product compare state in-place on PLP cards without navigating to /compare', async () => {
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [catalogProduct],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    renderProductList('/products');
+    const compareButton = await screen.findByRole('button', { name: /Compare: Smart feeder bowl/i });
+    fireEvent.click(compareButton);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Comparing: Smart feeder bowl/i })).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('location')).toHaveTextContent('/products');
+
+    fireEvent.click(screen.getByRole('button', { name: /Comparing: Smart feeder bowl/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Compare: Smart feeder bowl/i })).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('location')).toHaveTextContent('/products');
   });
 });

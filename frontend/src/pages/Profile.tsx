@@ -70,6 +70,13 @@ import {
 } from './profileShellPanels';
 import './Profile.css';
 
+const createProfileLoyaltyIdempotencyKey = (rewardCode: string): string => {
+  const randomPart = typeof window !== 'undefined' && window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `loy-prf-${rewardCode}-${randomPart}`.slice(0, 80);
+};
+
 const Profile: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -105,6 +112,7 @@ const Profile: React.FC = () => {
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
   const [loyaltyLoadFailed, setLoyaltyLoadFailed] = useState(false);
   const [redeemingRewardCode, setRedeemingRewardCode] = useState<string | null>(null);
+  const redeemingRewardCodeRef = useRef<string | null>(null);
   const loyaltyAbortRef = useRef<AbortController | null>(null);
   const loyaltyRequestSeqRef = useRef(0);
   const loyaltyLoadedForUserRef = useRef<number | null>(null);
@@ -353,10 +361,20 @@ const Profile: React.FC = () => {
   }, [fetchLoyalty, profileActiveTab, user?.id]);
 
   const handleRedeemReward = useCallback(async (rewardCode: string): Promise<ProfileRedeemRewardResult> => {
-    if (!rewardCode || redeemingRewardCode || typeof loyaltyApi?.redeemReward !== 'function') return false;
-    setRedeemingRewardCode(rewardCode);
+    const normalizedCode = String(rewardCode || '').trim().toUpperCase();
+    if (
+      !normalizedCode
+      || redeemingRewardCodeRef.current
+      || redeemingRewardCode
+      || typeof loyaltyApi?.redeemReward !== 'function'
+    ) {
+      return false;
+    }
+    redeemingRewardCodeRef.current = normalizedCode;
+    setRedeemingRewardCode(normalizedCode);
+    const idempotencyKey = createProfileLoyaltyIdempotencyKey(normalizedCode);
     try {
-      const response = await loyaltyApi.redeemReward(rewardCode);
+      const response = await loyaltyApi.redeemReward(normalizedCode, { idempotencyKey });
       if (!mountedRef.current) return false;
       const nextPoints = Number(response.data?.pointsBalance);
       const hasNextPoints = Number.isFinite(nextPoints);
@@ -389,6 +407,7 @@ const Profile: React.FC = () => {
       announceAccessibleMessage(getApiErrorMessage(err, latestT('common.apiErrorTitle'), latestLanguage), 'error');
       return false;
     } finally {
+      redeemingRewardCodeRef.current = null;
       if (mountedRef.current) {
         setRedeemingRewardCode(null);
       }

@@ -1,15 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, productApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useMarket } from '../hooks/useMarket';
 import type { ProductPublic as Product } from '../types';
+import { copyTextWithFallback } from '../utils/clipboard';
 import { addGuestCartItem } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
-import { clearCompareProducts, readCompareProductIds, removeCompareProduct } from '../utils/productCompare';
+import {
+  addCompareProduct,
+  clearCompareProducts,
+  MAX_COMPARE_ITEMS,
+  readCompareProductIds,
+  removeCompareProduct,
+} from '../utils/productCompare';
 import {
   getCachedActiveStockAlerts,
   isStockAlertAuthenticated,
@@ -51,8 +58,30 @@ export {
   valuesDiffer,
 } from './productCompareHelpers';
 
+const parseCompareIdsFromSearch = (searchParams: URLSearchParams): number[] => {
+  const raw = searchParams.get('ids');
+  if (!raw) return [];
+  const parsed: number[] = [];
+  const seen = new Set<number>();
+  for (const token of raw.split(',')) {
+    const id = Number(token.trim());
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+    if (parsed.length >= MAX_COMPARE_ITEMS) break;
+    seen.add(id);
+    parsed.push(id);
+  }
+  return parsed;
+};
+
+const buildShareableCompareUrl = (ids: number[]): string => {
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const query = ids.length > 0 ? `?ids=${ids.join(',')}` : '';
+  return `${origin}/compare${query}`;
+};
+
 const ProductCompare: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
   usePageTitle(t('pages.compare.title'));
   useDocumentMeta({
@@ -71,6 +100,7 @@ const ProductCompare: React.FC = () => {
   const [showOnlyDifferences, setShowOnlyDifferences] = useState(false);
   const [addingProductIds, setAddingProductIds] = useState<Set<number>>(() => new Set());
   const [addingDirectReady, setAddingDirectReady] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [alertedProductIds, setAlertedProductIds] = useState<Set<number>>(() => {
     const ids = new Set<number>();
     if (isStockAlertAuthenticated()) {
@@ -99,14 +129,50 @@ const ProductCompare: React.FC = () => {
   const compareFetchSeqRef = useRef(0);
   const compareAbortRef = useRef<AbortController | null>(null);
   const pruningStaleIdsRef = useRef(false);
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
+  const lastSyncedUrlIdsRef = useRef<string | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
   const inFlightCartProductIds = useRef(new Set<number>());
   const inFlightAlertProductIds = useRef(new Set<number>());
   const compareCartAbortControllersRef = useRef(new Map<number, AbortController>());
   const compareBulkCartAbortRef = useRef<AbortController | null>(null);
   const addingDirectReadyRef = useRef(false);
 
+  const syncCompareUrl = useCallback((ids: number[]) => {
+    const nextParam = ids.join(',');
+    lastSyncedUrlIdsRef.current = nextParam;
+    const currentParam = searchParamsRef.current.get('ids') || '';
+    if (currentParam === nextParam) return;
+    const otherParams = new URLSearchParams(searchParamsRef.current);
+    otherParams.delete('ids');
+    const rest = otherParams.toString();
+    const queryParts = [nextParam ? `ids=${nextParam}` : '', rest].filter(Boolean);
+    navigate({ search: queryParts.length > 0 ? `?${queryParts.join('&')}` : '' }, { replace: true });
+  }, [navigate]);
+
+  const hydrateStorageFromUrlIfNeeded = useCallback(() => {
+    const rawUrlParam = searchParamsRef.current.get('ids') || '';
+    if (!rawUrlParam || lastSyncedUrlIdsRef.current === rawUrlParam) return;
+    const urlIds = parseCompareIdsFromSearch(searchParamsRef.current);
+    lastSyncedUrlIdsRef.current = urlIds.join(',');
+    if (urlIds.length === 0) return;
+    const currentStorageIds = readCompareProductIds();
+    const isSame = currentStorageIds.length === urlIds.length
+      && currentStorageIds.every((id, index) => id === urlIds[index]);
+    if (isSame) return;
+    pruningStaleIdsRef.current = true;
+    try {
+      clearCompareProducts();
+      urlIds.forEach((id) => addCompareProduct({ id }));
+    } finally {
+      pruningStaleIdsRef.current = false;
+    }
+  }, []);
+
   const fetchComparedProducts = useCallback(async () => {
     if (!mountedRef.current) return;
+    hydrateStorageFromUrlIfNeeded();
     compareAbortRef.current?.abort();
     const requestSeq = compareFetchSeqRef.current + 1;
     compareFetchSeqRef.current = requestSeq;
@@ -121,6 +187,7 @@ const ProductCompare: React.FC = () => {
       if (!isCurrentRequest()) return;
       setProducts([]);
       setCompareLoadError(false);
+      syncCompareUrl([]);
       if (compareAbortRef.current === abortController) compareAbortRef.current = null;
       return;
     }
@@ -141,6 +208,7 @@ const ProductCompare: React.FC = () => {
       }
       setProducts(nextProducts);
       setCompareLoadError(false);
+      syncCompareUrl(nextProducts.map((product) => product.id));
     } catch (error) {
       // Superseded and aborted fetches are expected during rapid navigation, so
       // they must not be reported as page errors.
@@ -157,7 +225,7 @@ const ProductCompare: React.FC = () => {
         setLoading(false);
       }
     }
-  }, [language, t]);
+  }, [hydrateStorageFromUrlIfNeeded, language, syncCompareUrl, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -166,6 +234,10 @@ const ProductCompare: React.FC = () => {
       compareFetchSeqRef.current += 1;
       compareAbortRef.current?.abort();
       compareAbortRef.current = null;
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+        copyFeedbackTimerRef.current = null;
+      }
       inFlightCartProductIds.current.clear();
       inFlightAlertProductIds.current.clear();
       compareCartAbortControllersRef.current.forEach((controller) => controller.abort());
@@ -175,6 +247,13 @@ const ProductCompare: React.FC = () => {
       addingDirectReadyRef.current = false;
     };
   }, []);
+
+  const urlIdsQuery = searchParams.get('ids') || '';
+  useEffect(() => {
+    if (lastSyncedUrlIdsRef.current !== null && urlIdsQuery && lastSyncedUrlIdsRef.current !== urlIdsQuery) {
+      void fetchComparedProducts();
+    }
+  }, [fetchComparedProducts, urlIdsQuery]);
 
   useEffect(() => {
     fetchComparedProducts();
@@ -296,8 +375,9 @@ const ProductCompare: React.FC = () => {
 
   const removeProduct = (productId: number) => {
     if (!mountedRef.current) return;
-    removeCompareProduct(productId);
+    const nextIds = removeCompareProduct(productId);
     setProducts((current) => current.filter((product) => product.id !== productId));
+    syncCompareUrl(nextIds);
   };
 
   const clearAll = () => {
@@ -306,6 +386,29 @@ const ProductCompare: React.FC = () => {
     setProducts([]);
     setCompareLoadAttemptCount(0);
     setCompareLoadError(false);
+    syncCompareUrl([]);
+  };
+
+  const copyCompareLink = async () => {
+    if (!mountedRef.current) return;
+    const idsToShare = comparedIds.length > 0 ? comparedIds : readCompareProductIds();
+    if (idsToShare.length === 0) return;
+    const shareUrl = buildShareableCompareUrl(idsToShare);
+    const copied = await copyTextWithFallback(shareUrl);
+    if (!mountedRef.current) return;
+    if (copied) {
+      setLinkCopied(true);
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+      copyFeedbackTimerRef.current = window.setTimeout(() => {
+        copyFeedbackTimerRef.current = null;
+        if (mountedRef.current) setLinkCopied(false);
+      }, 2200);
+      announceAccessibleMessage(t('pages.compare.linkCopied'), 'success');
+    } else {
+      announceAccessibleMessage(t('pages.compare.linkCopyFailed'), 'error');
+    }
   };
 
   const addToCart = async (product: Product) => {
@@ -493,6 +596,7 @@ const ProductCompare: React.FC = () => {
   const selectedCompareCount = compareLoadError && products.length === 0 ? compareLoadAttemptCount : comparedIds.length;
   const compareAddMoreActionLabel = `${t('pages.compare.addMore')}: ${selectedCompareCount}`;
   const compareClearActionLabel = `${t('pages.compare.clear')}: ${products.length}`;
+  const compareCopyLinkActionLabel = t('pages.compare.copyLink');
   const compareBrowseActionLabel = t('pages.compare.browse');
   // differentRows length is computed in panels for toggle label copy; keep original label text using onlyDifferent key
   const compareAttributeHeader = t('pages.compare.attribute');
@@ -517,6 +621,8 @@ const ProductCompare: React.FC = () => {
     fetchComparedProducts,
     removeProduct,
     clearAll,
+    copyCompareLink,
+    linkCopied,
     addToCart,
     addDirectReadyProductsToCart,
     addingProductIds,
@@ -528,6 +634,7 @@ const ProductCompare: React.FC = () => {
     selectedCompareCount,
     compareAddMoreActionLabel,
     compareClearActionLabel,
+    compareCopyLinkActionLabel,
     compareBrowseActionLabel,
     compareAttributeHeader,
     tableMinWidth,

@@ -32,6 +32,7 @@ import {
   LOYALTY_PAGE_PERMISSION,
   SUPPORT_ASSIGN_PERMISSION,
   SUPPORT_CLOSE_PERMISSION,
+  SUPPORT_PAGE_PERMISSION,
   SUPPORT_READ_STATE_PERMISSION,
   SUPPORT_REOPEN_PERMISSION,
   SUPPORT_REPLY_PERMISSION,
@@ -208,7 +209,8 @@ const SupportManagement: React.FC = () => {
   const canReissueBirthdayCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_BIRTHDAY_REISSUE_PERMISSION);
   const canViewOrders = hasAdminPermission(adminPermissions, currentRole, 'orders');
   const canViewLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_PAGE_PERMISSION)
-    || hasAdminPermission(adminPermissions, currentRole, USERS_PAGE_PERMISSION);
+    || hasAdminPermission(adminPermissions, currentRole, USERS_PAGE_PERMISSION)
+    || hasAdminPermission(adminPermissions, currentRole, SUPPORT_PAGE_PERMISSION);
   const customerUserId = Number(selectedSession?.userId || 0);
   const isRegisteredCustomer = Boolean(selectedSession && customerUserId > 0);
   const customerName = String(selectedSession?.username || '').trim();

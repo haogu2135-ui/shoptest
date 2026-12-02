@@ -117,4 +117,13 @@ describe('ProductManagement source contracts', () => {
     expect(source).toContain("value: 'SET_FEATURED'");
     expect(source).toContain('prefix={BASE_CURRENCY}');
   });
+
+  it('uses server-side streaming CSV export with truncation warning and active filters', () => {
+    const source = readProductManagementSource();
+
+    expect(source).toContain('adminApi.exportProductsCsv({');
+    expect(source).toContain("t('pages.productAdmin.exportTruncated', { count: exportedCount })");
+    expect(source).toContain("t('pages.productAdmin.exportFailed')");
+    expect(source).toContain('if (response.truncated)');
+  });
 });

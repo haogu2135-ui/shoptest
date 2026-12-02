@@ -2378,7 +2378,10 @@ describe('Checkout payment availability', () => {
     await runCheckoutFormEvent(() => fireEvent.click(redeemBtn));
 
     await waitFor(() => {
-      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith(
+        'REWARD_50',
+        { idempotencyKey: expect.stringMatching(/^loy-chk-REWARD_50-/) },
+      );
     });
     await waitFor(() => {
       expect(couponApi.quote).toHaveBeenCalledWith(expect.objectContaining({ userCouponId: 888 }), expect.any(Object));
@@ -2521,11 +2524,129 @@ describe('Checkout payment availability', () => {
     await runCheckoutFormEvent(() => fireEvent.click(eligibleRedeemBtn));
 
     await waitFor(() => {
-      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith('REWARD_50');
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith(
+        'REWARD_50',
+        { idempotencyKey: expect.stringMatching(/^loy-chk-REWARD_50-/) },
+      );
     });
     expect(
       (await screen.findAllByText('Voucher saved to your wallet. Add more items to meet the minimum spend for this order.')).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText('Voucher redeemed and applied to your checkout!')).toBeNull();
+  });
+
+  it('prevents double loyalty redemption via synchronous ref lock and suppresses contradictory toasts when quote fails while settling', async () => {
+    const accessibleMessage = require('../utils/accessibleMessage') as {
+      announceAccessibleMessage: (text: string, type?: string) => void;
+    };
+    const announceSpy = jest.spyOn(accessibleMessage, 'announceAccessibleMessage');
+    try {
+      (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+      (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'member-jwt' : null));
+      (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [703]);
+      (cartApi.getItems as jest.Mock).mockResolvedValue({
+        data: [{
+          id: 703,
+          userId: 1,
+          productId: 303,
+          quantity: 2,
+          price: 250,
+          effectivePrice: 250,
+          productName: 'Deluxe Dog Harness',
+          stock: 10,
+          productStatus: 'ACTIVE',
+          imageUrl: '/harness.jpg',
+        }],
+      });
+      (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+      (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+        data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+      });
+      (couponApi.quote as jest.Mock)
+        .mockResolvedValueOnce({
+          data: {
+            subtotal: 500,
+            discountAmount: 0,
+            shippingFee: 30,
+            payableAmount: 530,
+            availableCoupons: [],
+          },
+        })
+        .mockRejectedValueOnce({
+          response: { status: 400, data: { code: 'MIN_SPEND_NOT_MET', message: 'Minimum spend not met' } },
+        })
+        .mockResolvedValue({
+          data: {
+            subtotal: 500,
+            discountAmount: 0,
+            shippingFee: 30,
+            payableAmount: 530,
+            availableCoupons: [],
+          },
+        });
+      (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
+        data: {
+          pointsBalance: 1200,
+          tierMultiplier: 1,
+          rewardCatalog: [
+            { code: 'REWARD_50', pointsCost: 500, reductionAmount: 50, thresholdAmount: 300, validDays: 30 },
+          ],
+        },
+      });
+
+      let resolveRedeem!: (value: unknown) => void;
+      (loyaltyApi.redeemReward as jest.Mock).mockImplementation(
+        () => new Promise((resolve) => {
+          resolveRedeem = resolve;
+        }),
+      );
+
+      renderCheckout();
+
+      const redeemBtn = await waitFor(() => {
+        const btn = document.querySelector('[data-checkout-loyalty-redeem-btn="REWARD_50"]') as HTMLButtonElement | null;
+        expect(btn).not.toBeNull();
+        expect(btn).not.toBeDisabled();
+        return btn as HTMLButtonElement;
+      });
+
+      announceSpy.mockClear();
+
+      // Rapid double-click in the same tick before React disables the button
+      fireEvent.click(redeemBtn);
+      fireEvent.click(redeemBtn);
+
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledTimes(1);
+      expect(loyaltyApi.redeemReward).toHaveBeenCalledWith(
+        'REWARD_50',
+        { idempotencyKey: expect.stringMatching(/^loy-chk-REWARD_50-/) },
+      );
+
+      await act(async () => {
+        resolveRedeem({
+          data: {
+            pointsBalance: 700,
+            coupon: { id: 44, name: 'Loyalty $50 Off', code: 'LOY50', thresholdAmount: 300 },
+            userCoupon: { id: 901, couponId: 44, couponName: 'Loyalty $50 Off', thresholdAmount: 300, status: 'UNUSED' },
+          },
+        });
+        await Promise.resolve();
+      });
+
+      expect(
+        (await screen.findAllByText('Voucher saved to your wallet. Add more items to meet the minimum spend for this order.')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText('Voucher redeemed and applied to your checkout!')).toBeNull();
+
+      const announcedTypesAndTexts = announceSpy.mock.calls.map(([text, type]) => [type, text]);
+      expect(announcedTypesAndTexts).toContainEqual([
+        'info',
+        'Voucher saved to your wallet. Add more items to meet the minimum spend for this order.',
+      ]);
+      expect(announcedTypesAndTexts.some(([type]) => type === 'success')).toBe(false);
+      expect(announcedTypesAndTexts.some(([type]) => type === 'error')).toBe(false);
+    } finally {
+      announceSpy.mockRestore();
+    }
   });
 });

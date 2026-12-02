@@ -98,6 +98,10 @@ describe('ReviewManagement health metric guards', () => {
     expect(pageSource).toContain("t('pages.adminReviews.batchApprove')");
     expect(pageSource).toContain("t('pages.adminReviews.batchHide')");
     expect(pageSource).toContain('handleBatchStatus');
+    expect(pageSource).toContain('adminApi.batchUpdateReviewStatus(selectedVisibleReviewIds, status)');
+    expect(pageSource).toContain("t('pages.adminReviews.batchUpdateSuccess', { updated, requested })");
+    expect(pageSource).toContain("t('pages.adminReviews.batchUpdateFailed')");
+    expect(pageSource).not.toContain('Promise.allSettled');
     expect(pageSource).toContain('rowSelection={canModerateReviews ?');
   });
 });

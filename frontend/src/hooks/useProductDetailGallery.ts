@@ -150,14 +150,21 @@ export const useProductDetailGallery = ({
     scheduleImageRotationResume();
   };
 
-  const selectGalleryImage = (image: string, index: number) => {
+  const selectGalleryImage = useCallback((
+    image: string,
+    index: number,
+    options?: { pauseRotation?: boolean },
+  ) => {
+    if (options?.pauseRotation !== false) {
+      pauseImageRotation();
+    }
     setSelectedImage(image);
     setActiveMobileImageIndex(index);
     const gallery = mobileGalleryRef.current;
-    if (gallery) {
+    if (gallery && typeof gallery.scrollTo === 'function') {
       gallery.scrollTo({ left: index * gallery.clientWidth, behavior: 'smooth' });
     }
-  };
+  }, [pauseImageRotation, setActiveMobileImageIndex, setSelectedImage]);
 
   const getActiveGalleryImageIndex = () => {
     const selectedIndex = galleryImages.findIndex((image) => image === selectedImage);

@@ -828,6 +828,8 @@ const ProductManagement: React.FC = () => {
   const debouncedSearchKeyword = useDebounce(searchKeyword.trim(), PRODUCT_SEARCH_DEBOUNCE_MS, resetProductPageForSearch);
   const [productPageSize, setProductPageSize] = useState(DEFAULT_ADMIN_PRODUCT_PAGE_SIZE);
   const [productTotal, setProductTotal] = useState(0);
+  const [exportingProducts, setExportingProducts] = useState(false);
+  const exportingProductsRef = useRef(false);
   const productFetchSeqRef = useRef(0);
   const productFetchAbortRef = useRef<AbortController | null>(null);
   const categoryOptionsFetchSeqRef = useRef(0);
@@ -1926,62 +1928,50 @@ const ProductManagement: React.FC = () => {
     message.success(t('pages.productAdmin.importUpdateTemplateDownloaded', { count: sourceProducts.length }));
   };
 
-  const exportFilteredProducts = () => {
+  const exportFilteredProducts = async () => {
+    if (!mountedRef.current || exportingProductsRef.current) return;
     if (productActionDisabled) {
       message.error(productActionUnavailableMessage);
       return;
     }
-    if (filteredProducts.length === 0) {
+    if (filteredProducts.length === 0 && productTotal === 0) {
       message.warning(t('pages.productAdmin.exportEmpty'));
       return;
     }
-    const headers = [
-      'id', 'name', 'description', 'price', 'stock', 'categoryId', 'categoryName', 'imageUrl',
-      'isFeatured', 'brand', 'originalPrice', 'discount', 'limitedTimePrice', 'limitedTimeStartAt',
-      'limitedTimeEndAt', 'tag', 'images', 'specifications', 'detailContent', 'warranty', 'shipping',
-      'status', 'freeShipping', 'freeShippingThreshold', 'variants',
-    ];
-    const rows = filteredProducts.map((product: Product) => {
-      return [
-        product.id,
-        product.name,
-        product.description,
-        formatImportMoneyValue(product.price),
-        product.stock,
-        product.categoryId,
-        product.categoryName,
-        product.imageUrl,
-        product.isFeatured ? 'true' : 'false',
-        product.brand,
-        formatImportMoneyValue(product.originalPrice),
-        product.discount,
-        formatImportMoneyValue(product.limitedTimePrice),
-        product.limitedTimeStartAt,
-        product.limitedTimeEndAt,
-        product.tag,
-        importJsonValue(product.images),
-        importJsonValue(product.specifications),
-        importJsonValue(product.detailContent),
-        product.warranty,
-        product.shipping,
-        product.status || 'ACTIVE',
-        product.freeShipping ? 'true' : 'false',
-        formatImportMoneyValue(product.freeShippingThreshold),
-        importJsonValue(product.variants),
-      ];
-    });
-    const csv = [
-      csvRow(headers),
-      ...rows.map(csvRow),
-    ].join('\r\n');
-    const blob = new Blob(['\uFEFF', `${csv}\r\n`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `products-${dayjs().format('YYYYMMDD-HHmm')}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    message.success(t('pages.productAdmin.exportSuccess', { count: filteredProducts.length }));
+    exportingProductsRef.current = true;
+    setExportingProducts(true);
+    try {
+      const response = await adminApi.exportProductsCsv({
+        keyword: searchKeyword.trim() || undefined,
+        categoryId: filterCategory,
+        status: filterStatus,
+        level: listingQualityFilter === 'stock' ? 'low' : undefined,
+      });
+      if (!mountedRef.current) return;
+      const blob = response.data instanceof Blob
+        ? response.data
+        : new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `products-${dayjs().format('YYYYMMDD-HHmm')}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      const exportedCount = response.rowCount > 0 ? response.rowCount : productTotal;
+      if (response.truncated) {
+        message.warning(t('pages.productAdmin.exportTruncated', { count: exportedCount }));
+      } else {
+        message.success(t('pages.productAdmin.exportSuccess', { count: exportedCount }));
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.productAdmin.exportFailed'), language));
+    } finally {
+      exportingProductsRef.current = false;
+      if (mountedRef.current) {
+        setExportingProducts(false);
+      }
+    }
   };
 
   const copyImportTraceValue = async (value?: string) => {
@@ -2804,7 +2794,7 @@ const ProductManagement: React.FC = () => {
               {t('pages.productAdmin.downloadUpdateTemplate')}
             </ShopButton>
           </ShopTooltip>
-          <ShopButton icon={<DownloadOutlined />} onClick={exportFilteredProducts} disabled={productActionDisabled || filteredProducts.length === 0} aria-label={exportProductsActionLabel} title={exportProductsActionLabel}>
+          <ShopButton icon={<DownloadOutlined />} loading={exportingProducts} onClick={() => { void exportFilteredProducts(); }} disabled={productActionDisabled || exportingProducts || (filteredProducts.length === 0 && productTotal === 0)} aria-label={exportProductsActionLabel} title={exportProductsActionLabel}>
             {t('pages.productAdmin.exportProducts')}
           </ShopButton>
           {canImportProducts ? (

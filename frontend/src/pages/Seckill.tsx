@@ -173,6 +173,8 @@ const Seckill: React.FC = () => {
   const [selected, setSelected] = useState<{ campaign: SeckillCampaign; item: SeckillItem } | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [productVariantsById, setProductVariantsById] = useState<Record<number, ProductVariant[]>>({});
+  const productVariantsByIdRef = useRef<Record<number, ProductVariant[]>>({});
+  const productVariantsPromiseRef = useRef<{ productId: number; promise: Promise<ProductVariant[]> } | null>(null);
   const [form, setForm] = useState<PurchaseForm>(initialForm);
   const documentVisible = useDocumentVisibility();
   const [submitLoading, setSubmitLoading] = useState(false);
@@ -278,7 +280,7 @@ const Seckill: React.FC = () => {
       !selectedProductId
       || selectedItemHasInlineVariants
       || !selectedItemHasOptionGroups
-      || productVariantsById[selectedProductId]
+      || productVariantsByIdRef.current[selectedProductId]
       || typeof productApi?.getById !== 'function'
     ) {
       return;
@@ -287,32 +289,49 @@ const Seckill: React.FC = () => {
     const abortController = createApiAbortController();
     productVariantsAbortRef.current?.abort();
     productVariantsAbortRef.current = abortController;
-    productApi.getById(selectedProductId, { signal: abortController.signal })
+    const productId = selectedProductId;
+    const rawRequest = productApi.getById(productId, { signal: abortController.signal });
+    const fetchPromise: Promise<ProductVariant[]> = Promise.resolve(rawRequest)
       .then((response) => {
-        if (disposed || !mountedRef.current || abortController.signal.aborted) return;
+        if (disposed || !mountedRef.current || abortController.signal.aborted) {
+          return productVariantsByIdRef.current[productId] || [];
+        }
         const variants = Array.isArray(response?.data?.variants) ? response.data.variants : [];
+        productVariantsByIdRef.current = {
+          ...productVariantsByIdRef.current,
+          [productId]: variants,
+        };
         setProductVariantsById((current) => (
-          current[selectedProductId] ? current : { ...current, [selectedProductId]: variants }
+          current[productId] ? current : { ...current, [productId]: variants }
         ));
+        return variants;
       })
       .catch((requestError: unknown) => {
         if (!abortController.signal.aborted) {
           reportNonBlockingError('Seckill.loadProductVariants', requestError);
         }
+        return productVariantsByIdRef.current[productId] || [];
       })
       .finally(() => {
         if (productVariantsAbortRef.current === abortController) {
           productVariantsAbortRef.current = null;
         }
+        if (productVariantsPromiseRef.current?.promise === fetchPromise) {
+          productVariantsPromiseRef.current = null;
+        }
       });
+    productVariantsPromiseRef.current = { productId, promise: fetchPromise };
     return () => {
       disposed = true;
       abortController.abort();
       if (productVariantsAbortRef.current === abortController) {
         productVariantsAbortRef.current = null;
       }
+      if (productVariantsPromiseRef.current?.promise === fetchPromise) {
+        productVariantsPromiseRef.current = null;
+      }
     };
-  }, [productVariantsById, selectedItemHasInlineVariants, selectedItemHasOptionGroups, selectedProductId]);
+  }, [selectedItemHasInlineVariants, selectedItemHasOptionGroups, selectedProductId]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === 'test' || campaigns.length === 0 || !documentVisible) return;
@@ -810,27 +829,40 @@ const Seckill: React.FC = () => {
     purchaseAbortRef.current?.abort();
     const abortController = createApiAbortController();
     purchaseAbortRef.current = abortController;
-    const itemVariants = (selected.item as SeckillItemWithVariants).variants
-      ?? productVariantsById[selected.item.productId];
-    const selectedSpecsPayload = buildSeckillSelectedSpecsPayload(selectedOptions, itemVariants);
-    const purchaseKeySlot = buildSeckillPurchaseFingerprint({
-      campaignId: selected.campaign.id,
-      itemId: selected.item.id,
-      quantity,
-      selectedSpecs: selectedSpecsPayload,
-      addressId: selectedAddressId,
-      shippingAddress: form.shippingAddress,
-      recipientName: form.recipientName,
-      recipientPhone: form.recipientPhone,
-      contactEmail: form.contactEmail,
-      paymentMethod: form.paymentMethod,
-    });
-    let key = purchaseIdempotencyKeysRef.current.get(purchaseKeySlot);
-    if (!key) {
-      key = createSeckillIdempotencyKey();
-      purchaseIdempotencyKeysRef.current.set(purchaseKeySlot, key);
-    }
+    let purchaseKeySlot = '';
     try {
+      const productId = selected.item.productId;
+      const inlineVariants = (selected.item as SeckillItemWithVariants).variants;
+      let itemVariants: ProductVariant[] | undefined = Array.isArray(inlineVariants)
+        ? inlineVariants
+        : (productVariantsByIdRef.current[productId] ?? productVariantsById[productId]);
+      if (
+        !Array.isArray(inlineVariants)
+        && itemVariants === undefined
+        && optionGroups.length > 0
+        && productVariantsPromiseRef.current?.productId === productId
+      ) {
+        itemVariants = await productVariantsPromiseRef.current.promise;
+        if (abortController.signal.aborted || !mountedRef.current) return;
+      }
+      const selectedSpecsPayload = buildSeckillSelectedSpecsPayload(selectedOptions, itemVariants);
+      purchaseKeySlot = buildSeckillPurchaseFingerprint({
+        campaignId: selected.campaign.id,
+        itemId: selected.item.id,
+        quantity,
+        selectedSpecs: selectedSpecsPayload,
+        addressId: selectedAddressId,
+        shippingAddress: form.shippingAddress,
+        recipientName: form.recipientName,
+        recipientPhone: form.recipientPhone,
+        contactEmail: form.contactEmail,
+        paymentMethod: form.paymentMethod,
+      });
+      let key = purchaseIdempotencyKeysRef.current.get(purchaseKeySlot);
+      if (!key) {
+        key = createSeckillIdempotencyKey();
+        purchaseIdempotencyKeysRef.current.set(purchaseKeySlot, key);
+      }
       const response = await seckillApi.purchase(selected.campaign.id, {
         itemId: selected.item.id,
         ...form,
@@ -847,7 +879,7 @@ const Seckill: React.FC = () => {
       }
     } catch (requestError) {
       if (abortController.signal.aborted || !mountedRef.current) return;
-      if (isTerminalSeckillPurchaseError(requestError)) {
+      if (purchaseKeySlot && isTerminalSeckillPurchaseError(requestError)) {
         purchaseIdempotencyKeysRef.current.delete(purchaseKeySlot);
       }
       const message = getApiErrorMessage(requestError, t('pages.seckill.purchaseFailed'), language);
@@ -1077,9 +1109,18 @@ const Seckill: React.FC = () => {
                     : discountPercent > 0
                       ? t('pages.seckill.discountOffBadge', { percent: discountPercent })
                       : '';
+                  const itemProductName = item.productName || t('pages.seckill.product');
+                  const itemActionLabel = soldOut
+                    ? t('pages.seckill.soldOut')
+                    : state === 'UPCOMING'
+                      ? t('pages.seckill.notStarted')
+                      : state === 'ENDED'
+                        ? t('pages.seckill.ended')
+                        : t('pages.seckill.buyNow');
+                  const itemActionAriaLabel = `${itemActionLabel}: ${itemProductName}`;
                   return (
                     <article className={`seckill-item${soldOut ? ' seckill-item--soldOut' : ''}`} key={item.id}>
-                      <Link className="seckill-item__media" to={`/products/${item.productId}`} aria-label={item.productName || t('pages.seckill.product')}>
+                      <Link className="seckill-item__media" to={`/products/${item.productId}`} aria-label={itemProductName}>
                         <img
                           src={resolveProductImage(item.imageUrl)}
                           alt=""
@@ -1091,7 +1132,7 @@ const Seckill: React.FC = () => {
                         />
                       </Link>
                       <div className="seckill-item__body">
-                        <Link className="seckill-item__name" to={`/products/${item.productId}`}>{item.productName || t('pages.seckill.product')}</Link>
+                        <Link className="seckill-item__name" to={`/products/${item.productId}`}>{itemProductName}</Link>
                         <div className="seckill-item__priceRow">
                           <strong>{formatMoney(item.seckillPrice)}</strong>
                           {item.originalPrice && item.originalPrice > item.seckillPrice ? <del>{formatMoney(item.originalPrice)}</del> : null}
@@ -1119,12 +1160,12 @@ const Seckill: React.FC = () => {
                           type="primary"
                           block
                           icon={<ShopIcon path={SI.thunder} />}
-                          aria-label={soldOut ? t('pages.seckill.soldOut') : t('pages.seckill.buyNow')}
-                          title={soldOut ? t('pages.seckill.soldOut') : t('pages.seckill.buyNow')}
+                          aria-label={itemActionAriaLabel}
+                          title={itemActionAriaLabel}
                           disabled={soldOut || state !== 'ONGOING'}
                           onClick={() => openPurchase(campaign, item)}
                         >
-                          {soldOut ? t('pages.seckill.soldOut') : state === 'UPCOMING' ? t('pages.seckill.notStarted') : state === 'ENDED' ? t('pages.seckill.ended') : t('pages.seckill.buyNow')}
+                          {itemActionLabel}
                         </ShopButton>
                       </div>
                     </article>

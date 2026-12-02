@@ -7,7 +7,8 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
-import { addCompareProduct, MAX_COMPARE_ITEMS } from '../utils/productCompare';
+import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
+import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 
@@ -148,14 +149,27 @@ export const useProductDetailEngagementActions = ({
     if (!currentProduct) {
       return;
     }
+    if (isProductCompared(currentProduct.id)) {
+      removeCompareProduct(currentProduct.id);
+      setIsCompared(false);
+      dispatchDomEvent(COMPARE_UPDATED_EVENT);
+      announceAccessibleMessage(
+        t('pages.compare.trayRemoveItem', { name: currentProduct.name || `#${currentProduct.id}` }),
+        'info',
+      );
+      return;
+    }
     const result = addCompareProduct(currentProduct);
     if (result.status === 'full') {
       announceAccessibleMessage(t('pages.productList.compareFull', { count: MAX_COMPARE_ITEMS }), 'warning');
       return;
     }
     setIsCompared(true);
-    announceAccessibleMessage(result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'), 'success');
-    navigate('/compare');
+    dispatchDomEvent(COMPARE_UPDATED_EVENT);
+    announceAccessibleMessage(
+      result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'),
+      'success',
+    );
   };
 
   const handleShare = async () => {

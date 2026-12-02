@@ -326,6 +326,7 @@ const OrderManagement: React.FC = () => {
   const canExportOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_EXPORT_PERMISSION);
   const canUpdateOrderStatus = hasAdminPermission(adminPermissions, currentRole, ORDER_STATUS_PERMISSION);
   const canFulfillOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_FULFILLMENT_PERMISSION);
+  const canAddOrderNotes = canUpdateOrderStatus || canFulfillOrders;
   const canSyncOrderPayments = hasAdminPermission(adminPermissions, currentRole, ORDER_PAYMENT_PERMISSION);
   const canRefundOrders = hasAdminPermission(adminPermissions, currentRole, ORDER_REFUND_PERMISSION);
   const canReadCarriers = hasAdminPermission(adminPermissions, currentRole, 'logistics-carriers') || canFulfillOrders;
@@ -854,6 +855,10 @@ const OrderManagement: React.FC = () => {
 
   const handleAddOrderNote = async () => {
     if (!detailOrder || addingNote || orderActionDisabled) return;
+    if (!canAddOrderNotes) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
     const trimmed = newNoteContent.trim();
     if (!trimmed) return;
     const targetOrderId = detailOrder.id;
@@ -3253,30 +3258,36 @@ const OrderManagement: React.FC = () => {
                         ))}
                       </ul>
                     )}
-                    <div className="order-management-page__noteComposer">
-                      <ShopTextArea
-                        value={newNoteContent}
-                        onChange={(event) => setNewNoteContent(event.target.value)}
-                        disabled={addingNote || orderActionDisabled}
-                        placeholder={t('pages.adminOrders.internalNotesPlaceholder')}
-                        maxLength={1000}
-                        showCount
-                        rows={2}
-                        aria-label={t('pages.adminOrders.internalNotesTitle')}
-                      />
-                      <div className="order-management-page__noteComposerActions">
-                        <ShopButton
-                          type="primary"
-                          size="small"
-                          loading={addingNote}
-                          disabled={addingNote || orderActionDisabled || !newNoteContent.trim()}
-                          data-testid="admin-order-add-note-btn"
-                          onClick={() => { void handleAddOrderNote(); }}
-                        >
-                          {t('pages.adminOrders.internalNotesAdd')}
-                        </ShopButton>
+                    {canAddOrderNotes ? (
+                      <div className="order-management-page__noteComposer">
+                        <ShopTextArea
+                          value={newNoteContent}
+                          onChange={(event) => setNewNoteContent(event.target.value)}
+                          disabled={addingNote || orderActionDisabled}
+                          placeholder={t('pages.adminOrders.internalNotesPlaceholder')}
+                          maxLength={1000}
+                          showCount
+                          rows={2}
+                          aria-label={t('pages.adminOrders.internalNotesTitle')}
+                        />
+                        <div className="order-management-page__noteComposerActions">
+                          <ShopButton
+                            type="primary"
+                            size="small"
+                            loading={addingNote}
+                            disabled={addingNote || orderActionDisabled || !newNoteContent.trim()}
+                            data-testid="admin-order-add-note-btn"
+                            onClick={() => { void handleAddOrderNote(); }}
+                          >
+                            {t('pages.adminOrders.internalNotesAdd')}
+                          </ShopButton>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <ShopTypography.Text type="secondary" data-testid="admin-order-notes-readonly-hint">
+                        {t('pages.adminOrders.internalNotesReadOnlyHint')}
+                      </ShopTypography.Text>
+                    )}
                   </div>
                   <div className="order-management-page__opsSubsection" data-testid="admin-order-timeline-section">
                     <div className="admin-ops-panel__header">

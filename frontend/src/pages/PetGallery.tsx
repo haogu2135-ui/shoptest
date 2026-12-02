@@ -217,7 +217,10 @@ const PetGallery: React.FC = () => {
     if (loadError) {
       return apiItems.sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
     }
-    return [...apiItems, ...localItems].sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
+    if (apiItems.length > 0) {
+      return apiItems.sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
+    }
+    return localItems.sort((left, right) => right.likeCount - left.likeCount || left.label.localeCompare(right.label));
   }, [loadError, localLikes, photos]);
 
   const hasLiveGalleryData = !loadError;

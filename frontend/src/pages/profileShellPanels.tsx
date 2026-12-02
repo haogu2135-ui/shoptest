@@ -456,6 +456,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           id="profile-mobile-tab-orders"
           className={profileActiveTab === 'orders' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
           aria-selected={profileActiveTab === 'orders'}
+          aria-controls="profile-panel-orders"
           tabIndex={profileActiveTab === 'orders' ? 0 : -1}
           onClick={() => openProfileTab('orders')}
           onKeyDown={(event) => {
@@ -468,7 +469,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           }}
         >
           <ShopIcon path={SI.cart} />
-          <span>{t('pages.profile.orders', { count: orders.length })}</span>
+          <span>{t('pages.profile.orders', { count: Math.max(ordersTotal ?? 0, orders.length) })}</span>
         </button>
         <button
           type="button"
@@ -476,6 +477,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           id="profile-mobile-tab-addresses"
           className={profileActiveTab === 'addresses' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
           aria-selected={profileActiveTab === 'addresses'}
+          aria-controls="profile-panel-addresses"
           tabIndex={profileActiveTab === 'addresses' ? 0 : -1}
           onClick={() => openProfileTab('addresses')}
           onKeyDown={(event) => {
@@ -496,6 +498,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           id="profile-mobile-tab-info"
           className={profileActiveTab === 'info' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
           aria-selected={profileActiveTab === 'info'}
+          aria-controls="profile-panel-info"
           tabIndex={profileActiveTab === 'info' ? 0 : -1}
           onClick={() => openProfileTab('info')}
           onKeyDown={(event) => {
@@ -516,6 +519,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           id="profile-mobile-tab-pets"
           className={profileActiveTab === 'pets' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
           aria-selected={profileActiveTab === 'pets'}
+          aria-controls="profile-panel-pets"
           tabIndex={profileActiveTab === 'pets' ? 0 : -1}
           onClick={() => openProfileTab('pets')}
           onKeyDown={(event) => {
@@ -536,6 +540,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           id="profile-mobile-tab-rewards"
           className={profileActiveTab === 'rewards' ? 'profile-mobile-entry__item profile-mobile-entry__item--active' : 'profile-mobile-entry__item'}
           aria-selected={profileActiveTab === 'rewards'}
+          aria-controls="profile-panel-rewards"
           tabIndex={profileActiveTab === 'rewards' ? 0 : -1}
           onClick={() => openProfileTab('rewards')}
           onKeyDown={(event) => {

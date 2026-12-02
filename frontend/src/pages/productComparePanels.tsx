@@ -56,6 +56,8 @@ export type ProductComparePanelsProps = {
   fetchComparedProducts: () => void;
   removeProduct: (productId: number) => void;
   clearAll: () => void;
+  copyCompareLink: () => void;
+  linkCopied: boolean;
   addToCart: (product: Product) => void;
   addDirectReadyProductsToCart: () => void;
   addingProductIds: Set<number>;
@@ -67,6 +69,7 @@ export type ProductComparePanelsProps = {
   selectedCompareCount: number;
   compareAddMoreActionLabel: string;
   compareClearActionLabel: string;
+  compareCopyLinkActionLabel: string;
   compareBrowseActionLabel: string;
   compareAttributeHeader: string;
   tableMinWidth: number;
@@ -87,9 +90,12 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   compareDecision,
   compareActionsDisabled,
   directReadyProducts,
+  comparedIds,
   fetchComparedProducts,
   removeProduct,
   clearAll,
+  copyCompareLink,
+  linkCopied,
   addToCart,
   addDirectReadyProductsToCart,
   addingProductIds,
@@ -101,6 +107,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   selectedCompareCount,
   compareAddMoreActionLabel,
   compareClearActionLabel,
+  compareCopyLinkActionLabel,
   compareBrowseActionLabel,
   compareAttributeHeader,
   tableMinWidth,
@@ -345,6 +352,16 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
               onClick={addDirectReadyProductsToCart}
             >
               {addingDirectReady ? t('pages.compare.addingAll') : t('pages.wishlist.addAllToCart')}
+            </ShopButton>
+            <ShopButton
+              className="product-compare__copyLinkButton"
+              icon={<ShopIcon path={linkCopied ? SI.check : SI.copy} />}
+              disabled={comparedIds.length === 0 || compareActionsDisabled}
+              aria-label={compareCopyLinkActionLabel}
+              title={compareCopyLinkActionLabel}
+              onClick={copyCompareLink}
+            >
+              {linkCopied ? t('pages.compare.linkCopied') : t('pages.compare.copyLink')}
             </ShopButton>
             <ShopButton aria-label={compareAddMoreActionLabel} title={compareAddMoreActionLabel} onClick={() => navigate('/products')}>{t('pages.compare.addMore')}</ShopButton>
             <ShopPopconfirm

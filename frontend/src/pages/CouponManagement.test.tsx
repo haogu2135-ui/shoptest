@@ -377,5 +377,7 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain('prefix={BASE_CURRENCY}');
     expect(pageSource).not.toContain("prefix={t('common.currencySymbol')}");
     expect(pageSource).toContain("t('pages.adminCoupons.baseMxnInputHint')");
+    expect(pageSource).toContain('formatOptionalBaseMxn');
+    expect(pageSource).not.toContain('formatOptionalMoney');
   });
 });

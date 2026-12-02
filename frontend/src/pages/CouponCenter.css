@@ -1,4 +1,4 @@
-﻿.coupon-center-page {
+.coupon-center-page {
   width: min(1100px, calc(100% - 24px));
   margin: 0 auto;
   padding: 24px 0;
@@ -116,28 +116,6 @@
   display: none !important;
 }
 
-.coupon-center-page__heroBadges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.coupon-center-page__heroBadges span {
-  min-height: 44px;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  padding: 5px 9px;
-  border: 1px solid #d9eadf;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #173f2b;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
 .coupon-center-page__heroBadge--primary {
   border-color: #ffd8bf !important;
   background: #fff7f1 !important;
@@ -154,10 +132,6 @@
 
 .coupon-center-page__heroBadge--muted .anticon {
   color: #9aa49d !important;
-}
-
-.coupon-center-page__heroBadges .anticon {
-  color: #c73719;
 }
 
 .coupon-center-page__heroStats {
@@ -241,71 +215,6 @@
   line-height: 1.35;
 }
 
-.coupon-center-page__heroPlan {
-  display: grid;
-  gap: 6px;
-  align-content: center;
-  padding: 12px;
-  border: 1px solid #d9eadf;
-  border-radius: 8px;
-  background:
-    linear-gradient(180deg, rgba(244, 251, 246, 0.9), #ffffff),
-    #ffffff;
-}
-
-.coupon-center-page__heroPlan--neutral {
-  border-color: #e4ebe4;
-  background: #ffffff;
-}
-
-.coupon-center-page__heroPlan--warning,
-.coupon-center-page__heroPlan--build {
-  border-color: #ffd8bf;
-  background: #fff7f1;
-}
-
-.coupon-center-page__heroPlan--ready,
-.coupon-center-page__heroPlan--claim {
-  border-color: #cfe8d8;
-  background: #f4fbf6;
-}
-
-.coupon-center-page__heroPlan strong {
-  color: #173f2b;
-  font-size: 17px;
-  line-height: 1.25;
-}
-
-.coupon-center-page__heroPlan > span:not(.coupon-center-page__text):not(.coupon-center-page__title) {
-  display: -webkit-box;
-  overflow: hidden;
-  color: #627064;
-  font-size: 13px;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.coupon-center-page__heroPlan .ant-btn {
-  width: fit-content;
-  min-height: 44px;
-  border-radius: 8px;
-  font-weight: 800;
-}
-
-.coupon-opportunity {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.62fr) minmax(0, 1.8fr);
-  gap: 12px;
-  align-items: center;
-  margin: 0 0 18px;
-  padding: 12px;
-  border: 1px solid #e4ebe4;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.06);
-}
-
 .coupon-center-page__quickNav {
   display: none;
 }
@@ -362,64 +271,6 @@
 .coupon-section-header > span {
   color: #627064;
   line-height: 1.45;
-}
-
-.coupon-opportunity__copy {
-  display: grid;
-  align-content: center;
-  gap: 6px;
-}
-
-.coupon-opportunity__copy h2 {
-  margin: 0;
-  color: #173f2b;
-  font-size: 18px;
-  line-height: 1.25;
-}
-
-.coupon-opportunity__copy p {
-  margin: 0;
-  color: #657065;
-}
-
-.coupon-opportunity__metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.coupon-opportunity__metrics div {
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 2px 8px;
-  align-items: center;
-  padding: 9px 10px;
-  border: 1px solid #e4ebe4;
-  border-radius: 8px;
-  background: #f8fcf9;
-}
-
-.coupon-opportunity__metrics .anticon {
-  grid-row: span 2;
-  color: #124734;
-  font-size: 18px;
-}
-
-.coupon-opportunity__metrics strong {
-  color: #173f2b;
-  font-size: 19px;
-  line-height: 1;
-}
-
-.coupon-opportunity__metrics span {
-  color: #627064;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.coupon-opportunity__actions {
-  display: none;
 }
 
 .coupon-center-page__coupon {
@@ -1116,55 +967,6 @@
   font-weight: 900;
 }
 
-.coupon-claim-section__resultSummary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 14px;
-}
-
-.coupon-claim-section__resultSummary span {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-  padding: 8px 10px;
-  border: 1px solid #e4ebe4;
-  border-radius: 8px;
-  background: #f8fcf9;
-}
-
-.coupon-claim-section__resultMetric--empty {
-  border-style: dashed !important;
-  background: #fbfcfb !important;
-}
-
-.coupon-claim-section__resultMetric--empty strong,
-.coupon-claim-section__resultMetric--empty small {
-  color: #7d877f !important;
-}
-
-.coupon-claim-section__resultMetric--saved {
-  border-color: #d9eadf !important;
-  background: #f4fbf6 !important;
-}
-
-.coupon-claim-section__resultSummary strong {
-  color: #173f2b;
-  font-size: 18px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.coupon-claim-section__resultSummary small {
-  color: #627064;
-  /* Commercial coupon result metrics stay >=12px */
-  font-size: 12px;
-  font-weight: 800;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .coupon-priority-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1472,15 +1274,6 @@
   margin-inline-end: 0;
   border-radius: 999px;
   font-weight: 800;
-}
-
-.coupon-wallet--historyOnly .coupon-wallet__summary {
-  background: #fbfcfb;
-}
-
-.coupon-wallet--historyOnly .coupon-wallet__guide {
-  border-style: dashed;
-  background: #fbfcfb;
 }
 
 .coupon-wallet__empty {
@@ -1832,27 +1625,17 @@
   color: #647067;
 }
 
-.coupon-wallet__expiry {
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 .coupon-wallet__actions {
   display: grid;
   gap: 8px;
   justify-items: stretch;
 }
 
-.coupon-wallet__action,
-.coupon-wallet__shopAction {
+.coupon-wallet__action {
   min-width: 88px;
   min-height: 44px;
   border-radius: 8px;
   font-weight: 800;
-}
-
-.coupon-wallet__shopAction {
-  color: #124734;
 }
 
 .coupon-wallet__closedAction {
@@ -2042,10 +1825,6 @@
     grid-template-columns: 1fr;
   }
 
-  .coupon-opportunity {
-    grid-template-columns: 1fr;
-  }
-
   .coupon-center-page__hero {
     grid-template-columns: 1fr;
   }
@@ -2053,10 +1832,6 @@
   .coupon-section-header {
     grid-template-columns: 1fr;
     gap: 6px;
-  }
-
-  .coupon-opportunity__metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .coupon-priority-grid {
@@ -2172,22 +1947,6 @@
     display: none !important;
   }
 
-  .coupon-center-page__heroBadges {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .coupon-center-page__heroBadges span {
-    min-width: 0;
-    min-height: 44px;
-    justify-content: center;
-    padding: 5px 6px;
-    text-align: center;
-    font-size: 12px;
-    overflow: hidden;
-  }
-
   .coupon-center-page__heroBadge--muted {
     border-style: dashed !important;
   }
@@ -2232,14 +1991,6 @@
 
   .coupon-center-page__heroStats span {
     font-size: 12px;
-  }
-
-  .coupon-center-page__heroPlan {
-    display: none;
-  }
-
-  .coupon-opportunity {
-    display: none;
   }
 
   .coupon-center-page__mobileActionBar {
@@ -3128,11 +2879,6 @@
     opacity: 0.78;
   }
 
-  .coupon-wallet--historyOnly .coupon-wallet__coupon--used,
-  .coupon-wallet--historyOnly .coupon-wallet__coupon--expired {
-    opacity: 0.9;
-  }
-
   .coupon-wallet__coupon--used .coupon-wallet__name,
   .coupon-wallet__coupon--expired .coupon-wallet__name {
     color: #647067;
@@ -3149,8 +2895,7 @@
     width: 100%;
   }
 
-  .coupon-wallet__action,
-  .coupon-wallet__shopAction {
+  .coupon-wallet__action {
     min-height: 44px;
     width: 100%;
   }
@@ -3219,7 +2964,6 @@
   line-height: 1.38;
 }
 
-.coupon-center-page--es .coupon-center-page__heroBadges span,
 .coupon-center-page--es .coupon-center-page__statGrid > div,
 .coupon-center-page--es .coupon-priority-card,
 .coupon-center-page--es .coupon-savings-path,
@@ -3295,16 +3039,12 @@
   overflow-wrap: anywhere;
 }
 
-.coupon-center-page--es .coupon-center-page__quickNav,
-.coupon-center-page--es .coupon-center-page__couponCard,
-.coupon-center-page--es .coupon-wallet__card {
+.coupon-center-page--es .coupon-center-page__quickNav {
   min-width: 0;
 }
 
 .coupon-center-page--es .coupon-center-page__quickNav button,
-.coupon-center-page--es .coupon-center-page__couponRule,
-.coupon-center-page--es .coupon-wallet__status,
-.coupon-center-page--es .coupon-wallet__threshold {
+.coupon-center-page--es .coupon-wallet__status {
   hyphens: auto;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -3345,9 +3085,8 @@
     font-size: 24px;
   }
 
-  .coupon-center-page--es .coupon-center-page__heroBadges span,
   .coupon-center-page--es .coupon-center-page__quickNav button,
-  .coupon-center-page--es .coupon-wallet__filter {
+.coupon-center-page--es .coupon-wallet__filter {
     font-size: 12px;
   }
 
@@ -3392,7 +3131,6 @@
 }
 
 .coupon-center-page__heroActions .ant-btn,
-.coupon-center-page__heroPlan .ant-btn,
 .coupon-center-page__mobileActionBar .ant-btn {
   min-height: 44px;
   border-radius: 999px;
@@ -3400,7 +3138,6 @@
 }
 
 .coupon-center-page__heroActions .ant-btn-primary,
-.coupon-center-page__heroPlan .ant-btn-primary,
 .coupon-center-page__couponAction.ant-btn-primary,
 .coupon-wallet__action.ant-btn-primary {
   border: 0;
@@ -3555,8 +3292,7 @@
   }
 
   .coupon-center-page__couponAction.ant-btn,
-  .coupon-wallet__action.ant-btn,
-  .coupon-wallet__shopAction.ant-btn {
+.coupon-wallet__action.ant-btn {
     min-height: 44px;
   }
 }
@@ -3611,10 +3347,6 @@
     font-size: 20px;
   }
 
-  .coupon-center-page__heroBadges span {
-    border-radius: 14px;
-  }
-
   .coupon-center-page__statGrid > div {
     border-radius: 14px;
   }
@@ -3633,12 +3365,11 @@
   }
 
   .coupon-savings-path__steps span,
-  .coupon-next-action__meta span,
-  .coupon-claim-section__toolbar div,
-  .coupon-claim-section__resultMetric,
-  .coupon-center-page__couponDetails span,
-  .coupon-wallet__summary span,
-  .coupon-wallet__guide div {
+.coupon-next-action__meta span,
+.coupon-claim-section__toolbar div,
+.coupon-center-page__couponDetails span,
+.coupon-wallet__summary span,
+.coupon-wallet__guide div {
     border-radius: 14px;
   }
 
@@ -3667,19 +3398,6 @@
 
   .coupon-claim-section__filterButton {
     min-width: 116px;
-  }
-
-  .coupon-claim-section__resultSummary {
-    gap: 6px;
-  }
-
-  .coupon-claim-section__resultMetric {
-    min-height: 52px;
-    padding: 7px 6px;
-  }
-
-  .coupon-claim-section__resultMetric strong {
-    font-size: 18px;
   }
 
   .coupon-center-page__coupon {
@@ -3758,16 +3476,12 @@
   }
 
   .coupon-wallet__action,
-  .coupon-wallet__shopAction,
-  .coupon-wallet__closedAction {
+.coupon-wallet__closedAction {
     border-radius: 999px;
   }
 }
 
 @media (max-width: 420px) {
-  .coupon-center-page__heroBadges {
-    grid-template-columns: 1fr;
-  }
 
   .coupon-center-page__statGrid {
     grid-template-columns: 1fr;
@@ -3777,7 +3491,6 @@
     grid-template-columns: 1fr;
   }
 
-  .coupon-claim-section__resultSummary,
   .coupon-wallet__summary {
     grid-template-columns: 1fr;
   }
@@ -3833,51 +3546,29 @@
   }
 
   .coupon-center-page__heroActions .ant-btn,
-  .coupon-center-page__heroPlan .ant-btn,
-  .coupon-center-page__mobileActionBar .ant-btn,
-  .coupon-center-page__couponAction.ant-btn,
-  .coupon-wallet__action.ant-btn,
-  .coupon-wallet__shopAction.ant-btn {
+.coupon-center-page__mobileActionBar .ant-btn,
+.coupon-center-page__couponAction.ant-btn,
+.coupon-wallet__action.ant-btn {
     min-height: 44px;
     padding-inline: 10px;
   }
 
-  .coupon-center-page__heroBadges,
   .coupon-center-page__statGrid,
-  .coupon-center-page__couponDetails,
-  .coupon-center-page__couponMicroFacts,
-  .coupon-wallet__quickFacts,
-  .coupon-wallet__summary {
+.coupon-center-page__couponDetails,
+.coupon-center-page__couponMicroFacts,
+.coupon-wallet__quickFacts,
+.coupon-wallet__summary {
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
     scroll-padding-inline: 10px;
   }
 
-  .coupon-center-page__heroBadges {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 6px;
-    margin-right: -10px;
-    padding-right: 10px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .coupon-center-page__heroBadges::-webkit-scrollbar,
   .coupon-center-page__statGrid::-webkit-scrollbar,
-  .coupon-center-page__couponDetails::-webkit-scrollbar,
-  .coupon-center-page__couponMicroFacts::-webkit-scrollbar,
-  .coupon-wallet__summary::-webkit-scrollbar,
-  .coupon-wallet__quickFacts::-webkit-scrollbar {
+.coupon-center-page__couponDetails::-webkit-scrollbar,
+.coupon-center-page__couponMicroFacts::-webkit-scrollbar,
+.coupon-wallet__summary::-webkit-scrollbar,
+.coupon-wallet__quickFacts::-webkit-scrollbar {
     display: none;
-  }
-
-  .coupon-center-page__heroBadges span {
-    flex: 0 0 auto;
-    min-height: 44px;
-    padding: 6px 8px;
-    font-size: 12px;
-    line-height: 1.15;
   }
 
   .coupon-center-page__statGrid {
@@ -3902,11 +3593,6 @@
   .coupon-center-page__heroStats span {
     font-size: 12px;
     line-height: 1.18;
-  }
-
-  .coupon-center-page__heroPlan {
-    gap: 7px;
-    padding: 10px;
   }
 
   .coupon-center-page__mobileActionBar {
@@ -3974,15 +3660,6 @@
     min-width: 102px;
     min-height: 44px;
     padding-inline: 10px;
-  }
-
-  .coupon-claim-section__resultMetric {
-    min-height: 44px;
-    padding: 6px;
-  }
-
-  .coupon-claim-section__resultMetric strong {
-    font-size: 16px;
   }
 
   .coupon-center-page__coupon {
@@ -4101,9 +3778,8 @@
 }
 
 @media (max-width: 420px) {
-  .coupon-center-page__heroBadges,
   .coupon-center-page__statGrid,
-  .coupon-wallet__summary {
+.coupon-wallet__summary {
     display: flex;
   }
 
@@ -4118,19 +3794,17 @@
 
 /* Mobile coupon-center tactile refinement */
 @media (max-width: 560px) {
-  .coupon-center-page__heroBadges,
   .coupon-center-page__statGrid,
-  .coupon-center-page__quickNav,
-  .coupon-priority-grid,
-  .coupon-savings-path__steps,
-  .coupon-next-action__meta,
-  .coupon-claim-section__filterButtons,
-  .coupon-claim-section__resultSummary,
-  .coupon-center-page__couponDetails,
-  .coupon-center-page__couponMicroFacts,
-  .coupon-wallet__summary,
-  .coupon-wallet__filters,
-  .coupon-wallet__quickFacts {
+.coupon-center-page__quickNav,
+.coupon-priority-grid,
+.coupon-savings-path__steps,
+.coupon-next-action__meta,
+.coupon-claim-section__filterButtons,
+.coupon-center-page__couponDetails,
+.coupon-center-page__couponMicroFacts,
+.coupon-wallet__summary,
+.coupon-wallet__filters,
+.coupon-wallet__quickFacts {
     overscroll-behavior-inline: contain;
     scroll-snap-type: x proximity;
     touch-action: pan-x;
@@ -4138,29 +3812,27 @@
   }
 
   .coupon-center-page__quickNav button,
-  .coupon-center-page__mobileActionBar .ant-btn,
-  .coupon-priority-card,
-  .coupon-center-page__coupon,
-  .coupon-center-page__couponAction.ant-btn,
-  .coupon-wallet__coupon,
-  .coupon-wallet__action.ant-btn,
-  .coupon-wallet__shopAction.ant-btn,
-  .coupon-wallet__filter,
-  .coupon-claim-section__filterButton {
+.coupon-center-page__mobileActionBar .ant-btn,
+.coupon-priority-card,
+.coupon-center-page__coupon,
+.coupon-center-page__couponAction.ant-btn,
+.coupon-wallet__coupon,
+.coupon-wallet__action.ant-btn,
+.coupon-wallet__filter,
+.coupon-claim-section__filterButton {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
 
   .coupon-center-page__quickNav button:active,
-  .coupon-center-page__mobileActionBar .ant-btn:active,
-  .coupon-priority-card:active,
-  .coupon-center-page__coupon:active,
-  .coupon-center-page__couponAction.ant-btn:active,
-  .coupon-wallet__coupon:active,
-  .coupon-wallet__action.ant-btn:active,
-  .coupon-wallet__shopAction.ant-btn:active,
-  .coupon-wallet__filter:active,
-  .coupon-claim-section__filterButton:active {
+.coupon-center-page__mobileActionBar .ant-btn:active,
+.coupon-priority-card:active,
+.coupon-center-page__coupon:active,
+.coupon-center-page__couponAction.ant-btn:active,
+.coupon-wallet__coupon:active,
+.coupon-wallet__action.ant-btn:active,
+.coupon-wallet__filter:active,
+.coupon-claim-section__filterButton:active {
     transform: scale(0.985);
   }
 }
@@ -4176,10 +3848,9 @@
   }
 
   .coupon-center-page__couponAction.ant-btn:hover,
-  .coupon-wallet__action.ant-btn:hover,
-  .coupon-wallet__shopAction.ant-btn:hover,
-  .coupon-claim-section__filterButton:hover,
-  .coupon-wallet__filter:hover {
+.coupon-wallet__action.ant-btn:hover,
+.coupon-claim-section__filterButton:hover,
+.coupon-wallet__filter:hover {
     transform: none;
   }
 }
@@ -4197,21 +3868,20 @@
   }
 
   .coupon-center-page__hero,
-  .coupon-center-page__heroCopy,
-  .coupon-center-page__heroStats,
-  .coupon-center-page__heroPlan,
-  .coupon-section-header,
-  .coupon-priority-card,
-  .coupon-savings-path,
-  .coupon-next-action,
-  .coupon-claim-section,
-  .coupon-wallet,
-  .coupon-center-page__coupon,
-  .coupon-center-page__couponBody,
-  .coupon-wallet__coupon,
-  .coupon-wallet__main,
-  .coupon-wallet__titleRow,
-  .coupon-wallet__actions {
+.coupon-center-page__heroCopy,
+.coupon-center-page__heroStats,
+.coupon-section-header,
+.coupon-priority-card,
+.coupon-savings-path,
+.coupon-next-action,
+.coupon-claim-section,
+.coupon-wallet,
+.coupon-center-page__coupon,
+.coupon-center-page__couponBody,
+.coupon-wallet__coupon,
+.coupon-wallet__main,
+.coupon-wallet__titleRow,
+.coupon-wallet__actions {
     min-width: 0;
   }
 
@@ -4245,18 +3915,16 @@
   }
 
   .coupon-center-page__quickNav,
-  .coupon-center-page__heroBadges,
-  .coupon-center-page__statGrid,
-  .coupon-priority-grid,
-  .coupon-savings-path__steps,
-  .coupon-next-action__meta,
-  .coupon-claim-section__filterButtons,
-  .coupon-claim-section__resultSummary,
-  .coupon-center-page__couponDetails,
-  .coupon-center-page__couponMicroFacts,
-  .coupon-wallet__filters,
-  .coupon-wallet__summary,
-  .coupon-wallet__quickFacts {
+.coupon-center-page__statGrid,
+.coupon-priority-grid,
+.coupon-savings-path__steps,
+.coupon-next-action__meta,
+.coupon-claim-section__filterButtons,
+.coupon-center-page__couponDetails,
+.coupon-center-page__couponMicroFacts,
+.coupon-wallet__filters,
+.coupon-wallet__summary,
+.coupon-wallet__quickFacts {
     max-width: calc(100vw - 14px);
     overscroll-behavior-inline: contain;
   }
@@ -4312,9 +3980,8 @@
   }
 
   .coupon-center-page__couponAction.ant-btn,
-  .coupon-wallet__action.ant-btn,
-  .coupon-wallet__shopAction.ant-btn,
-  .coupon-wallet__closedAction {
+.coupon-wallet__action.ant-btn,
+.coupon-wallet__closedAction {
     width: 100%;
     min-width: 0;
     white-space: normal;
@@ -4478,23 +4145,6 @@
   .coupon-center-page__eyebrow,
   .coupon-center-page__heroText {
     display: none;
-  }
-
-  .coupon-center-page__heroBadges {
-    gap: 5px;
-    margin-right: -7px;
-    padding-right: 7px;
-  }
-
-  .coupon-center-page__heroBadges span {
-    min-height: 26px;
-    padding: 4px 7px;
-    font-size: 12px;
-    line-height: 1.1;
-  }
-
-  .coupon-center-page__heroBadges .anticon {
-    font-size: 12px;
   }
 
   .coupon-center-page__heroStats {
@@ -4683,9 +4333,8 @@
   }
 
   .coupon-center-page__hero,
-  .coupon-priority-card,
-  .coupon-claim-section,
-  .coupon-center-page__couponCard {
+.coupon-priority-card,
+.coupon-claim-section {
     border: 1px solid rgba(18, 71, 52, 0.08);
     box-shadow: 0 8px 18px rgba(18, 71, 52, 0.06);
   }
@@ -4730,12 +4379,7 @@
     backdrop-filter: blur(12px);
   }
 
-  .coupon-center-page__couponCard {
-    border-radius: 16px;
-  }
-
-  .coupon-center-page__couponAction .ant-btn,
-  .coupon-center-page__couponCard .ant-btn {
+  .coupon-center-page__couponAction .ant-btn {
     min-height: 44px;
     border-radius: 13px;
     -webkit-tap-highlight-color: transparent;
@@ -4768,10 +4412,9 @@
   }
 
   .coupon-center-page__quickNav,
-  .coupon-center-page__mobileActionBar,
-  .coupon-claim-section__controls,
-  .coupon-center-page__couponCard,
-  .coupon-center-page__couponAction {
+.coupon-center-page__mobileActionBar,
+.coupon-claim-section__controls,
+.coupon-center-page__couponAction {
     min-width: 0;
     max-width: 100%;
   }
@@ -4796,8 +4439,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .coupon-center-page__couponAction .ant-btn,
-  .coupon-center-page__couponCard .ant-btn {
+  .coupon-center-page__couponAction .ant-btn {
     width: 100%;
     min-width: 0;
     white-space: normal;
@@ -4805,8 +4447,7 @@
   }
 
   .coupon-center-page__couponTitle,
-  .coupon-center-page__couponDescription,
-  .coupon-center-page__couponBody .coupon-center-page__text {
+.coupon-center-page__couponBody .coupon-center-page__text {
     overflow-wrap: anywhere;
   }
 }
@@ -4882,9 +4523,8 @@
 
 /* Mobile coupon long-copy readability pass */
 @media (max-width: 560px) {
-  .coupon-center-page__heroPlan > span:not(.coupon-center-page__text):not(.coupon-center-page__title),
   .coupon-center-page__heroText,
-  .coupon-wallet__guide small {
+.coupon-wallet__guide small {
     display: block;
     overflow: visible;
     overflow-wrap: anywhere;
@@ -4911,25 +4551,6 @@
     align-items: center;
   }
 
-  .coupon-center-page__heroBadges {
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-
-  .coupon-center-page__heroBadges::-webkit-scrollbar {
-    display: none;
-  }
-
-  .coupon-center-page__heroBadges span {
-    flex: 0 0 auto;
-    max-width: min(172px, 54vw);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .coupon-priority-card--empty {
     min-width: min(238px, 72vw);
   }
@@ -4945,12 +4566,11 @@
   }
 
   .coupon-center-page__hero,
-  .coupon-guidance-grid,
-  .coupon-next-action,
-  .coupon-claim-section,
-  .coupon-wallet,
-  .coupon-center-page__couponCard,
-  .coupon-wallet__coupon {
+.coupon-guidance-grid,
+.coupon-next-action,
+.coupon-claim-section,
+.coupon-wallet,
+.coupon-wallet__coupon {
     border-radius: 8px;
   }
 
@@ -4964,10 +4584,9 @@
   }
 
   .coupon-priority-grid,
-  .coupon-wallet__filters,
-  .coupon-wallet__quickFacts,
-  .coupon-claim-section__filterButtons,
-  .coupon-claim-section__resultSummary {
+.coupon-wallet__filters,
+.coupon-wallet__quickFacts,
+.coupon-claim-section__filterButtons {
     margin-inline: -7px;
     padding-inline: 7px;
   }
@@ -4987,7 +4606,6 @@
     grid-column: 1 / -1;
   }
 
-  .coupon-center-page__couponCard,
   .coupon-wallet__coupon {
     padding: 14px;
   }
@@ -5041,26 +4659,24 @@
 /* Final mobile/App coupon center touch-target guard */
 @media (max-width: 560px) {
   .coupon-center-page__heroActions .ant-btn,
-  .coupon-center-page__heroPlan .ant-btn,
-  .coupon-center-page__quickNav button,
-  .coupon-center-page__mobileActionBar .ant-btn,
-  .coupon-priority-card .ant-btn,
-  .coupon-savings-path > .ant-btn,
-  .coupon-next-action > .ant-btn,
-  .coupon-claim-section > .ant-card-head .ant-btn,
-  .coupon-claim-section__toolbar .ant-btn,
-  .coupon-claim-section__filterButton,
-  .coupon-claim-section__activeContext button,
-  .coupon-claim-section__filterEmpty .ant-btn,
-  .coupon-claim-section__search .ant-input-affix-wrapper,
-  .coupon-claim-section__search.ant-input-affix-wrapper,
-  .coupon-claim-section__sort.shop-select,
-  .coupon-center-page__couponAction.ant-btn,
-  .coupon-wallet__filter,
-  .coupon-wallet__action.ant-btn,
-  .coupon-wallet__shopAction.ant-btn,
-  .coupon-wallet__closedAction,
-  .coupon-wallet__empty .ant-btn {
+.coupon-center-page__quickNav button,
+.coupon-center-page__mobileActionBar .ant-btn,
+.coupon-priority-card .ant-btn,
+.coupon-savings-path > .ant-btn,
+.coupon-next-action > .ant-btn,
+.coupon-claim-section > .ant-card-head .ant-btn,
+.coupon-claim-section__toolbar .ant-btn,
+.coupon-claim-section__filterButton,
+.coupon-claim-section__activeContext button,
+.coupon-claim-section__filterEmpty .ant-btn,
+.coupon-claim-section__search .ant-input-affix-wrapper,
+.coupon-claim-section__search.ant-input-affix-wrapper,
+.coupon-claim-section__sort.shop-select,
+.coupon-center-page__couponAction.ant-btn,
+.coupon-wallet__filter,
+.coupon-wallet__action.ant-btn,
+.coupon-wallet__closedAction,
+.coupon-wallet__empty .ant-btn {
     min-height: 44px;
   }
 
@@ -5223,25 +4839,22 @@
 
 @media (max-width: 780px) {
   .coupon-center-page__heroActions .ant-btn,
-  .coupon-center-page__heroPlan .ant-btn,
-  .coupon-center-page__quickNav button,
-  .coupon-savings-path > .ant-btn,
-  .coupon-savings-path .ant-btn,
-  .coupon-claim-section__activeContext button,
-  .coupon-center-page .ant-btn {
+.coupon-center-page__quickNav button,
+.coupon-savings-path > .ant-btn,
+.coupon-savings-path .ant-btn,
+.coupon-claim-section__activeContext button,
+.coupon-center-page .ant-btn {
     min-height: 44px !important;
     height: auto !important;
     max-height: none !important;
     font-size: max(12px, 1em) !important;
   }
 
-  .coupon-center-page__heroBadges span,
   .coupon-center-page__heroStats span,
-  .coupon-savings-path__steps span,
-  .coupon-center-page__quickNav button span,
-  .coupon-center-page__heroPlan > span:not(.coupon-center-page__text):not(.coupon-center-page__title),
-  .coupon-center-page__heroText,
-  .coupon-center-page .ant-tag {
+.coupon-savings-path__steps span,
+.coupon-center-page__quickNav button span,
+.coupon-center-page__heroText,
+.coupon-center-page .ant-tag {
     min-height: 44px !important;
     color: #2f4f3a !important;
     font-size: max(12px, 1em) !important;
@@ -5286,32 +4899,6 @@
 
   .coupon-center-page__hero {
     overflow: visible;
-  }
-
-  .coupon-center-page__heroBadges {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
-    -webkit-mask-image: none;
-    mask-image: none;
-    scroll-snap-type: none;
-  }
-
-  .coupon-center-page__heroBadges span {
-    width: 100%;
-    max-width: 100%;
-    min-height: 44px;
-    flex: initial;
-    justify-content: flex-start;
-    overflow: visible;
-    font-size: 12px;
-    line-height: 1.2;
-    text-align: left;
-    text-overflow: clip;
-    white-space: normal;
   }
 
   .coupon-center-page__quickNav {
@@ -5720,20 +5307,18 @@
 /* Commercial coupon claim labels stay >=12px */
 @media (max-width: 780px) {
   .coupon-center-page__couponRibbon,
-  .coupon-center-page__couponDetails,
-  .coupon-center-page__couponDetails span,
-  .coupon-center-page__couponDetails small,
-  .coupon-center-page__couponDetails strong,
-  .coupon-center-page__couponMicroFacts span,
-  .coupon-center-page__couponTitle .ant-tag,
-  .coupon-center-page .ant-tag,
-  .coupon-claim-section__filterButton,
-  .coupon-claim-section__filterButton span,
-  .coupon-claim-section__resultSummary small,
-  .coupon-claim-section__resultMetric small,
-  .coupon-next-action__meta .coupon-center-page__text,
-  .coupon-next-action__metaItem .coupon-center-page__text,
-  .coupon-next-action__progressLabel .coupon-center-page__text {
+.coupon-center-page__couponDetails,
+.coupon-center-page__couponDetails span,
+.coupon-center-page__couponDetails small,
+.coupon-center-page__couponDetails strong,
+.coupon-center-page__couponMicroFacts span,
+.coupon-center-page__couponTitle .ant-tag,
+.coupon-center-page .ant-tag,
+.coupon-claim-section__filterButton,
+.coupon-claim-section__filterButton span,
+.coupon-next-action__meta .coupon-center-page__text,
+.coupon-next-action__metaItem .coupon-center-page__text,
+.coupon-next-action__progressLabel .coupon-center-page__text {
     font-size: 12px !important;
     line-height: 1.2 !important;
   }
@@ -5742,35 +5327,28 @@
 
 /* Commercial residual floor: coupon hero stats/badges/quick-nav/result labels stay >=12px. */
 @media (max-width: 780px) {
-  .coupon-center-page__heroBadges span,
   .coupon-center-page__heroBadge,
-  .coupon-center-page__heroStats span,
-  .coupon-center-page__heroStats strong,
-  .coupon-center-page__statGrid span,
-  .coupon-center-page__statGrid strong,
-  .coupon-center-page__statCard span:not(.coupon-center-page__statIcon),
-  .coupon-center-page__statCard strong,
-  .coupon-center-page__quickNav button,
-  .coupon-center-page__quickNav button span,
-  .coupon-center-page__quickNavLabel,
-  .coupon-center-page__quickNavCount,
-  .coupon-claim-section__toolbar span,
-  .coupon-claim-section__toolbar strong,
-  .coupon-claim-section__resultSummary,
-  .coupon-claim-section__resultSummary .coupon-center-page__text,
-  .coupon-claim-section__resultSummary small,
-  .coupon-claim-section__filterButton,
-  .coupon-claim-section__filterButton span,
-  .coupon-claim-section__filterButton strong,
-  .coupon-center-page .coupon-center-page__text-secondary,
-  body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__heroBadges span,
-  body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__heroStats span,
-  body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__statGrid span,
-  body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__quickNavCount,
-  body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__heroBadges span,
-  body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__heroStats span,
-  body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__statGrid span,
-  body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__quickNavCount {
+.coupon-center-page__heroStats span,
+.coupon-center-page__heroStats strong,
+.coupon-center-page__statGrid span,
+.coupon-center-page__statGrid strong,
+.coupon-center-page__statCard span:not(.coupon-center-page__statIcon),
+.coupon-center-page__statCard strong,
+.coupon-center-page__quickNav button,
+.coupon-center-page__quickNav button span,
+.coupon-center-page__quickNavLabel,
+.coupon-center-page__quickNavCount,
+.coupon-claim-section__toolbar span,
+.coupon-claim-section__toolbar strong,
+.coupon-claim-section__filterButton,
+.coupon-claim-section__filterButton span,
+.coupon-claim-section__filterButton strong,
+body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__heroStats span,
+body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__statGrid span,
+body:not(.shop-mobile-app) .coupon-center-page .coupon-center-page__quickNavCount,
+body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__heroStats span,
+body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__statGrid span,
+body.shop-mobile-app .shop-app-shell--coupons .coupon-center-page__quickNavCount {
     font-size: 12px !important;
     line-height: 1.2 !important;
   }
@@ -5838,22 +5416,6 @@
 
 .coupon-center-page__text--secondary {
   color: rgba(0, 0, 0, 0.45);
-}
-
-.coupon-center-page__text--danger {
-  color: #ff4d4f;
-}
-
-.coupon-center-page__text--warning {
-  color: #faad14;
-}
-
-.coupon-center-page__text--success {
-  color: #52c41a;
-}
-
-.coupon-center-page__text--delete {
-  text-decoration: line-through;
 }
 
 
@@ -6125,16 +5687,6 @@ ul.coupon-wallet__list {
 
   .coupon-center-page__heroActions {
     margin-top: 4px;
-  }
-
-  .coupon-center-page__heroBadges {
-    margin-top: 4px;
-    gap: 6px;
-  }
-
-  .coupon-center-page__heroBadges span {
-    min-height: 28px;
-    padding: 3px 9px;
   }
 
   .coupon-center-page__heroStats {

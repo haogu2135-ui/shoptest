@@ -141,6 +141,7 @@ const CouponManagement: React.FC = () => {
   ), [t]);
   const birthdayCouponType = Form.useWatch('couponType', birthdayConfigForm);
   const birthdayConfigEnabled = Form.useWatch('enabled', birthdayConfigForm);
+  const birthdayThresholdAmount = Form.useWatch('thresholdAmount', birthdayConfigForm);
   const birthdayReductionAmount = Form.useWatch('reductionAmount', birthdayConfigForm);
   const birthdayDiscountPercent = Form.useWatch('discountPercent', birthdayConfigForm);
   const birthdayMaxDiscountAmount = Form.useWatch('maxDiscountAmount', birthdayConfigForm);
@@ -148,9 +149,11 @@ const CouponManagement: React.FC = () => {
   const birthdayMaxBenefitsPerUser = Form.useWatch('maxBenefitsPerUser', birthdayConfigForm);
   const birthdayQuantityPerCoupon = Form.useWatch('totalQuantityPerCoupon', birthdayConfigForm);
   const { formatMoney } = useMarket();
-  const formatOptionalMoney = (value: unknown) => {
+  const formatOptionalBaseMxn = (value: unknown, allowZero = false) => {
+    if (value === undefined || value === null || value === '') return '-';
     const amount = Number(value);
-    return Number.isFinite(amount) && amount > 0 ? formatMoney(amount) : '-';
+    if (!Number.isFinite(amount)) return '-';
+    return (allowZero ? amount >= 0 : amount > 0) ? formatBaseMxn(amount) : '-';
   };
   const canWriteCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_WRITE_PERMISSION);
   const canDeleteCoupons = hasAdminPermission(adminPermissions, currentRole, COUPONS_DELETE_PERMISSION);
@@ -240,9 +243,10 @@ const CouponManagement: React.FC = () => {
   const birthdayConfigConfirmDescription = [
     `${t('pages.adminCoupons.birthdayEnabledLabel')}: ${birthdayConfigEnabled ? t('pages.adminCoupons.birthdayEnabled') : t('pages.adminCoupons.birthdayDisabled')}`,
     `${t('pages.adminCoupons.type')}: ${birthdayCouponType ? formatCouponType(birthdayCouponType) : '-'}`,
+    `${t('pages.adminCoupons.minimumSpend')}: ${formatOptionalBaseMxn(birthdayThresholdAmount, true)}`,
     birthdayCouponType === 'DISCOUNT'
-      ? `${t('pages.adminCoupons.discountPayablePercent')}: ${birthdayDiscountPercent || '-'}% / ${t('pages.adminCoupons.maxDiscountLabel')}: ${formatOptionalMoney(birthdayMaxDiscountAmount)}`
-      : `${t('pages.adminCoupons.reductionAmount')}: ${formatOptionalMoney(birthdayReductionAmount)}`,
+      ? `${t('pages.adminCoupons.discountPayablePercent')}: ${birthdayDiscountPercent || '-'}% / ${t('pages.adminCoupons.maxDiscountLabel')}: ${formatOptionalBaseMxn(birthdayMaxDiscountAmount)}`
+      : `${t('pages.adminCoupons.reductionAmount')}: ${formatOptionalBaseMxn(birthdayReductionAmount)}`,
     `${t('pages.adminCoupons.birthdayValidDays')}: ${birthdayValidDays || '-'}`,
     `${t('pages.adminCoupons.birthdayMaxPerUser')}: ${birthdayMaxBenefitsPerUser ?? '-'}`,
     `${t('pages.adminCoupons.birthdayQuantityPerCoupon')}: ${birthdayQuantityPerCoupon ?? '-'}`,

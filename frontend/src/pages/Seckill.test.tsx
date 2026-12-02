@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Seckill from './Seckill';
-import { addressApi, paymentApi, seckillApi, userApi } from '../api';
+import { addressApi, paymentApi, productApi, seckillApi, userApi } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { useNativeBackHandler } from '../utils/nativeBack';
 
@@ -22,6 +22,7 @@ jest.mock('../api', () => ({
   addressApi: { getByUser: jest.fn() },
   createApiAbortController: () => new AbortController(),
   paymentApi: { getChannels: jest.fn() },
+  productApi: { getById: jest.fn() },
   seckillApi: {
     getCampaigns: jest.fn(),
     purchase: jest.fn(),
@@ -205,6 +206,9 @@ describe('Seckill page', () => {
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({
       data: [{ code: 'STRIPE', displayName: 'Stripe' }],
     });
+    (productApi.getById as jest.Mock).mockResolvedValue({
+      data: { id: 501, variants: [] },
+    });
     (addressApi.getByUser as jest.Mock).mockResolvedValue({
       data: [
         {
@@ -279,7 +283,7 @@ describe('Seckill page', () => {
       expect(link).toHaveAttribute('href', '/products/501');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(useNativeBackHandler).toHaveBeenLastCalledWith(true, expect.any(Function));
@@ -317,7 +321,7 @@ describe('Seckill page', () => {
     (useAuth as jest.Mock).mockReturnValue({ token: null, loading: false });
     renderSeckill();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Buy now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
     expect(mockNavigate).toHaveBeenCalledWith('/login?redirect=%2Fseckill');
   });
 
@@ -343,7 +347,7 @@ describe('Seckill page', () => {
 
     renderSeckill();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Buy now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Free shipping applies to this order.')).toBeInTheDocument();
 
@@ -377,7 +381,7 @@ describe('Seckill page', () => {
     renderSeckill();
 
     expect(await screen.findByText('-43% OFF')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
 
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Payment method' }));
@@ -434,7 +438,7 @@ describe('Seckill page', () => {
     const { unmount } = renderSeckill();
 
     expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
 
     const dialog = await screen.findByRole('dialog');
     const disclosure = dialog.querySelector('[data-seckill-mxn-disclosure="true"]');
@@ -448,7 +452,7 @@ describe('Seckill page', () => {
     });
     renderSeckill();
     expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
     const mxnDialog = await screen.findByRole('dialog');
     expect(mxnDialog.querySelector('[data-seckill-mxn-disclosure="true"]')).toBeNull();
   });
@@ -508,7 +512,7 @@ describe('Seckill page', () => {
 
     renderSeckill();
     expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
 
     const dialog = await screen.findByRole('dialog');
     const addressInput = within(dialog).getByLabelText('Shipping address');
@@ -563,7 +567,7 @@ describe('Seckill page', () => {
 
     renderSeckill();
     expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
 
     let dialog = await screen.findByRole('dialog');
     // Pick Size = L
@@ -601,7 +605,7 @@ describe('Seckill page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Buy now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
     dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Size' }));
     fireEvent.click(screen.getByRole('option', { name: 'S' }));
@@ -610,5 +614,124 @@ describe('Seckill page', () => {
     const call4Key = (seckillApi.purchase as jest.Mock).mock.calls[3][2];
     expect(call4Key).not.toBe(call3Key);
     expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-VARIANT-OK');
+    expect(productApi.getById).not.toHaveBeenCalled();
+  });
+
+  it('awaits in-flight fallback productApi.getById before fingerprinting so _variantSku and idempotency key never drift on retry', async () => {
+    const fallbackVariantCampaign = {
+      ...sampleCampaign,
+      items: [
+        {
+          ...sampleCampaign.items[0],
+          productId: 777,
+          optionGroups: [{ name: 'Size', values: ['S', 'L'] }],
+        },
+      ],
+    };
+    let resolveProductFetch!: (value: unknown) => void;
+    (productApi.getById as jest.Mock).mockImplementation(
+      () => new Promise((resolve) => {
+        resolveProductFetch = resolve;
+      }),
+    );
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [fallbackVariantCampaign] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', market: 'GLOBAL' }],
+    });
+    (seckillApi.purchase as jest.Mock)
+      .mockRejectedValueOnce(new Error('Gateway Timeout'))
+      .mockResolvedValueOnce({ data: { orderNo: 'SK-ASYNC-VAR-OK' } });
+
+    renderSeckill();
+    expect(await screen.findByText('Weekend Flash Deal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(productApi.getById).toHaveBeenCalledTimes(1);
+    expect(productApi.getById).toHaveBeenCalledWith(777, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Size' }));
+    fireEvent.click(screen.getByRole('option', { name: 'L' }));
+
+    // Submit BEFORE productApi.getById resolves -> must await variant fetch before calling purchase
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await Promise.resolve();
+    expect(seckillApi.purchase).not.toHaveBeenCalled();
+
+    // Resolve variant fetch -> attempt 1 runs with _variantSku included
+    resolveProductFetch({
+      data: {
+        id: 777,
+        variants: [
+          { sku: 'TREE-777-L', options: { Size: 'L' }, price: 69, stock: 5 },
+        ],
+      },
+    });
+
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(1));
+    const call1Payload = (seckillApi.purchase as jest.Mock).mock.calls[0][1];
+    const call1Key = (seckillApi.purchase as jest.Mock).mock.calls[0][2];
+    expect(JSON.parse(call1Payload.selectedSpecs)).toEqual({ Size: 'L', _variantSku: 'TREE-777-L' });
+
+    // Retry after timeout -> exact same payload and exact same idempotency key
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Confirm purchase' })).not.toBeDisabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm purchase' }));
+    await waitFor(() => expect(seckillApi.purchase).toHaveBeenCalledTimes(2));
+    const call2Payload = (seckillApi.purchase as jest.Mock).mock.calls[1][1];
+    const call2Key = (seckillApi.purchase as jest.Mock).mock.calls[1][2];
+    expect(JSON.parse(call2Payload.selectedSpecs)).toEqual({ Size: 'L', _variantSku: 'TREE-777-L' });
+    expect(call2Key).toBe(call1Key);
+    expect(mockNavigate).toHaveBeenCalledWith('/payment/SK-ASYNC-VAR-OK');
+  });
+
+  it('satisfies WCAG 2.5.3 Label-in-Name on Seckill item action buttons across ongoing, upcoming, ended, and sold-out states', async () => {
+    const campaignsFixture = [
+      {
+        ...sampleCampaign,
+        id: 1,
+        state: 'ONGOING',
+        items: [
+          { ...sampleCampaign.items[0], id: 10, productName: 'Deluxe Cat Tree', remaining: 5 },
+          { ...sampleCampaign.items[0], id: 11, productId: 502, productName: 'Sold Out Bed', remaining: 0, sold: 20 },
+        ],
+      },
+      {
+        ...sampleCampaign,
+        id: 2,
+        title: 'Upcoming Drop',
+        state: 'UPCOMING',
+        startAt: new Date(Date.now() + 3_600_000).toISOString(),
+        endAt: new Date(Date.now() + 7_200_000).toISOString(),
+        items: [{ ...sampleCampaign.items[0], id: 20, productId: 503, productName: 'Smart Feeder', remaining: 10, sold: 0 }],
+      },
+      {
+        ...sampleCampaign,
+        id: 3,
+        title: 'Ended Drop',
+        state: 'ENDED',
+        startAt: new Date(Date.now() - 7_200_000).toISOString(),
+        endAt: new Date(Date.now() - 3_600_000).toISOString(),
+        items: [{ ...sampleCampaign.items[0], id: 30, productId: 504, productName: 'Retro Collar', remaining: 4, sold: 16 }],
+      },
+    ];
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({ data: campaignsFixture });
+
+    renderSeckill();
+
+    const buyBtn = await screen.findByRole('button', { name: 'Buy now: Deluxe Cat Tree' });
+    expect(buyBtn).toHaveTextContent('Buy now');
+    expect(buyBtn).not.toBeDisabled();
+
+    const soldOutBtn = screen.getByRole('button', { name: 'Sold out: Sold Out Bed' });
+    expect(soldOutBtn).toHaveTextContent('Sold out');
+    expect(soldOutBtn).toBeDisabled();
+
+    const upcomingBtn = screen.getByRole('button', { name: 'Not started: Smart Feeder' });
+    expect(upcomingBtn).toHaveTextContent('Not started');
+    expect(upcomingBtn).toBeDisabled();
+
+    const endedBtn = screen.getByRole('button', { name: 'Ended: Retro Collar' });
+    expect(endedBtn).toHaveTextContent('Ended');
+    expect(endedBtn).toBeDisabled();
   });
 });

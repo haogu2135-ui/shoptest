@@ -25,6 +25,7 @@ type UseCheckoutCouponQuoteParams = {
   selectedUserCouponId: number | null;
   mountedRef: MutableRefObject<boolean>;
   couponAutoSelectedQuoteRef: MutableRefObject<{ cartKey: string; couponId: number } | null>;
+  redeemedLoyaltyTrackingRef?: MutableRefObject<{ couponId: number; resolvedOnce: boolean } | null>;
   checkoutLocalizationRef: MutableRefObject<CheckoutLocalization>;
   setCouponQuote: Dispatch<SetStateAction<CouponQuote | null>>;
   setCouponQuoteStatus: Dispatch<SetStateAction<'idle' | 'loading' | 'ready' | 'error'>>;
@@ -46,6 +47,7 @@ export const useCheckoutCouponQuote = ({
   selectedUserCouponId,
   mountedRef,
   couponAutoSelectedQuoteRef,
+  redeemedLoyaltyTrackingRef,
   checkoutLocalizationRef,
   setCouponQuote,
   setCouponQuoteStatus,
@@ -132,8 +134,15 @@ export const useCheckoutCouponQuote = ({
         const couponErrorMessage = getCheckoutCouponErrorMessage(error, latestT('pages.checkout.couponUnavailable'), latestT, latestLanguage);
         setCouponQuoteErrorMessage(couponErrorMessage);
         if (selectedUserCouponId) {
+          const isSettlingRedeemedLoyalty = Boolean(
+            redeemedLoyaltyTrackingRef?.current
+            && !redeemedLoyaltyTrackingRef.current.resolvedOnce
+            && redeemedLoyaltyTrackingRef.current.couponId === selectedUserCouponId,
+          );
           setCouponSelectionErrorMessage(couponErrorMessage);
-          showCheckoutMessage('error', couponErrorMessage);
+          if (!isSettlingRedeemedLoyalty) {
+            showCheckoutMessage('error', couponErrorMessage);
+          }
           couponAutoSelectedQuoteRef.current = null;
           setSelectedUserCouponId(null);
         }
@@ -150,6 +159,7 @@ export const useCheckoutCouponQuote = ({
     couponManuallyChanged,
     couponQuoteRefreshKey,
     mountedRef,
+    redeemedLoyaltyTrackingRef,
     selectedUserCouponId,
     setCouponQuote,
     setCouponQuoteErrorMessage,

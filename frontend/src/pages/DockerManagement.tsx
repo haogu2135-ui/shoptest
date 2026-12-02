@@ -39,14 +39,40 @@ const DockerManagement: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{ container: AdminDockerContainer; action: DestructiveDockerAction } | null>(null);
   const mountedRef = useRef(true);
   const requestRef = useRef<AbortController | null>(null);
   const permissionRequestRef = useRef<AbortController | null>(null);
   const actionRef = useRef(false);
+  const languageRef = useRef(language);
+  const tRef = useRef(t);
+  languageRef.current = language;
+  tRef.current = t;
   const canAction = hasAdminPermission(permissions, role, DOCKER_ACTION_PERMISSION);
   const dateLocale = resolveDockerDateLocale(language);
+
+  const loadPermissions = useCallback(() => {
+    permissionRequestRef.current?.abort();
+    const controller = createApiAbortController();
+    permissionRequestRef.current = controller;
+    const current = () => mountedRef.current && permissionRequestRef.current === controller && !controller.signal.aborted;
+    setPermissionError(null);
+    adminApi.getMyPermissions({ signal: controller.signal }).then((response) => {
+      if (!current()) return;
+      setRole(getEffectiveRole(response.data.role, response.data.roleCode));
+      setPermissions(response.data.permissions || []);
+      setPermissionError(null);
+    }).catch((reason: unknown) => {
+      if (!current()) return;
+      setRole('');
+      setPermissions([]);
+      setPermissionError(getApiErrorMessage(reason, tRef.current('pages.dockerAdmin.permissionsLoadFailed'), languageRef.current));
+    }).finally(() => {
+      if (permissionRequestRef.current === controller) permissionRequestRef.current = null;
+    });
+  }, []);
 
   const loadContainers = useCallback(async () => {
     requestRef.current?.abort();
@@ -73,17 +99,7 @@ const DockerManagement: React.FC = () => {
 
   useEffect(() => {
     mountedRef.current = true;
-    permissionRequestRef.current?.abort();
-    const controller = createApiAbortController();
-    permissionRequestRef.current = controller;
-    const current = () => mountedRef.current && permissionRequestRef.current === controller && !controller.signal.aborted;
-    adminApi.getMyPermissions({ signal: controller.signal }).then((response) => {
-      if (!current()) return;
-      setRole(getEffectiveRole(response.data.role, response.data.roleCode));
-      setPermissions(response.data.permissions || []);
-    }).catch(() => undefined).finally(() => {
-      if (permissionRequestRef.current === controller) permissionRequestRef.current = null;
-    });
+    loadPermissions();
     void loadContainers();
     return () => {
       mountedRef.current = false;
@@ -93,7 +109,7 @@ const DockerManagement: React.FC = () => {
       permissionRequestRef.current = null;
       actionRef.current = false;
     };
-  }, [loadContainers]);
+  }, [loadContainers, loadPermissions]);
 
   const runAction = useCallback(async (container: AdminDockerContainer, action: DockerAction) => {
     if (actionRef.current || !canAction) {
@@ -144,11 +160,16 @@ const DockerManagement: React.FC = () => {
     { title: t('pages.dockerAdmin.state'), dataIndex: 'state', key: 'state', render: (value: string, row) => <ShopTag color={value === 'running' ? 'green' : 'default'}>{row.status || value}</ShopTag> },
     { title: t('pages.dockerAdmin.health'), dataIndex: 'health', key: 'health', render: (value: string) => <ShopTag color={value === 'healthy' ? 'green' : value === 'unhealthy' ? 'red' : 'default'}>{t(`pages.dockerAdmin.healthValues.${value}`, { defaultValue: value })}</ShopTag> },
     { title: t('pages.dockerAdmin.ports'), dataIndex: 'ports', key: 'ports', ellipsis: true, render: (value: string) => value || '-' },
-    { title: t('common.actions'), key: 'actions', render: (_: unknown, row) => <ShopSpace wrap size="small">
-      <ShopButton size="small" icon={<PlayCircleOutlined />} disabled={!canAction || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
-      <ShopButton size="small" danger icon={<PauseCircleOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
-      <ShopButton size="small" icon={<SyncOutlined />} disabled={!canAction || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
-    </ShopSpace> },
+    { title: t('common.actions'), key: 'actions', render: (_: unknown, row) => {
+      const startAriaLabel = t('pages.dockerAdmin.startContainerAria', { name: row.name, defaultValue: `Start container ${row.name}` });
+      const stopAriaLabel = t('pages.dockerAdmin.stopContainerAria', { name: row.name, defaultValue: `Stop container ${row.name}` });
+      const restartAriaLabel = t('pages.dockerAdmin.restartContainerAria', { name: row.name, defaultValue: `Restart container ${row.name}` });
+      return <ShopSpace wrap size="small">
+        <ShopButton size="small" icon={<PlayCircleOutlined />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
+        <ShopButton size="small" danger icon={<PauseCircleOutlined />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
+        <ShopButton size="small" icon={<SyncOutlined />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
+      </ShopSpace>;
+    } },
   ], [acting, canAction, requestDestructiveAction, runAction, t]);
 
   if (loading && !status) return <div className="docker-management"><ShopSpin spinning tip={t('common.loading')}><div className="docker-management__loading" /></ShopSpin></div>;
@@ -169,6 +190,7 @@ const DockerManagement: React.FC = () => {
     : t('common.confirm');
   return <div className="docker-management">
     <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ReloadOutlined />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
+    {permissionError ? <ShopAlert type="warning" showIcon message={t('pages.dockerAdmin.permissionsLoadFailed')} description={permissionError !== t('pages.dockerAdmin.permissionsLoadFailed') ? permissionError : undefined} action={<ShopButton size="small" onClick={loadPermissions}>{t('common.retry')}</ShopButton>} /> : null}
     {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={loadContainers}>{t('common.retry')}</ShopButton>} /> : null}
     <div className="docker-management__stats"><ShopCard><ShopStatistic title={t('pages.dockerAdmin.total')} value={containers.length} prefix={<CloudServerOutlined />} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.running')} value={containers.filter((item) => item.state === 'running').length} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.unhealthy')} value={containers.filter((item) => item.health === 'unhealthy').length} /></ShopCard></div>
     <ShopCard title={t('pages.dockerAdmin.containerList')} extra={status?.checkedAt ? <Text type="secondary">{formatSafeDateTime(status.checkedAt, dateLocale, '-')}</Text> : null}>

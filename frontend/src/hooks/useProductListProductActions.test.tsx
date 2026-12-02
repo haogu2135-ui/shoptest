@@ -41,8 +41,14 @@ jest.mock('../utils/bundle', () => ({
   getBundleInfo: (value?: Product) => mockGetBundleInfo(value),
 }));
 
+const mockAddCompareProduct = jest.fn();
+const mockIsProductCompared = jest.fn(() => false);
+const mockRemoveCompareProduct = jest.fn();
+
 jest.mock('../utils/productCompare', () => ({
-  addCompareProduct: jest.fn(),
+  addCompareProduct: (...args: unknown[]) => mockAddCompareProduct(...args),
+  isProductCompared: (...args: unknown[]) => mockIsProductCompared(...args),
+  removeCompareProduct: (...args: unknown[]) => mockRemoveCompareProduct(...args),
   MAX_COMPARE_ITEMS: 4,
 }));
 
@@ -254,5 +260,31 @@ describe('useProductListProductActions lifecycle', () => {
     });
     expect(mockUnsubscribeStockAlert).toHaveBeenCalledWith(product.id);
     expect(mockAnnounce).toHaveBeenCalledWith('pages.stockAlerts.removed', 'success');
+  });
+
+  it('toggles compare in-place without navigating away and dispatches compare updated event', () => {
+    mockIsProductCompared.mockReturnValueOnce(false);
+    mockAddCompareProduct.mockReturnValueOnce({ status: 'added', ids: [product.id] });
+    const ref = React.createRef<ProductListActions>();
+    render(<ActionProbe ref={ref} params={createParams()} />);
+
+    const event = { stopPropagation: jest.fn() } as unknown as React.MouseEvent;
+    act(() => {
+      ref.current?.handleCompare(event, product);
+    });
+    expect(mockAddCompareProduct).toHaveBeenCalledWith(product);
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:compare-updated');
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.productList.compareAdded', 'success');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    mockIsProductCompared.mockReturnValueOnce(true);
+    mockRemoveCompareProduct.mockReturnValueOnce([]);
+    act(() => {
+      ref.current?.handleCompare(event, product);
+    });
+    expect(mockRemoveCompareProduct).toHaveBeenCalledWith(product.id);
+    expect(mockDispatchDomEvent).toHaveBeenCalledWith('shop:compare-updated');
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.compare.trayRemoveItem', 'info');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

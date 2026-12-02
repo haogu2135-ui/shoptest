@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
-import { ClockCircleOutlined, DeleteOutlined, EditOutlined, FireOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, DeleteOutlined, EditOutlined, FireOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { Product, SeckillCampaign, SeckillCampaignWritePayload, SeckillItemWritePayload } from '../types';
@@ -78,6 +78,8 @@ const SeckillManagement: React.FC = () => {
   const [form] = Form.useForm<CampaignFormValues>();
   const [campaigns, setCampaigns] = useState<SeckillCampaign[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [knownProductsById, setKnownProductsById] = useState<Record<number, Product>>({});
+  const [productSearchKeyword, setProductSearchKeyword] = useState('');
   const [currentRole, setCurrentRole] = useState('');
   const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
   const [permissionsReady, setPermissionsReady] = useState(false);
@@ -92,11 +94,69 @@ const SeckillManagement: React.FC = () => {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const mountedRef = useRef(true);
   const dataAbortRef = useRef<AbortController | null>(null);
+  const productSearchSeqRef = useRef(0);
+  const productSearchAbortRef = useRef<AbortController | null>(null);
+  const productSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   const statusUpdatingRef = useRef(false);
   const deletingRef = useRef(false);
   const canWriteSeckill = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_WRITE_PERMISSION);
   const canUpdateSeckillStatus = permissionsReady && hasAdminPermission(adminPermissions, currentRole, SECKILL_STATUS_PERMISSION);
+
+  const rememberProducts = useCallback((list: Product[]) => {
+    if (!list.length) return;
+    setKnownProductsById((prev) => {
+      const next = { ...prev };
+      for (const product of list) {
+        next[product.id] = product;
+      }
+      return next;
+    });
+  }, []);
+
+  const searchProductsRemote = useCallback(async (keyword?: string) => {
+    if (!mountedRef.current) return;
+    const requestSeq = productSearchSeqRef.current + 1;
+    productSearchSeqRef.current = requestSeq;
+    productSearchAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    productSearchAbortRef.current = abortController;
+    const isCurrent = () => mountedRef.current
+      && productSearchSeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+    setProductsLoading(true);
+    try {
+      const response = await adminApi.getProducts(
+        { keyword: keyword?.trim() || undefined, page: 0, size: 50 },
+        { signal: abortController.signal },
+      );
+      if (!isCurrent()) return;
+      const fetched = Array.isArray(response.data?.items) ? response.data.items : [];
+      setProducts(fetched);
+      rememberProducts(fetched);
+    } catch (requestError: unknown) {
+      if (!isCurrent()) return;
+      reportNonBlockingError('SeckillManagement.searchProductsRemote', requestError);
+    } finally {
+      if (productSearchAbortRef.current === abortController) {
+        productSearchAbortRef.current = null;
+      }
+      if (isCurrent()) {
+        setProductsLoading(false);
+      }
+    }
+  }, [rememberProducts]);
+
+  const handleProductSearchChange = useCallback((value: string) => {
+    setProductSearchKeyword(value);
+    if (productSearchTimerRef.current) {
+      clearTimeout(productSearchTimerRef.current);
+    }
+    productSearchTimerRef.current = setTimeout(() => {
+      productSearchTimerRef.current = null;
+      void searchProductsRemote(value);
+    }, 300);
+  }, [searchProductsRemote]);
 
   const loadData = useCallback(async () => {
     if (!mountedRef.current) return;
@@ -111,7 +171,7 @@ const SeckillManagement: React.FC = () => {
     try {
       const [campaignsResult, productsResult, permissionsResult] = await Promise.allSettled([
         adminApi.getSeckillCampaigns({ signal: abortController.signal }),
-        adminApi.getProducts({ page: 0, size: 500 }, { signal: abortController.signal }),
+        adminApi.getProducts({ page: 0, size: 50 }, { signal: abortController.signal }),
         adminApi.getMyPermissions({ signal: abortController.signal }).catch((permError: unknown) => {
           reportNonBlockingError('SeckillManagement.loadPermissions', permError);
           return null;
@@ -123,7 +183,9 @@ const SeckillManagement: React.FC = () => {
       }
       setCampaigns(Array.isArray(campaignsResult.value.data) ? campaignsResult.value.data : []);
       if (productsResult.status === 'fulfilled') {
-        setProducts(productsResult.value.data.items || []);
+        const fetchedProducts = productsResult.value.data.items || [];
+        setProducts(fetchedProducts);
+        rememberProducts(fetchedProducts);
       } else {
         reportNonBlockingError('SeckillManagement.loadProducts', productsResult.reason);
         setProducts([]);
@@ -151,7 +213,7 @@ const SeckillManagement: React.FC = () => {
         setProductsLoading(false);
       }
     }
-  }, [language, t]);
+  }, [language, rememberProducts, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -159,6 +221,12 @@ const SeckillManagement: React.FC = () => {
       mountedRef.current = false;
       dataAbortRef.current?.abort();
       dataAbortRef.current = null;
+      productSearchAbortRef.current?.abort();
+      productSearchAbortRef.current = null;
+      if (productSearchTimerRef.current) {
+        clearTimeout(productSearchTimerRef.current);
+        productSearchTimerRef.current = null;
+      }
       savingRef.current = false;
       statusUpdatingRef.current = false;
       deletingRef.current = false;
@@ -172,24 +240,38 @@ const SeckillManagement: React.FC = () => {
   const productById = useMemo(
     () => {
       const result = new Map<number, Product>();
+      for (const product of Object.values(knownProductsById)) result.set(product.id, product);
       for (const product of products) result.set(product.id, product);
       return result;
     },
-    [products],
+    [knownProductsById, products],
   );
   const productOptions = useMemo(
     () => {
       const result: Array<{ value: string; label: string; disabled: boolean }> = [];
+      const seenIds = new Set<number>();
       for (const product of products) {
+        seenIds.add(product.id);
         result.push({
           value: String(product.id),
           label: `${product.name} · ${formatBaseMxn(product.price)} (${formatMoney(product.price)})`,
           disabled: product.status != null && product.status.toUpperCase() !== 'ACTIVE',
         });
       }
+      for (const item of items) {
+        if (!item.productId || seenIds.has(item.productId)) continue;
+        const cached = productById.get(item.productId);
+        if (!cached) continue;
+        seenIds.add(cached.id);
+        result.push({
+          value: String(cached.id),
+          label: `${cached.name} · ${formatBaseMxn(cached.price)} (${formatMoney(cached.price)})`,
+          disabled: cached.status != null && cached.status.toUpperCase() !== 'ACTIVE',
+        });
+      }
       return result;
     },
-    [formatMoney, products],
+    [formatMoney, items, productById, products],
   );
   const campaignMetrics = useMemo(() => campaigns.reduce((summary, campaign) => {
     if (campaign.state === 'ONGOING') summary.liveCount += 1;
@@ -231,6 +313,7 @@ const SeckillManagement: React.FC = () => {
     });
     const editorItems: ItemDraft[] = campaign ? [] : [emptyItem()];
     if (campaign) {
+      const fallbackProducts: Product[] = [];
       for (const item of campaign.items) {
         editorItems.push({
           id: `existing-${item.id}`,
@@ -239,6 +322,21 @@ const SeckillManagement: React.FC = () => {
           quota: item.quota,
           limitPerUser: item.limitPerUser,
         });
+        if (!productById.has(item.productId)) {
+          fallbackProducts.push({
+            id: item.productId,
+            name: item.productName || `${t('pages.adminSeckill.product')} #${item.productId}`,
+            description: '',
+            price: Number(item.originalPrice ?? item.seckillPrice ?? 0),
+            stock: Number(item.productStock ?? 0),
+            categoryId: 0,
+            imageUrl: item.imageUrl || '',
+            status: 'ACTIVE',
+          });
+        }
+      }
+      if (fallbackProducts.length > 0) {
+        rememberProducts(fallbackProducts);
       }
     }
     setItems(editorItems);
@@ -247,6 +345,13 @@ const SeckillManagement: React.FC = () => {
 
   const closeEditor = () => {
     if (saving) return;
+    if (productSearchTimerRef.current) {
+      clearTimeout(productSearchTimerRef.current);
+      productSearchTimerRef.current = null;
+    }
+    productSearchAbortRef.current?.abort();
+    productSearchAbortRef.current = null;
+    setProductSearchKeyword('');
     setModalOpen(false);
     setEditing(null);
     setItems([]);
@@ -671,6 +776,15 @@ const SeckillManagement: React.FC = () => {
             </div>
             <ShopButton size="small" icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>{t('pages.adminSeckill.addItem')}</ShopButton>
           </div>
+          <ShopInput
+            allowClear
+            prefix={<SearchOutlined />}
+            value={productSearchKeyword}
+            onChange={(event) => handleProductSearchChange(event.target.value)}
+            placeholder={t('common.search')}
+            aria-label={`${t('pages.adminSeckill.chooseProduct')}: ${t('common.search')}`}
+            title={`${t('pages.adminSeckill.chooseProduct')}: ${t('common.search')}`}
+          />
           {productsLoading ? <ShopSpin tip={t('pages.adminSeckill.loadingProducts')} /> : null}
           <div className="admin-seckill__draftItems">
             {items.map((item, index) => {

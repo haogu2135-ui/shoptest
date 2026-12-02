@@ -369,6 +369,80 @@ describe('OrderTracking auto refresh', () => {
     unmount();
   });
 
+  it('does not leak recursive auto-refresh timers when an in-flight refresh settles after unmount or terminal status', async () => {
+    let resolveInFlightRefresh!: (value: unknown) => void;
+    (orderApi.track as jest.Mock)
+      .mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({ status: 'PAID' })))
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveInFlightRefresh = resolve;
+        }),
+      );
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'user@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => expect(orderApi.track).toHaveBeenCalledTimes(1));
+
+    // Fire scheduled auto-refresh so request #2 is in-flight
+    await act(async () => {
+      jest.advanceTimersByTime(ORDER_TRACKING_AUTO_REFRESH_MS);
+    });
+    expect(orderApi.track).toHaveBeenCalledTimes(2);
+
+    // Unmount BEFORE request #2 resolves, then resolve it
+    unmount();
+    await act(async () => {
+      resolveInFlightRefresh(makeTrackResponse(makeTrackedOrder({ status: 'SHIPPED' })));
+      await Promise.resolve();
+    });
+
+    // Advance timers and trigger visibilitychange — no leaked recursive timer may fire
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      jest.advanceTimersByTime(ORDER_TRACKING_AUTO_REFRESH_MS * 3);
+      await Promise.resolve();
+    });
+    expect(orderApi.track).toHaveBeenCalledTimes(2);
+
+    // Also verify stopping after transitioning to terminal status (COMPLETED)
+    (orderApi.track as jest.Mock).mockClear();
+    (orderApi.track as jest.Mock)
+      .mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({ status: 'SHIPPED' })))
+      .mockResolvedValueOnce(makeTrackResponse(makeTrackedOrder({ status: 'COMPLETED' })));
+
+    const secondRender = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080001' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'user@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => expect(orderApi.track).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      jest.advanceTimersByTime(ORDER_TRACKING_AUTO_REFRESH_MS);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(orderApi.track).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      jest.advanceTimersByTime(ORDER_TRACKING_AUTO_REFRESH_MS * 3);
+      await Promise.resolve();
+    });
+    expect(orderApi.track).toHaveBeenCalledTimes(2);
+    secondRender.unmount();
+  });
+
   it('does not auto-refresh terminal order statuses', () => {
     expect(shouldAutoRefreshTrackedOrder(makeTrackedOrder({ status: 'PENDING_PAYMENT' }) as any)).toBe(true);
     expect(shouldAutoRefreshTrackedOrder(makeTrackedOrder({ status: 'SHIPPED' }) as any)).toBe(true);

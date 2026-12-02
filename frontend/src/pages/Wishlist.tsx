@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
-import { createApiAbortController, wishlistApi, cartApi } from '../api';
-import type { WishlistItem } from '../types';
+import { createApiAbortController, wishlistApi, cartApi, productApi } from '../api';
+import type { ProductPublic, ProductVariant, WishlistItem } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -13,10 +13,18 @@ import { hasStoredValue } from '../utils/safeStorage';
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { getApiErrorMessage } from '../utils/apiError';
+import { localizeProduct } from '../utils/localizedProduct';
+import {
+  getProductOptionGroups,
+  getProductVariants,
+  selectCompatibleProductOption,
+} from '../utils/productOptions';
+import { buildVariantSelectedSpecs } from '../utils/variantSwatches';
 import {
   buildWishlistActionLabels,
   buildWishlistPanelProps,
   buildWishlistRecoveryText,
+  getLowStockCount,
   groupWishlistItems,
   isPurchasable,
   pickFeaturedWishlistItem,
@@ -32,6 +40,8 @@ import {
   WishlistMainPanels,
   type WishlistAction,
   type WishlistPanelsProps,
+  type WishlistSortOption,
+  type WishlistStatusFilter,
 } from './wishlistPanels';
 import './Wishlist.css';
 
@@ -50,9 +60,20 @@ const Wishlist: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [removingProductIds, setRemovingProductIds] = useState<number[]>([]);
   const [addingAllToCart, setAddingAllToCart] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<WishlistStatusFilter>('all');
+  const [sortBy, setSortBy] = useState<WishlistSortOption>('saved');
+  const [variantPickerItem, setVariantPickerItem] = useState<WishlistItem | null>(null);
+  const [variantPickerProduct, setVariantPickerProduct] = useState<ProductPublic | null>(null);
+  const [variantPickerLoading, setVariantPickerLoading] = useState(false);
+  const [variantPickerSelectedOptions, setVariantPickerSelectedOptions] = useState<Record<string, string>>({});
+  const [variantPickerSelectedIndex, setVariantPickerSelectedIndex] = useState<number | null>(null);
+  const [variantPickerError, setVariantPickerError] = useState<string | null>(null);
+  const [variantPickerSubmitting, setVariantPickerSubmitting] = useState(false);
   const mountedRef = useRef(true);
   const wishlistFetchSeqRef = useRef(0);
   const wishlistFetchAbortRef = useRef<AbortController | null>(null);
+  const variantPickerAbortRef = useRef<AbortController | null>(null);
+  const variantPickerSubmittingRef = useRef(false);
   const wishlistCartAbortControllersRef = useRef(new Map<number, AbortController>());
   const wishlistBulkCartAbortRef = useRef<AbortController | null>(null);
   const removingProductIdsRef = useRef(new Set<number>());
@@ -87,6 +108,53 @@ const Wishlist: React.FC = () => {
   const directAddItems = wishlistGroups.directAddItems;
   const wishlistStats = toWishlistStats(wishlistGroups);
   const featuredWishlistItem = useMemo(() => pickFeaturedWishlistItem(items), [items]);
+  const filteredAndSortedItems = useMemo(() => {
+    const filtered = items.filter((item) => {
+      if (statusFilter === 'all') return true;
+      if (statusFilter === 'ready') return isPurchasable(item) && !item.requiresSelection;
+      if (statusFilter === 'options') return isPurchasable(item) && Boolean(item.requiresSelection);
+      if (statusFilter === 'lowStock') return isPurchasable(item) && getLowStockCount(item) !== undefined;
+      return !isPurchasable(item);
+    });
+    if (sortBy === 'saved') return filtered;
+    const sorted = filtered.slice();
+    if (sortBy === 'priceAsc') {
+      sorted.sort((left, right) => (Number(left.productPrice) || 0) - (Number(right.productPrice) || 0));
+    } else if (sortBy === 'priceDesc') {
+      sorted.sort((left, right) => (Number(right.productPrice) || 0) - (Number(left.productPrice) || 0));
+    } else if (sortBy === 'lowStock') {
+      const rankStock = (item: WishlistItem) => {
+        if (!isPurchasable(item)) return Number.POSITIVE_INFINITY;
+        return item.stock !== undefined && item.stock > 0 ? item.stock : Number.MAX_SAFE_INTEGER;
+      };
+      sorted.sort((left, right) => rankStock(left) - rankStock(right));
+    }
+    return sorted;
+  }, [items, sortBy, statusFilter]);
+  const variantPickerOptionGroups = useMemo(
+    () => getProductOptionGroups(variantPickerProduct),
+    [variantPickerProduct],
+  );
+  const variantPickerVariants = useMemo(
+    () => getProductVariants(variantPickerProduct),
+    [variantPickerProduct],
+  );
+  const variantPickerMatchedVariant = useMemo<ProductVariant | null>(() => {
+    if (variantPickerVariants.length === 0) return null;
+    if (variantPickerOptionGroups.length === 0) {
+      if (variantPickerSelectedIndex === null) return null;
+      return variantPickerVariants[variantPickerSelectedIndex] || null;
+    }
+    const allGroupsSelected = variantPickerOptionGroups.every(
+      (group) => Boolean(variantPickerSelectedOptions[group.name]),
+    );
+    if (!allGroupsSelected) return null;
+    return variantPickerVariants.find((variant) =>
+      variantPickerOptionGroups.every(
+        (group) => variant.options?.[group.name] === variantPickerSelectedOptions[group.name],
+      ),
+    ) || null;
+  }, [variantPickerOptionGroups, variantPickerSelectedIndex, variantPickerSelectedOptions, variantPickerVariants]);
   const recoveryText = buildWishlistRecoveryText({
     t,
     directAddCount: directAddItems.length,
@@ -127,6 +195,9 @@ const Wishlist: React.FC = () => {
       wishlistFetchSeqRef.current += 1;
       wishlistFetchAbortRef.current?.abort();
       wishlistFetchAbortRef.current = null;
+      variantPickerAbortRef.current?.abort();
+      variantPickerAbortRef.current = null;
+      variantPickerSubmittingRef.current = false;
       wishlistCartAbortControllersRef.current.forEach((controller) => controller.abort());
       wishlistCartAbortControllersRef.current.clear();
       wishlistBulkCartAbortRef.current?.abort();
@@ -176,20 +247,174 @@ const Wishlist: React.FC = () => {
     };
   }, [fetchWishlist]);
 
+  const closeVariantPicker = useCallback(() => {
+    variantPickerAbortRef.current?.abort();
+    variantPickerAbortRef.current = null;
+    variantPickerSubmittingRef.current = false;
+    setVariantPickerItem(null);
+    setVariantPickerProduct(null);
+    setVariantPickerLoading(false);
+    setVariantPickerSelectedOptions({});
+    setVariantPickerSelectedIndex(null);
+    setVariantPickerError(null);
+    setVariantPickerSubmitting(false);
+  }, []);
+
+  const openVariantPicker = useCallback(async (item: WishlistItem) => {
+    if (actionsDisabledByStaleData) {
+      announceAccessibleMessage(t('pages.wishlist.staleActionBlocked'), 'warning');
+      return;
+    }
+    if (!isPurchasable(item)) return;
+    if (typeof productApi?.getById !== 'function') {
+      navigate(`/products/${item.productId}`);
+      return;
+    }
+    variantPickerAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    variantPickerAbortRef.current = abortController;
+    setVariantPickerItem(item);
+    setVariantPickerProduct(null);
+    setVariantPickerSelectedOptions({});
+    setVariantPickerSelectedIndex(null);
+    setVariantPickerError(null);
+    setVariantPickerLoading(true);
+    try {
+      const response = await productApi.getById(item.productId, { signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted) return;
+      const localized = localizeProduct(response.data, language);
+      const groups = getProductOptionGroups(localized);
+      const variants = getProductVariants(localized);
+      if (groups.length === 0 && variants.length === 0) {
+        closeVariantPicker();
+        navigate(`/products/${item.productId}`);
+        return;
+      }
+      const initialOptions: Record<string, string> = {};
+      groups.forEach((group) => {
+        if (group.values.length === 1) {
+          initialOptions[group.name] = group.values[0];
+        }
+      });
+      setVariantPickerProduct(localized);
+      setVariantPickerSelectedOptions(initialOptions);
+      setVariantPickerSelectedIndex(groups.length === 0 && variants.length === 1 ? 0 : null);
+    } catch (error: unknown) {
+      if (!mountedRef.current || abortController.signal.aborted) return;
+      reportNonBlockingError('Wishlist.openVariantPicker', error);
+      const errorMessage = getApiErrorMessage(error, t('messages.operationFailed'), language);
+      setVariantPickerError(errorMessage);
+      announceAccessibleMessage(errorMessage, 'error');
+    } finally {
+      if (variantPickerAbortRef.current === abortController) {
+        variantPickerAbortRef.current = null;
+      }
+      if (mountedRef.current && !abortController.signal.aborted) {
+        setVariantPickerLoading(false);
+      }
+    }
+  }, [actionsDisabledByStaleData, closeVariantPicker, language, navigate, t]);
+
+  const handleSelectVariantOption = useCallback((groupName: string, value: string) => {
+    setVariantPickerSelectedOptions((current) =>
+      selectCompatibleProductOption(
+        variantPickerOptionGroups,
+        variantPickerVariants,
+        current,
+        groupName,
+        value,
+      ),
+    );
+    setVariantPickerError(null);
+  }, [variantPickerOptionGroups, variantPickerVariants]);
+
+  const handleSelectVariantDirect = useCallback((index: number) => {
+    setVariantPickerSelectedIndex(index);
+    setVariantPickerError(null);
+  }, []);
+
+  const handleConfirmVariantPicker = useCallback(async () => {
+    if (!variantPickerItem || variantPickerSubmittingRef.current) return;
+    if (actionsDisabledByStaleData) {
+      announceAccessibleMessage(t('pages.wishlist.staleActionBlocked'), 'warning');
+      return;
+    }
+    const groups = variantPickerOptionGroups;
+    const variants = variantPickerVariants;
+    if (groups.length > 0) {
+      const missingGroup = groups.some((group) => !variantPickerSelectedOptions[group.name]);
+      if (missingGroup) {
+        const requiredMessage = t('pages.wishlist.variantPickerRequired');
+        setVariantPickerError(requiredMessage);
+        announceAccessibleMessage(requiredMessage, 'warning');
+        return;
+      }
+    }
+    if (variants.length > 0 && !variantPickerMatchedVariant) {
+      const requiredMessage = t('pages.wishlist.variantPickerRequired');
+      setVariantPickerError(requiredMessage);
+      announceAccessibleMessage(requiredMessage, 'warning');
+      return;
+    }
+    if (variantPickerMatchedVariant && variantPickerMatchedVariant.stock !== undefined && variantPickerMatchedVariant.stock <= 0) {
+      announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
+      return;
+    }
+    const selectedSpecs = variantPickerMatchedVariant
+      ? buildVariantSelectedSpecs(variantPickerMatchedVariant)
+      : { ...variantPickerSelectedOptions };
+    variantPickerSubmittingRef.current = true;
+    setVariantPickerSubmitting(true);
+    setVariantPickerError(null);
+    const productId = variantPickerItem.productId;
+    const abortController = createApiAbortController();
+    wishlistCartAbortControllersRef.current.set(productId, abortController);
+    try {
+      await cartApi.addItem(0, productId, 1, selectedSpecs, { signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted) return;
+      closeVariantPicker();
+      announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
+      dispatchDomEvent('shop:cart-updated');
+      dispatchDomEvent('shop:open-cart');
+    } catch (err: unknown) {
+      if (mountedRef.current && !abortController.signal.aborted) {
+        const errorMessage = getApiErrorMessage(err, t('messages.addFailed'), language);
+        setVariantPickerError(errorMessage);
+        announceAccessibleMessage(errorMessage, 'error');
+      }
+    } finally {
+      variantPickerSubmittingRef.current = false;
+      if (wishlistCartAbortControllersRef.current.get(productId) === abortController) {
+        wishlistCartAbortControllersRef.current.delete(productId);
+      }
+      if (mountedRef.current) {
+        setVariantPickerSubmitting(false);
+      }
+    }
+  }, [
+    actionsDisabledByStaleData,
+    closeVariantPicker,
+    language,
+    t,
+    variantPickerItem,
+    variantPickerMatchedVariant,
+    variantPickerOptionGroups,
+    variantPickerSelectedOptions,
+    variantPickerVariants,
+  ]);
+
   const handleRemove = async (productId: number) => {
     if (actionsDisabledByStaleData) {
       announceAccessibleMessage(t('pages.wishlist.staleActionBlocked'), 'warning');
       return;
     }
     if (removingProductIdsRef.current.has(productId)) return;
-    wishlistFetchSeqRef.current += 1;
-    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     removingProductIdsRef.current.add(productId);
     setRemovingProductIds((current) => current.includes(productId) ? current : [...current, productId]);
     try {
       await wishlistApi.remove(0, productId);
-      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
+      if (!mountedRef.current) return;
       setItems((current) => current.filter(item => item.productId !== productId));
       dispatchWishlistUpdated();
       announceAccessibleMessage(t('pages.wishlist.removed'), 'success');
@@ -212,15 +437,13 @@ const Wishlist: React.FC = () => {
       return;
     }
     if (addingProductIdsRef.current.has(productId)) return;
-    wishlistFetchSeqRef.current += 1;
-    const mutationSeq = wishlistFetchSeqRef.current;
     wishlistFetchAbortRef.current?.abort();
     addingProductIdsRef.current.add(productId);
     const abortController = createApiAbortController();
     wishlistCartAbortControllersRef.current.set(productId, abortController);
     try {
       await cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal });
-      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
+      if (!mountedRef.current || abortController.signal.aborted) return;
       announceAccessibleMessage(t('messages.addCartSuccess'), 'success');
       dispatchDomEvent('shop:cart-updated');
       dispatchDomEvent('shop:open-cart');
@@ -319,7 +542,7 @@ const Wishlist: React.FC = () => {
   });
   const openResolveOptions = () => {
     const nextItem = items.find((item) => item.requiresSelection && isPurchasable(item));
-    if (nextItem) navigate(`/products/${nextItem.productId}`);
+    if (nextItem) void openVariantPicker(nextItem);
   };
   const recoveryAction: WishlistAction = {
     label: recoveryDescriptor.label,
@@ -433,6 +656,11 @@ const Wishlist: React.FC = () => {
     navigate,
     formatMoney,
     items,
+    filteredItems: filteredAndSortedItems,
+    statusFilter,
+    setStatusFilter,
+    sortBy,
+    setSortBy,
     loading,
     loadError,
     directAddItems,
@@ -455,6 +683,21 @@ const Wishlist: React.FC = () => {
     handleAddToCart,
     handleRemove,
     clearUnavailableItems,
+    variantPickerItem,
+    variantPickerProduct,
+    variantPickerLoading,
+    variantPickerOptionGroups,
+    variantPickerVariants,
+    variantPickerSelectedOptions,
+    variantPickerSelectedIndex,
+    variantPickerMatchedVariant,
+    variantPickerError,
+    variantPickerSubmitting,
+    openVariantPicker,
+    closeVariantPicker,
+    handleSelectVariantOption,
+    handleSelectVariantDirect,
+    handleConfirmVariantPicker,
   });
 
   return <WishlistMainPanels {...panelProps} />;

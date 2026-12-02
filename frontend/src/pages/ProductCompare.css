@@ -1,4 +1,4 @@
-﻿.product-compare-page {
+.product-compare-page {
   overflow: hidden;
 }
 
@@ -62,27 +62,6 @@
 
 .product-compare__row--different > .product-compare__tableCell {
   background: #fff8f6;
-}
-
-.product-compare__toolbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border: 1px solid #f2ded8;
-  border-radius: 8px;
-  background:
-    linear-gradient(135deg, rgba(255, 253, 251, 0.98), rgba(255, 248, 246, 0.94));
-  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.05);
-}
-
-.product-compare__diff-summary {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .product-compare__diff-tags {
@@ -187,138 +166,6 @@
   color: #b42318;
 }
 
-.product-compare__recommendation {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.95fr);
-  gap: 14px;
-  align-items: stretch;
-  margin-bottom: 14px;
-}
-
-.product-compare__recommendationMain,
-.product-compare__riskGrid {
-  border: 1px solid #e4ebe4;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.05);
-}
-
-.product-compare__recommendationMain {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-}
-
-.product-compare__recommendationMain .product-compare-page__text {
-  margin: 0;
-}
-
-.product-compare__riskGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  overflow: hidden;
-}
-
-.product-compare__riskGrid div {
-  display: flex;
-  min-height: 112px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  padding: 12px;
-  border-right: 1px solid #eee4d5;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.product-compare__riskGrid div:last-child {
-  border-right: 0;
-}
-
-.product-compare__riskGrid div.is-risk {
-  background: #fff1f0;
-}
-
-.product-compare__riskGrid strong {
-  color: #173f2b;
-  font-size: 20px;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.product-compare__riskGrid span {
-  color: #627064;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.product-compare__checkoutPath {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr) auto;
-  gap: 14px;
-  align-items: center;
-  margin-bottom: 14px;
-  padding: 16px;
-  border: 1px solid #d9eadf;
-  border-radius: 8px;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(232, 244, 255, 0.68));
-  box-shadow: 0 12px 28px rgba(18, 71, 52, 0.08);
-}
-
-.product-compare__checkoutCopy {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.product-compare__checkoutCopy .product-compare-page__text {
-  margin: 0;
-}
-
-.product-compare__checkoutSteps {
-  display: grid;
-  gap: 8px;
-}
-
-.product-compare__checkoutSteps span {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border: 1px solid #e4ebe4;
-  border-radius: 8px;
-  background: #f8fcf9;
-  color: #173f2b;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.product-compare__checkoutSteps span.is-ready {
-  border-color: #cfe7d8;
-  background: #f1faf4;
-}
-
-.product-compare__checkoutSteps span.is-warm {
-  border-color: #f4d4a2;
-  background: #fff8eb;
-}
-
-.product-compare__checkoutSteps span.is-risk {
-  border-color: #ffa39e;
-  background: #fff1f0;
-  color: #b42318;
-}
-
-.product-compare__checkoutPath .ant-btn {
-  min-height: 44px;
-  border-radius: 8px;
-  font-weight: 800;
-  box-shadow: 0 8px 18px rgba(238, 77, 45, 0.16);
-}
-
 .product-compare__spec-value {
   display: inline-flex;
   max-width: 100%;
@@ -340,18 +187,6 @@
 .product-compare__spec-value--missing {
   color: #8c8c8c;
   font-weight: 500;
-}
-
-.product-compare__soldoutButton,
-.product-compare__soldoutButton:disabled,
-.product-compare__soldoutButton[disabled],
-.product-compare__soldoutButton.ant-btn-disabled {
-  opacity: 1 !important;
-  border-color: #cad8cf !important;
-  background: #f2f7f3 !important;
-  color: #4f5d52 !important;
-  box-shadow: none !important;
-  cursor: not-allowed;
 }
 
 .product-compare__image {
@@ -403,12 +238,6 @@
     font-size: 22px;
   }
 
-  .product-compare__toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 10px;
-  }
-
   .product-compare__difference-toggle {
     justify-content: space-between;
     width: 100%;
@@ -445,55 +274,6 @@
     font-size: 18px;
   }
 
-  .product-compare__recommendation {
-    grid-template-columns: 1fr;
-  }
-
-  .product-compare__recommendationMain .ant-space,
-  .product-compare__recommendationMain .ant-space-item,
-  .product-compare__recommendationMain .ant-btn {
-    width: 100%;
-  }
-
-  .product-compare__riskGrid {
-    grid-template-columns: repeat(3, minmax(118px, 1fr));
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .product-compare__riskGrid div {
-    min-height: 74px;
-    border-right: 1px solid #eee4d5;
-    border-bottom: 0;
-  }
-
-  .product-compare__riskGrid div:last-child {
-    border-right: 0;
-  }
-
-  .product-compare__checkoutPath {
-    grid-template-columns: 1fr;
-    padding: 14px;
-  }
-
-  .product-compare__checkoutSteps {
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .product-compare__checkoutSteps span {
-    flex: 0 0 max-content;
-    max-width: 260px;
-    scroll-snap-align: start;
-  }
-
-  .product-compare__checkoutPath .ant-btn {
-    width: 100%;
-  }
-
   .product-compare-page .ant-btn {
     min-height: 44px;
     white-space: normal;
@@ -526,17 +306,12 @@
 }
 
 /* Product compare decision polish */
-.product-compare__toolbar,
-.product-compare__decision,
-.product-compare__recommendationMain,
-.product-compare__riskGrid,
-.product-compare__checkoutPath {
+.product-compare__decision {
   position: relative;
   overflow: hidden;
 }
 
-.product-compare__decision::after,
-.product-compare__checkoutPath::after {
+.product-compare__decision::after {
   content: '';
   position: absolute;
   right: -40px;
@@ -548,29 +323,24 @@
   pointer-events: none;
 }
 
-.product-compare__decision > *,
-.product-compare__checkoutPath > * {
+.product-compare__decision > * {
   position: relative;
   z-index: 1;
 }
 
 .product-compare__difference-toggle,
-.product-compare__checkoutPath .ant-btn,
 .product-compare-page .ant-btn {
   border-radius: 999px;
   font-weight: 900;
 }
 
-.product-compare__checkoutPath .ant-btn-primary,
 .product-compare-page .ant-btn-primary {
   border: 0;
   background: linear-gradient(135deg, #ff7048, #ee4d2d);
   box-shadow: 0 14px 28px rgba(238, 77, 45, 0.2);
 }
 
-.product-compare__decisionItem,
-.product-compare__checkoutSteps span,
-.product-compare__riskGrid div {
+.product-compare__decisionItem {
   min-width: 0;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
 }
@@ -616,8 +386,7 @@
 }
 
 @media (max-width: 600px) {
-  .product-compare__decision::after,
-  .product-compare__checkoutPath::after {
+  .product-compare__decision::after {
     width: 92px;
     height: 92px;
   }
@@ -681,26 +450,9 @@
     text-overflow: ellipsis;
   }
 
-  .product-compare__toolbar,
-  .product-compare__decision,
-  .product-compare__recommendationMain,
-  .product-compare__checkoutPath {
+  .product-compare__decision {
     border-radius: 18px;
     padding: 12px;
-  }
-
-  .product-compare__toolbar {
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .product-compare__diff-summary {
-    gap: 3px;
-  }
-
-  .product-compare__diff-summary > .product-compare-page__text {
-    font-size: 12px;
-    line-height: 1.35;
   }
 
   .product-compare__diff-tags {
@@ -728,9 +480,7 @@
     margin-bottom: 12px;
   }
 
-  .product-compare__decisionCopy,
-  .product-compare__recommendationMain,
-  .product-compare__checkoutCopy {
+  .product-compare__decisionCopy {
     gap: 4px;
   }
 
@@ -739,16 +489,12 @@
     line-height: 1.25;
   }
 
-  .product-compare__decision h4.product-compare-page__title,
-  .product-compare__recommendation h4.product-compare-page__title,
-  .product-compare__checkoutPath h4.product-compare-page__title {
+  .product-compare__decision h4.product-compare-page__title {
     font-size: 16px;
     line-height: 1.2;
   }
 
-  .product-compare__decisionCopy > .product-compare-page__text:last-child,
-  .product-compare__recommendationMain > .product-compare-page__text:not(.product-compare__eyebrow):not(h4),
-  .product-compare__checkoutCopy > .product-compare-page__text:last-child {
+  .product-compare__decisionCopy > .product-compare-page__text:last-child {
     display: -webkit-box;
     overflow: hidden;
     font-size: 12px;
@@ -782,66 +528,6 @@
 
   /* commercial decision labels stay >=12px */
   .product-compare__decisionItem span {
-    font-size: 12px;
-    line-height: 1.25;
-  }
-
-  .product-compare__recommendation {
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .product-compare__recommendationMain .ant-space {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px !important;
-  }
-
-  .product-compare__recommendationMain .ant-space-item,
-  .product-compare__recommendationMain .ant-btn {
-    width: 100%;
-  }
-
-  .product-compare__recommendationMain .ant-btn,
-  .product-compare__checkoutPath .ant-btn {
-    min-height: 44px;
-    padding-inline: 8px;
-    font-size: 12px;
-    white-space: normal;
-  }
-
-  .product-compare__riskGrid {
-    grid-template-columns: repeat(3, minmax(104px, 1fr));
-    border-radius: 18px;
-  }
-
-  .product-compare__riskGrid div {
-    min-height: 64px;
-    padding: 9px;
-  }
-
-  .product-compare__riskGrid strong {
-    font-size: 15px;
-  }
-
-  .product-compare__riskGrid span {
-    font-size: 12px;
-    line-height: 1.25;
-  }
-
-  .product-compare__checkoutPath {
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .product-compare__checkoutSteps {
-    gap: 7px;
-  }
-
-  .product-compare__checkoutSteps span {
-    max-width: 214px;
-    min-height: 44px;
-    padding: 7px 9px;
     font-size: 12px;
     line-height: 1.25;
   }
@@ -919,8 +605,7 @@
 }
 
 @media (max-width: 360px) {
-  .product-compare__headerActions,
-  .product-compare__recommendationMain .ant-space {
+  .product-compare__headerActions {
     grid-template-columns: 1fr !important;
   }
 
@@ -943,44 +628,29 @@
 
 @media (max-width: 600px) {
   .product-compare__diff-tags,
-  .product-compare__riskGrid,
-  .product-compare__checkoutSteps,
-  .product-compare-page .product-compare__table {
+.product-compare-page .product-compare__table {
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
   }
 
-  .product-compare__diff-tags,
-  .product-compare__checkoutSteps {
+  .product-compare__diff-tags {
     scrollbar-width: none;
     touch-action: pan-x;
     -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 26px), transparent);
     mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 26px), transparent);
   }
 
-  .product-compare__diff-tags::-webkit-scrollbar,
-  .product-compare__checkoutSteps::-webkit-scrollbar {
-    display: none;
-  }
-
-  .product-compare__riskGrid {
-    scrollbar-width: none;
-    touch-action: pan-x;
-  }
-
-  .product-compare__riskGrid::-webkit-scrollbar {
+  .product-compare__diff-tags::-webkit-scrollbar {
     display: none;
   }
 
   .product-compare-page .ant-btn,
-  .product-compare__decisionItem,
-  .product-compare__checkoutSteps span {
+.product-compare__decisionItem {
     -webkit-tap-highlight-color: transparent;
   }
 
   .product-compare-page .ant-btn:active,
-  .product-compare__decisionItem:active,
-  .product-compare__checkoutSteps span:active {
+.product-compare__decisionItem:active {
     transform: scale(0.98);
   }
 
@@ -990,17 +660,9 @@
 }
 
 @media (max-width: 430px) {
-  .product-compare__diff-tags,
-  .product-compare__checkoutSteps {
+  .product-compare__diff-tags {
     margin-inline: -12px;
     padding-inline: 12px;
-  }
-
-  .product-compare__riskGrid {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    border-inline: 0;
-    border-radius: 0;
   }
 }
 
@@ -1030,20 +692,13 @@
   }
 
   .product-compare-page .ant-card,
-  .product-compare-page .product-compare__table,
-  .product-compare-page .product-compare__tableMatrix,
-  .product-compare-page .product-compare__tableContainer,
-  .product-compare-page .product-compare__tableScroll,
-  .product-compare__header,
-  .product-compare__toolbar,
-  .product-compare__diff-summary,
-  .product-compare__decision,
-  .product-compare__decisionCopy,
-  .product-compare__recommendation,
-  .product-compare__recommendationMain,
-  .product-compare__riskGrid,
-  .product-compare__checkoutPath,
-  .product-compare__checkoutCopy {
+.product-compare-page .product-compare__table,
+.product-compare-page .product-compare__tableMatrix,
+.product-compare-page .product-compare__tableContainer,
+.product-compare-page .product-compare__tableScroll,
+.product-compare__header,
+.product-compare__decision,
+.product-compare__decisionCopy {
     min-width: 0;
     max-width: 100%;
   }
@@ -1063,9 +718,7 @@
     white-space: normal;
   }
 
-  .product-compare__diff-tags,
-  .product-compare__riskGrid,
-  .product-compare__checkoutSteps {
+  .product-compare__diff-tags {
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
@@ -1086,23 +739,12 @@
     max-width: min(220px, 72vw);
   }
 
-  .product-compare__riskGrid {
-    display: flex;
-    border-radius: 16px;
-  }
-
-  .product-compare__riskGrid div {
-    flex: 0 0 112px;
-    border-right: 1px solid #eee4d5;
-  }
-
-  .product-compare__checkoutSteps span,
   .product-compare__decisionItem,
-  .product-compare-page .product-compare__tableCell,
-  .product-compare-page .product-compare__tableCell .ant-tag,
-  .product-compare-page .product-compare__tableCell .ant-btn,
-  .product-compare__productLink,
-  .product-compare__spec-value {
+.product-compare-page .product-compare__tableCell,
+.product-compare-page .product-compare__tableCell .ant-tag,
+.product-compare-page .product-compare__tableCell .ant-btn,
+.product-compare__productLink,
+.product-compare__spec-value {
     overflow-wrap: anywhere;
     word-break: break-word;
   }
@@ -1131,10 +773,6 @@
   .product-compare-page .product-compare__table {
     max-width: calc(100vw - 8px);
   }
-
-  .product-compare__riskGrid div {
-    flex-basis: 104px;
-  }
 }
 
 /* Final mobile compare action stability pass */
@@ -1149,16 +787,12 @@
     min-width: 0;
   }
 
-  .product-compare__headerActions .ant-btn,
-  .product-compare__recommendationMain .ant-btn,
-  .product-compare__checkoutPath .ant-btn {
+  .product-compare__headerActions .ant-btn {
     overflow: hidden;
     line-height: 1.15;
   }
 
-  .product-compare__headerActions .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-  .product-compare__recommendationMain .ant-btn > span:not(.anticon):not(.ant-btn-icon),
-  .product-compare__checkoutPath .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
+  .product-compare__headerActions .ant-btn > span:not(.anticon):not(.ant-btn-icon) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1166,11 +800,6 @@
 
   .product-compare-page .product-compare__tableSticky {
     left: 0 !important;
-  }
-
-  .product-compare__checkoutSteps span {
-    flex: 0 0 auto;
-    white-space: normal;
   }
 }
 
@@ -1191,35 +820,17 @@
   }
 
   .product-compare-page > .ant-card,
-  .product-compare__diff-summary,
-  .product-compare__decision,
-  .product-compare__recommendation,
-  .product-compare__checkoutPath {
+.product-compare__decision {
     border: 1px solid rgba(18, 71, 52, 0.08);
     border-radius: 16px;
     box-shadow: 0 8px 18px rgba(18, 71, 52, 0.06);
   }
 
-  .product-compare__toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 8;
-    margin-inline: -6px;
-    padding: 6px;
-    border-radius: 0 0 16px 16px;
-    background: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 8px 18px rgba(18, 71, 52, 0.08);
-    backdrop-filter: blur(12px);
-  }
-
-  .product-compare__diff-tags,
-  .product-compare__riskGrid,
-  .product-compare__checkoutSteps {
+  .product-compare__diff-tags {
     scroll-padding-inline: 8px 22px;
   }
 
-  .product-compare__decisionItem,
-  .product-compare__checkoutSteps span {
+  .product-compare__decisionItem {
     border-radius: 13px;
   }
 
@@ -1236,40 +847,10 @@
   }
 }
 
-@media (max-width: 380px) {
-  .product-compare__toolbar {
-    margin-inline: -4px;
-  }
-}
-
 /* Mobile compare table comfort pass */
 @media (max-width: 600px) {
   .product-compare-page {
     overflow-x: hidden;
-  }
-
-  .product-compare__toolbar,
-  .product-compare__toolbar .ant-space,
-  .product-compare__toolbar .ant-space-item,
-  .product-compare__toolbar .ant-input-affix-wrapper,
-  .product-compare__toolbar .ant-btn {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .product-compare__toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-
-  .product-compare__toolbar .ant-space {
-    width: 100%;
-  }
-
-  .product-compare__toolbar .ant-btn {
-    width: 100%;
-    white-space: normal;
   }
 
   .product-compare-page .product-compare__tableScroll {
@@ -1285,19 +866,6 @@
   .product-compare-page .product-compare__tableCell:first-child {
     min-width: 96px;
   }
-
-  .product-compare__recommendationMain,
-  .product-compare__checkoutPath {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .product-compare__recommendationMain .ant-btn,
-  .product-compare__checkoutPath .ant-btn {
-    width: 100%;
-    min-height: 44px;
-  }
 }
 
 @media (max-width: 360px) {
@@ -1310,13 +878,11 @@
 /* Final mobile/App product compare touch-target guard */
 @media (max-width: 600px) {
   .product-compare__headerActions .ant-btn,
-  .product-compare__recommendationMain .ant-btn,
-  .product-compare__checkoutPath .ant-btn,
-  .product-compare-page .product-compare__tableCell .ant-btn,
-  .product-compare-page .ant-empty .ant-btn,
-  .product-compare__difference-toggle,
-  .product-compare__productLink,
-  .product-compare-clear-popconfirm .ant-popconfirm-buttons .ant-btn {
+.product-compare-page .product-compare__tableCell .ant-btn,
+.product-compare-page .ant-empty .ant-btn,
+.product-compare__difference-toggle,
+.product-compare__productLink,
+.product-compare-clear-popconfirm .ant-popconfirm-buttons .ant-btn {
     min-height: 44px;
     touch-action: manipulation;
   }
@@ -1349,12 +915,10 @@
   }
 
   .product-compare__headerActions .ant-btn,
-  .product-compare__recommendationMain .ant-btn,
-  .product-compare__checkoutPath .ant-btn,
-  .product-compare-page .product-compare__tableCell .ant-btn,
-  .product-compare-page .ant-empty .ant-btn,
-  .product-compare-clear-popconfirm .ant-popconfirm-buttons .ant-btn,
-  .product-compare-page .ant-btn {
+.product-compare-page .product-compare__tableCell .ant-btn,
+.product-compare-page .ant-empty .ant-btn,
+.product-compare-clear-popconfirm .ant-popconfirm-buttons .ant-btn,
+.product-compare-page .ant-btn {
     min-height: 44px !important;
     height: auto !important;
     max-height: none !important;
@@ -1404,8 +968,7 @@
     overflow: visible !important;
   }
 
-  body.shop-mobile-app .product-compare__headerActions,
-  body.shop-mobile-app .product-compare__recommendationMain .ant-space {
+  body.shop-mobile-app .product-compare__headerActions {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
     width: 100%;
@@ -1413,10 +976,7 @@
   }
 
   body.shop-mobile-app .product-compare__headerActions .ant-space-item,
-  body.shop-mobile-app .product-compare__headerActions .ant-btn,
-  body.shop-mobile-app .product-compare__recommendationMain .ant-space-item,
-  body.shop-mobile-app .product-compare__recommendationMain .ant-btn,
-  body.shop-mobile-app .product-compare__checkoutPath .ant-btn {
+body.shop-mobile-app .product-compare__headerActions .ant-btn {
     width: 100% !important;
     max-width: none !important;
     min-height: 44px !important;
@@ -1430,8 +990,7 @@
     white-space: normal !important;
   }
 
-  body.shop-mobile-app .product-compare__diff-tags,
-  body.shop-mobile-app .product-compare__checkoutSteps {
+  body.shop-mobile-app .product-compare__diff-tags {
     display: flex !important;
     flex-wrap: wrap !important;
     overflow: visible !important;
@@ -1442,29 +1001,13 @@
     mask-image: none !important;
   }
 
-  body.shop-mobile-app .product-compare__diff-tags .ant-tag,
-  body.shop-mobile-app .product-compare__checkoutSteps span {
+  body.shop-mobile-app .product-compare__diff-tags .ant-tag {
     flex: 1 1 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
     overflow: visible !important;
     text-overflow: clip !important;
     white-space: normal !important;
-  }
-
-  body.shop-mobile-app .product-compare__riskGrid {
-    grid-template-columns: minmax(0, 1fr) !important;
-    overflow: visible !important;
-  }
-
-  body.shop-mobile-app .product-compare__riskGrid div {
-    min-height: 64px !important;
-    border-right: 0 !important;
-    border-bottom: 1px solid #eee4d5;
-  }
-
-  body.shop-mobile-app .product-compare__riskGrid div:last-child {
-    border-bottom: 0;
   }
 
   body.shop-mobile-app .product-compare__table,
@@ -1705,7 +1248,6 @@
   gap: 8px;
 }
 
-
 .product-compare__staleActions {
   display: flex;
   flex-wrap: wrap;
@@ -1735,13 +1277,6 @@
 }
 
 /* native compare product image */
-.product-compare-page__image {
-  width: 120px;
-  height: 120px;
-  object-fit: cover;
-  border-radius: 8px;
-  display: block;
-}
 
 /* Commercial ProductCompare native Space */
 .product-compare__chipRow,
@@ -1763,7 +1298,6 @@
   gap: 0;
 }
 
-
 /* Native typography densification (no ant Typography runtime) */
 .product-compare-page__title {
   margin: 0;
@@ -1776,10 +1310,6 @@
   margin: 0;
   color: inherit;
   line-height: 1.5;
-}
-
-.product-compare-page__paragraph {
-  display: block;
 }
 
 .product-compare-page__text--strong {
@@ -1806,37 +1336,11 @@
   text-decoration: line-through;
 }
 
-
 /* Native spinner densification (no ant Spin runtime) */
-.product-compare__spinnerWrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 180px;
-  padding: 24px 12px;
-}
-
-.product-compare__spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid rgba(22, 119, 255, 0.18);
-  border-top-color: #1677ff;
-  border-radius: 50%;
-  animation: product-compare-spin 0.8s linear infinite;
-}
-
-.product-compare__spinnerTip {
-  color: rgba(0, 0, 0, 0.55);
-  font-size: 13px;
-  line-height: 1.4;
-}
 
 @keyframes product-compare-spin {
   to { transform: rotate(360deg); }
 }
-
 
 /* Native compare matrix densification (no ant Table runtime) */
 .product-compare__table {
@@ -1915,12 +1419,10 @@
   padding: 16px;
 }
 
-
 /* Commercial compare title margin (no inline styles). */
 .product-compare-page__title {
   margin: 0;
 }
-
 
 /* Commercial compare price accent without residual inline color */
 .product-compare-page .commerce-money--accent {

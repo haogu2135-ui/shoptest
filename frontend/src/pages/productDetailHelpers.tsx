@@ -83,20 +83,45 @@ const parseImageList = (value: unknown): string[] => {
   }
 };
 
+const parseVariantImages = (variants: unknown): string[] => {
+  const collect = (items: unknown[]) => {
+    const images: string[] = [];
+    items.forEach((item) => {
+      if (item && typeof item === 'object' && 'imageUrl' in item) {
+        const image = String((item as { imageUrl?: unknown }).imageUrl || '').trim();
+        if (image) images.push(image);
+      }
+    });
+    return images;
+  };
+  if (Array.isArray(variants)) return collect(variants);
+  if (typeof variants !== 'string' || !variants.trim()) return [];
+  try {
+    const parsed = JSON.parse(variants);
+    return Array.isArray(parsed) ? collect(parsed) : [];
+  } catch (error) {
+    reportNonBlockingError('ProductDetail.parseVariantImages', error);
+    return [];
+  }
+};
+
 export const normalizeProductImages = (product: ProductRecommendationCandidate | null | undefined) => {
   const rawImages = parseImageList(product?.images);
+  const variantImages = parseVariantImages(product?.variants);
   const uniqueImages: string[] = [];
   const seenImages = new Set<string>();
-  const addImage = (image: unknown) => {
+  const addImage = (image: unknown, skipFallback = false) => {
     const normalized = String(image || '').trim();
     if (!normalized) return;
     const resolved = resolveDetailImage(normalized);
+    if (skipFallback && resolved === fallbackProductImage) return;
     if (seenImages.has(resolved)) return;
     seenImages.add(resolved);
     uniqueImages.push(resolved);
   };
   addImage(product?.imageUrl);
-  rawImages.forEach(addImage);
+  rawImages.forEach((image) => addImage(image));
+  variantImages.forEach((image) => addImage(image, true));
   return uniqueImages.length > 0
     ? uniqueImages.concat(fallbackProductImage)
     : [fallbackProductImage, fallbackProductImage];

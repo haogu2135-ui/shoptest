@@ -753,4 +753,26 @@ ${paymentModal}`;
     expect(rewardsPanel).toContain("t('pages.profile.redeemedVoucherUseCheckout')");
   });
 
+  it('guards Profile loyalty redemption with a synchronous ref lock + idempotencyKey and keeps mobile tablist parity', () => {
+    const source = readProfileSource();
+    const shell = readProfileShellSource();
+
+    expect(source).toContain('const redeemingRewardCodeRef = useRef<string | null>(null);');
+    expect(source).toContain('redeemingRewardCodeRef.current = normalizedCode;');
+    expect(source).toContain('loyaltyApi.redeemReward(normalizedCode, { idempotencyKey })');
+
+    const mobileEntryStart = shell.indexOf('className="profile-mobile-entry"');
+    const desktopTabsStart = shell.indexOf('className="profile-tabs"');
+    expect(mobileEntryStart).toBeGreaterThan(-1);
+    expect(desktopTabsStart).toBeGreaterThan(mobileEntryStart);
+    const mobileEntrySource = shell.slice(mobileEntryStart, desktopTabsStart);
+
+    expect(mobileEntrySource).toContain('aria-controls="profile-panel-orders"');
+    expect(mobileEntrySource).toContain('aria-controls="profile-panel-addresses"');
+    expect(mobileEntrySource).toContain('aria-controls="profile-panel-info"');
+    expect(mobileEntrySource).toContain('aria-controls="profile-panel-pets"');
+    expect(mobileEntrySource).toContain('aria-controls="profile-panel-rewards"');
+    expect(mobileEntrySource).toContain("t('pages.profile.orders', { count: Math.max(ordersTotal ?? 0, orders.length) })");
+  });
+
 });

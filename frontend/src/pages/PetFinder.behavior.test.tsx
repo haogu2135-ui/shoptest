@@ -1,7 +1,8 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { productApi } from '../api';
+import { petProfileApi, productApi } from '../api';
+import { clearPetProfilesCache } from '../hooks/usePetProfiles';
 import PetFinder from './PetFinder';
 
 jest.mock('../api', () => ({
@@ -9,6 +10,9 @@ jest.mock('../api', () => ({
   productApi: {
     getFinderCandidates: jest.fn(),
     getAll: jest.fn(),
+  },
+  petProfileApi: {
+    getMine: jest.fn(),
   },
   cartApi: {
     addItem: jest.fn(),
@@ -20,6 +24,8 @@ jest.mock('../i18n', () => ({
     language: 'en',
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === 'pages.petFinder.results') return `Results: ${params?.count ?? 0}`;
+      if (key === 'pages.petFinder.matchForPet') return `Match for ${params?.name ?? ''}`;
+      if (key === 'pages.petFinder.prefilledForPet') return `Pre-filled for ${params?.name ?? ''}`;
       return key;
     },
   }),
@@ -77,9 +83,12 @@ const catalogProducts = [
 describe('PetFinder repeat-visit budget persistence', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
+    clearPetProfilesCache();
     jest.clearAllMocks();
     (productApi.getFinderCandidates as jest.Mock).mockResolvedValue({ data: catalogProducts });
     (productApi.getAll as jest.Mock).mockResolvedValue({ data: catalogProducts });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValue({ data: [] });
   });
 
   it('does not clamp repeat visit to [0, 500] when stored budgetCustomized is false', async () => {
@@ -161,5 +170,33 @@ describe('PetFinder repeat-visit budget persistence', () => {
 
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
     expect(saved.budgetCustomized).toBe(true);
+  });
+
+  it('shows saved pet quick-match pills via usePetProfiles and prefills pet preferences in 1 click', async () => {
+    window.localStorage.setItem('token', 'demo-jwt');
+    (petProfileApi.getMine as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 7, name: 'Mochi', petType: 'CAT', size: 'SMALL', weight: 4.5 },
+        { id: 8, name: 'Max', petType: 'DOG', size: 'LARGE', weight: 28 },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <PetFinder />
+      </MemoryRouter>,
+    );
+
+    const maxPill = await screen.findByRole('button', { name: /Match for Max/i });
+    expect(screen.getByText('pages.petFinder.savedPetsLabel')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Match for Mochi/i })).toBeInTheDocument();
+
+    fireEvent.click(maxPill);
+
+    await screen.findByText('Pre-filled for Max');
+    expect(maxPill).toHaveAttribute('aria-pressed', 'true');
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+    expect(saved.petType).toBe('dog');
+    expect(window.sessionStorage.getItem('shop-active-pet-id')).toBe('8');
   });
 });

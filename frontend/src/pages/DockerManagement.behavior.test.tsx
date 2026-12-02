@@ -43,18 +43,23 @@ jest.mock('../i18n', () => {
     'pages.dockerAdmin.start': 'Start',
     'pages.dockerAdmin.stop': 'Stop',
     'pages.dockerAdmin.restart': 'Restart',
+    'pages.dockerAdmin.permissionsLoadFailed': 'Failed to verify Docker permissions. Container actions are temporarily disabled.',
     'pages.dockerAdmin.actionDone': 'Docker action completed',
     'pages.dockerAdmin.actionFailed': 'Docker action failed',
     'pages.dockerAdmin.loadFailed': 'Load failed',
     'pages.dockerAdmin.empty': 'No containers',
     'common.actions': 'Actions',
     'common.refresh': 'Refresh',
+    'common.retry': 'Retry',
     'common.cancel': 'Cancel',
     'common.confirm': 'Confirm',
     'common.close': 'Close',
     'common.loading': 'Loading',
   };
   const t = (key: string, params?: Record<string, string | number>) => {
+    if (key === 'pages.dockerAdmin.startContainerAria') return `Start container ${params?.name ?? ''}`;
+    if (key === 'pages.dockerAdmin.stopContainerAria') return `Stop container ${params?.name ?? ''}`;
+    if (key === 'pages.dockerAdmin.restartContainerAria') return `Restart container ${params?.name ?? ''}`;
     if (map[key]) return map[key];
     if (params?.defaultValue !== undefined) return String(params.defaultValue);
     return key;
@@ -154,5 +159,34 @@ describe('DockerManagement confirmation & locale behavior', () => {
     expect(await screen.findByText('shop-api')).toBeInTheDocument();
     expect(localeSpy).toHaveBeenCalledWith('es-MX');
     localeSpy.mockRestore();
+  });
+
+  it('surfaces retryable permission error notice and adds row-specific aria-labels on container buttons', async () => {
+    (adminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('Permissions service unavailable'))
+      .mockResolvedValueOnce({
+        data: { role: 'SUPER_ADMIN', permissions: ['docker', 'docker:action'] },
+      });
+
+    render(<DockerManagement />);
+
+    expect(await screen.findByText('shop-api')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Failed to verify Docker permissions. Container actions are temporarily disabled.'),
+    ).toBeInTheDocument();
+
+    const startWorkerBtn = screen.getByRole('button', { name: 'Start container shop-worker' });
+    const stopApiBtn = screen.getByRole('button', { name: 'Stop container shop-api' });
+    const restartApiBtn = screen.getByRole('button', { name: 'Restart container shop-api' });
+    expect(startWorkerBtn).toBeDisabled();
+    expect(stopApiBtn).toBeDisabled();
+    expect(restartApiBtn).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(adminApi.getMyPermissions).toHaveBeenCalledTimes(2);
+      expect(stopApiBtn).not.toBeDisabled();
+      expect(startWorkerBtn).not.toBeDisabled();
+    });
   });
 });

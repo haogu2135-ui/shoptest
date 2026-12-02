@@ -8,6 +8,7 @@ jest.mock('../api/admin', () => ({
     getMyPermissions: jest.fn(),
     getLoyaltySummary: jest.fn(),
     getLoyaltyAccounts: jest.fn(),
+    exportLoyaltyAccountsCsv: jest.fn(),
     getUserLoyalty: jest.fn(),
     adjustUserLoyalty: jest.fn(),
   },
@@ -125,6 +126,11 @@ beforeEach(() => {
       totalPages: 1,
     },
   });
+  (mockAdminApi.exportLoyaltyAccountsCsv as jest.Mock).mockResolvedValue({
+    data: new Blob(['\ufeffuserId,username\r\n101,luna_vip\r\n'], { type: 'text/csv;charset=utf-8;' }),
+    rowCount: 1,
+    truncated: false,
+  });
 });
 
 describe('LoyaltyManagement', () => {
@@ -179,9 +185,28 @@ describe('LoyaltyManagement', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: /pages\.adminLoyalty\.exportCsv/i }));
-      expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
-      expect(clickSpy).toHaveBeenCalledTimes(1);
-      expect(revokeObjectUrlMock).toHaveBeenCalledWith('blob:loyalty-csv');
+      await waitFor(() => {
+        expect(mockAdminApi.exportLoyaltyAccountsCsv).toHaveBeenCalledWith({
+          tier: 'PAW_VIP',
+          keyword: 'luna',
+        });
+        expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeObjectUrlMock).toHaveBeenCalledWith('blob:loyalty-csv');
+      });
+
+      const messageApi = require('../components/ShopMessage').default as { warning: jest.Mock; success: jest.Mock };
+      const warningSpy = jest.spyOn(messageApi, 'warning').mockImplementation(() => undefined);
+      (mockAdminApi.exportLoyaltyAccountsCsv as jest.Mock).mockResolvedValueOnce({
+        data: new Blob(['\ufeffuserId,username\r\n'], { type: 'text/csv;charset=utf-8;' }),
+        rowCount: 5000,
+        truncated: true,
+      });
+      fireEvent.click(screen.getByRole('button', { name: /pages\.adminLoyalty\.exportCsv/i }));
+      await waitFor(() => {
+        expect(warningSpy).toHaveBeenCalledWith('pages.adminLoyalty.exportTruncated');
+      });
+      warningSpy.mockRestore();
     } finally {
       clickSpy.mockRestore();
       URL.createObjectURL = originalCreateObjectURL;
