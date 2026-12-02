@@ -118,8 +118,9 @@ export const ensureLanguagePack = async (language: Language): Promise<Translatio
         const module = await import(/* webpackChunkName: "i18n-en" */ './locales/en.json');
         const enMap = module.default as TranslationMap;
         translations.en = enMap;
-        // Fill any missing Spanish keys from English without losing local overrides.
-        translations.es = mergeTranslations(enMap, esMap);
+        // Fill any missing Spanish keys from English while preserving both storefront esMap
+        // and deferred es-admin-pages.json overrides already merged into translations.es.
+        translations.es = mergeTranslations(enMap, translations.es);
         packLoaded.en = true;
         return translations.en;
       }

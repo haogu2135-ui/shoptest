@@ -1874,6 +1874,25 @@ export interface OrderReturnRequestPayload {
     items?: OrderReturnItemSelection[];
 }
 
+export interface ReturnPreviewLineBreakdown {
+    orderItemId: number;
+    productName: string;
+    maxReturnableQty: number;
+    requestedQty: number;
+    estimatedLineRefund: number;
+}
+
+export interface ReturnPreviewResponse {
+    estimatedRefundAmount: number;
+    remainingRefundable: number;
+    isFullReturn: boolean;
+    withinReturnWindow: boolean;
+    returnDeadline: string | null;
+    willReleaseCoupon: boolean;
+    estimatedLoyaltyClawbackPoints: number;
+    lineBreakdown: ReturnPreviewLineBreakdown[];
+}
+
 export interface StockAlert {
     id: number;
     userId?: number;

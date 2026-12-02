@@ -429,7 +429,8 @@
       "emailPurgeSuccess": "Se purgaron {count} registros de entrega de correo",
       "emailDetailTitle": "Detalles de entrega de correo",
       "emailDetailPreview": "Ver contenido",
-      "emailNoReplayPermission": "Se requiere permiso para resolver alertas para reenviar correos"
+      "emailNoReplayPermission": "Se requiere permiso para resolver alertas para reenviar correos",
+      "emailBatchReplayConfirm": "¿Reenviar ahora los {count} correos seleccionados?"
     },
     "announcementAdmin": {
       "title": "Anuncios del sitio",
@@ -1200,7 +1201,8 @@
       "permissionSummary": "{pages} páginas · {actions} acciones",
       "deactivateRoleWarningTitle": "¿Desactivar este rol de administrador?",
       "deactivateRoleWarning": "Desactivar este rol puede restringir el acceso a las cuentas de administrador asignadas actualmente.",
-      "closeRoleModal": "Cerrar editor de rol"
+      "closeRoleModal": "Cerrar editor de rol",
+      "superAdminOnlyNote": "Los permisos exclusivos de Superadministrador se gestionan por separado y no pueden asignarse a roles personalizados."
     },
     "petGalleryAdmin": {
       "title": "Moderación de galería",
@@ -1356,7 +1358,11 @@
       "ledgerColDelta": "Cambio",
       "ledgerColAfter": "Stock final",
       "ledgerColReference": "Referencia",
-      "ledgerColActor": "Operador"
+      "ledgerColActor": "Operador",
+      "ledgerDateRangeStart": "Fecha inicial",
+      "ledgerDateRangeEnd": "Fecha final",
+      "viewInLedger": "Ver en libro",
+      "healthFilterAll": "Todos los niveles"
     },
     "productAdmin": {
       "title": "Productos",
@@ -2019,7 +2025,13 @@
       "maxClaimsPerUser": "Máximo de canjes por usuario",
       "discountPreview": "Vista previa: pedido de {orderAmount} ahorra {savings}",
       "privateScope": "Privado (Lealtad)",
-      "baseMxnInputHint": "Se guarda en MXN base sin importar la moneda mostrada."
+      "baseMxnInputHint": "Se guarda en MXN base sin importar la moneda mostrada.",
+      "cloneCoupon": "Duplicar",
+      "cloneCouponLoaded": "Configuración del cupón copiada. Ingresa un nuevo código si lo deseas y guarda.",
+      "filterActive": "Activos",
+      "filterPublicActive": "Públicos activos",
+      "filterExpiringSoon": "Por vencer",
+      "filterLowRemaining": "Poco saldo"
     },
     "adminOrders": {
       "title": "Pedidos",
@@ -2371,7 +2383,12 @@
       "c360LoyaltyLoadFailed": "No se pudo cargar el perfil de lealtad del cliente",
       "c360Retry": "Reintentar",
       "c360InspectOrder": "Inspeccionar pedido",
-      "c360AdjustPoints": "Ajustar puntos"
+      "c360AdjustPoints": "Ajustar puntos",
+      "copyTracking": "Copiar guía",
+      "trackingCopied": "Número de guía copiado",
+      "insertTrackingSnippet": "Insertar actualización de envío",
+      "trackingSnippetInserted": "Actualización de envío insertada en la respuesta",
+      "trackingSnippetTemplate": "El pedido {orderNo} fue enviado con {carrier}. Número de guía: {trackingNumber}."
     },
     "seckillAdmin": {
       "statusPermissionHint": "Publicar o pausar campañas requiere el permiso de estado de ofertas relámpago."

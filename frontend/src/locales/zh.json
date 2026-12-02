@@ -986,7 +986,13 @@
       "maxClaimsPerUser": "每人限领次数",
       "discountPreview": "预览：满 {orderAmount} 可省 {savings}",
       "privateScope": "专属（积分兑换）",
-      "baseMxnInputHint": "无论当前展示币种如何，金额均按基础货币 MXN 保存。"
+      "baseMxnInputHint": "无论当前展示币种如何，金额均按基础货币 MXN 保存。",
+      "cloneCoupon": "复制新建",
+      "cloneCouponLoaded": "已复制优惠券配置，请按需填写新兑换码后保存。",
+      "filterActive": "启用中",
+      "filterPublicActive": "公开启用",
+      "filterExpiringSoon": "即将过期",
+      "filterLowRemaining": "库存紧张"
     },
     "cart": {
       "title": "购物车",
@@ -1142,7 +1148,8 @@
       "changeOptionTitle": "更改商品规格",
       "changeOptionConfirm": "保存规格",
       "changeOptionUpdated": "商品规格已更新",
-      "changeOptionFailed": "更新商品规格失败"
+      "changeOptionFailed": "更新商品规格失败",
+      "walletChipApply": "使用 {code}"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -1418,7 +1425,9 @@
       },
       "cartMergePartialWithReason": "已合并 {count} 件商品，另有 {failed} 件未能合并（{reason}）",
       "cartMergeFailed": "游客购物车中的 {count} 件商品未能合并，已为您保留以便确认",
-      "cartMergeFailedWithReason": "游客购物车中的 {count} 件商品未能合并（{reason}），已为您保留以便确认"
+      "cartMergeFailedWithReason": "游客购物车中的 {count} 件商品未能合并（{reason}），已为您保留以便确认",
+      "guestOrderBannerTitle": "正在从游客订单完成账号注册",
+      "guestOrderBannerSubtitle": "使用同一邮箱注册账号，即可随时追踪订单、领取优惠券并累积会员积分。"
     },
     "productList": {
       "title": "分类",
@@ -2211,7 +2220,15 @@
       "guestJoinTitle": "保存此订单并领取会员积分",
       "guestJoinSubtitle": "使用同一邮箱注册账号即可一站式追踪物流、申请售后并解锁会员积分奖励。",
       "guestJoinCta": "注册账号并领取积分",
-      "writeItemReview": "评价此商品"
+      "writeItemReview": "评价此商品",
+      "returnPreviewTitle": "预计退货退款明细",
+      "returnPreviewEstimatedRefund": "预计退款金额",
+      "returnPreviewRemaining": "剩余可退金额",
+      "returnPreviewCouponReleased": "整单退货完成后，原优惠券将自动退回您的卡包。",
+      "returnPreviewPointsClawback": "预计扣减会员积分：-{points} 积分",
+      "returnPreviewWindowClosed": "该订单的退货期限已过。",
+      "returnPreviewLoading": "正在计算预计退款金额...",
+      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -2611,7 +2628,8 @@
       "emailPurgeSuccess": "已清理 {count} 条邮件投递记录",
       "emailDetailTitle": "邮件投递详情",
       "emailDetailPreview": "查看内容",
-      "emailNoReplayPermission": "重发邮件需要告警处理（alerts:resolve）权限"
+      "emailNoReplayPermission": "重发邮件需要告警处理（alerts:resolve）权限",
+      "emailBatchReplayConfirm": "确定立即批量重发已选的 {count} 封邮件吗？"
     },
     "ipBlacklistAdmin": {
       "title": "IP黑名单",
@@ -3483,7 +3501,11 @@
       "ledgerColDelta": "变动数量",
       "ledgerColAfter": "变动后库存",
       "ledgerColReference": "关联单据",
-      "ledgerColActor": "操作人"
+      "ledgerColActor": "操作人",
+      "ledgerDateRangeStart": "开始日期",
+      "ledgerDateRangeEnd": "结束日期",
+      "viewInLedger": "查看台账",
+      "healthFilterAll": "全部库存状态"
     },
     "productAdmin": {
       "title": "商品",
@@ -4455,7 +4477,15 @@
       "stepOrdered": "已下单",
       "stepPaid": "已支付",
       "stepShipped": "已发货",
-      "stepDelivered": "已送达"
+      "stepDelivered": "已送达",
+      "returnPreviewTitle": "预计退货退款明细",
+      "returnPreviewEstimatedRefund": "预计退款金额",
+      "returnPreviewRemaining": "剩余可退金额",
+      "returnPreviewCouponReleased": "整单退货完成后，原优惠券将自动退回您的卡包。",
+      "returnPreviewPointsClawback": "预计扣减会员积分：-{points} 积分",
+      "returnPreviewWindowClosed": "该订单的退货期限已过。",
+      "returnPreviewLoading": "正在计算预计退款金额...",
+      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -5177,7 +5207,8 @@
       "permissionSummary": "{pages} 个页面 · {actions} 项操作",
       "deactivateRoleWarningTitle": "确认停用该管理员角色吗？",
       "deactivateRoleWarning": "停用此角色可能会限制当前绑定该角色的管理员账号访问权限。",
-      "closeRoleModal": "关闭角色编辑弹窗"
+      "closeRoleModal": "关闭角色编辑弹窗",
+      "superAdminOnlyNote": "超级管理员专属权限由系统单独管控，不可分配给自定义角色。"
     },
     "legal": {
       "eyebrow": "ShopMX 政策",
@@ -5359,7 +5390,12 @@
       "c360LoyaltyLoadFailed": "加载客户会员积分失败",
       "c360Retry": "重试",
       "c360InspectOrder": "查看订单详情",
-      "c360AdjustPoints": "调整积分"
+      "c360AdjustPoints": "调整积分",
+      "copyTracking": "复制物流单号",
+      "trackingCopied": "已复制物流单号",
+      "insertTrackingSnippet": "插入物流回复",
+      "trackingSnippetInserted": "已将物流进度插入回复框",
+      "trackingSnippetTemplate": "订单 {orderNo} 已通过 {carrier} 发出，物流单号：{trackingNumber}。"
     },
     "seckillAdmin": {
       "statusPermissionHint": "发布或暂停秒杀活动需要秒杀状态变更权限。"
@@ -5428,7 +5464,8 @@
       "changeOptionTitle": "更改商品规格",
       "changeOptionConfirm": "保存规格",
       "changeOptionUpdated": "商品规格已更新",
-      "changeOptionFailed": "更新商品规格失败"
+      "changeOptionFailed": "更新商品规格失败",
+      "walletChipApply": "使用 {code}"
     }
   }
 }

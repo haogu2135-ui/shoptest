@@ -166,4 +166,19 @@ describe('locale coverage', () => {
     expect(manifest.icons.some((icon) => icon.src === 'logo512.png' && icon.purpose === 'any')).toBe(true);
     expect(manifest.icons.some((icon) => icon.src === 'logo512.png' && icon.purpose === 'maskable')).toBe(true);
   });
+
+  it('preserves deferred Spanish admin translations when English fallback pack loads later', async () => {
+    jest.resetModules();
+    const freshI18n = await import('./i18n');
+
+    await freshI18n.ensureAdminSpanishPack();
+    expect(freshI18n.translateForLanguage('es', 'adminLayout.dashboard')).toBe(esAdminPages.adminLayout.dashboard);
+    expect(freshI18n.translateForLanguage('es', 'pages.registryAdmin.host')).toBe(esAdminPages.pages.registryAdmin.host);
+
+    await freshI18n.ensureLanguagePack('en');
+    expect(freshI18n.translateForLanguage('es', 'adminLayout.dashboard')).toBe(esAdminPages.adminLayout.dashboard);
+    expect(freshI18n.translateForLanguage('es', 'pages.registryAdmin.host')).toBe(esAdminPages.pages.registryAdmin.host);
+    expect(freshI18n.translateForLanguage('es', 'pages.registryAdmin.host')).not.toBe(en.pages.registryAdmin.host);
+    expect(freshI18n.translateForLanguage('en', 'pages.registryAdmin.host')).toBe(en.pages.registryAdmin.host);
+  });
 });

@@ -3,6 +3,14 @@ import { BrowserRouter as Router, Link, Navigate, Outlet, Route, Routes, useLoca
 
 import ErrorBoundary from './components/ErrorBoundary';
 import SkipToContentLink, { MAIN_CONTENT_ID } from './components/SkipToContentLink';
+import ShopModal from './components/ShopModal';
+import ShopCard from './components/ShopCard';
+import ShopTypography from './components/ShopTypography';
+import ShopSpin from './components/ShopSpin';
+import ShopEmpty from './components/ShopEmpty';
+import ShopStatistic from './components/ShopStatistic';
+import ShopDivider from './components/ShopDivider';
+import ShopSkeleton from './components/ShopSkeleton';
 import { AuthProvider } from './hooks/useAuth';
 import { useLanguage } from './i18n';
 import type { CartItem, UserProfile } from './types';
@@ -32,8 +40,32 @@ import './components/ShopAlert.css';
 import './components/PageFeedback.css';
 import './components/ShopSelect.css';
 import './components/ShopCascader.css';
+import './components/ShopModal.css';
+import './components/ShopCard.css';
+import './components/ShopTypography.css';
+import './components/ShopSpin.css';
+import './components/ShopEmpty.css';
+import './components/ShopStatistic.css';
+import './components/ShopDivider.css';
+import './components/ShopSkeleton.css';
 import './components/SkeletonLoader.css';
 import './styles/mobile-page-contrast.css';
+
+/**
+ * Shared tiny Shop* UI primitives anchored in the initial shell chunk so Webpack
+ * deduplicates them across all lazy storefront and admin route chunks instead of
+ * inlining 11–38 duplicate copies below splitChunks.minSize.
+ */
+export const SHARED_SHOP_PRIMITIVES = [
+  ShopModal,
+  ShopCard,
+  ShopTypography,
+  ShopSpin,
+  ShopEmpty,
+  ShopStatistic,
+  ShopDivider,
+  ShopSkeleton,
+] as const;
 
 /** Lightweight shell icons — keep ant-design icons package out of the App entry graph. */
 const ShellIcon: React.FC<{ path: string }> = ({ path }) => (
@@ -1674,5 +1706,7 @@ const App: React.FC = () => {
     </Router>
   );
 };
+
+Object.assign(App, { sharedShopPrimitives: SHARED_SHOP_PRIMITIVES });
 
 export default App;

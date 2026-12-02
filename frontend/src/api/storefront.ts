@@ -40,6 +40,7 @@ import type {
   ProductPublicPage,
   ProductQuestionPublic,
   PublicReview,
+  ReturnPreviewResponse,
   ReviewHelpfulToggleResponse,
   ReviewSortOption,
   ReviewStatsSummary,
@@ -1002,6 +1003,53 @@ export const orderApi = {
     },
     reorder: (id: number, options?: ApiRequestOptions) =>
         api.post<OrderReorderResponse>(`/orders/${toPathId(id)}/reorder`, null, withRequestOptions({}, options)),
+    previewReturn: (
+        orderId: number,
+        items?: OrderReturnItemSelection[],
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedItems = normalizeReturnItems(items);
+        const body = normalizedItems.length > 0 ? { items: normalizedItems } : {};
+        return api.post<ReturnPreviewResponse>(
+            `/orders/${toPathId(orderId)}/return-preview`,
+            body,
+            withRequestOptions({}, options),
+        );
+    },
+    previewGuestReturn: (
+        orderId: number,
+        payload: {
+            items?: OrderReturnItemSelection[];
+            guestEmail?: string;
+            orderNo?: string;
+            guestAccessToken?: string;
+        },
+        options?: ApiRequestOptions,
+    ) => {
+        const guestAuth = resolveGuestOrderAuth(payload, options);
+        const explicitToken = normalizeTextParam(payload?.guestAccessToken, 512);
+        const resolvedAuth = guestAuth || (explicitToken
+            ? {
+                body: { guestAccessToken: explicitToken },
+                config: anonymousRequestConfig(withRequestOptions({
+                    headers: { 'X-Guest-Access-Token': explicitToken },
+                }, options)),
+            }
+            : null);
+        if (!resolvedAuth) {
+            return Promise.reject(new Error('Order number and email are required'));
+        }
+        const normalizedItems = normalizeReturnItems(payload?.items);
+        const body = {
+            ...resolvedAuth.body,
+            ...(normalizedItems.length > 0 ? { items: normalizedItems } : {}),
+        };
+        return api.post<ReturnPreviewResponse>(
+            `/orders/guest/${toPathId(orderId)}/return-preview`,
+            body,
+            resolvedAuth.config,
+        );
+    },
     requestReturn: (
         id: number,
         payload: OrderReturnRequestPayload,

@@ -803,7 +803,9 @@
       },
       "cartMergePartialWithReason": "Moved {count} items from your guest cart; {failed} could not be merged ({reason})",
       "cartMergeFailed": "Could not merge {count} guest cart items. They were kept in your guest cart for review.",
-      "cartMergeFailedWithReason": "Could not merge {count} guest cart items ({reason}). They were kept for review."
+      "cartMergeFailedWithReason": "Could not merge {count} guest cart items ({reason}). They were kept for review.",
+      "guestOrderBannerTitle": "Finishing setup from your guest order",
+      "guestOrderBannerSubtitle": "Create your account with the same email to track orders, claim coupons, and earn loyalty points."
     },
     "support": {
       "title": "Online support",
@@ -1073,7 +1075,13 @@
       "maxClaimsPerUser": "Max Claims Per User",
       "discountPreview": "Preview: {orderAmount} order saves {savings}",
       "privateScope": "Private (Loyalty)",
-      "baseMxnInputHint": "Stored in base MXN regardless of display currency."
+      "baseMxnInputHint": "Stored in base MXN regardless of display currency.",
+      "cloneCoupon": "Duplicate",
+      "cloneCouponLoaded": "Coupon settings copied. Enter a new code if needed and save.",
+      "filterActive": "Active",
+      "filterPublicActive": "Public Active",
+      "filterExpiringSoon": "Expiring Soon",
+      "filterLowRemaining": "Low Remaining"
     },
     "cart": {
       "title": "Cart",
@@ -1229,7 +1237,8 @@
       "changeOptionTitle": "Change item option",
       "changeOptionConfirm": "Save option",
       "changeOptionUpdated": "Item option updated",
-      "changeOptionFailed": "Failed to update item option"
+      "changeOptionFailed": "Failed to update item option",
+      "walletChipApply": "Apply {code}"
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -1939,7 +1948,15 @@
       "guestJoinTitle": "Save this order & earn loyalty points",
       "guestJoinSubtitle": "Create your account with the same email to track shipments, manage returns, and unlock member rewards.",
       "guestJoinCta": "Create account & claim points",
-      "writeItemReview": "Write item review"
+      "writeItemReview": "Write item review",
+      "returnPreviewTitle": "Estimated Return Summary",
+      "returnPreviewEstimatedRefund": "Estimated refund",
+      "returnPreviewRemaining": "Remaining refundable",
+      "returnPreviewCouponReleased": "Full return will release your coupon back to your wallet.",
+      "returnPreviewPointsClawback": "Estimated loyalty points deduction: -{points} pts",
+      "returnPreviewWindowClosed": "The return window for this order has closed.",
+      "returnPreviewLoading": "Calculating estimated refund...",
+      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review."
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -2339,7 +2356,8 @@
       "emailPurgeSuccess": "Purged {count} email delivery logs",
       "emailDetailTitle": "Email delivery details",
       "emailDetailPreview": "View payload",
-      "emailNoReplayPermission": "Requires alerts resolve permission to replay email deliveries"
+      "emailNoReplayPermission": "Requires alerts resolve permission to replay email deliveries",
+      "emailBatchReplayConfirm": "Replay {count} selected failed/pending emails now?"
     },
     "ipBlacklistAdmin": {
       "title": "IP Blacklist",
@@ -3167,7 +3185,15 @@
       "stepOrdered": "Ordered",
       "stepPaid": "Paid",
       "stepShipped": "Shipped",
-      "stepDelivered": "Delivered"
+      "stepDelivered": "Delivered",
+      "returnPreviewTitle": "Estimated Return Summary",
+      "returnPreviewEstimatedRefund": "Estimated refund",
+      "returnPreviewRemaining": "Remaining refundable",
+      "returnPreviewCouponReleased": "Full return will release your coupon back to your wallet.",
+      "returnPreviewPointsClawback": "Estimated loyalty points deduction: -{points} pts",
+      "returnPreviewWindowClosed": "The return window for this order has closed.",
+      "returnPreviewLoading": "Calculating estimated refund...",
+      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review."
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -4073,7 +4099,11 @@
       "ledgerColDelta": "Delta",
       "ledgerColAfter": "Stock after",
       "ledgerColReference": "Reference",
-      "ledgerColActor": "Operator"
+      "ledgerColActor": "Operator",
+      "ledgerDateRangeStart": "Start date",
+      "ledgerDateRangeEnd": "End date",
+      "viewInLedger": "View in Ledger",
+      "healthFilterAll": "All stock levels"
     },
     "productAdmin": {
       "title": "Products",
@@ -5177,7 +5207,8 @@
       "permissionSummary": "{pages} pages · {actions} actions",
       "deactivateRoleWarningTitle": "Deactivate this admin role?",
       "deactivateRoleWarning": "Deactivating this role may restrict access for admin accounts currently assigned to it.",
-      "closeRoleModal": "Close role editor"
+      "closeRoleModal": "Close role editor",
+      "superAdminOnlyNote": "Super Admin exclusive permissions are managed separately and cannot be assigned to custom roles."
     },
     "legal": {
       "eyebrow": "ShopMX policies",
@@ -5359,7 +5390,12 @@
       "c360LoyaltyLoadFailed": "Failed to load customer loyalty profile",
       "c360Retry": "Retry",
       "c360InspectOrder": "Inspect order",
-      "c360AdjustPoints": "Adjust points"
+      "c360AdjustPoints": "Adjust points",
+      "copyTracking": "Copy Tracking",
+      "trackingCopied": "Tracking number copied",
+      "insertTrackingSnippet": "Insert Tracking Update",
+      "trackingSnippetInserted": "Tracking update inserted into reply",
+      "trackingSnippetTemplate": "Order {orderNo} shipped via {carrier}. Tracking number: {trackingNumber}."
     },
     "seckillAdmin": {
       "statusPermissionHint": "Publishing or pausing campaigns requires the seckill status permission."
@@ -5428,7 +5464,8 @@
       "changeOptionTitle": "Change item option",
       "changeOptionConfirm": "Save option",
       "changeOptionUpdated": "Item option updated",
-      "changeOptionFailed": "Failed to update item option"
+      "changeOptionFailed": "Failed to update item option",
+      "walletChipApply": "Apply {code}"
     }
   }
 }

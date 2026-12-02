@@ -4087,4 +4087,74 @@ const { adminApi } = require('./admin');
     expect(templateRes.rowCount).toBe(1);
     expect(templateRes.data).toBe(templateBlob);
   });
+
+  it('wires Round 10 return preview endpoints for authenticated and guest orders', async () => {
+    const { orderApi } = require('./storefront');
+    const previewPayload = {
+      estimatedRefundAmount: 199.5,
+      remainingRefundable: 300,
+      isFullReturn: false,
+      withinReturnWindow: true,
+      returnDeadline: '2026-12-20T00:00:00Z',
+      willReleaseCoupon: false,
+      estimatedLoyaltyClawbackPoints: 20,
+      lineBreakdown: [
+        {
+          orderItemId: 44,
+          productName: 'Premium Collar',
+          maxReturnableQty: 2,
+          requestedQty: 1,
+          estimatedLineRefund: 199.5,
+        },
+      ],
+    };
+
+    mockPost.mockResolvedValueOnce({ data: previewPayload });
+    const authRes = await orderApi.previewReturn(12, [{ orderItemId: 44, quantity: 1 }]);
+    expect(authRes.data).toEqual(previewPayload);
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/12/return-preview',
+      { items: [{ orderItemId: 44, quantity: 1 }] },
+      {},
+    );
+
+    mockPost.mockResolvedValueOnce({ data: previewPayload });
+    await orderApi.previewReturn(12);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/12/return-preview', {}, {});
+
+    mockPost.mockResolvedValueOnce({ data: previewPayload });
+    await orderApi.previewGuestReturn(12, {
+      orderNo: 'SO12',
+      guestAccessToken: 'guest-tok-99',
+      items: [{ orderItemId: 44, quantity: 1 }],
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/return-preview',
+      {
+        guestAccessToken: 'guest-tok-99',
+        orderNo: 'SO12',
+        items: [{ orderItemId: 44, quantity: 1 }],
+      },
+      expect.objectContaining({
+        skipAuthHeader: true,
+        headers: expect.objectContaining({ 'X-Guest-Access-Token': 'guest-tok-99' }),
+      }),
+    );
+
+    mockPost.mockResolvedValueOnce({ data: previewPayload });
+    await orderApi.previewGuestReturn(12, {
+      orderNo: 'SO12',
+      guestEmail: 'guest@example.com',
+    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/12/return-preview',
+      {
+        guestEmail: 'guest@example.com',
+        orderNo: 'SO12',
+      },
+      expect.objectContaining({ skipAuthHeader: true }),
+    );
+
+    await expect(orderApi.previewGuestReturn(12, {})).rejects.toThrow('Order number and email are required');
+  });
 });

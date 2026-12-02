@@ -3,7 +3,7 @@ import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { clearStoredAuthSession, userApi } from './api/core';
-import { AccessibleMessageLiveRegion, AuthStartupGate, RouteScrollReset } from './App';
+import { AccessibleMessageLiveRegion, AuthStartupGate, RouteScrollReset, SHARED_SHOP_PRIMITIVES } from './App';
 import { scrollAppToTop } from './utils/nativeScroll';
 import { LanguageProvider } from './i18n';
 import enLocale from './locales/en.json';
@@ -592,5 +592,29 @@ describe('AccessibleMessageLiveRegion', () => {
     expect(appCss).toContain('.shop-footer h2,');
     expect(appCss).toContain('--shop-z-compare-tray:');
     expect(appCss).toContain('.shop-compare-tray');
+  });
+
+  it('hoists and anchors the 8 shared Shop* primitives in the shell bundle to prevent cross-chunk duplication', () => {
+    const appSource = readAppSource();
+
+    expect(SHARED_SHOP_PRIMITIVES).toHaveLength(8);
+    SHARED_SHOP_PRIMITIVES.forEach((primitive) => {
+      expect(typeof primitive).toBe('function');
+    });
+
+    [
+      'ShopModal',
+      'ShopCard',
+      'ShopTypography',
+      'ShopSpin',
+      'ShopEmpty',
+      'ShopStatistic',
+      'ShopDivider',
+      'ShopSkeleton',
+    ].forEach((name) => {
+      expect(appSource).toContain(`import './components/${name}.css';`);
+      expect(appSource).toContain(`import ${name} from './components/${name}';`);
+    });
+    expect(appSource).toContain('Object.assign(App, { sharedShopPrimitives: SHARED_SHOP_PRIMITIVES });');
   });
 });
