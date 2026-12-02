@@ -42,12 +42,12 @@ jest.mock('../utils/bundle', () => ({
 }));
 
 const mockAddCompareProduct = jest.fn();
-const mockIsProductCompared = jest.fn(() => false);
+const mockIsProductCompared = jest.fn((_productId?: number) => false);
 const mockRemoveCompareProduct = jest.fn();
 
 jest.mock('../utils/productCompare', () => ({
   addCompareProduct: (...args: unknown[]) => mockAddCompareProduct(...args),
-  isProductCompared: (...args: unknown[]) => mockIsProductCompared(...args),
+  isProductCompared: (productId: number) => mockIsProductCompared(productId),
   removeCompareProduct: (...args: unknown[]) => mockRemoveCompareProduct(...args),
   MAX_COMPARE_ITEMS: 4,
 }));
