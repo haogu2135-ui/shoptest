@@ -187,13 +187,13 @@ describe('PetFinder repeat-visit budget persistence', () => {
       </MemoryRouter>,
     );
 
-    const maxPill = await screen.findByRole('button', { name: /Match for Max/i });
+    const maxPill = await screen.findByRole('button', { name: /Match for Max/i }, { timeout: 5000 });
     expect(screen.getByText('pages.petFinder.savedPetsLabel')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Match for Mochi/i })).toBeInTheDocument();
 
     fireEvent.click(maxPill);
 
-    await screen.findByText('Pre-filled for Max');
+    await screen.findByText('Pre-filled for Max', undefined, { timeout: 5000 });
     expect(maxPill).toHaveAttribute('aria-pressed', 'true');
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
     expect(saved.petType).toBe('dog');

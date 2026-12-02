@@ -6,8 +6,9 @@ import { createApiAbortController, productApi, cartApi, wishlistApi } from '../a
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
 import { buildBundleSpecs, getBundleInfo } from '../utils/bundle';
-import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
 import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
+
+const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import { selectCompatibleProductOption, type ProductOptionGroup } from '../utils/productOptions';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';

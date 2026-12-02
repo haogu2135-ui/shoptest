@@ -87,6 +87,7 @@ jest.mock('../i18n', () => {
     return key;
   };
   return {
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
     useLanguage: () => ({
       language: 'en',
       t,

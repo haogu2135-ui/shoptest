@@ -24,7 +24,7 @@ describe('ProductManagement type-safety guard', () => {
     expect(source).toContain('} catch (err: unknown) {');
     expect(source).toContain('if (isFormValidationError(error)) return;');
     expect(source).toContain('const rows = toProductVariantFormRows(previewVariants);');
-    expect(source).toContain('const rows = filteredProducts.map((product: Product) =>');
+    expect(source).toContain('const response = await adminApi.exportProductsCsv({');
     expect(source).toContain('render: (_: unknown, record: Product) => renderPrice(record)');
     expect(source).toContain('render: (_: unknown, record: Product) => {');
   });

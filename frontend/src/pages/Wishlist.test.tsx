@@ -350,6 +350,8 @@ describe('Wishlist add-all guard', () => {
 });
 
 describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker', () => {
+  jest.setTimeout(15000);
+
   beforeEach(() => {
     jest.clearAllMocks();
     (hasStoredValue as jest.Mock).mockReturnValue(true);

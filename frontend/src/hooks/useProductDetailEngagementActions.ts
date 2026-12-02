@@ -7,8 +7,9 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
-import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
 import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
+
+const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 

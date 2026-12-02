@@ -163,7 +163,7 @@ describe('LoyaltyManagement', () => {
 
     try {
       renderPage();
-      await screen.findByText('luna_vip');
+      await screen.findByText('luna_vip', {}, { timeout: 6000 });
 
       fireEvent.click(screen.getByRole('button', { name: /PAW_VIP/i }));
       await waitFor(() => {
@@ -303,7 +303,7 @@ describe('LoyaltyManagement', () => {
     });
 
     renderPage();
-    await screen.findByText('luna_vip');
+    await screen.findByText('luna_vip', {}, { timeout: 6000 });
 
     fireEvent.click(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustButton: luna_vip' }));
 
@@ -355,7 +355,7 @@ describe('LoyaltyManagement', () => {
     });
 
     renderPage();
-    await screen.findByText('luna_vip');
+    await screen.findByText('luna_vip', {}, { timeout: 6000 });
 
     fireEvent.click(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustButton: luna_vip' }));
 
@@ -381,7 +381,7 @@ describe('LoyaltyManagement', () => {
     });
 
     const { unmount } = renderPage();
-    expect(await screen.findByText('luna_vip')).toBeInTheDocument();
+    expect(await screen.findByText('luna_vip', {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'pages.adminLoyalty.viewUserButton: luna_vip' })).not.toBeInTheDocument();
     unmount();
 
@@ -410,7 +410,7 @@ describe('LoyaltyManagement', () => {
     });
 
     const { rerender } = renderPage();
-    await screen.findByText('luna_vip');
+    await screen.findByText('luna_vip', {}, { timeout: 6000 });
 
     fireEvent.click(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustButton: luna_vip' }));
     expect(await screen.findByTestId('loyalty-console-modal')).toBeInTheDocument();

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, loyaltyApi, productApi, wishlistApi } from '../api';
-import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
 import { useLanguage } from '../i18n';
 import type {
   BoughtTogetherProduct,
@@ -113,6 +112,8 @@ import { useProductDetailCommunityActions } from '../hooks/useProductDetailCommu
 import { useProductDetailRecommendationActions } from '../hooks/useProductDetailRecommendationActions';
 import { usePetProfiles } from '../hooks/usePetProfiles';
 import './ProductDetail.css';
+
+const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 
 
 const ProductDetail: React.FC = () => {

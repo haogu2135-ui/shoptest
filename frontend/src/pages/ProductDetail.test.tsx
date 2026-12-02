@@ -3,7 +3,15 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { cartApi, couponApi, loyaltyApi, petProfileApi, productApi, questionApi, reviewApi, wishlistApi } from '../api';
 import * as accessibleMessageModule from '../utils/accessibleMessage';
 import * as guestCartModule from '../utils/guestCart';
-import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
+import {
+  getLocalStorageItem,
+  getSessionStorageItem,
+  hasStoredValue,
+  removeLocalStorageItem,
+  removeSessionStorageItem,
+  setLocalStorageItem,
+  setSessionStorageItem,
+} from '../utils/safeStorage';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import { addAppScrollListener } from '../utils/nativeScroll';
 import { hasActiveStockAlert, loadActiveStockAlertIds, subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
@@ -601,7 +609,17 @@ describe('ProductDetail loading state', () => {
     jest.clearAllMocks();
     clearProductDetailSessionCaches();
     clearPetProfilesCache();
-    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
+    const sessionStore = (jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore;
+    sessionStore.clear();
+    (getSessionStorageItem as jest.Mock).mockImplementation((key: string) => sessionStore.get(key) || null);
+    (setSessionStorageItem as jest.Mock).mockImplementation((key: string, value: string) => {
+      sessionStore.set(key, value);
+      return true;
+    });
+    (removeSessionStorageItem as jest.Mock).mockImplementation((key: string) => {
+      sessionStore.delete(key);
+      return true;
+    });
     mockSuspendLazySubcomponents = false;
     window.requestAnimationFrame = window.requestAnimationFrame || ((callback: FrameRequestCallback) => window.setTimeout(callback, 0));
     window.cancelAnimationFrame = window.cancelAnimationFrame || ((handle: number) => window.clearTimeout(handle));
@@ -958,7 +976,17 @@ describe('ProductDetail polish and server review pagination', () => {
     (wishlistApi.check as jest.Mock).mockResolvedValue({ data: { wishlisted: false } });
     clearProductDetailSessionCaches();
     clearPetProfilesCache();
-    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
+    const sessionStore = (jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore;
+    sessionStore.clear();
+    (getSessionStorageItem as jest.Mock).mockImplementation((key: string) => sessionStore.get(key) || null);
+    (setSessionStorageItem as jest.Mock).mockImplementation((key: string, value: string) => {
+      sessionStore.set(key, value);
+      return true;
+    });
+    (removeSessionStorageItem as jest.Mock).mockImplementation((key: string) => {
+      sessionStore.delete(key);
+      return true;
+    });
     mockSuspendLazySubcomponents = false;
     (productApi.getRecommendations as jest.Mock).mockResolvedValue({ data: [] });
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({ data: [] });
@@ -2091,8 +2119,16 @@ describe('ProductDetail polish and server review pagination', () => {
 
   it('toggles compare in-place on PDP without navigating away to /compare', async () => {
     (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
-    (isProductCompared as jest.Mock).mockReturnValue(false);
-    (addCompareProduct as jest.Mock).mockReturnValue({ status: 'added', ids: [101] });
+    let compared = false;
+    (isProductCompared as jest.Mock).mockImplementation(() => compared);
+    (addCompareProduct as jest.Mock).mockImplementation(() => {
+      compared = true;
+      return { status: 'added', ids: [101] };
+    });
+    (removeCompareProduct as jest.Mock).mockImplementation(() => {
+      compared = false;
+      return [];
+    });
     const LocationProbe = () => {
       const loc = useLocation();
       return <span data-testid="pdp-location">{loc.pathname}</span>;
@@ -2115,8 +2151,7 @@ describe('ProductDetail polish and server review pagination', () => {
     expect(addCompareProduct).toHaveBeenCalledWith(expect.objectContaining({ id: 101 }));
     expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/101');
 
-    (isProductCompared as jest.Mock).mockReturnValue(true);
-    const activeCompareButtons = screen.getAllByRole('button', { name: /pages\.productList\.viewCompare: Smart feeder bowl/i });
+    const activeCompareButtons = await screen.findAllByRole('button', { name: /pages\.productList\.viewCompare: Smart feeder bowl/i });
     fireEvent.click(activeCompareButtons[0]);
     expect(removeCompareProduct).toHaveBeenCalledWith(101);
     expect(screen.getByTestId('pdp-location')).toHaveTextContent('/products/101');
@@ -2126,46 +2161,37 @@ describe('ProductDetail polish and server review pagination', () => {
     (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
     (questionApi.getByProduct as jest.Mock).mockResolvedValue({
       data: [
-        { id: 1, question: 'Is it dishwasher safe?', answer: 'Yes, top rack safe.', createdAt: '2026-05-01T10:00:00Z' },
-        { id: 2, question: 'Does it include a battery backup?', answer: '', createdAt: '2026-05-02T10:00:00Z' },
+        { id: 1, productId: 101, question: 'Is it dishwasher safe?', answer: 'Yes, top rack safe.', createdAt: '2026-05-01T10:00:00Z' },
+        { id: 2, productId: 101, question: 'Does it include a battery backup?', answer: '', createdAt: '2026-05-02T10:00:00Z' },
       ],
     });
 
-    const intersectionCallbacks: IntersectionObserverCallback[] = [];
-    const OriginalIO = window.IntersectionObserver;
-    window.IntersectionObserver = jest.fn((cb: IntersectionObserverCallback) => {
-      intersectionCallbacks.push(cb);
-      return { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn(), root: null, rootMargin: '', thresholds: [], takeRecords: () => [] };
-    }) as unknown as typeof IntersectionObserver;
-
-    try {
-      renderProductDetail();
-      await screen.findByRole('heading', { name: 'Smart feeder bowl' });
-
+    renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const scrollWarmupListener = (addAppScrollListener as jest.Mock).mock.calls[0]?.[0] as (() => void) | undefined;
+    if (scrollWarmupListener) {
       act(() => {
-        intersectionCallbacks.forEach((cb) => cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+        scrollWarmupListener();
       });
-
-      await screen.findByText('Is it dishwasher safe?');
-      expect(screen.getByRole('heading', { level: 2, name: 'pages.ask.title' })).toBeInTheDocument();
-
-      const answeredFilter = screen.getByRole('button', { name: 'Answered (1)' });
-      fireEvent.click(answeredFilter);
-      expect(answeredFilter).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByText('Is it dishwasher safe?')).toBeInTheDocument();
-      expect(screen.queryByText('Does it include a battery backup?')).not.toBeInTheDocument();
-
-      const allFilter = screen.getByRole('button', { name: 'All (2)' });
-      fireEvent.click(allFilter);
-      expect(screen.getByText('Does it include a battery backup?')).toBeInTheDocument();
-
-      const startersGroup = screen.getByTestId('product-qa-starters');
-      expect(startersGroup.querySelectorAll('[data-qa-starter]')).toHaveLength(3);
-      fireEvent.click(screen.getByRole('button', { name: "Which size fits my pet's weight and measurements?" }));
-      const textarea = screen.getByLabelText('pages.ask.title: Smart feeder bowl') as HTMLTextAreaElement;
-      expect(textarea.value).toBe("Which size fits my pet's weight and measurements?");
-    } finally {
-      window.IntersectionObserver = OriginalIO;
     }
+
+    await screen.findByText('Is it dishwasher safe?');
+    expect(screen.getByRole('heading', { level: 2, name: 'pages.ask.title' })).toBeInTheDocument();
+
+    const answeredFilter = screen.getByRole('button', { name: 'Answered (1)' });
+    fireEvent.click(answeredFilter);
+    expect(answeredFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Is it dishwasher safe?')).toBeInTheDocument();
+    expect(screen.queryByText('Does it include a battery backup?')).not.toBeInTheDocument();
+
+    const allFilter = screen.getByRole('button', { name: 'All (2)' });
+    fireEvent.click(allFilter);
+    expect(screen.getByText('Does it include a battery backup?')).toBeInTheDocument();
+
+    const startersGroup = screen.getByTestId('product-qa-starters');
+    expect(startersGroup.querySelectorAll('[data-qa-starter]')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: "Which size fits my pet's weight and measurements?" }));
+    const textarea = screen.getByLabelText('pages.ask.title: Smart feeder bowl') as HTMLTextAreaElement;
+    expect(textarea.value).toBe("Which size fits my pet's weight and measurements?");
   });
 });

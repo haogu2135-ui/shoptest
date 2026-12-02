@@ -5,7 +5,15 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageProvider } from '../i18n';
 import { brandApi, categoryApi, petProfileApi, productApi, wishlistApi } from '../api';
 import { addAppScrollListener, getAppScrollMetrics, scrollAppToTop } from '../utils/nativeScroll';
-import { getLocalStorageItem, hasStoredValue, removeLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
+import {
+  getLocalStorageItem,
+  getSessionStorageItem,
+  hasStoredValue,
+  removeLocalStorageItem,
+  removeSessionStorageItem,
+  setLocalStorageItem,
+  setSessionStorageItem,
+} from '../utils/safeStorage';
 import { clearProductListSessionCaches } from './productListHelpers';
 import { clearPetProfilesCache } from '../hooks/usePetProfiles';
 import { loadProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
@@ -330,16 +338,22 @@ describe('ProductList active result context', () => {
     clearProductListSessionCaches();
     clearPetProfilesCache();
     mockStorage.clear();
-    ((jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore).clear();
+    const sessionStore = (jest.requireMock('../utils/safeStorage') as { __mockSessionStore: Map<string, string> }).__mockSessionStore;
+    sessionStore.clear();
     mockStorage.set('shop-language', 'en');
     mockScrollMetrics = { scrollTop: 0, scrollHeight: 900, viewportHeight: 800 };
     mockScrollListener = undefined;
     jest.clearAllMocks();
     (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => mockStorage.get(key) || null);
+    (getSessionStorageItem as jest.Mock).mockImplementation((key: string) => sessionStore.get(key) || null);
     (hasStoredValue as jest.Mock).mockImplementation((key?: string) => (key ? mockStorage.has(key) : mockStorage.size > 0));
     (removeLocalStorageItem as jest.Mock).mockImplementation((key: string) => mockStorage.delete(key));
+    (removeSessionStorageItem as jest.Mock).mockImplementation((key: string) => sessionStore.delete(key));
     (setLocalStorageItem as jest.Mock).mockImplementation((key: string, value: string) => {
       mockStorage.set(key, value);
+    });
+    (setSessionStorageItem as jest.Mock).mockImplementation((key: string, value: string) => {
+      sessionStore.set(key, value);
     });
     (getAppScrollMetrics as jest.Mock).mockImplementation(() => mockScrollMetrics);
     (addAppScrollListener as jest.Mock).mockImplementation((listener: EventListenerOrEventListenerObject) => {
@@ -1246,7 +1260,8 @@ describe('ProductList active result context', () => {
     });
 
     renderProductList('/products');
-    const compareButton = await screen.findByRole('button', { name: /Compare: Smart feeder bowl/i });
+    await screen.findAllByText('Smart feeder bowl');
+    const compareButton = screen.getByRole('button', { name: /Compare: Smart feeder bowl/i });
     fireEvent.click(compareButton);
 
     await waitFor(() => {

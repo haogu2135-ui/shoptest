@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { BrandPublic, CategoryPublic, PetProfile, ProductPublic as Product } from '../types';
-import { COMPARE_UPDATED_EVENT } from '../components/CompareTray';
 import { flattenCategoryTree, getDisplayCategoryRoots, getLocalizedCategoryValue } from '../utils/categoryTree';
 import type { CategoryTreeNode } from '../utils/categoryTree';
 import { useLanguage } from '../i18n';
@@ -81,6 +80,8 @@ import { useProductListNavigation } from '../hooks/useProductListNavigation';
 import { useProductListDerivedCatalog } from '../hooks/useProductListDerivedCatalog';
 import { usePetProfiles } from '../hooks/usePetProfiles';
 import './ProductList.css';
+
+const COMPARE_UPDATED_EVENT = 'shop:compare-updated';
 
 const resolvePetSpeciesKeyword = (pet: PetProfile | null | undefined): string => {
   if (!pet) return '';
