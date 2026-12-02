@@ -284,7 +284,7 @@ jest.mock('../utils/selectedSpecs', () => ({
   formatSelectedSpecs: () => '',
 }));
 
-jest.mock('../components/AddOnAssistant', () => (props: { onAdd?: (product: Record<string, unknown>) => Promise<void> | void }) => {
+jest.mock('../components/AddOnAssistant', () => (props: Record<'onAdd', ((product: Record<string, unknown>) => Promise<void> | void) | undefined>) => {
   latestAddOnHandler = props.onAdd || null;
   return null;
 });
