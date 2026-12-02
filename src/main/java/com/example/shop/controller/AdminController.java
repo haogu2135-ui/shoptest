@@ -2596,13 +2596,13 @@ public class AdminController {
         String trimmed = value.trim();
         try {
             return LocalDateTime.parse(trimmed);
-        } catch (DateTimeParseException ignored) {
-            // Try offset datetime or date-only formats below
+        } catch (DateTimeParseException ex) {
+            log.debug("Inventory ledger filter {} is not ISO local date-time; trying offset format: {}", paramName, ex.getMessage());
         }
         try {
             return OffsetDateTime.parse(trimmed).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {
-            // Try date-only format below
+        } catch (DateTimeParseException ex) {
+            log.debug("Inventory ledger filter {} is not ISO offset date-time; trying date-only format: {}", paramName, ex.getMessage());
         }
         try {
             LocalDate date = LocalDate.parse(trimmed);
