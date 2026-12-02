@@ -1473,10 +1473,8 @@ public class PaymentService implements PaymentModule {
             return true;
         }
         if (paymentChannelConfig != null) {
-            PaymentChannelConfig.Channel channel = paymentChannelConfig == null
-                ? null
-                : paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
-            return channel != null && (channel.isStripeProvider() || channel.isMercadoPagoProvider());
+            PaymentChannelConfig.Channel channel = paymentChannelConfig.findConfigured(payment.getChannel()).orElse(null);
+            return (channel != null && channel.isStripeProvider()) || isMercadoPagoSyncTarget(payment, channel);
         }
         return false;
     }
