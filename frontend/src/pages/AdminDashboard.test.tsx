@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
 import message from '../components/ShopMessage';
@@ -228,6 +228,7 @@ jest.mock('../i18n', () => {
       language: 'en',
       t,
     }),
+    translateForLanguage: (_language: string, key: string, params?: Record<string, string | number>) => t(key, params),
   };
 });
 
@@ -1346,44 +1347,59 @@ describe('AdminDashboard mobile layout regression guards', () => {
   });
 
   it('wires actionable drilldowns for low-stock KPI, recent orders, low-stock list, and stock-alert demand, plus in-place retry on load failure', async () => {
+    const dashboardData = {
+      totalRevenue: 1200,
+      netRevenue: 1100,
+      totalOrders: 10,
+      totalUsers: 25,
+      totalProducts: 14,
+      pendingOrders: 2,
+      pendingPaymentOrders: 1,
+      pendingShipmentOrders: 1,
+      paidOrders: 8,
+      completedOrders: 6,
+      lowStockProducts: 2,
+      conversionRate: 80,
+      averageOrderValue: 120,
+      recentOrders: [
+        {
+          id: 701,
+          orderNo: 'ORD-2026-701',
+          userId: 12,
+          totalAmount: 299.5,
+          status: 'PENDING_SHIPMENT',
+          createdAt: '2026-12-02T12:00:00Z',
+        },
+      ],
+      orderStatusBreakdown: { PENDING_SHIPMENT: 1 },
+      lowStockList: [
+        { id: 301, name: 'Puppy Dental Chews', stock: 2, price: 89, categoryId: 1 },
+      ],
+      topStockAlertDemand: [
+        { productId: 302, productName: 'Deluxe Cat Condo', stock: 0, activeAlerts: 9 },
+      ],
+    };
+
+    const RouteProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="route-probe">{`${location.pathname}${location.search}`}</div>;
+    };
+
     (adminApi.getDashboard as jest.Mock)
       .mockRejectedValueOnce(new Error('dashboard offline'))
-      .mockResolvedValueOnce({
-        data: {
-          totalRevenue: 1200,
-          netRevenue: 1100,
-          totalOrders: 10,
-          totalUsers: 25,
-          totalProducts: 14,
-          pendingOrders: 2,
-          pendingPaymentOrders: 1,
-          pendingShipmentOrders: 1,
-          paidOrders: 8,
-          completedOrders: 6,
-          lowStockProducts: 2,
-          conversionRate: 80,
-          averageOrderValue: 120,
-          recentOrders: [
-            {
-              id: 701,
-              orderNo: 'ORD-2026-701',
-              userId: 12,
-              totalAmount: 299.5,
-              status: 'PENDING_SHIPMENT',
-              createdAt: '2026-12-02T12:00:00Z',
-            },
-          ],
-          orderStatusBreakdown: { PENDING_SHIPMENT: 1 },
-          lowStockList: [
-            { id: 301, name: 'Puppy Dental Chews', stock: 2, price: 89, categoryId: 1 },
-          ],
-          topStockAlertDemand: [
-            { productId: 302, productName: 'Deluxe Cat Condo', stock: 0, activeAlerts: 9 },
-          ],
-        },
-      });
+      .mockResolvedValue({ data: dashboardData });
 
-    render(<AdminDashboard />);
+    const renderWithRouter = () => render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/inventory" element={<RouteProbe />} />
+          <Route path="/admin/orders" element={<RouteProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const firstRender = renderWithRouter();
 
     // Error recovery retries in-place without window.location.reload
     const retryBtn = await screen.findByRole('button', { name: 'Retry loading dashboard' });
@@ -1392,24 +1408,26 @@ describe('AdminDashboard mobile layout regression guards', () => {
     expect(await screen.findByText('Puppy Dental Chews')).toBeInTheDocument();
     expect(adminApi.getDashboard).toHaveBeenCalledTimes(2);
 
-    // Low-stock KPI card drills into /admin/inventory?level=low
-    const lowStockCardBtn = screen.getByRole('button', { name: 'Inventory management: Low stock (2)' });
-    fireEvent.click(lowStockCardBtn);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?level=low');
+    // 1. Low-stock KPI card drills into /admin/inventory?level=low
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory management: Low stock (2)' }));
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/inventory?level=low');
+    firstRender.unmount();
 
-    // Recent Orders row action drills into /admin/orders?keyword=<orderNo>
-    const viewOrderBtn = screen.getByRole('button', { name: 'View order: ORD-2026-701' });
-    fireEvent.click(viewOrderBtn);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/orders?keyword=ORD-2026-701');
+    // 2. Recent Orders row action drills into /admin/orders?keyword=<orderNo>
+    const secondRender = renderWithRouter();
+    fireEvent.click(await screen.findByRole('button', { name: 'View order: ORD-2026-701' }));
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/orders?keyword=ORD-2026-701');
+    secondRender.unmount();
 
-    // Low Stock List item Restock drills into /admin/inventory?keyword=<productName>
-    const restockLowBtn = screen.getByRole('button', { name: 'Restock: Puppy Dental Chews' });
-    fireEvent.click(restockLowBtn);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?keyword=Puppy%20Dental%20Chews');
+    // 3. Low Stock List item Restock drills into /admin/inventory?keyword=<productName>
+    const thirdRender = renderWithRouter();
+    fireEvent.click(await screen.findByRole('button', { name: 'Restock: Puppy Dental Chews' }));
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/inventory?keyword=Puppy%20Dental%20Chews');
+    thirdRender.unmount();
 
-    // Top Stock-Alert Demand row Restock drills into /admin/inventory?keyword=<productName>
-    const restockDemandBtn = screen.getByRole('button', { name: 'Restock: Deluxe Cat Condo' });
-    fireEvent.click(restockDemandBtn);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/inventory?keyword=Deluxe%20Cat%20Condo');
+    // 4. Top Stock-Alert Demand row Restock drills into /admin/inventory?keyword=<productName>
+    renderWithRouter();
+    fireEvent.click(await screen.findByRole('button', { name: 'Restock: Deluxe Cat Condo' }));
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/inventory?keyword=Deluxe%20Cat%20Condo');
   });
 });

@@ -124,7 +124,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
       },
     });
     (adminApi.getProducts as jest.Mock).mockResolvedValue({
-      data: { items: [SAMPLE_PRODUCT], total: 1 },
+      data: { items: [SAMPLE_PRODUCT], total: 1, page: 0, size: 20, totalPages: 1 },
     });
     (adminApi.getProductCategories as jest.Mock).mockResolvedValue({
       data: [{ id: 1, name: 'Dog Food', level: 1 }],
