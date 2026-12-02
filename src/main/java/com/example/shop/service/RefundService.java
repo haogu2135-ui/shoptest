@@ -254,14 +254,13 @@ public class RefundService {
                 }
                 throw e;
             }
-            final String finalizedRefundReference = refundReference;
-            String combinedReference = appendRefundReference(payment.getRefundReference(), finalizedRefundReference);
+            final String finalizedRefundReference = appendRefundReference(payment.getRefundReference(), refundReference);
             if (partialRefund) {
                 BigDecimal cumulativeRefunded = alreadyRefundedAmount.add(effectiveRefundAmount).setScale(2, RoundingMode.HALF_UP);
                 return executeInNewTransaction(() -> finalizePartialRefundedPayment(
-                        payment.getId(), cumulativeRefunded, combinedReference, claimedStatus));
+                        payment.getId(), cumulativeRefunded, finalizedRefundReference, claimedStatus));
             }
-            return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), combinedReference));
+            return executeInNewTransaction(() -> finalizeRefundedPayment(payment.getId(), finalizedRefundReference));
         } finally {
             if (paymentId != null) {
                 inFlightRefundPaymentIds.remove(paymentId);

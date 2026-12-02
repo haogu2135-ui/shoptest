@@ -383,7 +383,7 @@ class Round6CommercialIntegrityTest {
         assertNull(valid.getReasonCode());
         assertNull(valid.getReason());
 
-        Coupon scoped = publicCoupon("PROD99", "ACTIVE", null, null, 100, 0, "PRODUCTS", new BigDecimal("10.00"));
+        Coupon scoped = publicCoupon("PROD99", "ACTIVE", null, null, 100, 0, "PRODUCT", new BigDecimal("10.00"));
         scoped.setApplicableProductIds("99");
         when(couponRepository.findByCodeIgnoreCase("PROD99")).thenReturn(Optional.of(scoped));
         Product otherProduct = new Product();
@@ -488,7 +488,7 @@ class Round6CommercialIntegrityTest {
                 adminRoleService);
 
         UserDetailsImpl csAdmin = new UserDetailsImpl(
-                77L, "cs_admin", "cs@example.com", "pw", "ADMIN", "CUSTOMER_SERVICE",
+                77L, "cs_admin", "cs@example.com", "ACTIVE", "pw",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         Authentication auth = new UsernamePasswordAuthenticationToken(csAdmin, null, csAdmin.getAuthorities());
 
@@ -726,7 +726,8 @@ class Round6CommercialIntegrityTest {
             st.execute("DROP TABLE IF EXISTS payments");
             st.execute("DROP TABLE IF EXISTS orders");
             st.execute("DROP TABLE IF EXISTS users");
-            st.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, username VARCHAR(64), email VARCHAR(120))");
+            st.execute("CREATE ALIAS IF NOT EXISTS SUBSTRING_INDEX AS $$ String substringIndex(String s, String delim, int count) { if (s == null || delim == null) return null; int idx = s.indexOf(delim); return idx < 0 ? s : s.substring(0, idx); } $$");
+            st.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, username VARCHAR(64), email VARCHAR(120), phone VARCHAR(60), status VARCHAR(30))");
             st.execute("CREATE TABLE orders ("
                     + "id BIGINT PRIMARY KEY, order_no VARCHAR(80), user_id BIGINT, total_amount DECIMAL(10,2), "
                     + "original_amount DECIMAL(10,2), discount_amount DECIMAL(10,2), shipping_fee DECIMAL(10,2), "
