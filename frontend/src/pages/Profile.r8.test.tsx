@@ -15,7 +15,9 @@ jest.mock('../api', () => ({
     getById: jest.fn(),
     cancel: jest.fn(),
     confirm: jest.fn(),
+    previewReturn: jest.fn(),
     reorder: jest.fn(),
+    requestReturn: jest.fn(),
   },
   paymentApi: { getChannels: jest.fn(), getByOrder: jest.fn(), create: jest.fn() },
   petProfileApi: { getMine: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
@@ -206,5 +208,81 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
       });
       await Promise.resolve();
     });
+  });
+
+  it('fetches debounced live return preview on Profile return modal open, updates on item selection, and degrades gracefully on error', async () => {
+    (orderApi.getMinePage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 502,
+            orderNo: 'SO-502',
+            status: 'DELIVERED',
+            returnable: true,
+            totalAmount: 300,
+            createdAt: '2026-12-01T12:00:00Z',
+          },
+        ],
+        total: 1,
+        hasNext: false,
+        page: 0,
+        size: 10,
+      },
+    });
+    (orderApi.getItems as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 901, productId: 401, quantity: 2, price: 150, productName: 'Ceramic Bowl' },
+      ],
+    });
+    (orderApi.previewReturn as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          estimatedRefundAmount: 300,
+          remainingRefundable: 0,
+          isFullReturn: true,
+          withinReturnWindow: true,
+          returnDeadline: '2026-12-30T00:00:00Z',
+          willReleaseCoupon: true,
+          estimatedLoyaltyClawbackPoints: 30,
+          lineBreakdown: [],
+        },
+      })
+      .mockRejectedValueOnce(new Error('Preview service down'));
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const returnBtn = await screen.findByRole('button', { name: /pages\.profile\.returnOrder/i });
+    fireEvent.click(returnBtn);
+
+    await waitFor(() => {
+      expect(orderApi.previewReturn).toHaveBeenCalledWith(502, undefined, { signal: expect.any(AbortSignal) });
+    }, { timeout: 2000 });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$300.00');
+      expect(document.querySelector('[data-return-preview-coupon-released="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-return-preview-points-clawback="true"]')).not.toBeNull();
+    });
+
+    const itemCheckbox = document.querySelector('[data-profile-return-items="true"] input[type="checkbox"]') as HTMLInputElement;
+    expect(itemCheckbox).not.toBeNull();
+    fireEvent.click(itemCheckbox);
+
+    await waitFor(() => {
+      expect(orderApi.previewReturn).toHaveBeenCalledWith(
+        502,
+        [{ orderItemId: 901, quantity: 2 }],
+        { signal: expect.any(AbortSignal) },
+      );
+    }, { timeout: 2000 });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-return-preview-unavailable="true"]')).not.toBeNull();
+    });
+    unmount();
   });
 });

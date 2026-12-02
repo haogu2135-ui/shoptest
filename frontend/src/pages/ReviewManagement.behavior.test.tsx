@@ -1,0 +1,118 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ReviewManagement from './ReviewManagement';
+import { adminApi } from '../api/admin';
+
+jest.mock('../api', () => ({
+  createApiAbortController: () => new AbortController(),
+}));
+
+jest.mock('../api/admin', () => ({
+  adminApi: {
+    getReviews: jest.fn(),
+    updateReviewStatus: jest.fn(),
+    replyReview: jest.fn(),
+    deleteReview: jest.fn(),
+    batchUpdateReviewStatus: jest.fn(),
+  },
+}));
+
+jest.mock('../hooks/useAdminPermissions', () => ({
+  useAdminPermissions: () => ({
+    error: null,
+    reloadPermissions: jest.fn(),
+    hasPermission: () => true,
+  }),
+}));
+
+jest.mock('../i18n', () => ({
+  useLanguage: () => ({
+    language: 'en' as const,
+    t: (key: string) => key,
+  }),
+}));
+
+jest.mock('../components/ShopMessage', () => ({
+  __esModule: true,
+  default: {
+    success: jest.fn(),
+    error: jest.fn(),
+    warning: jest.fn(),
+    info: jest.fn(),
+  },
+}));
+
+describe('ReviewManagement StrictMode & fatal error recovery behavior', () => {
+  jest.setTimeout(20000);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('loads reviews and executes reply mutations cleanly under React 18 StrictMode double-mount', async () => {
+    (adminApi.getReviews as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 101,
+            productId: 55,
+            productName: 'Deluxe Cat Tree',
+            username: 'mia',
+            rating: 5,
+            status: 'PENDING',
+            comment: 'Cats love it!',
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+        page: 1,
+        size: 20,
+        total: 1,
+        totalPages: 1,
+        summary: {
+          PENDING: 1,
+          LOW_RATING: 0,
+          NEEDS_REPLY: 1,
+          APPROVED: 0,
+          AVERAGE_RATING: 5,
+        },
+      },
+    });
+    (adminApi.replyReview as jest.Mock).mockResolvedValue({ data: {} });
+
+    render(
+      <React.StrictMode>
+        <MemoryRouter>
+          <ReviewManagement />
+        </MemoryRouter>
+      </React.StrictMode>,
+    );
+
+    expect(await screen.findByText('Deluxe Cat Tree')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /pages\.adminReviews\.replyAction: Deluxe Cat Tree/i }));
+    const replyBox = await screen.findByPlaceholderText('pages.adminReviews.replyPlaceholder');
+    fireEvent.change(replyBox, { target: { value: 'Thank you for your feedback!' } });
+    fireEvent.click(screen.getByRole('button', { name: /^pages\.adminReviews\.replyAction: Deluxe Cat Tree$/i }));
+
+    await waitFor(() => {
+      expect(adminApi.replyReview).toHaveBeenCalledWith(101, 'Thank you for your feedback!');
+    });
+  });
+
+  it('renders only PageError without metrics, toolbar, or empty table on fatal initial load failure', async () => {
+    (adminApi.getReviews as jest.Mock).mockRejectedValue(new Error('Reviews backend down'));
+
+    const { container } = render(
+      <MemoryRouter>
+        <ReviewManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('pages.adminReviews.loadErrorTitle')).toBeInTheDocument();
+    expect(container.querySelector('[data-admin-reviews-load-recovery="true"]')).toBeInTheDocument();
+    expect(container.querySelector('.review-ops-panel')).not.toBeInTheDocument();
+    expect(container.querySelector('.review-management-page__toolbar')).not.toBeInTheDocument();
+    expect(container.querySelector('.review-management-page__table')).not.toBeInTheDocument();
+  });
+});

@@ -4358,9 +4358,42 @@ a.cart-page__mobileItemTitle:focus-visible,
   padding: 6px 10px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 16px;
   background: #ffffff;
   color: #0f172a;
+}
+
+.cart-page__walletChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cart-page__walletChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #9cc7b0;
+  border-radius: 999px;
+  background: #eef9f2;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.cart-page__walletChip:hover:not(:disabled) {
+  background: #124734;
+  border-color: #124734;
+  color: #ffffff;
+}
+
+.cart-page__walletChip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .cart-page__promoApplied {
@@ -4486,4 +4519,26 @@ a.cart-page__mobileItemTitle:focus-visible,
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Round 10: Mobile >= 44px touch targets & 16px anti-zoom promo input */
+@media (max-width: 768px) {
+  .cart-page__changeOptionBtn {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .cart-page__optionPill {
+    min-height: 44px;
+  }
+
+  .cart-page__promoInput {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .cart-page__walletChip {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
 }

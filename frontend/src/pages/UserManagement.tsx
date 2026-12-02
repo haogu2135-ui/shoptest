@@ -32,6 +32,7 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
+import { downloadBlob } from '../utils/adminDownload';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
 import message from '../components/ShopMessage';
@@ -117,6 +118,8 @@ const UserManagement: React.FC = () => {
   const roleAssignLockRef = useRef(false);
   const statusToggleLockRef = useRef(false);
   const deleteUserLockRef = useRef(false);
+  const exportingLockRef = useRef(false);
+  const profileSubmitLockRef = useRef(false);
   // Filter edits refetch from page 1, but the operator's chosen page size must
   // survive that reset rather than snapping back to the default.
   const pageSizeRef = useRef(DEFAULT_USER_PAGE_SIZE);
@@ -275,6 +278,8 @@ const UserManagement: React.FC = () => {
       roleAssignLockRef.current = false;
       statusToggleLockRef.current = false;
       deleteUserLockRef.current = false;
+      exportingLockRef.current = false;
+      profileSubmitLockRef.current = false;
     };
   }, []);
 
@@ -391,6 +396,7 @@ const UserManagement: React.FC = () => {
   };
 
   const handleExport = async () => {
+    if (!mountedRef.current || exportingLockRef.current) return;
     if (!canExportUsers) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -399,20 +405,21 @@ const UserManagement: React.FC = () => {
       message.warning(userActionUnavailableMessage);
       return;
     }
+    exportingLockRef.current = true;
     setExporting(true);
     try {
       const res = await adminApi.exportUsers({ keyword: debouncedKeyword || undefined, role: roleFilter, status: statusFilter });
+      if (!mountedRef.current) return;
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'admin-users.csv';
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, 'admin-users.csv');
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.adminUsers.exportFailed'), language));
     } finally {
-      setExporting(false);
+      exportingLockRef.current = false;
+      if (mountedRef.current) {
+        setExporting(false);
+      }
     }
   };
 
@@ -463,7 +470,7 @@ const UserManagement: React.FC = () => {
   };
 
   const handleProfileSubmit = async () => {
-    if (!editingUser) return;
+    if (!mountedRef.current || profileSubmitLockRef.current || !editingUser) return;
     if (!canWriteUsers) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -472,25 +479,32 @@ const UserManagement: React.FC = () => {
       message.warning(userActionUnavailableMessage);
       return;
     }
+    profileSubmitLockRef.current = true;
     try {
       const values = await profileForm.validateFields();
+      if (!mountedRef.current) return;
       setProfileSubmitting(true);
       await adminApi.updateUser(editingUser.id, {
         address: values.address?.trim() || '',
       });
+      if (!mountedRef.current) return;
       message.success(t('pages.adminUsers.profileUpdated'));
       setEditingUser(null);
       fetchUsers(pageState.page, pageState.size);
     } catch (error: unknown) {
       if (isFormValidationError(error)) return;
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('messages.updateFailed'), language));
     } finally {
-      setProfileSubmitting(false);
+      profileSubmitLockRef.current = false;
+      if (mountedRef.current) {
+        setProfileSubmitting(false);
+      }
     }
   };
 
   const closeProfileModal = () => {
-    if (profileSubmitting) return;
+    if (profileSubmitting || profileSubmitLockRef.current) return;
     setEditingUser(null);
     profileForm.resetFields();
   };

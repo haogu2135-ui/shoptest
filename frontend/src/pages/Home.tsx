@@ -6,7 +6,7 @@ import { useMarket } from '../hooks/useMarket';
 import { getDisplayCategoryRoots } from '../utils/categoryTree';
 import { clearProductViewHistory, loadProductViewPreferences } from '../utils/productViewPreferences';
 import { needsOptionSelection } from '../utils/productOptions';
-import { buildLoginUrlFromWindow } from '../utils/authRedirect';
+import { buildLoginUrl, buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { loadGuestSupportContext } from '../utils/guestSupportContext';
 import { hasStoredValue } from '../utils/safeStorage';
@@ -175,7 +175,7 @@ const Home: React.FC = () => {
   const mobileQuickActions = buildHomeMobileQuickActionDescriptors({ t, isAuthenticated }).map((item) => {
     const onClick = () => {
       if (item.intent === 'orders') {
-        navigate(isAuthenticated ? '/profile?tab=orders' : buildLoginUrlFromWindow());
+        navigate(isAuthenticated ? '/profile?tab=orders' : buildLoginUrl('/profile?tab=orders'));
         return;
       }
       if (item.intent === 'cart') {
@@ -191,7 +191,7 @@ const Home: React.FC = () => {
         return;
       }
       if (item.intent === 'wishlist') {
-        navigate(isAuthenticated ? '/wishlist' : buildLoginUrlFromWindow());
+        navigate(isAuthenticated ? '/wishlist' : buildLoginUrl('/wishlist'));
         return;
       }
       if (item.intent === 'track') {

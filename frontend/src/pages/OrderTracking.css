@@ -2142,3 +2142,67 @@
     width: 100%;
   }
 }
+
+.order-tracking-page__returnPreview {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #d7e6dc;
+  border-radius: 10px;
+  background: #f8fbf9;
+}
+
+.order-tracking-page__returnPreviewHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.order-tracking-page__returnPreviewBody {
+  display: grid;
+  gap: 6px;
+}
+
+.order-tracking-page__returnPreviewRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.order-tracking-page__returnPreviewAmount {
+  color: #124734;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.order-tracking-page__returnPreviewLoading,
+.order-tracking-page__returnPreviewUnavailable {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.order-tracking-page__returnPreviewNote {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.order-tracking-page__returnPreviewNote--positive {
+  background: #eaf5ee;
+  color: #124734;
+}
+
+.order-tracking-page__returnPreviewNote--warning {
+  background: #fff7e6;
+  color: #874d00;
+}
+
+.order-tracking-page__returnPreviewAlert {
+  margin-top: 2px;
+}

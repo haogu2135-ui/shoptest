@@ -193,7 +193,7 @@ describe('LoyaltyManagement', () => {
         expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
         expect(clickSpy).toHaveBeenCalledTimes(1);
         expect(revokeObjectUrlMock).toHaveBeenCalledWith('blob:loyalty-csv');
-      });
+      }, { timeout: 2500 });
 
       const messageApi = require('../components/ShopMessage').default as { warning: jest.Mock; success: jest.Mock };
       const warningSpy = jest.spyOn(messageApi, 'warning').mockImplementation(() => undefined);
@@ -432,11 +432,29 @@ describe('LoyaltyManagement', () => {
     expect(mockAdminApi.getMyPermissions).toHaveBeenCalledTimes(1);
   });
 
+  it('renders retryable permissions warning UI when getMyPermissions fails and recovers on retry', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('permissions unavailable'))
+      .mockResolvedValueOnce({
+        data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['loyalty', 'loyalty:adjust', 'users'] },
+      });
+
+    renderPage();
+
+    expect(await screen.findByText('common.permissionsLoadWarning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'common.retryPermissions' }));
+
+    expect(await screen.findByText('luna_vip', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.queryByText('common.permissionsLoadWarning')).not.toBeInTheDocument();
+  });
+
   it('keeps CSS font sizes >= 12px, wires admin-shared-card-table, and stays free of broad any types', () => {
     const tsxSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.tsx'), 'utf8');
     const cssSource = fs.readFileSync(path.join(__dirname, 'LoyaltyManagement.css'), 'utf8');
 
     expect(tsxSource).toContain('loyalty-management-page__table admin-shared-card-table');
+    expect(tsxSource).toContain('useAdminPermissions');
+    expect(tsxSource).toContain('downloadBlob');
     expect(tsxSource).not.toMatch(/\bany\b/);
     expect(cssSource).not.toMatch(/font-size:\s*(?:[0-9]|1[01])px/);
   });

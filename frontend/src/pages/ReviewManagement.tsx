@@ -193,12 +193,15 @@ const ReviewManagement: React.FC = () => {
     }
   }, [debouncedKeyword, language, quickFilter, statusFilter, t]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    reviewFetchSeqRef.current += 1;
-    reviewAbortRef.current?.abort();
-    reviewAbortRef.current = null;
-    mutationRef.current = false;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      reviewFetchSeqRef.current += 1;
+      reviewAbortRef.current?.abort();
+      reviewAbortRef.current = null;
+      mutationRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -559,6 +562,21 @@ const ReviewManagement: React.FC = () => {
           )}
         />
       ) : null}
+      {loadError && !reviewSnapshotLoaded ? (
+        <div className="review-management-page__error" data-admin-reviews-load-recovery="true">
+          <PageError
+            title={t('pages.adminReviews.loadErrorTitle')}
+            description={loadError}
+            actions={[
+              { key: 'retry', label: t('common.retry'), onClick: () => { void fetchReviews(pageState.page || 1, pageState.size || pageSizeRef.current); }, type: 'primary' },
+              { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
+              { key: 'products', label: t('pages.adminDashboard.products'), onClick: () => navigate('/admin/products'), type: 'default' },
+              { key: 'orders', label: t('pages.adminDashboard.orders'), onClick: () => navigate('/admin/orders'), type: 'default' },
+            ]}
+          />
+        </div>
+      ) : (
+        <>
       <section className="review-ops-panel">
         <div className="review-ops-panel__copy">
           <span>{t('pages.adminReviews.opsEyebrow')}</span>
@@ -718,20 +736,6 @@ const ReviewManagement: React.FC = () => {
         />
       ) : null}
 
-      {loadError && !reviewSnapshotLoaded ? (
-        <div className="review-management-page__error" data-admin-reviews-load-recovery="true">
-          <PageError
-            title={t('pages.adminReviews.loadErrorTitle')}
-            description={loadError}
-            actions={[
-              { key: 'retry', label: t('common.retry'), onClick: () => { void fetchReviews(pageState.page || 1, pageState.size || pageSizeRef.current); }, type: 'primary' },
-              { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
-              { key: 'products', label: t('pages.adminDashboard.products'), onClick: () => navigate('/admin/products'), type: 'default' },
-              { key: 'orders', label: t('pages.adminDashboard.orders'), onClick: () => navigate('/admin/orders'), type: 'default' },
-            ]}
-          />
-        </div>
-      ) : null}
       <Table
         className="review-management-page__table"
         columns={columns}
@@ -754,11 +758,12 @@ const ReviewManagement: React.FC = () => {
           showTotal: (total) => `${t('pages.adminReviews.total', { count: total })} | ${pageState.totalPages ? `${pageState.page}/${pageState.totalPages}` : '0/0'}`,
           onChange: (page, pageSize) => fetchReviews(page, pageSize),
         }}
-        locale={{ emptyText: loadError && !reviewSnapshotLoaded ? t('pages.adminReviews.loadErrorTitle') : undefined }}
         bordered
         size="middle"
         scroll={{ x: 1730 }}
       />
+        </>
+      )}
       <ShopModal
         className="profile-mobile-safe-modal review-management-page__replyModal"
         open={!!replyTarget}

@@ -41,6 +41,7 @@ import {
 } from '../utils/orderOperationsConfig';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
+import { downloadBlob, readExportTruncatedMeta } from '../utils/adminDownload';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -329,6 +330,9 @@ const OrderManagement: React.FC = () => {
   const refundingLockRef = useRef(false);
   const batchShippingLockRef = useRef(false);
   const csvShipLockRef = useRef(false);
+  const statusUpdatingLockRef = useRef<Set<number>>(new Set());
+  const addingNoteLockRef = useRef(false);
+  const exportingLockRef = useRef(false);
   const canExportOrders = hasPermission(ORDER_EXPORT_PERMISSION);
   const canUpdateOrderStatus = hasPermission(ORDER_STATUS_PERMISSION);
   const canFulfillOrders = hasPermission(ORDER_FULFILLMENT_PERMISSION);
@@ -454,6 +458,9 @@ const OrderManagement: React.FC = () => {
     refundingLockRef.current = false;
     batchShippingLockRef.current = false;
     csvShipLockRef.current = false;
+    statusUpdatingLockRef.current.clear();
+    addingNoteLockRef.current = false;
+    exportingLockRef.current = false;
     };
   }, []);
 
@@ -550,6 +557,9 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleStatusChange = async (orderId: number, newStatus: string, rejectionReason?: string) => {
+    if (!mountedRef.current || statusUpdatingLockRef.current.has(orderId)) {
+      return;
+    }
     if (orderActionDisabled) {
       message.warning(orderActionUnavailableMessage);
       return;
@@ -562,6 +572,7 @@ const OrderManagement: React.FC = () => {
     if (statusUpdatingIds.includes(orderId)) {
       return;
     }
+    statusUpdatingLockRef.current.add(orderId);
     try {
       setStatusUpdatingIds((current) => [...current, orderId]);
       const trimmedRejectionReason = rejectionReason?.trim();
@@ -570,13 +581,18 @@ const OrderManagement: React.FC = () => {
       } else {
         await adminApi.updateOrderStatus(orderId, newStatus);
       }
+      if (!mountedRef.current) return;
       message.success(t('pages.adminOrders.statusUpdated'));
       fetchOrders({ status: filterStatus, quick: quickFilter, search: debouncedSearchText, invoiceRequested: invoiceRequestedParam, page: orderPage.page, size: orderPage.size });
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       const msg = getApiErrorMessage(err, t('messages.updateFailed'), language);
       message.error(msg);
     } finally {
-      setStatusUpdatingIds((current) => current.filter((id) => id !== orderId));
+      statusUpdatingLockRef.current.delete(orderId);
+      if (mountedRef.current) {
+        setStatusUpdatingIds((current) => current.filter((id) => id !== orderId));
+      }
     }
   };
 
@@ -855,7 +871,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleAddOrderNote = async () => {
-    if (!detailOrder || addingNote || orderActionDisabled) return;
+    if (!mountedRef.current || addingNoteLockRef.current || !detailOrder || addingNote || orderActionDisabled) return;
     if (!canAddOrderNotes) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -863,6 +879,7 @@ const OrderManagement: React.FC = () => {
     const trimmed = newNoteContent.trim();
     if (!trimmed) return;
     const targetOrderId = detailOrder.id;
+    addingNoteLockRef.current = true;
     setAddingNote(true);
     try {
       const res = await adminApi.addOrderNote(targetOrderId, trimmed);
@@ -902,6 +919,7 @@ const OrderManagement: React.FC = () => {
       if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('pages.adminOrders.internalNotesFailed'), language));
     } finally {
+      addingNoteLockRef.current = false;
       if (mountedRef.current) {
         setAddingNote(false);
       }
@@ -1400,6 +1418,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleExport = async () => {
+    if (!mountedRef.current || exportingLockRef.current) return;
     if (!canExportOrders) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -1408,6 +1427,7 @@ const OrderManagement: React.FC = () => {
       message.warning(orderActionUnavailableMessage);
       return;
     }
+    exportingLockRef.current = true;
     setExporting(true);
     try {
       const res = await adminApi.exportOrdersCsv({
@@ -1416,29 +1436,30 @@ const OrderManagement: React.FC = () => {
         quick: quickFilter,
         invoiceRequested: invoiceRequestedParam,
       });
+      if (!mountedRef.current) return;
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
       const invoiceSuffix = invoiceRequestedParam === true
         ? 'cfdi'
         : invoiceRequestedParam === false
           ? 'no-invoice'
           : '';
       const suffix = [filterStatus, quickFilter, invoiceSuffix, debouncedSearchText ? 'search' : ''].filter(Boolean).join('-');
-      link.href = url;
-      link.download = `orders${suffix ? '-' + suffix : ''}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
-      if (String(res.headers?.['x-export-truncated']) === 'true') {
+      downloadBlob(blob, `orders${suffix ? '-' + suffix : ''}.csv`);
+      const exportMeta = readExportTruncatedMeta(res);
+      if (exportMeta.truncated) {
         message.warning(t('pages.adminOrders.exportTruncated', {
-          returned: res.headers?.['x-export-returned'] || '',
-          total: res.headers?.['x-export-total'] || '',
+          returned: exportMeta.returned ?? '',
+          total: exportMeta.total ?? '',
         }));
       }
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.adminOrders.exportFailed'), language));
     } finally {
-      setExporting(false);
+      exportingLockRef.current = false;
+      if (mountedRef.current) {
+        setExporting(false);
+      }
     }
   };
 

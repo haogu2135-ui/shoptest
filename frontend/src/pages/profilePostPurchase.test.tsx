@@ -380,4 +380,163 @@ describe('Profile post-purchase Round 3 fixes', () => {
     expect(container.querySelector('[data-profile-order-stepper="CANCELLED"]')).toBeNull();
     unmount();
   });
+
+  it('enables card-level Write a review button for both DELIVERED and COMPLETED orders in ProfileOrdersPanel', () => {
+    const navigate = jest.fn();
+    const orders: OrderCustomer[] = [
+      { id: 10, orderNo: 'SO-10', totalAmount: 99, status: 'DELIVERED', createdAt: '2026-12-01T10:00:00Z' },
+      { id: 11, orderNo: 'SO-11', totalAmount: 85, status: 'COMPLETED', createdAt: '2026-12-01T10:00:00Z' },
+      { id: 12, orderNo: 'SO-12', totalAmount: 70, status: 'SHIPPED', createdAt: '2026-12-01T10:00:00Z' },
+    ];
+    const itemsByOrderId: Record<number, OrderItemCustomer[]> = {
+      10: [{ id: 100, productId: 301, quantity: 1, price: 99, productName: 'Delivered Harness' }],
+      11: [{ id: 101, productId: 302, quantity: 1, price: 85, productName: 'Completed Collar' }],
+      12: [{ id: 102, productId: 303, quantity: 1, price: 70, productName: 'Shipped Leash' }],
+    };
+
+    const { container, unmount } = render(
+      <ProfileOrdersPanel
+        afterSaleCount={0}
+        afterSaleFocusText="None"
+        afterSaleStatuses={[]}
+        confirmReceiptOrder={jest.fn()}
+        dateLocale="en-US"
+        fetchOrders={jest.fn()}
+        filteredOrders={orders}
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => String(status || '')}
+        getOrderActionHint={() => ({ title: 'Next', text: 'Details', tone: 'ship' })}
+        getOrderStatusColor={() => 'green'}
+        handleCancelOrder={jest.fn()}
+        handleContinuePayment={jest.fn()}
+        handleTrackShipment={jest.fn()}
+        handleViewOrder={jest.fn()}
+        isPaymentReturnIncomplete={false}
+        isPaymentReturnSuccess={false}
+        isReturnableOrder={() => false}
+        language="en"
+        navigate={navigate}
+        openProductDetail={jest.fn()}
+        openReturnModal={jest.fn()}
+        openSupport={jest.fn()}
+        orderItemPreviewFailedByOrderId={{}}
+        orderItemsByOrderId={itemsByOrderId}
+        orderListContextLabel="Orders"
+        orderSearchInputLabel="Search"
+        orderSearchText=""
+        orderStatusFilter="all"
+        orderStatusTabs={[{ key: 'all', label: 'All' }]}
+        orders={orders}
+        ordersLoadFailed={false}
+        ordersStale={false}
+        payingOrderId={null}
+        paymentReturnOrderNo=""
+        paymentReturnStatus=""
+        profileOrderItemName={(item) => item.productName || `#${item.productId}`}
+        returnApprovedCount={0}
+        returnableOrdersCount={0}
+        setOrderSearchText={jest.fn()}
+        setOrderStatusFilter={jest.fn()}
+        setReturnShipmentOrder={jest.fn()}
+        setReturnTrackingNumber={jest.fn()}
+        t={translate}
+      />,
+    );
+
+    const reviewButtons = Array.from(container.querySelectorAll('.profile-order-card__reviewBtn'));
+    expect(reviewButtons).toHaveLength(2);
+    fireEvent.click(reviewButtons[0]);
+    expect(navigate).toHaveBeenCalledWith('/products/301#reviews');
+    fireEvent.click(reviewButtons[1]);
+    expect(navigate).toHaveBeenCalledWith('/products/302#reviews');
+    unmount();
+  });
+
+  it('renders live return preview summary and degrades gracefully when preview is unavailable in ProfileReturnModals', () => {
+    const returnOrder: OrderCustomer = {
+      id: 92,
+      orderNo: 'SO-92',
+      totalAmount: 200,
+      status: 'DELIVERED',
+    };
+
+    const { rerender, unmount } = render(
+      <ProfileReturnModals
+        dateLocale="en-US"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        handleReturnOrder={jest.fn()}
+        handleSubmitReturnShipment={jest.fn()}
+        requestingReturn={false}
+        returnPreview={{
+          estimatedRefundAmount: 140,
+          remainingRefundable: 60,
+          isFullReturn: false,
+          withinReturnWindow: false,
+          returnDeadline: '2026-12-01T00:00:00Z',
+          willReleaseCoupon: true,
+          estimatedLoyaltyClawbackPoints: 25,
+          lineBreakdown: [],
+        }}
+        returnPreviewLoading={false}
+        returnPreviewUnavailable={false}
+        returnReason="Item arrived damaged"
+        returnReasonInputLabel="Return reason"
+        returnRequestOrder={returnOrder}
+        returnShipmentOrder={null}
+        returnTrackingInputLabel="Return tracking"
+        returnTrackingNumber=""
+        setReturnReason={jest.fn()}
+        setReturnRequestOrder={jest.fn()}
+        setReturnShipmentOrder={jest.fn()}
+        setReturnTrackingNumber={jest.fn()}
+        setTrackingVisible={jest.fn()}
+        submitReturnRequestActionLabel="Submit Return"
+        submitReturnShipmentActionLabel="Submit Shipment"
+        submittingReturnShipment={false}
+        t={translate}
+        trackingVisible={false}
+      />,
+    );
+
+    const previewBox = document.querySelector('[data-profile-return-preview="true"]');
+    expect(previewBox).not.toBeNull();
+    expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$140.00');
+    expect(document.querySelector('[data-return-preview-remaining="true"]')).toHaveTextContent('$60.00');
+    expect(document.querySelector('[data-return-preview-coupon-released="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-return-preview-points-clawback="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-return-preview-window-closed="true"]')).toBeTruthy();
+
+    rerender(
+      <ProfileReturnModals
+        dateLocale="en-US"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        handleReturnOrder={jest.fn()}
+        handleSubmitReturnShipment={jest.fn()}
+        requestingReturn={false}
+        returnPreview={null}
+        returnPreviewLoading={false}
+        returnPreviewUnavailable
+        returnReason="Item arrived damaged"
+        returnReasonInputLabel="Return reason"
+        returnRequestOrder={returnOrder}
+        returnShipmentOrder={null}
+        returnTrackingInputLabel="Return tracking"
+        returnTrackingNumber=""
+        setReturnReason={jest.fn()}
+        setReturnRequestOrder={jest.fn()}
+        setReturnShipmentOrder={jest.fn()}
+        setReturnTrackingNumber={jest.fn()}
+        setTrackingVisible={jest.fn()}
+        submitReturnRequestActionLabel="Submit Return"
+        submitReturnShipmentActionLabel="Submit Shipment"
+        submittingReturnShipment={false}
+        t={translate}
+        trackingVisible={false}
+      />,
+    );
+
+    expect(document.querySelector('[data-return-preview-unavailable="true"]')).toHaveTextContent('pages.profile.returnPreviewUnavailable');
+    expect(screen.getByRole('button', { name: 'Submit Return' })).not.toBeDisabled();
+    unmount();
+  });
 });

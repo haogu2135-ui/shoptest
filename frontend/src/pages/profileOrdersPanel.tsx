@@ -451,8 +451,10 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                   const buyAgainActionLabel = `${t('pages.profile.buyAgain')}: ${orderLabel}`;
                   const writeReviewActionLabel = t('pages.profile.writeReviewAria', { orderNo: order.orderNo || order.id });
                   const isBuyingAgainThisOrder = reorderingOrderId === order.id;
-                  const canWriteReview = order.status === 'COMPLETED' && Boolean(primaryItem?.productId);
-                  const fulfillmentStepIndex = PROFILE_FULFILLMENT_STEP_INDEX[String(order.status || '').trim().toUpperCase()];
+                  const normalizedOrderStatus = String(order.status || '').trim().toUpperCase();
+                  const canWriteReview = (normalizedOrderStatus === 'COMPLETED' || normalizedOrderStatus === 'DELIVERED')
+                    && Boolean(primaryItem?.productId);
+                  const fulfillmentStepIndex = PROFILE_FULFILLMENT_STEP_INDEX[normalizedOrderStatus];
                   const fulfillmentSteps = fulfillmentStepIndex !== undefined
                     ? [
                         { key: 'ordered', label: t('pages.profile.stepOrdered') },

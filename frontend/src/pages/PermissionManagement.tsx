@@ -16,8 +16,16 @@ import {
   ADMIN_NAV_PAGE_PERMISSIONS,
   ADMIN_PAGE_PERMISSIONS,
   ADMIN_PERMISSION_FALLBACK_LABELS,
-  LOYALTY_ADJUST_PERMISSION,
-  LOYALTY_PAGE_PERMISSION,
+  AUDIT_LOGS_PURGE_PERMISSION,
+  CONFIG_CENTER_APPLY_PERMISSION,
+  CONFIG_CENTER_PAGE_PERMISSION,
+  CONFIG_CENTER_PUBLISH_PERMISSION,
+  DOCKER_ACTION_PERMISSION,
+  DOCKER_PAGE_PERMISSION,
+  DOCKER_READ_PERMISSION,
+  LOGS_DEBUG_PERMISSION,
+  LOGS_DOWNLOAD_PERMISSION,
+  LOGS_PAGE_PERMISSION,
   PERMISSIONS_PAGE_PERMISSION,
   SYSTEM_PAGE_PERMISSION,
   SYSTEM_STATUS_PERMISSION,
@@ -26,6 +34,7 @@ import {
   isSuperAdminRole,
 } from '../utils/roles';
 import { csvRow } from '../utils/csvExport';
+import { downloadBlob } from '../utils/adminDownload';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import ShopButton from '../components/ShopButton';
@@ -40,24 +49,25 @@ import './PermissionManagement.css';
 const Title = ShopTypography.Title;
 const Text = ShopTypography.Text;
 const RESERVED_ROLE_CODES = new Set(['USER', 'ADMIN', 'SUPER_ADMIN']);
-const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>([
+export const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>([
   PERMISSIONS_PAGE_PERMISSION,
+  DOCKER_PAGE_PERMISSION,
+  DOCKER_READ_PERMISSION,
+  DOCKER_ACTION_PERMISSION,
+  CONFIG_CENTER_PAGE_PERMISSION,
+  CONFIG_CENTER_APPLY_PERMISSION,
+  CONFIG_CENTER_PUBLISH_PERMISSION,
+  LOGS_PAGE_PERMISSION,
+  LOGS_DEBUG_PERMISSION,
+  LOGS_DOWNLOAD_PERMISSION,
   SYSTEM_PAGE_PERMISSION,
   SYSTEM_STATUS_PERMISSION,
+  AUDIT_LOGS_PURGE_PERMISSION,
 ]);
-const EXTRA_CUSTOM_ROLE_PERMISSIONS = [LOYALTY_PAGE_PERMISSION, LOYALTY_ADJUST_PERMISSION] as const;
-const EXTRA_PERMISSION_LABEL_KEYS: Record<string, string> = {
-  [LOYALTY_PAGE_PERMISSION]: 'adminLayout.loyalty',
-  [LOYALTY_ADJUST_PERMISSION]: 'adminLayout.loyaltyAdjustActions',
-};
-const CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS = Array.from(new Set([
-  ...ADMIN_PAGE_PERMISSIONS.filter((permission) => !CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission)),
-  ...EXTRA_CUSTOM_ROLE_PERMISSIONS,
-]));
-const NAV_PERMISSION_SET = new Set<string>([
-  ...ADMIN_NAV_PAGE_PERMISSIONS,
-  LOYALTY_PAGE_PERMISSION,
-]);
+const CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS = Array.from(new Set(
+  ADMIN_PAGE_PERMISSIONS.filter((permission) => !CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission)),
+));
+const NAV_PERMISSION_SET = new Set<string>(ADMIN_NAV_PAGE_PERMISSIONS);
 const COLLAPSED_PERMISSION_TAG_LIMIT = 8;
 
 type PermissionGroupSpec = {
@@ -71,7 +81,7 @@ const PERMISSION_GROUP_SPECS: PermissionGroupSpec[] = [
   { key: 'catalog', labelKey: 'adminLayout.groupCatalog', prefixes: ['products', 'brands', 'categories', 'pet-gallery'] },
   { key: 'orders', labelKey: 'adminLayout.groupOrders', prefixes: ['orders', 'logistics-carriers', 'coupons', 'seckill', 'announcements'] },
   { key: 'customers', labelKey: 'adminLayout.groupCustomers', prefixes: ['users', 'loyalty', 'support', 'reviews', 'questions', 'notifications'] },
-  { key: 'system', labelKey: 'adminLayout.groupSystem', prefixes: ['system', 'registry', 'config-center', 'traffic-control', 'alerts', 'bugs', 'audit-logs', 'ip-blacklist', 'logs'] },
+  { key: 'system', labelKey: 'adminLayout.groupSystem', prefixes: ['system', 'docker', 'registry', 'config-center', 'traffic-control', 'alerts', 'bugs', 'audit-logs', 'ip-blacklist', 'logs'] },
 ];
 
 const matchesPermissionPrefix = (permission: string, prefix: string) => (
@@ -132,8 +142,6 @@ const PermissionManagement: React.FC = () => {
   const savingRef = useRef(false);
 
   const formatPermissionLabel = useCallback((permission: string) => {
-    const extraLabelKey = EXTRA_PERMISSION_LABEL_KEYS[permission];
-    if (extraLabelKey) return t(extraLabelKey);
     const labelKey = adminPermissionLabelKey(permission);
     const fallbackLabel = ADMIN_PERMISSION_FALLBACK_LABELS[permission];
     return fallbackLabel ? t(labelKey, { defaultValue: fallbackLabel }) : t(labelKey);
@@ -343,12 +351,7 @@ const PermissionManagement: React.FC = () => {
       .map((row) => csvRow(row))
       .join('\r\n');
     const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'admin-roles.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, 'admin-roles.csv');
   };
 
   const pageLabel = t('pages.permissions.title');
@@ -602,6 +605,12 @@ const PermissionManagement: React.FC = () => {
               description={t('pages.permissions.deactivateRoleWarning')}
             />
           ) : null}
+          <ShopAlert
+            className="permission-management-page__alert"
+            type="info"
+            showIcon
+            message={t('pages.permissions.superAdminOnlyNote')}
+          />
           <Form.Item name="permissions" label={t('pages.permissions.permissionPages')} rules={[{ required: true }]}>
             <ShopCheckboxGroup
               className="permission-management-page__checkboxGroup"

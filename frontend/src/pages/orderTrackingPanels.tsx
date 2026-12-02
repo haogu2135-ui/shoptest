@@ -12,7 +12,7 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse } from '../types';
+import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, ReturnPreviewResponse } from '../types';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
@@ -145,6 +145,9 @@ t: OrderTrackingTranslate;
   handleRemoveReturnImage?: (url: string) => void;
   selectedReturnQuantities?: Record<number, number>;
   setSelectedReturnQuantities?: React.Dispatch<React.SetStateAction<Record<number, number>>>;
+  returnPreview?: ReturnPreviewResponse | null;
+  returnPreviewLoading?: boolean;
+  returnPreviewUnavailable?: boolean;
   cancelPreShipmentOpen?: boolean;
   setCancelPreShipmentOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   cancelPreShipmentReason?: string;
@@ -1126,6 +1129,9 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   handleRemoveReturnImage,
   selectedReturnQuantities = {},
   setSelectedReturnQuantities,
+  returnPreview = null,
+  returnPreviewLoading = false,
+  returnPreviewUnavailable = false,
   cancelPreShipmentOpen = false,
   setCancelPreShipmentOpen,
   cancelPreShipmentReason = '',
@@ -1421,6 +1427,82 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
                   </div>
                 );
               })}
+            </div>
+          ) : null}
+          {(returnPreviewLoading || returnPreview || returnPreviewUnavailable) ? (
+            <div
+              className="order-tracking-page__returnPreview"
+              data-order-tracking-return-preview="true"
+              aria-live="polite"
+            >
+              <div className="order-tracking-page__returnPreviewHeader">
+                <span className="order-tracking-page__text order-tracking-page__text--strong">
+                  {t('pages.orderTracking.returnPreviewTitle')}
+                </span>
+                {returnPreviewLoading ? (
+                  <span
+                    className="order-tracking-page__text order-tracking-page__text--secondary order-tracking-page__returnPreviewLoading"
+                    data-return-preview-loading="true"
+                  >
+                    {t('pages.orderTracking.returnPreviewLoading')}
+                  </span>
+                ) : null}
+              </div>
+              {returnPreview ? (
+                <div className="order-tracking-page__returnPreviewBody">
+                  <div className="order-tracking-page__returnPreviewRow" data-return-preview-estimated="true">
+                    <span className="order-tracking-page__text order-tracking-page__text--secondary">
+                      {t('pages.orderTracking.returnPreviewEstimatedRefund')}
+                    </span>
+                    <strong className="order-tracking-page__returnPreviewAmount commerce-money">
+                      {formatMoney(returnPreview.estimatedRefundAmount)}
+                    </strong>
+                  </div>
+                  <div className="order-tracking-page__returnPreviewRow" data-return-preview-remaining="true">
+                    <span className="order-tracking-page__text order-tracking-page__text--secondary">
+                      {t('pages.orderTracking.returnPreviewRemaining')}
+                    </span>
+                    <span className="order-tracking-page__text commerce-money">
+                      {formatMoney(returnPreview.remainingRefundable)}
+                    </span>
+                  </div>
+                  {returnPreview.willReleaseCoupon ? (
+                    <div
+                      className="order-tracking-page__returnPreviewNote order-tracking-page__returnPreviewNote--positive"
+                      data-return-preview-coupon-released="true"
+                    >
+                      {t('pages.orderTracking.returnPreviewCouponReleased')}
+                    </div>
+                  ) : null}
+                  {Number(returnPreview.estimatedLoyaltyClawbackPoints || 0) > 0 ? (
+                    <div
+                      className="order-tracking-page__returnPreviewNote order-tracking-page__returnPreviewNote--warning"
+                      data-return-preview-points-clawback="true"
+                    >
+                      {t('pages.orderTracking.returnPreviewPointsClawback', {
+                        points: Math.floor(Number(returnPreview.estimatedLoyaltyClawbackPoints)),
+                      })}
+                    </div>
+                  ) : null}
+                  {returnPreview.withinReturnWindow === false ? (
+                    <ShopAlert
+                      type="warning"
+                      showIcon
+                      role="alert"
+                      className="order-tracking-page__returnPreviewAlert"
+                      data-return-preview-window-closed="true"
+                      message={t('pages.orderTracking.returnPreviewWindowClosed')}
+                    />
+                  ) : null}
+                </div>
+              ) : returnPreviewUnavailable && !returnPreviewLoading ? (
+                <span
+                  className="order-tracking-page__text order-tracking-page__text--secondary order-tracking-page__returnPreviewUnavailable"
+                  data-return-preview-unavailable="true"
+                >
+                  {t('pages.orderTracking.returnPreviewUnavailable')}
+                </span>
+              ) : null}
             </div>
           ) : null}
           {handleUploadReturnImage ? (

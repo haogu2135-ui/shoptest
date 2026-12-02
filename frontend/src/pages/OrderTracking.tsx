@@ -3,7 +3,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic } from '../types';
+import type { CartItem, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
@@ -89,6 +89,11 @@ const OrderTracking: React.FC = () => {
   const [returnImageUrls, setReturnImageUrls] = useState<string[]>([]);
   const [uploadingReturnImage, setUploadingReturnImage] = useState(false);
   const [selectedReturnQuantities, setSelectedReturnQuantities] = useState<Record<number, number>>({});
+  const [returnPreview, setReturnPreview] = useState<ReturnPreviewResponse | null>(null);
+  const [returnPreviewLoading, setReturnPreviewLoading] = useState(false);
+  const [returnPreviewUnavailable, setReturnPreviewUnavailable] = useState(false);
+  const returnPreviewAbortRef = useRef<AbortController | null>(null);
+  const returnPreviewSeqRef = useRef(0);
   const [cancelPreShipmentOpen, setCancelPreShipmentOpen] = useState(false);
   const [cancelPreShipmentReason, setCancelPreShipmentReason] = useState('');
   const [cancelPreShipmentManualHint, setCancelPreShipmentManualHint] = useState(false);
@@ -213,9 +218,11 @@ const OrderTracking: React.FC = () => {
     return () => {
       mountedRef.current = false;
       trackRequestSeqRef.current += 1;
+      returnPreviewSeqRef.current += 1;
       trackAbortRef.current?.abort();
       refreshAbortRef.current?.abort();
       paymentAbortRef.current?.abort();
+      returnPreviewAbortRef.current?.abort();
     };
   }, []);
 
@@ -240,6 +247,9 @@ const OrderTracking: React.FC = () => {
     setReturnTrackingNumber('');
     setReturnImageUrls([]);
     setSelectedReturnQuantities({});
+    setReturnPreview(null);
+    setReturnPreviewLoading(false);
+    setReturnPreviewUnavailable(false);
     const normalizedEmail = values.email.trim().toLowerCase();
     try {
       const res = await orderApi.track(values.orderNo.trim(), normalizedEmail, { signal: abortController.signal });
@@ -876,9 +886,110 @@ const OrderTracking: React.FC = () => {
     if (next === false) {
       setReturnImageUrls([]);
       setSelectedReturnQuantities({});
+      setReturnPreview(null);
+      setReturnPreviewLoading(false);
+      setReturnPreviewUnavailable(false);
     }
     setReturnRequestOpen(next);
   }, []);
+
+  const selectedReturnItems = useMemo(
+    () => Object.entries(selectedReturnQuantities)
+      .map(([idKey, qty]) => ({ orderItemId: Number(idKey), quantity: Math.floor(Number(qty) || 0) }))
+      .filter((entry) => entry.orderItemId > 0 && entry.quantity > 0)
+      .sort((a, b) => a.orderItemId - b.orderItemId),
+    [selectedReturnQuantities],
+  );
+
+  useEffect(() => {
+    returnPreviewAbortRef.current?.abort();
+    const orderId = order?.id;
+    const orderNo = order?.orderNo;
+    if (!returnRequestOpen || !orderId || !canOperateTrackedOrder) {
+      returnPreviewSeqRef.current += 1;
+      setReturnPreview(null);
+      setReturnPreviewLoading(false);
+      setReturnPreviewUnavailable(false);
+      return;
+    }
+    const canCallGuestPreview = canUseGuestActions && typeof orderApi?.previewGuestReturn === 'function';
+    const canCallAuthPreview = !canUseGuestActions && typeof orderApi?.previewReturn === 'function';
+    if (!canCallGuestPreview && !canCallAuthPreview) {
+      setReturnPreview(null);
+      setReturnPreviewLoading(false);
+      setReturnPreviewUnavailable(false);
+      return;
+    }
+    const requestSeq = returnPreviewSeqRef.current + 1;
+    returnPreviewSeqRef.current = requestSeq;
+    setReturnPreviewLoading(true);
+    setReturnPreviewUnavailable(false);
+    const timer = window.setTimeout(() => {
+      const abortController = createApiAbortController();
+      returnPreviewAbortRef.current = abortController;
+      const itemsParam = selectedReturnItems.length > 0 ? selectedReturnItems : undefined;
+      const previewRequest = canUseGuestActions
+        ? orderApi.previewGuestReturn(
+            orderId,
+            {
+              ...(itemsParam ? { items: itemsParam } : {}),
+              guestEmail: trackedEmail || undefined,
+              orderNo: orderNo || undefined,
+              guestAccessToken: trackedGuestAccessToken || undefined,
+            },
+            { signal: abortController.signal },
+          )
+        : orderApi.previewReturn(orderId, itemsParam, { signal: abortController.signal });
+      if (!previewRequest || typeof previewRequest.then !== 'function') {
+        if (mountedRef.current && returnPreviewSeqRef.current === requestSeq) {
+          setReturnPreviewLoading(false);
+        }
+        return;
+      }
+      void previewRequest
+        .then((response) => {
+          if (!mountedRef.current || abortController.signal.aborted || returnPreviewSeqRef.current !== requestSeq) {
+            return;
+          }
+          if (response?.data) {
+            setReturnPreview(response.data);
+            setReturnPreviewUnavailable(false);
+          } else {
+            setReturnPreview(null);
+            setReturnPreviewUnavailable(true);
+          }
+        })
+        .catch(() => {
+          if (!mountedRef.current || abortController.signal.aborted || returnPreviewSeqRef.current !== requestSeq) {
+            return;
+          }
+          setReturnPreview(null);
+          setReturnPreviewUnavailable(true);
+        })
+        .finally(() => {
+          if (returnPreviewAbortRef.current === abortController) {
+            returnPreviewAbortRef.current = null;
+          }
+          if (mountedRef.current && returnPreviewSeqRef.current === requestSeq) {
+            setReturnPreviewLoading(false);
+          }
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      returnPreviewSeqRef.current += 1;
+      returnPreviewAbortRef.current?.abort();
+    };
+  }, [
+    canOperateTrackedOrder,
+    canUseGuestActions,
+    order?.id,
+    order?.orderNo,
+    returnRequestOpen,
+    selectedReturnItems,
+    trackedEmail,
+    trackedGuestAccessToken,
+  ]);
 
   const openPreShipmentCancelModal = () => {
     if (!order || order.status !== 'PENDING_SHIPMENT' || !canOperateTrackedOrder) return;
@@ -1088,6 +1199,9 @@ const OrderTracking: React.FC = () => {
           handleRemoveReturnImage,
           selectedReturnQuantities,
           setSelectedReturnQuantities,
+          returnPreview,
+          returnPreviewLoading,
+          returnPreviewUnavailable,
           cancelPreShipmentOpen,
           setCancelPreShipmentOpen,
           cancelPreShipmentReason,

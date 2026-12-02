@@ -378,4 +378,60 @@ describe('Register modularization', () => {
 
     expect(await screen.findByTestId('home-redirected')).toBeInTheDocument();
   });
+
+  it('prefills valid email query param, shows guest-order onboarding banner, and preserves redirect across Login cross-links', async () => {
+    const { Route, Routes, useLocation } = require('react-router-dom') as typeof import('react-router-dom');
+    const LoginProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="login-target">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/register?redirect=%2Ftrack-order%3ForderNo%3DSO123&email=Guest%40Example.com']}>
+        <Routes>
+          <Route path="/register" element={<Register />} />
+          <Route path="/login" element={<LoginProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const emailInput = screen.getByLabelText('Create account: Email') as HTMLInputElement;
+    await waitFor(() => {
+      expect(emailInput.value).toBe('guest@example.com');
+    });
+
+    const banner = document.querySelector('[data-register-guest-order-banner="true"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('pages.auth.guestOrderBannerTitle');
+    expect(banner?.textContent).toContain('pages.auth.guestOrderBannerSubtitle');
+
+    const footerLoginLink = document.querySelector('.register-page__footer a') as HTMLAnchorElement | null;
+    expect(footerLoginLink).not.toBeNull();
+    expect(footerLoginLink?.getAttribute('href')).toBe('/login?redirect=%2Ftrack-order%3ForderNo%3DSO123');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log in: Create account' }));
+    expect(await screen.findByTestId('login-target')).toHaveTextContent('/login?redirect=%2Ftrack-order%3ForderNo%3DSO123');
+    unmount();
+  });
+
+  it('ignores invalid email query param for prefill and omits guest banner on plain /register', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/register?email=not-an-email']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    const emailInput = screen.getByLabelText('Create account: Email') as HTMLInputElement;
+    expect(emailInput.value).toBe('');
+    expect(document.querySelector('[data-register-guest-order-banner="true"]')).not.toBeNull();
+    unmount();
+
+    const plain = render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Register />
+      </MemoryRouter>,
+    );
+    expect(document.querySelector('[data-register-guest-order-banner="true"]')).toBeNull();
+    plain.unmount();
+  });
 });

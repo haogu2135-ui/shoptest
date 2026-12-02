@@ -4620,3 +4620,67 @@ body .profile-popconfirm.shop-popconfirm {
     padding-inline: 12px;
   }
 }
+
+.profile-return-modal__preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #d7e6dc;
+  border-radius: 10px;
+  background: #f8fbf9;
+}
+
+.profile-return-modal__previewHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.profile-return-modal__previewBody {
+  display: grid;
+  gap: 6px;
+}
+
+.profile-return-modal__previewRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.profile-return-modal__previewAmount {
+  color: #124734;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.profile-return-modal__previewLoading,
+.profile-return-modal__previewUnavailable {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.profile-return-modal__previewNote {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.profile-return-modal__previewNote--positive {
+  background: #eaf5ee;
+  color: #124734;
+}
+
+.profile-return-modal__previewNote--warning {
+  background: #fff7e6;
+  color: #874d00;
+}
+
+.profile-return-modal__previewAlert {
+  margin-top: 2px;
+}

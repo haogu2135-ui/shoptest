@@ -388,12 +388,17 @@ const CategoryManagement: React.FC = () => {
     form.resetFields();
   };
 
+  const categoryTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
+    'data-label': label,
+  });
+
   const columns = [
     {
       title: t('common.image'),
       dataIndex: 'imageUrl',
       key: 'imageUrl',
       width: 88,
+      onCell: () => categoryTableCell(t('common.image')),
       render: (url?: string, record?: Category) => {
         const imageLabel = record ? `${t('common.image')}: ${getCategoryLabel(record)}` : t('common.image');
         return (
@@ -418,6 +423,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 220,
+      onCell: () => categoryTableCell(t('pages.categoryAdmin.name')),
       render: (name: string, record: Category) => (
         <ShopSpace direction="vertical" size={0}>
           <Text strong>{record.localizedContent?.[language]?.name || record.localizedContent?.en?.name || name}</Text>
@@ -432,6 +438,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'level',
       key: 'level',
       width: 100,
+      onCell: () => categoryTableCell(t('pages.categoryAdmin.level')),
       render: (level: number) => <ShopTag color={level === 1 ? 'orange' : level === 2 ? 'blue' : 'green'}>{t('pages.categoryAdmin.levelValue', { level: level || 1 })}</ShopTag>,
     },
     {
@@ -439,6 +446,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'parentId',
       key: 'parentId',
       width: 180,
+      onCell: () => categoryTableCell(t('pages.categoryAdmin.parent')),
       render: (parentId?: number | null) => {
         const parent = parentId ? byId.get(parentId) : null;
         return parent ? parent.localizedContent?.[language]?.name || parent.localizedContent?.en?.name || parent.name : t('pages.categoryAdmin.root');
@@ -449,12 +457,14 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
+      onCell: () => categoryTableCell(t('pages.categoryAdmin.description')),
       render: (description: string, record: Category) => record.localizedContent?.[language]?.description || record.localizedContent?.en?.description || description,
     },
     {
       title: t('pages.categoryAdmin.readiness'),
       key: 'readiness',
       width: 140,
+      onCell: () => categoryTableCell(t('pages.categoryAdmin.readiness')),
       render: (_: unknown, record: Category) => {
         const readySignals = getCategoryReadiness(record);
         const readinessLabel = `${t('pages.categoryAdmin.readiness')}: ${getCategoryLabel(record)} ${t('pages.categoryAdmin.readySignals', { count: readySignals })}`;
@@ -469,6 +479,7 @@ const CategoryManagement: React.FC = () => {
       title: t('common.actions'),
       key: 'action',
       width: 280,
+      onCell: () => categoryTableCell(t('common.actions')),
       render: (_: unknown, record: Category) => {
         const categoryName = getCategoryLabel(record);
         const childActionLabel = `${t('pages.categoryAdmin.child')}: ${categoryName}`;
@@ -641,6 +652,7 @@ const CategoryManagement: React.FC = () => {
       </section>
 
       <Table
+        className="admin-shared-card-table"
         columns={columns}
         dataSource={displayCategoryTree}
         rowKey="id"

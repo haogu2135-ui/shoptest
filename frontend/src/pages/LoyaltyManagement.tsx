@@ -18,15 +18,15 @@ import type {
   LoyaltyTier,
 } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   LOYALTY_ADJUST_PERMISSION,
   LOYALTY_PAGE_PERMISSION,
   USERS_PAGE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
+import { downloadBlob } from '../utils/adminDownload';
 import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -68,10 +68,12 @@ const LoyaltyManagement: React.FC = () => {
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
 
-  const [permissionStatus, setPermissionStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const {
+    loaded: permissionsLoaded,
+    error: permissionError,
+    hasPermission,
+    reloadPermissions,
+  } = useAdminPermissions();
 
   const [summary, setSummary] = useState<AdminLoyaltySummary | null>(null);
   const [accounts, setAccounts] = useState<AdminLoyaltyAccountItem[]>([]);
@@ -98,9 +100,9 @@ const LoyaltyManagement: React.FC = () => {
   languageRef.current = language;
   tRef.current = t;
 
-  const canViewLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_PAGE_PERMISSION);
-  const canAdjustLoyalty = hasAdminPermission(adminPermissions, currentRole, LOYALTY_ADJUST_PERMISSION);
-  const canViewUsers = hasAdminPermission(adminPermissions, currentRole, USERS_PAGE_PERMISSION);
+  const canViewLoyalty = hasPermission(LOYALTY_PAGE_PERMISSION);
+  const canAdjustLoyalty = hasPermission(LOYALTY_ADJUST_PERMISSION);
+  const canViewUsers = hasPermission(USERS_PAGE_PERMISSION);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -109,48 +111,6 @@ const LoyaltyManagement: React.FC = () => {
       fetchSeqRef.current += 1;
       fetchAbortRef.current?.abort();
       fetchAbortRef.current = null;
-    };
-  }, []);
-
-  const loadPermissions = useCallback(async () => {
-    const abortController = createApiAbortController();
-    setPermissionStatus('loading');
-    setPermissionError(null);
-    try {
-      const response = await adminApi.getMyPermissions({ signal: abortController.signal });
-      if (!mountedRef.current || abortController.signal.aborted) return;
-      setCurrentRole(getEffectiveRole(response.data?.role, response.data?.roleCode));
-      setAdminPermissions(response.data?.permissions || []);
-      setPermissionStatus('ready');
-    } catch (error: unknown) {
-      if (!mountedRef.current || abortController.signal.aborted) return;
-      const errorMessage = getApiErrorMessage(error, tRef.current('pages.adminLoyalty.loadFailed'), languageRef.current);
-      setPermissionError(errorMessage);
-      setPermissionStatus('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    setPermissionStatus('loading');
-    setPermissionError(null);
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data?.role, response.data?.roleCode));
-        setAdminPermissions(response.data?.permissions || []);
-        setPermissionStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (disposed || abortController.signal.aborted) return;
-        const errorMessage = getApiErrorMessage(error, tRef.current('pages.adminLoyalty.loadFailed'), languageRef.current);
-        setPermissionError(errorMessage);
-        setPermissionStatus('error');
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
     };
   }, []);
 
@@ -225,9 +185,9 @@ const LoyaltyManagement: React.FC = () => {
   }, [debouncedKeyword, tierFilter]);
 
   useEffect(() => {
-    if (permissionStatus !== 'ready' || !canViewLoyalty) return;
+    if (!permissionsLoaded || Boolean(permissionError) || !canViewLoyalty) return;
     void fetchLoyaltyConsole(1, pageSizeRef.current);
-  }, [canViewLoyalty, fetchLoyaltyConsole, permissionStatus]);
+  }, [canViewLoyalty, fetchLoyaltyConsole, permissionError, permissionsLoaded]);
 
   const openAdjustModal = useCallback((account: AdminLoyaltyAccountItem) => {
     setSelectedAccount(account);
@@ -267,12 +227,7 @@ const LoyaltyManagement: React.FC = () => {
       const blob = response.data instanceof Blob
         ? response.data
         : new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'loyalty-accounts.csv';
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, 'loyalty-accounts.csv');
       const exportedCount = response.rowCount > 0 ? response.rowCount : pageState.total;
       if (response.truncated) {
         message.warning(t('pages.adminLoyalty.exportTruncated', { count: exportedCount }));
@@ -419,7 +374,7 @@ const LoyaltyManagement: React.FC = () => {
     },
   ], [canViewUsers, formatMoney, navigate, openAdjustModal, t]);
 
-  if (permissionStatus === 'loading') {
+  if (!permissionsLoaded) {
     return (
       <div className="loyalty-management-page">
         <Title level={4}>{t('pages.adminLoyalty.title')}</Title>
@@ -435,14 +390,26 @@ const LoyaltyManagement: React.FC = () => {
     );
   }
 
-  if (permissionStatus === 'error') {
+  if (permissionError && !canViewLoyalty) {
     return (
       <div className="loyalty-management-page">
+        <ShopAlert
+          className="loyalty-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
         <PageError
           title={t('pages.adminLoyalty.loadFailed')}
           description={permissionError || t('pages.adminLoyalty.loadFailed')}
           actions={[
-            { key: 'retry', label: t('common.retry'), onClick: () => { void loadPermissions(); }, type: 'primary' },
+            { key: 'retry', label: t('common.retry'), onClick: () => { void reloadPermissions(); }, type: 'primary' },
             { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
           ]}
         />
@@ -496,6 +463,21 @@ const LoyaltyManagement: React.FC = () => {
         </ShopSpace>
       </div>
       <ShopDivider />
+
+      {permissionError ? (
+        <ShopAlert
+          className="loyalty-management-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       {loadError && snapshotLoaded ? (
         <ShopAlert

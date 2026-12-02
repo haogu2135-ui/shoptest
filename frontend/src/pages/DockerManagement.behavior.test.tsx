@@ -189,4 +189,76 @@ describe('DockerManagement confirmation & locale behavior', () => {
       expect(startWorkerBtn).not.toBeDisabled();
     });
   });
+
+  it('announces initial loading as an accessible busy status region and disables all row actions while an action is in flight', async () => {
+    let resolveContainers: ((value: unknown) => void) | undefined;
+    (adminApi.getDockerContainers as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveContainers = resolve;
+      }),
+    );
+
+    render(<DockerManagement />);
+
+    const statusRegion = screen.getByRole('status');
+    expect(statusRegion).toHaveAttribute('aria-live', 'polite');
+    expect(statusRegion).toHaveAttribute('aria-busy', 'true');
+
+    resolveContainers?.({
+      data: {
+        available: true,
+        checkedAt: '2026-06-15T14:30:00.000Z',
+        containers: [
+          {
+            id: 'cid-1',
+            name: 'shop-api',
+            image: 'shop:latest',
+            state: 'running',
+            status: 'Up 2 hours',
+            health: 'healthy',
+            ports: '8081/tcp',
+          },
+          {
+            id: 'cid-2',
+            name: 'shop-worker',
+            image: 'worker:latest',
+            state: 'exited',
+            status: 'Exited (0)',
+            health: 'none',
+            ports: '',
+          },
+        ],
+      },
+    });
+
+    expect(await screen.findByText('shop-api')).toBeInTheDocument();
+
+    let resolveAction: ((value: unknown) => void) | undefined;
+    (adminApi.dockerContainerAction as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveAction = resolve;
+      }),
+    );
+
+    const startWorkerBtn = screen.getByRole('button', { name: 'Start container shop-worker' });
+    const stopApiBtn = screen.getByRole('button', { name: 'Stop container shop-api' });
+    const restartApiBtn = screen.getByRole('button', { name: 'Restart container shop-api' });
+
+    fireEvent.click(startWorkerBtn);
+
+    await waitFor(() => {
+      expect(adminApi.dockerContainerAction).toHaveBeenCalledWith('shop-worker', 'start');
+      expect(stopApiBtn).toBeDisabled();
+      expect(restartApiBtn).toBeDisabled();
+    });
+
+    // Clicking disabled destructive button while another action is running must not open confirm dialog
+    fireEvent.click(stopApiBtn);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    resolveAction?.({ data: { success: true, message: 'ok' } });
+    await waitFor(() => {
+      expect(stopApiBtn).not.toBeDisabled();
+    });
+  });
 });

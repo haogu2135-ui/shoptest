@@ -98,17 +98,34 @@ describe('PermissionManagement async state guards', () => {
     expect(pageSource).toContain("t('common.resetFilters')");
   });
 
-  it('excludes super-admin-only permissions and includes loyalty permissions for custom roles', () => {
-    expect(pageSource).toContain('LOYALTY_PAGE_PERMISSION,');
-    expect(pageSource).toContain('LOYALTY_ADJUST_PERMISSION,');
-    expect(pageSource).toContain('SYSTEM_PAGE_PERMISSION,');
-    expect(pageSource).toContain('SYSTEM_STATUS_PERMISSION,');
-    expect(pageSource).not.toContain("const LOYALTY_PAGE_PERMISSION = 'loyalty';");
-    expect(pageSource).not.toContain("const LOYALTY_ADJUST_PERMISSION = 'loyalty:adjust';");
-    expect(pageSource).toMatch(/const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>\(\[\s*PERMISSIONS_PAGE_PERMISSION,\s*SYSTEM_PAGE_PERMISSION,\s*SYSTEM_STATUS_PERMISSION,\s*\]\);/);
-    expect(pageSource).toContain("[LOYALTY_PAGE_PERMISSION]: 'adminLayout.loyalty'");
-    expect(pageSource).toContain("[LOYALTY_ADJUST_PERMISSION]: 'adminLayout.loyaltyAdjustActions'");
+  it('excludes all 13 super-admin-only permissions, includes docker group prefix, removes duplicate loyalty extras, renders superAdminOnlyNote, and uses downloadBlob', () => {
+    const excludedBlockMatch = pageSource.match(/export const CUSTOM_ROLE_EXCLUDED_PERMISSIONS = new Set<string>\(\[([\s\S]*?)\]\);/);
+    expect(excludedBlockMatch?.[1]).toBeTruthy();
+    const excludedBlock = excludedBlockMatch?.[1] || '';
+    for (const constantName of [
+      'PERMISSIONS_PAGE_PERMISSION',
+      'DOCKER_PAGE_PERMISSION',
+      'DOCKER_READ_PERMISSION',
+      'DOCKER_ACTION_PERMISSION',
+      'CONFIG_CENTER_PAGE_PERMISSION',
+      'CONFIG_CENTER_APPLY_PERMISSION',
+      'CONFIG_CENTER_PUBLISH_PERMISSION',
+      'LOGS_PAGE_PERMISSION',
+      'LOGS_DEBUG_PERMISSION',
+      'LOGS_DOWNLOAD_PERMISSION',
+      'SYSTEM_PAGE_PERMISSION',
+      'SYSTEM_STATUS_PERMISSION',
+      'AUDIT_LOGS_PURGE_PERMISSION',
+    ]) {
+      expect(excludedBlock).toContain(constantName);
+    }
+    expect(pageSource).not.toContain('EXTRA_CUSTOM_ROLE_PERMISSIONS');
+    expect(pageSource).toContain("prefixes: ['system', 'docker', 'registry', 'config-center', 'traffic-control', 'alerts', 'bugs', 'audit-logs', 'ip-blacklist', 'logs']");
     expect(pageSource).toContain("prefixes: ['users', 'loyalty', 'support', 'reviews', 'questions', 'notifications']");
     expect(pageSource).toContain('!CUSTOM_ROLE_EXCLUDED_PERMISSIONS.has(permission)');
+    expect(pageSource).toContain("t('pages.permissions.superAdminOnlyNote')");
+    expect(pageSource).toContain("import { downloadBlob } from '../utils/adminDownload';");
+    expect(pageSource).toContain("downloadBlob(blob, 'admin-roles.csv');");
+    expect(pageSource).not.toContain('URL.createObjectURL');
   });
 });

@@ -1,9 +1,11 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
+import type { CartItem, UserCoupon } from '../types';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
 import { ShopIcon, SI } from '../components/ShopIcon';
+import { parseSelectedSpecs } from '../utils/selectedSpecs';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -162,6 +164,169 @@ export type CartPromoPreviewState = {
   discountAmount: number;
 };
 
+export type CartWalletCouponChip = {
+  id: number;
+  code: string;
+  name: string;
+};
+
+export const extractTopWalletCouponChips = (
+  coupons: UserCoupon[],
+  maxCount = 2,
+): CartWalletCouponChip[] => {
+  if (!Array.isArray(coupons) || coupons.length === 0 || maxCount <= 0) return [];
+  const seenCodes = new Set<string>();
+  const chips: CartWalletCouponChip[] = [];
+  for (const coupon of coupons) {
+    const status = String(coupon?.status || '').trim().toUpperCase();
+    if (status && status !== 'UNUSED' && status !== 'AVAILABLE') continue;
+    const code = String(coupon?.code || '').trim().toUpperCase().slice(0, 64);
+    if (!code || seenCodes.has(code)) continue;
+    seenCodes.add(code);
+    chips.push({
+      id: coupon.id,
+      code,
+      name: String(coupon.couponName || '').trim(),
+    });
+    if (chips.length >= maxCount) break;
+  }
+  return chips;
+};
+
+export const buildCartSelectionPromoSignature = (
+  items: CartItem[],
+  total: number,
+  freeShippingUnlocked: boolean,
+): string => {
+  const lineKey = items
+    .map((item) => `${item.id}:${item.productId}:${item.quantity}:${item.price}:${item.selectedSpecs || ''}`)
+    .join('|');
+  return `${lineKey}#${Number(total || 0).toFixed(2)}#${freeShippingUnlocked ? '1' : '0'}`;
+};
+
+export const buildNextSelectedSpecsForOptionSwitch = (
+  originalSpecs: string | undefined,
+  nextOptions: Record<string, string>,
+  variantSku?: string,
+): string => {
+  const parsedOriginal = parseSelectedSpecs(originalSpecs);
+  const preservedMeta: Record<string, string> = {};
+  for (const key of Object.keys(parsedOriginal)) {
+    if (key.startsWith('_') && key !== '_variantSku') {
+      preservedMeta[key] = parsedOriginal[key];
+    }
+  }
+  const nextSpecsObj: Record<string, string> = {
+    ...nextOptions,
+    ...preservedMeta,
+    ...(variantSku ? { _variantSku: variantSku } : {}),
+  };
+  return JSON.stringify(nextSpecsObj);
+};
+
+export const buildGuestCartOptionSwappedItems = (params: {
+  previousGuestItems: CartItem[];
+  sourceItem: CartItem;
+  nextSelectedSpecs: string;
+  targetQuantity: number;
+  availableStock?: number;
+  nextPrice: number;
+  nextImage?: string;
+}): CartItem[] => {
+  const {
+    previousGuestItems,
+    sourceItem,
+    nextSelectedSpecs,
+    targetQuantity,
+    availableStock,
+    nextPrice,
+    nextImage,
+  } = params;
+  const nextItems: CartItem[] = [];
+  let mergedIntoExisting = false;
+  for (const existing of previousGuestItems) {
+    if (existing.id === sourceItem.id) continue;
+    if (existing.productId === sourceItem.productId && (existing.selectedSpecs || '') === nextSelectedSpecs) {
+      const combinedQty = availableStock !== undefined
+        ? Math.max(1, Math.min(existing.quantity + targetQuantity, availableStock))
+        : existing.quantity + targetQuantity;
+      nextItems.push({
+        ...existing,
+        quantity: combinedQty,
+        price: nextPrice,
+        stock: availableStock,
+        imageUrl: nextImage,
+      });
+      mergedIntoExisting = true;
+    } else {
+      nextItems.push(existing);
+    }
+  }
+  if (!mergedIntoExisting) {
+    const originalIndex = previousGuestItems.findIndex((entry) => entry.id === sourceItem.id);
+    const updatedLine: CartItem = {
+      ...sourceItem,
+      quantity: targetQuantity,
+      selectedSpecs: nextSelectedSpecs,
+      price: nextPrice,
+      stock: availableStock,
+      imageUrl: nextImage,
+    };
+    if (originalIndex >= 0 && originalIndex <= nextItems.length) {
+      nextItems.splice(originalIndex, 0, updatedLine);
+    } else {
+      nextItems.push(updatedLine);
+    }
+  }
+  return nextItems;
+};
+
+export type CartOptionRollbackApi = {
+  getItems: (userId: number) => Promise<{ data: CartItem[] }>;
+  removeItem: (id: number) => Promise<unknown>;
+  updateQuantity: (id: number, quantity: number) => Promise<unknown>;
+};
+
+export const rollbackAuthenticatedOptionSwitch = async (params: {
+  api: CartOptionRollbackApi;
+  sourceItemId: number;
+  productId: number;
+  nextSelectedSpecs: string;
+  preExistingTargetId: number | null;
+  preExistingTargetQty: number | null;
+}): Promise<CartItem[] | null> => {
+  const {
+    api,
+    sourceItemId,
+    productId,
+    nextSelectedSpecs,
+    preExistingTargetId,
+    preExistingTargetQty,
+  } = params;
+  const rollbackRes = await api.getItems(0);
+  const currentItems = Array.isArray(rollbackRes?.data) ? rollbackRes.data : [];
+  const targetLine = (preExistingTargetId !== null
+    ? currentItems.find((entry) => entry.id === preExistingTargetId)
+    : undefined)
+    || currentItems.find(
+      (entry) => entry.id !== sourceItemId
+        && entry.productId === productId
+        && (entry.selectedSpecs || '') === nextSelectedSpecs,
+    );
+  if (!targetLine) {
+    return currentItems;
+  }
+  if (preExistingTargetQty !== null) {
+    if (targetLine.quantity !== preExistingTargetQty) {
+      await api.updateQuantity(targetLine.id, preExistingTargetQty);
+    }
+  } else {
+    await api.removeItem(targetLine.id);
+  }
+  const restoredRes = await api.getItems(0);
+  return Array.isArray(restoredRes?.data) ? restoredRes.data : null;
+};
+
 export type CartOrderSummaryProps = {
   appliedPromoPreview?: CartPromoPreviewState | null;
   checkoutActionLabel: string;
@@ -175,7 +340,7 @@ export type CartOrderSummaryProps = {
   goCheckout: () => void;
   hasStaleCartData: boolean;
   mxnBillingDisclosure?: string | null;
-  onApplyPromoCode?: () => void;
+  onApplyPromoCode?: (codeOverride?: string) => void;
   onPromoCodeInputChange?: (value: string) => void;
   onRemovePromoCode?: () => void;
   originalSubtotal?: number;
@@ -185,6 +350,7 @@ export type CartOrderSummaryProps = {
   selectedTotal: number;
   selectedUnitCount: number;
   t: Translate;
+  walletCouponChips?: CartWalletCouponChip[];
   walletCouponsCount?: number;
 };
 
@@ -212,6 +378,7 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   selectedTotal,
   selectedUnitCount,
   t,
+  walletCouponChips = [],
   walletCouponsCount = 0,
 }) => {
   const displayOriginalSubtotal = typeof originalSubtotal === 'number' && originalSubtotal > 0
@@ -312,33 +479,62 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
             ) : null}
           </div>
         ) : (
-          <form
-            className="cart-page__promoForm"
-            onSubmit={(event) => {
-              event.preventDefault();
-              onApplyPromoCode();
-            }}
-          >
-            <input
-              type="text"
-              className="cart-page__promoInput"
-              value={promoCodeInput}
-              maxLength={64}
-              disabled={hasStaleCartData || checkoutBlocked || promoApplying}
-              placeholder={t('pages.cart.promoPreviewPlaceholder')}
-              aria-label={t('pages.cart.promoPreviewLabel')}
-              onChange={(event) => onPromoCodeInputChange?.(event.target.value)}
-            />
-            <ShopButton
-              size="small"
-              type="primary"
-              htmlType="submit"
-              loading={promoApplying}
-              disabled={hasStaleCartData || checkoutBlocked || promoApplying || !promoCodeInput.trim()}
+          <>
+            {walletCouponChips.length > 0 ? (
+              <div
+                className="cart-page__walletChips"
+                role="group"
+                aria-label={t('pages.cart.walletCouponsReady', { count: walletCouponsCount || walletCouponChips.length })}
+                data-cart-wallet-chips="true"
+              >
+                {walletCouponChips.map((chip) => {
+                  const chipLabel = t('pages.cart.walletChipApply', { code: chip.code });
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      className="cart-page__walletChip"
+                      data-cart-wallet-chip={chip.code}
+                      aria-label={chipLabel}
+                      title={chip.name ? `${chipLabel} — ${chip.name}` : chipLabel}
+                      disabled={hasStaleCartData || checkoutBlocked || promoApplying}
+                      onClick={() => onApplyPromoCode(chip.code)}
+                    >
+                      <ShopIcon path={SI.gift} aria-hidden="true" />
+                      <span>{chipLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <form
+              className="cart-page__promoForm"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onApplyPromoCode();
+              }}
             >
-              {t('pages.cart.promoPreviewApply')}
-            </ShopButton>
-          </form>
+              <input
+                type="text"
+                className="cart-page__promoInput"
+                value={promoCodeInput}
+                maxLength={64}
+                disabled={hasStaleCartData || checkoutBlocked || promoApplying}
+                placeholder={t('pages.cart.promoPreviewPlaceholder')}
+                aria-label={t('pages.cart.promoPreviewLabel')}
+                onChange={(event) => onPromoCodeInputChange?.(event.target.value)}
+              />
+              <ShopButton
+                size="small"
+                type="primary"
+                htmlType="submit"
+                loading={promoApplying}
+                disabled={hasStaleCartData || checkoutBlocked || promoApplying || !promoCodeInput.trim()}
+              >
+                {t('pages.cart.promoPreviewApply')}
+              </ShopButton>
+            </form>
+          </>
         )}
         {promoErrorMessage ? (
           <p className="cart-page__promoError" role="alert">

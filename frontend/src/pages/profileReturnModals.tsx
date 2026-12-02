@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { OrderCustomer, OrderItemCustomer, ReturnPreviewResponse } from '../types';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopAlert from '../components/ShopAlert';
@@ -52,6 +52,9 @@ type ProfileReturnModalsProps = {
   requestingReturn: boolean;
   returnImageUrls?: string[];
   returnOrderItems?: OrderItemCustomer[];
+  returnPreview?: ReturnPreviewResponse | null;
+  returnPreviewLoading?: boolean;
+  returnPreviewUnavailable?: boolean;
   returnReason: string;
   returnReasonInputLabel: string;
   returnRequestOrder: OrderCustomer | null;
@@ -111,6 +114,9 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
   requestingReturn,
   returnImageUrls = [],
   returnOrderItems = [],
+  returnPreview = null,
+  returnPreviewLoading = false,
+  returnPreviewUnavailable = false,
   returnReason,
   returnReasonInputLabel,
   returnRequestOrder,
@@ -471,6 +477,82 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
                   );
                 })}
               </div>
+            </div>
+          ) : null}
+          {(returnPreviewLoading || returnPreview || returnPreviewUnavailable) ? (
+            <div
+              className="profile-return-modal__preview"
+              data-profile-return-preview="true"
+              aria-live="polite"
+            >
+              <div className="profile-return-modal__previewHeader">
+                <span className="profile-page__text profile-page__text--strong">
+                  {t('pages.profile.returnPreviewTitle')}
+                </span>
+                {returnPreviewLoading ? (
+                  <span
+                    className="profile-page__text profile-page__text--secondary profile-return-modal__previewLoading"
+                    data-return-preview-loading="true"
+                  >
+                    {t('pages.profile.returnPreviewLoading')}
+                  </span>
+                ) : null}
+              </div>
+              {returnPreview ? (
+                <div className="profile-return-modal__previewBody">
+                  <div className="profile-return-modal__previewRow" data-return-preview-estimated="true">
+                    <span className="profile-page__text profile-page__text--secondary">
+                      {t('pages.profile.returnPreviewEstimatedRefund')}
+                    </span>
+                    <strong className="profile-return-modal__previewAmount commerce-money">
+                      {formatMoney(returnPreview.estimatedRefundAmount)}
+                    </strong>
+                  </div>
+                  <div className="profile-return-modal__previewRow" data-return-preview-remaining="true">
+                    <span className="profile-page__text profile-page__text--secondary">
+                      {t('pages.profile.returnPreviewRemaining')}
+                    </span>
+                    <span className="profile-page__text commerce-money">
+                      {formatMoney(returnPreview.remainingRefundable)}
+                    </span>
+                  </div>
+                  {returnPreview.willReleaseCoupon ? (
+                    <div
+                      className="profile-return-modal__previewNote profile-return-modal__previewNote--positive"
+                      data-return-preview-coupon-released="true"
+                    >
+                      {t('pages.profile.returnPreviewCouponReleased')}
+                    </div>
+                  ) : null}
+                  {Number(returnPreview.estimatedLoyaltyClawbackPoints || 0) > 0 ? (
+                    <div
+                      className="profile-return-modal__previewNote profile-return-modal__previewNote--warning"
+                      data-return-preview-points-clawback="true"
+                    >
+                      {t('pages.profile.returnPreviewPointsClawback', {
+                        points: Math.floor(Number(returnPreview.estimatedLoyaltyClawbackPoints)),
+                      })}
+                    </div>
+                  ) : null}
+                  {returnPreview.withinReturnWindow === false ? (
+                    <ShopAlert
+                      type="warning"
+                      showIcon
+                      role="alert"
+                      className="profile-return-modal__previewAlert"
+                      data-return-preview-window-closed="true"
+                      message={t('pages.profile.returnPreviewWindowClosed')}
+                    />
+                  ) : null}
+                </div>
+              ) : returnPreviewUnavailable && !returnPreviewLoading ? (
+                <span
+                  className="profile-page__text profile-page__text--secondary profile-return-modal__previewUnavailable"
+                  data-return-preview-unavailable="true"
+                >
+                  {t('pages.profile.returnPreviewUnavailable')}
+                </span>
+              ) : null}
             </div>
           ) : null}
           {handleUploadReturnImage ? (

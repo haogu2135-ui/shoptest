@@ -160,4 +160,18 @@ describe('CategoryManagement multi-locale preservation & permissions', () => {
     });
     expect(await screen.findByRole('button', { name: 'Edit: Dog Food' })).toBeInTheDocument();
   });
+
+  it('wires admin-shared-card-table and data-label attributes on category table cells', async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/admin/categories']}>
+        <CategoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText('Dog Food')).length).toBeGreaterThan(0);
+    expect(container.querySelector('.admin-shared-card-table')).not.toBeNull();
+    expect(container.querySelector('td[data-label="Category Name"]')).not.toBeNull();
+    expect(container.querySelector('td[data-label="Level"]')).not.toBeNull();
+    expect(container.querySelector('td[data-label="Actions"]')).not.toBeNull();
+  });
 });

@@ -227,4 +227,48 @@ describe('AdminUserLoyaltyModal', () => {
       expect(screen.getByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' })).not.toBeDisabled();
     });
   });
+
+  it('prevents duplicate loyalty adjustments on rapid synchronous double-click before validation settles', async () => {
+    let resolveAdjust: ((value: unknown) => void) | undefined;
+    (adminApi.adjustUserLoyalty as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveAdjust = resolve;
+      }),
+    );
+
+    render(
+      <AdminUserLoyaltyModal
+        open
+        user={{ id: 42, username: 'sofia_mx' }}
+        canAdjust
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('admin-loyalty-points-balance')).toHaveTextContent('1,450');
+
+    const deltaInput = screen.getByLabelText(/pages\.adminLoyalty\.pointsDeltaLabel/i);
+    const reasonInput = screen.getByLabelText(/pages\.adminLoyalty\.reasonLabel/i);
+    fireEvent.change(deltaInput, { target: { value: '50' } });
+    fireEvent.change(reasonInput, { target: { value: 'Double-click guard test' } });
+
+    const submitBtn = screen.getByRole('button', { name: 'pages.adminLoyalty.adjustSubmit' });
+    fireEvent.click(submitBtn);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(adminApi.adjustUserLoyalty).toHaveBeenCalledTimes(1);
+    });
+
+    resolveAdjust?.({
+      data: {
+        account: { ...sampleLoyaltyResponse.account, pointsBalance: 1500 },
+        ledgerEntry: sampleLoyaltyResponse.ledger.items[0],
+        idempotentReplay: false,
+      },
+    });
+    await waitFor(() => {
+      expect(submitBtn).not.toBeDisabled();
+    });
+  });
 });

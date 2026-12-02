@@ -581,6 +581,8 @@ const AdminDashboard: React.FC = () => {
   );
 
   const accessDeniedHandledRef = useRef(false);
+  const mountedRef = useRef(true);
+  const abandonedRemindLockRef = useRef(false);
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const abandonedAbortRef = useRef<AbortController | null>(null);
   const abandonedWindowHoursRef = useRef<number>(24);
@@ -680,9 +682,14 @@ const AdminDashboard: React.FC = () => {
     };
   }, [authLoading, canSeeLoyalty, permissionsReady, token, user?.role]);
 
-  useEffect(() => () => {
-    abandonedAbortRef.current?.abort();
-    abandonedAbortRef.current = null;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abandonedRemindLockRef.current = false;
+      abandonedAbortRef.current?.abort();
+      abandonedAbortRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -1160,11 +1167,13 @@ const AdminDashboard: React.FC = () => {
   };
 
   const handleRemindAbandonedCarts = async (dryRun: boolean) => {
+    if (!mountedRef.current || abandonedRemindLockRef.current) return;
     if (!canRemindAbandonedCarts) {
       message.error(t('adminLayout.noPermission'));
       return;
     }
     if (typeof adminApi.remindAbandonedCarts !== 'function') return;
+    abandonedRemindLockRef.current = true;
     setAbandonedRemindLoading(dryRun ? 'dryRun' : 'send');
     try {
       const res = await adminApi.remindAbandonedCarts({
@@ -1172,6 +1181,7 @@ const AdminDashboard: React.FC = () => {
         limit: 20,
         dryRun,
       });
+      if (!mountedRef.current) return;
       const payload = res.data;
       if (dryRun) {
         message.info(t('pages.adminDashboard.abandonedRemindDryRunResult', {
@@ -1188,9 +1198,13 @@ const AdminDashboard: React.FC = () => {
         }));
       }
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.adminDashboard.abandonedRemindFailed'), language));
     } finally {
-      setAbandonedRemindLoading(null);
+      abandonedRemindLockRef.current = false;
+      if (mountedRef.current) {
+        setAbandonedRemindLoading(null);
+      }
     }
   };
 

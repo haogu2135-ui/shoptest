@@ -29,6 +29,8 @@ jest.mock('../api', () => ({
     confirm: jest.fn(),
     fetchGuestReturnImageBlob: jest.fn(),
     fetchReturnImageBlob: jest.fn(),
+    previewGuestReturn: jest.fn(),
+    previewReturn: jest.fn(),
     reorder: jest.fn(),
     requestReturn: jest.fn(),
     returnOrder: jest.fn(),
@@ -1383,6 +1385,161 @@ describe('OrderTracking after-sales return and refund polish', () => {
 
     const probe = await screen.findByTestId('tracking-register-target');
     expect(probe).toHaveTextContent('/register?redirect=%2Ftrack-order%3ForderNo%3DSO202606080097&email=guest%40example.com');
+    unmount();
+  });
+
+  it('fetches live guest return preview on modal open, recalculates on quantity change, and degrades gracefully without blocking submit', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        guestAccessToken: 'guest-tok-98',
+        items: [
+          { id: 41, productId: 801, quantity: 3, price: 100, productName: 'Orthopedic Mat' },
+        ],
+        order: makeTrackedOrder({
+          id: 98,
+          orderNo: 'SO202606080098',
+          status: 'DELIVERED',
+          totalAmount: 300,
+          guestOrder: true,
+          returnable: true,
+        }),
+      },
+    });
+    (orderApi.previewGuestReturn as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          estimatedRefundAmount: 300,
+          remainingRefundable: 0,
+          isFullReturn: true,
+          withinReturnWindow: false,
+          returnDeadline: '2026-05-01T00:00:00Z',
+          willReleaseCoupon: true,
+          estimatedLoyaltyClawbackPoints: 15,
+          lineBreakdown: [],
+        },
+      })
+      .mockRejectedValueOnce(new Error('Preview temporarily down'));
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080098' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const openReturnBtn = await screen.findByRole('button', { name: /Return order/i });
+    fireEvent.click(openReturnBtn);
+
+    await waitFor(() => {
+      expect(orderApi.previewGuestReturn).toHaveBeenCalledWith(
+        98,
+        expect.objectContaining({
+          guestEmail: 'guest@example.com',
+          orderNo: 'SO202606080098',
+          guestAccessToken: 'guest-tok-98',
+        }),
+        { signal: expect.any(AbortSignal) },
+      );
+    }, { timeout: 2000 });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-order-tracking-return-preview="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$300.00');
+      expect(document.querySelector('[data-return-preview-remaining="true"]')).toHaveTextContent('$0.00');
+      expect(document.querySelector('[data-return-preview-coupon-released="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-return-preview-points-clawback="true"]')).not.toBeNull();
+      expect(document.querySelector('[data-return-preview-window-closed="true"]')).not.toBeNull();
+    });
+
+    const itemCheckbox = document.querySelector('[data-order-tracking-return-items="true"] input[type="checkbox"]') as HTMLInputElement;
+    expect(itemCheckbox).not.toBeNull();
+    fireEvent.click(itemCheckbox);
+
+    await waitFor(() => {
+      expect(orderApi.previewGuestReturn).toHaveBeenCalledWith(
+        98,
+        expect.objectContaining({
+          items: [{ orderItemId: 41, quantity: 3 }],
+          guestEmail: 'guest@example.com',
+          orderNo: 'SO202606080098',
+          guestAccessToken: 'guest-tok-98',
+        }),
+        { signal: expect.any(AbortSignal) },
+      );
+    }, { timeout: 2000 });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-return-preview-unavailable="true"]')).not.toBeNull();
+    });
+
+    // Degraded preview must not block form submission once reason is valid
+    const reasonInput = document.querySelector('.order-tracking-page__returnModal textarea') as HTMLTextAreaElement;
+    expect(reasonInput).not.toBeNull();
+    fireEvent.change(reasonInput, { target: { value: 'Received damaged item on delivery' } });
+    const modalButtons = Array.from(document.querySelectorAll('.order-tracking-page__returnModal button'));
+    const submitReturnBtn = modalButtons.find((btn) => btn.textContent?.includes('Return order') && !btn.textContent?.includes('Cancel')) as HTMLButtonElement | undefined;
+    expect(submitReturnBtn).toBeTruthy();
+    expect(submitReturnBtn).not.toBeDisabled();
+    unmount();
+  });
+
+  it('calls authenticated orderApi.previewReturn when signed-in owner opens OrderTracking return modal', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation(() => true);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          { id: 51, productId: 901, quantity: 2, price: 75, productName: 'Travel Carrier' },
+        ],
+        order: makeTrackedOrder({
+          id: 99,
+          orderNo: 'SO202606080099',
+          status: 'COMPLETED',
+          totalAmount: 150,
+          guestOrder: false,
+          returnable: true,
+        }),
+      },
+    });
+    (orderApi.previewReturn as jest.Mock).mockResolvedValueOnce({
+      data: {
+        estimatedRefundAmount: 150,
+        remainingRefundable: 0,
+        isFullReturn: true,
+        withinReturnWindow: true,
+        returnDeadline: '2026-12-30T00:00:00Z',
+        willReleaseCoupon: false,
+        estimatedLoyaltyClawbackPoints: 0,
+        lineBreakdown: [],
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080099' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const openReturnBtn = await screen.findByRole('button', { name: /Return order/i });
+    fireEvent.click(openReturnBtn);
+
+    await waitFor(() => {
+      expect(orderApi.previewReturn).toHaveBeenCalledWith(99, undefined, { signal: expect.any(AbortSignal) });
+    }, { timeout: 2000 });
+    await waitFor(() => {
+      expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$150.00');
+    });
     unmount();
   });
 });

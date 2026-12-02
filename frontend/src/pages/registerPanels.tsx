@@ -56,6 +56,8 @@ export type RegisterPanelsProps = {
   onFinish: (values: RegisterForm) => void;
   onFinishFailed: () => void;
   sendRegisterCode: () => void;
+  isGuestOrderOnboarding?: boolean;
+  loginUrl?: string;
 };
 
 export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
@@ -92,6 +94,8 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
   onFinish,
   onFinishFailed,
   sendRegisterCode,
+  isGuestOrderOnboarding = false,
+  loginUrl = '/login',
 }) => (
     <div className="register-page">
       <section className="register-page__panel">
@@ -123,7 +127,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
             </div>
           </div>
           <div className="register-page__actions">
-            <ShopButton type="primary" size="large" aria-label={registerLoginActionLabel} title={registerLoginActionLabel} onClick={() => navigate('/login')}>
+            <ShopButton type="primary" size="large" aria-label={registerLoginActionLabel} title={registerLoginActionLabel} onClick={() => navigate(loginUrl)}>
               {t('pages.auth.loginNow')}
             </ShopButton>
             <ShopButton ghost size="large" aria-label={registerTrackOrderActionLabel} title={registerTrackOrderActionLabel} onClick={() => navigate('/track-order')}>
@@ -140,6 +144,17 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
         <h2 className="register-page__title">
           {t('pages.auth.registerTitle')}
         </h2>
+        {isGuestOrderOnboarding ? (
+          <ShopAlert
+            className="register-page__guestOrderBanner"
+            data-register-guest-order-banner="true"
+            type="info"
+            showIcon
+            role="status"
+            message={t('pages.auth.guestOrderBannerTitle')}
+            description={t('pages.auth.guestOrderBannerSubtitle')}
+          />
+        ) : null}
         {authBannerError ? (
           <div
             className="register-page__errorRecovery"
@@ -165,7 +180,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
                   type="primary"
                   block
                   size="large"
-                  onClick={() => navigate('/login')}
+                  onClick={() => navigate(loginUrl)}
                   aria-label={t('pages.auth.loginNow')}
                   title={t('pages.auth.loginNow')}
                 >
@@ -402,7 +417,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
 
           <div className="register-page__footer">
             <div>
-              {t('pages.auth.alreadyAccount')}<Link to="/login">{t('pages.auth.loginNow')}</Link>
+              {t('pages.auth.alreadyAccount')}<Link to={loginUrl}>{t('pages.auth.loginNow')}</Link>
             </div>
           </div>
         </Form>

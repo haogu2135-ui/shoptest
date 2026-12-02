@@ -17,14 +17,17 @@ import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { AdminInventoryLedgerEntry, InventoryStockLedgerEntry, Product } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
+import { downloadBlob } from '../utils/adminDownload';
+import { isFormValidationError, resolveDateLocale } from '../utils/adminPageHelpers';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
-import { getEffectiveRole, hasAdminPermission, PRODUCTS_WRITE_PERMISSION } from '../utils/roles';
+import { PRODUCTS_WRITE_PERMISSION } from '../utils/roles';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopCard from '../components/ShopCard';
@@ -33,6 +36,7 @@ import ShopInput from '../components/ShopInput';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopProgress from '../components/ShopProgress';
+import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
 import ShopSegmented from '../components/ShopSegmented';
 import ShopSelect from '../components/ShopSelect';
 import ShopSpace from '../components/ShopSpace';
@@ -94,9 +98,12 @@ type StockAdjustFormValues = {
   amount: number;
 };
 
-const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
-  Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
-);
+const parsePositiveProductId = (raw: string): number | undefined => {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const numeric = Number(trimmed);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
+};
 
 const inventoryTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
   'data-label': label,
@@ -145,6 +152,8 @@ const InventoryManagement: React.FC = () => {
   const [globalLedgerError, setGlobalLedgerError] = useState<string | null>(null);
   const [ledgerEventType, setLedgerEventType] = useState<string>('ALL');
   const [ledgerProductIdInput, setLedgerProductIdInput] = useState<string>('');
+  const [immediateLedgerProductId, setImmediateLedgerProductId] = useState<string | null>(null);
+  const [ledgerDateRange, setLedgerDateRange] = useState<ShopRangeValue>(null);
   const [exportingGlobalLedger, setExportingGlobalLedger] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -152,8 +161,11 @@ const InventoryManagement: React.FC = () => {
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchPending, setBatchPending] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    hasPermission,
+    reloadPermissions,
+  } = useAdminPermissions();
   const [form] = Form.useForm<StockAdjustFormValues>();
   const [batchForm] = Form.useForm<StockAdjustFormValues>();
   const inventoryRequestSeqRef = useRef(0);
@@ -178,14 +190,23 @@ const InventoryManagement: React.FC = () => {
   const batchAmount = Form.useWatch('amount', batchForm);
   const debouncedKeyword = useDebounce(keyword);
   const debouncedLedgerProductId = useDebounce(ledgerProductIdInput.trim());
-  const parsedLedgerProductId = useMemo(() => {
-    const trimmed = debouncedLedgerProductId.trim();
-    if (!/^\d+$/.test(trimmed)) return undefined;
-    const numeric = Number(trimmed);
-    return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
-  }, [debouncedLedgerProductId]);
+  const effectiveLedgerProductIdInput = immediateLedgerProductId !== null
+    ? immediateLedgerProductId
+    : debouncedLedgerProductId;
+  const parsedLedgerProductId = useMemo(
+    () => parsePositiveProductId(effectiveLedgerProductIdInput),
+    [effectiveLedgerProductIdInput],
+  );
+  const ledgerStartAt = useMemo(
+    () => (ledgerDateRange?.[0]?.isValid() ? ledgerDateRange[0].startOf('day').toISOString() : undefined),
+    [ledgerDateRange],
+  );
+  const ledgerEndAt = useMemo(
+    () => (ledgerDateRange?.[1]?.isValid() ? ledgerDateRange[1].endOf('day').toISOString() : undefined),
+    [ledgerDateRange],
+  );
 
-  const canAdjustStock = hasAdminPermission(adminPermissions, currentRole, PRODUCTS_WRITE_PERMISSION);
+  const canAdjustStock = hasPermission(PRODUCTS_WRITE_PERMISSION);
   const actionsDisabled = loading || Boolean(loadError) || !snapshotLoaded || adjustPending;
   const batchActionsDisabled = actionsDisabled || batchPending;
   const actionUnavailableMessage = loadError || (loading ? t('common.loading') : t('pages.inventoryAdmin.fetchFailed'));
@@ -288,26 +309,6 @@ const InventoryManagement: React.FC = () => {
   useEffect(() => {
     void fetchInventory();
   }, [fetchInventory]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -440,7 +441,10 @@ const InventoryManagement: React.FC = () => {
     return normalized || '-';
   }, [t]);
 
-  const fetchGlobalLedger = useCallback(async (targetPage = globalLedgerPage) => {
+  const fetchGlobalLedger = useCallback(async (
+    targetPage = globalLedgerPage,
+    overrideProductId?: number | null,
+  ) => {
     const requestSeq = globalLedgerSeqRef.current + 1;
     globalLedgerSeqRef.current = requestSeq;
     globalLedgerAbortRef.current?.abort();
@@ -450,13 +454,19 @@ const InventoryManagement: React.FC = () => {
       && globalLedgerSeqRef.current === requestSeq
       && !abortController.signal.aborted;
 
+    const effectiveProductId = overrideProductId === undefined
+      ? parsedLedgerProductId
+      : (overrideProductId ?? undefined);
+
     setGlobalLedgerLoading(true);
     setGlobalLedgerError(null);
     try {
       const response = await adminApi.getInventoryLedger(
         {
           eventType: ledgerEventType && ledgerEventType !== 'ALL' ? ledgerEventType : undefined,
-          productId: parsedLedgerProductId,
+          productId: effectiveProductId,
+          ...(ledgerStartAt ? { startAt: ledgerStartAt } : {}),
+          ...(ledgerEndAt ? { endAt: ledgerEndAt } : {}),
           page: Math.max(0, targetPage - 1),
           size: GLOBAL_LEDGER_PAGE_SIZE,
         },
@@ -479,12 +489,20 @@ const InventoryManagement: React.FC = () => {
         setGlobalLedgerLoading(false);
       }
     }
-  }, [globalLedgerPage, language, ledgerEventType, parsedLedgerProductId, t]);
+  }, [globalLedgerPage, language, ledgerEndAt, ledgerEventType, ledgerStartAt, parsedLedgerProductId, t]);
 
   useEffect(() => {
     if (activeTab !== 'ledger') return;
     void fetchGlobalLedger(globalLedgerPage);
   }, [activeTab, fetchGlobalLedger, globalLedgerPage]);
+
+  const handleViewProductInLedger = (product: Product) => {
+    const nextInput = String(product.id);
+    setLedgerProductIdInput(nextInput);
+    setImmediateLedgerProductId(nextInput);
+    setGlobalLedgerPage(1);
+    setActiveTab('ledger');
+  };
 
   const handleExportGlobalLedgerCsv = async () => {
     if (!mountedRef.current || globalLedgerExportLockRef.current) return;
@@ -493,7 +511,9 @@ const InventoryManagement: React.FC = () => {
     try {
       const result = await adminApi.exportInventoryLedgerCsv({
         eventType: ledgerEventType && ledgerEventType !== 'ALL' ? ledgerEventType : undefined,
-        productId: parsedLedgerProductId,
+        productId: parsePositiveProductId(ledgerProductIdInput),
+        ...(ledgerStartAt ? { startAt: ledgerStartAt } : {}),
+        ...(ledgerEndAt ? { endAt: ledgerEndAt } : {}),
       });
       if (!mountedRef.current) return;
       const blob = result.blob instanceof Blob
@@ -501,18 +521,7 @@ const InventoryManagement: React.FC = () => {
         : result.data instanceof Blob
           ? result.data
           : new Blob([result.data ?? ''], { type: 'text/csv;charset=utf-8;' });
-      const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(blob)
-        : '';
-      if (url) {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = result.filename || 'inventory-ledger-export.csv';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      }
+      downloadBlob(blob, result.filename || 'inventory-ledger-export.csv');
       const exportedCount = Number(result.rowCount || globalLedgerTotal || 0);
       if (result.truncated) {
         message.warning(t('pages.inventoryAdmin.ledgerExportTruncated', { count: exportedCount }));
@@ -530,7 +539,7 @@ const InventoryManagement: React.FC = () => {
     }
   };
 
-  const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
+  const dateLocale = resolveDateLocale(language);
 
   const handleAdjust = async () => {
     if (!mountedRef.current || adjustRef.current || !adjustTarget) return;
@@ -719,18 +728,7 @@ const InventoryManagement: React.FC = () => {
       const blob = res.data instanceof Blob
         ? res.data
         : new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(blob)
-        : '';
-      if (url) {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'inventory-export.csv';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      }
+      downloadBlob(blob, 'inventory-export.csv');
       message.success(t('pages.inventoryAdmin.exportSuccess'));
     } catch (error: unknown) {
       if (!mountedRef.current) return;
@@ -868,6 +866,19 @@ const InventoryManagement: React.FC = () => {
               <Text className="inventory-page__eyebrow">{t('pages.inventoryAdmin.healthEyebrow')}</Text>
               <Title level={5}>{t('pages.inventoryAdmin.healthTitle')}</Title>
               <Text type="secondary">{t('pages.inventoryAdmin.healthSubtitle', { threshold: LOW_STOCK_THRESHOLD })}</Text>
+              {levelFilter !== 'all' ? (
+                <div>
+                  <ShopButton
+                    size="small"
+                    onClick={() => {
+                      setLevelFilter('all');
+                      setPage(1);
+                    }}
+                  >
+                    {t('pages.inventoryAdmin.healthFilterAll')}
+                  </ShopButton>
+                </div>
+              ) : null}
             </div>
             <div className="inventory-page__score">
               <ShopProgress
@@ -880,26 +891,64 @@ const InventoryManagement: React.FC = () => {
               <Text type="secondary">{t('pages.inventoryAdmin.healthScore')}</Text>
             </div>
             <div className="inventory-page__healthGrid">
-              <div className={`inventory-page__healthItem ${health.outOfStock ? 'is-critical' : 'is-ok'}`}>
-                <StopOutlined />
-                <strong>{health.outOfStock}</strong>
-                <span>{t('pages.inventoryAdmin.outOfStock')}</span>
-              </div>
-              <div className={`inventory-page__healthItem ${health.critical ? 'is-critical' : 'is-ok'}`}>
-                <WarningOutlined />
-                <strong>{health.critical}</strong>
-                <span>{t('pages.inventoryAdmin.critical')}</span>
-              </div>
-              <div className={`inventory-page__healthItem ${health.low ? 'is-warn' : 'is-ok'}`}>
-                <AppstoreOutlined />
-                <strong>{health.low}</strong>
-                <span>{t('pages.inventoryAdmin.low')}</span>
-              </div>
-              <div className="inventory-page__healthItem is-ok">
-                <CheckCircleOutlined />
-                <strong>{health.healthy}</strong>
-                <span>{t('pages.inventoryAdmin.healthy')}</span>
-              </div>
+              {([
+                {
+                  level: 'out' as StockLevel,
+                  count: health.outOfStock,
+                  label: t('pages.inventoryAdmin.outOfStock'),
+                  statusClass: health.outOfStock ? 'is-critical' : 'is-ok',
+                  icon: <StopOutlined />,
+                },
+                {
+                  level: 'critical' as StockLevel,
+                  count: health.critical,
+                  label: t('pages.inventoryAdmin.critical'),
+                  statusClass: health.critical ? 'is-critical' : 'is-ok',
+                  icon: <WarningOutlined />,
+                },
+                {
+                  level: 'low' as StockLevel,
+                  count: health.low,
+                  label: t('pages.inventoryAdmin.low'),
+                  statusClass: health.low ? 'is-warn' : 'is-ok',
+                  icon: <AppstoreOutlined />,
+                },
+                {
+                  level: 'healthy' as StockLevel,
+                  count: health.healthy,
+                  label: t('pages.inventoryAdmin.healthy'),
+                  statusClass: 'is-ok',
+                  icon: <CheckCircleOutlined />,
+                },
+              ]).map((card) => {
+                const isSelected = levelFilter === card.level;
+                const toggleLabel = isSelected
+                  ? `${card.label} (${card.count}) — ${t('pages.inventoryAdmin.healthFilterAll')}`
+                  : `${card.label} (${card.count})`;
+                return (
+                  <button
+                    key={card.level}
+                    type="button"
+                    className={`inventory-page__healthItem ${card.statusClass}${isSelected ? ' is-active' : ''}`}
+                    aria-pressed={isSelected}
+                    aria-label={toggleLabel}
+                    title={toggleLabel}
+                    style={{
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      ...(isSelected ? { outline: '2px solid #124734', outlineOffset: 1 } : {}),
+                    }}
+                    onClick={() => {
+                      setLevelFilter((prev) => (prev === card.level ? 'all' : card.level));
+                      setPage(1);
+                    }}
+                  >
+                    {card.icon}
+                    <strong>{card.count}</strong>
+                    <span>{card.label}</span>
+                  </button>
+                );
+              })}
               <div className="inventory-page__healthItem is-ok">
                 <DatabaseOutlined />
                 <strong>{health.totalUnits}</strong>
@@ -992,7 +1041,7 @@ const InventoryManagement: React.FC = () => {
             dataSource={products}
             bordered
             scroll={{ x: 720 }}
-            className="inventory-page__table shop-admin-selection-table"
+            className="inventory-page__table shop-admin-selection-table admin-shared-card-table"
             rowSelection={{
               selectedRowKeys,
               onChange: (keys) => setSelectedRowKeys(keys),
@@ -1051,6 +1100,7 @@ const InventoryManagement: React.FC = () => {
                 render: (_: unknown, product: Product) => {
                   const adjustLabel = `${t('pages.inventoryAdmin.adjust')}: ${productLabel(product)}`;
                   const ledgerLabel = `${t('pages.inventoryAdmin.stockLedgerButton')}: ${productLabel(product)}`;
+                  const viewInLedgerLabel = `${t('pages.inventoryAdmin.viewInLedger')}: ${productLabel(product)}`;
                   return (
                     <ShopSpace size="small" wrap>
                       {canAdjustStock ? (
@@ -1073,6 +1123,14 @@ const InventoryManagement: React.FC = () => {
                         onClick={() => openLedgerModal(product)}
                       >
                         {t('pages.inventoryAdmin.stockLedgerButton')}
+                      </ShopButton>
+                      <ShopButton
+                        size="small"
+                        aria-label={viewInLedgerLabel}
+                        title={viewInLedgerLabel}
+                        onClick={() => handleViewProductInLedger(product)}
+                      >
+                        {t('pages.inventoryAdmin.viewInLedger')}
                       </ShopButton>
                     </ShopSpace>
                   );
@@ -1130,15 +1188,35 @@ const InventoryManagement: React.FC = () => {
             value={ledgerProductIdInput}
             onChange={(event) => {
               setLedgerProductIdInput(event.target.value);
+              setImmediateLedgerProductId(null);
               setGlobalLedgerPage(1);
             }}
             onPressEnter={() => {
+              const liveRaw = ledgerProductIdInput.trim();
+              const liveProductId = parsePositiveProductId(liveRaw);
+              setImmediateLedgerProductId(liveRaw);
               setGlobalLedgerPage(1);
-              void fetchGlobalLedger(1);
+              if (effectiveLedgerProductIdInput === liveRaw && globalLedgerPage === 1) {
+                void fetchGlobalLedger(1, liveProductId ?? null);
+              }
             }}
             placeholder={t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}
             aria-label={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}`}
             title={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerProductIdPlaceholder')}`}
+          />
+          <ShopRangePicker
+            value={ledgerDateRange}
+            onChange={(range) => {
+              setLedgerDateRange(range);
+              setGlobalLedgerPage(1);
+            }}
+            placeholder={[
+              t('pages.inventoryAdmin.ledgerDateRangeStart'),
+              t('pages.inventoryAdmin.ledgerDateRangeEnd'),
+            ]}
+            startAriaLabel={t('pages.inventoryAdmin.ledgerDateRangeStart')}
+            endAriaLabel={t('pages.inventoryAdmin.ledgerDateRangeEnd')}
+            ariaLabel={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerDateRangeStart')} - ${t('pages.inventoryAdmin.ledgerDateRangeEnd')}`}
           />
           <ShopButton
             icon={<ReloadOutlined />}
@@ -1279,6 +1357,21 @@ const InventoryManagement: React.FC = () => {
         <Title level={4}>{pageLabel}</Title>
         <Text type="secondary">{t('pages.inventoryAdmin.description')}</Text>
       </div>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="inventory-page__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       <ShopTabs
         activeKey={activeTab}

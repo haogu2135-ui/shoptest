@@ -18,6 +18,7 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
+import { downloadBlob, readExportTruncatedMeta } from '../utils/adminDownload';
 import { AUDIT_LOGS_EXPORT_PERMISSION, AUDIT_LOGS_PURGE_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSpin from '../components/ShopSpin';
@@ -406,6 +407,8 @@ const SecurityAuditLogManagement: React.FC = () => {
   const [range, setRange] = useState<ShopRangeValue>(null);
   const [retentionDays, setRetentionDays] = useState(180);
   const mountedRef = useRef(true);
+  const exportingLockRef = useRef(false);
+  const purgingLockRef = useRef(false);
   const fetchLogsRequestSeqRef = useRef(0);
   const fetchLogsTimerRef = useRef<number | null>(null);
   const fetchLogsAbortRef = useRef<AbortController | null>(null);
@@ -725,10 +728,13 @@ const SecurityAuditLogManagement: React.FC = () => {
       }
       fetchLogsAbortRef.current?.abort();
       fetchLogsAbortRef.current = null;
+      exportingLockRef.current = false;
+      purgingLockRef.current = false;
     };
   }, []);
 
   const exportLogs = async () => {
+    if (!mountedRef.current || exportingLockRef.current) return;
     if (!canExportAuditLogs) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -737,30 +743,33 @@ const SecurityAuditLogManagement: React.FC = () => {
       message.warning(loadError || (loading ? t('common.loading') : t('pages.auditLogs.loadFailed')));
       return;
     }
+    exportingLockRef.current = true;
     setExporting(true);
     try {
       const res = await adminApi.exportAuditLogs(queryParams);
+      if (!mountedRef.current) return;
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'security-audit-logs.csv';
-      link.click();
-      URL.revokeObjectURL(url);
-      if (String(res.headers?.['x-export-truncated']) === 'true') {
+      downloadBlob(blob, 'security-audit-logs.csv');
+      const exportMeta = readExportTruncatedMeta(res);
+      if (exportMeta.truncated) {
         message.warning(t('pages.auditLogs.exportTruncated', {
-          returned: res.headers?.['x-export-returned'] || '',
-          total: res.headers?.['x-export-total'] || '',
+          returned: exportMeta.returned ?? '',
+          total: exportMeta.total ?? '',
         }));
       }
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.auditLogs.exportFailed'), language));
     } finally {
-      setExporting(false);
+      exportingLockRef.current = false;
+      if (mountedRef.current) {
+        setExporting(false);
+      }
     }
   };
 
   const purgeOldLogs = async () => {
+    if (!mountedRef.current || purgingLockRef.current) return;
     if (!canPurgeAuditLogs) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -769,15 +778,21 @@ const SecurityAuditLogManagement: React.FC = () => {
       message.warning(loadError || (loading ? t('common.loading') : t('pages.auditLogs.loadFailed')));
       return;
     }
+    purgingLockRef.current = true;
     setPurging(true);
     try {
       const response = await adminApi.purgeAuditLogs(retentionDays);
+      if (!mountedRef.current) return;
       message.success(adminText('purgeSuccess', { count: response.data.deletedCount || 0 }));
       await fetchLogs();
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, adminText('purgeFailed'), language));
     } finally {
-      setPurging(false);
+      purgingLockRef.current = false;
+      if (mountedRef.current) {
+        setPurging(false);
+      }
     }
   };
 

@@ -38,6 +38,18 @@ const Register: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const postRegisterRedirect = getPostLoginRedirectTarget(location.search, '');
+  const searchParams = new URLSearchParams(location.search);
+  const rawEmailParam = String(searchParams.get('email') || '').trim();
+  const normalizedPrefillEmail = normalizeEmail(rawEmailParam);
+  const prefillEmail = normalizedPrefillEmail
+    && normalizedPrefillEmail.length <= 100
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedPrefillEmail)
+    ? normalizedPrefillEmail
+    : '';
+  const isGuestOrderOnboarding = Boolean(
+    rawEmailParam || postRegisterRedirect.includes('/track-order'),
+  );
+  const loginUrl = postRegisterRedirect ? buildLoginUrl(postRegisterRedirect) : '/login';
   const { t, language } = useLanguage();
   usePageTitle(t('pages.auth.register'));
   useDocumentMeta({
@@ -101,6 +113,13 @@ const Register: React.FC = () => {
     if (location.pathname !== '/register' && !location.pathname.startsWith('/register/')) return;
     navigate(postRegisterRedirect || '/', { replace: true });
   }, [alreadyAuthenticated, location.pathname, navigate, postRegisterRedirect]);
+
+  useEffect(() => {
+    if (!prefillEmail) return;
+    if (!String(form.getFieldValue('email') || '').trim()) {
+      form.setFieldValue('email', prefillEmail);
+    }
+  }, [form, prefillEmail]);
 
   useCountdownTicker(sendCodeCountdown, setSendCodeCountdown);
 
@@ -281,6 +300,8 @@ const Register: React.FC = () => {
     onFinish,
     onFinishFailed,
     sendRegisterCode,
+    isGuestOrderOnboarding,
+    loginUrl,
   });
 
   return <RegisterMainPanels {...panelProps} />;

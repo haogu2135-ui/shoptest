@@ -107,6 +107,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
   const [adjusting, setAdjusting] = useState(false);
 
   const mountedRef = useRef(true);
+  const adjustingRef = useRef(false);
   const fetchSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const adjustKeyRef = useRef('');
@@ -120,6 +121,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      adjustingRef.current = false;
       fetchSeqRef.current += 1;
       abortRef.current?.abort();
       abortRef.current = null;
@@ -188,7 +190,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
   }, [form, loadUserLoyalty, open, targetUserId]);
 
   const handleClose = useCallback(() => {
-    if (adjusting) return;
+    if (adjusting || adjustingRef.current) return;
     fetchSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -197,13 +199,15 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
   }, [adjusting, onClose]);
 
   const handleAdjust = async () => {
-    if (!user || adjusting || Boolean(errorText) || !loyaltyData) return;
+    if (!mountedRef.current || adjustingRef.current || !user || adjusting || Boolean(errorText) || !loyaltyData) return;
     if (!canAdjust) {
       message.error(t(ADMIN_LOYALTY_KEYS.noAdjustPermission));
       return;
     }
+    adjustingRef.current = true;
     try {
       const values = await form.validateFields();
+      if (!mountedRef.current) return;
       const rawDelta = Number(values.pointsDelta);
       if (!Number.isInteger(rawDelta) || rawDelta === 0) {
         message.error(t(ADMIN_LOYALTY_KEYS.pointsDeltaRequired));
@@ -244,6 +248,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
       if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t(ADMIN_LOYALTY_KEYS.adjustFailed), language));
     } finally {
+      adjustingRef.current = false;
       if (mountedRef.current) {
         setAdjusting(false);
       }

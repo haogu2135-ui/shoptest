@@ -4,9 +4,10 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import { Form } from 'antd';
 import type { FormInstance } from 'antd';
 import ShopInput, { ShopPasswordInput } from '../components/ShopInput';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
+import { getPostLoginRedirectTarget } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 
@@ -107,6 +108,12 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   onEmailLogin,
   sendEmailCode,
 }) => {
+  const location = useLocation();
+  const postLoginRedirect = getPostLoginRedirectTarget(location.search, '');
+  const registerUrl = postLoginRedirect
+    ? `/register?redirect=${encodeURIComponent(postLoginRedirect)}`
+    : '/register';
+
   const activateLoginTab = (nextTab: string) => {
     setAuthBannerError(null);
     setAuthRecoveryKind(null);
@@ -139,7 +146,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
             </div>
           </div>
           <div className="shopee-login-panel__actions">
-            <ShopButton type="primary" size="large" aria-label={loginRegisterActionLabel} title={loginRegisterActionLabel} onClick={() => navigate('/register')}>
+            <ShopButton type="primary" size="large" aria-label={loginRegisterActionLabel} title={loginRegisterActionLabel} onClick={() => navigate(registerUrl)}>
               {t('pages.auth.register')}
             </ShopButton>
             <ShopButton ghost size="large" aria-label={loginTrackOrderActionLabel} title={loginTrackOrderActionLabel} onClick={() => navigate('/track-order')}>
@@ -499,7 +506,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
               <ShopIcon path={SI.truck} />
               <span>{t('nav.trackOrder')}</span>
             </button>
-            <Link to="/register">
+            <Link to={registerUrl}>
               <ShopIcon path={SI.compass} />
               <span>{t('pages.auth.register')}</span>
             </Link>
@@ -507,7 +514,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
 
           <div className="shopee-login-links">
             <Link to="/forgot-password">{t('pages.auth.forgotPassword')}</Link>
-            <Link to="/register">{t('pages.auth.register')}</Link>
+            <Link to={registerUrl}>{t('pages.auth.register')}</Link>
           </div>
         </section>
       </section>

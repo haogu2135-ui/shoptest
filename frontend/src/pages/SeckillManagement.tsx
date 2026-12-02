@@ -622,7 +622,7 @@ const SeckillManagement: React.FC = () => {
                   <ShopButton
                     size="small"
                     icon={<EditOutlined />}
-                    disabled={!canWriteSeckill}
+                    disabled={!canWriteSeckill || statusUpdatingId !== null || deletingId !== null}
                     onClick={() => openEditor(campaign)}
                     aria-label={editActionLabel}
                     title={canWriteSeckill ? editActionLabel : t('adminLayout.noPermission')}
@@ -636,10 +636,10 @@ const SeckillManagement: React.FC = () => {
                       description={campaign.title}
                       okText={t('common.confirm')}
                       cancelText={t('common.cancel')}
-                      disabled={!canUpdateSeckillStatus}
+                      disabled={!canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null}
                       okButtonProps={{
                         danger: true,
-                        disabled: !canUpdateSeckillStatus,
+                        disabled: !canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null,
                         'aria-label': pauseActionLabel,
                         title: pauseActionLabel,
                       }}
@@ -653,7 +653,7 @@ const SeckillManagement: React.FC = () => {
                         size="small"
                         danger
                         loading={statusUpdatingId === campaign.id}
-                        disabled={!canUpdateSeckillStatus}
+                        disabled={!canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null}
                         aria-label={pauseActionLabel}
                         title={canUpdateSeckillStatus ? pauseActionLabel : t('adminLayout.noPermission')}
                       >
@@ -667,9 +667,9 @@ const SeckillManagement: React.FC = () => {
                       description={campaign.title}
                       okText={t('common.confirm')}
                       cancelText={t('common.cancel')}
-                      disabled={!canUpdateSeckillStatus}
+                      disabled={!canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null}
                       okButtonProps={{
-                        disabled: !canUpdateSeckillStatus,
+                        disabled: !canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null,
                         'aria-label': publishActionLabel,
                         title: publishActionLabel,
                       }}
@@ -683,7 +683,7 @@ const SeckillManagement: React.FC = () => {
                         type="primary"
                         size="small"
                         loading={statusUpdatingId === campaign.id}
-                        disabled={!canUpdateSeckillStatus}
+                        disabled={!canUpdateSeckillStatus || statusUpdatingId !== null || deletingId !== null}
                         aria-label={publishActionLabel}
                         title={canUpdateSeckillStatus ? publishActionLabel : t('adminLayout.noPermission')}
                       >
@@ -698,10 +698,10 @@ const SeckillManagement: React.FC = () => {
                       description={campaign.title}
                       okText={t('common.confirm')}
                       cancelText={t('common.cancel')}
-                      disabled={!canWriteSeckill}
+                      disabled={!canWriteSeckill || statusUpdatingId !== null || deletingId !== null}
                       okButtonProps={{
                         danger: true,
-                        disabled: !canWriteSeckill,
+                        disabled: !canWriteSeckill || statusUpdatingId !== null || deletingId !== null,
                         'aria-label': deleteActionLabel,
                         title: deleteActionLabel,
                       }}
@@ -716,7 +716,7 @@ const SeckillManagement: React.FC = () => {
                         danger
                         icon={<DeleteOutlined />}
                         loading={deletingId === campaign.id}
-                        disabled={!canWriteSeckill}
+                        disabled={!canWriteSeckill || statusUpdatingId !== null || deletingId !== null}
                         aria-label={deleteActionLabel}
                         title={canWriteSeckill ? deleteActionLabel : t('adminLayout.noPermission')}
                       >

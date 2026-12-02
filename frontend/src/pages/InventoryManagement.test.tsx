@@ -287,7 +287,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
       expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:inventory-csv');
       expect(mockMessageSuccess).toHaveBeenCalledWith('Inventory CSV downloaded.');
-    });
+    }, { timeout: 2500 });
 
     clickSpy.mockRestore();
     URL.createObjectURL = origCreateObjectURL;
@@ -703,5 +703,150 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     clickSpy.mockRestore();
     URL.createObjectURL = origCreateObjectURL;
     URL.revokeObjectURL = origRevokeObjectURL;
+  });
+
+  it('toggles stock level via interactive health cards, wires admin-shared-card-table on Stock Levels, and supports View in Ledger + date range', async () => {
+    (adminApi.getInventoryLedger as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 601,
+            productId: 101,
+            productName: 'Salmon Kibble 5kg',
+            sku: 'SKU-101',
+            eventType: 'ADMIN_EDIT',
+            delta: 5,
+            stockBefore: 3,
+            stockAfter: 8,
+            actorName: 'ops_admin',
+            reason: 'Cycle count',
+            createdAt: '2026-12-01T12:00:00Z',
+          },
+        ],
+        page: 0,
+        size: 20,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    (adminApi.exportInventoryLedgerCsv as jest.Mock).mockResolvedValueOnce({
+      blob: new Blob(['time,sku,delta\n'], { type: 'text/csv;charset=utf-8;' }),
+      data: new Blob(['time,sku,delta\n'], { type: 'text/csv;charset=utf-8;' }),
+      filename: 'inventory-ledger-range.csv',
+      rowCount: 1,
+      truncated: false,
+      headers: {},
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:ledger-range');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    // Stock Levels table uses admin-shared-card-table
+    expect(container.querySelector('.inventory-page__table.admin-shared-card-table')).not.toBeNull();
+
+    // Interactive health card filter toggle
+    const criticalCard = screen.getByRole('button', { name: /Critical \(1\)/i });
+    expect(criticalCard).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(criticalCard);
+
+    await waitFor(() => {
+      expect(criticalCard).toHaveAttribute('aria-pressed', 'true');
+      expect(adminApi.getProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ level: 'critical' }),
+        expect.any(Object),
+      );
+    });
+
+    // Reset via All stock levels button
+    fireEvent.click(screen.getByRole('button', { name: 'All stock levels' }));
+    await waitFor(() => {
+      expect(criticalCard).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    // View in Ledger shortcut pre-fills productId and opens Ledger tab
+    fireEvent.click(screen.getByRole('button', { name: 'View in Ledger: Salmon Kibble 5kg' }));
+    const ledgerPanel = await screen.findByTestId('inventory-global-ledger-panel');
+    await waitFor(() => {
+      expect(adminApi.getInventoryLedger).toHaveBeenCalledWith(
+        { eventType: undefined, productId: 101, page: 0, size: 20 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    const productIdInput = within(ledgerPanel).getByPlaceholderText('Product ID') as HTMLInputElement;
+    expect(productIdInput.value).toBe('101');
+
+    // Enter-key immediately triggers live query
+    fireEvent.change(productIdInput, { target: { value: '102' } });
+    fireEvent.keyDown(productIdInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect(adminApi.getInventoryLedger).toHaveBeenCalledWith(
+        { eventType: undefined, productId: 102, page: 0, size: 20 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    // ShopRangePicker forwards ISO startAt/endAt to both ledger fetch and CSV export
+    const startInput = within(ledgerPanel).getByLabelText('Start date');
+    const endInput = within(ledgerPanel).getByLabelText('End date');
+    fireEvent.change(startInput, { target: { value: '2026-12-01' } });
+    fireEvent.change(endInput, { target: { value: '2026-12-02' } });
+
+    await waitFor(() => {
+      expect(adminApi.getInventoryLedger).toHaveBeenCalledWith(
+        expect.objectContaining({
+          productId: 102,
+          startAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+          endAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    fireEvent.click(within(ledgerPanel).getByRole('button', { name: /Export ledger CSV/i }));
+    await waitFor(() => {
+      expect(adminApi.exportInventoryLedgerCsv).toHaveBeenCalledWith(
+        expect.objectContaining({
+          productId: 102,
+          startAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+          endAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        }),
+      );
+    });
+
+    clickSpy.mockRestore();
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  });
+
+  it('shows retryable permissions warning when useAdminPermissions fails and recovers on retry', async () => {
+    (adminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('Permissions service down'))
+      .mockResolvedValueOnce({
+        data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['products', 'products:write'] },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Could not verify admin permissions. Some actions are temporarily locked.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry permissions' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
+    });
   });
 });

@@ -17,6 +17,7 @@ jest.mock('../api/admin', () => ({
     getProducts: jest.fn(),
     getPetBirthdayCouponConfig: jest.fn(),
     getMyPermissions: jest.fn(),
+    createCoupon: jest.fn(),
     updateCoupon: jest.fn(),
   },
 }));
@@ -293,6 +294,133 @@ describe('CouponManagement loader cleanup', () => {
     });
 
     expect(await screen.findByRole('option', { name: 'Orthopedic Dog Bed XL (#255)' })).toBeInTheDocument();
+  }, 15000);
+
+  it('toggles interactive KPI filter cards, supports 1-click clone with cleared code, and wires admin-shared-card-table', async () => {
+    const soonIso = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const farIso = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString();
+    const infoSpy = jest.spyOn(message, 'info').mockImplementation(jest.fn());
+
+    mockAdminApi.getMyPermissions.mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['coupons', 'coupons:write'] },
+    });
+    mockAdminApi.getCoupons.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 21,
+            name: 'Flash Expiring Deal',
+            code: 'FLASH21',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 100,
+            reductionAmount: 20,
+            scope: 'PUBLIC',
+            status: 'ACTIVE',
+            startAt: '2026-01-01T00:00:00',
+            endAt: soonIso,
+            claimedQuantity: 95,
+            totalQuantity: 100,
+            maxClaimsPerUser: 2,
+            applicableScope: 'ALL',
+          },
+          {
+            id: 22,
+            name: 'Evergreen Member Deal',
+            code: 'EVER22',
+            couponType: 'FULL_REDUCTION',
+            thresholdAmount: 200,
+            reductionAmount: 30,
+            scope: 'ASSIGNED',
+            status: 'ACTIVE',
+            startAt: '2026-01-01T00:00:00',
+            endAt: farIso,
+            claimedQuantity: 5,
+            totalQuantity: 500,
+            maxClaimsPerUser: 1,
+            applicableScope: 'ALL',
+          },
+        ],
+        page: 1,
+        size: 10,
+        total: 2,
+        totalPages: 1,
+        summary: {
+          activeCoupons: 2,
+          publicActiveCoupons: 1,
+          expiringSoonCoupons: 1,
+          lowRemainingCoupons: 1,
+        },
+      },
+    });
+    mockAdminApi.getPetBirthdayCouponConfig.mockResolvedValue({
+      data: { enabled: false, namePrefix: 'Birthday', couponType: 'FULL_REDUCTION', thresholdAmount: 50, reductionAmount: 10, validDays: 14, maxBenefitsPerUser: 1 },
+    });
+    mockAdminApi.createCoupon.mockResolvedValue({ data: { id: 99 } });
+
+    const { container } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
+
+    expect(await screen.findByText('Flash Expiring Deal')).toBeInTheDocument();
+    expect(screen.getByText('Evergreen Member Deal')).toBeInTheDocument();
+    expect(container.querySelector('.admin-shared-card-table')).not.toBeNull();
+    expect(container.querySelector('td[data-label="pages.adminCoupons.promoCode"]')).not.toBeNull();
+
+    // Toggle Expiring Soon KPI card via keyboard Enter
+    const expiringCard = screen.getByRole('button', { name: /pages\.adminCoupons\.filterExpiringSoon/i });
+    expect(expiringCard).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.keyDown(expiringCard, { key: 'Enter' });
+    expect(expiringCard).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Flash Expiring Deal')).toBeInTheDocument();
+    expect(screen.queryByText('Evergreen Member Deal')).not.toBeInTheDocument();
+
+    // Toggle back off
+    fireEvent.click(expiringCard);
+    expect(expiringCard).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Evergreen Member Deal')).toBeInTheDocument();
+
+    // Toggle Public Active KPI card -> triggers server-side ACTIVE + PUBLIC filter
+    const publicActiveCard = screen.getByRole('button', { name: /pages\.adminCoupons\.filterPublicActive/i });
+    fireEvent.click(publicActiveCard);
+    await waitFor(() => {
+      expect(mockAdminApi.getCoupons).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'ACTIVE', scope: 'PUBLIC' }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    // 1-click Clone opens create modal with id/code cleared and shows toast
+    const cloneBtn = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="pages.adminCoupons.cloneCoupon: Flash Expiring Deal"]',
+    );
+    expect(cloneBtn).not.toBeNull();
+    fireEvent.click(cloneBtn as HTMLButtonElement);
+    expect(infoSpy).toHaveBeenCalledWith('pages.adminCoupons.cloneCouponLoaded');
+
+    const codeInput = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>('input[aria-label*="pages.adminCoupons.promoCode"]');
+      expect(input).not.toBeNull();
+      return input as HTMLInputElement;
+    });
+    expect(codeInput.value).toBe('');
+
+    const saveBtn = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="common.save: pages.adminCoupons.createCoupon: pages.adminCoupons.title"]',
+    );
+    expect(saveBtn).not.toBeNull();
+    fireEvent.click(saveBtn as HTMLButtonElement);
+
+    await waitFor(() => expect(mockAdminApi.createCoupon).toHaveBeenCalledTimes(1));
+    expect(mockAdminApi.createCoupon).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Flash Expiring Deal',
+        code: null,
+        thresholdAmount: 100,
+        reductionAmount: 20,
+      }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(mockAdminApi.updateCoupon).not.toHaveBeenCalled();
+
+    infoSpy.mockRestore();
   }, 15000);
 });
 

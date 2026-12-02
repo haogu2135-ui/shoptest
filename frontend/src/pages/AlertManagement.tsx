@@ -1105,17 +1105,27 @@ const AlertManagement: React.FC = () => {
                       options={emailTemplateOptions}
                     />
                   </div>
-                  <ShopButton
-                    type="primary"
-                    icon={<ReloadOutlined />}
-                    loading={acting === 'batch-replay-email'}
-                    disabled={!canResolveAlerts || Boolean(acting)}
-                    aria-label={emailBatchReplayActionLabel}
-                    title={canResolveAlerts ? emailBatchReplayActionLabel : t('pages.alertAdmin.emailNoReplayPermission')}
-                    onClick={() => { void batchReplayEmailDeliveries(); }}
+                  <ShopPopconfirm
+                    rootClassName="shop-mobile-popup-layer"
+                    title={t('pages.alertAdmin.emailBatchReplayConfirm', { count: eligibleSelectedEmailIds.length })}
+                    onConfirm={batchReplayEmailDeliveries}
+                    disabled={!canResolveAlerts || Boolean(acting) || eligibleSelectedEmailIds.length === 0}
+                    okText={t('common.confirm')}
+                    cancelText={t('common.cancel')}
+                    okButtonProps={{ 'aria-label': emailBatchReplayActionLabel, title: emailBatchReplayActionLabel }}
+                    cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${emailBatchReplayActionLabel}`, title: `${t('common.cancel')}: ${emailBatchReplayActionLabel}` }}
                   >
-                    {t('pages.alertAdmin.emailBatchReplay')}
-                  </ShopButton>
+                    <ShopButton
+                      type="primary"
+                      icon={<ReloadOutlined />}
+                      loading={acting === 'batch-replay-email'}
+                      disabled={!canResolveAlerts || Boolean(acting) || eligibleSelectedEmailIds.length === 0}
+                      aria-label={emailBatchReplayActionLabel}
+                      title={canResolveAlerts ? emailBatchReplayActionLabel : t('pages.alertAdmin.emailNoReplayPermission')}
+                    >
+                      {t('pages.alertAdmin.emailBatchReplay')}
+                    </ShopButton>
+                  </ShopPopconfirm>
                   {canPurgeResolved ? (
                     <ShopPopconfirm
                       rootClassName="shop-mobile-popup-layer"

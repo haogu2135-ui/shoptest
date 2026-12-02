@@ -1520,6 +1520,9 @@
   line-height: 1.25;
   font-weight: 700;
 }
+.register-page__guestOrderBanner {
+  margin-bottom: 14px;
+}
 .register-page__eyebrow,
 .register-page__heroSubtitle,
 .register-page__cardHint,

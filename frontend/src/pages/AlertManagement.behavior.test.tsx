@@ -55,6 +55,7 @@ jest.mock('../i18n', () => {
     'pages.alertAdmin.emailStatusSent': 'Sent',
     'pages.alertAdmin.emailTemplateFilterAll': 'All templates',
     'pages.alertAdmin.emailBatchReplay': 'Replay selected',
+    'pages.alertAdmin.emailBatchReplayConfirm': 'Replay {count} selected failed/pending emails now?',
     'pages.alertAdmin.emailBatchReplaySuccess': 'Replayed {count} email deliveries',
     'pages.alertAdmin.emailBatchReplayPartial': 'Replayed {replayed}, skipped {skipped}, failed {failed}',
     'pages.alertAdmin.emailBatchReplayEmpty': 'Select at least one failed or pending-retry email delivery',
@@ -356,14 +357,19 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
     expect(screen.getAllByText('Retrying').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: 'Replay: waitlist@example.com' })).toBeDisabled();
 
-    // Empty batch replay warns operator
-    fireEvent.click(screen.getByRole('button', { name: /Replay selected/i }));
-    expect(message.warning).toHaveBeenCalledWith('Select at least one failed or pending-retry email delivery');
+    // Batch replay button is disabled when no eligible deliveries are selected
+    const batchReplayBtn = screen.getByRole('button', { name: /Replay selected/i });
+    expect(batchReplayBtn).toBeDisabled();
     expect(adminApi.batchReplayEmailDeliveries).not.toHaveBeenCalled();
 
-    // Select failed row and batch replay
+    // Select failed row and batch replay via ShopPopconfirm confirmation
     fireEvent.click(screen.getByRole('checkbox', { name: 'Replay: buyer@example.com' }));
+    expect(screen.getByRole('button', { name: /Replay selected/i })).not.toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Replay selected/i }));
+    expect(await screen.findByText('Replay 1 selected failed/pending emails now?')).toBeInTheDocument();
+    expect(adminApi.batchReplayEmailDeliveries).not.toHaveBeenCalled();
+    const replayConfirmBtn = screen.getByText('Confirm');
+    fireEvent.click(replayConfirmBtn.closest('button') || replayConfirmBtn);
     await waitFor(() => {
       expect(adminApi.batchReplayEmailDeliveries).toHaveBeenCalledWith([77]);
     });

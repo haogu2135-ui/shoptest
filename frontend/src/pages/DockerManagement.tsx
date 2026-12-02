@@ -133,6 +133,7 @@ const DockerManagement: React.FC = () => {
   }, [canAction, language, loadContainers, t]);
 
   const requestDestructiveAction = useCallback((container: AdminDockerContainer, action: DestructiveDockerAction) => {
+    if (actionRef.current) return;
     if (!canAction) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -165,14 +166,14 @@ const DockerManagement: React.FC = () => {
       const stopAriaLabel = t('pages.dockerAdmin.stopContainerAria', { name: row.name, defaultValue: `Stop container ${row.name}` });
       const restartAriaLabel = t('pages.dockerAdmin.restartContainerAria', { name: row.name, defaultValue: `Restart container ${row.name}` });
       return <ShopSpace wrap size="small">
-        <ShopButton size="small" icon={<PlayCircleOutlined />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
-        <ShopButton size="small" danger icon={<PauseCircleOutlined />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
-        <ShopButton size="small" icon={<SyncOutlined />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
+        <ShopButton size="small" icon={<PlayCircleOutlined />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || Boolean(acting) || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
+        <ShopButton size="small" danger icon={<PauseCircleOutlined />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
+        <ShopButton size="small" icon={<SyncOutlined />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
       </ShopSpace>;
     } },
   ], [acting, canAction, requestDestructiveAction, runAction, t]);
 
-  if (loading && !status) return <div className="docker-management"><ShopSpin spinning tip={t('common.loading')}><div className="docker-management__loading" /></ShopSpin></div>;
+  if (loading && !status) return <div className="docker-management" role="status" aria-live="polite" aria-busy="true" aria-label={t('common.loading')}><ShopSpin spinning tip={t('common.loading')}><div className="docker-management__loading" /></ShopSpin></div>;
   if (error && !status) return <PageError title={t('pages.dockerAdmin.loadFailed')} description={error} retryLabel={t('common.retry')} onRetry={loadContainers} />;
   const containers = status?.containers || [];
   const confirmTitle = pendingConfirm

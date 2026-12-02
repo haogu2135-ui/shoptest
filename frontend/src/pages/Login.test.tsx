@@ -847,4 +847,34 @@ describe('Login accessibility labels', () => {
     expect(source).toContain('void syncGuestSavedItemsToAccount().catch(');
   });
 
+  it('preserves safe ?redirect= query across all Login-to-Register cross-links', async () => {
+    mockLanguage = 'en';
+    const { Route, Routes, useLocation } = require('react-router-dom') as typeof import('react-router-dom');
+    const RegisterProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="register-target">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/login?redirect=%2Fprofile%3Ftab%3Dorders']}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<RegisterProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const registerLinks = Array.from(document.querySelectorAll('a[href^="/register"]'));
+    expect(registerLinks.length).toBeGreaterThanOrEqual(2);
+    registerLinks.forEach((link) => {
+      expect(link.getAttribute('href')).toBe('/register?redirect=%2Fprofile%3Ftab%3Dorders');
+    });
+
+    const heroRegisterBtn = document.querySelector('.shopee-login-panel__actions button') as HTMLButtonElement | null;
+    expect(heroRegisterBtn).not.toBeNull();
+    fireEvent.click(heroRegisterBtn!);
+    expect(await screen.findByTestId('register-target')).toHaveTextContent('/register?redirect=%2Fprofile%3Ftab%3Dorders');
+    unmount();
+  });
+
 });

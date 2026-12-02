@@ -90,8 +90,9 @@ const PetGalleryManagement: React.FC = () => {
   const galleryFetchSeqRef = useRef(0);
   const galleryAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
+  const deletingLockRef = useRef(false);
   const canDeletePhotos = hasPermission(PET_GALLERY_DELETE_PERMISSION);
-  const galleryActionDisabled = loading || Boolean(galleryLoadError) || !gallerySnapshotLoaded;
+  const galleryActionDisabled = loading || Boolean(galleryLoadError) || !gallerySnapshotLoaded || deletingId !== null;
   const galleryActionUnavailableMessage = galleryLoadError || (loading ? t('common.loading') : t('pages.petGalleryAdmin.fetchFailed'));
 
   const formatTime = useCallback((value?: string) => {
@@ -187,6 +188,7 @@ const PetGalleryManagement: React.FC = () => {
       galleryFetchSeqRef.current += 1;
       galleryAbortRef.current?.abort();
       galleryAbortRef.current = null;
+      deletingLockRef.current = false;
     };
   }, []);
 
@@ -211,6 +213,7 @@ const PetGalleryManagement: React.FC = () => {
   }, [gallerySummary, pageState.total, photos]);
 
   const handleDelete = useCallback(async (photo: AdminPetGalleryPhoto) => {
+    if (!mountedRef.current || deletingLockRef.current) return;
     if (!canDeletePhotos) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -219,15 +222,22 @@ const PetGalleryManagement: React.FC = () => {
       message.warning(galleryActionUnavailableMessage);
       return;
     }
+    deletingLockRef.current = true;
     setDeletingId(photo.id);
     try {
       await adminApi.deletePetGalleryPhoto(photo.id);
+      if (!mountedRef.current) return;
       await fetchPhotos(pageState.page, pageState.size);
+      if (!mountedRef.current) return;
       message.success(t('pages.petGalleryAdmin.deleted'));
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.petGalleryAdmin.deleteFailed'), language));
     } finally {
-      setDeletingId(null);
+      deletingLockRef.current = false;
+      if (mountedRef.current) {
+        setDeletingId(null);
+      }
     }
   }, [canDeletePhotos, fetchPhotos, galleryActionDisabled, galleryActionUnavailableMessage, language, pageState.page, pageState.size, t]);
 
@@ -237,6 +247,10 @@ const PetGalleryManagement: React.FC = () => {
     fetchPhotos(nextPage, nextSize);
   }, [fetchPhotos]);
 
+  const galleryTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
+    'data-label': label,
+  });
+
   const columns: ColumnsType<AdminPetGalleryPhoto> = useMemo(() => {
     const baseColumns: ColumnsType<AdminPetGalleryPhoto> = [
     {
@@ -244,6 +258,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'imageUrl',
       key: 'imageUrl',
       width: 96,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.photo')),
       render: (imageUrl: string, record) => (
         <ShopImage
           src={resolveApiAssetUrl(imageUrl, imageFallbacks.media)}
@@ -259,6 +274,7 @@ const PetGalleryManagement: React.FC = () => {
       title: t('pages.petGalleryAdmin.uploader'),
       key: 'uploader',
       width: 190,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.uploader')),
       render: (_, record) => (
         <ShopSpace direction="vertical" size={0}>
           <Text strong>{record.username || t('common.unknown')}</Text>
@@ -270,6 +286,7 @@ const PetGalleryManagement: React.FC = () => {
       title: t('pages.petGalleryAdmin.file'),
       key: 'file',
       width: 260,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.file')),
       render: (_, record) => (
         <ShopSpace direction="vertical" size={0} className="pet-gallery-management-page__fileCell">
           <Text ellipsis title={record.originalFilename || ''}>{record.originalFilename || t('pages.petGalleryAdmin.unknownFile')}</Text>
@@ -282,6 +299,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'status',
       key: 'status',
       width: 120,
+      onCell: () => galleryTableCell(t('common.status')),
       render: (status?: string) => <ShopTag color={statusColor(status || 'ACTIVE')}>{getStatusLabel(status || 'ACTIVE')}</ShopTag>,
     },
     {
@@ -289,6 +307,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'source',
       key: 'source',
       width: 130,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.source')),
       render: (source?: string) => <ShopTag color={sourceColor(source)}>{getSourceLabel(source || 'UNKNOWN')}</ShopTag>,
     },
     {
@@ -296,6 +315,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'likeCount',
       key: 'likeCount',
       width: 90,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.likes')),
       render: (value?: number) => <span><HeartOutlined /> {Number(value || 0)}</span>,
     },
     {
@@ -303,6 +323,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'ipAddress',
       key: 'ipAddress',
       width: 150,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.ipAddress')),
       render: (value?: string) => value || t('pages.petGalleryAdmin.unknownIp'),
     },
     {
@@ -310,6 +331,7 @@ const PetGalleryManagement: React.FC = () => {
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: 180,
+      onCell: () => galleryTableCell(t('pages.petGalleryAdmin.createdAt')),
       render: formatTime,
     },
     ];
@@ -320,6 +342,7 @@ const PetGalleryManagement: React.FC = () => {
         key: 'actions',
         width: 130,
         fixed: 'right',
+        onCell: () => galleryTableCell(t('common.actions')),
         render: (_, record) => {
           const photoLabel = record.originalFilename || record.username || `#${record.id}`;
           const removeActionLabel = `${t('pages.petGalleryAdmin.remove')}: ${photoLabel}`;
@@ -491,6 +514,7 @@ const PetGalleryManagement: React.FC = () => {
         </ShopSpace>
 
         <Table<AdminPetGalleryPhoto>
+          className="admin-shared-card-table"
           rowKey="id"
           columns={columns}
           dataSource={photos}

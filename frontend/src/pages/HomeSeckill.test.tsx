@@ -345,4 +345,29 @@ describe('Home Seckill Flash-Sale Showcase', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sold out: Luxury Cat Tree/i }));
     expect(navigate).toHaveBeenCalledWith('/products/301');
   });
+
+  it('routes unauthenticated Orders and Wishlist quick actions to explicit login redirect targets', async () => {
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [] });
+    const { useLanguage } = require('../i18n');
+    const { t } = useLanguage();
+
+    const { unmount } = renderHome();
+    await act(async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+      }
+    });
+    await screen.findAllByText('Orthopedic Dog Bed', {}, { timeout: 5000 });
+
+    const quickPanel = document.querySelector('.shopee-mobile-quick-panel') as HTMLElement | null;
+    expect(quickPanel).not.toBeNull();
+    const panelQueries = within(quickPanel!);
+
+    fireEvent.click(panelQueries.getByRole('button', { name: t('home.quick.orders') }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?redirect=%2Fprofile%3Ftab%3Dorders');
+
+    fireEvent.click(panelQueries.getByRole('button', { name: t('home.quick.favorites') }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?redirect=%2Fwishlist');
+    unmount();
+  });
 });

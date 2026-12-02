@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
@@ -47,6 +47,11 @@ const validRangeStartInputId = 'coupon-management-valid-range-start';
 const validRangeEndInputId = 'coupon-management-valid-range-end';
 const formatBaseMxn = (value?: number | null) => `${BASE_CURRENCY} ${Number(value || 0).toFixed(2)}`;
 type FormValidationError = { errorFields: unknown[] };
+type CouponInsightFilter = 'active' | 'publicActive' | 'expiringSoon' | 'lowRemaining' | null;
+
+const couponTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
+  'data-label': label,
+});
 
 const isFormValidationError = (error: unknown): error is FormValidationError => {
   if (!error || typeof error !== 'object') return false;
@@ -98,10 +103,12 @@ const CouponManagement: React.FC = () => {
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [scopeFilter, setScopeFilter] = useState<string | undefined>();
+  const [insightFilter, setInsightFilter] = useState<CouponInsightFilter>(null);
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_COUPON_PAGE_SIZE, total: 0, totalPages: 0 });
   const [modalVisible, setModalVisible] = useState(false);
   const [grantVisible, setGrantVisible] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+  const [clonedCouponDraft, setClonedCouponDraft] = useState<Coupon | null>(null);
   const [grantCoupon, setGrantCoupon] = useState<Coupon | null>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const {
@@ -257,10 +264,53 @@ const CouponManagement: React.FC = () => {
   const couponStatusFilterLabel = `${couponPageLabel}: ${t('pages.adminCoupons.status')} ${statusFilter ? formatCouponStatus(statusFilter) : allFilterLabel}`;
   const couponScopeFilterLabel = `${couponPageLabel}: ${t('pages.adminCoupons.scope')} ${scopeFilter ? formatCouponScope(scopeFilter) : allFilterLabel}`;
   const couponInsightLabels = {
-    active: `${couponPageLabel}: ${t('pages.adminCoupons.activeCoupons')} ${couponOpsStats.active}`,
-    publicActive: `${couponPageLabel}: ${t('pages.adminCoupons.publicActiveCoupons')} ${couponOpsStats.publicActive}`,
-    expiringSoon: `${couponPageLabel}: ${t('pages.adminCoupons.expiringSoonCoupons')} ${couponOpsStats.expiringSoon}`,
-    lowRemaining: `${couponPageLabel}: ${t('pages.adminCoupons.lowRemainingCoupons')} ${couponOpsStats.lowRemaining}`,
+    active: `${couponPageLabel}: ${t('pages.adminCoupons.filterActive')} ${couponOpsStats.active}`,
+    publicActive: `${couponPageLabel}: ${t('pages.adminCoupons.filterPublicActive')} ${couponOpsStats.publicActive}`,
+    expiringSoon: `${couponPageLabel}: ${t('pages.adminCoupons.filterExpiringSoon')} ${couponOpsStats.expiringSoon}`,
+    lowRemaining: `${couponPageLabel}: ${t('pages.adminCoupons.filterLowRemaining')} ${couponOpsStats.lowRemaining}`,
+  };
+  const displayedCoupons = useMemo(() => {
+    if (insightFilter === 'expiringSoon') {
+      const now = Date.now();
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      return coupons.filter((coupon) => {
+        if (!coupon.endAt) return false;
+        const endTs = new Date(coupon.endAt).getTime();
+        return Number.isFinite(endTs) && endTs >= now && endTs - now <= sevenDaysMs;
+      });
+    }
+    if (insightFilter === 'lowRemaining') {
+      return coupons.filter((coupon) => {
+        if (!coupon.totalQuantity) return false;
+        const remaining = Math.max(0, coupon.totalQuantity - (coupon.claimedQuantity || 0));
+        return remaining > 0 && remaining <= 10;
+      });
+    }
+    return coupons;
+  }, [coupons, insightFilter]);
+
+  const toggleInsightFilter = (nextFilter: Exclude<CouponInsightFilter, null>) => {
+    if (insightFilter === nextFilter) {
+      setInsightFilter(null);
+      if (nextFilter === 'active') {
+        setStatusFilter(undefined);
+      } else if (nextFilter === 'publicActive') {
+        setStatusFilter(undefined);
+        setScopeFilter(undefined);
+      }
+      return;
+    }
+    setInsightFilter(nextFilter);
+    if (nextFilter === 'active') {
+      setStatusFilter('ACTIVE');
+      setScopeFilter(undefined);
+    } else if (nextFilter === 'publicActive') {
+      setStatusFilter('ACTIVE');
+      setScopeFilter('PUBLIC');
+    } else {
+      setStatusFilter(undefined);
+      setScopeFilter(undefined);
+    }
   };
 
   useEffect(() => {
@@ -507,6 +557,26 @@ const CouponManagement: React.FC = () => {
           ? [editingCoupon.startAt ? dayjs(editingCoupon.startAt) : null, editingCoupon.endAt ? dayjs(editingCoupon.endAt) : null]
           : undefined,
       });
+    } else if (clonedCouponDraft) {
+      const { id: _omittedId, code: _omittedCode, claimedQuantity: _omittedClaimed, ...cloneSource } = clonedCouponDraft;
+      void _omittedId;
+      void _omittedCode;
+      void _omittedClaimed;
+      form.setFieldsValue({
+        ...cloneSource,
+        code: '',
+        applicableScope: clonedCouponDraft.applicableScope || 'ALL',
+        applicableCategoryIds: Array.isArray(clonedCouponDraft.applicableCategoryIds)
+          ? clonedCouponDraft.applicableCategoryIds.map((id) => String(id))
+          : [],
+        applicableProductIds: Array.isArray(clonedCouponDraft.applicableProductIds)
+          ? clonedCouponDraft.applicableProductIds.map((id) => String(id))
+          : [],
+        maxClaimsPerUser: clonedCouponDraft.maxClaimsPerUser ?? 1,
+        validRange: clonedCouponDraft.startAt || clonedCouponDraft.endAt
+          ? [clonedCouponDraft.startAt ? dayjs(clonedCouponDraft.startAt) : null, clonedCouponDraft.endAt ? dayjs(clonedCouponDraft.endAt) : null]
+          : undefined,
+      });
     } else {
       form.setFieldsValue({
         couponType: 'FULL_REDUCTION',
@@ -520,7 +590,7 @@ const CouponManagement: React.FC = () => {
         maxClaimsPerUser: 1,
       });
     }
-  }, [editingCoupon, form, modalVisible]);
+  }, [clonedCouponDraft, editingCoupon, form, modalVisible]);
 
   useEffect(() => {
     if (!modalVisible) return;
@@ -604,6 +674,7 @@ const CouponManagement: React.FC = () => {
       return;
     }
     setEditingCoupon(null);
+    setClonedCouponDraft(null);
     setModalVisible(true);
   };
 
@@ -616,8 +687,24 @@ const CouponManagement: React.FC = () => {
       message.warning(couponLoadError || (loading ? t('common.loading') : t('pages.adminCoupons.loadFailed')));
       return;
     }
+    setClonedCouponDraft(null);
     setEditingCoupon(coupon);
     setModalVisible(true);
+  };
+
+  const openClone = (coupon: Coupon) => {
+    if (!canWriteCoupons) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (couponMutationDisabled) {
+      message.warning(couponLoadError || (loading ? t('common.loading') : t('pages.adminCoupons.loadFailed')));
+      return;
+    }
+    setEditingCoupon(null);
+    setClonedCouponDraft(coupon);
+    setModalVisible(true);
+    message.info(t('pages.adminCoupons.cloneCouponLoaded'));
   };
 
   const submitCoupon = async () => {
@@ -675,6 +762,7 @@ const CouponManagement: React.FC = () => {
       }
       setModalVisible(false);
       setEditingCoupon(null);
+      setClonedCouponDraft(null);
       form.resetFields();
       await loadCoupons(editingCoupon ? pageState.page : 1, pageState.size);
     } catch (error: unknown) {
@@ -824,6 +912,7 @@ const CouponManagement: React.FC = () => {
     if (couponSubmitting || mutationRef.current) return;
     setModalVisible(false);
     setEditingCoupon(null);
+    setClonedCouponDraft(null);
     form.resetFields();
   };
 
@@ -905,11 +994,17 @@ const CouponManagement: React.FC = () => {
   };
 
   const columns = [
-    { title: t('pages.adminCoupons.name'), dataIndex: 'name', key: 'name' },
+    {
+      title: t('pages.adminCoupons.name'),
+      dataIndex: 'name',
+      key: 'name',
+      onCell: () => couponTableCell(t('pages.adminCoupons.name')),
+    },
     {
       title: t('pages.adminCoupons.promoCode'),
       dataIndex: 'code',
       key: 'code',
+      onCell: () => couponTableCell(t('pages.adminCoupons.promoCode')),
       render: (code?: string | null) => {
         const normalized = String(code || '').trim().toUpperCase();
         return normalized
@@ -921,6 +1016,7 @@ const CouponManagement: React.FC = () => {
       title: t('pages.adminCoupons.type'),
       dataIndex: 'couponType',
       key: 'couponType',
+      onCell: () => couponTableCell(t('pages.adminCoupons.type')),
       render: (type: string) => {
         const normalizedType = String(type || '').trim().toUpperCase();
         return <ShopTag color={normalizedType === 'FULL_REDUCTION' ? 'volcano' : normalizedType === 'DISCOUNT' ? 'blue' : 'default'}>{formatCouponType(type)}</ShopTag>;
@@ -929,6 +1025,7 @@ const CouponManagement: React.FC = () => {
     {
       title: t('pages.adminCoupons.rule'),
       key: 'rule',
+      onCell: () => couponTableCell(t('pages.adminCoupons.rule')),
       render: (_: unknown, record: Coupon) => (
         <span className="commerce-atomic">
           {record.couponType === 'FULL_REDUCTION'
@@ -941,6 +1038,7 @@ const CouponManagement: React.FC = () => {
       title: t('pages.adminCoupons.scope'),
       dataIndex: 'scope',
       key: 'scope',
+      onCell: () => couponTableCell(t('pages.adminCoupons.scope')),
       render: (scope: string) => {
         const normalizedScope = String(scope || '').trim().toUpperCase();
         const color = normalizedScope === 'PRIVATE' ? 'purple' : normalizedScope === 'ASSIGNED' ? 'blue' : 'default';
@@ -951,6 +1049,7 @@ const CouponManagement: React.FC = () => {
       title: t('pages.adminCoupons.status'),
       dataIndex: 'status',
       key: 'status',
+      onCell: () => couponTableCell(t('pages.adminCoupons.status')),
       render: (status: string) => {
         const normalizedStatus = String(status || 'ACTIVE').trim().toUpperCase();
         return <ShopTag color={normalizedStatus === 'ACTIVE' ? 'green' : 'default'}>{formatCouponStatus(status)}</ShopTag>;
@@ -959,12 +1058,14 @@ const CouponManagement: React.FC = () => {
     {
       title: t('pages.adminCoupons.issued'),
       key: 'issued',
+      onCell: () => couponTableCell(t('pages.adminCoupons.issued')),
       render: (_: unknown, record: Coupon) => `${record.claimedQuantity || 0}${record.totalQuantity ? ` / ${record.totalQuantity}` : ''}`,
     },
     {
       title: t('pages.adminCoupons.validTime'),
       key: 'validTime',
       width: 210,
+      onCell: () => couponTableCell(t('pages.adminCoupons.validTime')),
       render: (_: unknown, record: Coupon) => {
         const startLabel = formatCouponDateTime(record.startAt);
         const endLabel = formatCouponDateTime(record.endAt);
@@ -992,14 +1093,17 @@ const CouponManagement: React.FC = () => {
     {
       title: t('common.actions'),
       key: 'actions',
+      onCell: () => couponTableCell(t('common.actions')),
       render: (_: unknown, record: Coupon) => {
         const couponName = getCouponLabel(record);
         const grantActionLabel = `${t('pages.adminCoupons.grant')}: ${couponName}`;
+        const cloneActionLabel = `${t('pages.adminCoupons.cloneCoupon')}: ${couponName}`;
         const editActionLabel = `${t('common.edit')}: ${couponName}`;
         const deleteActionLabel = `${t('common.delete')}: ${couponName}`;
         return (
-          <ShopSpace>
+          <ShopSpace wrap>
             {canGrantCoupons ? <ShopButton size="small" icon={<SendOutlined />} disabled={couponMutationDisabled} aria-label={grantActionLabel} title={grantActionLabel} onClick={() => openGrant(record)}>{t('pages.adminCoupons.grant')}</ShopButton> : null}
+            {canWriteCoupons ? <ShopButton size="small" icon={<CopyOutlined />} disabled={couponMutationDisabled} aria-label={cloneActionLabel} title={cloneActionLabel} onClick={() => openClone(record)}>{t('pages.adminCoupons.cloneCoupon')}</ShopButton> : null}
             {canWriteCoupons ? <ShopButton size="small" icon={<EditOutlined />} disabled={couponMutationDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEdit(record)}>{t('common.edit')}</ShopButton> : null}
             {canDeleteCoupons ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
@@ -1139,26 +1243,63 @@ const CouponManagement: React.FC = () => {
             ) : null}
           </div>
           <div className="coupon-management-insights__cards">
-            <div role="group" aria-label={couponInsightLabels.active} title={couponInsightLabels.active}>
-              <ThunderboltOutlined />
-              <strong>{couponOpsStats.active}</strong>
-              <span>{t('pages.adminCoupons.activeCoupons')}</span>
-            </div>
-            <div role="group" aria-label={couponInsightLabels.publicActive} title={couponInsightLabels.publicActive}>
-              <GiftOutlined />
-              <strong>{couponOpsStats.publicActive}</strong>
-              <span>{t('pages.adminCoupons.publicActiveCoupons')}</span>
-            </div>
-            <div role="group" aria-label={couponInsightLabels.expiringSoon} title={couponInsightLabels.expiringSoon}>
-              <ClockCircleOutlined />
-              <strong>{couponOpsStats.expiringSoon}</strong>
-              <span>{t('pages.adminCoupons.expiringSoonCoupons')}</span>
-            </div>
-            <div role="group" aria-label={couponInsightLabels.lowRemaining} title={couponInsightLabels.lowRemaining}>
-              <FireOutlined />
-              <strong>{couponOpsStats.lowRemaining}</strong>
-              <span>{t('pages.adminCoupons.lowRemainingCoupons')}</span>
-            </div>
+            {([
+              {
+                key: 'active' as const,
+                icon: <ThunderboltOutlined />,
+                count: couponOpsStats.active,
+                label: t('pages.adminCoupons.filterActive'),
+                ariaLabel: couponInsightLabels.active,
+              },
+              {
+                key: 'publicActive' as const,
+                icon: <GiftOutlined />,
+                count: couponOpsStats.publicActive,
+                label: t('pages.adminCoupons.filterPublicActive'),
+                ariaLabel: couponInsightLabels.publicActive,
+              },
+              {
+                key: 'expiringSoon' as const,
+                icon: <ClockCircleOutlined />,
+                count: couponOpsStats.expiringSoon,
+                label: t('pages.adminCoupons.filterExpiringSoon'),
+                ariaLabel: couponInsightLabels.expiringSoon,
+              },
+              {
+                key: 'lowRemaining' as const,
+                icon: <FireOutlined />,
+                count: couponOpsStats.lowRemaining,
+                label: t('pages.adminCoupons.filterLowRemaining'),
+                ariaLabel: couponInsightLabels.lowRemaining,
+              },
+            ]).map((card) => {
+              const isSelected = insightFilter === card.key;
+              return (
+                <div
+                  key={card.key}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={card.ariaLabel}
+                  title={card.ariaLabel}
+                  style={{
+                    cursor: 'pointer',
+                    ...(isSelected ? { borderColor: '#124734', boxShadow: '0 0 0 2px rgba(18, 71, 52, 0.2)' } : {}),
+                  }}
+                  onClick={() => toggleInsightFilter(card.key)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      toggleInsightFilter(card.key);
+                    }
+                  }}
+                >
+                  {card.icon}
+                  <strong>{card.count}</strong>
+                  <span>{card.label}</span>
+                </div>
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -1178,7 +1319,10 @@ const CouponManagement: React.FC = () => {
           <ShopSelect
             allowClear
             value={statusFilter}
-            onChange={(value) => setStatusFilter(value || undefined)}
+            onChange={(value) => {
+              setInsightFilter(null);
+              setStatusFilter(value || undefined);
+            }}
             placeholder={t('pages.adminCoupons.status')}
             className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
             ariaLabel={couponStatusFilterLabel}
@@ -1191,7 +1335,10 @@ const CouponManagement: React.FC = () => {
           <ShopSelect
             allowClear
             value={scopeFilter}
-            onChange={(value) => setScopeFilter(value || undefined)}
+            onChange={(value) => {
+              setInsightFilter(null);
+              setScopeFilter(value || undefined);
+            }}
             placeholder={t('pages.adminCoupons.scope')}
             className="coupon-management-page__filterSelect" popupClassName="shop-mobile-popup-layer"
             ariaLabel={couponScopeFilterLabel}
@@ -1206,8 +1353,9 @@ const CouponManagement: React.FC = () => {
       </ShopCard> : null}
 
       {!showInitialCouponLoading && !couponSnapshotUnavailable ? <Table
+        className="admin-shared-card-table"
         columns={columns}
-        dataSource={coupons}
+        dataSource={displayedCoupons}
         rowKey="id"
         loading={loading}
         bordered

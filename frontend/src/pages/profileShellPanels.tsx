@@ -296,6 +296,9 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     returnOrderItems,
     selectedReturnQuantities,
     setSelectedReturnQuantities,
+    returnPreview,
+    returnPreviewLoading,
+    returnPreviewUnavailable,
     returnWindowDays,
     orderDetailVisible,
     orderItems,
@@ -919,6 +922,9 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         requestingReturn={requestingReturn}
         returnImageUrls={returnImageUrls}
         returnOrderItems={returnOrderItems}
+        returnPreview={returnPreview}
+        returnPreviewLoading={returnPreviewLoading}
+        returnPreviewUnavailable={returnPreviewUnavailable}
         returnReason={returnReason}
         returnReasonInputLabel={returnReasonInputLabel}
         returnRequestOrder={returnRequestOrder}
