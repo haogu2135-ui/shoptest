@@ -389,9 +389,9 @@ describe('Profile post-purchase Round 3 fixes', () => {
       { id: 12, orderNo: 'SO-12', totalAmount: 70, status: 'SHIPPED', createdAt: '2026-12-01T10:00:00Z' },
     ];
     const itemsByOrderId: Record<number, OrderItemCustomer[]> = {
-      10: [{ id: 100, productId: 301, quantity: 1, price: 99, productName: 'Delivered Harness' }],
-      11: [{ id: 101, productId: 302, quantity: 1, price: 85, productName: 'Completed Collar' }],
-      12: [{ id: 102, productId: 303, quantity: 1, price: 70, productName: 'Shipped Leash' }],
+      10: [{ id: 100, productId: 301, quantity: 1, price: 99, productName: 'Delivered Harness', imageUrl: '/harness.jpg' }],
+      11: [{ id: 101, productId: 302, quantity: 1, price: 85, productName: 'Completed Collar', imageUrl: '/collar.jpg' }],
+      12: [{ id: 102, productId: 303, quantity: 1, price: 70, productName: 'Shipped Leash', imageUrl: '/leash.jpg' }],
     };
 
     const { container, unmount } = render(
