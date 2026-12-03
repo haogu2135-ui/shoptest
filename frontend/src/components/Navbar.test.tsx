@@ -192,6 +192,9 @@ jest.mock('../utils/safeStorage', () => ({
   getLocalStorageItem: jest.fn(() => null),
   removeLocalStorageItem: jest.fn(),
   setLocalStorageItem: jest.fn(),
+  getSessionStorageItem: jest.fn((key: string) => window.sessionStorage.getItem(key)),
+  removeSessionStorageItem: jest.fn((key: string) => window.sessionStorage.removeItem(key)),
+  setSessionStorageItem: jest.fn((key: string, value: string) => window.sessionStorage.setItem(key, value)),
 }));
 
 jest.mock('../utils/stockAlerts', () => ({
@@ -1060,8 +1063,12 @@ describe('Navbar Android app download entry', () => {
     const { petProfileApi } = require('../api');
     const { ACTIVE_PET_CHANGED_EVENT, clearPetProfilesCache } = await import('../hooks/usePetProfiles');
     clearPetProfilesCache();
-    window.localStorage.setItem('token', 'pet-nav-token');
-    window.localStorage.setItem('username', 'maya');
+    window.sessionStorage.clear();
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'token') return 'pet-nav-token';
+      if (key === 'username') return 'maya';
+      return null;
+    });
     mockUseAuth.mockReturnValue({
       user: { id: 12, username: 'maya', role: 'USER' },
       token: 'pet-nav-token',

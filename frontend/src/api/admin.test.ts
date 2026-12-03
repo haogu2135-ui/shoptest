@@ -212,6 +212,7 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
   });
 
   it('calls inventory velocity forecast, forecast CSV export, return analytics, and customer RFM segments APIs', async () => {
+    const { adminApi } = require('./admin');
     const controller = new AbortController();
 
     const forecastPayload = {

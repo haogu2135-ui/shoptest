@@ -4159,6 +4159,7 @@ const { adminApi } = require('./admin');
   });
 
   it('fetches claimable guest orders and submits single or bulk guest-order claim requests', async () => {
+    const { orderApi } = require('./index');
     const summaryPayload = {
       count: 2,
       totalEligibleSpend: 680.5,
