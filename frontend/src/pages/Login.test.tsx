@@ -901,8 +901,8 @@ describe('Login accessibility labels', () => {
     expect(forgotLink).not.toBeNull();
     expect(forgotLink?.getAttribute('href')).toBe('/forgot-password?redirect=%2Fcheckout');
 
-    fireEvent.change(screen.getByLabelText('Password login: Username'), { target: { value: 'petlover' } });
-    fireEvent.change(screen.getByLabelText('Password login: Password'), { target: { value: 'StrongPass123' } });
+    fireEvent.change(screen.getByLabelText('Password login: Log in: Username'), { target: { value: 'petlover' } });
+    fireEvent.change(screen.getByLabelText('Password login: Log in: Password'), { target: { value: 'StrongPass123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Password login: Log in' }));
 
     const recoveryForgotBtn = await screen.findByRole('button', { name: 'Forgot password' });
