@@ -988,6 +988,91 @@ public class AdminController {
         }
     }
 
+    @GetMapping("/analytics/returns")
+    public ResponseEntity<Map<String, Object>> getReturnAnalytics(
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) Integer limit,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String metadata = "days=" + days
+                + ",startDate=" + safeAuditFilter(startDate)
+                + ",endDate=" + safeAuditFilter(endDate)
+                + ",limit=" + limit;
+        requireAdminActionPermission(authentication, "dashboard",
+                "ANALYTICS_RETURNS_VIEW", "ANALYTICS", null, request, metadata,
+                "Missing admin dashboard permission");
+        if (adminAnalyticsService == null) {
+            int safeDays = days == null || days <= 0
+                    ? AdminAnalyticsService.DEFAULT_RETURN_ANALYTICS_DAYS
+                    : Math.min(days, AdminAnalyticsService.MAX_DAYS);
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("rangeDays", safeDays);
+            empty.put("totalOrders", 0L);
+            empty.put("returnRequestedCount", 0L);
+            empty.put("returnApprovedCount", 0L);
+            empty.put("returnRejectedCount", 0L);
+            empty.put("completedReturnCount", 0L);
+            empty.put("returnRatePct", BigDecimal.ZERO.setScale(2));
+            empty.put("totalRefundedAmount", BigDecimal.ZERO.setScale(2));
+            empty.put("avgHoursToApprove", null);
+            empty.put("avgHoursToRefund", null);
+            empty.put("topReasons", List.of());
+            empty.put("topReturnedProducts", List.of());
+            return ResponseEntity.ok(empty);
+        }
+        try {
+            return ResponseEntity.ok(adminAnalyticsService.getReturnAnalytics(days, startDate, endDate, limit));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @GetMapping("/analytics/customer-segments")
+    public ResponseEntity<Map<String, Object>> getCustomerSegments(
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String segment,
+            @RequestParam(required = false) Integer limit,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeSegment = normalizeAdminFilter(segment, 40);
+        String metadata = "days=" + days
+                + ",segment=" + safeAuditFilter(safeSegment)
+                + ",limit=" + limit;
+        requireAnyAdminPermission(authentication, List.of("dashboard", "users"),
+                "ANALYTICS_CUSTOMER_SEGMENTS_VIEW", "ANALYTICS", null, request, metadata,
+                "Missing admin dashboard or users permission");
+        if (adminAnalyticsService == null) {
+            int safeDays = days == null
+                    ? AdminAnalyticsService.DEFAULT_CUSTOMER_SEGMENTS_DAYS
+                    : Math.max(AdminAnalyticsService.MIN_CUSTOMER_SEGMENTS_DAYS,
+                            Math.min(days, AdminAnalyticsService.MAX_CUSTOMER_SEGMENTS_DAYS));
+            List<Map<String, Object>> emptySegments = new ArrayList<>(AdminAnalyticsService.RFM_SEGMENTS.size());
+            for (String tier : AdminAnalyticsService.RFM_SEGMENTS) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("segment", tier);
+                entry.put("userCount", 0L);
+                entry.put("sharePct", BigDecimal.ZERO.setScale(2));
+                entry.put("totalNetSpend", BigDecimal.ZERO.setScale(2));
+                entry.put("avgOrderValue", BigDecimal.ZERO.setScale(2));
+                entry.put("avgOrders", BigDecimal.ZERO.setScale(2));
+                emptySegments.add(entry);
+            }
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("windowDays", safeDays);
+            empty.put("totalCustomers", 0L);
+            empty.put("segments", emptySegments);
+            empty.put("customers", List.of());
+            return ResponseEntity.ok(empty);
+        }
+        try {
+            return ResponseEntity.ok(adminAnalyticsService.getCustomerSegments(days, safeSegment, limit));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
     private Integer parseOptionalInteger(Object rawValue, String fieldName) {
         if (rawValue == null) {
             return null;
@@ -2585,6 +2670,195 @@ public class AdminController {
                     e.getMessage(), metadata);
             throw e;
         }
+    }
+
+    @GetMapping("/inventory/velocity-forecast")
+    public ResponseEntity<Map<String, Object>> getInventoryVelocityForecast(
+            @RequestParam(required = false) Integer windowDays,
+            @RequestParam(required = false) Integer targetCoverDays,
+            @RequestParam(required = false, defaultValue = "ALL") String riskTier,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "0") Integer page,
+            @RequestParam(required = false, defaultValue = "20") Integer size,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeKeyword = normalizeAdminFilter(keyword, ProductListQueryValidator.MAX_KEYWORD_LENGTH);
+        String safeRiskTier = normalizeAdminFilter(riskTier, 40);
+        String metadata = inventoryVelocityMetadata(windowDays, targetCoverDays, safeRiskTier, categoryId, safeKeyword);
+        requireAdminActionPermission(authentication,
+                AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "INVENTORY_VELOCITY_VIEW", "INVENTORY", categoryId, request, metadata,
+                "Missing admin products permission");
+        if (categoryId != null && categoryId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId must be greater than 0");
+        }
+        if (keyword != null && keyword.length() > ProductListQueryValidator.MAX_KEYWORD_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "keyword must be " + ProductListQueryValidator.MAX_KEYWORD_LENGTH + " characters or fewer");
+        }
+        if (adminAnalyticsService == null) {
+            int safeWindowDays = windowDays == null
+                    ? AdminAnalyticsService.DEFAULT_VELOCITY_WINDOW_DAYS
+                    : Math.max(AdminAnalyticsService.MIN_VELOCITY_WINDOW_DAYS,
+                            Math.min(windowDays, AdminAnalyticsService.MAX_VELOCITY_WINDOW_DAYS));
+            int safeTargetCoverDays = targetCoverDays == null
+                    ? AdminAnalyticsService.DEFAULT_TARGET_COVER_DAYS
+                    : Math.max(AdminAnalyticsService.MIN_TARGET_COVER_DAYS,
+                            Math.min(targetCoverDays, AdminAnalyticsService.MAX_TARGET_COVER_DAYS));
+            int safePage = page == null ? 0 : Math.max(0, page);
+            int safeSize = size == null
+                    ? AdminAnalyticsService.DEFAULT_FORECAST_PAGE_SIZE
+                    : Math.max(1, Math.min(size, AdminAnalyticsService.MAX_FORECAST_PAGE_SIZE));
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("outOfStockCount", 0L);
+            summary.put("criticalCount", 0L);
+            summary.put("lowCount", 0L);
+            summary.put("healthyCount", 0L);
+            summary.put("overstockCount", 0L);
+            summary.put("totalRecommendedUnits", 0L);
+            summary.put("totalRecommendedCostEstimate", BigDecimal.ZERO.setScale(2));
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("windowDays", safeWindowDays);
+            empty.put("targetCoverDays", safeTargetCoverDays);
+            empty.put("summary", summary);
+            empty.put("content", List.of());
+            empty.put("totalElements", 0L);
+            empty.put("totalPages", 0);
+            empty.put("page", safePage);
+            empty.put("size", safeSize);
+            return ResponseEntity.ok(empty);
+        }
+        try {
+            return ResponseEntity.ok(adminAnalyticsService.getInventoryVelocityForecast(
+                    windowDays, targetCoverDays, safeRiskTier, categoryId, safeKeyword, page, size));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @GetMapping("/inventory/velocity-forecast/export")
+    public ResponseEntity<StreamingResponseBody> exportInventoryVelocityForecast(
+            @RequestParam(required = false) Integer windowDays,
+            @RequestParam(required = false) Integer targetCoverDays,
+            @RequestParam(required = false, defaultValue = "ALL") String riskTier,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String keyword,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String safeKeyword = normalizeAdminFilter(keyword, ProductListQueryValidator.MAX_KEYWORD_LENGTH);
+        String safeRiskTier = normalizeAdminFilter(riskTier, 40);
+        String metadata = inventoryVelocityMetadata(windowDays, targetCoverDays, safeRiskTier, categoryId, safeKeyword);
+        requireAdminActionPermission(authentication,
+                AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "INVENTORY_VELOCITY_EXPORT", "INVENTORY", categoryId, request, metadata,
+                "Missing admin products permission");
+        try {
+            if (categoryId != null && categoryId <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId must be greater than 0");
+            }
+            if (keyword != null && keyword.length() > ProductListQueryValidator.MAX_KEYWORD_LENGTH) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "keyword must be " + ProductListQueryValidator.MAX_KEYWORD_LENGTH + " characters or fewer");
+            }
+            int configuredLimit = runtimeConfig == null
+                    ? INVENTORY_VELOCITY_EXPORT_MAX_ROWS
+                    : runtimeConfig.getInt("admin.inventory.velocity-export-max-rows", INVENTORY_VELOCITY_EXPORT_MAX_ROWS);
+            int exportLimit = configuredLimit <= 0
+                    ? INVENTORY_VELOCITY_EXPORT_MAX_ROWS
+                    : Math.min(configuredLimit, INVENTORY_VELOCITY_EXPORT_MAX_ROWS);
+
+            AdminAnalyticsService.VelocityForecastExportData exportData;
+            if (adminAnalyticsService == null) {
+                int safeWindowDays = windowDays == null
+                        ? AdminAnalyticsService.DEFAULT_VELOCITY_WINDOW_DAYS
+                        : Math.max(AdminAnalyticsService.MIN_VELOCITY_WINDOW_DAYS,
+                                Math.min(windowDays, AdminAnalyticsService.MAX_VELOCITY_WINDOW_DAYS));
+                int safeTargetCoverDays = targetCoverDays == null
+                        ? AdminAnalyticsService.DEFAULT_TARGET_COVER_DAYS
+                        : Math.max(AdminAnalyticsService.MIN_TARGET_COVER_DAYS,
+                                Math.min(targetCoverDays, AdminAnalyticsService.MAX_TARGET_COVER_DAYS));
+                exportData = new AdminAnalyticsService.VelocityForecastExportData(
+                        safeWindowDays, safeTargetCoverDays, 0L, 0, exportLimit, false, List.of());
+            } else {
+                try {
+                    exportData = adminAnalyticsService.getInventoryVelocityForecastForExport(
+                            windowDays, targetCoverDays, safeRiskTier, categoryId, safeKeyword, exportLimit);
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+                }
+            }
+
+            auditLogService.record("INVENTORY_VELOCITY_EXPORT", "SUCCESS", authentication, "INVENTORY", categoryId, request,
+                    "Inventory velocity forecast exported",
+                    metadata + ",count=" + exportData.getReturned()
+                            + ",total=" + exportData.getTotal()
+                            + ",truncated=" + exportData.isTruncated()
+                            + ",limit=" + exportData.getLimit());
+
+            final AdminAnalyticsService.VelocityForecastExportData snapshot = exportData;
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "ProductId", "ProductName", "Brand", "Category", "Price", "Stock", "Status",
+                        "WindowDays", "TargetCoverDays", "UnitsSoldWindow", "DailyVelocity",
+                        "DaysOfSupply", "ActiveStockAlerts", "RiskTier",
+                        "RecommendedReorderQty", "EstimatedRestockValue"
+                )));
+                writer.write("\r\n");
+                for (Map<String, Object> item : snapshot.getRows()) {
+                    writer.write(CsvUtils.row(Arrays.asList(
+                            item.get("productId"),
+                            item.get("productName"),
+                            item.get("brand"),
+                            item.get("categoryName"),
+                            item.get("price"),
+                            item.get("stock"),
+                            item.get("status"),
+                            snapshot.getWindowDays(),
+                            snapshot.getTargetCoverDays(),
+                            item.get("unitsSoldWindow"),
+                            item.get("dailyVelocity"),
+                            item.get("daysOfSupply"),
+                            item.get("activeStockAlerts"),
+                            item.get("riskTier"),
+                            item.get("recommendedReorderQty"),
+                            item.get("estimatedRestockValue")
+                    )));
+                    writer.write("\r\n");
+                }
+                writer.flush();
+            };
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inventory-velocity-forecast.csv\"")
+                    .header("X-Export-Row-Count", String.valueOf(exportData.getReturned()))
+                    .header("X-Export-Truncated", String.valueOf(exportData.isTruncated()))
+                    .header("X-Export-Total", String.valueOf(exportData.getTotal()))
+                    .header("X-Export-Returned", String.valueOf(exportData.getReturned()))
+                    .header("X-Export-Limit", String.valueOf(exportData.getLimit()))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (RuntimeException e) {
+            auditLogService.record("INVENTORY_VELOCITY_EXPORT", "FAILURE", authentication, "INVENTORY", categoryId, request,
+                    e.getMessage(), metadata);
+            throw e;
+        }
+    }
+
+    private String inventoryVelocityMetadata(Integer windowDays,
+                                             Integer targetCoverDays,
+                                             String riskTier,
+                                             Long categoryId,
+                                             String keyword) {
+        return "windowDays=" + windowDays
+                + ",targetCoverDays=" + targetCoverDays
+                + ",riskTier=" + safeAuditFilter(riskTier)
+                + ",categoryId=" + categoryId
+                + ",keyword=" + safeAuditFilter(keyword);
     }
 
     private String inventoryLedgerMetadata(String eventType, Long productId, String startAt, String endAt) {

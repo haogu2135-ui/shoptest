@@ -248,6 +248,7 @@ class Round10TxRefundHardeningTest {
         order.setId(1020L);
         order.setOrderNo("SO-R10-DIRECT-REC");
         order.setStatus("RETURN_REFUNDING");
+        order.setCompletedAt(LocalDateTime.of(2026, 12, 1, 10, 0));
         order.setTotalAmount(new BigDecimal("1000.00"));
         order.setRefundedAmount(BigDecimal.ZERO);
 
@@ -289,6 +290,7 @@ class Round10TxRefundHardeningTest {
         order.setId(1021L);
         order.setOrderNo("SO-R10-DIRECT-DELTA");
         order.setStatus("RETURN_REFUNDING");
+        order.setCompletedAt(LocalDateTime.of(2026, 12, 1, 10, 0));
         order.setTotalAmount(new BigDecimal("1000.00"));
         order.setRefundedAmount(BigDecimal.ZERO);
 
@@ -335,17 +337,31 @@ class Round10TxRefundHardeningTest {
                 "recordMovement",
                 Long.class, String.class, int.class, int.class, int.class,
                 String.class, String.class, String.class, String.class);
-        Transactional tx = method.getAnnotation(Transactional.class);
-        assertNotNull(tx, "recordMovement must be @Transactional");
-        assertEquals(Propagation.REQUIRES_NEW, tx.propagation(),
-                "recordMovement must run in REQUIRES_NEW so best-effort catch blocks cannot poison outer transactions");
+        // Round 11 (#453.2): recordMovement must NOT suspend the outer tx via method-level REQUIRES_NEW
+        // so active transactions defer persistence to afterCommit(), while still executing saveAndFlush
+        // inside a REQUIRES_NEW TransactionTemplate.
+        assertEquals(null, method.getAnnotation(Transactional.class),
+                "recordMovement must defer inside caller synchronization rather than suspending outer tx upfront");
 
         InventoryStockLedgerRepository repo = mock(InventoryStockLedgerRepository.class);
+        org.springframework.transaction.PlatformTransactionManager txManager =
+                mock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.springframework.transaction.TransactionStatus txStatus =
+                mock(org.springframework.transaction.TransactionStatus.class);
+        List<Integer> propagations = new ArrayList<>();
+        when(txManager.getTransaction(any())).thenAnswer(inv -> {
+            org.springframework.transaction.TransactionDefinition def = inv.getArgument(0);
+            propagations.add(def.getPropagationBehavior());
+            return txStatus;
+        });
+
         InventoryStockLedgerService ledgerService = new InventoryStockLedgerService();
         ReflectionTestUtils.setField(ledgerService, "inventoryStockLedgerRepository", repo);
+        ReflectionTestUtils.setField(ledgerService, "transactionManager", txManager);
 
         ledgerService.recordMovement(55L, "ORDER_RESERVE", -3, 20, 17, "ORDER", "999", "CHECKOUT", "Reserved");
 
+        assertEquals(List.of(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW), propagations);
         verify(repo).saveAndFlush(any(InventoryStockLedger.class));
         verify(repo, never()).save(any(InventoryStockLedger.class));
     }
