@@ -4684,3 +4684,124 @@ body .profile-popconfirm.shop-popconfirm {
 .profile-return-modal__previewAlert {
   margin-top: 2px;
 }
+
+.profile-guest-claim-banner {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid #b8d8c4;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f4fbf6 0%, #ffffff 100%);
+  box-shadow: 0 8px 20px rgba(18, 71, 52, 0.07);
+}
+
+.profile-guest-claim-banner__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-guest-claim-banner__intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.profile-guest-claim-banner__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: #e6f4ea;
+  color: #124734;
+  font-size: 16px;
+}
+
+.profile-guest-claim-banner__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-guest-claim-banner__title {
+  color: #124734;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.profile-guest-claim-banner__subtitle {
+  color: #42594e;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.profile-guest-claim-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-guest-claim-banner__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-guest-claim-banner__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #dce9e0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.profile-guest-claim-banner__itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-guest-claim-banner__orderNo {
+  color: #182620;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.profile-guest-claim-banner__amount {
+  color: #124734;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .profile-guest-claim-banner__actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-guest-claim-banner__actions .ant-btn,
+  .profile-guest-claim-banner__claimSingleBtn {
+    min-height: 44px;
+    font-size: 13px;
+  }
+}

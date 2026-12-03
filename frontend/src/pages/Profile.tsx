@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { LoyaltySummary, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, ReturnPreviewResponse, UserAddress, UserProfile } from '../types';
+import type { ClaimableGuestOrdersResponse, LoyaltySummary, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, ReturnPreviewResponse, UserAddress, UserProfile } from '../types';
 import { createApiAbortController, loyaltyApi, orderApi } from '../api';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
@@ -104,6 +104,12 @@ const Profile: React.FC = () => {
   const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
   const [ordersInitialLoadComplete, setOrdersInitialLoadComplete] = useState(false);
   const [ordersLoadFailed, setOrdersLoadFailed] = useState(false);
+  const [claimableGuestOrders, setClaimableGuestOrders] = useState<ClaimableGuestOrdersResponse | null>(null);
+  const [guestClaimDismissed, setGuestClaimDismissed] = useState(false);
+  const [claimingGuestOrderKey, setClaimingGuestOrderKey] = useState<string | null>(null);
+  const claimingGuestOrderRef = useRef(false);
+  const claimableGuestOrdersAbortRef = useRef<AbortController | null>(null);
+  const claimableGuestOrdersSeqRef = useRef(0);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [addressesLoadFailed, setAddressesLoadFailed] = useState(false);
   const addressesStale = addressesLoadFailed && addresses.length > 0;
@@ -364,6 +370,141 @@ const Profile: React.FC = () => {
     loyaltyLoadedForUserRef.current = userId;
     void fetchLoyalty();
   }, [fetchLoyalty, profileActiveTab, user?.id]);
+
+  const fetchClaimableGuestOrders = useCallback(async () => {
+    if (!getLocalStorageItem('token') || typeof orderApi?.getClaimableGuestOrders !== 'function') {
+      return;
+    }
+    claimableGuestOrdersAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    claimableGuestOrdersAbortRef.current = abortController;
+    const requestSeq = claimableGuestOrdersSeqRef.current + 1;
+    claimableGuestOrdersSeqRef.current = requestSeq;
+    try {
+      const request = orderApi.getClaimableGuestOrders({ signal: abortController.signal });
+      if (!request || typeof request.then !== 'function') {
+        return;
+      }
+      const response = await request;
+      if (!mountedRef.current || abortController.signal.aborted || claimableGuestOrdersSeqRef.current !== requestSeq) {
+        return;
+      }
+      const data = response?.data;
+      if (data && Number(data.count || 0) > 0 && Array.isArray(data.orders) && data.orders.length > 0) {
+        setClaimableGuestOrders(data);
+      } else {
+        setClaimableGuestOrders(null);
+      }
+    } catch {
+      // Silent ignore so offline flows and legacy Profile test suites stay resilient.
+    } finally {
+      if (claimableGuestOrdersAbortRef.current === abortController) {
+        claimableGuestOrdersAbortRef.current = null;
+      }
+    }
+  }, [mountedRef]);
+
+  useEffect(() => {
+    const userId = user?.id ?? null;
+    if (!userId) {
+      claimableGuestOrdersSeqRef.current += 1;
+      claimableGuestOrdersAbortRef.current?.abort();
+      setClaimableGuestOrders(null);
+      setGuestClaimDismissed(false);
+      return;
+    }
+    void fetchClaimableGuestOrders();
+    return () => {
+      claimableGuestOrdersSeqRef.current += 1;
+      claimableGuestOrdersAbortRef.current?.abort();
+    };
+  }, [fetchClaimableGuestOrders, user?.id]);
+
+  const dismissGuestClaimBanner = useCallback(() => {
+    setGuestClaimDismissed(true);
+  }, []);
+
+  const handleClaimGuestOrder = useCallback(async (targetOrderNo?: string) => {
+    if (claimingGuestOrderRef.current || typeof orderApi?.claimGuestOrder !== 'function') {
+      return;
+    }
+    const normalizedTarget = targetOrderNo ? normalizeProfileOrderNo(targetOrderNo) : '';
+    claimingGuestOrderRef.current = true;
+    setClaimingGuestOrderKey(normalizedTarget || 'ALL');
+    try {
+      const payload = normalizedTarget ? { orderNo: normalizedTarget } : { claimAll: true };
+      const response = await orderApi.claimGuestOrder(payload);
+      if (!mountedRef.current) {
+        return;
+      }
+      const claimedData = response?.data;
+      const claimedCount = Number(
+        claimedData?.claimedCount
+        ?? (normalizedTarget ? 1 : claimableGuestOrders?.count ?? 0),
+      );
+      const awardedPoints = Number(claimedData?.totalPointsAwarded ?? 0);
+      const nextPointsBalance = Number(claimedData?.newPointsBalance);
+      const hasNextPoints = Number.isFinite(nextPointsBalance);
+      if (hasNextPoints) {
+        const clampedBalance = Math.max(0, Math.floor(nextPointsBalance));
+        setLoyaltySummary((current) => (current ? { ...current, pointsBalance: clampedBalance } : current));
+      }
+      loyaltyLoadedForUserRef.current = null;
+      skipNextLoyaltyEventFetchRef.current = true;
+      dispatchDomEvent(
+        LOYALTY_UPDATED_EVENT,
+        hasNextPoints ? { pointsBalance: Math.max(0, Math.floor(nextPointsBalance)) } : undefined,
+      );
+      announceAccessibleMessage(
+        profileLocalizationRef.current.t('pages.profile.guestClaimSuccess', {
+          count: Math.max(0, claimedCount),
+          points: Math.max(0, awardedPoints),
+        }),
+        'success',
+      );
+      if (!normalizedTarget) {
+        setClaimableGuestOrders(null);
+      } else {
+        const claimedSet = new Set(
+          (Array.isArray(claimedData?.claimedOrderNos) && claimedData.claimedOrderNos.length > 0
+            ? claimedData.claimedOrderNos
+            : [normalizedTarget]
+          ).map((code) => normalizeProfileOrderNo(code)),
+        );
+        setClaimableGuestOrders((current) => {
+          if (!current) return null;
+          const remaining = current.orders.filter((item) => !claimedSet.has(normalizeProfileOrderNo(item.orderNo)));
+          if (remaining.length === 0) return null;
+          const remainingPoints = remaining.reduce((sum, item) => sum + Number(item.estimatedPoints || 0), 0);
+          return {
+            ...current,
+            count: remaining.length,
+            estimatedLoyaltyPoints: remainingPoints,
+            orders: remaining,
+          };
+        });
+      }
+      await Promise.allSettled([
+        Promise.resolve(fetchOrders()),
+        Promise.resolve(fetchLoyalty()),
+        Promise.resolve(fetchClaimableGuestOrders()),
+      ]);
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        reportNonBlockingError('Profile.claimGuestOrder', err);
+        const { t: latestT, language: latestLanguage } = profileLocalizationRef.current;
+        announceAccessibleMessage(
+          getApiErrorMessage(err, latestT('pages.profile.guestClaimFailed'), latestLanguage),
+          'error',
+        );
+      }
+    } finally {
+      claimingGuestOrderRef.current = false;
+      if (mountedRef.current) {
+        setClaimingGuestOrderKey(null);
+      }
+    }
+  }, [claimableGuestOrders?.count, fetchClaimableGuestOrders, fetchLoyalty, fetchOrders, mountedRef]);
 
   const handleRedeemReward = useCallback(async (rewardCode: string): Promise<ProfileRedeemRewardResult> => {
     const normalizedCode = String(rewardCode || '').trim().toUpperCase();
@@ -1103,16 +1244,21 @@ const Profile: React.FC = () => {
     openAddressModal,
     afterSaleFocusText,
     afterSaleStatuses,
+    claimableGuestOrders,
+    claimingGuestOrderKey,
     confirmReceiptOrder,
     dateLocale,
+    dismissGuestClaimBanner,
     fetchOrders,
     filteredOrders,
     formatMoney,
     formatOrderStatusLabel,
     getOrderActionHint,
     getOrderStatusColor,
+    guestClaimDismissed,
     handleBuyAgainOrder,
     handleCancelOrder,
+    handleClaimGuestOrder,
     handleContinuePayment,
     handleTrackShipment,
     handleViewOrder,

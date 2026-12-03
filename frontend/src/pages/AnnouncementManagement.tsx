@@ -8,20 +8,21 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopDatePicker from '../components/ShopDatePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { ClockCircleOutlined, LinkOutlined, PlusOutlined, SearchOutlined, SoundOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, LinkOutlined, PlusOutlined, SearchOutlined, SoundOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { SiteAnnouncement, SiteAnnouncementAdminSummary } from '../types';
 import { useLanguage } from '../i18n';
 import { useDebounce } from '../hooks/useDebounce';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { isSafeAnnouncementLink } from '../utils/announcementLinks';
 import { commercialAnnouncementRejectionReason } from '../utils/commercialAnnouncement';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
-import { ANNOUNCEMENTS_DELETE_PERMISSION, ANNOUNCEMENTS_WRITE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { ANNOUNCEMENTS_DELETE_PERMISSION, ANNOUNCEMENTS_WRITE_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
@@ -73,6 +74,23 @@ const parseDateValue = (value?: string) => {
   return parsed.isValid() ? parsed : null;
 };
 
+type AnnouncementKpiFilter = 'active' | 'scheduled' | 'expired' | 'linked' | null;
+
+const matchesAnnouncementKpiFilter = (announcement: SiteAnnouncement, filter: AnnouncementKpiFilter): boolean => {
+  if (!filter) return true;
+  const now = Date.now();
+  const startsAtMs = announcement.startsAt ? Date.parse(announcement.startsAt) : Number.NaN;
+  const endsAtMs = announcement.endsAt ? Date.parse(announcement.endsAt) : Number.NaN;
+  const isActiveStatus = String(announcement.status || '').toUpperCase() === 'ACTIVE';
+  const hasFutureStart = Number.isFinite(startsAtMs) && startsAtMs > now;
+  const isExpired = Number.isFinite(endsAtMs) && endsAtMs < now;
+
+  if (filter === 'active') return isActiveStatus && !hasFutureStart && !isExpired;
+  if (filter === 'scheduled') return isActiveStatus && hasFutureStart;
+  if (filter === 'expired') return isExpired;
+  return Boolean(String(announcement.linkUrl || '').trim());
+};
+
 const AnnouncementManagement: React.FC = () => {
   const navigate = useNavigate();
   const [announcements, setAnnouncements] = useState<SiteAnnouncement[]>([]);
@@ -86,6 +104,7 @@ const AnnouncementManagement: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [kpiFilter, setKpiFilter] = useState<AnnouncementKpiFilter>(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
   const [pageState, setPageState] = useState({
     page: 1,
@@ -97,8 +116,7 @@ const AnnouncementManagement: React.FC = () => {
   });
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<SiteAnnouncement | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
   const announcementsRequestSeqRef = useRef(0);
   const announcementsAbortRef = useRef<AbortController | null>(null);
@@ -108,10 +126,14 @@ const AnnouncementManagement: React.FC = () => {
   const mutationRef = useRef(false);
   const [mutationPending, setMutationPending] = useState(false);
   const [form] = Form.useForm<AnnouncementFormValues>();
+  const watchedTitle = Form.useWatch('title', form);
+  const watchedContent = Form.useWatch('content', form);
+  const watchedLinkUrl = Form.useWatch('linkUrl', form);
+  const watchedStatus = Form.useWatch('status', form);
   const { t, language } = useLanguage();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
-  const canWriteAnnouncements = hasAdminPermission(adminPermissions, currentRole, ANNOUNCEMENTS_WRITE_PERMISSION);
-  const canDeleteAnnouncements = hasAdminPermission(adminPermissions, currentRole, ANNOUNCEMENTS_DELETE_PERMISSION);
+  const canWriteAnnouncements = hasPermission(ANNOUNCEMENTS_WRITE_PERMISSION);
+  const canDeleteAnnouncements = hasPermission(ANNOUNCEMENTS_DELETE_PERMISSION);
   const announcementActionDisabled = loading
     || Boolean(announcementLoadError)
     || !announcementSnapshotLoaded
@@ -209,25 +231,14 @@ const AnnouncementManagement: React.FC = () => {
     loadSummary(statusFilter, debouncedKeyword);
   }, [debouncedKeyword, loadAnnouncements, loadSummary, statusFilter]);
 
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
+  const visibleAnnouncements = useMemo(
+    () => announcements.filter((item) => matchesAnnouncementKpiFilter(item, kpiFilter)),
+    [announcements, kpiFilter],
+  );
+
+  const toggleKpiFilter = (nextFilter: Exclude<AnnouncementKpiFilter, null>) => {
+    setKpiFilter((prev) => (prev === nextFilter ? null : nextFilter));
+  };
 
   const titleMaxChars = Math.max(1, summary?.titleMaxChars || 120);
   const contentMaxChars = Math.max(1, summary?.contentMaxChars || 500);
@@ -295,6 +306,30 @@ const AnnouncementManagement: React.FC = () => {
       endsAt: parseDateValue(announcement?.endsAt),
     });
     setModalOpen(true);
+  };
+
+  const duplicateAnnouncement = (announcement: SiteAnnouncement) => {
+    if (!canWriteAnnouncements) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (announcementActionDisabled) {
+      message.warning(announcementActionUnavailableMessage);
+      return;
+    }
+    setEditing(null);
+    form.resetFields();
+    form.setFieldsValue({
+      title: announcement.title || '',
+      content: announcement.content || '',
+      linkUrl: announcement.linkUrl || '',
+      status: announcement.status || 'ACTIVE',
+      sortOrder: announcement.sortOrder ?? 0,
+      startsAt: parseDateValue(announcement.startsAt),
+      endsAt: parseDateValue(announcement.endsAt),
+    });
+    setModalOpen(true);
+    message.info(t('pages.announcementAdmin.duplicateLoaded'));
   };
 
   const handleSave = async () => {
@@ -396,7 +431,10 @@ const AnnouncementManagement: React.FC = () => {
       await adminApi.deleteAnnouncement(id);
       if (!mountedRef.current) return;
       message.success(t('pages.announcementAdmin.deleted'));
-      if (mountedRef.current) await Promise.all([loadAnnouncements(pageState.page, pageState.size), loadSummary()]);
+      const nextPage = announcements.length <= 1 && pageState.page > 1
+        ? pageState.page - 1
+        : pageState.page;
+      if (mountedRef.current) await Promise.all([loadAnnouncements(nextPage, pageState.size), loadSummary()]);
     } catch (error: unknown) {
       if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, t('pages.announcementAdmin.deleteFailed'), language));
@@ -494,26 +532,46 @@ const AnnouncementManagement: React.FC = () => {
 
       {canRenderAnnouncementSummary ? (
         <section className="announcement-management__stats" aria-label={t('pages.announcementAdmin.statsLabel')}>
-          <div>
+          <button
+            type="button"
+            className={`announcement-management__statBtn${kpiFilter === 'active' ? ' is-active' : ''}`}
+            aria-pressed={kpiFilter === 'active'}
+            onClick={() => toggleKpiFilter('active')}
+          >
             <ThunderboltOutlined />
             <strong>{announcementStats.active}</strong>
             <span>{t('pages.announcementAdmin.active')}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`announcement-management__statBtn${kpiFilter === 'scheduled' ? ' is-active' : ''}`}
+            aria-pressed={kpiFilter === 'scheduled'}
+            onClick={() => toggleKpiFilter('scheduled')}
+          >
             <ClockCircleOutlined />
             <strong>{announcementStats.scheduled}</strong>
             <span>{t('pages.announcementAdmin.scheduled')}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`announcement-management__statBtn${kpiFilter === 'expired' ? ' is-active' : ''}`}
+            aria-pressed={kpiFilter === 'expired'}
+            onClick={() => toggleKpiFilter('expired')}
+          >
             <SoundOutlined />
             <strong>{announcementStats.expired}</strong>
             <span>{t('pages.announcementAdmin.expired')}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`announcement-management__statBtn${kpiFilter === 'linked' ? ' is-active' : ''}`}
+            aria-pressed={kpiFilter === 'linked'}
+            onClick={() => toggleKpiFilter('linked')}
+          >
             <LinkOutlined />
             <strong>{announcementStats.linked}</strong>
             <span>{t('pages.announcementAdmin.linked')}</span>
-          </div>
+          </button>
         </section>
       ) : null}
 
@@ -548,11 +606,12 @@ const AnnouncementManagement: React.FC = () => {
           />
         </ShopSpace>
         <Table<SiteAnnouncement>
+          className="admin-shared-card-table"
           rowKey={(record) => String(record.id)}
-          dataSource={announcements}
+          dataSource={visibleAnnouncements}
           loading={loading}
           locale={{
-            emptyText: (keyword.trim() || statusFilter) ? (
+            emptyText: (keyword.trim() || statusFilter || kpiFilter) ? (
               <div className="announcement-management__filteredEmpty">
                 <Text strong>{t('common.filteredEmptyTitle')}</Text>
                 <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
@@ -561,6 +620,7 @@ const AnnouncementManagement: React.FC = () => {
                   onClick={() => {
                     setKeyword('');
                     setStatusFilter(undefined);
+                    setKpiFilter(null);
                   }}
                 >
                   {t('common.resetFilters')}
@@ -571,10 +631,10 @@ const AnnouncementManagement: React.FC = () => {
           pagination={{
             current: pageState.page,
             pageSize: pageState.size,
-            total: pageState.total,
+            total: kpiFilter ? visibleAnnouncements.length : pageState.total,
             showSizeChanger: true,
             pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (total) => `${t('common.total')}: ${total}${pageState.totalPages ? ` | ${pageState.page}/${pageState.totalPages}` : ''}`,
+            showTotal: (total) => `${t('common.total')}: ${total}${!kpiFilter && pageState.totalPages ? ` | ${pageState.page}/${pageState.totalPages}` : ''}`,
             onChange: (page, pageSize) => loadAnnouncements(page, pageSize),
           }}
           scroll={{ x: 920 }}
@@ -582,6 +642,7 @@ const AnnouncementManagement: React.FC = () => {
             {
               title: t('pages.announcementAdmin.announcement'),
               dataIndex: 'title',
+              onCell: () => ({ 'data-label': t('pages.announcementAdmin.announcement') } as React.TdHTMLAttributes<HTMLElement>),
               render: (_, record) => (
                 <ShopSpace direction="vertical" size={2}>
                   <Text strong>{record.title}</Text>
@@ -593,13 +654,14 @@ const AnnouncementManagement: React.FC = () => {
             {
               title: t('common.status'),
               dataIndex: 'status',
-	              width: 110,
-	              render: (status: string, record) => {
+              width: 110,
+              onCell: () => ({ 'data-label': t('common.status') } as React.TdHTMLAttributes<HTMLElement>),
+              render: (status: string, record) => {
                 const announcementTitle = getAnnouncementLabel(record);
                 const statusActionLabel = `${status === 'ACTIVE' ? t('pages.announcementAdmin.disable') : t('pages.announcementAdmin.enable')}: ${announcementTitle}`;
                 return (
-	                  <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
-	                    title={statusActionLabel}
+                  <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
+                    title={statusActionLabel}
                     description={announcementTitle}
                     onConfirm={() => toggleStatus(record, status !== 'ACTIVE')}
                     disabled={!canWriteAnnouncements || announcementActionDisabled || statusUpdatingId === record.id}
@@ -625,11 +687,13 @@ const AnnouncementManagement: React.FC = () => {
               title: t('pages.announcementAdmin.sortOrder'),
               dataIndex: 'sortOrder',
               width: 90,
+              onCell: () => ({ 'data-label': t('pages.announcementAdmin.sortOrder') } as React.TdHTMLAttributes<HTMLElement>),
               render: (value?: number) => <ShopTag>{value ?? 0}</ShopTag>,
             },
             {
               title: t('pages.announcementAdmin.activeWindow'),
               width: 240,
+              onCell: () => ({ 'data-label': t('pages.announcementAdmin.activeWindow') } as React.TdHTMLAttributes<HTMLElement>),
               render: (_, record) => (
                 <ShopSpace direction="vertical" size={0}>
                   <Text type="secondary">{t('pages.announcementAdmin.startsAt')}: {formatSafeDateTime(record.startsAt, dateLocale, t('pages.announcementAdmin.immediately'))}</Text>
@@ -639,17 +703,20 @@ const AnnouncementManagement: React.FC = () => {
             },
             {
               title: t('common.actions'),
-              width: 160,
+              width: 230,
+              onCell: () => ({ 'data-label': t('common.actions') } as React.TdHTMLAttributes<HTMLElement>),
               render: (_, record) => {
                 const announcementTitle = getAnnouncementLabel(record);
                 const editActionLabel = `${t('common.edit')}: ${announcementTitle}`;
+                const duplicateActionLabel = `${t('pages.announcementAdmin.duplicateAnnouncement')}: ${announcementTitle}`;
                 const deleteActionLabel = `${t('common.delete')}: ${announcementTitle}`;
                 return (
-                  <ShopSpace>
+                  <ShopSpace wrap>
                     {canWriteAnnouncements ? <ShopButton size="small" disabled={announcementActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEditor(record)}>{t('common.edit')}</ShopButton> : null}
+                    {canWriteAnnouncements ? <ShopButton size="small" icon={<CopyOutlined />} disabled={announcementActionDisabled} aria-label={duplicateActionLabel} title={duplicateActionLabel} onClick={() => duplicateAnnouncement(record)}>{t('pages.announcementAdmin.duplicateAnnouncement')}</ShopButton> : null}
                     {canDeleteAnnouncements ? (
-	                      <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
-	                        title={t('pages.announcementAdmin.deleteConfirm')}
+                      <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
+                        title={t('pages.announcementAdmin.deleteConfirm')}
                         description={announcementTitle}
                         onConfirm={() => deleteAnnouncement(record.id)}
                         disabled={announcementActionDisabled}
@@ -683,6 +750,23 @@ const AnnouncementManagement: React.FC = () => {
         width={720}
         className="profile-mobile-safe-modal announcement-management-page__editorModal"
       >
+        <div className="announcement-management__livePreview" aria-live="polite">
+          <span className="announcement-management__livePreviewLabel">{t('pages.announcementAdmin.livePreviewTitle')}</span>
+          <div className={`announcement-management__livePreviewBar${String(watchedStatus || 'ACTIVE').toUpperCase() !== 'ACTIVE' ? ' is-inactive' : ''}`}>
+            <SoundOutlined aria-hidden="true" />
+            <span className="announcement-management__livePreviewTitle">
+              {String(watchedTitle || '').trim() || t('pages.announcementAdmin.titlePlaceholder')}
+            </span>
+            <span>
+              {String(watchedContent || '').trim() || t('pages.announcementAdmin.contentPlaceholder')}
+            </span>
+            {String(watchedLinkUrl || '').trim() ? (
+              <span className="announcement-management__livePreviewLink">
+                <LinkOutlined aria-hidden="true" /> {String(watchedLinkUrl).trim()}
+              </span>
+            ) : null}
+          </div>
+        </div>
         <Form form={form} layout="vertical">
           <Form.Item
             name="title"

@@ -52,7 +52,8 @@
   gap: 12px;
 }
 
-.announcement-management__stats div {
+.announcement-management__stats div,
+.announcement-management__statBtn {
   display: grid;
   gap: 6px;
   min-height: 96px;
@@ -61,6 +62,79 @@
   border-radius: 12px;
   background: linear-gradient(180deg, #ffffff 0%, #fbfdfb 100%);
   box-shadow: 0 10px 24px rgba(18, 71, 52, 0.05);
+}
+
+.announcement-management__statBtn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+}
+
+.announcement-management__statBtn:hover {
+  border-color: rgba(18, 71, 52, 0.34);
+  box-shadow: 0 12px 26px rgba(18, 71, 52, 0.1);
+}
+
+.announcement-management__statBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.announcement-management__statBtn.is-active {
+  border-color: #124734;
+  background: linear-gradient(180deg, #f0f9f4 0%, #e4f4eb 100%);
+  box-shadow: 0 0 0 2px rgba(18, 71, 52, 0.16);
+}
+
+.announcement-management__livePreview {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(18, 71, 52, 0.16);
+  border-radius: 12px;
+  background: #f8fcf9;
+}
+
+.announcement-management__livePreviewLabel {
+  color: #5b6d61;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.announcement-management__livePreviewBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #124734 0%, #1d5d45 100%);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.announcement-management__livePreviewBar.is-inactive {
+  background: #5b6d61;
+  opacity: 0.85;
+}
+
+.announcement-management__livePreviewTitle {
+  font-weight: 700;
+}
+
+.announcement-management__livePreviewLink {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .announcement-management__stats .anticon {
@@ -171,6 +245,7 @@
 
 .announcement-management__hero,
 .announcement-management__stats div,
+.announcement-management__statBtn,
 .announcement-management__card,
 .announcement-management .ant-btn,
 .announcement-management .ant-tag,
@@ -205,9 +280,14 @@
     gap: 8px;
   }
 
-  .announcement-management__stats div {
+  .announcement-management__stats div,
+  .announcement-management__statBtn {
     min-height: 82px;
     padding: 10px;
+  }
+
+  .announcement-management .admin-shared-card-table .ant-table {
+    min-width: 0;
   }
 
   .announcement-management__hero h2 {
@@ -433,12 +513,9 @@
   }
 }
 
-/* Absolute final announcement editor modal guard. AntD renders Modal through a
-   body portal, so page-scoped `.announcement-management .ant-modal` rules do
-   not reach the editor dialog itself. */
-@media (max-width: 720px),
-  so page-scoped `.announcement-management .shop-modal__panel` rules do
-   not reach the editor dialog itself. */
+/* Absolute final announcement editor modal guard. AntD and ShopModal render
+   through a body portal, so page-scoped `.announcement-management` modal rules
+   do not reach the editor dialog itself. */
 @media (max-width: 720px) {
   body .ant-modal-root .profile-mobile-safe-modal.announcement-management-page__editorModal.ant-modal:not(.ant-modal-confirm),
   body .shop-modal .profile-mobile-safe-modal.announcement-management-page__editorModal.shop-modal__panel:not(.ant-modal-confirm) {

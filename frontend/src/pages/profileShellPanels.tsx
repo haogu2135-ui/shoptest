@@ -170,16 +170,21 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     openAddressModal,
     afterSaleFocusText,
     afterSaleStatuses,
+    claimableGuestOrders,
+    claimingGuestOrderKey,
     confirmReceiptOrder,
     dateLocale,
+    dismissGuestClaimBanner,
     fetchOrders,
     filteredOrders,
     formatMoney,
     formatOrderStatusLabel,
     getOrderActionHint,
     getOrderStatusColor,
+    guestClaimDismissed,
     handleBuyAgainOrder,
     handleCancelOrder,
+    handleClaimGuestOrder,
     handleContinuePayment,
     handleTrackShipment,
     handleViewOrder,
@@ -725,16 +730,21 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             afterSaleCount={afterSaleCount}
             afterSaleFocusText={afterSaleFocusText}
             afterSaleStatuses={afterSaleStatuses}
+            claimableGuestOrders={claimableGuestOrders}
+            claimingGuestOrderKey={claimingGuestOrderKey}
             confirmReceiptOrder={confirmReceiptOrder}
             dateLocale={dateLocale}
+            dismissGuestClaimBanner={dismissGuestClaimBanner}
             fetchOrders={fetchOrders}
             filteredOrders={filteredOrders}
             formatMoney={formatMoney}
             formatOrderStatusLabel={formatOrderStatusLabel}
             getOrderActionHint={getOrderActionHint}
             getOrderStatusColor={getOrderStatusColor}
+            guestClaimDismissed={guestClaimDismissed}
             handleBuyAgainOrder={handleBuyAgainOrder}
             handleCancelOrder={handleCancelOrder}
+            handleClaimGuestOrder={handleClaimGuestOrder}
             handleContinuePayment={handleContinuePayment}
             handleTrackShipment={handleTrackShipment}
             handleViewOrder={handleViewOrder}

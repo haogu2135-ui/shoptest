@@ -11,12 +11,11 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { ProductQuestion, ProductQuestionAdminSummary } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import {
-  getEffectiveRole,
-  hasAdminPermission,
   QUESTIONS_ANSWER_PERMISSION,
   QUESTIONS_DELETE_PERMISSION,
 } from '../utils/roles';
@@ -33,32 +32,58 @@ import './ProductQuestionManagement.css';
 const Title = ShopTypography.Title;
 const Paragraph = ShopTypography.Paragraph;
 const QUESTION_ANSWER_MAX_LENGTH = 1000;
+const QUESTION_PAGE_SIZE = 10;
 
 type QuestionStatus = 'UNANSWERED' | 'ANSWERED' | 'ALL';
+type CannedAnswerKey = 'cannedSizing' | 'cannedShipping' | 'cannedCare' | 'cannedStock';
+
+const CANNED_ANSWER_TEMPLATES: Record<'en' | 'es' | 'zh', Record<CannedAnswerKey, string>> = {
+  en: {
+    cannedSizing: "Please check the size chart on the product page and measure your pet's chest girth and back length. If your pet falls between sizes, we recommend sizing up for comfort.",
+    cannedShipping: 'Orders ship within 1-2 business days after payment confirmation. You can follow live carrier updates from the Track Order page once dispatched.',
+    cannedCare: 'Clean gently with mild pet-safe soap and air dry away from direct heat. Check the product details section for full material and care instructions.',
+    cannedStock: 'Currently out-of-stock options are restocked regularly. Tap the back-in-stock alert on the product page to receive an instant notification when inventory arrives.',
+  },
+  es: {
+    cannedSizing: 'Consulta la guía de tallas en la página del producto y mide el pecho y el lomo de tu mascota. Si está entre dos tallas, recomendamos elegir la talla mayor.',
+    cannedShipping: 'Los pedidos se envían en 1-2 días hábiles tras confirmar el pago. Podrás seguir el envío en tiempo real desde la página de Rastrear pedido.',
+    cannedCare: 'Limpia suavemente con jabón neutro seguro para mascotas y deja secar al aire libre. Revisa los detalles del producto para instrucciones completas de cuidado.',
+    cannedStock: 'Reponemos las variantes agotadas con frecuencia. Activa la alerta de reposición en la página del producto para recibir un aviso en cuanto vuelva el inventario.',
+  },
+  zh: {
+    cannedSizing: '请参考商品详情页尺码表，重点测量宠物的胸围与背长；若介于两码之间，建议选择偏大一码更舒适。',
+    cannedShipping: '订单付款确认后通常在 1-2 个工作日内发出，发货后可在订单追踪页面查看实时物流进度。',
+    cannedCare: '建议使用温和的宠物安全清洁剂轻柔清洗并自然阴干，具体材质与使用说明请以商品详情页为准。',
+    cannedStock: '缺货规格会定期补货，您可以在商品详情页开启到货提醒，补货后会第一时间通知您。',
+  },
+};
+
+const CANNED_ANSWER_KEYS: CannedAnswerKey[] = ['cannedSizing', 'cannedShipping', 'cannedCare', 'cannedStock'];
 
 const ProductQuestionManagement: React.FC = () => {
   const navigate = useNavigate();
   const [questions, setQuestions] = useState<ProductQuestion[]>([]);
   const [summary, setSummary] = useState<ProductQuestionAdminSummary | null>(null);
   const [statusFilter, setStatusFilter] = useState<QuestionStatus>('UNANSWERED');
+  const [staleOnly, setStaleOnly] = useState(false);
+  const [mobilePage, setMobilePage] = useState(1);
   const [keyword, setKeyword] = useState('');
   const [searchText, setSearchText] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [answerTarget, setAnswerTarget] = useState<ProductQuestion | null>(null);
   const [answerText, setAnswerText] = useState('');
   const [answering, setAnswering] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const mountedRef = useRef(true);
   const questionsAbortRef = useRef<AbortController | null>(null);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
+  const loadedFilterKeyRef = useRef<string | null>(null);
   const mutationRef = useRef(false);
   const [mutationPending, setMutationPending] = useState(false);
   const { t, language } = useLanguage();
-  const canAnswerQuestions = hasAdminPermission(adminPermissions, currentRole, QUESTIONS_ANSWER_PERMISSION);
-  const canDeleteQuestions = hasAdminPermission(adminPermissions, currentRole, QUESTIONS_DELETE_PERMISSION);
+  const canAnswerQuestions = hasPermission(QUESTIONS_ANSWER_PERMISSION);
+  const canDeleteQuestions = hasPermission(QUESTIONS_DELETE_PERMISSION);
   const actionsDisabledByStaleData = Boolean(loadError) || mutationPending;
 
   const locale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
@@ -80,6 +105,7 @@ const ProductQuestionManagement: React.FC = () => {
     const isCurrentRequest = () => mountedRef.current
       && questionsAbortRef.current === abortController
       && !abortController.signal.aborted;
+    const requestFilterKey = `${statusFilter}:${searchText.trim()}`;
     try {
       setLoading(true);
       const normalizedStatus = normalizeStatus(statusFilter);
@@ -89,11 +115,15 @@ const ProductQuestionManagement: React.FC = () => {
       const limit = summaryRes.data.maxAdminRows || 200;
       const questionsRes = await adminApi.getQuestions({ status: normalizedStatus, search: normalizedSearch, limit }, { signal: abortController.signal });
       if (!isCurrentRequest()) return;
+      loadedFilterKeyRef.current = requestFilterKey;
       setSummary(summaryRes.data);
       setQuestions(questionsRes.data);
       setLoadError(null);
     } catch (err: unknown) {
       if (!isCurrentRequest()) return;
+      if (loadedFilterKeyRef.current !== null && loadedFilterKeyRef.current !== requestFilterKey) {
+        setQuestions([]);
+      }
       const errorMessage = getApiErrorMessage(err, t('pages.adminQuestions.fetchFailed'), language);
       setLoadError(errorMessage);
       message.error(errorMessage);
@@ -113,9 +143,7 @@ const ProductQuestionManagement: React.FC = () => {
     return () => {
       mountedRef.current = false;
       questionsAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       questionsAbortRef.current = null;
-      permissionsAbortRef.current = null;
       mutationRef.current = false;
     };
   }, []);
@@ -125,31 +153,27 @@ const ProductQuestionManagement: React.FC = () => {
   }, [loadQuestions]);
 
   useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setAdminPermissions(res.data.permissions || []);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
-  }, []);
+    setMobilePage(1);
+  }, [searchText, staleOnly, statusFilter]);
 
-  const visibleQuestions = questions;
+  const staleHours = summary?.staleHours ?? 24;
+  const visibleQuestions = useMemo(() => {
+    if (!staleOnly) return questions;
+    const cutoffMs = Date.now() - staleHours * 60 * 60 * 1000;
+    return questions.filter((item) => {
+      if (String(item.answer || '').trim()) return false;
+      if (!item.createdAt) return true;
+      const createdMs = Date.parse(item.createdAt);
+      return Number.isFinite(createdMs) ? createdMs <= cutoffMs : true;
+    });
+  }, [questions, staleHours, staleOnly]);
+
+  const mobileTotalPages = Math.max(1, Math.ceil(visibleQuestions.length / QUESTION_PAGE_SIZE));
+  const safeMobilePage = Math.min(mobilePage, mobileTotalPages);
+  const paginatedMobileQuestions = useMemo(() => {
+    const start = (safeMobilePage - 1) * QUESTION_PAGE_SIZE;
+    return visibleQuestions.slice(start, start + QUESTION_PAGE_SIZE);
+  }, [safeMobilePage, visibleQuestions]);
 
   const hasQuestionSnapshot = questions.length > 0 || summary !== null;
   const visibleQuestionMetrics = useMemo(() => visibleQuestions.reduce((metrics, item) => {
@@ -160,8 +184,17 @@ const ProductQuestionManagement: React.FC = () => {
   const answeredCount = summary?.answeredQuestions ?? visibleQuestionMetrics.answered;
   const unansweredCount = summary?.unansweredQuestions ?? visibleQuestionMetrics.unanswered;
   const responseScore = summary?.responseScore ?? Math.max(0, 100 - unansweredCount * 8);
-  const staleHours = summary?.staleHours ?? 24;
   const staleCount = summary?.staleUnansweredQuestions ?? 0;
+  const cannedTemplates = CANNED_ANSWER_TEMPLATES[language === 'zh' ? 'zh' : language === 'es' ? 'es' : 'en'];
+
+  const applyCannedAnswer = (key: CannedAnswerKey) => {
+    const snippet = cannedTemplates[key];
+    setAnswerText((current) => {
+      const trimmed = current.trim();
+      const next = trimmed ? `${trimmed}\n\n${snippet}` : snippet;
+      return next.slice(0, QUESTION_ANSWER_MAX_LENGTH);
+    });
+  };
   const currentQuestionStatusLabel = statusFilter === 'ALL'
     ? t('pages.adminQuestions.statusAll')
     : statusFilter === 'ANSWERED'
@@ -365,26 +398,63 @@ const ProductQuestionManagement: React.FC = () => {
           <p>{t('pages.adminQuestions.opsSubtitle')}</p>
         </div>
         <div className="product-question-ops-panel__metrics">
-          <div>
+          <button
+            type="button"
+            className={`product-question-ops-panel__metricBtn${statusFilter === 'ALL' && !staleOnly ? ' is-active' : ''}`}
+            aria-pressed={statusFilter === 'ALL' && !staleOnly}
+            onClick={() => {
+              setStaleOnly(false);
+              setStatusFilter('ALL');
+            }}
+          >
             <QuestionCircleOutlined />
             <strong>{hasQuestionSnapshot ? summary?.totalQuestions ?? visibleQuestions.length : '-'}</strong>
             <span>{t('pages.adminQuestions.totalQuestions')}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`product-question-ops-panel__metricBtn${statusFilter === 'UNANSWERED' && !staleOnly ? ' is-active' : ''}`}
+            aria-pressed={statusFilter === 'UNANSWERED' && !staleOnly}
+            onClick={() => {
+              setStaleOnly(false);
+              setStatusFilter('UNANSWERED');
+            }}
+          >
             <MessageOutlined />
             <strong>{hasQuestionSnapshot ? unansweredCount : '-'}</strong>
             <span>{t('pages.adminQuestions.unansweredQuestions')}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`product-question-ops-panel__metricBtn${staleOnly ? ' is-active' : ''}`}
+            aria-pressed={staleOnly}
+            onClick={() => {
+              setStaleOnly((prev) => {
+                const next = !prev;
+                if (next && statusFilter === 'ANSWERED') {
+                  setStatusFilter('UNANSWERED');
+                }
+                return next;
+              });
+            }}
+          >
             <WarningOutlined />
             <strong>{hasQuestionSnapshot ? staleCount : '-'}</strong>
             <span>{t('pages.adminQuestions.staleQuestions', { hours: staleHours })}</span>
-          </div>
-          <div>
+          </button>
+          <button
+            type="button"
+            className={`product-question-ops-panel__metricBtn${statusFilter === 'ANSWERED' && !staleOnly ? ' is-active' : ''}`}
+            aria-pressed={statusFilter === 'ANSWERED' && !staleOnly}
+            onClick={() => {
+              setStaleOnly(false);
+              setStatusFilter('ANSWERED');
+            }}
+          >
             <CheckCircleOutlined />
             <strong>{hasQuestionSnapshot ? responseScore : '-'}</strong>
             <span>{t('pages.adminQuestions.responseScore')}</span>
-          </div>
+          </button>
         </div>
       </section>
       <ShopSpace className="product-question-management-page__toolbar" wrap>
@@ -459,57 +529,86 @@ const ProductQuestionManagement: React.FC = () => {
           <div className="product-question-mobile-list" aria-label={t('pages.adminQuestions.title')}>
             {loading ? (
               <div className="product-question-mobile-list__state">{t('common.loading')}</div>
-            ) : visibleQuestions.length ? visibleQuestions.map((question) => {
-              const hasAnswer = Boolean(String(question.answer || '').trim());
-              return (
-                <article className="product-question-card" key={question.id}>
-                  <div className="product-question-card__header">
-                    <div>
-                      <strong>{adminQuestionProductName(question)}</strong>
-                      <span>#{question.productId || question.product?.id || '-'}</span>
+            ) : paginatedMobileQuestions.length ? (
+              <>
+                {paginatedMobileQuestions.map((question) => {
+                  const hasAnswer = Boolean(String(question.answer || '').trim());
+                  return (
+                    <article className="product-question-card" key={question.id}>
+                      <div className="product-question-card__header">
+                        <div>
+                          <strong>{adminQuestionProductName(question)}</strong>
+                          <span>#{question.productId || question.product?.id || '-'}</span>
+                        </div>
+                        <ShopTag color={hasAnswer ? 'green' : 'orange'}>
+                          {hasAnswer ? t('pages.adminQuestions.statusAnswered') : t('pages.adminQuestions.statusUnanswered')}
+                        </ShopTag>
+                      </div>
+                      <dl className="product-question-card__details">
+                        <div>
+                          <dt>{t('pages.adminQuestions.user')}</dt>
+                          <dd>{question.username || question.userId || '-'}</dd>
+                        </div>
+                        <div>
+                          <dt>{t('pages.adminQuestions.question')}</dt>
+                          <dd>{question.question || '-'}</dd>
+                        </div>
+                        <div>
+                          <dt>{t('pages.adminQuestions.answer')}</dt>
+                          <dd className={!hasAnswer ? 'product-question-card__pending' : undefined}>
+                            {hasAnswer ? question.answer : t('pages.adminQuestions.noAnswer')}
+                          </dd>
+                        </div>
+                        <div className="product-question-card__timeGrid">
+                          <div>
+                            <dt>{t('pages.adminQuestions.createdAt')}</dt>
+                            <dd>{formatTime(question.createdAt)}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('pages.adminQuestions.answeredAt')}</dt>
+                            <dd>{formatTime(question.answeredAt)}</dd>
+                          </div>
+                        </div>
+                      </dl>
+                      {renderQuestionActions(question, 'card')}
+                    </article>
+                  );
+                })}
+                {visibleQuestions.length > QUESTION_PAGE_SIZE ? (
+                  <div className="product-question-mobile-list__pagination">
+                    <span>{t('pages.adminQuestions.total', { count: visibleQuestions.length })}</span>
+                    <div className="product-question-mobile-list__paginationControls">
+                      <ShopButton
+                        size="small"
+                        disabled={safeMobilePage <= 1}
+                        onClick={() => setMobilePage((page) => Math.max(1, page - 1))}
+                      >
+                        {t('common.prev')}
+                      </ShopButton>
+                      <span>{safeMobilePage} / {mobileTotalPages}</span>
+                      <ShopButton
+                        size="small"
+                        disabled={safeMobilePage >= mobileTotalPages}
+                        onClick={() => setMobilePage((page) => Math.min(mobileTotalPages, page + 1))}
+                      >
+                        {t('common.next')}
+                      </ShopButton>
                     </div>
-                    <ShopTag color={hasAnswer ? 'green' : 'orange'}>
-                      {hasAnswer ? t('pages.adminQuestions.statusAnswered') : t('pages.adminQuestions.statusUnanswered')}
-                    </ShopTag>
                   </div>
-                  <dl className="product-question-card__details">
-                    <div>
-                      <dt>{t('pages.adminQuestions.user')}</dt>
-                      <dd>{question.username || question.userId || '-'}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('pages.adminQuestions.question')}</dt>
-                      <dd>{question.question || '-'}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('pages.adminQuestions.answer')}</dt>
-                      <dd className={!hasAnswer ? 'product-question-card__pending' : undefined}>
-                        {hasAnswer ? question.answer : t('pages.adminQuestions.noAnswer')}
-                      </dd>
-                    </div>
-                    <div className="product-question-card__timeGrid">
-                      <div>
-                        <dt>{t('pages.adminQuestions.createdAt')}</dt>
-                        <dd>{formatTime(question.createdAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t('pages.adminQuestions.answeredAt')}</dt>
-                        <dd>{formatTime(question.answeredAt)}</dd>
-                      </div>
-                    </div>
-                  </dl>
-                  {renderQuestionActions(question, 'card')}
-                </article>
-              );
-            }) : (
+                ) : null}
+              </>
+            ) : (
               <div className="product-question-mobile-list__state">
                 <span>{t('pages.adminQuestions.empty', { defaultValue: 'No questions' })}</span>
-                {statusFilter === 'UNANSWERED' ? (
+                {(statusFilter === 'UNANSWERED' || staleOnly) ? (
                   <ShopButton
                     size="small"
                     type="primary"
                     className="product-question-management-page__showAllBtn"
-                    onClick={() => setStatusFilter('ALL')}
+                    onClick={() => {
+                      setStaleOnly(false);
+                      setStatusFilter('ALL');
+                    }}
                   >
                     {t('pages.adminQuestions.showAllQuestions')}
                   </ShopButton>
@@ -523,16 +622,19 @@ const ProductQuestionManagement: React.FC = () => {
             dataSource={visibleQuestions}
             rowKey="id"
             loading={loading}
-            pagination={{ pageSize: 10, showTotal: (total) => t('pages.adminQuestions.total', { count: total }) }}
+            pagination={{ pageSize: QUESTION_PAGE_SIZE, showTotal: (total) => t('pages.adminQuestions.total', { count: total }) }}
             locale={{
-              emptyText: !loading && !loadError && statusFilter === 'UNANSWERED' ? (
+              emptyText: !loading && !loadError && (statusFilter === 'UNANSWERED' || staleOnly) ? (
                 <div className="product-question-management-page__emptyState">
                   <ShopEmpty description={t('pages.adminQuestions.empty', { defaultValue: 'No questions' })} />
                   <ShopButton
                     size="small"
                     type="primary"
                     className="product-question-management-page__showAllBtn"
-                    onClick={() => setStatusFilter('ALL')}
+                    onClick={() => {
+                      setStaleOnly(false);
+                      setStatusFilter('ALL');
+                    }}
                   >
                     {t('pages.adminQuestions.showAllQuestions')}
                   </ShopButton>
@@ -573,6 +675,21 @@ const ProductQuestionManagement: React.FC = () => {
             </div>
           </div>
         ) : null}
+        <div className="product-question-management-page__cannedSection">
+          <span className="product-question-management-page__cannedLabel">{t('pages.adminQuestions.cannedAnswersLabel')}</span>
+          <div className="product-question-management-page__cannedList">
+            {CANNED_ANSWER_KEYS.map((key) => (
+              <ShopButton
+                key={key}
+                size="small"
+                onClick={() => applyCannedAnswer(key)}
+                disabled={actionsDisabledByStaleData}
+              >
+                {t(`pages.adminQuestions.${key}`)}
+              </ShopButton>
+            ))}
+          </div>
+        </div>
         <ShopTextArea
           rows={6}
           value={answerText}

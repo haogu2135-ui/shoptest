@@ -18,6 +18,7 @@ jest.mock('../api/admin', () => ({
     getLoyaltySummary: jest.fn(),
     getAbandonedCarts: jest.fn(),
     remindAbandonedCarts: jest.fn(),
+    getReturnAnalytics: jest.fn(),
   },
 }));
 
@@ -89,6 +90,15 @@ jest.mock('../i18n', () => {
         'pages.adminDashboard.retryLoad': 'Retry loading dashboard',
         'pages.adminDashboard.restockAction': 'Restock',
         'pages.adminDashboard.viewOrderAction': 'View order',
+        'pages.adminDashboard.returnsAnalyticsTitle': 'Return & Refund Analytics',
+        'pages.adminDashboard.returnsAnalyticsSubtitle': 'Root-cause return reasons, approval SLA, and highest-return SKUs in the active period.',
+        'pages.adminDashboard.returnRateLabel': 'Return rate',
+        'pages.adminDashboard.avgApproveHours': 'Avg. approval SLA',
+        'pages.adminDashboard.avgRefundHours': 'Avg. refund SLA',
+        'pages.adminDashboard.topReturnReasons': 'Top return reasons',
+        'pages.adminDashboard.topReturnedProducts': 'Highest-return products',
+        'pages.adminDashboard.returnsAnalyticsEmpty': 'No return requests recorded in this period.',
+        'pages.adminDashboard.inspectProductAction': 'Inspect product',
         'pages.adminDashboard.logisticsHealth': 'Logistics health',
         'pages.adminDashboard.lowStock': 'Low stock',
         'pages.adminDashboard.lowStockList': 'Low-stock products',
@@ -514,7 +524,9 @@ describe('AdminDashboard chart accessibility', () => {
       // Full BI CSV export (KPI + Sales Trend + Category + Brand + Coupon ROI + Abandoned Carts)
       fireEvent.click(screen.getByRole('button', { name: /Export Full BI CSV/i }));
       expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dashboard-csv');
+      await waitFor(() => {
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dashboard-csv');
+      }, { timeout: 2500 });
       expect(capturedCsvText.startsWith('\uFEFF')).toBe(true);
       expect(capturedCsvText).toContain('Category revenue');
       expect(capturedCsvText).toContain('Dog Food');
@@ -1454,5 +1466,113 @@ describe('AdminDashboard mobile layout regression guards', () => {
     renderWithRouter();
     fireEvent.click(await screen.findByRole('button', { name: 'Restock: Deluxe Cat Condo' }));
     expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/inventory?keyword=Deluxe%20Cat%20Condo');
+  });
+
+  it('renders Return Root-Cause Analytics panel with reason drilldown and product inspection link', async () => {
+    jest.clearAllMocks();
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 1, username: 'admin', role: 'ADMIN' },
+      token: 'admin-token',
+      loading: false,
+      login: jest.fn(),
+      logout: jest.fn(),
+    });
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: {
+        role: 'ADMIN',
+        permissions: ['dashboard', 'orders', 'products', 'users', 'audit-logs', 'loyalty'],
+      },
+    });
+    (adminApi.getDashboard as jest.Mock).mockResolvedValue({
+      data: {
+        totalRevenue: 2400,
+        netRevenue: 2150,
+        totalOrders: 20,
+        totalUsers: 30,
+        totalProducts: 12,
+        pendingOrders: 1,
+        paidOrders: 18,
+        completedOrders: 15,
+        lowStockProducts: 1,
+        conversionRate: 85,
+        averageOrderValue: 120,
+        recentOrders: [],
+        orderStatusBreakdown: { COMPLETED: 15 },
+        lowStockList: [],
+      },
+    });
+    (adminApi.getReturnAnalytics as jest.Mock).mockResolvedValue({
+      data: {
+        rangeDays: 7,
+        dateRange: { startDate: '2026-11-26', endDate: '2026-12-03', days: 7 },
+        totalOrders: 20,
+        returnRequestedCount: 3,
+        returnApprovedCount: 2,
+        returnRejectedCount: 0,
+        completedReturnCount: 2,
+        returnRatePct: 15.0,
+        totalRefundedAmount: 250.0,
+        avgHoursToApprove: 4.5,
+        avgHoursToRefund: 12.2,
+        topReasons: [
+          { reason: 'Wrong size', count: 2, sharePct: 66.7, refundedAmount: 180.0 },
+        ],
+        topReturnedProducts: [
+          {
+            productId: 404,
+            productName: 'Reflective Dog Harness',
+            brand: 'PawGear',
+            categoryName: 'Walk',
+            returnedUnits: 2,
+            soldUnits: 10,
+            returnRatePct: 20.0,
+            refundedValue: 180.0,
+          },
+        ],
+      },
+    });
+
+    const RouteProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="route-probe">{`${location.pathname}${location.search}`}</div>;
+    };
+
+    const first = render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/orders" element={<RouteProbe />} />
+          <Route path="/admin/products" element={<RouteProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const panel = await screen.findByTestId('admin-dashboard-return-analytics');
+    await waitFor(() => {
+      expect(within(panel).getByText('15.0%')).toBeInTheDocument();
+      expect(within(panel).getByText('4.5h')).toBeInTheDocument();
+      expect(within(panel).getByText('12.2h')).toBeInTheDocument();
+      expect(within(panel).getByText('Wrong size')).toBeInTheDocument();
+      expect(within(panel).getByText('Reflective Dog Harness')).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Wrong size (2)' }));
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/orders?status=RETURN_REQUESTED');
+    first.unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/orders" element={<RouteProbe />} />
+          <Route path="/admin/products" element={<RouteProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const secondPanel = await screen.findByTestId('admin-dashboard-return-analytics');
+    const inspectBtn = await within(secondPanel).findByRole('button', { name: 'Inspect product: Reflective Dog Harness' });
+    fireEvent.click(inspectBtn);
+    expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/products?keyword=Reflective%20Dog%20Harness');
   });
 });

@@ -273,7 +273,8 @@ export const resolveOrderTrackingAssurancePlanDescriptor = (params: {
   if (!params.order || params.detailsRestricted) return null;
   let itemCount = 0;
   for (const item of params.items) itemCount += Number(item.quantity || 0);
-  const isDelivered = params.order.status === 'COMPLETED';
+  const status = normalizeStatusCode(params.order.status);
+  const isDelivered = status === 'COMPLETED' || status === 'DELIVERED';
   const isShipped = Boolean(params.order.trackingNumber);
   return {
     itemCount,

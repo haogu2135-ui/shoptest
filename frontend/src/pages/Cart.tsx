@@ -87,6 +87,37 @@ import './Cart.css';
 
 export { deriveCartCheckoutMetrics } from './cartHelpers';
 
+const PENDING_PROMO_SYNC_EVENT = 'shop:pending-promo-updated';
+
+const GUEST_PROMO_REASON_CODES = new Set([
+  'CODE_REQUIRED',
+  'INVALID_CODE',
+  'COUPON_NOT_FOUND',
+  'COUPON_INACTIVE',
+  'COUPON_NOT_STARTED',
+  'COUPON_EXPIRED',
+  'COUPON_OUT_OF_STOCK',
+  'EMPTY_CART',
+  'SCOPE_NOT_APPLICABLE',
+  'MIN_SPEND_NOT_MET',
+  'COUPON_NOT_APPLICABLE',
+]);
+
+const resolveLocalizedPromoReason = (
+  quote: { reasonCode?: string | null; reason?: string | null } | null | undefined,
+  t: (key: string) => string,
+): string => {
+  const normalizedReasonCode = String(quote?.reasonCode || '').trim().toUpperCase();
+  if (normalizedReasonCode && GUEST_PROMO_REASON_CODES.has(normalizedReasonCode)) {
+    const key = `pages.checkout.promoReasonCodes.${normalizedReasonCode}`;
+    const translated = t(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+  }
+  return String(quote?.reason || '').trim();
+};
+
 const Cart: React.FC = () => {
   const hasAccountSaveForLaterStore = (
     typeof loadSavedForLaterItems === 'function'
@@ -132,6 +163,8 @@ const Cart: React.FC = () => {
   const promoQuoteAbortRef = useRef<AbortController | null>(null);
   const promoRequoteAbortRef = useRef<AbortController | null>(null);
   const appliedPromoSignatureRef = useRef('');
+  const appliedPromoPreviewRef = useRef<CartPromoPreviewState | null>(null);
+  appliedPromoPreviewRef.current = appliedPromoPreview;
   const promoApplyingRef = useRef(false);
   const walletCouponsCount = walletCoupons.length;
   const walletCouponChips = useMemo(() => extractTopWalletCouponChips(walletCoupons, 2), [walletCoupons]);
@@ -947,26 +980,32 @@ const Cart: React.FC = () => {
             resolvedDiscount = Math.min(selectedTotal, Math.max(0, roundCartMoney(Number(quote.discountAmount) || 0)));
             valid = resolvedDiscount > 0;
           } else {
-            reason = String(quote?.reason || '').trim();
+            reason = resolveLocalizedPromoReason(quote, t);
           }
         }
 
         if (disposed || !mountedRef.current || controller.signal.aborted) return;
         if (valid) {
+          const nextPreview = { code: resolvedCode, discountAmount: resolvedDiscount };
           appliedPromoSignatureRef.current = selectedCartSignature;
-          setAppliedPromoPreview({ code: resolvedCode, discountAmount: resolvedDiscount });
+          appliedPromoPreviewRef.current = nextPreview;
+          setAppliedPromoPreview(nextPreview);
           setPromoErrorMessage(null);
         } else {
           appliedPromoSignatureRef.current = '';
+          appliedPromoPreviewRef.current = null;
           setAppliedPromoPreview(null);
           removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+          dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: '' });
           setPromoErrorMessage(reason || t('pages.checkout.promoCodeGuestInvalid'));
         }
       } catch (error: unknown) {
         if (disposed || !mountedRef.current || controller.signal.aborted) return;
         appliedPromoSignatureRef.current = '';
+        appliedPromoPreviewRef.current = null;
         setAppliedPromoPreview(null);
         removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+        dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: '' });
         setPromoErrorMessage(getApiErrorMessage(error, t('pages.checkout.promoCodeGuestInvalid'), language));
       } finally {
         if (promoRequoteAbortRef.current === controller) promoRequoteAbortRef.current = null;
@@ -980,6 +1019,44 @@ const Cart: React.FC = () => {
     };
   }, [appliedPromoPreview, freeShippingUnlocked, hasStaleCartData, language, market.defaultShippingFee, mountedRef, selectedCartSignature, selectedItems, selectedTotal, t]);
 
+  useEffect(() => {
+    const syncCartPromoFromStorage = () => {
+      const storedCode = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase().slice(0, 64);
+      if (!storedCode) {
+        if (appliedPromoPreviewRef.current) {
+          promoQuoteAbortRef.current?.abort();
+          promoQuoteAbortRef.current = null;
+          promoRequoteAbortRef.current?.abort();
+          promoRequoteAbortRef.current = null;
+          appliedPromoSignatureRef.current = '';
+          appliedPromoPreviewRef.current = null;
+          setAppliedPromoPreview(null);
+          setPromoCodeInput('');
+          setPromoErrorMessage(null);
+        }
+        return;
+      }
+      if (appliedPromoPreviewRef.current?.code === storedCode) return;
+      setPromoCodeInput(storedCode);
+      setPromoErrorMessage(null);
+      if (appliedPromoPreviewRef.current) {
+        appliedPromoSignatureRef.current = '';
+        appliedPromoPreviewRef.current = null;
+        setAppliedPromoPreview(null);
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== PENDING_CHECKOUT_PROMO_KEY) return;
+      syncCartPromoFromStorage();
+    };
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(PENDING_PROMO_SYNC_EVENT, syncCartPromoFromStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(PENDING_PROMO_SYNC_EVENT, syncCartPromoFromStorage);
+    };
+  }, []);
+
   const handlePromoCodeInputChange = useCallback((value: string) => {
     setPromoCodeInput(value);
     if (promoErrorMessage) setPromoErrorMessage(null);
@@ -991,10 +1068,12 @@ const Cart: React.FC = () => {
     promoRequoteAbortRef.current?.abort();
     promoRequoteAbortRef.current = null;
     appliedPromoSignatureRef.current = '';
+    appliedPromoPreviewRef.current = null;
     setAppliedPromoPreview(null);
     setPromoCodeInput('');
     setPromoErrorMessage(null);
     removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+    dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: '' });
   }, []);
 
   const handleApplyPromoCode = useCallback(async (codeOverride?: string) => {
@@ -1067,17 +1146,20 @@ const Cart: React.FC = () => {
           resolvedDiscount = Math.min(selectedTotal, Math.max(0, roundCartMoney(Number(quote.discountAmount) || 0)));
           valid = true;
         } else {
-          reason = String(quote?.reason || '').trim();
+          reason = resolveLocalizedPromoReason(quote, t);
         }
       }
 
       if (!mountedRef.current || controller.signal.aborted) return;
       if (valid) {
+        const nextPreview = { code: resolvedCode, discountAmount: resolvedDiscount };
         appliedPromoSignatureRef.current = selectedCartSignature;
-        setAppliedPromoPreview({ code: resolvedCode, discountAmount: resolvedDiscount });
+        appliedPromoPreviewRef.current = nextPreview;
+        setAppliedPromoPreview(nextPreview);
         setPromoCodeInput(resolvedCode);
         setPromoErrorMessage(null);
         setSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY, resolvedCode);
+        dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: resolvedCode });
         announceAccessibleMessage(
           t('pages.cart.promoPreviewApplied', {
             code: resolvedCode,
@@ -1087,8 +1169,10 @@ const Cart: React.FC = () => {
         );
       } else {
         appliedPromoSignatureRef.current = '';
+        appliedPromoPreviewRef.current = null;
         setAppliedPromoPreview(null);
         removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+        dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: '' });
         const errorText = reason || t('pages.checkout.promoCodeGuestInvalid');
         setPromoErrorMessage(errorText);
         announceAccessibleMessage(errorText, 'error');
@@ -1096,8 +1180,10 @@ const Cart: React.FC = () => {
     } catch (error: unknown) {
       if (!mountedRef.current || controller.signal.aborted) return;
       appliedPromoSignatureRef.current = '';
+      appliedPromoPreviewRef.current = null;
       setAppliedPromoPreview(null);
       removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+      dispatchDomEvent(PENDING_PROMO_SYNC_EVENT, { code: '' });
       const errorText = getApiErrorMessage(error, t('pages.checkout.promoCodeGuestInvalid'), language);
       setPromoErrorMessage(errorText);
       announceAccessibleMessage(errorText, 'error');
@@ -1278,11 +1364,17 @@ const Cart: React.FC = () => {
       const preExistingTargetQty = preExistingTargetLine
         ? Math.max(1, Math.floor(Number(preExistingTargetLine.quantity) || 1))
         : null;
+      const addableDelta = preExistingTargetQty !== null && availableStock !== undefined
+        ? Math.max(0, availableStock - preExistingTargetQty)
+        : targetQuantity;
+      const qtyToAdd = Math.min(targetQuantity, addableDelta);
 
       let addedNewLine = false;
       try {
-        await cartApi.addItem(0, optionSwitcherItem.productId, targetQuantity, nextSelectedSpecs);
-        addedNewLine = true;
+        if (qtyToAdd > 0) {
+          await cartApi.addItem(0, optionSwitcherItem.productId, qtyToAdd, nextSelectedSpecs);
+          addedNewLine = true;
+        }
         await cartApi.removeItem(optionSwitcherItem.id);
         const snapshotRes = await cartApi.getItems(0);
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { OrderCustomer, OrderItemCustomer } from '../types';
+import type { ClaimableGuestOrdersResponse, OrderCustomer, OrderItemCustomer } from '../types';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import ShopAlert from '../components/ShopAlert';
@@ -37,16 +37,21 @@ type ProfileOrdersPanelProps = {
   afterSaleCount: number;
   afterSaleFocusText: string;
   afterSaleStatuses: string[];
+  claimableGuestOrders?: ClaimableGuestOrdersResponse | null;
+  claimingGuestOrderKey?: string | null;
   confirmReceiptOrder: (order: OrderCustomer) => void;
   dateLocale: string;
+  dismissGuestClaimBanner?: () => void;
   fetchOrders: () => void | Promise<void>;
   filteredOrders: OrderCustomer[];
   formatMoney: (amount?: number | null) => string;
   formatOrderStatusLabel: (status?: string) => string;
   getOrderActionHint: (order: OrderCustomer) => OrderActionHint;
   getOrderStatusColor: (status?: string) => string;
+  guestClaimDismissed?: boolean;
   handleBuyAgainOrder?: (order: OrderCustomer, cachedItems?: OrderItemCustomer[]) => void | Promise<void>;
   handleCancelOrder: (orderId: number) => void | Promise<void>;
+  handleClaimGuestOrder?: (orderNo?: string) => void | Promise<void>;
   handleContinuePayment: (order: OrderCustomer) => void | Promise<void>;
   handleTrackShipment: (trackingNumber?: string, carrierCode?: string, orderId?: number) => void;
   handleViewOrder: (order: OrderCustomer) => void | Promise<void>;
@@ -96,16 +101,21 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   afterSaleCount,
   afterSaleFocusText,
   afterSaleStatuses,
+  claimableGuestOrders = null,
+  claimingGuestOrderKey = null,
   confirmReceiptOrder,
   dateLocale,
+  dismissGuestClaimBanner,
   fetchOrders,
   filteredOrders,
   formatMoney,
   formatOrderStatusLabel,
   getOrderActionHint,
   getOrderStatusColor,
+  guestClaimDismissed = false,
   handleBuyAgainOrder,
   handleCancelOrder,
+  handleClaimGuestOrder,
   handleContinuePayment,
   handleTrackShipment,
   handleViewOrder,
@@ -145,8 +155,93 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   setReturnShipmentOrder,
   setReturnTrackingNumber,
   t,
-}) => (
+}) => {
+  const showGuestClaimBanner = Boolean(
+    claimableGuestOrders
+    && claimableGuestOrders.count > 0
+    && !guestClaimDismissed,
+  );
+  const claimingAnyGuestOrder = Boolean(claimingGuestOrderKey);
+  return (
   <>
+        {showGuestClaimBanner && claimableGuestOrders ? (
+          <section
+            className="profile-guest-claim-banner"
+            data-profile-guest-claim-banner="true"
+            role="region"
+            aria-label={t('pages.profile.guestClaimBannerTitle', { count: claimableGuestOrders.count })}
+          >
+            <div className="profile-guest-claim-banner__header">
+              <div className="profile-guest-claim-banner__intro">
+                <span className="profile-guest-claim-banner__icon" aria-hidden="true">
+                  <ShopIcon path={SI.gift} />
+                </span>
+                <div className="profile-guest-claim-banner__copy">
+                  <strong className="profile-guest-claim-banner__title">
+                    {t('pages.profile.guestClaimBannerTitle', { count: claimableGuestOrders.count })}
+                  </strong>
+                  <span className="profile-guest-claim-banner__subtitle">
+                    {t('pages.profile.guestClaimBannerSubtitle', { points: claimableGuestOrders.estimatedLoyaltyPoints })}
+                  </span>
+                </div>
+              </div>
+              <div className="profile-guest-claim-banner__actions">
+                {handleClaimGuestOrder ? (
+                  <ShopButton
+                    type="primary"
+                    className="profile-guest-claim-banner__claimAllBtn"
+                    data-guest-claim-all="true"
+                    loading={claimingGuestOrderKey === 'ALL'}
+                    disabled={claimingAnyGuestOrder}
+                    onClick={() => void handleClaimGuestOrder()}
+                  >
+                    {t('pages.profile.guestClaimAllAction')}
+                  </ShopButton>
+                ) : null}
+                {dismissGuestClaimBanner ? (
+                  <ShopButton
+                    className="profile-guest-claim-banner__dismissBtn"
+                    data-guest-claim-dismiss="true"
+                    disabled={claimingAnyGuestOrder}
+                    onClick={dismissGuestClaimBanner}
+                  >
+                    {t('pages.profile.guestClaimDismiss')}
+                  </ShopButton>
+                ) : null}
+              </div>
+            </div>
+            {claimableGuestOrders.orders.length > 0 ? (
+              <ul className="profile-guest-claim-banner__list" role="list">
+                {claimableGuestOrders.orders.map((guestOrder) => (
+                  <li key={guestOrder.orderNo} className="profile-guest-claim-banner__item" data-guest-claim-order={guestOrder.orderNo}>
+                    <div className="profile-guest-claim-banner__itemMeta">
+                      <span className="profile-guest-claim-banner__orderNo">{guestOrder.orderNo}</span>
+                      <ShopTag color={getOrderStatusColor(guestOrder.status)}>
+                        {formatOrderStatusLabel(guestOrder.status)}
+                      </ShopTag>
+                      <span className="profile-guest-claim-banner__amount commerce-money">
+                        {formatMoney(guestOrder.totalAmount)}
+                      </span>
+                    </div>
+                    {handleClaimGuestOrder ? (
+                      <ShopButton
+                        size="small"
+                        className="profile-guest-claim-banner__claimSingleBtn"
+                        data-guest-claim-single={guestOrder.orderNo}
+                        loading={claimingGuestOrderKey === guestOrder.orderNo}
+                        disabled={claimingAnyGuestOrder}
+                        aria-label={`${t('pages.profile.guestClaimSingleAction')}: ${guestOrder.orderNo}`}
+                        onClick={() => void handleClaimGuestOrder(guestOrder.orderNo)}
+                      >
+                        {t('pages.profile.guestClaimSingleAction')}
+                      </ShopButton>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
         {ordersLoadFailed && orders.length === 0 ? (
             <div data-profile-orders-load-recovery="true">
               <PageError
@@ -707,6 +802,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
             </div>
           )}
   </>
-);
+  );
+};
 
 export default ProfileOrdersPanel;

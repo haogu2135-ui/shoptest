@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import OrderTracking, { ORDER_TRACKING_AUTO_REFRESH_MS, shouldAutoRefreshTrackedOrder } from './OrderTracking';
-import { getTrackingStep, resolveOrderTrackingNextActionDescriptor } from './orderTrackingHelpers';
+import { getTrackingStep, resolveOrderTrackingAssurancePlanDescriptor, resolveOrderTrackingNextActionDescriptor } from './orderTrackingHelpers';
 import type { OrderCustomer } from '../types';
 import { orderApi } from '../api';
 
@@ -134,6 +134,8 @@ jest.mock('../i18n', () => {
     'pages.orderTracking.title': 'Track order',
     'pages.orderTracking.trackingFailed': 'Failed to query logistics',
     'pages.orderTracking.trackingNumber': 'Tracking number',
+    'pages.orderTracking.writeItemReview': 'Write item review',
+    'pages.orderTracking.writeReviewCta': 'Write a review',
     'pages.payment.failed': 'Payment failed',
     'pages.profile.cancelOrder': 'Cancel order',
     'pages.profile.confirmReceipt': 'Confirm receipt',
@@ -176,6 +178,7 @@ jest.mock('../i18n', () => {
     'pages.profile.submitReturnShipment': 'Submit return shipment',
     'status.CANCELLED': 'Cancelled',
     'status.COMPLETED': 'Completed',
+    'status.DELIVERED': 'Delivered',
     'status.PENDING_SHIPMENT': 'Pending shipment',
     'status.REFUNDED': 'Refunded',
     'status.RETURN_APPROVED': 'Return approved',
@@ -1540,6 +1543,120 @@ describe('OrderTracking after-sales return and refund polish', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$150.00');
     });
+    unmount();
+  });
+
+  it('gives DELIVERED orders full post-delivery assurance parity and renders Write a Review CTA for signed-in owners', async () => {
+    const deliveredDescriptor = resolveOrderTrackingAssurancePlanDescriptor({
+      t: (key, params) => (params && 'count' in params ? `${key}:${params.count}` : key),
+      order: makeTrackedOrder({ status: 'DELIVERED' }) as OrderCustomer,
+      detailsRestricted: false,
+      items: [{ quantity: 2 }],
+    });
+    expect(deliveredDescriptor).toEqual({
+      itemCount: 2,
+      title: 'pages.orderTracking.assuranceDeliveredTitle',
+      text: 'pages.orderTracking.assuranceDeliveredText:2',
+      primaryLabel: 'pages.orderTracking.shopAgain',
+      intent: 'shop-again',
+    });
+
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation(() => true);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          { id: 61, productId: 801, quantity: 1, price: 120, productName: 'Orthopedic Mat' },
+          { id: 62, productId: 802, quantity: 1, price: 80, productName: 'Plush Blanket' },
+        ],
+        order: makeTrackedOrder({
+          id: 100,
+          orderNo: 'SO202606080100',
+          status: 'DELIVERED',
+          totalAmount: 200,
+          guestOrder: false,
+          returnable: true,
+        }),
+      },
+    });
+
+    const ProductLocationProbe: React.FC = () => {
+      const loc = useLocation();
+      return <div data-testid="review-target">{`${loc.pathname}${loc.hash}`}</div>;
+    };
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <Routes>
+          <Route path="/track-order" element={<OrderTracking />} />
+          <Route path="/products/:id" element={<ProductLocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080100' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const writeReviewBtn = await waitFor(() => {
+      const el = container.querySelector('[data-order-tracking-write-review="true"]') as HTMLButtonElement | null;
+      expect(el).not.toBeNull();
+      return el as HTMLButtonElement;
+    });
+    expect(writeReviewBtn).toHaveTextContent('Write a review');
+
+    // DELIVERED assurance parity: post-delivery copy, Shop again primary CTA, and secondary Contact support button
+    const assuranceSection = container.querySelector('.order-tracking-page__assurance') as HTMLElement;
+    expect(assuranceSection).toHaveTextContent('Ready for reorder or support');
+    expect(assuranceSection).toHaveTextContent('2 item(s) were delivered.');
+    expect(assuranceSection).toHaveTextContent('Shop again');
+    expect(assuranceSection).toHaveTextContent('Contact support');
+
+    // Per-item review link also renders for multi-item orders
+    expect(container.querySelector('[data-order-tracking-item-review="801"]')).toHaveTextContent('Write item review');
+    expect(container.querySelector('[data-order-tracking-item-review="802"]')).toHaveTextContent('Write item review');
+
+    fireEvent.click(writeReviewBtn);
+    const probe = await screen.findByTestId('review-target');
+    expect(probe).toHaveTextContent('/products/801#reviews');
+    unmount();
+  });
+
+  it('hides Write a Review CTA for guest viewers on DELIVERED orders', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [
+          { id: 71, productId: 905, quantity: 1, price: 99, productName: 'Guest Toy' },
+        ],
+        order: makeTrackedOrder({
+          id: 101,
+          orderNo: 'SO202606080101',
+          status: 'DELIVERED',
+          totalAmount: 99,
+          guestOrder: true,
+        }),
+      },
+    });
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080101' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => {
+      expect(container.querySelector('.order-tracking-page__assurance')).toHaveTextContent('Ready for reorder or support');
+    });
+    expect(container.querySelector('[data-order-tracking-write-review="true"]')).toBeNull();
+    expect(container.querySelector('[data-order-tracking-item-review="905"]')).toBeNull();
     unmount();
   });
 });

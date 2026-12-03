@@ -83,7 +83,21 @@
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 8px 20px rgba(18, 71, 52, 0.04);
-  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.brand-management-page__healthItem:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.brand-management-page__healthItem.is-active {
+  border-color: #124734;
+  box-shadow: 0 0 0 2px rgba(18, 71, 52, 0.2);
 }
 
 .brand-management-page__healthItem:hover {

@@ -79,7 +79,14 @@ jest.mock('../i18n', () => {
     'pages.paymentInstructions.trustTrackTitle': 'Track anytime',
     'pages.productDetail.limitedTimeCountdown': 'Ends in',
     'pages.profile.contactSupport': 'Contact support',
+    'pages.profile.paymentRefundedTitle': 'Payment refunded',
+    'pages.profile.paymentRefundedNext': 'Refund completed.',
+    'pages.profile.paymentRefundingTitle': 'Refund in progress',
+    'pages.profile.paymentRefundingText': 'Refund is processing.',
+    'status.DELIVERED': 'Delivered',
     'status.PENDING': 'Pending',
+    'status.RETURN_REFUNDING': 'Refund in progress',
+    'status.RETURNED': 'Returned',
   };
   const t = (key: string, params?: Record<string, string | number>) => {
     let text = labels[key] || (params && 'defaultValue' in params ? String(params.defaultValue) : key);
@@ -424,6 +431,37 @@ describe('PaymentInstructions countdown and copy order number', () => {
 
     const registerProbe = await screen.findByTestId('register-target');
     expect(registerProbe).toHaveTextContent('/register?redirect=%2Ftrack-order%3ForderNo%3DORD-20261128-5005&email=guest%40example.com');
+    unmount();
+  });
+
+  it('treats DELIVERED orders without a separate PAID payment record as fulfilled and localizes DELIVERED status', async () => {
+    (orderApi.getMineByOrderNo as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 106,
+        orderNo: 'ORD-20261128-6006',
+        status: 'DELIVERED',
+        totalAmount: 680,
+        paymentMethod: 'STRIPE',
+        currency: 'MXN',
+      },
+    });
+    (paymentApi.getLatestByOrder as jest.Mock).mockRejectedValueOnce({ response: { status: 404 } });
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/payment/ORD-20261128-6006']}>
+        <Routes>
+          <Route path="/payment/:orderNo" element={<PaymentInstructions />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment confirmed')).toBeInTheDocument();
+      expect(screen.getByText('This order is paid.')).toBeInTheDocument();
+      expect(screen.getByText('Delivered')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Payment pending')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-payment-countdown="active"]')).toBeNull();
     unmount();
   });
 });

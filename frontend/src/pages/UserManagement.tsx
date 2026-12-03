@@ -9,8 +9,16 @@ import ShopConfirm from '../components/ShopConfirm';
 import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, PhoneOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
-import type { AdminRole, User, UserAdminSummary } from '../types';
+import type {
+  AdminRole,
+  CustomerRfmCustomerItem,
+  CustomerRfmSegmentName,
+  CustomerSegmentsResponse,
+  User,
+  UserAdminSummary,
+} from '../types';
 import { useLanguage } from '../i18n';
+import { useMarket } from '../hooks/useMarket';
 import {
   LOYALTY_ADJUST_PERMISSION,
   USERS_DELETE_PERMISSION,
@@ -77,6 +85,30 @@ const userStatusColors: Record<UserAccountStatus, string> = {
   GUEST: 'blue',
 };
 
+const RFM_SEGMENTS: CustomerRfmSegmentName[] = [
+  'CHAMPIONS',
+  'LOYAL',
+  'AT_RISK',
+  'NEW_CUSTOMERS',
+  'HIBERNATING',
+];
+
+const RFM_SEGMENT_LABEL_KEYS: Record<CustomerRfmSegmentName, string> = {
+  CHAMPIONS: 'pages.adminUsers.rfmChampions',
+  LOYAL: 'pages.adminUsers.rfmLoyal',
+  AT_RISK: 'pages.adminUsers.rfmAtRisk',
+  NEW_CUSTOMERS: 'pages.adminUsers.rfmNewCustomers',
+  HIBERNATING: 'pages.adminUsers.rfmHibernating',
+};
+
+const RFM_SEGMENT_COLORS: Record<CustomerRfmSegmentName, string> = {
+  CHAMPIONS: 'gold',
+  LOYAL: 'green',
+  AT_RISK: 'volcano',
+  NEW_CUSTOMERS: 'blue',
+  HIBERNATING: 'default',
+};
+
 const UserManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -112,8 +144,13 @@ const UserManagement: React.FC = () => {
   } | null>(null);
   const [roleConfirmLoading, setRoleConfirmLoading] = useState(false);
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_USER_PAGE_SIZE, total: 0 });
+  const [selectedRfmSegment, setSelectedRfmSegment] = useState<CustomerRfmSegmentName | 'ALL'>('ALL');
+  const [rfmData, setRfmData] = useState<CustomerSegmentsResponse | null>(null);
+  const [rfmLoading, setRfmLoading] = useState(false);
   const fetchUsersRequestSeqRef = useRef(0);
   const fetchUsersAbortRef = useRef<AbortController | null>(null);
+  const rfmRequestSeqRef = useRef(0);
+  const rfmAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const roleAssignLockRef = useRef(false);
   const statusToggleLockRef = useRef(false);
@@ -131,6 +168,7 @@ const UserManagement: React.FC = () => {
   const canExportUsers = hasPermission(USERS_EXPORT_PERMISSION);
   const canAdjustLoyalty = hasPermission(LOYALTY_ADJUST_PERMISSION);
   const { t, language } = useLanguage();
+  const { formatMoney } = useMarket();
   const userActionDisabled = loading || Boolean(userLoadError) || !userSnapshotLoaded;
   const userActionUnavailableMessage = userLoadError || (loading ? t('common.loading') : t('pages.adminUsers.fetchFailed'));
   const formatRoleLabel = useCallback((roleValue?: string | null, fallbackName?: string | null) => {
@@ -275,6 +313,9 @@ const UserManagement: React.FC = () => {
       fetchUsersRequestSeqRef.current += 1;
       fetchUsersAbortRef.current?.abort();
       fetchUsersAbortRef.current = null;
+      rfmRequestSeqRef.current += 1;
+      rfmAbortRef.current?.abort();
+      rfmAbortRef.current = null;
       roleAssignLockRef.current = false;
       statusToggleLockRef.current = false;
       deleteUserLockRef.current = false;
@@ -297,6 +338,45 @@ const UserManagement: React.FC = () => {
     // default and silently shrinking a 100-row view to 20.
     fetchUsers(1, pageSizeRef.current);
   }, [fetchUsers]);
+
+  useEffect(() => {
+    if (typeof adminApi.getCustomerSegments !== 'function') return;
+    const requestSeq = rfmRequestSeqRef.current + 1;
+    rfmRequestSeqRef.current = requestSeq;
+    rfmAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    rfmAbortRef.current = abortController;
+    setRfmLoading(true);
+    adminApi.getCustomerSegments(
+      {
+        days: 90,
+        segment: selectedRfmSegment === 'ALL' ? undefined : selectedRfmSegment,
+        limit: 50,
+      },
+      { signal: abortController.signal },
+    )
+      .then((res) => {
+        if (!mountedRef.current || abortController.signal.aborted || rfmRequestSeqRef.current !== requestSeq) return;
+        if (res?.data) {
+          setRfmData(res.data);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!mountedRef.current || abortController.signal.aborted || rfmRequestSeqRef.current !== requestSeq) return;
+        reportNonBlockingError('UserManagement.fetchCustomerSegments', error);
+      })
+      .finally(() => {
+        if (rfmAbortRef.current === abortController) {
+          rfmAbortRef.current = null;
+        }
+        if (mountedRef.current && rfmRequestSeqRef.current === requestSeq) {
+          setRfmLoading(false);
+        }
+      });
+    return () => {
+      abortController.abort();
+    };
+  }, [selectedRfmSegment]);
 
   useEffect(() => {
     if (!hasStoredValue('token')) return;
@@ -947,6 +1027,181 @@ const UserManagement: React.FC = () => {
           </div>
         </div>
       </section>
+      {rfmData ? (
+        <section
+          className="admin-ops-panel"
+          style={{ marginBottom: 16 }}
+          aria-label={t('pages.adminUsers.rfmTitle')}
+          data-testid="user-management-rfm-panel"
+        >
+          <div className="admin-ops-panel__header">
+            <span className="admin-ops-panel__title">{t('pages.adminUsers.rfmTitle')}</span>
+            <ShopSpace size="small" wrap>
+              {selectedRfmSegment !== 'ALL' ? (
+                <ShopButton
+                  size="small"
+                  onClick={() => setSelectedRfmSegment('ALL')}
+                >
+                  {t('pages.adminUsers.rfmClearSegment')}
+                </ShopButton>
+              ) : null}
+              <ShopButton
+                size="small"
+                icon={<GiftOutlined />}
+                onClick={() => navigate('/admin/coupons')}
+              >
+                {t('pages.adminUsers.rfmGrantCouponAction')}
+              </ShopButton>
+            </ShopSpace>
+          </div>
+          <div className="admin-ops-stats" role="group" aria-label={t('pages.adminUsers.rfmTitle')}>
+            <button
+              type="button"
+              className="admin-ops-stats__card"
+              aria-pressed={selectedRfmSegment === 'ALL'}
+              style={{
+                cursor: 'pointer',
+                textAlign: 'left',
+                ...(selectedRfmSegment === 'ALL' ? { outline: '2px solid #124734', outlineOffset: 1 } : {}),
+              }}
+              onClick={() => setSelectedRfmSegment('ALL')}
+            >
+              <span>{t('pages.adminUsers.rfmAll')}</span>
+              <strong>{Number(rfmData.totalCustomers || 0)}</strong>
+              <span>{`${rfmData.windowDays || 90}d`}</span>
+            </button>
+            {RFM_SEGMENTS.map((segmentKey) => {
+              const summaryItem = rfmData.segments?.find((item) => item.segment === segmentKey);
+              const isSelected = selectedRfmSegment === segmentKey;
+              return (
+                <button
+                  key={segmentKey}
+                  type="button"
+                  className="admin-ops-stats__card"
+                  aria-pressed={isSelected}
+                  style={{
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    ...(isSelected ? { outline: '2px solid #124734', outlineOffset: 1 } : {}),
+                  }}
+                  onClick={() => setSelectedRfmSegment((prev) => (prev === segmentKey ? 'ALL' : segmentKey))}
+                >
+                  <span>{t(RFM_SEGMENT_LABEL_KEYS[segmentKey])}</span>
+                  <strong>{Number(summaryItem?.userCount || 0)}</strong>
+                  <span>{`${t('pages.adminUsers.rfmAvgOrderValue')}: ${formatMoney(Number(summaryItem?.avgOrderValue || 0))}`}</span>
+                </button>
+              );
+            })}
+          </div>
+          {selectedRfmSegment !== 'ALL' ? (
+            <Table
+              rowKey="userId"
+              size="small"
+              bordered
+              loading={rfmLoading}
+              dataSource={Array.isArray(rfmData.customers) ? rfmData.customers : []}
+              className="admin-shared-card-table"
+              scroll={{ x: 760 }}
+              pagination={{ pageSize: 10, hideOnSinglePage: true }}
+              columns={[
+                {
+                  title: t('pages.adminUsers.username'),
+                  key: 'customer',
+                  onCell: () => userAdminTableCell(t('pages.adminUsers.username')),
+                  render: (_: unknown, item: CustomerRfmCustomerItem) => (
+                    <div>
+                      <strong>{item.username || `#${item.userId}`}</strong>
+                      {item.email ? <div><Text type="secondary">{item.email}</Text></div> : null}
+                    </div>
+                  ),
+                },
+                {
+                  title: t('pages.adminLoyalty.manageButton'),
+                  key: 'tier',
+                  width: 150,
+                  onCell: () => userAdminTableCell(t('pages.adminLoyalty.manageButton')),
+                  render: (_: unknown, item: CustomerRfmCustomerItem) => (
+                    <ShopSpace size="small" wrap>
+                      <ShopTag color={RFM_SEGMENT_COLORS[item.segment] || 'default'}>{item.tier || 'BRONZE'}</ShopTag>
+                      <Text type="secondary">{`${Number(item.pointsBalance || 0)} pts`}</Text>
+                    </ShopSpace>
+                  ),
+                },
+                {
+                  title: t('pages.adminDashboard.orders'),
+                  dataIndex: 'orderCount',
+                  key: 'orderCount',
+                  width: 90,
+                  align: 'right' as const,
+                  onCell: () => userAdminTableCell(t('pages.adminDashboard.orders')),
+                  render: (count: number) => <strong>{Number(count || 0)}</strong>,
+                },
+                {
+                  title: t('pages.adminDashboard.netRevenue'),
+                  dataIndex: 'netSpend',
+                  key: 'netSpend',
+                  width: 130,
+                  align: 'right' as const,
+                  onCell: () => userAdminTableCell(t('pages.adminDashboard.netRevenue')),
+                  render: (spend: number) => <strong>{formatMoney(Number(spend || 0))}</strong>,
+                },
+                {
+                  title: t('pages.adminUsers.createdAt'),
+                  dataIndex: 'daysSinceLastOrder',
+                  key: 'daysSinceLastOrder',
+                  width: 120,
+                  align: 'right' as const,
+                  onCell: () => userAdminTableCell(t('pages.adminUsers.createdAt')),
+                  render: (days: number) => `${Number(days || 0)}d`,
+                },
+                {
+                  title: t('common.actions'),
+                  key: 'rfmActions',
+                  width: 240,
+                  onCell: () => userAdminTableCell(t('common.actions')),
+                  render: (_: unknown, item: CustomerRfmCustomerItem) => {
+                    const query = item.username || item.email || '';
+                    return (
+                      <ShopSpace size="small" wrap>
+                        {query ? (
+                          <ShopButton
+                            size="small"
+                            onClick={() => {
+                              setKeyword(query);
+                              void fetchUsers(1, pageSizeRef.current, query);
+                            }}
+                          >
+                            {t('common.search')}
+                          </ShopButton>
+                        ) : null}
+                        <ShopButton
+                          size="small"
+                          icon={<GiftOutlined />}
+                          onClick={() => openLoyaltyModal({
+                            id: item.userId,
+                            username: item.username,
+                            email: item.email,
+                            role: 'USER',
+                            status: 'ACTIVE',
+                          })}
+                        >
+                          {t('pages.adminLoyalty.manageButton')}
+                        </ShopButton>
+                        <ShopButton
+                          size="small"
+                          onClick={() => navigate('/admin/coupons')}
+                        >
+                          {t('pages.adminUsers.rfmGrantCouponAction')}
+                        </ShopButton>
+                      </ShopSpace>
+                    );
+                  },
+                },
+              ]}
+            />
+          ) : null}
+        </section>
+      ) : null}
       <Table
         className="user-management-page__mobileCardTable"
         columns={columns}

@@ -14,11 +14,14 @@ import type {
   DashboardStats,
   DashboardStockAlertDemandItem,
   Order,
+  ReturnAnalyticsResponse,
 } from '../types';
 import { useAuth } from '../hooks/useAuth';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
+import { downloadBlob } from '../utils/adminDownload';
 import { paymentMethodLabel } from '../utils/paymentMethods';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
@@ -478,10 +481,13 @@ const AdminDashboard: React.FC = () => {
   const [activeOpsTab, setActiveOpsTab] = useState<DashboardOpsTab>('actions');
   const [loadError, setLoadError] = useState('');
   const [deferredPanelsReady, setDeferredPanelsReady] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionsReady, setPermissionsReady] = useState(false);
+  const {
+    role: currentRole,
+    permissions: adminPermissions,
+    loaded: permissionsReady,
+  } = useAdminPermissions();
   const [loyaltySummary, setLoyaltySummary] = useState<AdminLoyaltySummary | null>(null);
+  const [returnAnalytics, setReturnAnalytics] = useState<ReturnAnalyticsResponse | null>(null);
   const [abandonedWindowHours, setAbandonedWindowHours] = useState<number>(24);
   const [abandonedCartOverride, setAbandonedCartOverride] = useState<AbandonedCartInsights | null>(null);
   const [abandonedLoading, setAbandonedLoading] = useState(false);
@@ -489,11 +495,15 @@ const AdminDashboard: React.FC = () => {
   const [abandonedRemindConfirmOpen, setAbandonedRemindConfirmOpen] = useState(false);
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
-  const effectiveRole = getEffectiveRole(currentRole || user?.role);
+  const effectiveRole = (!token || !isAdminRole(user?.role))
+    ? ''
+    : getEffectiveRole(currentRole || user?.role);
   const isSuperAdmin = isSuperAdminRole(effectiveRole);
   const canSee = useCallback(
-    (permission: string) => hasAdminPermission(adminPermissions, effectiveRole, permission),
-    [adminPermissions, effectiveRole],
+    (permission: string) => ((!token || !isAdminRole(user?.role))
+      ? false
+      : hasAdminPermission(adminPermissions, effectiveRole, permission)),
+    [adminPermissions, effectiveRole, token, user?.role],
   );
   const canSeeOrders = canSee('orders');
   const canSeeProducts = canSee('products');
@@ -621,39 +631,33 @@ const AdminDashboard: React.FC = () => {
   }, [language, t]);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!token || !isAdminRole(user?.role)) {
-      setCurrentRole('');
-      setAdminPermissions([]);
-      setPermissionsReady(true);
+    if (authLoading || !token || !isAdminRole(user?.role)) {
+      setReturnAnalytics(null);
       return;
     }
-    if (typeof adminApi.getMyPermissions !== 'function') {
-      setCurrentRole(getEffectiveRole(user?.role));
-      setPermissionsReady(true);
+    if (typeof adminApi.getReturnAnalytics !== 'function') {
+      setReturnAnalytics(null);
       return;
     }
     let disposed = false;
     const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
+    const requestParams = appliedCustomRange
+      ? { startDate: appliedCustomRange.startDate, endDate: appliedCustomRange.endDate, limit: 5 }
+      : { days: trendDays, limit: 5 };
+    adminApi.getReturnAnalytics(requestParams, { signal: abortController.signal })
       .then((res) => {
         if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data?.role, res.data?.roleCode));
-        setAdminPermissions(Array.isArray(res.data?.permissions) ? res.data.permissions : []);
-        setPermissionsReady(true);
+        setReturnAnalytics(res?.data || null);
       })
       .catch((error: unknown) => {
         if (disposed || abortController.signal.aborted) return;
-        reportNonBlockingError('AdminDashboard.loadPermissions', error);
-        setCurrentRole(getEffectiveRole(user?.role));
-        setAdminPermissions([]);
-        setPermissionsReady(true);
+        reportNonBlockingError('AdminDashboard.loadReturnAnalytics', error);
       });
     return () => {
       disposed = true;
       abortController.abort();
     };
-  }, [authLoading, token, user?.role]);
+  }, [appliedCustomRange, authLoading, reloadTick, token, trendDays, user?.role]);
 
   useEffect(() => {
     if (authLoading || !token || !isAdminRole(user?.role) || !permissionsReady || !canSeeLoyalty) {
@@ -1320,21 +1324,12 @@ const AdminDashboard: React.FC = () => {
     ];
     const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-      ? URL.createObjectURL(blob)
-      : '';
     const dateStamp = new Date().toISOString().slice(0, 10);
     const rangeFilenamePart = appliedCustomRange
       ? `${appliedCustomRange.startDate}_to_${appliedCustomRange.endDate}`
       : `${trendDays}d`;
-    if (url) {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `shopmx-dashboard-${rangeFilenamePart}-${dateStamp}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      downloadBlob(blob, `shopmx-dashboard-${rangeFilenamePart}-${dateStamp}.csv`);
     }
     message.success(t('pages.adminDashboard.exportSuccess'));
   };
@@ -1992,6 +1987,151 @@ const AdminDashboard: React.FC = () => {
                 />
               ) : (
                 <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.stockAlertDemandEmpty')}</div>
+              )}
+            </div>
+          </ShopCard>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} className="admin-dashboard__contentRow">
+        <Col xs={24}>
+          <ShopCard
+            className="admin-dashboard__panel"
+            title={t('pages.adminDashboard.returnsAnalyticsTitle')}
+            extra={renderScopeBadge('period')}
+          >
+            <div className="admin-ops-shell" data-testid="admin-dashboard-return-analytics">
+              <ShopTypography.Text type="secondary">
+                {t('pages.adminDashboard.returnsAnalyticsSubtitle')}
+              </ShopTypography.Text>
+              {returnAnalytics && (
+                returnAnalytics.returnRequestedCount > 0
+                || returnAnalytics.completedReturnCount > 0
+                || returnAnalytics.topReasons.length > 0
+                || returnAnalytics.topReturnedProducts.length > 0
+              ) ? (
+                <>
+                  <div className="admin-ops-stats">
+                    <div className="admin-ops-stats__card">
+                      <span>{t('pages.adminDashboard.returnRateLabel')}</span>
+                      <strong>{`${Number(returnAnalytics.returnRatePct || 0).toFixed(1)}%`}</strong>
+                    </div>
+                    <div className="admin-ops-stats__card">
+                      <span>{t('pages.adminDashboard.avgApproveHours')}</span>
+                      <strong>
+                        {returnAnalytics.avgHoursToApprove != null && Number.isFinite(Number(returnAnalytics.avgHoursToApprove))
+                          ? `${Number(returnAnalytics.avgHoursToApprove).toFixed(1)}h`
+                          : '—'}
+                      </strong>
+                    </div>
+                    <div className="admin-ops-stats__card">
+                      <span>{t('pages.adminDashboard.avgRefundHours')}</span>
+                      <strong>
+                        {returnAnalytics.avgHoursToRefund != null && Number.isFinite(Number(returnAnalytics.avgHoursToRefund))
+                          ? `${Number(returnAnalytics.avgHoursToRefund).toFixed(1)}h`
+                          : '—'}
+                      </strong>
+                    </div>
+                    <div className="admin-ops-stats__card">
+                      <span>{t('pages.adminDashboard.refundedAmount')}</span>
+                      <strong>{formatMoney(Number(returnAnalytics.totalRefundedAmount || 0))}</strong>
+                    </div>
+                  </div>
+
+                  <Row gutter={[16, 16]}>
+                    <Col xs={24} md={12}>
+                      <div className="admin-ops-panel">
+                        <div className="admin-ops-panel__header">
+                          <span className="admin-ops-panel__title">{t('pages.adminDashboard.topReturnReasons')}</span>
+                          {canSeeOrders ? (
+                            <ShopButton
+                              size="small"
+                              onClick={() => navigate('/admin/orders?status=RETURN_REQUESTED')}
+                            >
+                              {t('pages.adminDashboard.paymentReturnOps.returnAction')}
+                            </ShopButton>
+                          ) : null}
+                        </div>
+                        <div className="admin-dashboard__breakdownList" data-testid="admin-dashboard-return-reasons">
+                          {returnAnalytics.topReasons.length > 0 ? returnAnalytics.topReasons.map((item) => (
+                            <div key={item.reason} className="admin-dashboard__breakdownItem">
+                              <div className="admin-dashboard__breakdownItemHeader">
+                                {canSeeOrders ? (
+                                  <ShopButton
+                                    size="small"
+                                    type="link"
+                                    onClick={() => navigate('/admin/orders?status=RETURN_REQUESTED')}
+                                    aria-label={`${item.reason} (${item.count})`}
+                                  >
+                                    {item.reason}
+                                  </ShopButton>
+                                ) : (
+                                  <span className="admin-dashboard__breakdownName">{item.reason}</span>
+                                )}
+                                <strong className="commerce-money">{formatMoney(Number(item.refundedAmount || 0))}</strong>
+                              </div>
+                              <ShopProgress
+                                percent={Math.min(100, Math.round(Number(item.sharePct || 0)))}
+                                showInfo={false}
+                                strokeColor="#d97706"
+                              />
+                              <span className="admin-dashboard__breakdownMeta">
+                                {item.count} {t('pages.adminDashboard.orderUnit')} · {Number(item.sharePct || 0).toFixed(1)}%
+                              </span>
+                            </div>
+                          )) : (
+                            <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.returnsAnalyticsEmpty')}</div>
+                          )}
+                        </div>
+                      </div>
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <div className="admin-ops-panel">
+                        <div className="admin-ops-panel__header">
+                          <span className="admin-ops-panel__title">{t('pages.adminDashboard.topReturnedProducts')}</span>
+                        </div>
+                        <div className="admin-dashboard__breakdownList" data-testid="admin-dashboard-returned-products">
+                          {returnAnalytics.topReturnedProducts.length > 0 ? returnAnalytics.topReturnedProducts.map((item) => {
+                            const productLabel = item.productName || `#${item.productId}`;
+                            const inspectLabel = `${t('pages.adminDashboard.inspectProductAction')}: ${productLabel}`;
+                            return (
+                              <div key={item.productId} className="admin-dashboard__breakdownItem">
+                                <div className="admin-dashboard__breakdownItemHeader">
+                                  <span className="admin-dashboard__breakdownName">{productLabel}</span>
+                                  <ShopSpace size="small" wrap>
+                                    <strong className="commerce-money">{formatMoney(Number(item.refundedValue || 0))}</strong>
+                                    {canSeeProducts ? (
+                                      <ShopButton
+                                        size="small"
+                                        aria-label={inspectLabel}
+                                        title={inspectLabel}
+                                        onClick={() => navigate(`/admin/products?keyword=${encodeURIComponent(productLabel)}`)}
+                                      >
+                                        {t('pages.adminDashboard.inspectProductAction')}
+                                      </ShopButton>
+                                    ) : null}
+                                  </ShopSpace>
+                                </div>
+                                <ShopProgress
+                                  percent={Math.min(100, Math.round(Number(item.returnRatePct || 0)))}
+                                  showInfo={false}
+                                  strokeColor="#cf1322"
+                                />
+                                <span className="admin-dashboard__breakdownMeta">
+                                  {item.returnedUnits}/{item.soldUnits} · {Number(item.returnRatePct || 0).toFixed(1)}%
+                                </span>
+                              </div>
+                            );
+                          }) : (
+                            <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.returnsAnalyticsEmpty')}</div>
+                          )}
+                        </div>
+                      </div>
+                    </Col>
+                  </Row>
+                </>
+              ) : (
+                <div className="admin-dashboard__emptyState">{t('pages.adminDashboard.returnsAnalyticsEmpty')}</div>
               )}
             </div>
           </ShopCard>

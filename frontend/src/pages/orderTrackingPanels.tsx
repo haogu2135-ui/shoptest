@@ -250,7 +250,13 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   onReorderTrackedItems,
   signInForOrder,
   supportOpen
-}) => (
+}) => {
+  const isDeliveredOrder = order?.status === 'COMPLETED' || order?.status === 'DELIVERED';
+  const canReviewTrackedOrder = Boolean(canUseSignedInActions && !detailsRestricted && isDeliveredOrder);
+  const firstReviewableItem = canReviewTrackedOrder
+    ? (items.find((item) => Number(item.productId) > 0) ?? null)
+    : null;
+  return (
   <>
       <h1 className="order-tracking-page__title">{t('pages.orderTracking.title')}</h1>
       {paymentReturnStatus === 'success' ? (
@@ -650,6 +656,18 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                       {t('pages.profile.confirmReceipt')}
                     </ShopButton>
                   ) : null}
+                  {firstReviewableItem ? (
+                    <ShopButton
+                      type="primary"
+                      icon={<ShopIcon path={SI.star} />}
+                      data-order-tracking-write-review="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.writeReviewCta'))}
+                      title={trackActionLabel(t('pages.orderTracking.writeReviewCta'))}
+                      onClick={() => navigate(`/products/${firstReviewableItem.productId}#reviews`)}
+                    >
+                      {t('pages.orderTracking.writeReviewCta')}
+                    </ShopButton>
+                  ) : null}
                   {order.returnable ? (
                     <ShopButton icon={<ShopIcon path={SI.rollback} />} loading={returning} aria-label={returnRequestActionLabel} title={returnRequestActionLabel} onClick={() => { setReturnReason(order.returnReason || ''); setReturnRequestOpen(true); }}>
                       {t('pages.profile.returnOrder')}
@@ -948,6 +966,19 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                                 <span className="commerce-money">{formatMoney(item.price)}</span>
                                 <span className="commerce-quantity">x {item.quantity}</span>
                               </span>
+                              {canReviewTrackedOrder && Number(item.productId) > 0 ? (
+                                <ShopButton
+                                  size="small"
+                                  type="link"
+                                  icon={<ShopIcon path={SI.star} />}
+                                  data-order-tracking-item-review={item.productId}
+                                  aria-label={`${t('pages.orderTracking.writeItemReview')}: ${itemName}`}
+                                  title={`${t('pages.orderTracking.writeItemReview')}: ${itemName}`}
+                                  onClick={() => navigate(`/products/${item.productId}#reviews`)}
+                                >
+                                  {t('pages.orderTracking.writeItemReview')}
+                                </ShopButton>
+                              ) : null}
                             </div>
                           </div>
                         </div>
@@ -1043,7 +1074,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                     {t('pages.profile.reorder')}
                   </ShopButton>
                 ) : null}
-                {order.status === 'COMPLETED' ? (
+                {isDeliveredOrder ? (
                   <ShopButton aria-label={trackActionLabel(t('pages.profile.contactSupport'))} title={trackActionLabel(t('pages.profile.contactSupport'))} onClick={supportOpen} icon={<ShopIcon path={SI.support} />}>
                     {t('pages.profile.contactSupport')}
                   </ShopButton>
@@ -1055,7 +1086,8 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
       )}
 
   </>
-);
+  );
+};
 
 /** Return request/shipment modals and confirm dialogs. */
 export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({

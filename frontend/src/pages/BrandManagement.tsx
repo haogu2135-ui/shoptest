@@ -6,15 +6,16 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { Brand } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
-import { BRANDS_DELETE_PERMISSION, BRANDS_WRITE_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { BRANDS_DELETE_PERMISSION, BRANDS_WRITE_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
 import ShopTag from '../components/ShopTag';
@@ -44,6 +45,8 @@ const statusColors: Record<string, string> = {
   INACTIVE: 'default',
 };
 
+type BrandHealthFilter = 'active' | 'missingLogo' | 'missingWebsite' | 'weakDescription' | null;
+
 const BrandManagement: React.FC = () => {
   const navigate = useNavigate();
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -53,11 +56,11 @@ const BrandManagement: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [healthFilter, setHealthFilter] = useState<BrandHealthFilter>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState('');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const brandsRequestSeqRef = useRef(0);
   const brandsAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -65,8 +68,8 @@ const BrandManagement: React.FC = () => {
   const [mutationPending, setMutationPending] = useState(false);
   const [form] = Form.useForm();
   const { t, language } = useLanguage();
-  const canWriteBrands = hasAdminPermission(adminPermissions, currentRole, BRANDS_WRITE_PERMISSION);
-  const canDeleteBrands = hasAdminPermission(adminPermissions, currentRole, BRANDS_DELETE_PERMISSION);
+  const canWriteBrands = hasPermission(BRANDS_WRITE_PERMISSION);
+  const canDeleteBrands = hasPermission(BRANDS_DELETE_PERMISSION);
   const brandActionDisabled = loading || Boolean(brandLoadError) || !brandSnapshotLoaded || mutationPending;
   const brandActionUnavailableMessage = brandLoadError || (loading ? t('common.loading') : t('pages.brandAdmin.fetchFailed'));
   const formatBrandStatus = useCallback((status?: string) => {
@@ -151,11 +154,19 @@ const BrandManagement: React.FC = () => {
     return brands.filter((brand) => {
       const status = brand.status || 'ACTIVE';
       if (statusFilter && status !== statusFilter) return false;
+      if (healthFilter === 'active' && status !== 'ACTIVE') return false;
+      if (healthFilter === 'missingLogo' && Boolean(brand.logoUrl?.trim())) return false;
+      if (healthFilter === 'missingWebsite' && Boolean(brand.websiteUrl?.trim())) return false;
+      if (healthFilter === 'weakDescription' && (brand.description?.trim().length || 0) >= 24) return false;
       if (!text) return true;
       return [brand.name, brand.description, brand.logoUrl, brand.websiteUrl, status, brand.sortOrder]
         .some((value) => String(value || '').toLowerCase().includes(text));
     });
-  }, [brands, keyword, statusFilter]);
+  }, [brands, healthFilter, keyword, statusFilter]);
+
+  const toggleHealthFilter = (nextFilter: Exclude<BrandHealthFilter, null>) => {
+    setHealthFilter((prev) => (prev === nextFilter ? null : nextFilter));
+  };
 
   const fetchBrands = useCallback(async () => {
     const requestSeq = brandsRequestSeqRef.current + 1;
@@ -195,26 +206,6 @@ const BrandManagement: React.FC = () => {
   useEffect(() => {
     fetchBrands();
   }, [fetchBrands]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const openModal = (brand?: Brand) => {
     if (!canWriteBrands) {
@@ -395,14 +386,24 @@ const BrandManagement: React.FC = () => {
     {
       title: t('common.actions'),
       key: 'actions',
-      width: 180,
+      width: 260,
       onCell: () => brandAdminTableCell(t('common.actions')),
       render: (_: unknown, record: Brand) => {
         const brandName = getBrandLabel(record);
+        const viewProductsActionLabel = `${t('pages.brandAdmin.viewBrandProducts')}: ${brandName}`;
         const editActionLabel = `${t('common.edit')}: ${brandName}`;
         const deleteActionLabel = `${t('common.delete')}: ${brandName}`;
         return (
           <ShopSpace size="small" wrap className="brand-management-page__tableActions">
+            <ShopButton
+              icon={<AppstoreOutlined />}
+              size="small"
+              aria-label={viewProductsActionLabel}
+              title={viewProductsActionLabel}
+              onClick={() => navigate(`/admin/products?keyword=${encodeURIComponent(record.name || '')}`)}
+            >
+              {t('pages.brandAdmin.viewBrandProducts')}
+            </ShopButton>
             {canWriteBrands ? <ShopButton icon={<EditOutlined />} size="small" disabled={brandActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
               {t('common.edit')}
             </ShopButton> : null}
@@ -538,26 +539,54 @@ const BrandManagement: React.FC = () => {
           <Text type="secondary">{t('pages.brandAdmin.healthScore')}</Text>
         </div>
         <div className="brand-management-page__healthGrid">
-          <div className="brand-management-page__healthItem is-ok" aria-label={activeBrandsMetricLabel} title={activeBrandsMetricLabel}>
+          <button
+            type="button"
+            className={`brand-management-page__healthItem is-ok${healthFilter === 'active' ? ' is-active' : ''}`}
+            aria-label={activeBrandsMetricLabel}
+            aria-pressed={healthFilter === 'active'}
+            title={activeBrandsMetricLabel}
+            onClick={() => toggleHealthFilter('active')}
+          >
             <CheckCircleOutlined />
             <strong>{brandHealth.active}</strong>
             <span>{t('pages.brandAdmin.activeBrands')}</span>
-          </div>
-          <div className={`brand-management-page__healthItem ${brandHealth.missingLogo ? 'is-risk' : 'is-ok'}`} aria-label={missingLogoMetricLabel} title={missingLogoMetricLabel}>
+          </button>
+          <button
+            type="button"
+            className={`brand-management-page__healthItem ${brandHealth.missingLogo ? 'is-risk' : 'is-ok'}${healthFilter === 'missingLogo' ? ' is-active' : ''}`}
+            aria-label={missingLogoMetricLabel}
+            aria-pressed={healthFilter === 'missingLogo'}
+            title={missingLogoMetricLabel}
+            onClick={() => toggleHealthFilter('missingLogo')}
+          >
             <PictureOutlined />
             <strong>{brandHealth.missingLogo}</strong>
             <span>{t('pages.brandAdmin.missingLogo')}</span>
-          </div>
-          <div className={`brand-management-page__healthItem ${brandHealth.missingWebsite ? 'is-risk' : 'is-ok'}`} aria-label={missingWebsiteMetricLabel} title={missingWebsiteMetricLabel}>
+          </button>
+          <button
+            type="button"
+            className={`brand-management-page__healthItem ${brandHealth.missingWebsite ? 'is-risk' : 'is-ok'}${healthFilter === 'missingWebsite' ? ' is-active' : ''}`}
+            aria-label={missingWebsiteMetricLabel}
+            aria-pressed={healthFilter === 'missingWebsite'}
+            title={missingWebsiteMetricLabel}
+            onClick={() => toggleHealthFilter('missingWebsite')}
+          >
             <GlobalOutlined />
             <strong>{brandHealth.missingWebsite}</strong>
             <span>{t('pages.brandAdmin.missingWebsite')}</span>
-          </div>
-          <div className={`brand-management-page__healthItem ${brandHealth.weakDescription ? 'is-risk' : 'is-ok'}`} aria-label={weakDescriptionMetricLabel} title={weakDescriptionMetricLabel}>
+          </button>
+          <button
+            type="button"
+            className={`brand-management-page__healthItem ${brandHealth.weakDescription ? 'is-risk' : 'is-ok'}${healthFilter === 'weakDescription' ? ' is-active' : ''}`}
+            aria-label={weakDescriptionMetricLabel}
+            aria-pressed={healthFilter === 'weakDescription'}
+            title={weakDescriptionMetricLabel}
+            onClick={() => toggleHealthFilter('weakDescription')}
+          >
             <EditOutlined />
             <strong>{brandHealth.weakDescription}</strong>
             <span>{t('pages.brandAdmin.weakDescription')}</span>
-          </div>
+          </button>
         </div>
       </section>
 
@@ -574,7 +603,7 @@ const BrandManagement: React.FC = () => {
           showTotal: (count) => t('common.tableTotal', { count }),
         }}
         locale={{
-          emptyText: (keyword.trim() || statusFilter) ? (
+          emptyText: (keyword.trim() || statusFilter || healthFilter) ? (
             <div className="brand-management-page__filteredEmpty">
               <Text strong>{t('common.filteredEmptyTitle')}</Text>
               <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
@@ -583,6 +612,7 @@ const BrandManagement: React.FC = () => {
                 onClick={() => {
                   setKeyword('');
                   setStatusFilter(undefined);
+                  setHealthFilter(null);
                 }}
               >
                 {t('common.resetFilters')}

@@ -62,4 +62,18 @@ describe('AnnouncementManagement scheduling popup guards', () => {
     expect(pageSource).toContain("t('common.filteredEmptyTitle')");
     expect(pageSource).toContain("t('common.resetFilters')");
   });
+
+  it('fixes mobile editor CSS syntax, steps back on last-item delete, wires KPI filters, live preview, duplicate, card-table, and useAdminPermissions', () => {
+    expect(cssSource).not.toContain('@media (max-width: 720px),');
+    expect(cssSource).not.toContain('so page-scoped `.announcement-management .shop-modal__panel`');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('announcements.length <= 1 && pageState.page > 1');
+    expect(pageSource).toContain("aria-pressed={kpiFilter === 'active'}");
+    expect(pageSource).toContain("t('pages.announcementAdmin.livePreviewTitle')");
+    expect(pageSource).toContain("t('pages.announcementAdmin.duplicateAnnouncement')");
+    expect(pageSource).toContain("t('pages.announcementAdmin.duplicateLoaded')");
+    expect(pageSource).toContain('className="admin-shared-card-table"');
+    expect(pageSource.match(/data-label/g)?.length).toBeGreaterThanOrEqual(5);
+  });
 });

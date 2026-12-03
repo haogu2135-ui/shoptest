@@ -15,7 +15,14 @@ import {
 } from '@ant-design/icons';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
-import type { AdminInventoryLedgerEntry, InventoryStockLedgerEntry, Product } from '../types';
+import type {
+  AdminInventoryLedgerEntry,
+  InventoryStockLedgerEntry,
+  InventoryVelocityForecastItem,
+  InventoryVelocityForecastSummary,
+  InventoryVelocityRiskTier,
+  Product,
+} from '../types';
 import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useMarket } from '../hooks/useMarket';
@@ -64,6 +71,25 @@ const Text = ShopTypography.Text;
 const INVENTORY_PAGE_SIZE = 20;
 const STOCK_LEDGER_PAGE_SIZE = 15;
 const GLOBAL_LEDGER_PAGE_SIZE = 20;
+const FORECAST_PAGE_SIZE = 20;
+const FORECAST_WINDOW_OPTIONS = [7, 14, 30, 60, 90] as const;
+const FORECAST_COVER_OPTIONS = [14, 30, 45, 60] as const;
+const FORECAST_RISK_COLORS: Record<InventoryVelocityRiskTier, string> = {
+  OUT_OF_STOCK: 'red',
+  CRITICAL: 'volcano',
+  LOW: 'orange',
+  HEALTHY: 'green',
+  OVERSTOCK: 'blue',
+};
+const EMPTY_FORECAST_SUMMARY: InventoryVelocityForecastSummary = {
+  outOfStockCount: 0,
+  criticalCount: 0,
+  lowCount: 0,
+  healthyCount: 0,
+  overstockCount: 0,
+  totalRecommendedUnits: 0,
+  totalRecommendedCostEstimate: 0,
+};
 const GLOBAL_LEDGER_EVENT_OPTIONS = [
   'ORDER_RESERVE',
   'ORDER_RESTORE',
@@ -144,7 +170,7 @@ const InventoryManagement: React.FC = () => {
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'levels' | 'ledger'>('levels');
+  const [activeTab, setActiveTab] = useState<'levels' | 'ledger' | 'forecast'>('levels');
   const [globalLedgerItems, setGlobalLedgerItems] = useState<AdminInventoryLedgerEntry[]>([]);
   const [globalLedgerPage, setGlobalLedgerPage] = useState(1);
   const [globalLedgerTotal, setGlobalLedgerTotal] = useState(0);
@@ -155,6 +181,16 @@ const InventoryManagement: React.FC = () => {
   const [immediateLedgerProductId, setImmediateLedgerProductId] = useState<string | null>(null);
   const [ledgerDateRange, setLedgerDateRange] = useState<ShopRangeValue>(null);
   const [exportingGlobalLedger, setExportingGlobalLedger] = useState(false);
+  const [forecastItems, setForecastItems] = useState<InventoryVelocityForecastItem[]>([]);
+  const [forecastSummary, setForecastSummary] = useState<InventoryVelocityForecastSummary>(EMPTY_FORECAST_SUMMARY);
+  const [forecastWindowDays, setForecastWindowDays] = useState<number>(30);
+  const [forecastCoverDays, setForecastCoverDays] = useState<number>(30);
+  const [forecastRiskTier, setForecastRiskTier] = useState<InventoryVelocityRiskTier | 'ALL'>('ALL');
+  const [forecastPage, setForecastPage] = useState(1);
+  const [forecastTotal, setForecastTotal] = useState(0);
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState<string | null>(null);
+  const [exportingForecast, setExportingForecast] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [zeroStockConfirmOpen, setZeroStockConfirmOpen] = useState(false);
@@ -175,6 +211,9 @@ const InventoryManagement: React.FC = () => {
   const globalLedgerSeqRef = useRef(0);
   const globalLedgerAbortRef = useRef<AbortController | null>(null);
   const globalLedgerExportLockRef = useRef(false);
+  const forecastSeqRef = useRef(0);
+  const forecastAbortRef = useRef<AbortController | null>(null);
+  const forecastExportLockRef = useRef(false);
   const lastUrlFiltersRef = useRef({
     keyword: parseInitialKeyword(searchParams),
     level: parseInitialLevelFilter(searchParams.get('level')),
@@ -277,6 +316,10 @@ const InventoryManagement: React.FC = () => {
       globalLedgerAbortRef.current?.abort();
       globalLedgerAbortRef.current = null;
       globalLedgerExportLockRef.current = false;
+      forecastSeqRef.current += 1;
+      forecastAbortRef.current?.abort();
+      forecastAbortRef.current = null;
+      forecastExportLockRef.current = false;
       adjustRef.current = false;
       batchAdjustRef.current = false;
       exportRef.current = false;
@@ -348,7 +391,7 @@ const InventoryManagement: React.FC = () => {
     return product?.id ? `${t('pages.inventoryAdmin.product')} #${product.id}` : t('pages.inventoryAdmin.product');
   }, [t]);
 
-  const openAdjustModal = (product: Product) => {
+  const openAdjustModal = (product: Product, preset?: { mode?: StockAdjustMode; amount?: number }) => {
     if (!canAdjustStock) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -359,7 +402,10 @@ const InventoryManagement: React.FC = () => {
     }
     setAdjustTarget(product);
     form.resetFields();
-    form.setFieldsValue({ mode: 'set', amount: normalizeStockValue(product.stock) });
+    form.setFieldsValue({
+      mode: preset?.mode ?? 'set',
+      amount: preset?.amount !== undefined ? normalizeStockValue(preset.amount) : normalizeStockValue(product.stock),
+    });
   };
 
   const closeAdjustModal = () => {
@@ -496,6 +542,109 @@ const InventoryManagement: React.FC = () => {
     void fetchGlobalLedger(globalLedgerPage);
   }, [activeTab, fetchGlobalLedger, globalLedgerPage]);
 
+  const fetchVelocityForecast = useCallback(async (targetPage = forecastPage) => {
+    if (typeof adminApi.getInventoryVelocityForecast !== 'function') return;
+    const requestSeq = forecastSeqRef.current + 1;
+    forecastSeqRef.current = requestSeq;
+    forecastAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    forecastAbortRef.current = abortController;
+    const isCurrent = () => mountedRef.current
+      && forecastSeqRef.current === requestSeq
+      && !abortController.signal.aborted;
+
+    setForecastLoading(true);
+    setForecastError(null);
+    try {
+      const response = await adminApi.getInventoryVelocityForecast(
+        {
+          windowDays: forecastWindowDays,
+          targetCoverDays: forecastCoverDays,
+          riskTier: forecastRiskTier,
+          page: Math.max(0, targetPage - 1),
+          size: FORECAST_PAGE_SIZE,
+        },
+        { signal: abortController.signal },
+      );
+      if (!isCurrent()) return;
+      const data = response.data;
+      setForecastItems(Array.isArray(data?.content) ? data.content : []);
+      setForecastSummary(data?.summary ? { ...EMPTY_FORECAST_SUMMARY, ...data.summary } : EMPTY_FORECAST_SUMMARY);
+      setForecastTotal(Number(data?.totalElements || 0));
+    } catch (error: unknown) {
+      if (!isCurrent()) return;
+      const errorMessage = getApiErrorMessage(error, t('pages.inventoryAdmin.fetchFailed'), language);
+      setForecastError(errorMessage);
+      message.error(errorMessage);
+    } finally {
+      const shouldUpdateLoading = isCurrent();
+      if (forecastAbortRef.current === abortController) {
+        forecastAbortRef.current = null;
+      }
+      if (shouldUpdateLoading) {
+        setForecastLoading(false);
+      }
+    }
+  }, [forecastCoverDays, forecastPage, forecastRiskTier, forecastWindowDays, language, t]);
+
+  useEffect(() => {
+    if (activeTab !== 'forecast') return;
+    void fetchVelocityForecast(forecastPage);
+  }, [activeTab, fetchVelocityForecast, forecastPage]);
+
+  const handleExportVelocityForecastCsv = async () => {
+    if (!mountedRef.current || forecastExportLockRef.current) return;
+    if (typeof adminApi.exportInventoryVelocityForecastCsv !== 'function') return;
+    forecastExportLockRef.current = true;
+    setExportingForecast(true);
+    try {
+      const result = await adminApi.exportInventoryVelocityForecastCsv({
+        windowDays: forecastWindowDays,
+        targetCoverDays: forecastCoverDays,
+        riskTier: forecastRiskTier,
+      });
+      if (!mountedRef.current) return;
+      const blob = result.blob instanceof Blob
+        ? result.blob
+        : result.data instanceof Blob
+          ? result.data
+          : new Blob([result.data ?? ''], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, result.filename || 'inventory-velocity-forecast.csv');
+      const exportedCount = Number(result.returned ?? result.rowCount ?? forecastTotal ?? 0);
+      if (result.truncated) {
+        message.warning(t('pages.inventoryAdmin.forecastExportTruncated', { count: exportedCount }));
+      } else {
+        message.success(t('pages.inventoryAdmin.forecastExportSuccess', { count: exportedCount }));
+      }
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.inventoryAdmin.exportFailed'), language));
+    } finally {
+      forecastExportLockRef.current = false;
+      if (mountedRef.current) {
+        setExportingForecast(false);
+      }
+    }
+  };
+
+  const handleForecastRestock = (item: InventoryVelocityForecastItem) => {
+    const productProxy: Product = {
+      id: item.productId,
+      name: item.productName,
+      description: '',
+      price: Number(item.price || 0),
+      stock: normalizeStockValue(item.stock),
+      categoryId: item.categoryId ?? 0,
+      categoryName: item.categoryName || undefined,
+      imageUrl: '',
+      status: item.status,
+    };
+    openAdjustModal(productProxy, {
+      mode: 'increase',
+      amount: normalizeStockValue(item.recommendedReorderQty),
+    });
+  };
+
   const handleViewProductInLedger = (product: Product) => {
     const nextInput = String(product.id);
     setLedgerProductIdInput(nextInput);
@@ -576,6 +725,9 @@ const InventoryManagement: React.FC = () => {
       setAdjustTarget(null);
       form.resetFields();
       if (mountedRef.current) await fetchInventory();
+      if (mountedRef.current && activeTab === 'forecast') {
+        void fetchVelocityForecast(forecastPage);
+      }
     } catch (error: unknown) {
       if (isFormValidationError(error)) return;
       if (!mountedRef.current) return;
@@ -1351,6 +1503,264 @@ const InventoryManagement: React.FC = () => {
     </div>
   );
 
+  const forecastRiskLabels = useMemo<Record<InventoryVelocityRiskTier, string>>(() => ({
+    OUT_OF_STOCK: t('pages.inventoryAdmin.forecastRiskOos'),
+    CRITICAL: t('pages.inventoryAdmin.forecastRiskCritical'),
+    LOW: t('pages.inventoryAdmin.forecastRiskLow'),
+    HEALTHY: t('pages.inventoryAdmin.forecastRiskHealthy'),
+    OVERSTOCK: t('pages.inventoryAdmin.forecastRiskOverstock'),
+  }), [t]);
+
+  const forecastRiskOptions = useMemo(() => ([
+    { value: 'ALL', label: t('pages.inventoryAdmin.forecastRiskAll') },
+    { value: 'OUT_OF_STOCK', label: forecastRiskLabels.OUT_OF_STOCK },
+    { value: 'CRITICAL', label: forecastRiskLabels.CRITICAL },
+    { value: 'LOW', label: forecastRiskLabels.LOW },
+    { value: 'HEALTHY', label: forecastRiskLabels.HEALTHY },
+    { value: 'OVERSTOCK', label: forecastRiskLabels.OVERSTOCK },
+  ]), [forecastRiskLabels, t]);
+
+  const forecastWindowOptions = useMemo(
+    () => FORECAST_WINDOW_OPTIONS.map((days) => ({ value: String(days), label: `${days}d` })),
+    [],
+  );
+
+  const forecastCoverOptions = useMemo(
+    () => FORECAST_COVER_OPTIONS.map((days) => ({ value: String(days), label: `${days}d` })),
+    [],
+  );
+
+  const velocityForecastTabContent = (
+    <div className="admin-ops-panel" data-testid="inventory-velocity-forecast-panel">
+      <div className="admin-ops-panel__header">
+        <ShopSpace wrap className="inventory-page__filters">
+          <ShopSelect
+            value={String(forecastWindowDays)}
+            onChange={(value) => {
+              const parsed = Number(value);
+              setForecastWindowDays(Number.isFinite(parsed) && parsed > 0 ? parsed : 30);
+              setForecastPage(1);
+            }}
+            ariaLabel={t('pages.inventoryAdmin.forecastWindowLabel')}
+            title={t('pages.inventoryAdmin.forecastWindowLabel')}
+            popupClassName="shop-mobile-popup-layer"
+            options={forecastWindowOptions}
+          />
+          <ShopSelect
+            value={String(forecastCoverDays)}
+            onChange={(value) => {
+              const parsed = Number(value);
+              setForecastCoverDays(Number.isFinite(parsed) && parsed > 0 ? parsed : 30);
+              setForecastPage(1);
+            }}
+            ariaLabel={t('pages.inventoryAdmin.forecastCoverLabel')}
+            title={t('pages.inventoryAdmin.forecastCoverLabel')}
+            popupClassName="shop-mobile-popup-layer"
+            options={forecastCoverOptions}
+          />
+          <ShopSelect
+            value={forecastRiskTier}
+            onChange={(value) => {
+              setForecastRiskTier((value as InventoryVelocityRiskTier | 'ALL') || 'ALL');
+              setForecastPage(1);
+            }}
+            ariaLabel={t('pages.inventoryAdmin.forecastColRisk')}
+            title={t('pages.inventoryAdmin.forecastColRisk')}
+            popupClassName="shop-mobile-popup-layer"
+            options={forecastRiskOptions}
+          />
+          <ShopButton
+            icon={<ReloadOutlined />}
+            loading={forecastLoading}
+            onClick={() => { void fetchVelocityForecast(forecastPage); }}
+            aria-label={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabVelocityForecast')}`}
+            title={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabVelocityForecast')}`}
+          >
+            {t('common.refresh')}
+          </ShopButton>
+        </ShopSpace>
+        <ShopButton
+          icon={<DownloadOutlined />}
+          loading={exportingForecast}
+          disabled={exportingForecast}
+          onClick={() => { void handleExportVelocityForecastCsv(); }}
+          data-inventory-forecast-export-csv="true"
+        >
+          {t('pages.inventoryAdmin.forecastExportCsv')}
+        </ShopButton>
+      </div>
+
+      <div className="admin-ops-stats" data-testid="inventory-forecast-summary">
+        <div className="admin-ops-stats__card">
+          <span>{forecastRiskLabels.OUT_OF_STOCK}</span>
+          <strong>{forecastSummary.outOfStockCount}</strong>
+        </div>
+        <div className="admin-ops-stats__card">
+          <span>{forecastRiskLabels.CRITICAL}</span>
+          <strong>{forecastSummary.criticalCount}</strong>
+        </div>
+        <div className="admin-ops-stats__card">
+          <span>{forecastRiskLabels.LOW}</span>
+          <strong>{forecastSummary.lowCount}</strong>
+        </div>
+        <div className="admin-ops-stats__card">
+          <span>{forecastRiskLabels.OVERSTOCK}</span>
+          <strong>{forecastSummary.overstockCount}</strong>
+        </div>
+        <div className="admin-ops-stats__card">
+          <span>{t('pages.inventoryAdmin.forecastRecommendedUnits')}</span>
+          <strong>{forecastSummary.totalRecommendedUnits}</strong>
+        </div>
+        <div className="admin-ops-stats__card">
+          <span>{t('pages.inventoryAdmin.forecastRecommendedValue')}</span>
+          <strong>{formatMoney(forecastSummary.totalRecommendedCostEstimate)}</strong>
+        </div>
+      </div>
+
+      {forecastError ? (
+        <ShopAlert
+          type="error"
+          showIcon
+          message={forecastError}
+          action={(
+            <ShopButton
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => { void fetchVelocityForecast(forecastPage); }}
+            >
+              {t('common.retry')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
+
+      <Table
+        rowKey="productId"
+        size="middle"
+        bordered
+        loading={forecastLoading}
+        dataSource={forecastItems}
+        className="admin-shared-card-table"
+        scroll={{ x: 960 }}
+        locale={{ emptyText: t('pages.inventoryAdmin.forecastEmpty') }}
+        pagination={{
+          current: forecastPage,
+          pageSize: FORECAST_PAGE_SIZE,
+          total: forecastTotal,
+          showTotal: (count) => t('pages.inventoryAdmin.tableTotal', { count }),
+          itemRender: paginationItemRender,
+          onChange: (nextPage) => {
+            setForecastPage(nextPage);
+          },
+        }}
+        columns={[
+          {
+            title: t('pages.inventoryAdmin.product'),
+            key: 'product',
+            width: 220,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.product')),
+            render: (_: unknown, item: InventoryVelocityForecastItem) => (
+              <div className="inventory-page__product">
+                <strong>{item.productName || `${t('pages.inventoryAdmin.product')} #${item.productId}`}</strong>
+                <Text type="secondary">
+                  {[item.categoryName, item.brand].filter(Boolean).join(' · ') || `#${item.productId}`}
+                </Text>
+              </div>
+            ),
+          },
+          {
+            title: t('pages.inventoryAdmin.currentStock'),
+            dataIndex: 'stock',
+            key: 'stock',
+            width: 100,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.currentStock')),
+            render: (stock: number) => <strong>{normalizeStockValue(stock)}</strong>,
+          },
+          {
+            title: t('pages.inventoryAdmin.forecastColDailyVelocity'),
+            dataIndex: 'dailyVelocity',
+            key: 'dailyVelocity',
+            width: 120,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.forecastColDailyVelocity')),
+            render: (value: number) => <strong>{`${Number(value || 0).toFixed(2)}/d`}</strong>,
+          },
+          {
+            title: t('pages.inventoryAdmin.forecastColDaysOfSupply'),
+            dataIndex: 'daysOfSupply',
+            key: 'daysOfSupply',
+            width: 130,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.forecastColDaysOfSupply')),
+            render: (dos: number | null, item: InventoryVelocityForecastItem) => (
+              <ShopTag color={FORECAST_RISK_COLORS[item.riskTier] || 'default'}>
+                {dos === null || dos === undefined ? '∞' : `${Number(dos).toFixed(1)}d`}
+              </ShopTag>
+            ),
+          },
+          {
+            title: t('pages.inventoryAdmin.forecastColAlerts'),
+            dataIndex: 'activeStockAlerts',
+            key: 'activeStockAlerts',
+            width: 100,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.forecastColAlerts')),
+            render: (alerts: number) => <strong>{Number(alerts || 0)}</strong>,
+          },
+          {
+            title: t('pages.inventoryAdmin.forecastColRisk'),
+            dataIndex: 'riskTier',
+            key: 'riskTier',
+            width: 140,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.forecastColRisk')),
+            render: (tier: InventoryVelocityRiskTier) => (
+              <ShopTag color={FORECAST_RISK_COLORS[tier] || 'default'}>
+                {forecastRiskLabels[tier] || tier}
+              </ShopTag>
+            ),
+          },
+          {
+            title: t('pages.inventoryAdmin.forecastColReorderQty'),
+            dataIndex: 'recommendedReorderQty',
+            key: 'recommendedReorderQty',
+            width: 150,
+            align: 'right' as const,
+            onCell: () => inventoryTableCell(t('pages.inventoryAdmin.forecastColReorderQty')),
+            render: (qty: number, item: InventoryVelocityForecastItem) => (
+              <div className="inventory-page__product">
+                <strong>{normalizeStockValue(qty)}</strong>
+                {Number(item.estimatedRestockValue || 0) > 0 ? (
+                  <Text type="secondary">{formatMoney(item.estimatedRestockValue)}</Text>
+                ) : null}
+              </div>
+            ),
+          },
+          {
+            title: t('common.actions'),
+            key: 'actions',
+            width: 130,
+            onCell: () => inventoryTableCell(t('common.actions')),
+            render: (_: unknown, item: InventoryVelocityForecastItem) => {
+              const restockLabel = `${t('pages.inventoryAdmin.forecastRestockAction')}: ${item.productName || `#${item.productId}`}`;
+              return canAdjustStock ? (
+                <ShopButton
+                  size="small"
+                  type="primary"
+                  disabled={actionsDisabled}
+                  aria-label={restockLabel}
+                  title={restockLabel}
+                  onClick={() => handleForecastRestock(item)}
+                >
+                  {t('pages.inventoryAdmin.forecastRestockAction')}
+                </ShopButton>
+              ) : null;
+            },
+          },
+        ]}
+      />
+    </div>
+  );
+
   return (
     <div className="inventory-page">
       <div className="inventory-page__header">
@@ -1375,7 +1785,7 @@ const InventoryManagement: React.FC = () => {
 
       <ShopTabs
         activeKey={activeTab}
-        onChange={(key) => setActiveTab(key === 'ledger' ? 'ledger' : 'levels')}
+        onChange={(key) => setActiveTab(key === 'ledger' ? 'ledger' : key === 'forecast' ? 'forecast' : 'levels')}
         items={[
           {
             key: 'levels',
@@ -1386,6 +1796,11 @@ const InventoryManagement: React.FC = () => {
             key: 'ledger',
             label: t('pages.inventoryAdmin.tabStockLedger'),
             children: stockLedgerTabContent,
+          },
+          {
+            key: 'forecast',
+            label: t('pages.inventoryAdmin.tabVelocityForecast'),
+            children: velocityForecastTabContent,
           },
         ]}
       />

@@ -18,6 +18,8 @@ jest.mock('../api/admin', () => ({
     getProductStockLedger: jest.fn(),
     getInventoryLedger: jest.fn(),
     exportInventoryLedgerCsv: jest.fn(),
+    getInventoryVelocityForecast: jest.fn(),
+    exportInventoryVelocityForecastCsv: jest.fn(),
     exportInventory: jest.fn(),
   },
 }));
@@ -854,5 +856,109 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     await waitFor(() => {
       expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
     });
+  });
+
+  it('loads Velocity Forecast tab, supports 1-click Restock prefill, and exports forecast CSV with truncation warning', async () => {
+    (adminApi.getInventoryVelocityForecast as jest.Mock).mockResolvedValue({
+      data: {
+        windowDays: 30,
+        targetCoverDays: 30,
+        summary: {
+          outOfStockCount: 1,
+          criticalCount: 2,
+          lowCount: 3,
+          healthyCount: 10,
+          overstockCount: 4,
+          totalRecommendedUnits: 145,
+          totalRecommendedCostEstimate: 2450.5,
+        },
+        content: [
+          {
+            productId: 101,
+            productName: 'Salmon Kibble 5kg',
+            brand: 'PawPure',
+            categoryId: 1,
+            categoryName: 'Dog Food',
+            price: 49.99,
+            stock: 3,
+            status: 'ACTIVE',
+            unitsSoldWindow: 90,
+            dailyVelocity: 3.0,
+            daysOfSupply: 1.0,
+            activeStockAlerts: 5,
+            riskTier: 'CRITICAL',
+            recommendedReorderQty: 92,
+            estimatedRestockValue: 4599.08,
+          },
+        ],
+        totalElements: 1,
+        totalPages: 1,
+        page: 0,
+        size: 20,
+      },
+    });
+    (adminApi.exportInventoryVelocityForecastCsv as jest.Mock).mockResolvedValueOnce({
+      blob: new Blob(['productId,reorderQty\n101,92\n'], { type: 'text/csv;charset=utf-8;' }),
+      data: new Blob(['productId,reorderQty\n101,92\n'], { type: 'text/csv;charset=utf-8;' }),
+      filename: 'inventory-velocity-forecast.csv',
+      rowCount: 1,
+      returned: 1,
+      truncated: true,
+      headers: {},
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:forecast-csv');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <InventoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Kibble 5kg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Velocity Forecast' }));
+    const panel = await screen.findByTestId('inventory-velocity-forecast-panel');
+    expect(within(panel).getByText('145')).toBeInTheDocument();
+    expect(within(panel).getByText('$2450.50')).toBeInTheDocument();
+    expect(within(panel).getByText('3.00/d')).toBeInTheDocument();
+    expect(within(panel).getByText('1.0d')).toBeInTheDocument();
+
+    expect(adminApi.getInventoryVelocityForecast).toHaveBeenCalledWith(
+      { windowDays: 30, targetCoverDays: 30, riskTier: 'ALL', page: 0, size: 20 },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    // 1-click Restock opens existing adjust modal pre-filled with recommendedReorderQty (92) in Increase mode
+    fireEvent.click(within(panel).getByRole('button', { name: 'Restock: Salmon Kibble 5kg' }));
+    const dialog = await screen.findByRole('dialog');
+    const amountInput = within(dialog).getByLabelText(/Adjust stock: Salmon Kibble 5kg - Quantity/i) as HTMLInputElement;
+    expect(amountInput.value).toBe('92');
+    expect(within(dialog).getByText('95')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Cancel/i }));
+
+    // Export PO CSV via downloadBlob with truncated warning toast
+    fireEvent.click(within(panel).getByRole('button', { name: /Export Forecast CSV/i }));
+    await waitFor(() => {
+      expect(adminApi.exportInventoryVelocityForecastCsv).toHaveBeenCalledWith({
+        windowDays: 30,
+        targetCoverDays: 30,
+        riskTier: 'ALL',
+      });
+      expect(mockMessageWarning).toHaveBeenCalledWith(
+        'Exported the first 1 forecast rows (export limit reached).',
+      );
+    });
+    await waitFor(() => {
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:forecast-csv');
+    }, { timeout: 2500 });
+
+    clickSpy.mockRestore();
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
   });
 });

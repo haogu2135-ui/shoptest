@@ -13,6 +13,8 @@ jest.mock('../api', () => ({
     getItems: jest.fn(),
     getByOrderNo: jest.fn(),
     getById: jest.fn(),
+    getClaimableGuestOrders: jest.fn(),
+    claimGuestOrder: jest.fn(),
     cancel: jest.fn(),
     confirm: jest.fn(),
     previewReturn: jest.fn(),
@@ -71,6 +73,15 @@ jest.mock('../i18n', () => {
     'pages.profile.redeemSuccess': 'Reward redeemed!',
     'pages.profile.rewardsRefresh': 'Refresh',
     'pages.profile.pointsWithUnit': '{points} pts',
+    'pages.profile.guestClaimBannerTitle': 'You have {count} guest order(s) matching your email',
+    'pages.profile.guestClaimBannerSubtitle': 'Link them to your account and earn up to {points} loyalty points.',
+    'pages.profile.guestClaimAllAction': 'Claim all',
+    'pages.profile.guestClaimSingleAction': 'Claim order',
+    'pages.profile.guestClaimSuccess': 'Linked {count} guest order(s) and awarded {points} loyalty points.',
+    'pages.profile.guestClaimFailed': 'Could not claim guest order.',
+    'pages.profile.guestClaimDismiss': 'Dismiss',
+    'status.DELIVERED': 'Delivered',
+    'status.COMPLETED': 'Completed',
   };
   const translate = (key: string, params?: Record<string, string | number>) => {
     let text = labels[key] ?? key;
@@ -283,6 +294,165 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-return-preview-unavailable="true"]')).not.toBeNull();
     });
+    unmount();
+  });
+
+  it('shows guest-order claim banner in Profile orders tab, locks double-click Claim All, toasts success, and refreshes orders & loyalty', async () => {
+    const { announceAccessibleMessage } = require('../utils/accessibleMessage');
+    (orderApi.getMinePage as jest.Mock)
+      .mockResolvedValueOnce({
+        data: { items: [], total: 0, hasNext: false, page: 0, size: 10 },
+      })
+      .mockResolvedValue({
+        data: {
+          items: [
+            {
+              id: 601,
+              orderNo: 'SO-GUEST-1',
+              status: 'DELIVERED',
+              totalAmount: 500,
+              createdAt: '2026-12-01T12:00:00Z',
+            },
+          ],
+          total: 1,
+          hasNext: false,
+          page: 0,
+          size: 10,
+        },
+      });
+    (orderApi.getClaimableGuestOrders as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          count: 2,
+          totalEligibleSpend: 800,
+          estimatedLoyaltyPoints: 80,
+          orders: [
+            {
+              id: 601,
+              orderNo: 'SO-GUEST-1',
+              status: 'DELIVERED',
+              totalAmount: 500,
+              createdAt: '2026-12-01T12:00:00Z',
+              itemCount: 2,
+              eligibleForLoyalty: true,
+              estimatedPoints: 50,
+            },
+            {
+              id: 602,
+              orderNo: 'SO-GUEST-2',
+              status: 'COMPLETED',
+              totalAmount: 300,
+              createdAt: '2026-12-02T12:00:00Z',
+              itemCount: 1,
+              eligibleForLoyalty: true,
+              estimatedPoints: 30,
+            },
+          ],
+        },
+      })
+      .mockResolvedValue({
+        data: { count: 0, totalEligibleSpend: 0, estimatedLoyaltyPoints: 0, orders: [] },
+      });
+
+    let resolveClaim!: (value: unknown) => void;
+    (orderApi.claimGuestOrder as jest.Mock).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveClaim = resolve;
+      }),
+    );
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const banner = await waitFor(() => {
+      const el = document.querySelector('[data-profile-guest-claim-banner="true"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(banner).toHaveTextContent('You have 2 guest order(s) matching your email');
+    expect(banner).toHaveTextContent('earn up to 80 loyalty points');
+    expect(banner).toHaveTextContent('SO-GUEST-1');
+    expect(banner).toHaveTextContent('SO-GUEST-2');
+
+    const claimAllBtn = document.querySelector('[data-guest-claim-all="true"]') as HTMLButtonElement;
+    fireEvent.click(claimAllBtn);
+    fireEvent.click(claimAllBtn);
+
+    expect(orderApi.claimGuestOrder).toHaveBeenCalledTimes(1);
+    expect(orderApi.claimGuestOrder).toHaveBeenCalledWith({ claimAll: true });
+
+    await act(async () => {
+      resolveClaim({
+        data: {
+          claimedCount: 2,
+          claimedOrderNos: ['SO-GUEST-1', 'SO-GUEST-2'],
+          totalPointsAwarded: 80,
+          newPointsBalance: 1280,
+          tier: 'BRONZE',
+        },
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(announceAccessibleMessage).toHaveBeenCalledWith(
+        'Linked 2 guest order(s) and awarded 80 loyalty points.',
+        'success',
+      );
+      expect(document.querySelector('[data-profile-guest-claim-banner="true"]')).toBeNull();
+    });
+    expect(orderApi.getMinePage).toHaveBeenCalledTimes(2);
+    expect(loyaltyApi.getMyLoyalty).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('supports single-order guest claim, error feedback, dismiss, and silent fetch fallback', async () => {
+    const { announceAccessibleMessage } = require('../utils/accessibleMessage');
+    (orderApi.getClaimableGuestOrders as jest.Mock).mockResolvedValueOnce({
+      data: {
+        count: 1,
+        totalEligibleSpend: 250,
+        estimatedLoyaltyPoints: 25,
+        orders: [
+          {
+            id: 701,
+            orderNo: 'SO-GUEST-SINGLE',
+            status: 'DELIVERED',
+            totalAmount: 250,
+            createdAt: '2026-12-01T12:00:00Z',
+            itemCount: 1,
+            eligibleForLoyalty: true,
+            estimatedPoints: 25,
+          },
+        ],
+      },
+    });
+    (orderApi.claimGuestOrder as jest.Mock).mockRejectedValueOnce(new Error('Network error'));
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const singleBtn = await waitFor(() => {
+      const el = document.querySelector('[data-guest-claim-single="SO-GUEST-SINGLE"]') as HTMLButtonElement | null;
+      expect(el).not.toBeNull();
+      return el as HTMLButtonElement;
+    });
+
+    fireEvent.click(singleBtn);
+    await waitFor(() => {
+      expect(orderApi.claimGuestOrder).toHaveBeenCalledWith({ orderNo: 'SO-GUEST-SINGLE' });
+      expect(announceAccessibleMessage).toHaveBeenCalledWith('Could not claim guest order.', 'error');
+    });
+
+    const dismissBtn = document.querySelector('[data-guest-claim-dismiss="true"]') as HTMLButtonElement;
+    fireEvent.click(dismissBtn);
+    expect(document.querySelector('[data-profile-guest-claim-banner="true"]')).toBeNull();
     unmount();
   });
 });
