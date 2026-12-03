@@ -17,7 +17,9 @@ import {
   loadSavedForLaterItems,
   moveSavedItemToCartAccountAware,
   removeSavedItemAccountAware,
+  replaceSavedForLaterItems,
   SAVE_FOR_LATER_UPDATED_EVENT,
+  saveCartItemForLater,
   saveItemForLaterAccountAware,
   syncGuestSavedItemsToAccount,
   type SavedForLaterItem,
@@ -37,7 +39,7 @@ import {
   roundCartMoney,
 } from '../utils/cartUi';
 import { dispatchDomEvent } from '../utils/domEvents';
-import { getGuestCartItems, replaceGuestCartItems } from '../utils/guestCart';
+import { getGuestCartItems, removeGuestCartItems, replaceGuestCartItems } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
 import { getLocalizedOptionLabel } from '../utils/localizedProductOptions';
 import { useNativeBackHandler } from '../utils/nativeBack';
@@ -681,6 +683,116 @@ const Cart: React.FC = () => {
     if (hasStaleCartData) return;
     removeItems(selectedIds, t('pages.cart.removedSelected', { count: selectedIds.length }));
   };
+
+  const saveSelectedForLater = useCallback(async () => {
+    if (hasStaleCartData) return;
+    const targetItems = cartItemsRef.current.filter(
+      (item) => selectedIds.includes(item.id) && !removingItemIds.includes(item.id),
+    );
+    if (targetItems.length === 0) return;
+
+    const targetIds = targetItems.map((item) => item.id);
+    const mutationRequestId = invalidateCartSnapshotRequests();
+    cancelPendingQuantitySync(targetIds);
+    setRemovingItemIds((ids) => Array.from(new Set([...ids, ...targetIds])));
+
+    const useAccountStore = hasAuthenticatedCartSession() && hasAccountSaveForLaterStore;
+    const savedIds: number[] = [];
+
+    try {
+      if (!useAccountStore) {
+        const previousSaved = readActiveSavedItemsSnapshot();
+        try {
+          for (const item of targetItems) {
+            const saved = saveCartItemForLater(item);
+            if (saved) savedIds.push(item.id);
+          }
+          if (savedIds.length === 0) {
+            announceAccessibleMessage(t('messages.operationFailed'), 'error');
+            return;
+          }
+          const nextItems = removeGuestCartItems(savedIds);
+          if (!mountedRef.current) return;
+          cartItemsRef.current = nextItems;
+          setCartItems(nextItems);
+          setSelectedIds((ids) => ids.filter((id) => !savedIds.includes(id)));
+          setSavedItems(readActiveSavedItemsSnapshot());
+          resetCheckoutStateAfterCartMutation();
+          announceAccessibleMessage(t('pages.cart.savedSelectedBatch', { count: savedIds.length }), 'success');
+          dispatchDomEvent('shop:cart-updated', { items: nextItems });
+        } catch (err: unknown) {
+          replaceSavedForLaterItems(previousSaved);
+          if (!mountedRef.current) return;
+          setSavedItems(previousSaved);
+          announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+        }
+        return;
+      }
+
+      for (const item of targetItems) {
+        const existingSavedItems = readActiveSavedItemsSnapshot();
+        const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
+        const normalizedSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+        const hadPreExistingMatch = existingSavedItems.some(
+          (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedSpecs,
+        );
+        const requestedQty = Math.max(1, Math.min(Math.floor(Number(item.quantity) || 1), 99));
+        let createdSaved: SavedForLaterItem | null = null;
+        let shouldRollback = false;
+        try {
+          createdSaved = await saveItemForLaterAccountAware(item);
+          if (!createdSaved) continue;
+          shouldRollback = !existingSavedIds.has(createdSaved.id)
+            && !hadPreExistingMatch
+            && createdSaved.quantity <= requestedQty;
+          await cartApi.removeItem(item.id);
+          savedIds.push(item.id);
+        } catch (err: unknown) {
+          if (createdSaved && shouldRollback) {
+            try {
+              await removeSavedItemAccountAware(createdSaved.id);
+            } catch (rollbackError) {
+              reportNonBlockingError('Cart.rollbackSaveSelectedForLater', rollbackError);
+            }
+          }
+          if (savedIds.length === 0 && mountedRef.current) {
+            announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+          }
+        }
+      }
+
+      if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
+      if (savedIds.length > 0) {
+        const savedIdSet = new Set(savedIds);
+        const nextItems = cartItemsRef.current.filter((item) => !savedIdSet.has(item.id));
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
+        setSelectedIds((ids) => ids.filter((id) => !savedIdSet.has(id)));
+        setSavedItems(readActiveSavedItemsSnapshot());
+        resetCheckoutStateAfterCartMutation();
+        announceAccessibleMessage(t('pages.cart.savedSelectedBatch', { count: savedIds.length }), 'success');
+        dispatchDomEvent('shop:cart-updated', { items: nextItems });
+      }
+    } finally {
+      if (mountedRef.current) {
+        const targetIdSet = new Set(targetIds);
+        setRemovingItemIds((ids) => ids.filter((id) => !targetIdSet.has(id)));
+      }
+    }
+  }, [
+    cancelPendingQuantitySync,
+    hasAccountSaveForLaterStore,
+    hasStaleCartData,
+    invalidateCartSnapshotRequests,
+    isCurrentCartSnapshotRequest,
+    language,
+    mountedRef,
+    readActiveSavedItemsSnapshot,
+    removingItemIds,
+    resetCheckoutStateAfterCartMutation,
+    selectedIds,
+    t,
+  ]);
 
   const clearUnavailableItems = () => {
     if (hasStaleCartData) return;
@@ -1563,6 +1675,7 @@ const Cart: React.FC = () => {
               removeSelectedItems={removeSelectedItems}
               removingItemIds={removingItemIds}
               restoringSaved={restoringSaved}
+              saveSelectedForLater={saveSelectedForLater}
               selectReadyActionLabel={selectReadyActionLabel}
               selectedIds={selectedIds}
               selectedPurchasableCount={selectedPurchasableCount}

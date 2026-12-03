@@ -277,6 +277,7 @@ export type CartBulkReadinessPanelProps = {
   removeSelectedItems: () => void;
   removingItemIds: number[];
   restoringSaved: boolean;
+  saveSelectedForLater?: () => void;
   selectReadyActionLabel: string;
   selectedIds: number[];
   selectedPurchasableCount: number;
@@ -305,6 +306,7 @@ export const CartBulkReadinessPanel: React.FC<CartBulkReadinessPanelProps> = ({
   removeSelectedItems,
   removingItemIds,
   restoringSaved,
+  saveSelectedForLater,
   selectReadyActionLabel,
   selectedIds,
   selectedPurchasableCount,
@@ -355,6 +357,19 @@ export const CartBulkReadinessPanel: React.FC<CartBulkReadinessPanelProps> = ({
       >
         {t('pages.cart.selectCheckoutReady')}
       </ShopButton>
+      {saveSelectedForLater ? (
+        <ShopButton
+          size="small"
+          icon={<ShopIcon path={SI.clock} />}
+          disabled={hasStaleCartData || selectedIds.length === 0}
+          loading={selectedIds.some((id) => removingItemIds.includes(id))}
+          aria-label={`${t('pages.cart.saveSelectedForLater')}: ${selectedIds.length}`}
+          title={`${t('pages.cart.saveSelectedForLater')}: ${selectedIds.length}`}
+          onClick={saveSelectedForLater}
+        >
+          {t('pages.cart.saveSelectedForLater')}
+        </ShopButton>
+      ) : null}
       <ShopPopconfirm
         rootClassName='shop-mobile-popup-layer cart-page-popconfirm'
         title={t('pages.cart.deleteSelectedConfirm', { count: selectedIds.length })}

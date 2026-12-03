@@ -108,6 +108,7 @@ const PetGallery: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [localLikes, setLocalLikes] = useState<string[]>(() => readLocalLikes());
   const [previewItem, setPreviewItem] = useState<GalleryItem | null>(null);
+  const [galleryFilterMode, setGalleryFilterMode] = useState<'popular' | 'newest' | 'mine'>('popular');
   const [lastUpdatedAt, setLastUpdatedAt] = useState(() => new Date());
   const [loadError, setLoadError] = useState(false);
   const galleryRefreshSeqRef = useRef(0);
@@ -261,10 +262,59 @@ const PetGallery: React.FC = () => {
     hour: '2-digit',
     minute: '2-digit',
   }), [language, lastUpdatedAt]);
+  const displayedItems = useMemo<GalleryItem[]>(() => {
+    if (galleryFilterMode === 'mine') {
+      return items.filter((item) => item.canDelete);
+    }
+    if (galleryFilterMode === 'newest') {
+      return [...items].sort((left, right) => {
+        const leftTs = left.photo?.createdAt ? new Date(left.photo.createdAt).getTime() : 0;
+        const rightTs = right.photo?.createdAt ? new Date(right.photo.createdAt).getTime() : 0;
+        if (Number.isFinite(rightTs) && Number.isFinite(leftTs) && rightTs !== leftTs) {
+          return rightTs - leftTs;
+        }
+        return (right.photo?.id || 0) - (left.photo?.id || 0);
+      });
+    }
+    return items;
+  }, [galleryFilterMode, items]);
+
   const activePreviewItem = useMemo(
     () => (previewItem ? items.find((item) => item.key === previewItem.key) || previewItem : null),
     [items, previewItem],
   );
+  const previewNavigationItems = displayedItems.length > 0 ? displayedItems : items;
+  const activePreviewIndex = activePreviewItem
+    ? previewNavigationItems.findIndex((item) => item.key === activePreviewItem.key)
+    : -1;
+  const canNavigatePreview = Boolean(activePreviewItem) && previewNavigationItems.length > 1 && activePreviewIndex >= 0;
+
+  const stepPreviewItem = useCallback((direction: -1 | 1) => {
+    if (!canNavigatePreview || previewNavigationItems.length <= 1) return;
+    const nextIndex = (activePreviewIndex + direction + previewNavigationItems.length) % previewNavigationItems.length;
+    setPreviewItem(previewNavigationItems[nextIndex] || null);
+  }, [activePreviewIndex, canNavigatePreview, previewNavigationItems]);
+
+  useEffect(() => {
+    if (!activePreviewItem || !canNavigatePreview) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        stepPreviewItem(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        stepPreviewItem(1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setPreviewItem(previewNavigationItems[0] || null);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setPreviewItem(previewNavigationItems[previewNavigationItems.length - 1] || null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activePreviewItem, canNavigatePreview, previewNavigationItems, stepPreviewItem]);
   const galleryUploadActionLabel = isAuthenticated
     ? `${hasLiveGalleryData ? t('home.petUgcUploadRemaining', { count: remainingUploads }) : t('common.retry')}: ${t('pages.petGallery.title')}`
     : `${t('pages.petGallery.loginToUpload')}: ${t('pages.petGallery.title')}`;
@@ -497,9 +547,39 @@ const PetGallery: React.FC = () => {
       </section>
 
       <section className="pet-gallery-toolbar">
-        <div>
+        <div className="pet-gallery-toolbar__meta">
           <span className="pet-gallery-page__text pet-gallery-page__text--strong">{t('pages.petGallery.latest')}</span>
           <span className="pet-gallery-page__text pet-gallery-page__text--secondary">{t('pages.petGallery.updatedAt', { time: lastUpdated })}</span>
+          {items.length > 0 ? (
+            <div className="pet-gallery-toolbar__filters" role="group" aria-label={t('pages.petGallery.latest')}>
+              <button
+                type="button"
+                className={`pet-gallery-toolbar__filterPill${galleryFilterMode === 'popular' ? ' pet-gallery-toolbar__filterPill--active' : ''}`}
+                aria-pressed={galleryFilterMode === 'popular'}
+                onClick={() => setGalleryFilterMode('popular')}
+              >
+                {t('pages.petGallery.sortPopular')}
+              </button>
+              <button
+                type="button"
+                className={`pet-gallery-toolbar__filterPill${galleryFilterMode === 'newest' ? ' pet-gallery-toolbar__filterPill--active' : ''}`}
+                aria-pressed={galleryFilterMode === 'newest'}
+                onClick={() => setGalleryFilterMode('newest')}
+              >
+                {t('pages.petGallery.sortNewest')}
+              </button>
+              {(isAuthenticated || items.some((item) => item.canDelete)) ? (
+                <button
+                  type="button"
+                  className={`pet-gallery-toolbar__filterPill${galleryFilterMode === 'mine' ? ' pet-gallery-toolbar__filterPill--active' : ''}`}
+                  aria-pressed={galleryFilterMode === 'mine'}
+                  onClick={() => setGalleryFilterMode('mine')}
+                >
+                  {t('pages.petGallery.filterMine')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className="pet-gallery-page__actionRow">
           {!isAuthenticated ? (
@@ -620,9 +700,32 @@ const PetGallery: React.FC = () => {
             ]}
           />
         )
+      ) : displayedItems.length === 0 ? (
+        <PageEmpty
+          className="pet-gallery-empty"
+          description={(
+            <div className="pet-gallery-empty__copy">
+              <div>{t('pages.petGallery.filterEmptyTitle')}</div>
+            </div>
+          )}
+          actions={[
+            {
+              key: 'show-all',
+              label: t('pages.petGallery.filterEmptyAction'),
+              onClick: () => setGalleryFilterMode('popular'),
+              type: 'primary',
+            },
+            ...(isAuthenticated ? [{
+              key: 'upload',
+              label: t('home.petUgcUploadRemaining', { count: remainingUploads }),
+              onClick: handleUploadClick,
+              type: 'default' as const,
+            }] : []),
+          ]}
+        />
       ) : (
         <div className="pet-gallery-grid">
-          {items.map((item, index) => (
+          {displayedItems.map((item, index) => (
             <article key={item.key} className="pet-gallery-card">
               <button
                 type="button"
@@ -732,16 +835,49 @@ const PetGallery: React.FC = () => {
       >
         {activePreviewItem ? (
           <figure className="pet-gallery-preview__figure">
-            <img
-              src={getOptimizedImageUrl(activePreviewItem.image, 1200)}
-              srcSet={buildResponsiveImageSrcSet(activePreviewItem.image, [720, 960, 1200, 1600])}
-              sizes="min(760px, 100vw)"
-              alt={activePreviewItem.label}
-              width={1200}
-              height={900}
-              decoding="async"
-              onError={usePetGalleryImageFallback}
-            />
+            <div className="pet-gallery-preview__stage">
+              {canNavigatePreview ? (
+                <button
+                  type="button"
+                  className="pet-gallery-preview__nav pet-gallery-preview__nav--prev"
+                  aria-label={t('common.previousPage')}
+                  title={t('common.previousPage')}
+                  onClick={() => stepPreviewItem(-1)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                    <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+                  </svg>
+                </button>
+              ) : null}
+              <img
+                src={getOptimizedImageUrl(activePreviewItem.image, 1200)}
+                srcSet={buildResponsiveImageSrcSet(activePreviewItem.image, [720, 960, 1200, 1600])}
+                sizes="min(760px, 100vw)"
+                alt={activePreviewItem.label}
+                width={1200}
+                height={900}
+                decoding="async"
+                onError={usePetGalleryImageFallback}
+              />
+              {canNavigatePreview ? (
+                <button
+                  type="button"
+                  className="pet-gallery-preview__nav pet-gallery-preview__nav--next"
+                  aria-label={t('common.nextPage')}
+                  title={t('common.nextPage')}
+                  onClick={() => stepPreviewItem(1)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                    <path fill="currentColor" d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
+                  </svg>
+                </button>
+              ) : null}
+              {canNavigatePreview ? (
+                <div className="pet-gallery-preview__counter" aria-live="polite">
+                  {activePreviewIndex + 1} / {previewNavigationItems.length}
+                </div>
+              ) : null}
+            </div>
             <figcaption>
               <span>{activePreviewItem.label}</span>
               <div className="pet-gallery-page__actionRow">
