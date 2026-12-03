@@ -192,9 +192,13 @@ jest.mock('../utils/safeStorage', () => ({
   getLocalStorageItem: jest.fn(() => null),
   removeLocalStorageItem: jest.fn(),
   setLocalStorageItem: jest.fn(),
-  getSessionStorageItem: jest.fn((key: string) => window.sessionStorage.getItem(key)),
-  removeSessionStorageItem: jest.fn((key: string) => window.sessionStorage.removeItem(key)),
-  setSessionStorageItem: jest.fn((key: string, value: string) => window.sessionStorage.setItem(key, value)),
+  getSessionStorageItem: jest.fn((key: string) => globalThis.sessionStorage?.getItem(key) ?? null),
+  removeSessionStorageItem: jest.fn((key: string) => {
+    globalThis.sessionStorage?.removeItem(key);
+  }),
+  setSessionStorageItem: jest.fn((key: string, value: string) => {
+    globalThis.sessionStorage?.setItem(key, value);
+  }),
 }));
 
 jest.mock('../utils/stockAlerts', () => ({
@@ -1061,6 +1065,7 @@ describe('Navbar Android app download entry', () => {
 
   it('renders global active-pet switcher pill for signed-in shoppers and broadcasts shop:active-pet-changed', async () => {
     const { petProfileApi } = require('../api');
+    const { dispatchDomEvent } = require('../utils/domEvents');
     const { ACTIVE_PET_CHANGED_EVENT, clearPetProfilesCache } = await import('../hooks/usePetProfiles');
     clearPetProfilesCache();
     window.sessionStorage.clear();
@@ -1083,12 +1088,6 @@ describe('Navbar Android app download entry', () => {
       ],
     });
 
-    const activePetEvents: Array<number | null> = [];
-    const onPetChanged = (event: Event) => {
-      activePetEvents.push(((event as CustomEvent<{ petId?: number | null }>).detail?.petId) ?? null);
-    };
-    window.addEventListener(ACTIVE_PET_CHANGED_EVENT, onPetChanged);
-
     try {
       renderNavbar();
       const petPill = await screen.findByTestId('nav-active-pet-pill');
@@ -1100,10 +1099,9 @@ describe('Navbar Android app download entry', () => {
       await waitFor(() => {
         expect(screen.getByTestId('nav-active-pet-pill')).toHaveTextContent('For Luna');
       });
-      expect(activePetEvents).toContain(20);
+      expect(dispatchDomEvent).toHaveBeenCalledWith(ACTIVE_PET_CHANGED_EVENT, { petId: 20 });
       expect(petProfileApi.getMine).toHaveBeenCalledTimes(1);
     } finally {
-      window.removeEventListener(ACTIVE_PET_CHANGED_EVENT, onPetChanged);
       clearPetProfilesCache();
     }
   });
