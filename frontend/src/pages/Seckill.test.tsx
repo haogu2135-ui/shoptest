@@ -796,18 +796,18 @@ describe('Seckill page', () => {
     // Group labels localized to Spanish ("Size" -> "Talla")
     const sizeSelectTrigger = within(dialog).getByRole('button', { name: 'Talla' });
     fireEvent.click(sizeSelectTrigger);
-    expect(screen.getByRole('option', { name: 'Pequeña' })).not.toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('option', { name: 'Grande' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Pequeña' })).not.toBeDisabled();
+    expect(screen.getByRole('option', { name: 'Grande' })).not.toBeDisabled();
 
     // Select Small ("Pequeña") -> Blue ("Azul") has no matching variant and must be disabled
     fireEvent.click(screen.getByRole('option', { name: 'Pequeña' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Color' }));
-    expect(screen.getByRole('option', { name: 'Rojo' })).not.toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('option', { name: 'Azul' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Rojo' })).not.toBeDisabled();
+    expect(screen.getByRole('option', { name: 'Azul' })).toBeDisabled();
 
     // Select Red ("Rojo"), then reopen Talla -> Large + Red has stock 0 so "Grande (Sold out)" must be disabled
     fireEvent.click(screen.getByRole('option', { name: 'Rojo' }));
     fireEvent.click(sizeSelectTrigger);
-    expect(screen.getByRole('option', { name: 'Grande (Sold out)' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Grande (Sold out)' })).toBeDisabled();
   });
 });
