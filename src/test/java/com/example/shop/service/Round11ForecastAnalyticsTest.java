@@ -450,6 +450,11 @@ class Round11ForecastAnalyticsTest {
             when(adminRoleService.hasPermission(99L, "dashboard")).thenReturn(true);
             assertEquals(HttpStatus.OK,
                     controller.getReturnAnalytics(30, null, null, 10, adminAuth, req).getStatusCode());
+            ResponseEntity<Map<String, Object>> customRangeResp =
+                    controller.getReturnAnalytics(null, "2026-06-07", "2026-06-08", 10, adminAuth, req);
+            assertEquals(HttpStatus.OK, customRangeResp.getStatusCode());
+            assertEquals(2, customRangeResp.getBody().get("rangeDays"));
+            assertEquals(2L, customRangeResp.getBody().get("returnRequestedCount"));
             assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                     () -> controller.getReturnAnalytics(null, "2026-06-15", "2026-06-01", 10, adminAuth, req)).getStatus());
         }

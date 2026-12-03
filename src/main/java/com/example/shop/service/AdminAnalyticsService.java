@@ -509,9 +509,10 @@ public class AdminAnalyticsService {
                                                   Integer limit) {
         boolean hasCustomRange = (startDateText != null && !startDateText.isBlank())
                 || (endDateText != null && !endDateText.isBlank());
-        Integer effectiveDays = (!hasCustomRange && (days == null || days <= 0))
-                ? DEFAULT_RETURN_ANALYTICS_DAYS
-                : days;
+        Integer effectiveDays = days;
+        if (!hasCustomRange && (effectiveDays == null || effectiveDays <= 0)) {
+            effectiveDays = DEFAULT_RETURN_ANALYTICS_DAYS;
+        }
         DateRange range = resolveDateRange(effectiveDays, startDateText, endDateText);
         int safeLimit = limit == null
                 ? DEFAULT_RETURN_ANALYTICS_LIMIT
