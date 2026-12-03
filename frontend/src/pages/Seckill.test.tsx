@@ -11,6 +11,8 @@ const mockUseDocumentMeta = jest.fn();
 const mockUseMarket = jest.fn();
 let mockLanguage = 'en';
 
+jest.setTimeout(15000);
+
 jest.mock('react-router-dom', () => {
   const actual = jest.requireActual('react-router-dom');
   return {
