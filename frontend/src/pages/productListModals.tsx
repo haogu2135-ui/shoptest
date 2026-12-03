@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
 import ShopRate from '../components/ShopRate';
@@ -16,7 +16,12 @@ import {
   type ProductOptionGroup,
 } from '../utils/productOptions';
 import { productImageFallback } from '../utils/productMedia';
-import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
+import { buildResponsiveImageSrcSet, getOptimizedImageUrl, resolveApiAssetUrl } from '../utils/mediaAssets';
+import {
+  getVisibleVariantSwatches,
+  resolveVariantSwatchColor,
+  resolveVariantSwatchLabel,
+} from '../utils/variantSwatches';
 import {
   getDiscountPercent,
   getPrice,
@@ -53,7 +58,7 @@ export type ProductListQuickAddModalProps = {
 export type ProductListPreviewModalProps = {
   formatMoney: (value?: number | null) => string;
   onClose: () => void;
-  onPrimary: (event: React.MouseEvent, product: Product) => void;
+  onPrimary: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
   onStockAlert: (event: React.MouseEvent, product: Product, stockAlerted: boolean) => void;
   onViewDetails: (productId: number) => void;
   onWishlistToggle: (event: React.MouseEvent, product: Product) => void;
@@ -273,8 +278,71 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
   topCategoryName,
   wishlisted,
 }) => {
+  const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  useEffect(() => {
+    setSelectedVariantIndex(null);
+    setActiveImageIndex(0);
+  }, [product?.id]);
+
+  const variants = useMemo(() => (product ? getProductVariants(product) : []), [product]);
+  const selectedVariant = selectedVariantIndex !== null && selectedVariantIndex >= 0 && selectedVariantIndex < variants.length
+    ? variants[selectedVariantIndex]
+    : null;
+  const { visibleVariants, overflowCount: overflowVariantCount } = useMemo(
+    () => getVisibleVariantSwatches(variants, 6),
+    [variants],
+  );
+
+  const previewImages = useMemo(() => {
+    if (!product) return [] as string[];
+    const rawCandidates: string[] = [];
+    if (selectedVariant?.imageUrl) {
+      rawCandidates.push(selectedVariant.imageUrl);
+    }
+    if (product.imageUrl) {
+      rawCandidates.push(product.imageUrl);
+    }
+    if (Array.isArray(product.images)) {
+      for (const img of product.images) {
+        if (typeof img === 'string' && img.trim()) {
+          rawCandidates.push(img.trim());
+        }
+      }
+    }
+    const resolved = rawCandidates
+      .map((item) => resolveApiAssetUrl(item, ''))
+      .filter((item): item is string => Boolean(item) && item !== productImageFallback);
+    const unique = Array.from(new Set(resolved)).slice(0, 6);
+    if (unique.length === 0) {
+      return [resolveProductPrimaryImage(product)];
+    }
+    return unique;
+  }, [product, selectedVariant]);
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+  }, [selectedVariantIndex]);
+
+  const safeImageIndex = previewImages.length > 0
+    ? Math.min(Math.max(activeImageIndex, 0), previewImages.length - 1)
+    : 0;
+  const activePreviewImage = previewImages[safeImageIndex] || (product ? resolveProductPrimaryImage(product) : productImageFallback);
+  const effectivePrice = selectedVariant?.price ?? (product ? getPrice(product) : 0);
+  const effectiveStock = selectedVariant?.stock ?? product?.stock;
+  const effectiveSoldOut = effectiveStock !== undefined
+    ? effectiveStock <= 0
+    : (product ? isProductSoldOut(product) : false);
+  const effectiveSavings = product?.originalPrice && product.originalPrice > effectivePrice
+    ? Math.max(0, product.originalPrice - effectivePrice)
+    : (product ? getSavingsAmount(product) : 0);
+  const selectedVariantLabel = selectedVariant && selectedVariantIndex !== null
+    ? resolveVariantSwatchLabel(selectedVariant, selectedVariantIndex)
+    : '';
+  const quickAddWithPreviewSelection = Boolean(selectedVariant) || (product ? isQuickAddReady(product) : false);
   const primaryLabel = product
-    ? isQuickAddReady(product) ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction')
+    ? quickAddWithPreviewSelection ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction')
     : '';
   const primaryActionLabel = product ? `${primaryLabel}: ${productName}` : '';
   const stockAlertActionLabel = product
@@ -312,22 +380,70 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
       {product ? (
         <div className="product-list__preview">
           <div className="product-list__previewMedia">
-            <img
-              alt={productName}
-              src={getOptimizedImageUrl(resolveProductPrimaryImage(product), 720)}
-              srcSet={buildResponsiveImageSrcSet(resolveProductPrimaryImage(product), [360, 520, 720, 960])}
-              sizes="(max-width: 720px) 100vw, 420px"
-              onError={(event) => {
-                if (event.currentTarget.src !== productImageFallback) {
-                  event.currentTarget.removeAttribute('srcset');
-                  event.currentTarget.src = productImageFallback;
-                }
-              }}
-            />
-            {getDiscountPercent(product) > 0 ? (
-              <span className="product-list__previewDiscount">
-                -{getDiscountPercent(product)}%
-              </span>
+            <div className="product-list__previewStage">
+              <img
+                alt={productName}
+                src={getOptimizedImageUrl(activePreviewImage, 720)}
+                srcSet={buildResponsiveImageSrcSet(activePreviewImage, [360, 520, 720, 960])}
+                sizes="(max-width: 720px) 100vw, 420px"
+                onError={(event) => {
+                  if (event.currentTarget.src !== productImageFallback) {
+                    event.currentTarget.removeAttribute('srcset');
+                    event.currentTarget.src = productImageFallback;
+                  }
+                }}
+              />
+              {getDiscountPercent(product) > 0 ? (
+                <span className="product-list__previewDiscount">
+                  -{getDiscountPercent(product)}%
+                </span>
+              ) : null}
+              {previewImages.length > 1 ? (
+                <span className="product-list__previewCount" aria-live="polite">
+                  {safeImageIndex + 1} / {previewImages.length}
+                </span>
+              ) : null}
+            </div>
+            {previewImages.length > 1 ? (
+              <div
+                className="product-list__previewThumbs"
+                role="list"
+                aria-label={`${productName} ${t('common.image')}`}
+              >
+                {previewImages.map((thumbSrc, thumbIdx) => {
+                  const thumbLabel = t('pages.productDetail.imageThumb', {
+                    index: thumbIdx + 1,
+                    total: previewImages.length,
+                    name: productName,
+                  });
+                  const isActiveThumb = thumbIdx === safeImageIndex;
+                  return (
+                    <button
+                      key={`${thumbSrc}-${thumbIdx}`}
+                      type="button"
+                      role="listitem"
+                      className={`product-list__previewThumbBtn${isActiveThumb ? ' product-list__previewThumbBtn--active' : ''}`}
+                      aria-pressed={isActiveThumb}
+                      aria-label={thumbLabel}
+                      title={thumbLabel}
+                      onClick={() => setActiveImageIndex(thumbIdx)}
+                    >
+                      <img
+                        src={getOptimizedImageUrl(thumbSrc, 144)}
+                        alt=""
+                        aria-hidden="true"
+                        width={56}
+                        height={56}
+                        onError={(event) => {
+                          if (event.currentTarget.src !== productImageFallback) {
+                            event.currentTarget.src = productImageFallback;
+                          }
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             ) : null}
           </div>
           <div className="product-list__previewBody">
@@ -353,19 +469,69 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
               {product.description || t('pages.productList.previewNoDescription')}
             </span>
             <div className="product-list__previewPrice">
-              <strong className="commerce-money">{formatMoney(getPrice(product))}</strong>
-              {product.originalPrice && product.originalPrice > getPrice(product) ? (
+              <strong className="commerce-money">{formatMoney(effectivePrice)}</strong>
+              {product.originalPrice && product.originalPrice > effectivePrice ? (
                 <span className="product-list__text product-list__text--delete commerce-money">
                   {formatMoney(product.originalPrice)}
                 </span>
               ) : null}
             </div>
+            {visibleVariants.length > 0 ? (
+              <div className="product-list__previewVariants">
+                <span className="product-list__previewVariantsLabel">
+                  {selectedVariantLabel
+                    ? t('pages.productList.previewVariantSelected', { variant: selectedVariantLabel })
+                    : t('pages.productList.previewVariants')}
+                </span>
+                <div
+                  className="product-list__previewVariantList"
+                  role="group"
+                  aria-label={t('pages.productList.previewVariants')}
+                >
+                  {visibleVariants.map((variant, variantIdx) => {
+                    const variantLabel = resolveVariantSwatchLabel(variant, variantIdx);
+                    const swatchColor = resolveVariantSwatchColor(variant);
+                    const isSelected = selectedVariantIndex === variantIdx;
+                    const variantAria = t('pages.productList.selectVariantAria', { variant: variantLabel });
+                    return (
+                      <button
+                        key={`${product.id}-preview-variant-${variant.sku || variantIdx}`}
+                        type="button"
+                        className={`product-list__previewVariantBtn${isSelected ? ' product-list__previewVariantBtn--active' : ''}`}
+                        aria-pressed={isSelected}
+                        aria-label={variantAria}
+                        title={variantLabel}
+                        onClick={() => setSelectedVariantIndex((current) => (current === variantIdx ? null : variantIdx))}
+                      >
+                        {swatchColor ? (
+                          <span
+                            className="product-list__previewVariantDot"
+                            style={{ backgroundColor: swatchColor }}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <span>{variantLabel}</span>
+                      </button>
+                    );
+                  })}
+                  {overflowVariantCount > 0 ? (
+                    <button
+                      type="button"
+                      className="product-list__previewVariantMore"
+                      onClick={() => onViewDetails(product.id)}
+                    >
+                      {t('pages.productList.moreVariants', { count: overflowVariantCount })}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
             <div className="product-list__previewSignals">
               <span>
-                {isProductSoldOut(product)
+                {effectiveSoldOut
                   ? t('pages.productList.previewSoldOut')
-                  : product.stock !== undefined
-                    ? t('pages.productList.previewStockReady', { count: product.stock })
+                  : effectiveStock !== undefined
+                    ? t('pages.productList.previewStockReady', { count: effectiveStock })
                     : t('pages.productList.cardStockReady')}
               </span>
               <span>
@@ -376,12 +542,12 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
                   })
                   : t('pages.productList.noReviewsYet')}
               </span>
-              {getSavingsAmount(product) > 0 ? (
-                <span>{renderSavingsText(getSavingsAmount(product))}</span>
+              {effectiveSavings > 0 ? (
+                <span>{renderSavingsText(effectiveSavings)}</span>
               ) : null}
             </div>
             <div className="product-list__previewActions">
-              {isProductSoldOut(product) ? (
+              {effectiveSoldOut ? (
                 <ShopButton
                   icon={<ShopIcon path={SI.bell} />}
                   aria-pressed={stockAlerted}
@@ -397,7 +563,7 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
                   icon={<ShopIcon path={SI.cart} />}
                   aria-label={primaryActionLabel}
                   title={primaryActionLabel}
-                  onClick={(event) => onPrimary(event, product)}
+                  onClick={(event) => onPrimary(event, product, selectedVariant?.options)}
                 >
                   {primaryLabel}
                 </ShopButton>
@@ -431,7 +597,7 @@ export type ProductListModalsProps = {
   language: Language | string;
   onClosePreview: () => void;
   onCloseQuickAdd: () => void;
-  onPreviewPrimary: (event: React.MouseEvent, product: Product) => void;
+  onPreviewPrimary: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
   onQuickAddOk: () => void | Promise<void>;
   onResetQuickAddOptions: () => void;
   onSelectQuickAddOption: (groupName: string, value: string) => void;

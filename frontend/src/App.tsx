@@ -105,6 +105,7 @@ declare global {
 const loadNavbar = () => import(/* webpackChunkName: "navbar" */ './components/Navbar');
 const LazyNavbar = lazy(loadNavbar);
 const LazyCompareTray = lazy(() => import(/* webpackChunkName: "compare-tray" */ './components/CompareTray'));
+const LazyBackToTopButton = lazy(() => import(/* webpackChunkName: "back-to-top" */ './components/BackToTopButton'));
 const LazyCookieConsentBanner = lazy(() => import(/* webpackChunkName: "cookie-consent" */ './components/CookieConsentBanner'));
 const BOTTOM_RAIL_CONFLICT_BODY_CLASS = 'shop-bottom-rail-conflict';
 const BOTTOM_RAIL_INTERACTIVE_SELECTOR = [
@@ -1588,6 +1589,9 @@ const StorefrontLayout: React.FC = () => {
         </div>
       </footer>
       <LazyCompareTrayHost />
+      <Suspense fallback={null}>
+        <LazyBackToTopButton />
+      </Suspense>
       <LazyCartDrawerHost />
       <LazySupportWidgetHost />
     </div>

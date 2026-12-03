@@ -138,11 +138,11 @@ export const useProductListProductActions = ({
     navigate(`/products/${productId}`);
   }, [navigate]);
 
-  const openQuickAdd = useCallback((e: React.MouseEvent, product: Product) => {
+  const openQuickAdd = useCallback((e: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => {
     e.stopPropagation();
     setQuickAddSubmitting(false);
     setQuickAddProduct(product);
-    setQuickAddOptions({});
+    setQuickAddOptions(initialOptions ? { ...initialOptions } : {});
   }, [setQuickAddOptions, setQuickAddProduct, setQuickAddSubmitting]);
 
   const selectQuickAddOption = useCallback((groupName: string, value: string) => {

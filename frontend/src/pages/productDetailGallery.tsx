@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction, TouchEvent as ReactTouchEvent } from 'react';
 import ShopModal from '../components/ShopModal';
 import ShopTag from '../components/ShopTag';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import {
   applyImageFallback,
@@ -52,6 +53,7 @@ type ProductDetailImagePreviewModalProps = {
   productImages: string[];
   productName: string;
   selectAdjacentGalleryImage?: (direction: -1 | 1, fromIndex?: number) => void;
+  selectGalleryImage?: (image: string, index: number) => void;
   selectedImage: string;
   setIsModalVisible: Dispatch<SetStateAction<boolean>>;
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -371,10 +373,12 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
   productImages,
   productName,
   selectAdjacentGalleryImage,
+  selectGalleryImage,
   selectedImage,
   setIsModalVisible,
   t,
 }) => {
+  const [zoomed, setZoomed] = useState(false);
   const modalImages = galleryImages && galleryImages.length > 0
     ? galleryImages
     : productImages.slice(0, Math.max(productImages.length - 1, 1));
@@ -383,6 +387,10 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
     ? selectedIndex
     : Math.min(Math.max(activeMobileImageIndex, 0), Math.max(modalImages.length - 1, 0));
   const canNavigate = modalImages.length > 1 && typeof selectAdjacentGalleryImage === 'function';
+
+  useEffect(() => {
+    setZoomed(false);
+  }, [isModalVisible, selectedImage]);
 
   useEffect(() => {
     if (!isModalVisible || !canNavigate || !selectAdjacentGalleryImage) return;
@@ -414,6 +422,16 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
 
   const prevLabel = t('common.previousPage', { defaultValue: 'Previous' });
   const nextLabel = t('common.nextPage', { defaultValue: 'Next' });
+  const zoomLabel = zoomed ? t('pages.productDetail.zoomOut') : t('pages.productDetail.zoomIn');
+  const handleSelectThumb = (image: string, index: number) => {
+    if (selectGalleryImage) {
+      selectGalleryImage(image, index);
+      return;
+    }
+    if (!selectAdjacentGalleryImage || index === currentIndex) return;
+    const step: -1 | 1 = index > currentIndex ? 1 : -1;
+    selectAdjacentGalleryImage(step, index - step);
+  };
 
   return (
     <ShopModal
@@ -426,7 +444,20 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
       closeLabel={t('common.close', { defaultValue: 'Close' })}
       ariaLabel={productName}
     >
-      <div className="product-detail__imageModalStage">
+      <div className="product-detail__imageModalToolbar">
+        <button
+          type="button"
+          className={`product-detail__imageModalZoomBtn${zoomed ? ' product-detail__imageModalZoomBtn--active' : ''}`}
+          aria-pressed={zoomed}
+          aria-label={zoomLabel}
+          title={zoomLabel}
+          onClick={() => setZoomed((current) => !current)}
+        >
+          <ShopIcon path={SI.search} />
+          <span>{zoomLabel}</span>
+        </button>
+      </div>
+      <div className={`product-detail__imageModalStage${zoomed ? ' product-detail__imageModalStage--zoomed' : ''}`}>
         {canNavigate ? (
           <button
             type="button"
@@ -442,7 +473,7 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
         ) : null}
         <img
           key={selectedImage}
-          className="product-detail__imageModalImg"
+          className={`product-detail__imageModalImg${zoomed ? ' product-detail__imageModalImg--zoomed' : ''}`}
           src={getOptimizedImageUrl(selectedImage, 1200)}
           srcSet={buildResponsiveImageSrcSet(selectedImage, [480, 720, 960, 1200, 1600])}
           sizes="min(800px, calc(100vw - 24px))"
@@ -452,6 +483,7 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
           width={1200}
           height={1200}
           decoding="async"
+          onClick={() => setZoomed((current) => !current)}
           onError={(event) => {
             applyImageFallback(event, productImages[productImages.length - 1]);
           }}
@@ -471,9 +503,48 @@ export const ProductDetailImagePreviewModal: React.FC<ProductDetailImagePreviewM
         ) : null}
       </div>
       {modalImages.length > 1 ? (
-        <div className="product-detail__imageModalCounter" aria-live="polite">
-          {currentIndex + 1} / {modalImages.length}
-        </div>
+        <>
+          <div className="product-detail__imageModalCounter" aria-live="polite">
+            {currentIndex + 1} / {modalImages.length}
+          </div>
+          <div
+            className="product-detail__imageModalThumbs"
+            role="list"
+            aria-label={`${productName}: ${t('common.image')}`}
+          >
+            {modalImages.map((thumbImage, thumbIndex) => {
+              const isCurrent = thumbIndex === currentIndex;
+              const thumbLabel = t('pages.productDetail.imageThumb', {
+                index: thumbIndex + 1,
+                total: modalImages.length,
+                name: productName,
+              });
+              return (
+                <button
+                  key={`${thumbImage}-${thumbIndex}`}
+                  type="button"
+                  role="listitem"
+                  className={`product-detail__imageModalThumb${isCurrent ? ' product-detail__imageModalThumb--active' : ''}`}
+                  aria-pressed={isCurrent}
+                  aria-label={thumbLabel}
+                  title={thumbLabel}
+                  onClick={() => handleSelectThumb(thumbImage, thumbIndex)}
+                >
+                  <img
+                    src={getOptimizedImageUrl(thumbImage, 144)}
+                    alt=""
+                    aria-hidden="true"
+                    width={52}
+                    height={52}
+                    onError={(event) => {
+                      applyImageFallback(event, productImages[productImages.length - 1]);
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </>
       ) : null}
     </ShopModal>
   );

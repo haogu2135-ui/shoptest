@@ -6469,3 +6469,63 @@ body .shopee-home-popconfirm.shop-popconfirm {
   background: #eef6f1;
 }
 
+/* Storefront card & hero visual polish */
+.shopee-home .shopee-product {
+  border: 1px solid #e4ebe4;
+  border-radius: 12px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.shopee-home .shopee-product:hover,
+.shopee-home .shopee-product:focus-within {
+  border-color: #c1d8c9;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(18, 71, 52, 0.1);
+}
+
+.shopee-home .shopee-product__imageWrap {
+  border-radius: 11px 11px 0 0;
+  overflow: hidden;
+  background: #f9fcfa;
+}
+
+.shopee-home .shopee-product__image {
+  transition: transform 0.24s ease;
+}
+
+.shopee-home .shopee-product:hover .shopee-product__image--primary {
+  transform: scale(1.03);
+}
+
+.shopee-home .shopee-categories button {
+  border: 1px solid #e4ebe4;
+  border-radius: 12px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.shopee-home .shopee-categories button:hover,
+.shopee-home .shopee-categories button:focus-visible {
+  border-color: #124734;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.09);
+}
+
+.shopee-home .shopee-hero__featuredCard {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.shopee-home .shopee-hero__featuredCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 40px rgba(10, 33, 24, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shopee-home .shopee-product,
+  .shopee-home .shopee-product__image,
+  .shopee-home .shopee-categories button,
+  .shopee-home .shopee-hero__featuredCard {
+    transition: none;
+    transform: none;
+  }
+}
+

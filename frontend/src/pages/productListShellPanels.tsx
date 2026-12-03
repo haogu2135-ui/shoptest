@@ -103,7 +103,7 @@ export type ProductListMainShellProps = {
   mobileSecondaryActionLabel: string;
   shopBestDealsActionLabel: string;
   shopQuickAddActionLabel: string;
-  openQuickAdd: (event: React.MouseEvent, product: Product) => void;
+  openQuickAdd: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
   usingCatalogSnapshot: boolean;
   refreshCatalogActionLabel: string;
   fetchProducts: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductFetchFilters) => void;
@@ -794,8 +794,8 @@ language,
         language={language}
         onClosePreview={() => setPreviewProduct(null)}
         onCloseQuickAdd={() => setQuickAddProduct(null)}
-        onPreviewPrimary={(event, product) => {
-          openQuickAdd(event, product);
+        onPreviewPrimary={(event, product, initialOptions) => {
+          openQuickAdd(event, product, initialOptions);
           setPreviewProduct(null);
         }}
         onQuickAddOk={submitQuickAdd}

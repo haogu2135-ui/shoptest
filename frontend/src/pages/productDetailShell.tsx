@@ -678,6 +678,7 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
         productImages={productImages}
         productName={productName}
         selectAdjacentGalleryImage={selectAdjacentGalleryImage}
+        selectGalleryImage={selectGalleryImage}
         selectedImage={selectedImage}
         setIsModalVisible={setIsModalVisible}
         t={t}

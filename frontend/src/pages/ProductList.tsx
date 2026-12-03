@@ -509,12 +509,12 @@ const ProductList: React.FC = () => {
     setPreviewProduct,
   });
 
-  const openQuickAddWithVariant = useCallback((event: React.MouseEvent, targetProduct: Product) => {
+  const openQuickAddWithVariant = useCallback((event: React.MouseEvent, targetProduct: Product, initialOptions?: Record<string, string>) => {
     const preselectedOptions = consumePreselectedQuickAddOptions(targetProduct);
-    openQuickAdd(event, targetProduct);
-    if (preselectedOptions) {
-      setQuickAddOptions(preselectedOptions);
-    }
+    const resolvedOptions = initialOptions && Object.keys(initialOptions).length > 0
+      ? initialOptions
+      : preselectedOptions || undefined;
+    openQuickAdd(event, targetProduct, resolvedOptions);
   }, [openQuickAdd]);
 
   const productCountLabel = loading
