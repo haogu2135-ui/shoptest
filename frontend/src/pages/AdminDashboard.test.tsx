@@ -1483,6 +1483,17 @@ describe('AdminDashboard mobile layout regression guards', () => {
         permissions: ['dashboard', 'orders', 'products', 'users', 'audit-logs', 'loyalty'],
       },
     });
+    (adminApi.getLoyaltySummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalAccounts: 0,
+        tierCounts: {},
+        activePointsTotal: 0,
+        lifetimePointsTotal: 0,
+        lifetimeIssuedPoints: 0,
+        lifetimeRedeemedPoints: 0,
+        lifetimeSpendTotal: 0,
+      },
+    });
     (adminApi.getDashboard as jest.Mock).mockResolvedValue({
       data: {
         totalRevenue: 2400,

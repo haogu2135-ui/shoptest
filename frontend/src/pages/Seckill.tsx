@@ -774,7 +774,7 @@ const Seckill: React.FC = () => {
   }, [productVariantsById, selected]);
 
   const selectedNormalizedOptionGroups = useMemo(
-    () => (Array.isArray(selected?.item.optionGroups) ? selected.item.optionGroups : []).map((group) => ({
+    () => (selected && Array.isArray(selected.item.optionGroups) ? selected.item.optionGroups : []).map((group) => ({
       name: group.name,
       values: group.values || group.options || [],
     })),
