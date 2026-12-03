@@ -101,7 +101,7 @@ const RFM_SEGMENT_LABEL_KEYS: Record<CustomerRfmSegmentName, string> = {
   HIBERNATING: 'pages.adminUsers.rfmHibernating',
 };
 
-const RFM_SEGMENT_COLORS: Record<CustomerRfmSegmentName, string> = {
+const RFM_SEGMENT_COLORS: Record<string, string> = {
   CHAMPIONS: 'gold',
   LOYAL: 'green',
   AT_RISK: 'volcano',

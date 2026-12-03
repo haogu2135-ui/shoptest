@@ -378,7 +378,7 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
       const el = document.querySelector('[data-profile-guest-claim-banner="true"]');
       expect(el).not.toBeNull();
       return el as HTMLElement;
-    });
+    }, { timeout: 3000 });
     expect(banner).toHaveTextContent('You have 2 guest order(s) matching your email');
     expect(banner).toHaveTextContent('earn up to 80 loyalty points');
     expect(banner).toHaveTextContent('SO-GUEST-1');

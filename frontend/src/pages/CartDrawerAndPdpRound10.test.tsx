@@ -642,6 +642,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
       price: 400,
       stock: 10,
       productStatus: 'ACTIVE',
+      selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
     };
     window.localStorage.setItem('shop-guest-cart', JSON.stringify([guestCartItem]));
     (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [variantProduct] });
@@ -659,11 +660,14 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
 
     const cartRender = renderWithProviders(<Cart />, ['/cart']);
-    const cartPromoInput = await screen.findByPlaceholderText('Ingresa el código promocional', {}, { timeout: 5000 });
+    await waitFor(() => {
+      expect(document.querySelector('.cart-page__promoInput')).not.toBeNull();
+    }, { timeout: 5000 });
+    const cartPromoInput = document.querySelector('.cart-page__promoInput') as HTMLInputElement;
     fireEvent.change(cartPromoInput, { target: { value: 'MIN500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
 
-    expect(await screen.findByText(/monto mínimo/i)).toBeInTheDocument();
+    expect(await screen.findByText(/El subtotal de tu carrito no alcanza el monto mínimo/i)).toBeInTheDocument();
     expect(screen.queryByText(/Order amount does not meet minimum spend/i)).not.toBeInTheDocument();
     cartRender.unmount();
 
@@ -682,13 +686,15 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
 
     renderWithProviders(<CartDrawer initialOpenRequest={{ id: 41, items: [guestCartItem] }} />, ['/products']);
-    const pillBtn = await screen.findByRole('button', { name: /优惠码|促销/i });
-    fireEvent.click(pillBtn);
-    const drawerInput = screen.getByPlaceholderText('输入优惠码');
+    await waitFor(() => {
+      expect(document.querySelector('.cart-drawer__promoPill')).not.toBeNull();
+    }, { timeout: 5000 });
+    fireEvent.click(document.querySelector('.cart-drawer__promoPill') as HTMLButtonElement);
+    const drawerInput = document.querySelector('.cart-drawer__promoInput') as HTMLInputElement;
     fireEvent.change(drawerInput, { target: { value: 'EXPIRED10' } });
-    fireEvent.click(screen.getByRole('button', { name: '应用' }));
+    fireEvent.click(document.querySelector('.cart-drawer__promoForm button[type="submit"]') as HTMLButtonElement);
 
-    expect(await screen.findByText(/已过期/)).toBeInTheDocument();
+    expect(await screen.findByText('该优惠码已过期。')).toBeInTheDocument();
     expect(screen.queryByText('Coupon has expired')).not.toBeInTheDocument();
   });
 
@@ -702,6 +708,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
       price: 400,
       stock: 10,
       productStatus: 'ACTIVE',
+      selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
     };
     window.localStorage.setItem('shop-guest-cart', JSON.stringify([guestItem]));
     (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [variantProduct] });
@@ -725,7 +732,9 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
 
     // Simulate checkout consuming or /cart clearing PENDING_CHECKOUT_PROMO_KEY while drawer is closed
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const closeBtn = document.querySelector('.shop-drawer__close') as HTMLButtonElement;
+    expect(closeBtn).not.toBeNull();
+    fireEvent.click(closeBtn);
     window.sessionStorage.removeItem(PENDING_CHECKOUT_PROMO_KEY);
 
     act(() => {

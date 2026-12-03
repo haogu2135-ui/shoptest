@@ -703,15 +703,17 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   useEffect(() => {
     if (!open || loading || hasStaleCartData || checkoutItems.length === 0 || promoApplyingRef.current) return;
     const hydratingCode = pendingHydratePromoCodeRef.current;
-    const activeCode = hydratingCode || appliedPromoPreview?.code.trim().toUpperCase() || '';
+    const activeCode = hydratingCode || appliedPromoPreviewRef.current?.code.trim().toUpperCase() || '';
     if (!activeCode) return;
     if (!hydratingCode && appliedPromoSignatureRef.current === checkoutCartSignature) return;
+    const currentStored = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase().slice(0, 64);
     if (hydratingCode) {
-      const currentStored = String(getSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY) || '').trim().toUpperCase().slice(0, 64);
       if (currentStored !== hydratingCode) {
         pendingHydratePromoCodeRef.current = '';
         return;
       }
+    } else if (!currentStored) {
+      return;
     }
 
     promoRequoteAbortRef.current?.abort();

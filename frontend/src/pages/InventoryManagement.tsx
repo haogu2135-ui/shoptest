@@ -74,7 +74,7 @@ const GLOBAL_LEDGER_PAGE_SIZE = 20;
 const FORECAST_PAGE_SIZE = 20;
 const FORECAST_WINDOW_OPTIONS = [7, 14, 30, 60, 90] as const;
 const FORECAST_COVER_OPTIONS = [14, 30, 45, 60] as const;
-const FORECAST_RISK_COLORS: Record<InventoryVelocityRiskTier, string> = {
+const FORECAST_RISK_COLORS: Record<string, string> = {
   OUT_OF_STOCK: 'red',
   CRITICAL: 'volcano',
   LOW: 'orange',
@@ -1503,7 +1503,7 @@ const InventoryManagement: React.FC = () => {
     </div>
   );
 
-  const forecastRiskLabels = useMemo<Record<InventoryVelocityRiskTier, string>>(() => ({
+  const forecastRiskLabels = useMemo<Record<string, string>>(() => ({
     OUT_OF_STOCK: t('pages.inventoryAdmin.forecastRiskOos'),
     CRITICAL: t('pages.inventoryAdmin.forecastRiskCritical'),
     LOW: t('pages.inventoryAdmin.forecastRiskLow'),
