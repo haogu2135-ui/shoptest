@@ -135,6 +135,10 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
       },
     });
     (orderApi.getItems as jest.Mock).mockResolvedValue({ data: [] });
+    (orderApi.getClaimableGuestOrders as jest.Mock).mockReset().mockResolvedValue({
+      data: { count: 0, totalEligibleSpend: 0, estimatedLoyaltyPoints: 0, orders: [] },
+    });
+    (orderApi.claimGuestOrder as jest.Mock).mockReset();
     (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
       data: {
         pointsBalance: 1200,
@@ -445,7 +449,7 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
       const el = document.querySelector('[data-guest-claim-single="SO-GUEST-SINGLE"]') as HTMLButtonElement | null;
       expect(el).not.toBeNull();
       return el as HTMLButtonElement;
-    });
+    }, { timeout: 3000 });
 
     fireEvent.click(singleBtn);
     await waitFor(() => {

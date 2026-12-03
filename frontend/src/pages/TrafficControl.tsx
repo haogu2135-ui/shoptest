@@ -8,14 +8,13 @@ import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { AdminTrafficControlStatus } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import {
   TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION,
   TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSkeleton from '../components/ShopSkeleton';
@@ -45,18 +44,17 @@ const TrafficControl: React.FC = () => {
   const { t, language } = useLanguage();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const [status, setStatus] = useState<AdminTrafficControlStatus | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const mountedRef = useRef(true);
   const statusFetchSeqRef = useRef(0);
   const statusAbortRef = useRef<AbortController | null>(null);
   const actionRef = useRef(false);
   const [actionPending, setActionPending] = useState(false);
-  const canClearRateLimit = hasAdminPermission(adminPermissions, currentRole, TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION);
-  const canResetCircuit = hasAdminPermission(adminPermissions, currentRole, TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION);
+  const canClearRateLimit = hasPermission(TRAFFIC_CONTROL_RATE_LIMIT_CLEAR_PERMISSION);
+  const canResetCircuit = hasPermission(TRAFFIC_CONTROL_CIRCUIT_RESET_PERMISSION);
   const actionDisabled = !status || loading || Boolean(loadError) || actionPending;
 
   const loadStatus = useCallback(async () => {
@@ -100,26 +98,6 @@ const TrafficControl: React.FC = () => {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const resetCircuit = useCallback(async (name?: string) => {
     if (!mountedRef.current || actionRef.current) return;
@@ -186,6 +164,7 @@ const TrafficControl: React.FC = () => {
         title: t('pages.trafficControl.name'),
         dataIndex: 'name',
         key: 'name',
+        onCell: () => ({ 'data-label': t('pages.trafficControl.name') } as React.TdHTMLAttributes<HTMLElement>),
         render: (value: string) => <Text strong>{value}</Text>,
       },
       {
@@ -193,6 +172,7 @@ const TrafficControl: React.FC = () => {
         dataIndex: 'state',
         key: 'state',
         width: 120,
+        onCell: () => ({ 'data-label': t('common.status') } as React.TdHTMLAttributes<HTMLElement>),
         render: (value: string) => <ShopTag color={stateColor(value)}>{circuitStateLabels[value as keyof typeof circuitStateLabels] || value}</ShopTag>,
       },
       {
@@ -200,23 +180,27 @@ const TrafficControl: React.FC = () => {
         dataIndex: 'failureCount',
         key: 'failureCount',
         width: 90,
+        onCell: () => ({ 'data-label': t('pages.trafficControl.failures') } as React.TdHTMLAttributes<HTMLElement>),
       },
       {
         title: t('pages.trafficControl.halfOpenSuccess'),
         dataIndex: 'halfOpenSuccessCount',
         key: 'halfOpenSuccessCount',
         width: 110,
+        onCell: () => ({ 'data-label': t('pages.trafficControl.halfOpenSuccess') } as React.TdHTMLAttributes<HTMLElement>),
       },
       {
         title: t('pages.trafficControl.openedUntil'),
         dataIndex: 'openedUntil',
         key: 'openedUntil',
+        onCell: () => ({ 'data-label': t('pages.trafficControl.openedUntil') } as React.TdHTMLAttributes<HTMLElement>),
         render: (value?: string) => formatSafeDateTime(value, dateLocale, '-'),
       },
       {
         title: t('pages.trafficControl.lastFailure'),
         dataIndex: 'lastFailureMessage',
         key: 'lastFailureMessage',
+        onCell: () => ({ 'data-label': t('pages.trafficControl.lastFailure') } as React.TdHTMLAttributes<HTMLElement>),
         render: (value?: string) => value || '-',
       },
     ];
@@ -226,6 +210,7 @@ const TrafficControl: React.FC = () => {
         title: t('common.actions'),
         key: 'action',
         width: 110,
+        onCell: () => ({ 'data-label': t('common.actions') } as React.TdHTMLAttributes<HTMLElement>),
         render: (_, row) => {
           const resetActionLabel = `${t('pages.trafficControl.reset')}: ${row.name}`;
           return (
@@ -397,6 +382,7 @@ const TrafficControl: React.FC = () => {
         {loadError && !status ? null : <ShopCard title={<span><ThunderboltOutlined /> {t('pages.trafficControl.circuitBreakers')}</span>} className="traffic-control__card">
           {status?.circuits?.length ? (
             <Table
+              className="admin-shared-card-table"
               rowKey="name"
               columns={columns}
               dataSource={status.circuits}

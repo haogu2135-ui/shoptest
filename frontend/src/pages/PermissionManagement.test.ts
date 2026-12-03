@@ -23,7 +23,10 @@ describe('PermissionManagement role editor layout guards', () => {
     expect(pageSource).toContain('toggleGroupPermissions');
     expect(pageSource).toContain('className="permission-management-page__permissionGrid"');
     expect(pageSource).toContain('name="status"');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('className="permission-management-page__table admin-shared-card-table"');
+    expect(pageSource.match(/data-label/g)?.length).toBeGreaterThanOrEqual(6);
     expect(pageSource).not.toContain("getLocalStorageItem('role')");
     expect(pageSource).toContain('csvRow(row)');
     expect(pageSource).toContain('COLLAPSED_PERMISSION_TAG_LIMIT = 8');

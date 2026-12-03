@@ -49,5 +49,7 @@ describe('LogisticsCarrierManagement readiness panel guards', () => {
     expect(pageSource).toContain("'data-label':");
     expect(pageSource).toContain('maxLength={100} showCount');
     expect(pageSource).toContain('maxLength={64} showCount');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
   });
 });

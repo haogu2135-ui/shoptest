@@ -8,16 +8,14 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import { CheckCircleOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
-import { adminApi } from '../api/admin';
 import type { LogisticsCarrier } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
   LOGISTICS_CARRIERS_DELETE_PERMISSION,
   LOGISTICS_CARRIERS_WRITE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
@@ -53,8 +51,7 @@ const LogisticsCarrierManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [editingCarrier, setEditingCarrier] = useState<LogisticsCarrier | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const carriersRequestSeqRef = useRef(0);
   const carriersAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -62,8 +59,8 @@ const LogisticsCarrierManagement: React.FC = () => {
   const [mutationPending, setMutationPending] = useState(false);
   const [form] = Form.useForm<LogisticsCarrierFormValues>();
   const { t, language } = useLanguage();
-  const canWriteCarriers = hasAdminPermission(adminPermissions, currentRole, LOGISTICS_CARRIERS_WRITE_PERMISSION);
-  const canDeleteCarriers = hasAdminPermission(adminPermissions, currentRole, LOGISTICS_CARRIERS_DELETE_PERMISSION);
+  const canWriteCarriers = hasPermission(LOGISTICS_CARRIERS_WRITE_PERMISSION);
+  const canDeleteCarriers = hasPermission(LOGISTICS_CARRIERS_DELETE_PERMISSION);
   const carrierActionDisabled = loading || Boolean(carrierLoadError) || !carrierSnapshotLoaded || mutationPending;
   const carrierActionUnavailableMessage = carrierLoadError || (loading ? t('common.loading') : t('pages.logisticsCarriers.fetchFailed'));
   const formatCarrierStatus = useCallback((status?: string) => {
@@ -186,26 +183,6 @@ const LogisticsCarrierManagement: React.FC = () => {
   useEffect(() => {
     fetchCarriers();
   }, [fetchCarriers]);
-
-  useEffect(() => {
-    let disposed = false;
-    const abortController = createApiAbortController();
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (disposed || abortController.signal.aborted) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      });
-    return () => {
-      disposed = true;
-      abortController.abort();
-    };
-  }, []);
 
   const openModal = (carrier?: LogisticsCarrier) => {
     if (!canWriteCarriers) {

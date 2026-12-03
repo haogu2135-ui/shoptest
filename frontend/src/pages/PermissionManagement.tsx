@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import type { AdminRole } from '../types';
 import {
   ADMIN_NAV_PAGE_PERMISSIONS,
@@ -30,8 +31,6 @@ import {
   SYSTEM_PAGE_PERMISSION,
   SYSTEM_STATUS_PERMISSION,
   adminPermissionLabelKey,
-  getEffectiveRole,
-  isSuperAdminRole,
 } from '../utils/roles';
 import { csvRow } from '../utils/csvExport';
 import { downloadBlob } from '../utils/adminDownload';
@@ -125,20 +124,29 @@ const PermissionManagement: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [pendingDeactivatePayload, setPendingDeactivatePayload] = useState<Partial<AdminRole> | null>(null);
   const [expandedRoleCodes, setExpandedRoleCodes] = useState<Record<string, boolean>>({});
-  const [currentRole, setCurrentRole] = useState('');
-  const [permissionCheckStatus, setPermissionCheckStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const {
+    loaded: permissionsLoaded,
+    error: permissionError,
+    isSuperAdmin,
+    reloadPermissions,
+  } = useAdminPermissions();
+  const permissionCheckStatus: 'loading' | 'ready' | 'error' = !permissionsLoaded
+    ? 'loading'
+    : permissionError
+      ? 'error'
+      : 'ready';
   const [form] = Form.useForm();
   const selectedPermissions = (Form.useWatch('permissions', form) as string[] | undefined) || [];
   const selectedStatus = Form.useWatch('status', form) as string | undefined;
   const navigate = useNavigate();
   const { t, language } = useLanguage();
-  const roleActionDisabled = loading || Boolean(roleLoadError) || !roleSnapshotLoaded;
-  const roleActionUnavailableMessage = roleLoadError || (loading ? t('common.loading') : t('pages.permissions.fetchFailed'));
+  const effectiveLoadError = roleLoadError || permissionError;
+  const roleActionDisabled = loading || Boolean(effectiveLoadError) || !roleSnapshotLoaded;
+  const roleActionUnavailableMessage = effectiveLoadError || (loading ? t('common.loading') : t('pages.permissions.fetchFailed'));
 
   const mountedRef = useRef(true);
   const roleFetchSeqRef = useRef(0);
   const roleAbortRef = useRef<AbortController | null>(null);
-  const permissionAbortRef = useRef<AbortController | null>(null);
   const savingRef = useRef(false);
 
   const formatPermissionLabel = useCallback((permission: string) => {
@@ -196,49 +204,23 @@ const PermissionManagement: React.FC = () => {
       roleFetchSeqRef.current += 1;
       roleAbortRef.current?.abort();
       roleAbortRef.current = null;
-      permissionAbortRef.current?.abort();
-      permissionAbortRef.current = null;
       savingRef.current = false;
     };
   }, []);
 
   useEffect(() => {
-    permissionAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionAbortRef.current = abortController;
-    setPermissionCheckStatus('loading');
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((res) => {
-        if (!mountedRef.current || abortController.signal.aborted) return;
-        setCurrentRole(getEffectiveRole(res.data.role, res.data.roleCode));
-        setPermissionCheckStatus('ready');
-      })
-      .catch((err: unknown) => {
-        if (!mountedRef.current || abortController.signal.aborted) return;
-        const errorMessage = getApiErrorMessage(err, t('pages.permissions.fetchFailed'), language);
-        setRoleLoadError(errorMessage);
-        setPermissionCheckStatus('error');
-        setLoading(false);
-      })
-      .finally(() => {
-        if (permissionAbortRef.current === abortController) {
-          permissionAbortRef.current = null;
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, [language, t]);
-
-  useEffect(() => {
+    if (permissionCheckStatus === 'error') {
+      setLoading(false);
+      return;
+    }
     if (permissionCheckStatus !== 'ready') return;
-    if (!isSuperAdminRole(currentRole)) {
+    if (!isSuperAdmin) {
       message.error(t('pages.permissions.superAdminOnly'));
       navigate('/admin/users', { replace: true });
       return;
     }
     loadRoles();
-  }, [currentRole, loadRoles, navigate, permissionCheckStatus, t]);
+  }, [isSuperAdmin, loadRoles, navigate, permissionCheckStatus, t]);
 
   const filteredRoles = useMemo(() => {
     const text = keyword.trim().toLowerCase();
@@ -361,8 +343,8 @@ const PermissionManagement: React.FC = () => {
   const exportActionLabel = `${pageLabel}: ${t('pages.permissions.export')}`;
   const saveRoleActionLabel = `${t('common.save')}: ${roleEditorLabel}`;
   const cancelRoleActionLabel = `${t('common.cancel')}: ${roleEditorLabel}`;
-  const showInitialRoleLoading = loading && !roleSnapshotLoaded;
-  const roleSnapshotUnavailable = Boolean(roleLoadError) && !roleSnapshotLoaded;
+  const showInitialRoleLoading = (permissionCheckStatus === 'loading' || loading) && !roleSnapshotLoaded && !effectiveLoadError;
+  const roleSnapshotUnavailable = Boolean(effectiveLoadError) && !roleSnapshotLoaded;
   const canRenderRoleSnapshot = !showInitialRoleLoading && !roleSnapshotUnavailable;
   const hasKeywordFilter = keyword.trim().length > 0;
   const isDeactivatingActiveRole = Boolean(
@@ -396,13 +378,24 @@ const PermissionManagement: React.FC = () => {
         />
       ) : null}
 
-      {roleLoadError && !roleSnapshotLoaded ? (
+      {effectiveLoadError && !roleSnapshotLoaded ? (
         <div className="permission-management-page__error" data-admin-permissions-load-recovery="true">
           <PageError
             title={t('pages.permissions.fetchFailed')}
-            description={roleLoadError}
+            description={effectiveLoadError}
             actions={[
-              { key: 'retry', label: t('common.retry'), onClick: () => { void loadRoles(); }, type: 'primary' },
+              {
+                key: 'retry',
+                label: t('common.retry'),
+                onClick: () => {
+                  if (permissionError) {
+                    void reloadPermissions();
+                  } else {
+                    void loadRoles();
+                  }
+                },
+                type: 'primary',
+              },
               { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
               { key: 'users', label: t('adminLayout.users'), onClick: () => navigate('/admin/users'), type: 'default' },
               { key: 'system', label: t('pages.adminDashboard.paymentReturnOps.providerReadinessAction'), onClick: () => navigate('/admin/system'), type: 'default' },
@@ -455,7 +448,7 @@ const PermissionManagement: React.FC = () => {
       />
 
       <Table
-        className="permission-management-page__table"
+        className="permission-management-page__table admin-shared-card-table"
         rowKey="code"
         loading={loading}
         dataSource={filteredRoles}
@@ -479,12 +472,24 @@ const PermissionManagement: React.FC = () => {
           ),
         } : undefined}
         columns={[
-          { title: t('pages.permissions.roleCode'), dataIndex: 'code', width: 160, render: (value) => <ShopTag color="purple">{value}</ShopTag> },
-          { title: t('pages.permissions.roleName'), dataIndex: 'name', width: 170 },
+          {
+            title: t('pages.permissions.roleCode'),
+            dataIndex: 'code',
+            width: 160,
+            onCell: () => ({ 'data-label': t('pages.permissions.roleCode') } as React.TdHTMLAttributes<HTMLElement>),
+            render: (value) => <ShopTag color="purple">{value}</ShopTag>,
+          },
+          {
+            title: t('pages.permissions.roleName'),
+            dataIndex: 'name',
+            width: 170,
+            onCell: () => ({ 'data-label': t('pages.permissions.roleName') } as React.TdHTMLAttributes<HTMLElement>),
+          },
           {
             title: t('common.status'),
             dataIndex: 'status',
             width: 105,
+            onCell: () => ({ 'data-label': t('common.status') } as React.TdHTMLAttributes<HTMLElement>),
             render: (value?: string) => {
               const normalized = String(value || 'ACTIVE').trim().toUpperCase();
               return (
@@ -494,10 +499,17 @@ const PermissionManagement: React.FC = () => {
               );
             },
           },
-          { title: t('pages.permissions.description'), dataIndex: 'description', width: 220, render: (value) => value || '-' },
+          {
+            title: t('pages.permissions.description'),
+            dataIndex: 'description',
+            width: 220,
+            onCell: () => ({ 'data-label': t('pages.permissions.description') } as React.TdHTMLAttributes<HTMLElement>),
+            render: (value) => value || '-',
+          },
           {
             title: t('pages.permissions.permissionPages'),
             dataIndex: 'permissions',
+            onCell: () => ({ 'data-label': t('pages.permissions.permissionPages') } as React.TdHTMLAttributes<HTMLElement>),
             render: (permissions: string[] | undefined, role: AdminRole) => {
               const list = permissions || [];
               const pageCount = list.filter((perm) => NAV_PERMISSION_SET.has(perm)).length;
@@ -543,6 +555,7 @@ const PermissionManagement: React.FC = () => {
           {
             title: t('common.actions'),
             width: 120,
+            onCell: () => ({ 'data-label': t('common.actions') } as React.TdHTMLAttributes<HTMLElement>),
             render: (_, role) => {
               if (isReservedRole(role)) return <ShopTag>{t('pages.permissions.systemRole')}</ShopTag>;
               const roleLabel = role.name || role.code;

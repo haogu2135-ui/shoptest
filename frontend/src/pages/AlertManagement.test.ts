@@ -20,7 +20,8 @@ describe('AlertManagement responsive table guard', () => {
 
   it('gives the primary alert column a readable width before horizontal table details', () => {
     expect(pageSource).toMatch(/title:\s*t\('pages\.alertAdmin\.alert'\),[\s\S]*?dataIndex:\s*'title',[\s\S]*?key:\s*'title',[\s\S]*?width:\s*320,[\s\S]*?className:\s*'alert-management__alertColumn'/);
-    expect(pageSource).toContain('className="shop-admin-selection-table alert-management__table"');
+    expect(pageSource).toContain('className="shop-admin-selection-table alert-management__table admin-shared-card-table"');
+    expect(pageSource).toContain('className="shop-admin-selection-table admin-shared-card-table"');
     expect(pageSource).toContain('scroll={{ x: 1280 }}');
     expect(pageSource).not.toContain('ShopTextArea');
   });
@@ -37,13 +38,15 @@ describe('AlertManagement responsive table guard', () => {
     expect(f2762Css).toMatch(/\.alert-management__table \.alert-management__alertColumn\s*\{[\s\S]*?width:\s*320px;[\s\S]*?min-width:\s*320px;[\s\S]*?max-width:\s*320px;/);
   });
 
-  it('cancels stale alert and permission reads', () => {
+  it('cancels stale alert reads, wires roving tablist and selection labels, and uses useAdminPermissions', () => {
     expect(pageSource).toContain('const dataAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('dataAbortRef.current?.abort();');
     expect(pageSource).toContain('}, { signal: abortController.signal }),');
     expect(pageSource).toContain('adminApi.getAlertSummary({ signal: abortController.signal })');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
-    expect(pageSource).toContain('permissionsAbortRef.current?.abort();');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain("import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';");
+    expect(pageSource).toContain('labelTableSelectionCheckbox(checkboxNode, selectAllVisibleEmailDeliveriesLabel)');
   });
 });
 

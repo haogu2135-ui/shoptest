@@ -1,18 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopSegmented from '../components/ShopSegmented';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import { CheckCircleOutlined, LinkOutlined, NotificationOutlined, ReloadOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { stripUnsafeHtml } from '../utils/sanitizeHtml';
-import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getApiErrorMessage } from '../utils/apiError';
-import { NOTIFICATIONS_BROADCAST_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { NOTIFICATIONS_BROADCAST_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
@@ -35,11 +34,18 @@ type PermissionStatus = 'loading' | 'ready' | 'error';
 const NotificationManagement: React.FC = () => {
   const [form] = Form.useForm();
   const [sending, setSending] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>('loading');
+  const {
+    loaded: permissionsLoaded,
+    error: permissionsError,
+    hasPermission,
+    reloadPermissions,
+  } = useAdminPermissions();
+  const permissionStatus: PermissionStatus = !permissionsLoaded
+    ? 'loading'
+    : permissionsError
+      ? 'error'
+      : 'ready';
   const mountedRef = useRef(true);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const broadcastRef = useRef(false);
   const [broadcastPending, setBroadcastPending] = useState(false);
   const { t, language } = useLanguage();
@@ -48,45 +54,15 @@ const NotificationManagement: React.FC = () => {
   const notificationTitle = Form.useWatch('title', form) || '';
   const messageContent = Form.useWatch('message', form) || '';
   const canBroadcastNotifications = permissionStatus === 'ready'
-    && hasAdminPermission(adminPermissions, currentRole, NOTIFICATIONS_BROADCAST_PERMISSION);
-
-  const loadPermissions = useCallback(async () => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    setPermissionStatus('loading');
-    try {
-      const response = await adminApi.getMyPermissions({ signal: abortController.signal });
-      if (!isCurrentRequest()) return;
-      setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-      setAdminPermissions(response.data.permissions || []);
-      setPermissionStatus('ready');
-    } catch (error: unknown) {
-      if (!isCurrentRequest()) return;
-      reportNonBlockingError('NotificationManagement.loadPermissions', error);
-      setCurrentRole('');
-      setAdminPermissions([]);
-      setPermissionStatus('error');
-    } finally {
-      if (permissionsAbortRef.current === abortController) {
-        permissionsAbortRef.current = null;
-      }
-    }
-  }, []);
+    && hasPermission(NOTIFICATIONS_BROADCAST_PERMISSION);
 
   useEffect(() => {
     mountedRef.current = true;
-    void loadPermissions();
     return () => {
       mountedRef.current = false;
-      permissionsAbortRef.current?.abort();
-      permissionsAbortRef.current = null;
       broadcastRef.current = false;
     };
-  }, [loadPermissions]);
+  }, []);
 
   const previewHtml = useMemo(() => stripUnsafeHtml(messageContent), [messageContent]);
   const safePreviewHtml = useMemo(
@@ -213,7 +189,7 @@ const NotificationManagement: React.FC = () => {
               className="notification-management__formField"
               message={t('pages.notificationAdmin.permissionLoadFailed')}
               action={(
-                <ShopButton size="small" icon={<ReloadOutlined />} onClick={loadPermissions}>
+                <ShopButton size="small" icon={<ReloadOutlined />} onClick={() => { void reloadPermissions(); }}>
                   {t('pages.notificationAdmin.permissionRetry')}
                 </ShopButton>
               )}

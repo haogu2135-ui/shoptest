@@ -417,4 +417,34 @@ describe('AlertManagement permissions error recovery & Email Deliveries tab', ()
       { signal: expect.any(AbortSignal) },
     );
   });
+
+  it('supports roving tabindex keyboard navigation on alert tabs and labels Email Deliveries select-all checkbox', async () => {
+    render(
+      <MemoryRouter>
+        <AlertManagement />
+      </MemoryRouter>,
+    );
+
+    const alertsTab = await screen.findByRole('tab', { name: /System Alerts/i });
+    const emailTab = screen.getByRole('tab', { name: /Email Deliveries/i });
+    expect(alertsTab).toHaveAttribute('tabindex', '0');
+    expect(emailTab).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(alertsTab, { key: 'ArrowRight' });
+
+    await waitFor(() => {
+      expect(emailTab).toHaveAttribute('aria-selected', 'true');
+      expect(emailTab).toHaveAttribute('tabindex', '0');
+      expect(alertsTab).toHaveAttribute('tabindex', '-1');
+    });
+
+    expect(await screen.findByText('buyer@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Email Deliveries: Replay selected' })).toBeInTheDocument();
+
+    fireEvent.keyDown(emailTab, { key: 'Home' });
+    await waitFor(() => {
+      expect(alertsTab).toHaveAttribute('aria-selected', 'true');
+      expect(alertsTab).toHaveAttribute('tabindex', '0');
+    });
+  });
 });

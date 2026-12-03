@@ -26,7 +26,8 @@ describe('NotificationManagement readiness checklist guards', () => {
 
   it('blocks broadcast controls until permissions are verified', () => {
     expect(pageSource).toContain("type PermissionStatus = 'loading' | 'ready' | 'error';");
-    expect(pageSource).toContain("const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>('loading');");
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
     expect(pageSource).toContain("const canBroadcastNotifications = permissionStatus === 'ready'");
     expect(pageSource).toContain('const permissionGateActive = permissionStatus !== \'ready\' || !canBroadcastNotifications || broadcastPending;');
     expect(pageSource).toContain('disabled={permissionGateActive}');
@@ -52,12 +53,10 @@ describe('NotificationManagement readiness checklist guards', () => {
     expect(f3519Css).not.toMatch(/scrollbar-width:\s*none/);
   });
 
-  it('cancels stale permission reads and ignores unmounted results', () => {
-    expect(pageSource).toContain('const permissionsAbortRef = useRef<AbortController | null>(null);');
-    expect(pageSource).toContain('permissionsAbortRef.current?.abort();');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+  it('delegates permission loading to useAdminPermissions and cleans up on unmount', () => {
+    expect(pageSource).toContain('useAdminPermissions()');
+    expect(pageSource).toContain('reloadPermissions');
     expect(pageSource).toContain('mountedRef.current = false;');
-    expect(pageSource).toContain('if (!isCurrentRequest()) return;');
   });
 
   it('latches broadcasts and suppresses post-unmount feedback and DOM events', () => {

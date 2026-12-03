@@ -58,6 +58,11 @@ describe('TrafficControl source guards', () => {
   });
 
   it('uses ShopSkeleton for initial loading without wrapping the page in a live status region', () => {
+    expect(pageSource).toContain('const [loading, setLoading] = useState(true);');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('className="admin-shared-card-table"');
+    expect(pageSource.match(/data-label/g)?.length).toBeGreaterThanOrEqual(6);
     expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
     expect(pageSource).not.toContain('ShopSpin');
     expect(pageSource).not.toContain('role="status"');

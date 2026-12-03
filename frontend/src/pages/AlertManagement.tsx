@@ -531,6 +531,7 @@ const AlertManagement: React.FC = () => {
       key: 'title',
       width: 320,
       className: 'alert-management__alertColumn',
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.alert')),
       render: (_, record) => (
         <div className="alert-management__titleCell">
           <Text strong>{record.title}</Text>
@@ -543,6 +544,7 @@ const AlertManagement: React.FC = () => {
       dataIndex: 'severity',
       key: 'severity',
       width: 110,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.severity')),
       render: (value: string) => <ShopTag color={severityColor(value)}>{alertSeverityLabels[value as keyof typeof alertSeverityLabels] || value}</ShopTag>,
     },
     {
@@ -550,6 +552,7 @@ const AlertManagement: React.FC = () => {
       dataIndex: 'status',
       key: 'status',
       width: 130,
+      onCell: () => emailDeliveryCell(t('common.status')),
       render: (value: string) => <ShopTag color={statusColor(value)}>{alertStatusLabels[value as keyof typeof alertStatusLabels] || value}</ShopTag>,
     },
     {
@@ -557,6 +560,7 @@ const AlertManagement: React.FC = () => {
       dataIndex: 'category',
       key: 'category',
       width: 150,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.category')),
       render: (value: string) => <ShopTag>{alertCategoryLabels[value as keyof typeof alertCategoryLabels] || value}</ShopTag>,
     },
     {
@@ -564,18 +568,21 @@ const AlertManagement: React.FC = () => {
       dataIndex: 'occurrenceCount',
       key: 'occurrenceCount',
       width: 80,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.count')),
     },
     {
       title: t('pages.alertAdmin.lastSeen'),
       dataIndex: 'lastSeenAt',
       key: 'lastSeenAt',
       width: 190,
+      onCell: () => emailDeliveryCell(t('pages.alertAdmin.lastSeen')),
       render: formatTime,
     },
     {
       title: t('common.actions'),
       key: 'actions',
       width: 180,
+      onCell: () => emailDeliveryCell(t('common.actions')),
       render: (_, record) => {
         const alertLabel = alertDisplayLabel(record);
         const ackActionLabel = `${t('pages.alertAdmin.ack')}: ${alertLabel}`;
@@ -917,6 +924,7 @@ const AlertManagement: React.FC = () => {
   const categoryFilterInputLabel = `${t('pages.alertAdmin.category')}: ${t('pages.alertAdmin.title')}, ${currentCategoryLabel}`;
   const applyAlertFilterActionLabel = `${t('pages.alertAdmin.filter')}: ${activeAlertFilterLabel}`;
   const selectAllVisibleAlertsLabel = t('pages.alertAdmin.selectAllVisibleAlerts');
+  const selectAllVisibleEmailDeliveriesLabel = `${t('pages.alertAdmin.tabEmailDeliveries')}: ${t('pages.alertAdmin.emailBatchReplay')}`;
   const selectedAlertSummaryLabel = t('pages.alertAdmin.selectedSummary', { selected: selectedAlertIds.length, open: selectedOpenIds.length, unresolved: selectedUnresolvedIds.length });
   const batchAckActionLabel = `${t('pages.alertAdmin.batchAck')}: ${selectedOpenIds.length}`;
   const batchResolveActionLabel = `${t('pages.alertAdmin.batchResolve')}: ${selectedUnresolvedIds.length}`;
@@ -949,7 +957,7 @@ const AlertManagement: React.FC = () => {
             title={t('pages.alertAdmin.permissionsLoadFailed')}
             description={permissionsError}
             actions={[
-              { key: 'retry', label: t('common.retry'), onClick: () => { loadPermissions(); }, type: 'primary' },
+              { key: 'retry', label: t('common.retry'), onClick: () => { void reloadPermissions(); }, type: 'primary' },
               { key: 'dashboard', label: t('pages.adminDashboard.title'), onClick: () => navigate('/admin'), type: 'default' },
             ]}
           />
@@ -971,20 +979,42 @@ const AlertManagement: React.FC = () => {
           <div className="admin-ops-panel__header" role="tablist" aria-label={t('pages.alertAdmin.title')}>
             <ShopSpace wrap>
               <ShopButton
+                id={getAlertTabId('alerts')}
                 role="tab"
                 aria-selected={activeTab === 'alerts'}
+                aria-controls={getAlertPanelId('alerts')}
+                tabIndex={activeTab === 'alerts' ? 0 : -1}
                 type={activeTab === 'alerts' ? 'primary' : 'default'}
                 icon={<AlertOutlined />}
                 onClick={() => setActiveTab('alerts')}
+                onKeyDown={(event) => {
+                  handleRovingTablistKeyDown(event, {
+                    tabKeys: ALERT_ADMIN_TABS,
+                    activeKey: activeTab,
+                    onActivate: (nextKey) => setActiveTab(nextKey as AlertAdminTab),
+                    getTabElementId: (key) => getAlertTabId(key as AlertAdminTab),
+                  });
+                }}
               >
                 {t('pages.alertAdmin.tabAlerts')}
               </ShopButton>
               <ShopButton
+                id={getAlertTabId('emailDeliveries')}
                 role="tab"
                 aria-selected={activeTab === 'emailDeliveries'}
+                aria-controls={getAlertPanelId('emailDeliveries')}
+                tabIndex={activeTab === 'emailDeliveries' ? 0 : -1}
                 type={activeTab === 'emailDeliveries' ? 'primary' : 'default'}
                 icon={<MailOutlined />}
                 onClick={() => setActiveTab('emailDeliveries')}
+                onKeyDown={(event) => {
+                  handleRovingTablistKeyDown(event, {
+                    tabKeys: ALERT_ADMIN_TABS,
+                    activeKey: activeTab,
+                    onActivate: (nextKey) => setActiveTab(nextKey as AlertAdminTab),
+                    getTabElementId: (key) => getAlertTabId(key as AlertAdminTab),
+                  });
+                }}
               >
                 {t('pages.alertAdmin.tabEmailDeliveries')}
               </ShopButton>
@@ -992,7 +1022,12 @@ const AlertManagement: React.FC = () => {
           </div>
 
           {activeTab === 'emailDeliveries' ? (
-            <div className="admin-ops-shell" role="tabpanel" aria-label={t('pages.alertAdmin.tabEmailDeliveries')}>
+            <div
+              id={getAlertPanelId('emailDeliveries')}
+              className="admin-ops-shell"
+              role="tabpanel"
+              aria-labelledby={getAlertTabId('emailDeliveries')}
+            >
               {emailDeliverySummary ? (
                 <div className="admin-ops-stats">
                   <div className="admin-ops-stats__card">
@@ -1114,13 +1149,14 @@ const AlertManagement: React.FC = () => {
 
                 {emailDeliveries.length > 0 || emailDeliveryLoading ? (
                   <Table<AdminEmailDeliveryItem>
-                    className="admin-shared-card-table"
+                    className="shop-admin-selection-table admin-shared-card-table"
                     rowKey="id"
                     loading={emailDeliveryLoading}
                     columns={emailDeliveryColumns}
                     dataSource={emailDeliveries}
                     rowSelection={canResolveAlerts ? {
                       columnWidth: 52,
+                      columnTitle: (checkboxNode) => labelTableSelectionCheckbox(checkboxNode, selectAllVisibleEmailDeliveriesLabel),
                       selectedRowKeys: selectedEmailIds,
                       onChange: (keys) => {
                         const normalizedIds: number[] = [];
@@ -1214,7 +1250,12 @@ const AlertManagement: React.FC = () => {
               </ShopModal>
             </div>
           ) : (
-            <>
+            <div
+              id={getAlertPanelId('alerts')}
+              className="admin-ops-shell"
+              role="tabpanel"
+              aria-labelledby={getAlertTabId('alerts')}
+            >
         {loadError && (summary || alerts.length > 0) ? (
           <ShopAlert
             className="alert-management__alert"
@@ -1429,7 +1470,7 @@ const AlertManagement: React.FC = () => {
 
           {alerts.length ? (
             <Table<SystemAlert>
-              className="shop-admin-selection-table alert-management__table"
+              className="shop-admin-selection-table alert-management__table admin-shared-card-table"
               rowKey="id"
               loading={loading}
               columns={columns}
@@ -1525,7 +1566,7 @@ const AlertManagement: React.FC = () => {
         </ShopCard>
           </>
         )}
-            </>
+            </div>
           )}
         </>
       )}
