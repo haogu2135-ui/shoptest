@@ -11,8 +11,11 @@ import type {
   CartMergeResponse,
   Category,
   CategoryPublic,
+  ClaimableGuestOrdersResponse,
   CouponPublic,
   CouponQuote,
+  GuestOrderClaimRequest,
+  GuestOrderClaimResponse,
   GuestOrderCredentials,
   GuestPromoQuoteRequest,
   GuestPromoQuoteResponse,
@@ -783,6 +786,24 @@ export const orderApi = {
             `/orders/me/by-number/${encodeURIComponent(normalizedOrderNo)}`,
             withRequestOptions({}, options),
         );
+    },
+    getClaimableGuestOrders: (options?: ApiRequestOptions) =>
+        api.get<ClaimableGuestOrdersResponse>('/orders/me/claimable-guest-orders', withRequestOptions({}, options)),
+    claimGuestOrder: (payload: GuestOrderClaimRequest, options?: ApiRequestOptions) => {
+        const normalizedOrderNo = normalizeOrderTrackingNumber(payload?.orderNo || '');
+        const claimAll = Boolean(payload?.claimAll);
+        if (!normalizedOrderNo && !claimAll) {
+            return Promise.reject(new Error('Order number or claimAll is required'));
+        }
+        const body: GuestOrderClaimRequest = {
+            ...(normalizedOrderNo ? { orderNo: normalizedOrderNo } : {}),
+            ...(claimAll ? { claimAll: true } : {}),
+        };
+        return api.post<GuestOrderClaimResponse>(
+            '/orders/me/claim-guest-order',
+            body,
+            withRequestOptions({}, options),
+        ).finally(clearOrderTrackCache);
     },
     track: (orderNo: string, email = '', options?: ApiRequestOptions) => {
         const normalizedOrderNo = normalizeOrderTrackingNumber(orderNo);

@@ -250,3 +250,18 @@
 .shop-select__popup--searchable .shop-select__empty {
   flex: 0 0 auto;
 }
+
+@media (max-width: 768px) {
+  .shop-select__searchInput {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .shop-select__clear {
+    right: 20px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

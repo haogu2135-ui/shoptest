@@ -14,6 +14,7 @@ import type {
   AdminEmailDeliveryReplayResponse,
   AdminInventoryLedgerCsvExportResult,
   AdminInventoryLedgerPage,
+  AdminInventoryVelocityForecastCsvExportResult,
   AdminLogPreviewResponse,
   AdminLoyaltyAccountPage,
   AdminLoyaltyAdjustRequest,
@@ -22,6 +23,11 @@ import type {
   AdminReviewBatchStatusResponse,
   AdminUserLoyaltyResponse,
   BoughtTogetherProduct,
+  CustomerRfmSegmentName,
+  CustomerSegmentsResponse,
+  InventoryVelocityForecastResponse,
+  InventoryVelocityRiskTier,
+  ReturnAnalyticsResponse,
   User,
   UserAdminSummary,
   AdminUserPage,
@@ -227,6 +233,13 @@ const readResponseHeader = (headers: unknown, headerName: string): string => {
     return '';
 };
 
+const parseOptionalExportHeaderInt = (headers: unknown, headerName: string): number | null => {
+    const raw = readResponseHeader(headers, headerName);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+};
+
 const withCsvExportMeta = (response: AxiosResponse<Blob>): AxiosResponse<Blob> & AdminCsvExportResult => {
     const rowCountHeader = readResponseHeader(response?.headers, 'X-Export-Row-Count');
     const truncatedHeader = readResponseHeader(response?.headers, 'X-Export-Truncated').toLowerCase();
@@ -318,6 +331,50 @@ export const adminApi = {
             ...(payload?.dryRun !== undefined ? { dryRun: Boolean(payload.dryRun) } : {}),
         };
         return postWithOptions<AdminAbandonedCartRemindResponse>('/admin/analytics/abandoned-carts/remind', body, options);
+    },
+    getReturnAnalytics: (
+        params?: { days?: number; startDate?: string; endDate?: string; limit?: number },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedDays = params?.days == null ? undefined : normalizeBoundedPositiveInt(params.days, 30, 365);
+        const rawStartDate = normalizeTextParam(params?.startDate, 10);
+        const rawEndDate = normalizeTextParam(params?.endDate, 10);
+        const normalizedStartDate = /^\d{4}-\d{2}-\d{2}$/.test(rawStartDate) ? rawStartDate : undefined;
+        const normalizedEndDate = /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) ? rawEndDate : undefined;
+        const normalizedLimit = params?.limit == null ? undefined : normalizeBoundedPositiveInt(params.limit, 10, 50);
+        return api.get<ReturnAnalyticsResponse>('/admin/analytics/returns', withRequestOptions({
+            params: {
+                ...(normalizedDays !== undefined ? { days: normalizedDays } : {}),
+                ...(normalizedStartDate ? { startDate: normalizedStartDate } : {}),
+                ...(normalizedEndDate ? { endDate: normalizedEndDate } : {}),
+                ...(normalizedLimit !== undefined ? { limit: normalizedLimit } : {}),
+            },
+        }, options));
+    },
+    getCustomerSegments: (
+        params?: { days?: number; segment?: CustomerRfmSegmentName | 'ALL' | string; limit?: number },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedDays = params?.days == null
+            ? undefined
+            : Math.max(7, Math.min(365, Math.floor(Number(params.days) || 90)));
+        const rawSegment = normalizeTextParam(params?.segment, 32).toUpperCase();
+        const segment = (
+            rawSegment === 'ALL'
+            || rawSegment === 'CHAMPIONS'
+            || rawSegment === 'LOYAL'
+            || rawSegment === 'AT_RISK'
+            || rawSegment === 'NEW_CUSTOMERS'
+            || rawSegment === 'HIBERNATING'
+        ) ? rawSegment : undefined;
+        const normalizedLimit = params?.limit == null ? undefined : normalizeBoundedPositiveInt(params.limit, 20, 100);
+        return api.get<CustomerSegmentsResponse>('/admin/analytics/customer-segments', withRequestOptions({
+            params: {
+                ...(normalizedDays !== undefined ? { days: normalizedDays } : {}),
+                ...(segment ? { segment } : {}),
+                ...(normalizedLimit !== undefined ? { limit: normalizedLimit } : {}),
+            },
+        }, options));
     },
     getRegistryStatus: (options?: ApiRequestOptions) =>
         api.get<AdminRegistryStatus>('/admin/registry', withRequestOptions({}, options)),
@@ -900,6 +957,85 @@ export const adminApi = {
                 blob,
                 filename,
             } as AxiosResponse<Blob> & AdminInventoryLedgerCsvExportResult;
+        });
+    },
+    getInventoryVelocityForecast: (
+        params?: {
+            windowDays?: number;
+            targetCoverDays?: number;
+            riskTier?: InventoryVelocityRiskTier | 'ALL' | string;
+            categoryId?: number;
+            keyword?: string;
+            page?: number;
+            size?: number;
+        },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedCategoryId = normalizePositiveInt(params?.categoryId);
+        const rawRiskTier = normalizeTextParam(params?.riskTier, 24).toUpperCase();
+        const riskTier = (
+            rawRiskTier === 'ALL'
+            || rawRiskTier === 'OUT_OF_STOCK'
+            || rawRiskTier === 'CRITICAL'
+            || rawRiskTier === 'LOW'
+            || rawRiskTier === 'HEALTHY'
+            || rawRiskTier === 'OVERSTOCK'
+        ) ? rawRiskTier : undefined;
+        return api.get<InventoryVelocityForecastResponse>('/admin/inventory/velocity-forecast', withRequestOptions({
+            params: {
+                ...(params?.windowDays != null ? { windowDays: Math.max(7, Math.min(90, Math.floor(Number(params.windowDays) || 30))) } : {}),
+                ...(params?.targetCoverDays != null ? { targetCoverDays: Math.max(7, Math.min(120, Math.floor(Number(params.targetCoverDays) || 30))) } : {}),
+                ...(riskTier ? { riskTier } : {}),
+                ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
+                keyword: normalizeTextParam(params?.keyword, 100) || undefined,
+                page: params?.page == null ? undefined : normalizeNonNegativeIntParam(params.page, 0, 1_000_000),
+                size: params?.size == null ? undefined : normalizeBoundedPositiveInt(params.size, 20, 100),
+            },
+        }, options));
+    },
+    exportInventoryVelocityForecastCsv: (
+        params?: {
+            windowDays?: number;
+            targetCoverDays?: number;
+            riskTier?: InventoryVelocityRiskTier | 'ALL' | string;
+            categoryId?: number;
+            keyword?: string;
+        },
+        options?: ApiRequestOptions,
+    ) => {
+        const normalizedCategoryId = normalizePositiveInt(params?.categoryId);
+        const rawRiskTier = normalizeTextParam(params?.riskTier, 24).toUpperCase();
+        const riskTier = (
+            rawRiskTier === 'ALL'
+            || rawRiskTier === 'OUT_OF_STOCK'
+            || rawRiskTier === 'CRITICAL'
+            || rawRiskTier === 'LOW'
+            || rawRiskTier === 'HEALTHY'
+            || rawRiskTier === 'OVERSTOCK'
+        ) ? rawRiskTier : undefined;
+        return api.get<Blob>('/admin/inventory/velocity-forecast/export', withRequestOptions({
+            params: {
+                ...(params?.windowDays != null ? { windowDays: Math.max(7, Math.min(90, Math.floor(Number(params.windowDays) || 30))) } : {}),
+                ...(params?.targetCoverDays != null ? { targetCoverDays: Math.max(7, Math.min(120, Math.floor(Number(params.targetCoverDays) || 30))) } : {}),
+                ...(riskTier ? { riskTier } : {}),
+                ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
+                keyword: normalizeTextParam(params?.keyword, 100) || undefined,
+            },
+            responseType: 'blob',
+        }, options)).then((response) => {
+            const meta = withCsvExportMeta(response);
+            const blob = response?.data instanceof Blob
+                ? response.data
+                : new Blob([response?.data ?? ''], { type: 'text/csv;charset=utf-8;' });
+            const filename = extractFilenameFromDisposition(response?.headers, 'inventory-velocity-forecast.csv');
+            return {
+                ...meta,
+                blob,
+                filename,
+                total: parseOptionalExportHeaderInt(response?.headers, 'X-Export-Total'),
+                returned: parseOptionalExportHeaderInt(response?.headers, 'X-Export-Returned') ?? meta.rowCount,
+                limit: parseOptionalExportHeaderInt(response?.headers, 'X-Export-Limit'),
+            } as AxiosResponse<Blob> & AdminInventoryVelocityForecastCsvExportResult;
         });
     },
     exportInventory: (

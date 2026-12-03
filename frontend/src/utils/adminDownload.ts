@@ -50,7 +50,9 @@ export const downloadBlob = (blob: Blob, filename: string): void => {
       link.parentNode.removeChild(link);
     }
     window.setTimeout(() => {
-      URL.revokeObjectURL(url);
+      if (typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url);
+      }
     }, OBJECT_URL_REVOKE_DELAY_MS);
   }
 };

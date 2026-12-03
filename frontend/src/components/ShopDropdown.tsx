@@ -51,12 +51,16 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
   const triggerRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
+  const restoreFocusOnCloseRef = useRef(false);
   const menuId = useId();
   const [popupStyle, setPopupStyle] = useState<React.CSSProperties>({});
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const safePopupZIndex = Number.isFinite(popupZIndex) ? popupZIndex : 2400;
 
-  const setOpen = (next: boolean) => {
+  const setOpen = (next: boolean, restoreFocus = false) => {
+    if (!next) {
+      restoreFocusOnCloseRef.current = restoreFocus;
+    }
     if (!isControlled) setUncontrolledOpen(next);
     onOpenChange?.(next);
     if (!next) setExpandedKeys([]);
@@ -65,11 +69,15 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
   useEffect(() => {
     if (!resolvedOpen) {
       setExpandedKeys([]);
-      if (wasOpenRef.current) triggerRef.current?.focus();
+      if (wasOpenRef.current && restoreFocusOnCloseRef.current) {
+        triggerRef.current?.focus();
+      }
+      restoreFocusOnCloseRef.current = false;
       wasOpenRef.current = false;
       return;
     }
     wasOpenRef.current = true;
+    restoreFocusOnCloseRef.current = false;
     const timer = window.setTimeout(() => {
       menuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not([disabled])')?.focus();
     }, 0);
@@ -119,7 +127,7 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
   useEffect(() => {
     if (!resolvedOpen || typeof document === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') setOpen(false, true);
     };
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
@@ -127,7 +135,7 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
       if (wrapRef.current?.contains(target)) return;
       const popup = document.getElementById(menuId);
       if (popup?.contains(target)) return;
-      setOpen(false);
+      setOpen(false, false);
     };
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
@@ -215,7 +223,7 @@ const ShopDropdown: React.FC<ShopDropdownProps> = ({
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              setOpen(false);
+              setOpen(false, true);
               return;
             }
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;

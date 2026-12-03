@@ -43,3 +43,19 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+
+@media (max-width: 768px) {
+  .shop-date-picker__input {
+    min-height: 44px;
+    padding-right: 48px;
+    font-size: 16px;
+  }
+
+  .shop-date-picker__clear {
+    right: 2px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

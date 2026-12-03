@@ -1219,35 +1219,44 @@ const AdminLayout: React.FC = () => {
             </div>
           ) : null}
           <div id={COMMAND_PALETTE_LISTBOX_ID} className="admin-layout__commandResults" role="listbox" aria-label={t('adminLayout.commandPaletteTitle')}>
-            {commandPaletteSections.length > 0 ? commandPaletteSections.map((section) => (
-              <div key={section.key} className="admin-layout__commandGroup">
-                <div className="admin-layout__commandGroupLabel">{section.label}</div>
-                {section.items.map((item) => {
-                  const index = commandItemIndexById.get(item.id) ?? -1;
-                  const isActive = index === commandActiveIndex;
-                  const optionDomId = buildCommandOptionDomId(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      id={optionDomId}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      className={`admin-layout__commandOption${isActive ? ' admin-layout__commandOption--active' : ''}`}
-                      onMouseEnter={() => {
-                        if (index >= 0) setCommandActiveIndex(index);
-                      }}
-                      onClick={() => selectCommandPaletteItem(item)}
-                    >
-                      <span className="admin-layout__commandOptionTitle">{item.title}</span>
-                      {item.subtitle ? (
-                        <span className="admin-layout__commandOptionSub">{item.subtitle}</span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            )) : !commandSearching ? (
+            {commandPaletteSections.length > 0 ? commandPaletteSections.map((section) => {
+              const groupLabelId = `${COMMAND_PALETTE_LISTBOX_ID}-group-${section.key}`;
+              return (
+                <div
+                  key={section.key}
+                  role="group"
+                  aria-labelledby={groupLabelId}
+                  className="admin-layout__commandGroup"
+                >
+                  <div id={groupLabelId} className="admin-layout__commandGroupLabel">{section.label}</div>
+                  {section.items.map((item) => {
+                    const index = commandItemIndexById.get(item.id) ?? -1;
+                    const isActive = index === commandActiveIndex;
+                    const optionDomId = buildCommandOptionDomId(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        id={optionDomId}
+                        type="button"
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={isActive}
+                        className={`admin-layout__commandOption${isActive ? ' admin-layout__commandOption--active' : ''}`}
+                        onMouseEnter={() => {
+                          if (index >= 0) setCommandActiveIndex(index);
+                        }}
+                        onClick={() => selectCommandPaletteItem(item)}
+                      >
+                        <span className="admin-layout__commandOptionTitle">{item.title}</span>
+                        {item.subtitle ? (
+                          <span className="admin-layout__commandOptionSub">{item.subtitle}</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            }) : !commandSearching ? (
               <div className="admin-layout__commandEmpty">{t('adminLayout.commandPaletteEmpty')}</div>
             ) : null}
           </div>

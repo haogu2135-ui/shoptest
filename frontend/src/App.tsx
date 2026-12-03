@@ -1578,7 +1578,7 @@ const StorefrontLayout: React.FC = () => {
               <h2>{t('footer.payments')}</h2>
               <Link to="/cart">{t('footer.methods')}</Link>
               <Link to="/track-order">{t('footer.shipping')}</Link>
-              <Link to="/profile?tab=orders">{t('footer.returns')}</Link>
+              <Link to={isAuthenticated ? '/profile?tab=orders' : '/track-order'}>{t('footer.returns')}</Link>
             </div>
           </div>
           <div className="shop-footer__bottomBar">

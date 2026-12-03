@@ -56,6 +56,20 @@ const templates: Record<SupportWorkflowLanguage, Record<string, WorkflowCopy[]>>
         admin: '我正在查看订单 {orderRef}（{statusLabel}）的派送异常，会确认包裹当前位置和下一步处理方式。',
       },
     ],
+    DELIVERED: [
+      {
+        label: '售后处理',
+        helper: '退货、换货或质量问题',
+        customer: '订单 {orderRef} 当前状态为 {statusLabel}。我需要售后帮助，想确认这个订单是否可以申请退换货。',
+        admin: '我正在核对订单 {orderRef}（{statusLabel}）的售后资格，会尽快确认是否支持退换货。',
+      },
+      {
+        label: '商品使用帮助',
+        helper: '尺码、安装或兼容性咨询',
+        customer: '订单 {orderRef} 当前状态为 {statusLabel}。我需要商品使用帮助，想确认尺码、安装或兼容性问题。',
+        admin: '我正在查看订单 {orderRef}（{statusLabel}）的商品信息，会给您更准确的使用或兼容建议。',
+      },
+    ],
     COMPLETED: [
       {
         label: '售后处理',
@@ -148,6 +162,20 @@ const templates: Record<SupportWorkflowLanguage, Record<string, WorkflowCopy[]>>
         admin: 'Estoy revisando la incidencia de entrega del pedido {orderRef} ({statusLabel}) para indicarte dónde está el paquete y el siguiente paso.',
       },
     ],
+    DELIVERED: [
+      {
+        label: 'Postventa',
+        helper: 'Para devolución, cambio o problema de calidad',
+        customer: 'El pedido {orderRef} está en estado {statusLabel}. Necesito ayuda postventa y quiero confirmar si aplica devolución o cambio.',
+        admin: 'Estoy revisando la postventa del pedido {orderRef} ({statusLabel}) para confirmar si aplica devolución o cambio.',
+      },
+      {
+        label: 'Uso del producto',
+        helper: 'Para talla, instalación o compatibilidad',
+        customer: 'El pedido {orderRef} está en estado {statusLabel}. Necesito ayuda con uso, talla o compatibilidad del producto.',
+        admin: 'Estoy revisando los detalles del producto del pedido {orderRef} ({statusLabel}) para darte una guía de uso o compatibilidad.',
+      },
+    ],
     COMPLETED: [
       {
         label: 'Postventa',
@@ -238,6 +266,20 @@ const templates: Record<SupportWorkflowLanguage, Record<string, WorkflowCopy[]>>
         helper: 'For failed delivery or a package not received',
         customer: 'Order {orderRef} is currently {statusLabel}. I want to report a delivery issue and confirm where the package is right now.',
         admin: 'I am reviewing the delivery issue on order {orderRef} ({statusLabel}) and will confirm the current package status plus the next step.',
+      },
+    ],
+    DELIVERED: [
+      {
+        label: 'After-sales help',
+        helper: 'For returns, exchanges, or quality issues',
+        customer: 'Order {orderRef} is currently {statusLabel}. I need after-sales help and want to confirm whether this order is eligible for a return or exchange.',
+        admin: 'I am reviewing the after-sales options for order {orderRef} ({statusLabel}) and will confirm whether a return or exchange applies.',
+      },
+      {
+        label: 'Product guidance',
+        helper: 'For sizing, setup, or compatibility questions',
+        customer: 'Order {orderRef} is currently {statusLabel}. I need help with sizing, setup, or compatibility for the product.',
+        admin: 'I am reviewing the product details on order {orderRef} ({statusLabel}) so I can give the most relevant usage or compatibility guidance.',
       },
     ],
     COMPLETED: [

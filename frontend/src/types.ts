@@ -2256,3 +2256,153 @@ export interface AdminCsvExportResult {
     rowCount: number;
     truncated: boolean;
 }
+
+export interface ClaimableGuestOrderSummary {
+    id: number;
+    orderNo: string;
+    status: string;
+    totalAmount: number;
+    refundedAmount?: number | null;
+    createdAt: string;
+    itemCount: number;
+    eligibleForLoyalty: boolean;
+    estimatedPoints: number;
+}
+
+export interface ClaimableGuestOrdersResponse {
+    count: number;
+    totalEligibleSpend: number;
+    estimatedLoyaltyPoints: number;
+    orders: ClaimableGuestOrderSummary[];
+}
+
+export interface GuestOrderClaimRequest {
+    orderNo?: string;
+    claimAll?: boolean;
+}
+
+export interface GuestOrderClaimResponse {
+    claimedCount: number;
+    claimedOrderNos: string[];
+    totalPointsAwarded: number;
+    newPointsBalance: number;
+    tier: LoyaltyTier | string;
+}
+
+export type InventoryVelocityRiskTier = 'OUT_OF_STOCK' | 'CRITICAL' | 'LOW' | 'HEALTHY' | 'OVERSTOCK';
+
+export interface InventoryVelocityForecastSummary {
+    outOfStockCount: number;
+    criticalCount: number;
+    lowCount: number;
+    healthyCount: number;
+    overstockCount: number;
+    totalRecommendedUnits: number;
+    totalRecommendedCostEstimate: number;
+}
+
+export interface InventoryVelocityForecastItem {
+    productId: number;
+    productName: string;
+    brand: string;
+    categoryId: number | null;
+    categoryName: string;
+    price: number;
+    stock: number;
+    status: string;
+    unitsSoldWindow: number;
+    dailyVelocity: number;
+    daysOfSupply: number | null;
+    activeStockAlerts: number;
+    riskTier: InventoryVelocityRiskTier | string;
+    recommendedReorderQty: number;
+    estimatedRestockValue: number;
+}
+
+export interface InventoryVelocityForecastResponse {
+    windowDays: number;
+    targetCoverDays: number;
+    summary: InventoryVelocityForecastSummary;
+    content: InventoryVelocityForecastItem[];
+    totalElements: number;
+    totalPages: number;
+    page: number;
+    size: number;
+}
+
+export interface AdminInventoryVelocityForecastCsvExportResult extends AdminInventoryLedgerCsvExportResult {
+    total?: number | null;
+    returned?: number | null;
+    limit?: number | null;
+}
+
+export interface ReturnReasonAnalyticsItem {
+    reason: string;
+    count: number;
+    sharePct: number;
+    refundedAmount: number;
+}
+
+export interface TopReturnedProductItem {
+    productId: number;
+    productName: string;
+    brand: string;
+    categoryName: string;
+    returnedUnits: number;
+    soldUnits: number;
+    returnRatePct: number;
+    refundedValue: number;
+}
+
+export interface ReturnAnalyticsDateRange {
+    startDate: string;
+    endDate: string;
+    days?: number;
+}
+
+export interface ReturnAnalyticsResponse {
+    rangeDays: number;
+    dateRange: ReturnAnalyticsDateRange;
+    totalOrders: number;
+    returnRequestedCount: number;
+    returnApprovedCount: number;
+    returnRejectedCount: number;
+    completedReturnCount: number;
+    returnRatePct: number;
+    totalRefundedAmount: number;
+    avgHoursToApprove: number | null;
+    avgHoursToRefund: number | null;
+    topReasons: ReturnReasonAnalyticsItem[];
+    topReturnedProducts: TopReturnedProductItem[];
+}
+
+export type CustomerRfmSegmentName = 'CHAMPIONS' | 'LOYAL' | 'AT_RISK' | 'NEW_CUSTOMERS' | 'HIBERNATING';
+
+export interface CustomerRfmSegmentSummary {
+    segment: CustomerRfmSegmentName | string;
+    userCount: number;
+    sharePct: number;
+    totalNetSpend: number;
+    avgOrderValue: number;
+    avgOrders: number;
+}
+
+export interface CustomerRfmCustomerItem {
+    userId: number;
+    username: string;
+    email: string;
+    tier: LoyaltyTier | string;
+    pointsBalance: number;
+    orderCount: number;
+    netSpend: number;
+    lastOrderAt: string | null;
+    daysSinceLastOrder: number;
+    segment: CustomerRfmSegmentName | string;
+}
+
+export interface CustomerSegmentsResponse {
+    windowDays: number;
+    totalCustomers: number;
+    segments: CustomerRfmSegmentSummary[];
+    customers: CustomerRfmCustomerItem[];
+}
