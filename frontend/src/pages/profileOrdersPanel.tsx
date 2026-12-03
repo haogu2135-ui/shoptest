@@ -8,6 +8,8 @@ import ShopButton from '../components/ShopButton';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSearchField from '../components/ShopSearchField';
 import ShopTag from '../components/ShopTag';
+import InlineCopyButton from '../components/InlineCopyButton';
+import { useTransientCopy } from '../hooks/useTransientCopy';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { dispatchDomEvent } from '../utils/domEvents';
 import {
@@ -162,6 +164,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
     && !guestClaimDismissed,
   );
   const claimingAnyGuestOrder = Boolean(claimingGuestOrderKey);
+  const { copiedKey, copyValue } = useTransientCopy();
   return (
   <>
         {showGuestClaimBanner && claimableGuestOrders ? (
@@ -564,12 +567,44 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                         <div className="profile-page__chipRow">
                           <span className="profile-page__text">{order.createdAt ? new Date(order.createdAt).toLocaleDateString(dateLocale) : '-'}</span>
                           <span className="profile-page__text profile-page__text--strong">{t('pages.profile.orderNo')}{order.orderNo || order.id}</span>
+                          <InlineCopyButton
+                            copied={copiedKey === `order-${order.id}`}
+                            label={t('pages.profile.copyOrderNo')}
+                            copiedLabel={t('pages.profile.copiedBadge')}
+                            className="profile-order-card__copyBtn"
+                            dataTestAttr={`profile-order-no-${order.id}`}
+                            onClick={() => void copyValue({
+                              key: `order-${order.id}`,
+                              value: String(order.orderNo || order.id),
+                              successMessage: t('pages.profile.orderNoCopied'),
+                              errorMessage: t('pages.profile.copyOrderNoFailed'),
+                            })}
+                          />
                           <ShopTag color={getOrderStatusColor(order.status)}>{formatOrderStatusLabel(order.status)}</ShopTag>
                           <button type="button" className="profile-order-card__link" aria-label={detailActionLabel} title={detailActionLabel} onClick={() => handleViewOrder(order)}>
                             {t('pages.profile.detail')}
                           </button>
                         </div>
-                        <span className="profile-page__text profile-page__text--secondary">{order.trackingNumber ? t('pages.profile.trackingNo', { number: order.trackingNumber }) : ''}</span>
+                        {order.trackingNumber ? (
+                          <div className="profile-order-card__trackingRow">
+                            <span className="profile-page__text profile-page__text--secondary">{t('pages.profile.trackingNo', { number: order.trackingNumber })}</span>
+                            <InlineCopyButton
+                              copied={copiedKey === `tracking-${order.id}`}
+                              label={t('pages.profile.copyTrackingNumber')}
+                              copiedLabel={t('pages.profile.copiedBadge')}
+                              className="profile-order-card__copyBtn"
+                              dataTestAttr={`profile-tracking-no-${order.id}`}
+                              onClick={() => void copyValue({
+                                key: `tracking-${order.id}`,
+                                value: order.trackingNumber,
+                                successMessage: t('pages.profile.trackingNumberCopied'),
+                                errorMessage: t('pages.profile.copyTrackingFailed'),
+                              })}
+                            />
+                          </div>
+                        ) : (
+                          <span className="profile-page__text profile-page__text--secondary" />
+                        )}
                       </div>
                       {fulfillmentSteps && fulfillmentStepIndex !== undefined ? (
                         <ol

@@ -6,6 +6,8 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopInput from '../components/ShopInput';
 import ShopSelect from '../components/ShopSelect';
+import InlineCopyButton from '../components/InlineCopyButton';
+import { useTransientCopy } from '../hooks/useTransientCopy';
 import {
   getCouponEstimatedValue,
   getCouponRemaining,
@@ -603,6 +605,36 @@ export const CouponCenterOpportunityPanels: React.FC<CouponCenterPanelsProps> = 
 };
 
 /** Public claim list with filters, search, and coupon cards. */
+const renderCouponCodeRow = (
+  code: string | null | undefined,
+  copyKey: string,
+  copiedKey: string | null,
+  copyValue: ReturnType<typeof useTransientCopy>['copyValue'],
+  t: CouponCenterTranslate,
+) => {
+  const normalizedCode = String(code ?? '').trim();
+  if (!normalizedCode) return null;
+  return (
+    <div className="coupon-center-page__codeRow" data-coupon-code-pill="true">
+      <span className="coupon-center-page__codeLabel">{t('pages.coupons.promoCodeLabel')}</span>
+      <code className="coupon-center-page__codeValue">{normalizedCode}</code>
+      <InlineCopyButton
+        copied={copiedKey === copyKey}
+        label={t('pages.coupons.copyCode')}
+        copiedLabel={t('pages.coupons.copiedBadge')}
+        className="coupon-center-page__codeCopyBtn"
+        dataTestAttr={copyKey}
+        onClick={() => void copyValue({
+          key: copyKey,
+          value: normalizedCode,
+          successMessage: t('pages.coupons.codeCopied', { code: normalizedCode }),
+          errorMessage: t('pages.coupons.copyCodeFailed'),
+        })}
+      />
+    </div>
+  );
+};
+
 export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => {
   const {
     t,
@@ -676,6 +708,7 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
     endPriorityDrag,
     cancelPriorityClickAfterDrag,
   } = p;
+  const { copiedKey, copyValue } = useTransientCopy();
   return (
       <section className="coupon-claim-section coupon-claim-section__title--list" id="coupon-claim-list"><div className="shop-panel__head"><div className="shop-panel__title">{(
           <span className="coupon-claim-section__title">
@@ -958,6 +991,7 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                       ) : null}
                       {coupon.description ? <span className="coupon-center-page__text coupon-center-page__text--secondary coupon-center-page__couponMeta">{coupon.description}</span> : null}
                       {validUntilText ? <span className="coupon-center-page__text coupon-center-page__text--secondary coupon-center-page__couponMeta">{t('pages.coupons.validUntil', { time: validUntilText })}</span> : null}
+                      {renderCouponCodeRow(coupon.code, `claim-code-${coupon.id}`, copiedKey, copyValue, t)}
                       <ShopButton
                         type="primary"
                         block
@@ -991,6 +1025,7 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
 
 /** Authenticated wallet with filters and saved coupons. */
 export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) => {
+  const { copiedKey, copyValue } = useTransientCopy();
   const {
     t,
     navigate,
@@ -1263,6 +1298,7 @@ export const CouponCenterWalletPanel: React.FC<CouponCenterPanelsProps> = (p) =>
                         <i style={{ ['--wallet-coupon-progress' as string]: `${walletProgress}%` }} />
                       </div>
                     ) : null}
+                    {renderCouponCodeRow(coupon.code, `wallet-code-${coupon.userCouponId ?? coupon.id}`, copiedKey, copyValue, t)}
                   </div>
                   <div className="coupon-wallet__actions">
                     {effectiveStatus === 'UNUSED' ? (

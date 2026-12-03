@@ -2206,3 +2206,44 @@
 .order-tracking-page__returnPreviewAlert {
   margin-top: 2px;
 }
+
+.order-tracking-page__descValue--withCopy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-tracking-page__descText {
+  overflow-wrap: anywhere;
+}
+
+.order-tracking-page__copyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid #c8ddd0;
+  border-radius: 999px;
+  background: #f4faf6;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.order-tracking-page__copyBtn:hover,
+.order-tracking-page__copyBtn:focus-visible {
+  background: #e5f3ea;
+  border-color: #1b6445;
+  color: #0e3a29;
+}
+
+.order-tracking-page__copyBtn[data-copied='true'] {
+  background: #124734;
+  border-color: #124734;
+  color: #ffffff;
+}

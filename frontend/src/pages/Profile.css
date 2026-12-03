@@ -4805,3 +4805,40 @@ body .profile-popconfirm.shop-popconfirm {
     font-size: 13px;
   }
 }
+
+.profile-order-card__trackingRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-order-card__copyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid #d0e1d6;
+  border-radius: 999px;
+  background: #f5faf7;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.profile-order-card__copyBtn:hover,
+.profile-order-card__copyBtn:focus-visible {
+  background: #e6f3eb;
+  border-color: #1b6445;
+  color: #0e3a29;
+}
+
+.profile-order-card__copyBtn[data-copied='true'] {
+  background: #124734;
+  border-color: #124734;
+  color: #ffffff;
+}

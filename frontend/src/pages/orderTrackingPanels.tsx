@@ -29,6 +29,8 @@ import {
 } from '../utils/returnFlow';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { focusFirstFormError } from '../utils/formValidationFocus';
+import InlineCopyButton from '../components/InlineCopyButton';
+import { useTransientCopy } from '../hooks/useTransientCopy';
 import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
@@ -251,6 +253,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   signInForOrder,
   supportOpen
 }) => {
+  const { copiedKey, copyValue } = useTransientCopy();
   const isDeliveredOrder = order?.status === 'COMPLETED' || order?.status === 'DELIVERED';
   const canReviewTrackedOrder = Boolean(canUseSignedInActions && !detailsRestricted && isDeliveredOrder);
   const firstReviewableItem = canReviewTrackedOrder
@@ -704,7 +707,22 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
             <dl className="order-tracking-page__descList">
               <div className="order-tracking-page__descRow">
                 <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.orderNo')}</dt>
-                <dd className="order-tracking-page__descValue">{order.orderNo || order.id}</dd>
+                <dd className="order-tracking-page__descValue order-tracking-page__descValue--withCopy">
+                  <span className="order-tracking-page__descText">{order.orderNo || order.id}</span>
+                  <InlineCopyButton
+                    copied={copiedKey === 'orderNo'}
+                    label={t('pages.orderTracking.copyOrderNo')}
+                    copiedLabel={t('pages.orderTracking.copiedBadge')}
+                    className="order-tracking-page__copyBtn"
+                    dataTestAttr="order-tracking-order-no"
+                    onClick={() => void copyValue({
+                      key: 'orderNo',
+                      value: String(order.orderNo || order.id),
+                      successMessage: t('pages.orderTracking.orderNoCopied'),
+                      errorMessage: t('pages.orderTracking.copyOrderNoFailed'),
+                    })}
+                  />
+                </dd>
               </div>
               {canShowFullTrackingDetails ? (
                 <>
@@ -772,8 +790,25 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                   </div>
                   <div className="order-tracking-page__descRow">
                     <dt className="order-tracking-page__descLabel">{t('pages.orderTracking.trackingNumber')}</dt>
-                    <dd className="order-tracking-page__descValue">
-                      {order.trackingNumber || t('pages.orderTracking.notShipped')}
+                    <dd className="order-tracking-page__descValue order-tracking-page__descValue--withCopy">
+                      <span className="order-tracking-page__descText">
+                        {order.trackingNumber || t('pages.orderTracking.notShipped')}
+                      </span>
+                      {order.trackingNumber ? (
+                        <InlineCopyButton
+                          copied={copiedKey === 'trackingNumber'}
+                          label={t('pages.orderTracking.copyTrackingNumber')}
+                          copiedLabel={t('pages.orderTracking.copiedBadge')}
+                          className="order-tracking-page__copyBtn"
+                          dataTestAttr="order-tracking-tracking-no"
+                          onClick={() => void copyValue({
+                            key: 'trackingNumber',
+                            value: order.trackingNumber,
+                            successMessage: t('pages.orderTracking.trackingNumberCopied'),
+                            errorMessage: t('pages.orderTracking.copyTrackingFailed'),
+                          })}
+                        />
+                      ) : null}
                     </dd>
                   </div>
                 </>
