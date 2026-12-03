@@ -122,19 +122,40 @@ describe('ShopDropdown', () => {
     });
   });
 
-  it('dismisses the menu on outside pointerdown', () => {
+  it('dismisses the menu on outside pointerdown without stealing focus from external controls', () => {
     const onOpenChange = jest.fn();
-    render(
-      <ShopDropdown
-        open
-        onOpenChange={onOpenChange}
-        items={[{ key: 'a', label: 'Track order', onClick: jest.fn() }]}
-      >
-        <button type="button">More</button>
-      </ShopDropdown>,
+    const { rerender } = render(
+      <div>
+        <ShopDropdown
+          open
+          onOpenChange={onOpenChange}
+          items={[{ key: 'a', label: 'Track order', onClick: jest.fn() }]}
+        >
+          <button type="button">More</button>
+        </ShopDropdown>
+        <input aria-label="Search storefront" />
+      </div>,
     );
 
-    fireEvent.pointerDown(document.body);
+    const searchInput = screen.getByRole('textbox', { name: 'Search storefront' });
+    fireEvent.pointerDown(searchInput);
+    searchInput.focus();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    rerender(
+      <div>
+        <ShopDropdown
+          open={false}
+          onOpenChange={onOpenChange}
+          items={[{ key: 'a', label: 'Track order', onClick: jest.fn() }]}
+        >
+          <button type="button">More</button>
+        </ShopDropdown>
+        <input aria-label="Search storefront" />
+      </div>,
+    );
+
+    expect(searchInput).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'More' })).not.toHaveFocus();
   });
 });

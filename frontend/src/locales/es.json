@@ -2191,7 +2191,8 @@
       "returnPreviewPointsClawback": "Deducción estimada de puntos de lealtad: -{points} pts",
       "returnPreviewWindowClosed": "El plazo de devolución para este pedido ha finalizado.",
       "returnPreviewLoading": "Calculando reembolso estimado...",
-      "returnPreviewUnavailable": "La estimación de reembolso no está disponible por ahora. El monto final se confirmará al revisar la devolución."
+      "returnPreviewUnavailable": "La estimación de reembolso no está disponible por ahora. El monto final se confirmará al revisar la devolución.",
+      "writeReviewCta": "Escribir una reseña"
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -2791,7 +2792,14 @@
       "returnPreviewPointsClawback": "Deducción estimada de puntos de lealtad: -{points} pts",
       "returnPreviewWindowClosed": "El plazo de devolución para este pedido ha finalizado.",
       "returnPreviewLoading": "Calculando reembolso estimado...",
-      "returnPreviewUnavailable": "La estimación de reembolso no está disponible por ahora. El monto final se confirmará al revisar la devolución."
+      "returnPreviewUnavailable": "La estimación de reembolso no está disponible por ahora. El monto final se confirmará al revisar la devolución.",
+      "guestClaimBannerTitle": "Tienes {count} pedido(s) de invitado que coinciden con tu correo",
+      "guestClaimBannerSubtitle": "Vincúlalos a tu cuenta para gestionar devoluciones, volver a pedir y ganar hasta {points} puntos de lealtad.",
+      "guestClaimAllAction": "Reclamar todos",
+      "guestClaimSingleAction": "Reclamar pedido",
+      "guestClaimSuccess": "Se vincularon {count} pedido(s) de invitado a tu cuenta y se acreditaron {points} puntos de lealtad.",
+      "guestClaimFailed": "No se pudo reclamar el pedido de invitado. Verifica el número de pedido e inténtalo de nuevo.",
+      "guestClaimDismiss": "Ocultar"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",

@@ -303,4 +303,9 @@ describe('CustomerSupportWidget reconnect cleanup source contracts', () => {
     expect(source).toContain('if (hasActiveFocusTrap()) return;');
     expect(css).toMatch(/body \.customer-support-widget__closeConfirm\.shop-popconfirm\s*\{\s*z-index:\s*10030\s*!important;\s*\}/);
   });
+
+  it('includes DELIVERED in SUPPORT_ORDER_STATUS_KEYS for localized order cards', () => {
+    const source = readWidgetSource();
+    expect(source).toMatch(/SUPPORT_ORDER_STATUS_KEYS\s*=\s*new Set\(\[[\s\S]*?'DELIVERED'/);
+  });
 });

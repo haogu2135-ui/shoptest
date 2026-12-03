@@ -15,6 +15,7 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   loyaltyApi: { getMyLoyalty: jest.fn() },
   notificationApi: { getUnreadCount: jest.fn() },
+  petProfileApi: { getMine: jest.fn(() => Promise.resolve({ data: [] })) },
   productApi: { getByIds: jest.fn() },
   searchApi: { suggest: jest.fn(() => Promise.resolve({ data: { keywords: [], categories: [], products: [] } })) },
   userApi: { getProfile: jest.fn(), logout: jest.fn() },
@@ -52,6 +53,7 @@ jest.mock('../i18n', () => {
         'home.trust.freeShipping': 'Free shipping over {amount}',
         'home.trust.petSafe': 'Pet safe',
         'nav.account': 'My account',
+        'nav.activePetPill': 'For {name}',
         'nav.ariaCart': 'Cart',
         'nav.ariaCompare': 'Compare',
         'nav.ariaFavorites': 'Favorites',
@@ -75,6 +77,7 @@ jest.mock('../i18n', () => {
         'nav.loyaltyRewards': 'Paw Rewards',
         'nav.loyaltyPointsBadge': '{points} pts',
         'nav.loyaltyPointsAria': 'Paw Rewards balance: {points} points',
+        'nav.managePets': 'Manage pet profiles',
         'nav.mobileApp': 'Android app',
         'nav.mobileAppShort': 'App',
         'nav.mobileAppUnavailable': 'The Android package is not published yet. Please try again later.',
@@ -86,6 +89,7 @@ jest.mock('../i18n', () => {
         'nav.searchPlaceholder': 'Search products',
         'nav.sell': 'Seller center',
         'nav.springSale': 'Spring sale',
+        'nav.switchPet': 'Switch active pet',
         'nav.trackOrder': 'Track order',
         'nav.petNav.cat': 'Cat',
         'nav.petNav.catBeds': 'Cat beds',
@@ -1050,5 +1054,50 @@ describe('Navbar Android app download entry', () => {
 
     fireEvent.keyDown(window, { key: '/' });
     expect(document.activeElement).toBe(searchInput);
+  });
+
+  it('renders global active-pet switcher pill for signed-in shoppers and broadcasts shop:active-pet-changed', async () => {
+    const { petProfileApi } = require('../api');
+    const { ACTIVE_PET_CHANGED_EVENT, clearPetProfilesCache } = await import('../hooks/usePetProfiles');
+    clearPetProfilesCache();
+    window.localStorage.setItem('token', 'pet-nav-token');
+    window.localStorage.setItem('username', 'maya');
+    mockUseAuth.mockReturnValue({
+      user: { id: 12, username: 'maya', role: 'USER' },
+      token: 'pet-nav-token',
+      login: mockLoginAuthSession,
+      logout: mockLogoutAuthSession,
+      loading: false,
+    });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 10, name: 'Milo', petType: 'DOG', size: 'MEDIUM' },
+        { id: 20, name: 'Luna', petType: 'CAT', size: 'SMALL' },
+      ],
+    });
+
+    const activePetEvents: Array<number | null> = [];
+    const onPetChanged = (event: Event) => {
+      activePetEvents.push(((event as CustomEvent<{ petId?: number | null }>).detail?.petId) ?? null);
+    };
+    window.addEventListener(ACTIVE_PET_CHANGED_EVENT, onPetChanged);
+
+    try {
+      renderNavbar();
+      const petPill = await screen.findByTestId('nav-active-pet-pill');
+      expect(petPill).toHaveTextContent('For Milo');
+
+      fireEvent.click(petPill);
+      fireEvent.click(screen.getByRole('menuitem', { name: /Luna/i }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('nav-active-pet-pill')).toHaveTextContent('For Luna');
+      });
+      expect(activePetEvents).toContain(20);
+      expect(petProfileApi.getMine).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(ACTIVE_PET_CHANGED_EVENT, onPetChanged);
+      clearPetProfilesCache();
+    }
   });
 });

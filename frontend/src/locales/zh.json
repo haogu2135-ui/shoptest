@@ -2228,7 +2228,8 @@
       "returnPreviewPointsClawback": "预计扣减会员积分：-{points} 积分",
       "returnPreviewWindowClosed": "该订单的退货期限已过。",
       "returnPreviewLoading": "正在计算预计退款金额...",
-      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。"
+      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。",
+      "writeReviewCta": "去写评价"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -2400,7 +2401,16 @@
       "loyaltyTileManage": "管理积分",
       "retryLoad": "重新加载仪表盘",
       "restockAction": "去补货",
-      "viewOrderAction": "查看订单"
+      "viewOrderAction": "查看订单",
+      "returnsAnalyticsTitle": "退货与退款分析",
+      "returnsAnalyticsSubtitle": "统计所选周期内的主要退货原因、审核与退款时效以及高退货率商品。",
+      "returnRateLabel": "退货率",
+      "avgApproveHours": "平均审核耗时",
+      "avgRefundHours": "平均退款耗时",
+      "topReturnReasons": "高频退货原因",
+      "topReturnedProducts": "高退货商品排行",
+      "returnsAnalyticsEmpty": "所选周期内暂无退货记录。",
+      "inspectProductAction": "查看商品"
     },
     "adminUsers": {
       "title": "用户",
@@ -2451,7 +2461,17 @@
       "emailTooLong": "邮箱不能超过 120 个字符",
       "phoneTooLong": "手机号不能超过 40 个字符",
       "addressTooLong": "地址不能超过 260 个字符",
-      "identityReadOnlyNote": "出于账户安全与审计合规考虑，用户名、邮箱和手机号在此处为只读。"
+      "identityReadOnlyNote": "出于账户安全与审计合规考虑，用户名、邮箱和手机号在此处为只读。",
+      "rfmTitle": "客户 RFM 分层",
+      "rfmAll": "全部分层",
+      "rfmChampions": "核心高价值",
+      "rfmLoyal": "忠诚复购",
+      "rfmAtRisk": "流失预警",
+      "rfmNewCustomers": "新近首购",
+      "rfmHibernating": "沉睡客户",
+      "rfmAvgOrderValue": "平均客单价",
+      "rfmClearSegment": "清除分层筛选",
+      "rfmGrantCouponAction": "定向发券"
     },
     "announcementAdmin": {
       "title": "平台公告",
@@ -2502,7 +2522,10 @@
       "statusUpdateFailed": "状态更新失败",
       "deleted": "公告已删除",
       "deleteFailed": "公告删除失败",
-      "placeholderContentBlocked": "启用中的公告不能使用测试、占位或无意义文案。"
+      "placeholderContentBlocked": "启用中的公告不能使用测试、占位或无意义文案。",
+      "livePreviewTitle": "前台公告条实时预览",
+      "duplicateAnnouncement": "复制公告",
+      "duplicateLoaded": "已复制为新公告草稿，可在确认后保存发布。"
     },
     "alertAdmin": {
       "title": "告警中心",
@@ -3355,7 +3378,12 @@
       "deleteConfirm": "删除这个商品问题？",
       "deleteConfirmDescription": "该商品问题会从前台展示和后台队列中移除。",
       "empty": "暂无商品问答",
-      "showAllQuestions": "显示全部提问"
+      "showAllQuestions": "显示全部提问",
+      "cannedAnswersLabel": "常用回复模板",
+      "cannedSizing": "尺码建议",
+      "cannedShipping": "发货与物流",
+      "cannedCare": "护理与使用",
+      "cannedStock": "补货与库存"
     },
     "categoryAdmin": {
       "title": "分类",
@@ -3505,7 +3533,28 @@
       "ledgerDateRangeStart": "开始日期",
       "ledgerDateRangeEnd": "结束日期",
       "viewInLedger": "查看台账",
-      "healthFilterAll": "全部库存状态"
+      "healthFilterAll": "全部库存状态",
+      "tabVelocityForecast": "动销与补货预测",
+      "forecastWindowLabel": "统计窗口",
+      "forecastCoverLabel": "目标周转天数",
+      "forecastRiskAll": "全部风险",
+      "forecastRiskOos": "已缺货",
+      "forecastRiskCritical": "紧急（<7天）",
+      "forecastRiskLow": "偏低（<14天）",
+      "forecastRiskHealthy": "健康",
+      "forecastRiskOverstock": "积压/滞销",
+      "forecastColDailyVelocity": "日均销量",
+      "forecastColDaysOfSupply": "可售天数",
+      "forecastColAlerts": "到货提醒",
+      "forecastColRisk": "风险等级",
+      "forecastColReorderQty": "建议补货量",
+      "forecastRestockAction": "一键补货",
+      "forecastExportCsv": "导出预测 CSV",
+      "forecastExportSuccess": "已导出 {count} 条补货预测记录。",
+      "forecastExportTruncated": "已导出前 {count} 条补货预测记录（已达导出上限）。",
+      "forecastEmpty": "当前筛选条件下暂无补货预测商品。",
+      "forecastRecommendedUnits": "建议补货总件数",
+      "forecastRecommendedValue": "预估补货货值"
     },
     "productAdmin": {
       "title": "商品",
@@ -4485,7 +4534,14 @@
       "returnPreviewPointsClawback": "预计扣减会员积分：-{points} 积分",
       "returnPreviewWindowClosed": "该订单的退货期限已过。",
       "returnPreviewLoading": "正在计算预计退款金额...",
-      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。"
+      "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。",
+      "guestClaimBannerTitle": "发现 {count} 笔与您邮箱匹配的游客订单",
+      "guestClaimBannerSubtitle": "关联到当前账户即可集中管理售后与复购，并可补领最多 {points} 会员积分。",
+      "guestClaimAllAction": "一键全部认领",
+      "guestClaimSingleAction": "认领订单",
+      "guestClaimSuccess": "已成功认领 {count} 笔游客订单，并为您发放 {points} 会员积分。",
+      "guestClaimFailed": "认领游客订单失败，请核对订单号后重试。",
+      "guestClaimDismiss": "暂不显示"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4519,7 +4575,8 @@
       "missingWebsite": "缺少官网",
       "weakDescription": "描述偏弱",
       "readiness": "准备度",
-      "readySignals": "{count}/5 项就绪"
+      "readySignals": "{count}/5 项就绪",
+      "viewBrandProducts": "查看商品"
     },
     "browsingHistory": {
       "eyebrow": "最近浏览",

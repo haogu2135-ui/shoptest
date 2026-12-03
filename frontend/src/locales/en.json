@@ -1956,7 +1956,8 @@
       "returnPreviewPointsClawback": "Estimated loyalty points deduction: -{points} pts",
       "returnPreviewWindowClosed": "The return window for this order has closed.",
       "returnPreviewLoading": "Calculating estimated refund...",
-      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review."
+      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review.",
+      "writeReviewCta": "Write a review"
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -2128,7 +2129,16 @@
       "loyaltyTileManage": "Manage Loyalty",
       "retryLoad": "Retry loading dashboard",
       "restockAction": "Restock",
-      "viewOrderAction": "View order"
+      "viewOrderAction": "View order",
+      "returnsAnalyticsTitle": "Return & Refund Analytics",
+      "returnsAnalyticsSubtitle": "Root-cause return reasons, approval SLA, and highest-return SKUs in the active period.",
+      "returnRateLabel": "Return rate",
+      "avgApproveHours": "Avg. approval SLA",
+      "avgRefundHours": "Avg. refund SLA",
+      "topReturnReasons": "Top return reasons",
+      "topReturnedProducts": "Highest-return products",
+      "returnsAnalyticsEmpty": "No return requests recorded in this period.",
+      "inspectProductAction": "Inspect product"
     },
     "adminUsers": {
       "title": "Users",
@@ -2179,7 +2189,17 @@
       "emailTooLong": "Email must be 120 characters or fewer",
       "phoneTooLong": "Phone must be 40 characters or fewer",
       "addressTooLong": "Address must be 260 characters or fewer",
-      "identityReadOnlyNote": "Username, email, and phone are read-only here for account security and audit integrity."
+      "identityReadOnlyNote": "Username, email, and phone are read-only here for account security and audit integrity.",
+      "rfmTitle": "Customer RFM Segments",
+      "rfmAll": "All segments",
+      "rfmChampions": "Champions",
+      "rfmLoyal": "Loyal",
+      "rfmAtRisk": "At Risk",
+      "rfmNewCustomers": "New Customers",
+      "rfmHibernating": "Hibernating",
+      "rfmAvgOrderValue": "Avg. order value",
+      "rfmClearSegment": "Clear segment",
+      "rfmGrantCouponAction": "Grant coupon"
     },
     "announcementAdmin": {
       "title": "Site Announcements",
@@ -2230,7 +2250,10 @@
       "statusUpdateFailed": "Failed to update status",
       "deleted": "Announcement deleted",
       "deleteFailed": "Failed to delete announcement",
-      "placeholderContentBlocked": "Active announcements cannot use test, placeholder, or gibberish copy."
+      "placeholderContentBlocked": "Active announcements cannot use test, placeholder, or gibberish copy.",
+      "livePreviewTitle": "Storefront banner preview",
+      "duplicateAnnouncement": "Duplicate",
+      "duplicateLoaded": "Announcement copied into the editor as a new draft."
     },
     "alertAdmin": {
       "title": "Alert Center",
@@ -2780,7 +2803,12 @@
       "deleteConfirm": "Delete this product question?",
       "deleteConfirmDescription": "Remove this product question from the public and admin queues.",
       "empty": "No questions yet",
-      "showAllQuestions": "Show all questions"
+      "showAllQuestions": "Show all questions",
+      "cannedAnswersLabel": "Quick answer templates",
+      "cannedSizing": "Sizing guide",
+      "cannedShipping": "Shipping & delivery",
+      "cannedCare": "Care & usage",
+      "cannedStock": "Restock status"
     },
     "adminSupport": {
       "title": "Online support",
@@ -3193,7 +3221,14 @@
       "returnPreviewPointsClawback": "Estimated loyalty points deduction: -{points} pts",
       "returnPreviewWindowClosed": "The return window for this order has closed.",
       "returnPreviewLoading": "Calculating estimated refund...",
-      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review."
+      "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review.",
+      "guestClaimBannerTitle": "You have {count} guest order(s) matching your email",
+      "guestClaimBannerSubtitle": "Link them to your account to manage returns, reorder faster, and earn up to {points} loyalty points.",
+      "guestClaimAllAction": "Claim all",
+      "guestClaimSingleAction": "Claim order",
+      "guestClaimSuccess": "Linked {count} guest order(s) to your account and awarded {points} loyalty points.",
+      "guestClaimFailed": "Could not claim guest order. Please check the order number and try again.",
+      "guestClaimDismiss": "Dismiss"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3227,7 +3262,8 @@
       "missingWebsite": "Missing websites",
       "weakDescription": "Weak descriptions",
       "readiness": "Readiness",
-      "readySignals": "{count}/5 ready"
+      "readySignals": "{count}/5 ready",
+      "viewBrandProducts": "View products"
     },
     "notificationAdmin": {
       "title": "Notification Broadcast",
@@ -4103,7 +4139,28 @@
       "ledgerDateRangeStart": "Start date",
       "ledgerDateRangeEnd": "End date",
       "viewInLedger": "View in Ledger",
-      "healthFilterAll": "All stock levels"
+      "healthFilterAll": "All stock levels",
+      "tabVelocityForecast": "Velocity Forecast",
+      "forecastWindowLabel": "Sales window",
+      "forecastCoverLabel": "Target cover",
+      "forecastRiskAll": "All tiers",
+      "forecastRiskOos": "Out of stock",
+      "forecastRiskCritical": "Critical (<7d)",
+      "forecastRiskLow": "Low (<14d)",
+      "forecastRiskHealthy": "Healthy",
+      "forecastRiskOverstock": "Overstock",
+      "forecastColDailyVelocity": "Daily velocity",
+      "forecastColDaysOfSupply": "Days of supply",
+      "forecastColAlerts": "Stock alerts",
+      "forecastColRisk": "Risk tier",
+      "forecastColReorderQty": "Suggested reorder",
+      "forecastRestockAction": "Restock",
+      "forecastExportCsv": "Export Forecast CSV",
+      "forecastExportSuccess": "Exported {count} forecast row(s).",
+      "forecastExportTruncated": "Exported the first {count} forecast rows (export limit reached).",
+      "forecastEmpty": "No SKUs match the current replenishment forecast filters.",
+      "forecastRecommendedUnits": "Recommended units",
+      "forecastRecommendedValue": "Est. restock value"
     },
     "productAdmin": {
       "title": "Products",

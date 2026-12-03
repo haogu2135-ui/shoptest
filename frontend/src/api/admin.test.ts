@@ -210,4 +210,147 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
       }),
     );
   });
+
+  it('calls inventory velocity forecast, forecast CSV export, return analytics, and customer RFM segments APIs', async () => {
+    const controller = new AbortController();
+
+    const forecastPayload = {
+      windowDays: 30,
+      targetCoverDays: 45,
+      summary: {
+        outOfStockCount: 1,
+        criticalCount: 2,
+        lowCount: 3,
+        healthyCount: 10,
+        overstockCount: 4,
+        totalRecommendedUnits: 120,
+        totalRecommendedCostEstimate: 5400,
+      },
+      content: [
+        {
+          productId: 7,
+          productName: 'Dental Chews',
+          brand: 'PawCo',
+          categoryId: 2,
+          categoryName: 'Treats',
+          price: 45,
+          stock: 3,
+          status: 'ON_SALE',
+          unitsSoldWindow: 60,
+          dailyVelocity: 2,
+          daysOfSupply: 1.5,
+          activeStockAlerts: 4,
+          riskTier: 'CRITICAL',
+          recommendedReorderQty: 91,
+          estimatedRestockValue: 4095,
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      page: 0,
+      size: 20,
+    };
+    mockGet.mockResolvedValueOnce({ data: forecastPayload });
+    const forecastRes = await adminApi.getInventoryVelocityForecast(
+      { windowDays: 30, targetCoverDays: 45, riskTier: 'critical', categoryId: 2, keyword: 'chew', page: 0, size: 20 },
+      { signal: controller.signal },
+    );
+    expect(forecastRes.data).toEqual(forecastPayload);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/inventory/velocity-forecast',
+      expect.objectContaining({
+        signal: controller.signal,
+        params: {
+          windowDays: 30,
+          targetCoverDays: 45,
+          riskTier: 'CRITICAL',
+          categoryId: 2,
+          keyword: 'chew',
+          page: 0,
+          size: 20,
+        },
+      }),
+    );
+
+    const forecastCsvBlob = new Blob(['ProductId,RiskTier\r\n7,CRITICAL\r\n'], { type: 'text/csv;charset=utf-8;' });
+    mockGet.mockResolvedValueOnce({
+      data: forecastCsvBlob,
+      headers: {
+        'content-disposition': 'attachment; filename="inventory-velocity-forecast.csv"',
+        'x-export-row-count': '12',
+        'x-export-truncated': 'false',
+        'x-export-total': '12',
+        'x-export-returned': '12',
+        'x-export-limit': '5000',
+      },
+    });
+    const exportRes = await adminApi.exportInventoryVelocityForecastCsv({ windowDays: 14, riskTier: 'LOW' });
+    expect(exportRes.blob).toBe(forecastCsvBlob);
+    expect(exportRes.filename).toBe('inventory-velocity-forecast.csv');
+    expect(exportRes.rowCount).toBe(12);
+    expect(exportRes.truncated).toBe(false);
+    expect(exportRes.total).toBe(12);
+    expect(exportRes.returned).toBe(12);
+    expect(exportRes.limit).toBe(5000);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/inventory/velocity-forecast/export',
+      expect.objectContaining({
+        responseType: 'blob',
+        params: {
+          windowDays: 14,
+          riskTier: 'LOW',
+          keyword: undefined,
+        },
+      }),
+    );
+
+    const returnsPayload = {
+      rangeDays: 30,
+      dateRange: { startDate: '2026-11-01', endDate: '2026-11-30', days: 30 },
+      totalOrders: 200,
+      returnRequestedCount: 10,
+      returnApprovedCount: 8,
+      returnRejectedCount: 1,
+      completedReturnCount: 7,
+      returnRatePct: 5,
+      totalRefundedAmount: 1850,
+      avgHoursToApprove: 6.5,
+      avgHoursToRefund: 18.2,
+      topReasons: [{ reason: 'Wrong size', count: 5, sharePct: 50, refundedAmount: 950 }],
+      topReturnedProducts: [{ productId: 7, productName: 'Harness', brand: 'PawCo', categoryName: 'Walking', returnedUnits: 4, soldUnits: 40, returnRatePct: 10, refundedValue: 800 }],
+    };
+    mockGet.mockResolvedValueOnce({ data: returnsPayload });
+    const returnsRes = await adminApi.getReturnAnalytics({ startDate: '2026-11-01', endDate: '2026-11-30', limit: 15 });
+    expect(returnsRes.data).toEqual(returnsPayload);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/analytics/returns',
+      expect.objectContaining({
+        params: {
+          startDate: '2026-11-01',
+          endDate: '2026-11-30',
+          limit: 15,
+        },
+      }),
+    );
+
+    const segmentsPayload = {
+      windowDays: 90,
+      totalCustomers: 42,
+      segments: [{ segment: 'CHAMPIONS', userCount: 8, sharePct: 19.05, totalNetSpend: 12000, avgOrderValue: 300, avgOrders: 5 }],
+      customers: [{ userId: 3, username: 'ana', email: 'ana@shopmx.com', tier: 'GOLD', pointsBalance: 900, orderCount: 6, netSpend: 2400, lastOrderAt: '2026-11-28T12:00:00', daysSinceLastOrder: 4, segment: 'CHAMPIONS' }],
+    };
+    mockGet.mockResolvedValueOnce({ data: segmentsPayload });
+    const segmentsRes = await adminApi.getCustomerSegments({ days: 90, segment: 'champions', limit: 25 });
+    expect(segmentsRes.data).toEqual(segmentsPayload);
+    expect(mockGet).toHaveBeenCalledWith(
+      '/admin/analytics/customer-segments',
+      expect.objectContaining({
+        params: {
+          days: 90,
+          segment: 'CHAMPIONS',
+          limit: 25,
+        },
+      }),
+    );
+  });
 });

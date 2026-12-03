@@ -47,6 +47,22 @@ describe('adminDownload utilities', () => {
         URL.revokeObjectURL = originalRevokeObjectURL;
       }
     });
+
+    it('guards URL.revokeObjectURL inside setTimeout when missing during test teardown', () => {
+      const originalCreateObjectURL = URL.createObjectURL;
+      const originalRevokeObjectURL = URL.revokeObjectURL;
+      URL.createObjectURL = jest.fn(() => 'blob:mock-teardown-url');
+      jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      try {
+        downloadBlob(new Blob(['a,b\n1,2'], { type: 'text/csv' }), 'teardown.csv');
+        (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL = undefined;
+        expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
+      } finally {
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+      }
+    });
   });
 
   describe('readExportTruncatedMeta', () => {

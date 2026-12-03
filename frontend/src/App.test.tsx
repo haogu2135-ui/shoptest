@@ -617,4 +617,12 @@ describe('AccessibleMessageLiveRegion', () => {
     });
     expect(appSource).toContain('Object.assign(App, { sharedShopPrimitives: SHARED_SHOP_PRIMITIVES });');
   });
+
+  it('routes guest footer Returns link to /track-order and keeps footer pay badges >= 12px', () => {
+    const appSource = readAppSource();
+    const appCss = fs.readFileSync(path.resolve(__dirname, 'App.css'), 'utf8');
+
+    expect(appSource).toContain("<Link to={isAuthenticated ? '/profile?tab=orders' : '/track-order'}>{t('footer.returns')}</Link>");
+    expect(appCss).toMatch(/\.shop-footer__payBadge\s*\{[^}]*font-size:\s*12px;/);
+  });
 });

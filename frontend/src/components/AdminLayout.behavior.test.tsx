@@ -386,6 +386,12 @@ describe('AdminLayout session preservation & header upgrades', () => {
     expect(adminApi.getUsers).not.toHaveBeenCalled();
 
     const orderOption = await screen.findByRole('option', { name: /#ORD-9001/i });
+    expect(orderOption).toHaveAttribute('tabindex', '-1');
+    const optionGroup = orderOption.closest('[role="group"]');
+    expect(optionGroup).not.toBeNull();
+    const labelledBy = optionGroup?.getAttribute('aria-labelledby');
+    expect(labelledBy).toBeTruthy();
+    expect(document.getElementById(String(labelledBy))).not.toBeNull();
     fireEvent.click(orderOption);
 
     await waitFor(() => {

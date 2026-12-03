@@ -4157,4 +4157,47 @@ const { adminApi } = require('./admin');
 
     await expect(orderApi.previewGuestReturn(12, {})).rejects.toThrow('Order number and email are required');
   });
+
+  it('fetches claimable guest orders and submits single or bulk guest-order claim requests', async () => {
+    const summaryPayload = {
+      count: 2,
+      totalEligibleSpend: 680.5,
+      estimatedLoyaltyPoints: 680,
+      orders: [
+        {
+          id: 91,
+          orderNo: 'SO-GUEST-91',
+          status: 'DELIVERED',
+          totalAmount: 420.5,
+          refundedAmount: 0,
+          createdAt: '2026-11-20T10:00:00',
+          itemCount: 2,
+          eligibleForLoyalty: true,
+          estimatedPoints: 420,
+        },
+      ],
+    };
+    mockGet.mockResolvedValueOnce({ data: summaryPayload });
+    const summaryRes = await orderApi.getClaimableGuestOrders();
+    expect(summaryRes.data).toEqual(summaryPayload);
+    expect(mockGet).toHaveBeenLastCalledWith('/orders/me/claimable-guest-orders', {});
+
+    const claimResponse = {
+      claimedCount: 2,
+      claimedOrderNos: ['SO-GUEST-91', 'SO-GUEST-92'],
+      totalPointsAwarded: 680,
+      newPointsBalance: 1180,
+      tier: 'SILVER',
+    };
+    mockPost.mockResolvedValueOnce({ data: claimResponse });
+    const claimAllRes = await orderApi.claimGuestOrder({ claimAll: true });
+    expect(claimAllRes.data).toEqual(claimResponse);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/me/claim-guest-order', { claimAll: true }, {});
+
+    mockPost.mockResolvedValueOnce({ data: { ...claimResponse, claimedCount: 1, claimedOrderNos: ['SO-GUEST-91'] } });
+    await orderApi.claimGuestOrder({ orderNo: ' so-guest-91 ' });
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/me/claim-guest-order', { orderNo: 'SO-GUEST-91' }, {});
+
+    await expect(orderApi.claimGuestOrder({})).rejects.toThrow('Order number or claimAll is required');
+  });
 });

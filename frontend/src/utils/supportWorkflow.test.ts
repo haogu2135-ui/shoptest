@@ -67,4 +67,17 @@ describe('supportWorkflow', () => {
     )?.label).toBe('Check tracking');
     expect(findSupportOrderWorkflowActionByMessage(actions, 'unrelated')).toBeNull();
   });
+
+  it('provides DELIVERED parity with COMPLETED after-sales and product-guidance actions in en, zh, and es', () => {
+    const enDelivered = buildSupportOrderWorkflowActions({ id: 20, orderNo: 'ORD-20', status: 'DELIVERED' }, 'en', 'Delivered');
+    const enCompleted = buildSupportOrderWorkflowActions({ id: 20, orderNo: 'ORD-20', status: 'COMPLETED' }, 'en', 'Completed');
+    expect(enDelivered.map((item) => item.label)).toEqual(enCompleted.map((item) => item.label));
+    expect(enDelivered.map((item) => item.label)).toEqual(['After-sales help', 'Product guidance']);
+
+    const zhDelivered = buildSupportOrderWorkflowActions({ id: 21, orderNo: 'ORD-21', status: 'DELIVERED' }, 'zh', '已送达');
+    expect(zhDelivered.map((item) => item.label)).toEqual(['售后处理', '商品使用帮助']);
+
+    const esDelivered = buildSupportOrderWorkflowActions({ id: 22, orderNo: 'ORD-22', status: 'DELIVERED' }, 'es', 'Entregado');
+    expect(esDelivered.map((item) => item.label)).toEqual(['Postventa', 'Uso del producto']);
+  });
 });

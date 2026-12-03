@@ -4,12 +4,13 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import ShopSearchField from './ShopSearchField';
 import ShopBadge from './ShopBadge';
-import ShopDropdown from './ShopDropdown';
+import ShopDropdown, { type ShopDropdownItem } from './ShopDropdown';
 import ShopSelect from './ShopSelect';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { announcementApi, cartApi, couponApi, createApiAbortController, loyaltyApi, notificationApi, productApi, userApi, wishlistApi } from '../api';
 import { searchApi } from '../api';
 import { useAuth } from '../hooks/useAuth';
+import { usePetProfiles } from '../hooks/usePetProfiles';
 import { LANGUAGE_LABELS, type Language, SUPPORTED_LANGUAGES, useLanguage } from '../i18n';
 import type { CartItem, SiteAnnouncementPublic } from '../types';
 import type { SearchSuggestCategory, SearchSuggestProduct, SearchSuggestResponse } from '../types';
@@ -187,6 +188,7 @@ const Navbar: React.FC = () => {
   );
   const [authSnapshot, setAuthSnapshot] = useState(readNavAuthSnapshot);
   const { user: authUser, token, logout: logoutAuthSession } = useAuth();
+  const { pets: petProfiles, activePet, setActivePetId } = usePetProfiles();
   const username = authUser?.username || authSnapshot.username;
   const [navRole, setNavRole] = useState(authSnapshot.role);
   const [adminPath, setAdminPath] = useState(authSnapshot.adminDefaultPath);
@@ -374,6 +376,33 @@ const Navbar: React.FC = () => {
       formatMoney(market.freeShippingThreshold),
     )
     : t('pages.cart.freeShippingUnlocked');
+  const activePetDropdownItems = useMemo<ShopDropdownItem[]>(() => {
+    if (!petProfiles.length) return [];
+    return [
+      ...petProfiles.map((pet) => {
+        const isCurrent = activePet?.id === pet.id;
+        return {
+          key: `pet-profile-${pet.id}`,
+          className: isCurrent ? 'shop-nav__petMenuItem shop-nav__petMenuItem--active' : 'shop-nav__petMenuItem',
+          label: (
+            <span className="shop-nav__dropdownPet">
+              <span className="shop-nav__dropdownPetName">{pet.name}</span>
+              {isCurrent ? <span className="shop-nav__dropdownPetCheck" aria-hidden="true">✓</span> : null}
+            </span>
+          ),
+          onClick: () => setActivePetId(pet.id),
+        };
+      }),
+      { key: 'pet-profiles-divider', type: 'divider' as const },
+      {
+        key: 'manage-pets',
+        icon: <ShopIcon path={SI.settings} />,
+        label: t('nav.managePets'),
+        onClick: () => navigate('/profile?tab=pets'),
+      },
+    ];
+  }, [activePet?.id, navigate, petProfiles, setActivePetId, t]);
+
   const navHighlights = [
     freeShippingThresholdText,
     t('nav.followDeals'),
@@ -1398,6 +1427,32 @@ const Navbar: React.FC = () => {
             />
             {token ? (
               <>
+                {activePet ? (
+                  <ShopDropdown
+                    className="shop-nav__activePetDropdown"
+                    popupClassName="shop-nav__dropdown-popup"
+                    popupZIndex={NAV_POPUP_Z_INDEX}
+                    open={isDropdownOpen('active-pet')}
+                    onOpenChange={(open) => setDropdownOpen('active-pet', open)}
+                    items={activePetDropdownItems}
+                  >
+                    <button
+                      type="button"
+                      className="shop-nav__activePetPill"
+                      data-testid="nav-active-pet-pill"
+                      aria-label={`${t('nav.switchPet')}: ${activePet.name}`}
+                      title={t('nav.switchPet')}
+                      aria-haspopup="menu"
+                      aria-expanded={isDropdownOpen('active-pet')}
+                    >
+                      <ShopIcon path={SI.heart} />
+                      <span className="shop-nav__activePetPillName">
+                        {t('nav.activePetPill', { name: activePet.name })}
+                      </span>
+                      <span className="shop-nav__activePetCaret" aria-hidden="true">▾</span>
+                    </button>
+                  </ShopDropdown>
+                ) : null}
                 {loyaltyPoints !== null ? (
                   <Link
                     to="/profile?tab=rewards"
@@ -1919,6 +1974,12 @@ const Navbar: React.FC = () => {
                   open={isDropdownOpen('account-more')}
                   onOpenChange={(open) => setDropdownOpen('account-more', open)}
                   items={[
+                    ...(activePet ? [{
+                      key: 'active-pet-switcher',
+                      icon: <ShopIcon path={SI.heart} />,
+                      label: t('nav.activePetPill', { name: activePet.name }),
+                      children: activePetDropdownItems,
+                    }] : []),
                     {
                       key: 'loyalty-rewards',
                       icon: <ShopIcon path={SI.star} />,

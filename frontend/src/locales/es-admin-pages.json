@@ -170,7 +170,16 @@
       "loyaltyTileManage": "Gestionar lealtad",
       "retryLoad": "Reintentar carga del panel",
       "restockAction": "Reabastecer",
-      "viewOrderAction": "Ver pedido"
+      "viewOrderAction": "Ver pedido",
+      "returnsAnalyticsTitle": "Análisis de devoluciones y reembolsos",
+      "returnsAnalyticsSubtitle": "Motivos principales de devolución, tiempos de aprobación y SKU con más devoluciones en el período activo.",
+      "returnRateLabel": "Tasa de devolución",
+      "avgApproveHours": "Tiempo prom. de aprobación",
+      "avgRefundHours": "Tiempo prom. de reembolso",
+      "topReturnReasons": "Principales motivos de devolución",
+      "topReturnedProducts": "Productos con más devoluciones",
+      "returnsAnalyticsEmpty": "No se registraron solicitudes de devolución en este período.",
+      "inspectProductAction": "Revisar producto"
     },
     "adminQuestions": {
       "title": "Preguntas de productos",
@@ -206,7 +215,12 @@
       "deleteConfirm": "¿Eliminar esta pregunta de producto?",
       "deleteConfirmDescription": "La pregunta se retirará de la tienda pública y de la cola administrativa.",
       "empty": "Aún no hay preguntas",
-      "showAllQuestions": "Mostrar todas las preguntas"
+      "showAllQuestions": "Mostrar todas las preguntas",
+      "cannedAnswersLabel": "Respuestas rápidas",
+      "cannedSizing": "Guía de tallas",
+      "cannedShipping": "Envío y entrega",
+      "cannedCare": "Cuidado y uso",
+      "cannedStock": "Reposición y stock"
     },
     "adminSupport": {
       "title": "Soporte en línea",
@@ -303,7 +317,17 @@
       "emailTooLong": "El correo debe tener 120 caracteres o menos",
       "phoneTooLong": "El teléfono debe tener 40 caracteres o menos",
       "addressTooLong": "La dirección debe tener 260 caracteres o menos",
-      "identityReadOnlyNote": "El usuario, correo y teléfono son de solo lectura aquí por seguridad y auditoría."
+      "identityReadOnlyNote": "El usuario, correo y teléfono son de solo lectura aquí por seguridad y auditoría.",
+      "rfmTitle": "Segmentos RFM de clientes",
+      "rfmAll": "Todos los segmentos",
+      "rfmChampions": "Campeones",
+      "rfmLoyal": "Leales",
+      "rfmAtRisk": "En riesgo",
+      "rfmNewCustomers": "Clientes nuevos",
+      "rfmHibernating": "Inactivos",
+      "rfmAvgOrderValue": "Ticket promedio",
+      "rfmClearSegment": "Limpiar segmento",
+      "rfmGrantCouponAction": "Otorgar cupón"
     },
     "alertAdmin": {
       "title": "Centro de alertas",
@@ -481,7 +505,10 @@
       "statusUpdateFailed": "No se pudo actualizar el estado",
       "deleted": "Anuncio eliminado",
       "deleteFailed": "No se pudo eliminar el anuncio",
-      "placeholderContentBlocked": "Los anuncios activos no pueden usar textos de prueba, marcadores o contenido sin sentido."
+      "placeholderContentBlocked": "Los anuncios activos no pueden usar textos de prueba, marcadores o contenido sin sentido.",
+      "livePreviewTitle": "Vista previa del banner en tienda",
+      "duplicateAnnouncement": "Duplicar",
+      "duplicateLoaded": "Anuncio copiado al editor como nuevo borrador."
     },
     "auditLogs": {
       "title": "Registros de auditoría de seguridad",
@@ -805,7 +832,8 @@
       "missingWebsite": "Sitios faltantes",
       "weakDescription": "Descripciones débiles",
       "readiness": "Preparación",
-      "readySignals": "{count}/5 listo"
+      "readySignals": "{count}/5 listo",
+      "viewBrandProducts": "Ver productos"
     },
     "bugAdmin": {
       "title": "Gestión de bugs",
@@ -1362,7 +1390,28 @@
       "ledgerDateRangeStart": "Fecha inicial",
       "ledgerDateRangeEnd": "Fecha final",
       "viewInLedger": "Ver en libro",
-      "healthFilterAll": "Todos los niveles"
+      "healthFilterAll": "Todos los niveles",
+      "tabVelocityForecast": "Pronóstico de velocidad",
+      "forecastWindowLabel": "Ventana de ventas",
+      "forecastCoverLabel": "Cobertura objetivo",
+      "forecastRiskAll": "Todos los niveles",
+      "forecastRiskOos": "Agotado",
+      "forecastRiskCritical": "Crítico (<7d)",
+      "forecastRiskLow": "Bajo (<14d)",
+      "forecastRiskHealthy": "Saludable",
+      "forecastRiskOverstock": "Sobrestock",
+      "forecastColDailyVelocity": "Velocidad diaria",
+      "forecastColDaysOfSupply": "Días de inventario",
+      "forecastColAlerts": "Alertas de stock",
+      "forecastColRisk": "Nivel de riesgo",
+      "forecastColReorderQty": "Reposición sugerida",
+      "forecastRestockAction": "Reabastecer",
+      "forecastExportCsv": "Exportar pronóstico CSV",
+      "forecastExportSuccess": "Se exportaron {count} fila(s) del pronóstico.",
+      "forecastExportTruncated": "Se exportaron las primeras {count} filas del pronóstico (límite de exportación alcanzado).",
+      "forecastEmpty": "Ningún SKU coincide con los filtros actuales del pronóstico de reposición.",
+      "forecastRecommendedUnits": "Unidades recomendadas",
+      "forecastRecommendedValue": "Valor estimado de reposición"
     },
     "productAdmin": {
       "title": "Productos",
