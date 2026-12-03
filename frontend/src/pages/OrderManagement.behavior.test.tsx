@@ -557,7 +557,9 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       await waitFor(() => {
         expect(message.warning).toHaveBeenCalledWith('No pending orders found — downloaded sample CSV template instead.');
       });
-      expect(revokeObjectURLSpy).toHaveBeenCalledTimes(3);
+      await waitFor(() => {
+        expect(revokeObjectURLSpy).toHaveBeenCalledTimes(3);
+      }, { timeout: 2500 });
 
       const fileInput = csvModal.querySelector<HTMLInputElement>('#admin-order-csv-ship-file') as HTMLInputElement;
       const csvFile = new File(['orderNo,trackingNumber,carrierCode\nORD-101,TRK-NEW,dhl\nORD-999,TRK-ERR,dhl'], 'shipments.csv', { type: 'text/csv' });

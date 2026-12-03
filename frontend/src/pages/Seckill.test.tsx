@@ -9,6 +9,7 @@ import { useNativeBackHandler } from '../utils/nativeBack';
 const mockNavigate = jest.fn();
 const mockUseDocumentMeta = jest.fn();
 const mockUseMarket = jest.fn();
+let mockLanguage = 'en';
 
 jest.mock('react-router-dom', () => {
   const actual = jest.requireActual('react-router-dom');
@@ -128,7 +129,7 @@ jest.mock('../i18n', () => {
     return text;
   };
   return {
-    useLanguage: () => ({ language: 'en', t }),
+    useLanguage: () => ({ language: mockLanguage, t }),
   };
 });
 
@@ -196,6 +197,7 @@ const renderSeckill = () => render(
 describe('Seckill page', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLanguage = 'en';
     mockNavigate.mockReset();
     mockUseMarket.mockReturnValue({
       currency: 'USD',
@@ -733,5 +735,79 @@ describe('Seckill page', () => {
     const endedBtn = screen.getByRole('button', { name: 'Ended: Retro Collar' });
     expect(endedBtn).toHaveTextContent('Ended');
     expect(endedBtn).toBeDisabled();
+  });
+
+  it('allows clearing and editing the purchase modal quantity smoothly and clamps on blur', async () => {
+    renderSeckill();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
+    const dialog = await screen.findByRole('dialog');
+    const qtyInput = within(dialog).getByLabelText('Quantity') as HTMLInputElement;
+    expect(qtyInput.value).toBe('1');
+
+    // Clearing to empty string must NOT immediately coerce back to "1"
+    fireEvent.change(qtyInput, { target: { value: '' } });
+    expect(qtyInput.value).toBe('');
+
+    // Typing "2" updates cleanly to "2"
+    fireEvent.change(qtyInput, { target: { value: '2' } });
+    expect(qtyInput.value).toBe('2');
+
+    // Over-limit value clamps to maxPurchaseQuantity (2) on blur
+    fireEvent.change(qtyInput, { target: { value: '9' } });
+    expect(qtyInput.value).toBe('9');
+    fireEvent.blur(qtyInput);
+    expect(qtyInput.value).toBe('2');
+
+    // Empty value clamps back to "1" on blur
+    fireEvent.change(qtyInput, { target: { value: '' } });
+    expect(qtyInput.value).toBe('');
+    fireEvent.blur(qtyInput);
+    expect(qtyInput.value).toBe('1');
+  });
+
+  it('localizes variant option group labels and values and disables out-of-stock or unavailable combinations', async () => {
+    mockLanguage = 'es';
+    const localizedVariantCampaign = {
+      ...sampleCampaign,
+      items: [
+        {
+          ...sampleCampaign.items[0],
+          optionGroups: [
+            { name: 'Size', values: ['Small', 'Large'] },
+            { name: 'Color', values: ['Red', 'Blue'] },
+          ],
+          variants: [
+            { sku: 'TREE-SM-RD', options: { Size: 'Small', Color: 'Red' }, price: 69, stock: 4 },
+            { sku: 'TREE-LG-RD', options: { Size: 'Large', Color: 'Red' }, price: 69, stock: 0 },
+            // Small + Blue does not exist (unavailable), Large + Blue has stock 3
+            { sku: 'TREE-LG-BL', options: { Size: 'Large', Color: 'Blue' }, price: 69, stock: 3 },
+          ],
+        },
+      ],
+    };
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({ data: [localizedVariantCampaign] });
+
+    renderSeckill();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy now: Deluxe Cat Tree' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Group labels localized to Spanish ("Size" -> "Talla")
+    const sizeSelectTrigger = within(dialog).getByRole('button', { name: 'Talla' });
+    fireEvent.click(sizeSelectTrigger);
+    expect(screen.getByRole('option', { name: 'Pequeña' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Grande' })).not.toHaveAttribute('aria-disabled', 'true');
+
+    // Select Small ("Pequeña") -> Blue ("Azul") has no matching variant and must be disabled
+    fireEvent.click(screen.getByRole('option', { name: 'Pequeña' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Color' }));
+    expect(screen.getByRole('option', { name: 'Rojo' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Azul' })).toHaveAttribute('aria-disabled', 'true');
+
+    // Select Red ("Rojo"), then reopen Talla -> Large + Red has stock 0 so "Grande (Sold out)" must be disabled
+    fireEvent.click(screen.getByRole('option', { name: 'Rojo' }));
+    fireEvent.click(sizeSelectTrigger);
+    expect(screen.getByRole('option', { name: 'Grande (Sold out)' })).toHaveAttribute('aria-disabled', 'true');
   });
 });

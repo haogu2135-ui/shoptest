@@ -34,13 +34,15 @@ describe('ConfigCenter mobile editor containment guards', () => {
     expect(pageSource).not.toMatch(/const \{ TextArea \} = Input|<TextArea\b|<Input\b/);
   });
 
-  it('cancels stale config and permission reads', () => {
+  it('cancels stale config reads and delegates permissions to useAdminPermissions', () => {
     expect(pageSource).toContain('const snapshotAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('snapshotAbortRef.current?.abort();');
     expect(pageSource).toContain('adminApi.getConfigCenter({');
     expect(pageSource).toContain('}, { signal: abortController.signal });');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
-    expect(pageSource).toContain('permissionsAbortRef.current?.abort();');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('const [loading, setLoading] = useState(true);');
+    expect(pageSource).toContain('disabled={publishing || applying}');
   });
 });
 

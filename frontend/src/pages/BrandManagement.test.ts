@@ -68,4 +68,14 @@ describe('BrandManagement health panel guards', () => {
     expect(pageSource).toContain('maxLength={1000} showCount');
     expect(pageSource).toContain("t('pages.productAdmin.urlImportInvalid')");
   });
+
+  it('wires clickable health-audit filters, View Products link, and useAdminPermissions', () => {
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain("aria-pressed={healthFilter === 'missingLogo'}");
+    expect(pageSource).toContain("aria-pressed={healthFilter === 'missingWebsite'}");
+    expect(pageSource).toContain("aria-pressed={healthFilter === 'weakDescription'}");
+    expect(pageSource).toContain("t('pages.brandAdmin.viewBrandProducts')");
+    expect(pageSource).toContain('/admin/products?keyword=${encodeURIComponent');
+  });
 });

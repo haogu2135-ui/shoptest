@@ -31,12 +31,15 @@ describe('IpBlacklistManagement type-safety contracts', () => {
     expect(pageSource).toContain("aria-label={`${t('pages.ipBlacklistAdmin.manualBlockTitle')}: ${t('pages.ipBlacklistAdmin.reason')}`}");
   });
 
-  it('cancels stale blacklist and status reads', () => {
+  it('cancels stale blacklist/status reads, decouples initial load from language changes, and uses useAdminPermissions', () => {
     expect(pageSource).toContain('const dataAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('dataAbortRef.current?.abort();');
     expect(pageSource).toContain('}, { signal: abortController.signal }).then((listResponse) => {');
     expect(pageSource).toContain('adminApi.getIpBlacklistStatus({ signal: abortController.signal })');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('const languageRef = useRef(language);');
+    expect(pageSource).toContain('const tRef = useRef(t);');
   });
 
   it('latches blacklist mutations and suppresses post-unmount feedback and refreshes', () => {

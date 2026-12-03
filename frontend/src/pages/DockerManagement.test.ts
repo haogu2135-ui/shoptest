@@ -15,4 +15,12 @@ describe('Docker management safety contracts', () => {
     expect(serviceSource).toContain('MAX_OUTPUT_LENGTH');
     expect(serviceSource).not.toContain('Runtime.getRuntime().exec');
   });
+
+  it('isolates unmount actionRef cleanup from loadContainers, wires admin-shared-card-table, and uses useAdminPermissions', () => {
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('actionRef.current = false;\n    };\n  }, []);');
+    expect(pageSource).toContain('className="admin-shared-card-table"');
+    expect(pageSource.match(/data-label/g)?.length).toBeGreaterThanOrEqual(6);
+  });
 });

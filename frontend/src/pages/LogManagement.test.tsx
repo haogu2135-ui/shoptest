@@ -123,4 +123,52 @@ describe('LogManagement inline log preview', () => {
     });
     expect(mockMessageSuccess).toHaveBeenCalledWith('Preview lines copied to clipboard');
   });
+
+  it('downloads logs via downloadBlob with deferred object URL revocation and recovers permissions on retry', async () => {
+    (adminApi.getMyPermissions as jest.Mock)
+      .mockRejectedValueOnce(new Error('Permissions temporarily unavailable'))
+      .mockResolvedValueOnce({
+        data: { role: 'ADMIN', roleCode: 'ADMIN', permissions: ['logs', 'logs:download', 'logs:debug'] },
+      });
+    (adminApi.downloadLogs as jest.Mock).mockResolvedValueOnce({
+      data: '2026-12-01 INFO boot ok\n',
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:log-export');
+    URL.revokeObjectURL = jest.fn();
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(
+        <MemoryRouter>
+          <LogManagement />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Could not verify admin permissions. Some actions are temporarily locked.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry permissions' }));
+
+      await waitFor(() => {
+        expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
+      });
+
+      const downloadBtn = await screen.findByRole('button', { name: /Download logs: Logger name/i });
+      fireEvent.click(downloadBtn);
+
+      await waitFor(() => {
+        expect(adminApi.downloadLogs).toHaveBeenCalledTimes(1);
+        expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+        expect(mockMessageSuccess).toHaveBeenCalledWith('Log download started');
+      });
+      await waitFor(() => {
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:log-export');
+      }, { timeout: 2500 });
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
 });

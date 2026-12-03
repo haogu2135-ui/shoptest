@@ -395,8 +395,10 @@ const Profile: React.FC = () => {
       } else {
         setClaimableGuestOrders(null);
       }
-    } catch {
-      // Silent ignore so offline flows and legacy Profile test suites stay resilient.
+    } catch (err: unknown) {
+      if (!abortController.signal.aborted) {
+        reportNonBlockingError('Profile.fetchClaimableGuestOrders', err);
+      }
     } finally {
       if (claimableGuestOrdersAbortRef.current === abortController) {
         claimableGuestOrdersAbortRef.current = null;

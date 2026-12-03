@@ -19,7 +19,7 @@ describe('ConfigCenter type-safety guards', () => {
 
   it('keeps config center first-load failures from masquerading as neutral config data', () => {
     expect(pageSource).toContain('const [loadError, setLoadError] = useState<string | null>(null);');
-    expect(pageSource).toContain('const actionDisabled = !snapshot || loading || Boolean(loadError);');
+    expect(pageSource).toContain('const actionDisabled = !snapshot || loading || Boolean(loadError) || publishing || applying;');
     expect(pageSource).toContain("{loadError && snapshot ? (");
     expect(pageSource).toContain("description={t('pages.configCenter.staleDataWarning')}");
     expect(pageSource).toMatch(/\{loadError && !snapshot \? null : \(\s*<details className="config-center__summaryDetails">/);

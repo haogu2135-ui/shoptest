@@ -644,7 +644,12 @@ const AdminDashboard: React.FC = () => {
     const requestParams = appliedCustomRange
       ? { startDate: appliedCustomRange.startDate, endDate: appliedCustomRange.endDate, limit: 5 }
       : { days: trendDays, limit: 5 };
-    adminApi.getReturnAnalytics(requestParams, { signal: abortController.signal })
+    const request = adminApi.getReturnAnalytics(requestParams, { signal: abortController.signal });
+    if (!request || typeof request.then !== 'function') {
+      setReturnAnalytics(null);
+      return;
+    }
+    request
       .then((res) => {
         if (disposed || abortController.signal.aborted) return;
         setReturnAnalytics(res?.data || null);

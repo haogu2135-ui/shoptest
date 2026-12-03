@@ -15,14 +15,13 @@ import type { AdminBugReport, AdminBugReportPriority, AdminBugReportSeverity, Ad
 import { useLanguage } from '../i18n';
 import { useDebounce } from '../hooks/useDebounce';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
   BUGS_ACCESS_PERMISSIONS,
   BUGS_SCAN_PERMISSION,
   BUGS_STATUS_PERMISSION,
   BUGS_WRITE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -221,9 +220,7 @@ const BugManagement: React.FC = () => {
   const [editingBug, setEditingBug] = useState<AdminBugReport | null>(null);
   const [statusBug, setStatusBug] = useState<AdminBugReport | null>(null);
   const [statusMode, setStatusMode] = useState<'scan' | 'status'>('status');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const { loaded: permissionsLoaded, hasPermission, reloadPermissions } = useAdminPermissions();
   const [pageState, setPageState] = useState({
     page: DEFAULT_PAGE_INDEX,
     size: DEFAULT_PAGE_SIZE,
@@ -235,18 +232,18 @@ const BugManagement: React.FC = () => {
   const bugListAbortRef = useRef<AbortController | null>(null);
   const bugSummaryRequestSeqRef = useRef(0);
   const bugSummaryAbortRef = useRef<AbortController | null>(null);
-  const permissionsRequestSeqRef = useRef(0);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const bugDetailRequestsRef = useRef(new Map<number, { requestSeq: number; abortController: AbortController }>());
   const mountedRef = useRef(true);
+  const saveLockRef = useRef(false);
+  const uploadLockRef = useRef(false);
+  const statusLockRef = useRef(false);
   const handledCreateRequestRef = useRef('');
   const [form] = Form.useForm<Partial<AdminBugReport>>();
   const [statusForm] = Form.useForm<Partial<AdminBugReport> & { note?: string }>();
-  const canWriteBugs = hasAdminPermission(adminPermissions, currentRole, BUGS_WRITE_PERMISSION);
-  const canUpdateBugStatus = hasAdminPermission(adminPermissions, currentRole, BUGS_STATUS_PERMISSION);
-  const canScanBugs = hasAdminPermission(adminPermissions, currentRole, BUGS_SCAN_PERMISSION);
-  const canReadBugs = BUGS_ACCESS_PERMISSIONS.some((permission) =>
-    hasAdminPermission(adminPermissions, currentRole, permission));
+  const canWriteBugs = hasPermission(BUGS_WRITE_PERMISSION);
+  const canUpdateBugStatus = hasPermission(BUGS_STATUS_PERMISSION);
+  const canScanBugs = hasPermission(BUGS_SCAN_PERMISSION);
+  const canReadBugs = BUGS_ACCESS_PERMISSIONS.some((permission) => hasPermission(permission));
   const bugMutationDisabled = loading || Boolean(bugListLoadError) || !bugSnapshotLoaded;
   const bugModalOpen = editorOpen || statusOpen;
   const scanRefreshMs = useMemo(() => {
@@ -292,11 +289,13 @@ const BugManagement: React.FC = () => {
   const openBugAttachment = useCallback(async (value: string) => {
     try {
       const response = await adminApi.downloadBugAttachment(value);
+      if (!mountedRef.current) return;
       const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
       const objectUrl = URL.createObjectURL(blob);
       window.open(objectUrl, '_blank', 'noopener,noreferrer');
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (error: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, tx('attachmentOpenFailed', 'Failed to open attachment'), language));
     }
   }, [language, tx]);
@@ -440,12 +439,12 @@ const BugManagement: React.FC = () => {
     return () => {
       mountedRef.current = false;
       bugSummaryRequestSeqRef.current += 1;
-      permissionsRequestSeqRef.current += 1;
       bugSummaryAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       bugListAbortRef.current = null;
       bugSummaryAbortRef.current = null;
-      permissionsAbortRef.current = null;
+      saveLockRef.current = false;
+      uploadLockRef.current = false;
+      statusLockRef.current = false;
       bugDetailRequestsRef.current.forEach(({ abortController }) => abortController.abort());
       bugDetailRequestsRef.current.clear();
     };
@@ -515,31 +514,6 @@ const BugManagement: React.FC = () => {
     await Promise.all([loadBugs(quiet ? currentPageRef.current : DEFAULT_PAGE_INDEX, pageSizeRef.current, { quiet }), loadSummary(quiet)]);
   }, [loadBugs, loadSummary]);
 
-  const loadPermissions = useCallback(async () => {
-    const requestSeq = permissionsRequestSeqRef.current + 1;
-    permissionsRequestSeqRef.current = requestSeq;
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsRequestSeqRef.current === requestSeq
-      && !abortController.signal.aborted;
-    try {
-      const response = await adminApi.getMyPermissions({ bypassCache: true, signal: abortController.signal });
-      if (!isCurrentRequest()) return;
-      setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-      setAdminPermissions(response.data.permissions || []);
-    } catch (error) {
-      if (!isCurrentRequest()) return;
-      reportNonBlockingError('BugManagement.loadPermissions', error);
-      setCurrentRole('');
-      setAdminPermissions([]);
-    } finally {
-      if (permissionsAbortRef.current === abortController) permissionsAbortRef.current = null;
-      if (isCurrentRequest()) setPermissionsLoaded(true);
-    }
-  }, []);
-
   useEffect(() => {
     if (!permissionsLoaded) return;
     if (!canReadBugs) {
@@ -562,34 +536,16 @@ const BugManagement: React.FC = () => {
   }, [canReadBugs, debouncedKeyword, moduleFilter, permissionsLoaded, reload, scanQueueOnly, severityFilter, statusFilter]);
 
   useEffect(() => {
-    let disposed = false;
-    const load = async () => {
-      if (!disposed) {
-        await loadPermissions();
-      }
-    };
-    void load();
-    return () => {
-      disposed = true;
-    };
-  }, [loadPermissions]);
-
-  useEffect(() => {
-    const refreshPermissions = () => {
-      void loadPermissions();
-    };
     const refreshVisiblePermissions = () => {
       if (document.visibilityState === 'visible') {
-        void loadPermissions();
+        void reloadPermissions();
       }
     };
-    window.addEventListener('shop:admin-permissions-updated', refreshPermissions);
     document.addEventListener('visibilitychange', refreshVisiblePermissions);
     return () => {
-      window.removeEventListener('shop:admin-permissions-updated', refreshPermissions);
       document.removeEventListener('visibilitychange', refreshVisiblePermissions);
     };
-  }, [loadPermissions]);
+  }, [reloadPermissions]);
 
   useVisiblePolling({
     enabled: process.env.NODE_ENV !== 'test'
@@ -660,6 +616,7 @@ const BugManagement: React.FC = () => {
   }, [bugMutationDisabled, canWriteBugs, noPermissionLabel, openEditor, permissionsLoaded, searchParams, setSearchParams]);
 
   const handleSave = async () => {
+    if (!mountedRef.current || saveLockRef.current) return;
     if (!canWriteBugs) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -668,27 +625,36 @@ const BugManagement: React.FC = () => {
       message.warning(bugActionUnavailableMessage);
       return;
     }
+    saveLockRef.current = true;
     try {
       const values = await form.validateFields();
+      if (!mountedRef.current) return;
       setSaving(true);
       if (editingBug?.id) {
         const response = await adminApi.updateBug(editingBug.id, values);
+        if (!mountedRef.current) return;
         setBugDetails((current) => ({ ...current, [editingBug.id]: response.data }));
       } else {
         await adminApi.createBug(values);
+        if (!mountedRef.current) return;
       }
       message.success(tx('saved', 'Bug saved'));
       setEditorOpen(false);
-      await reload(false);
+      if (mountedRef.current) await reload(false);
     } catch (error: unknown) {
       if (isFormValidationError(error)) return;
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, tx('saveFailed', 'Failed to save bug'), language));
     } finally {
-      setSaving(false);
+      saveLockRef.current = false;
+      if (mountedRef.current) setSaving(false);
     }
   };
 
   const handleAttachmentUpload = async (file: File) => {
+    if (!mountedRef.current || uploadLockRef.current) {
+      return ShopUpload.LIST_IGNORE;
+    }
     if (!canWriteBugs) {
       message.error(t('adminLayout.noPermission'));
       return ShopUpload.LIST_IGNORE;
@@ -706,9 +672,11 @@ const BugManagement: React.FC = () => {
       message.warning(tx('attachmentTooLarge', 'Screenshot must be 8 MB or smaller'));
       return ShopUpload.LIST_IGNORE;
     }
+    uploadLockRef.current = true;
     setUploadingAttachment(true);
     try {
       const response = await adminApi.uploadBugAttachment(file);
+      if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
       const attachmentUrl = String(response.data.attachmentUrl || '').trim();
       if (!attachmentUrl) {
         throw new Error('Empty bug attachment URL');
@@ -727,9 +695,11 @@ const BugManagement: React.FC = () => {
       form.setFieldsValue({ attachmentUrls: nextValue });
       message.success(tx('attachmentUploaded', 'Screenshot uploaded'));
     } catch (error: unknown) {
+      if (!mountedRef.current) return ShopUpload.LIST_IGNORE;
       message.error(getApiErrorMessage(error, tx('attachmentUploadFailed', 'Failed to upload screenshot'), language));
     } finally {
-      setUploadingAttachment(false);
+      uploadLockRef.current = false;
+      if (mountedRef.current) setUploadingAttachment(false);
     }
     return ShopUpload.LIST_IGNORE;
   };
@@ -763,7 +733,7 @@ const BugManagement: React.FC = () => {
   }, [bugActionUnavailableMessage, bugMutationDisabled, canScanBugs, canUpdateBugStatus, statusForm, t]);
 
   const handleStatusSave = async () => {
-    if (!statusBug) return;
+    if (!mountedRef.current || statusLockRef.current || !statusBug) return;
     const canSaveCurrentStatusMode = statusMode === 'scan' ? canScanBugs : canUpdateBugStatus;
     if (!canSaveCurrentStatusMode) {
       message.error(t('adminLayout.noPermission'));
@@ -773,24 +743,30 @@ const BugManagement: React.FC = () => {
       message.warning(bugActionUnavailableMessage);
       return;
     }
+    statusLockRef.current = true;
     try {
       const values = await statusForm.validateFields();
+      if (!mountedRef.current) return;
       setActing(true);
       if (statusMode === 'scan') {
         const response = await adminApi.markBugScanned(statusBug.id, values);
+        if (!mountedRef.current) return;
         setBugDetails((current) => ({ ...current, [statusBug.id]: response.data }));
       } else {
         const response = await adminApi.updateBugStatus(statusBug.id, values);
+        if (!mountedRef.current) return;
         setBugDetails((current) => ({ ...current, [statusBug.id]: response.data }));
       }
       message.success(tx('statusSaved', 'Bug status updated'));
       setStatusOpen(false);
-      await reload(false);
+      if (mountedRef.current) await reload(false);
     } catch (error: unknown) {
       if (isFormValidationError(error)) return;
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(error, tx('statusSaveFailed', 'Failed to update bug status'), language));
     } finally {
-      setActing(false);
+      statusLockRef.current = false;
+      if (mountedRef.current) setActing(false);
     }
   };
 

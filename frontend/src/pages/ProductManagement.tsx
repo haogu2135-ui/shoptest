@@ -42,6 +42,7 @@ import { BASE_CURRENCY } from '../utils/market';
 import { useDebounce } from '../hooks/useDebounce';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { csvRow } from '../utils/csvExport';
+import { downloadBlob } from '../utils/adminDownload';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibility';
@@ -624,12 +625,7 @@ const downloadImportErrorReport = (
   ];
   const csv = rows.map(csvRow).join('\r\n');
   const blob = new Blob(['\uFEFF', `${csv}\r\n`], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `product-import-errors-${dayjs().format('YYYYMMDD-HHmm')}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `product-import-errors-${dayjs().format('YYYYMMDD-HHmm')}.csv`);
 };
 
 const isProductImportResultPayload = (value: unknown): value is Partial<ProductImportResult> => {
@@ -1884,12 +1880,7 @@ const ProductManagement: React.FC = () => {
     ];
     const csv = `${csvRow(headers)}\r\n${csvRow(templateRow)}\r\n`;
     const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'product-import-template.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, 'product-import-template.csv');
     message.success(t('pages.productAdmin.importTemplateDownloaded'));
   };
 
@@ -1917,12 +1908,7 @@ const ProductManagement: React.FC = () => {
       ...rows.map(csvRow),
     ].join('\r\n');
     const blob = new Blob(['\uFEFF', `${csv}\r\n`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `product-price-stock-update-${dayjs().format('YYYYMMDD-HHmm')}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `product-price-stock-update-${dayjs().format('YYYYMMDD-HHmm')}.csv`);
     message.success(t('pages.productAdmin.importUpdateTemplateDownloaded', { count: sourceProducts.length }));
   };
 
@@ -1953,12 +1939,7 @@ const ProductManagement: React.FC = () => {
       const blob = response.data instanceof Blob
         ? response.data
         : new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `products-${dayjs().format('YYYYMMDD-HHmm')}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `products-${dayjs().format('YYYYMMDD-HHmm')}.csv`);
       const exportedCount = response.rowCount > 0 ? response.rowCount : productTotal;
       if (response.truncated) {
         message.warning(t('pages.productAdmin.exportTruncated', { count: exportedCount }));

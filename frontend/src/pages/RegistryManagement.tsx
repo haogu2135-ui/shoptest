@@ -65,7 +65,7 @@ const RegistryManagement: React.FC = () => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const [status, setStatus] = useState<AdminRegistryStatus | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [serviceKeyword, setServiceKeyword] = useState('');
 
@@ -331,7 +331,7 @@ const RegistryManagement: React.FC = () => {
 
             <ShopCard title={t('pages.registryAdmin.currentInstanceDetails')} className="registry-management__card">
               <Table<AdminRegistryInstance>
-                rowKey={(record) => `${record.host}:${record.port}`}
+                rowKey={(record) => `${record.serviceId}:${record.host}:${record.port}`}
                 dataSource={status.instances || []}
                 pagination={false}
                 scroll={{ x: 980 }}

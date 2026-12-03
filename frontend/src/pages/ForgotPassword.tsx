@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { userApi } from '../api';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { useLanguage } from '../i18n';
@@ -9,6 +9,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useCountdownTicker } from '../hooks/useCountdownTicker';
 import { getApiErrorMessage } from '../utils/apiError';
+import { buildLoginUrl, getPostLoginRedirectTarget } from '../utils/authRedirect';
 import {
   authApiErrorCode,
   buildForgotPasswordActionLabels,
@@ -39,6 +40,9 @@ const ForgotPassword: React.FC = () => {
   const resetSubmittingRef = useRef(false);
   const mountedRef = useRef(true);
   const navigate = useNavigate();
+  const location = useLocation();
+  const postResetRedirect = getPostLoginRedirectTarget(location.search, '');
+  const loginUrl = postResetRedirect ? buildLoginUrl(postResetRedirect) : '/login';
   const { t, language } = useLanguage();
   usePageTitle(t('pages.auth.resetPasswordTitle'));
   useDocumentMeta({
@@ -159,7 +163,7 @@ const ForgotPassword: React.FC = () => {
       if (!mountedRef.current) return;
       setAuthBannerError(null);
       announceAccessibleMessage(t('pages.auth.resetSuccess'), 'success');
-      navigate('/login');
+      navigate(loginUrl);
     } catch (error: unknown) {
       if (!mountedRef.current) return;
       const errorCode = authApiErrorCode(error);
@@ -209,6 +213,7 @@ const ForgotPassword: React.FC = () => {
     validateStrongPassword,
     onFinish,
     sendResetCode,
+    loginUrl,
   });
 
   return <ForgotPasswordMainPanels {...panelProps} />;

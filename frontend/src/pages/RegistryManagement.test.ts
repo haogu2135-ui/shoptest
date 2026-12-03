@@ -42,6 +42,8 @@ describe('RegistryManagement async state guards', () => {
   });
 
   it('uses ShopSkeleton for initial loading without wrapping the page in a live status region', () => {
+    expect(pageSource).toContain('const [loading, setLoading] = useState(true);');
+    expect(pageSource).toContain('rowKey={(record) => `${record.serviceId}:${record.host}:${record.port}`}');
     expect(pageSource).toContain('<ShopSkeleton active paragraph={{ rows: 6 }}');
     expect(pageSource).not.toContain('ShopSpin');
     expect(pageSource).not.toContain('role="status"');

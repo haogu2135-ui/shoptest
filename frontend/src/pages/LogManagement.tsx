@@ -11,9 +11,11 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminLogManagementStatus, AdminLogPreviewResponse } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
+import { downloadBlob } from '../utils/adminDownload';
 import { getApiErrorMessage } from '../utils/apiError';
-import { LOGS_DEBUG_PERMISSION, LOGS_DOWNLOAD_PERMISSION, getEffectiveRole, hasAdminPermission } from '../utils/roles';
+import { LOGS_DEBUG_PERMISSION, LOGS_DOWNLOAD_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSkeleton from '../components/ShopSkeleton';
 import ShopEmpty from '../components/ShopEmpty';
@@ -42,7 +44,7 @@ const LogManagement: React.FC = () => {
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(1, 'hour'), dayjs()]);
   const [keyword, setKeyword] = useState('');
   const [level, setLevel] = useState('ALL');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -50,17 +52,19 @@ const LogManagement: React.FC = () => {
   const [previewing, setPreviewing] = useState(false);
   const [previewData, setPreviewData] = useState<AdminLogPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const {
+    error: permissionsError,
+    hasPermission,
+    reloadPermissions,
+  } = useAdminPermissions();
   const normalizedKeyword = keyword.trim();
   const mountedRef = useRef(true);
   const statusAbortRef = useRef<AbortController | null>(null);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
   const actionRef = useRef(false);
   const [actionPending, setActionPending] = useState(false);
-  const canToggleDebug = hasAdminPermission(adminPermissions, currentRole, LOGS_DEBUG_PERMISSION);
-  const canDownloadLogs = hasAdminPermission(adminPermissions, currentRole, LOGS_DOWNLOAD_PERMISSION);
+  const canToggleDebug = hasPermission(LOGS_DEBUG_PERMISSION);
+  const canDownloadLogs = hasPermission(LOGS_DOWNLOAD_PERMISSION);
 
   const loadStatus = useCallback(async (nextLogger: string) => {
     const requestedLogger = nextLogger.trim() || DEFAULT_LOGGER;
@@ -98,10 +102,8 @@ const LogManagement: React.FC = () => {
     return () => {
       mountedRef.current = false;
       statusAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       previewAbortRef.current?.abort();
       statusAbortRef.current = null;
-      permissionsAbortRef.current = null;
       previewAbortRef.current = null;
       actionRef.current = false;
     };
@@ -110,31 +112,6 @@ const LogManagement: React.FC = () => {
   useEffect(() => {
     void loadStatus(DEFAULT_LOGGER);
   }, [loadStatus]);
-
-  useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
-  }, []);
 
   const toggleDebug = async (enabled: boolean) => {
     if (!mountedRef.current || actionRef.current) return;
@@ -193,14 +170,10 @@ const LogManagement: React.FC = () => {
       });
       if (!mountedRef.current) return;
       const blob = new Blob([response.data], { type: 'text/plain;charset=utf-8' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `shop-logs-${range[0].format('YYYYMMDD-HHmm')}-${range[1].format('YYYYMMDD-HHmm')}.log`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      downloadBlob(
+        blob,
+        `shop-logs-${range[0].format('YYYYMMDD-HHmm')}-${range[1].format('YYYYMMDD-HHmm')}.log`,
+      );
       message.success(t('pages.logAdmin.downloadStarted'));
     } catch (error: unknown) {
       if (!mountedRef.current) return;
@@ -327,6 +300,21 @@ const LogManagement: React.FC = () => {
           ) : null}
         </ShopSpace>
       </div>
+
+      {permissionsError ? (
+        <ShopAlert
+          className="log-management__alert"
+          type="warning"
+          showIcon
+          message={t('common.permissionsLoadWarning')}
+          description={permissionsError}
+          action={(
+            <ShopButton size="small" onClick={() => { void reloadPermissions(); }}>
+              {t('common.retryPermissions')}
+            </ShopButton>
+          )}
+        />
+      ) : null}
 
       {loadError && status ? (
         <ShopAlert

@@ -330,6 +330,7 @@ const OrderManagement: React.FC = () => {
   const refundingLockRef = useRef(false);
   const batchShippingLockRef = useRef(false);
   const csvShipLockRef = useRef(false);
+  const csvTemplateDownloadingRef = useRef(false);
   const statusUpdatingLockRef = useRef<Set<number>>(new Set());
   const addingNoteLockRef = useRef(false);
   const exportingLockRef = useRef(false);
@@ -458,6 +459,7 @@ const OrderManagement: React.FC = () => {
     refundingLockRef.current = false;
     batchShippingLockRef.current = false;
     csvShipLockRef.current = false;
+    csvTemplateDownloadingRef.current = false;
     statusUpdatingLockRef.current.clear();
     addingNoteLockRef.current = false;
     exportingLockRef.current = false;
@@ -1288,6 +1290,7 @@ const OrderManagement: React.FC = () => {
   };
 
   const handleDownloadCsvShipTemplate = async (includePending: boolean) => {
+    if (!mountedRef.current || csvTemplateDownloadingRef.current) return;
     if (!canFulfillOrders) {
       message.error(t('adminLayout.noPermission'));
       return;
@@ -1296,27 +1299,23 @@ const OrderManagement: React.FC = () => {
       message.warning(orderActionUnavailableMessage);
       return;
     }
+    csvTemplateDownloadingRef.current = true;
     setCsvTemplateDownloading(includePending ? 'pending' : 'blank');
     try {
       const res = await adminApi.downloadBatchShipTemplate(includePending);
+      if (!mountedRef.current) return;
       const sampleFallback = Boolean(res?.sampleFallback);
       const rowCount = typeof res?.rowCount === 'number' && Number.isFinite(res.rowCount) ? res.rowCount : 0;
       const blob = res.data instanceof Blob
         ? res.data
         : new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = includePending && !sampleFallback
-          ? 'batch-ship-pending-orders.csv'
-          : 'batch-ship-template.csv';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        if (typeof URL.revokeObjectURL === 'function') {
-          URL.revokeObjectURL(url);
-        }
+        downloadBlob(
+          blob,
+          includePending && !sampleFallback
+            ? 'batch-ship-pending-orders.csv'
+            : 'batch-ship-template.csv',
+        );
       }
       if (!includePending) {
         message.success(t('pages.adminOrders.csvTemplateDownloadedBlank'));
@@ -1326,9 +1325,13 @@ const OrderManagement: React.FC = () => {
         message.success(t('pages.adminOrders.csvTemplateDownloadedPending', { count: rowCount }));
       }
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       message.error(getApiErrorMessage(err, t('pages.adminOrders.exportFailed'), language));
     } finally {
-      setCsvTemplateDownloading(null);
+      csvTemplateDownloadingRef.current = false;
+      if (mountedRef.current) {
+        setCsvTemplateDownloading(null);
+      }
     }
   };
 

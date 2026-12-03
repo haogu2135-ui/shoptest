@@ -630,4 +630,205 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
 
     expect(pdpCss).toMatch(/@media \(max-width:\s*768px\)[\s\S]*?\.product-pet-size-chip\s*\{[^}]*min-height:\s*44px;/);
   });
+
+  it('localizes quote.reasonCode via pages.checkout.promoReasonCodes in Spanish & Chinese on Cart and CartDrawer', async () => {
+    window.localStorage.setItem('shop-language', 'es');
+    const guestCartItem: CartItem = {
+      id: -301,
+      productId: 501,
+      quantity: 1,
+      productName: 'Reflective Dog Harness',
+      imageUrl: '/harness.jpg',
+      price: 400,
+      stock: 10,
+      productStatus: 'ACTIVE',
+    };
+    window.localStorage.setItem('shop-guest-cart', JSON.stringify([guestCartItem]));
+    (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [variantProduct] });
+    (couponApi.quoteGuestPromoCode as jest.Mock).mockResolvedValue({
+      data: {
+        valid: false,
+        code: 'MIN500',
+        couponName: null,
+        subtotal: 400,
+        discountAmount: 0,
+        finalAmount: 400,
+        reasonCode: 'MIN_SPEND_NOT_MET',
+        reason: 'Order amount does not meet minimum spend of 500.00',
+      },
+    });
+
+    const cartRender = renderWithProviders(<Cart />, ['/cart']);
+    const cartPromoInput = await screen.findByPlaceholderText('Ingresa el código promocional', {}, { timeout: 5000 });
+    fireEvent.change(cartPromoInput, { target: { value: 'MIN500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    expect(await screen.findByText(/monto mínimo/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Order amount does not meet minimum spend/i)).not.toBeInTheDocument();
+    cartRender.unmount();
+
+    window.localStorage.setItem('shop-language', 'zh');
+    (couponApi.quoteGuestPromoCode as jest.Mock).mockResolvedValueOnce({
+      data: {
+        valid: false,
+        code: 'EXPIRED10',
+        couponName: null,
+        subtotal: 400,
+        discountAmount: 0,
+        finalAmount: 400,
+        reasonCode: 'COUPON_EXPIRED',
+        reason: 'Coupon has expired',
+      },
+    });
+
+    renderWithProviders(<CartDrawer initialOpenRequest={{ id: 41, items: [guestCartItem] }} />, ['/products']);
+    const pillBtn = await screen.findByRole('button', { name: /优惠码|促销/i });
+    fireEvent.click(pillBtn);
+    const drawerInput = screen.getByPlaceholderText('输入优惠码');
+    fireEvent.change(drawerInput, { target: { value: 'EXPIRED10' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用' }));
+
+    expect(await screen.findByText(/已过期/)).toBeInTheDocument();
+    expect(screen.queryByText('Coupon has expired')).not.toBeInTheDocument();
+  });
+
+  it('syncs CartDrawer appliedPromoPreview with sessionStorage on open, clear, and cross-route update', async () => {
+    const guestItem: CartItem = {
+      id: -401,
+      productId: 501,
+      quantity: 1,
+      productName: 'Reflective Dog Harness',
+      imageUrl: '/harness.jpg',
+      price: 400,
+      stock: 10,
+      productStatus: 'ACTIVE',
+    };
+    window.localStorage.setItem('shop-guest-cart', JSON.stringify([guestItem]));
+    (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [variantProduct] });
+    (couponApi.quoteGuestPromoCode as jest.Mock)
+      .mockResolvedValueOnce({
+        data: { valid: true, code: 'SAVE10', couponName: 'Save 10', subtotal: 400, discountAmount: 40, finalAmount: 360, reason: null },
+      })
+      .mockResolvedValueOnce({
+        data: { valid: true, code: 'CART25', couponName: 'Cart 25', subtotal: 400, discountAmount: 100, finalAmount: 300, reason: null },
+      });
+
+    renderWithProviders(<CartDrawer initialOpenRequest={{ id: 51, items: [guestItem] }} />, ['/products']);
+
+    const pillButton = await screen.findByRole('button', { name: /Coupon & promo preview/i });
+    fireEvent.click(pillButton);
+    fireEvent.change(screen.getByPlaceholderText('Enter promo code'), { target: { value: 'SAVE10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-drawer-promo-applied="SAVE10"]')).toHaveTextContent(/Code SAVE10 saves \$40\.00/i);
+    });
+
+    // Simulate checkout consuming or /cart clearing PENDING_CHECKOUT_PROMO_KEY while drawer is closed
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    window.sessionStorage.removeItem(PENDING_CHECKOUT_PROMO_KEY);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('shop:open-cart', { detail: { items: [guestItem] } }));
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-drawer-promo-applied="SAVE10"]')).toBeNull();
+    });
+
+    // Simulate /cart applying a different code CART25 and emitting sync event
+    window.sessionStorage.setItem(PENDING_CHECKOUT_PROMO_KEY, 'CART25');
+    act(() => {
+      window.dispatchEvent(new CustomEvent('shop:pending-promo-updated', { detail: { code: 'CART25' } }));
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-drawer-promo-applied="CART25"]')).toHaveTextContent(/Code CART25 saves \$100\.00/i);
+    });
+  });
+
+  it('caps authenticated option-switcher duplicate merge delta to available stock and skips addItem when target is at cap in Cart and CartDrawer', async () => {
+    window.localStorage.setItem('token', 'member-token');
+    window.localStorage.setItem('userId', '42');
+    const cappedProduct: Product = {
+      ...variantProduct,
+      variants: [
+        { sku: 'HRN-S-TL', options: { Size: 'S', Color: 'Teal' }, price: 380, stock: 6, imageUrl: '/harness-s.jpg' },
+        { sku: 'HRN-M-TL', options: { Size: 'M', Color: 'Teal' }, price: 400, stock: 5, imageUrl: '/harness-m.jpg' },
+      ],
+    } as Product;
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
+
+    // 1) Cart.tsx partial delta cap: source qty 4 + target qty 2 with stock 5 => addItem delta must be 3 (not 4)
+    const sourceLine: CartItem = {
+      id: 701,
+      productId: 501,
+      quantity: 4,
+      productName: 'Reflective Dog Harness',
+      imageUrl: '/harness-s.jpg',
+      price: 380,
+      stock: 6,
+      productStatus: 'ACTIVE',
+      selectedSpecs: JSON.stringify({ Size: 'S', Color: 'Teal', _variantSku: 'HRN-S-TL' }),
+    };
+    const existingTargetPartial: CartItem = {
+      id: 702,
+      productId: 501,
+      quantity: 2,
+      productName: 'Reflective Dog Harness',
+      imageUrl: '/harness-m.jpg',
+      price: 400,
+      stock: 5,
+      productStatus: 'ACTIVE',
+      selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+    };
+    (cartApi.getItems as jest.Mock)
+      .mockResolvedValueOnce({ data: [sourceLine, existingTargetPartial] })
+      .mockResolvedValueOnce({ data: [{ ...existingTargetPartial, quantity: 5 }] });
+
+    const cartRender = renderWithProviders(<Cart />, ['/cart']);
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-change-option="701"]')).not.toBeNull();
+    });
+    fireEvent.click(document.querySelector('[data-cart-change-option="701"]') as HTMLButtonElement);
+    fireEvent.click(await screen.findByRole('button', { name: 'M' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
+
+    await waitFor(() => {
+      expect(cartApi.addItem).toHaveBeenCalledWith(
+        0,
+        501,
+        3,
+        JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+      );
+      expect(cartApi.removeItem).toHaveBeenCalledWith(701);
+    });
+    cartRender.unmount();
+
+    // 2) CartDrawer.tsx zero-delta cap: source qty 2 + target qty 5 with stock 5 => skip addItem, directly removeItem(801)
+    jest.clearAllMocks();
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: { subtotal: 400, discountAmount: 0, shippingFee: 0, payableAmount: 400, availableCoupons: [] },
+    });
+    const drawerSource: CartItem = { ...sourceLine, id: 801, quantity: 2 };
+    const drawerTargetAtCap: CartItem = { ...existingTargetPartial, id: 802, quantity: 5 };
+    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [drawerTargetAtCap] });
+
+    renderWithProviders(
+      <CartDrawer initialOpenRequest={{ id: 88, items: [drawerSource, drawerTargetAtCap] }} />,
+      ['/products'],
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-drawer-change-option="801"]')).not.toBeNull();
+    });
+    fireEvent.click(document.querySelector('[data-cart-drawer-change-option="801"]') as HTMLButtonElement);
+    fireEvent.click(await screen.findByRole('button', { name: 'M' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
+
+    await waitFor(() => {
+      expect(cartApi.removeItem).toHaveBeenCalledWith(801);
+    });
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+  });
 });

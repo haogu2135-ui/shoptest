@@ -119,7 +119,8 @@ describe('ForgotPassword responsive reset guide', () => {
     expect(source).toContain("t('pages.auth.resetUnavailableTitle')");
     expect(source).toContain("t('pages.auth.resetUnavailableText')");
     expect(source).toContain("t('pages.auth.backToPasswordLogin')");
-    expect(source).toContain("navigate('/login')");
+    expect(source).toContain('navigate(loginUrl)');
+    expect(source).toContain('buildLoginUrl(postResetRedirect)');
     expect(source).toContain("navigate('/track-order')");
     expect(source).toContain("dispatchDomEvent('shop:open-support')");
     expect(css).toContain('.shopee-login-resetUnavailable');

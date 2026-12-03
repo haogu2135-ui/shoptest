@@ -9,14 +9,13 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminConfigCenterSnapshot } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import {
   CONFIG_CENTER_APPLY_PERMISSION,
   CONFIG_CENTER_PUBLISH_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSkeleton from '../components/ShopSkeleton';
@@ -60,23 +59,21 @@ const ConfigCenter: React.FC = () => {
   const watchedGroup = Form.useWatch('group', form);
   const watchedNamespace = Form.useWatch('namespace', form);
   const [snapshot, setSnapshot] = useState<AdminConfigCenterSnapshot | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [propertyKeyword, setPropertyKeyword] = useState('');
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const mountedRef = useRef(true);
   const snapshotAbortRef = useRef<AbortController | null>(null);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const publishingRef = useRef(false);
   const applyingRef = useRef(false);
-  const canApplyConfig = hasAdminPermission(adminPermissions, currentRole, CONFIG_CENTER_APPLY_PERMISSION);
-  const canPublishConfig = hasAdminPermission(adminPermissions, currentRole, CONFIG_CENTER_PUBLISH_PERMISSION);
+  const canApplyConfig = hasPermission(CONFIG_CENTER_APPLY_PERMISSION);
+  const canPublishConfig = hasPermission(CONFIG_CENTER_PUBLISH_PERMISSION);
   const canEditConfig = canApplyConfig || canPublishConfig;
-  const actionDisabled = !snapshot || loading || Boolean(loadError);
+  const actionDisabled = !snapshot || loading || Boolean(loadError) || publishing || applying;
 
   const loadSnapshot = useCallback(async (params?: Partial<FormValues>) => {
     snapshotAbortRef.current?.abort();
@@ -123,9 +120,7 @@ const ConfigCenter: React.FC = () => {
     return () => {
       mountedRef.current = false;
       snapshotAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       snapshotAbortRef.current = null;
-      permissionsAbortRef.current = null;
       publishingRef.current = false;
       applyingRef.current = false;
     };
@@ -134,31 +129,6 @@ const ConfigCenter: React.FC = () => {
   useEffect(() => {
     void loadSnapshot();
   }, [loadSnapshot]);
-
-  useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
-  }, []);
 
   const handlePublish = async () => {
     if (!mountedRef.current || publishingRef.current || applyingRef.current) return;
@@ -304,7 +274,7 @@ const ConfigCenter: React.FC = () => {
               </ShopButton>
             </ShopPopconfirm>
           ) : null}
-          <ShopButton icon={<ReloadOutlined />} aria-label={refreshConfigActionLabel} title={refreshConfigActionLabel} onClick={() => loadSnapshot()} loading={loading}>
+          <ShopButton icon={<ReloadOutlined />} aria-label={refreshConfigActionLabel} title={refreshConfigActionLabel} onClick={() => loadSnapshot()} loading={loading} disabled={publishing || applying}>
             {t('common.refresh')}
           </ShopButton>
           {canPublishConfig ? (

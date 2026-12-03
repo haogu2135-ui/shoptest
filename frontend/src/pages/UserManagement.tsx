@@ -347,14 +347,19 @@ const UserManagement: React.FC = () => {
     const abortController = createApiAbortController();
     rfmAbortRef.current = abortController;
     setRfmLoading(true);
-    adminApi.getCustomerSegments(
+    const request = adminApi.getCustomerSegments(
       {
         days: 90,
         segment: selectedRfmSegment === 'ALL' ? undefined : selectedRfmSegment,
         limit: 50,
       },
       { signal: abortController.signal },
-    )
+    );
+    if (!request || typeof request.then !== 'function') {
+      setRfmLoading(false);
+      return;
+    }
+    request
       .then((res) => {
         if (!mountedRef.current || abortController.signal.aborted || rfmRequestSeqRef.current !== requestSeq) return;
         if (res?.data) {

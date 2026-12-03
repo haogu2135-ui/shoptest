@@ -432,6 +432,19 @@ describe('Register modularization', () => {
       </MemoryRouter>,
     );
     expect(document.querySelector('[data-register-guest-order-banner="true"]')).toBeNull();
+    expect(screen.queryByLabelText('Create account: Verification code')).toBeNull();
     plain.unmount();
+  });
+
+  it('pre-enables emailCodeRequired upfront for guest-order onboarding when email codes are enabled', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/register?redirect=%2Ftrack-order%3ForderNo%3DSO123&email=guest%40example.com']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByLabelText('Create account: Verification code')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create account: Send code' })).toBeInTheDocument();
+    unmount();
   });
 });

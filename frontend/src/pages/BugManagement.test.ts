@@ -83,14 +83,13 @@ describe('BugManagement mobile modal guards', () => {
 
   it('keeps permission loading separate from the no-permission state with a visible skeleton', () => {
     const permissionEffectStart = pageSource.indexOf('useEffect(() => {\n    if (!permissionsLoaded) return;');
-    const permissionLoadStart = pageSource.indexOf('const loadPermissions = useCallback(async () => {');
-    const permissionLoadSource = pageSource.slice(permissionLoadStart, pageSource.indexOf('useEffect(() => {', permissionLoadStart));
     const permissionSkeletonStart = pageSource.indexOf('className="bug-management__skeleton"');
     const bugListSkeletonStart = pageSource.indexOf('className="bug-management__skeleton bug-management__loadingState"');
     const bugListSkeletonEnd = pageSource.indexOf('{canRenderBugStats ? (', bugListSkeletonStart);
 
-    expect(pageSource).toContain('const [permissionsLoaded, setPermissionsLoaded] = useState(false);');
-    expect(permissionLoadSource).toContain('setPermissionsLoaded(true);');
+    expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
+    expect(pageSource).not.toContain('adminApi.getMyPermissions');
+    expect(pageSource).toContain('loaded: permissionsLoaded');
     expect(permissionEffectStart).toBeGreaterThan(-1);
     expect(pageSource).toContain('{!permissionsLoaded ? (');
     expect(permissionSkeletonStart).toBeGreaterThan(-1);
@@ -364,5 +363,14 @@ describe('BugManagement mobile modal guards', () => {
     expect((pageSource.match(/showCount aria-label=/g) || []).length).toBe(13);
     expect(pageSource).toContain('accept="image/jpeg,image/png,image/gif"');
     expect(pageSource).not.toContain('accept="image/jpeg,image/png,image/gif,image/webp"');
+  });
+
+  it('guards bug mutations and attachment opening with synchronous ref locks and mountedRef checks', () => {
+    expect(pageSource).toContain('const saveLockRef = useRef(false);');
+    expect(pageSource).toContain('const uploadLockRef = useRef(false);');
+    expect(pageSource).toContain('const statusLockRef = useRef(false);');
+    expect(pageSource).toContain('if (!mountedRef.current || saveLockRef.current) return;');
+    expect(pageSource).toContain('if (!mountedRef.current || uploadLockRef.current)');
+    expect(pageSource).toContain('if (!mountedRef.current || statusLockRef.current || !statusBug) return;');
   });
 });

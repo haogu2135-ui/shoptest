@@ -12,6 +12,7 @@ import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { IpBlacklistEntry, IpBlacklistStatus } from '../types';
 import { useLanguage } from '../i18n';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -19,8 +20,6 @@ import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibilit
 import {
   IP_BLACKLIST_BLOCK_PERMISSION,
   IP_BLACKLIST_RELEASE_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopSkeleton from '../components/ShopSkeleton';
@@ -104,16 +103,18 @@ const IpBlacklistManagement: React.FC = () => {
   const [blocking, setBlocking] = useState(false);
   const [mutationPending, setMutationPending] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
+  const { hasPermission } = useAdminPermissions();
   const [form] = Form.useForm();
   const mountedRef = useRef(true);
   const dataAbortRef = useRef<AbortController | null>(null);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const mutationRef = useRef(false);
   const mutationAbortRef = useRef<AbortController | null>(null);
-  const canBlockIp = hasAdminPermission(adminPermissions, currentRole, IP_BLACKLIST_BLOCK_PERMISSION);
-  const canReleaseIp = hasAdminPermission(adminPermissions, currentRole, IP_BLACKLIST_RELEASE_PERMISSION);
+  const languageRef = useRef(language);
+  const tRef = useRef(t);
+  languageRef.current = language;
+  tRef.current = t;
+  const canBlockIp = hasPermission(IP_BLACKLIST_BLOCK_PERMISSION);
+  const canReleaseIp = hasPermission(IP_BLACKLIST_RELEASE_PERMISSION);
   const blacklistActionDisabled = loading || Boolean(listLoadError) || !listSnapshotLoaded || mutationPending;
   const blacklistActionUnavailableMessage = listLoadError || (loading ? t('common.loading') : t('pages.ipBlacklistAdmin.loadFailed'));
   const formatTime = useCallback((value?: string) => {
@@ -211,15 +212,15 @@ const IpBlacklistManagement: React.FC = () => {
       ]);
       if (!isCurrentRequest()) return;
       if (!listLoaded) {
-        const errorMessage = getApiErrorMessage(listError, t('pages.ipBlacklistAdmin.loadFailed'), language);
+        const errorMessage = getApiErrorMessage(listError, tRef.current('pages.ipBlacklistAdmin.loadFailed'), languageRef.current);
         setListLoadError(errorMessage);
         message.error(errorMessage);
       } else if (statusError) {
-        message.warning(getApiErrorMessage(statusError, t('pages.ipBlacklistAdmin.statusLoadFailed'), language));
+        message.warning(getApiErrorMessage(statusError, tRef.current('pages.ipBlacklistAdmin.statusLoadFailed'), languageRef.current));
       }
     } catch (error: unknown) {
       if (!isCurrentRequest()) return;
-      const errorMessage = getApiErrorMessage(error, t('pages.ipBlacklistAdmin.loadFailed'), language);
+      const errorMessage = getApiErrorMessage(error, tRef.current('pages.ipBlacklistAdmin.loadFailed'), languageRef.current);
       setListLoadError(errorMessage);
       message.error(errorMessage);
     } finally {
@@ -227,7 +228,7 @@ const IpBlacklistManagement: React.FC = () => {
       if (dataAbortRef.current === abortController) dataAbortRef.current = null;
       if (shouldUpdateLoading) setLoading(false);
     }
-  }, [language, t]);
+  }, []);
 
   const loadData = useCallback(async (overrides?: { status?: string; source?: string; ipAddress?: string }) => {
     await fetchData(overrides?.status ?? status, overrides?.source ?? source, overrides?.ipAddress ?? ipAddress);
@@ -242,38 +243,11 @@ const IpBlacklistManagement: React.FC = () => {
     return () => {
       mountedRef.current = false;
       dataAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       mutationAbortRef.current?.abort();
       dataAbortRef.current = null;
-      permissionsAbortRef.current = null;
       mutationAbortRef.current = null;
       mutationRef.current = false;
     };
-  }, []);
-
-  useEffect(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-      })
-      .catch(() => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
   }, []);
 
   const blockIp = async () => {

@@ -39,12 +39,14 @@ describe('LogManagement mobile RangePicker guards', () => {
     expect(f3532Css).toMatch(/body \.log-management__rangePopup\.shop-mobile-popup-layer \.ant-picker-panels\s*\{[\s\S]*?flex-direction:\s*column;[\s\S]*?width:\s*100%;[\s\S]*?min-width:\s*0;/);
   });
 
-  it('cancels stale logger and permission reads', () => {
+  it('cancels stale logger reads, uses useAdminPermissions, starts loading true, and uses downloadBlob', () => {
     expect(pageSource).toContain('const statusAbortRef = useRef<AbortController | null>(null);');
     expect(pageSource).toContain('statusAbortRef.current?.abort();');
     expect(pageSource).toContain('adminApi.getLogManagementStatus({ loggerName: requestedLogger }, { signal: abortController.signal })');
-    expect(pageSource).toContain('adminApi.getMyPermissions({ signal: abortController.signal })');
-    expect(pageSource).toContain('permissionsAbortRef.current?.abort();');
+    expect(pageSource).toContain('useAdminPermissions()');
+    expect(pageSource).toContain('const [loading, setLoading] = useState(true);');
+    expect(pageSource).toContain("import { downloadBlob } from '../utils/adminDownload';");
+    expect(pageSource).not.toContain('URL.revokeObjectURL');
   });
 
   it('latches log mutations and suppresses post-unmount feedback and download DOM work', () => {

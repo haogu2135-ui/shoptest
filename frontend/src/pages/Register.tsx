@@ -61,6 +61,7 @@ const Register: React.FC = () => {
     siteName: t('common.siteTitle'),
   });
   const { config: appConfig, loading: appConfigLoading } = useAppConfig();
+  const emailCodeEnabled = appConfig.emailCodeEnabled === true;
   const [form] = Form.useForm<RegisterForm>();
   const watchedPassword = Form.useWatch('password', form) ?? '';
   const [registering, setRegistering] = useState(false);
@@ -70,12 +71,13 @@ const Register: React.FC = () => {
   const [sendCodeCountdown, setSendCodeCountdown] = useState(0);
   const [codeTtlMinutes, setCodeTtlMinutes] = useState(0);
   const [sentEmailHint, setSentEmailHint] = useState('');
-  const [emailCodeRequired, setEmailCodeRequired] = useState(false);
+  const [emailCodeRequired, setEmailCodeRequired] = useState(
+    () => isGuestOrderOnboarding && emailCodeEnabled,
+  );
   const codeInputRef = useRef<HTMLInputElement | null>(null);
   const registeringRef = useRef(false);
   const registerCodeSendingRef = useRef(false);
   const mountedRef = useRef(true);
-  const emailCodeEnabled = appConfig.emailCodeEnabled === true;
   const {
     registerLoginActionLabel,
     registerTrackOrderActionLabel,
@@ -120,6 +122,12 @@ const Register: React.FC = () => {
       form.setFieldValue('email', prefillEmail);
     }
   }, [form, prefillEmail]);
+
+  useEffect(() => {
+    if (isGuestOrderOnboarding && emailCodeEnabled) {
+      setEmailCodeRequired(true);
+    }
+  }, [emailCodeEnabled, isGuestOrderOnboarding]);
 
   useCountdownTicker(sendCodeCountdown, setSendCodeCountdown);
 

@@ -27,7 +27,9 @@ import { resolveApiAssetUrl } from '../utils/mediaAssets';
 import { useNativeBackHandler } from '../utils/nativeBack';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { filterPaymentChannelsForMarket, resolvePaymentChannelTitle } from '../utils/paymentMethods';
+import { getLocalizedOptionLabel } from '../utils/localizedProductOptions';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
+import { getOptionValueStockState, selectCompatibleProductOption } from '../utils/productOptions';
 import { buildBreadcrumbStructuredData, buildItemListStructuredData } from '../utils/structuredData';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import { buildVariantSelectedSpecs } from '../utils/variantSwatches';
@@ -176,6 +178,7 @@ const Seckill: React.FC = () => {
   const productVariantsByIdRef = useRef<Record<number, ProductVariant[]>>({});
   const productVariantsPromiseRef = useRef<{ productId: number; promise: Promise<ProductVariant[]> } | null>(null);
   const [form, setForm] = useState<PurchaseForm>(initialForm);
+  const [quantityDraft, setQuantityDraft] = useState(String(initialForm.quantity));
   const documentVisible = useDocumentVisibility();
   const [submitLoading, setSubmitLoading] = useState(false);
   const submitLoadingRef = useRef(false);
@@ -638,6 +641,11 @@ const Seckill: React.FC = () => {
           ...current,
           quantity: Math.min(refreshedMax, Math.max(1, current.quantity)),
         }));
+        setQuantityDraft((currentDraft) => {
+          const parsed = Number.parseInt(currentDraft.trim(), 10);
+          if (!Number.isFinite(parsed)) return currentDraft;
+          return String(Math.min(refreshedMax, Math.max(1, parsed)));
+        });
       }
     } catch (refreshError: unknown) {
       if (!abortController.signal.aborted) {
@@ -667,9 +675,11 @@ const Seckill: React.FC = () => {
     if (!hasAddressInput && defaultAddress) {
       setSelectedAddressId(String(defaultAddress.id));
     }
+    const nextQuantity = Math.max(1, Math.min(Math.max(1, form.quantity), item.limitPerUser, item.remaining));
+    setQuantityDraft(String(nextQuantity));
     setForm((current) => ({
       ...current,
-      quantity: Math.max(1, Math.min(Math.max(1, current.quantity), item.limitPerUser, item.remaining)),
+      quantity: nextQuantity,
       recipientName: hasAddressInput
         ? current.recipientName
         : (defaultAddress?.recipientName || current.recipientName),
@@ -708,7 +718,42 @@ const Seckill: React.FC = () => {
     }));
   };
 
+  const handleQuantityChange = (rawValue: string) => {
+    purchaseIdempotencyKeysRef.current.clear();
+    setPurchaseError('');
+    const trimmed = String(rawValue || '').trim();
+    if (!trimmed) {
+      setQuantityDraft('');
+      return;
+    }
+    const digitsOnly = trimmed.replace(/\D+/g, '');
+    if (!digitsOnly) {
+      setQuantityDraft('');
+      return;
+    }
+    setQuantityDraft(digitsOnly);
+    const parsed = Number.parseInt(digitsOnly, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      const clamped = Math.min(maxPurchaseQuantity, Math.max(1, parsed));
+      setForm((current) => (current.quantity === clamped ? current : { ...current, quantity: clamped }));
+    }
+  };
+
+  const commitQuantityDraft = (rawValue: string = quantityDraft) => {
+    const parsed = Number.parseInt(String(rawValue || '').trim(), 10);
+    const clamped = Number.isFinite(parsed)
+      ? Math.min(maxPurchaseQuantity, Math.max(1, parsed))
+      : 1;
+    setQuantityDraft(String(clamped));
+    setForm((current) => (current.quantity === clamped ? current : { ...current, quantity: clamped }));
+    return clamped;
+  };
+
   const updateForm = (field: keyof PurchaseForm, value: string) => {
+    if (field === 'quantity') {
+      handleQuantityChange(value);
+      return;
+    }
     purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     if (field === 'recipientName' || field === 'recipientPhone' || field === 'shippingAddress') {
@@ -716,11 +761,25 @@ const Seckill: React.FC = () => {
     }
     setForm((current) => ({
       ...current,
-      [field]: field === 'quantity'
-        ? Math.min(maxPurchaseQuantity, Math.max(1, Number(value) || 1))
-        : value,
+      [field]: value,
     }));
   };
+
+  const selectedItemVariants = useMemo<ProductVariant[]>(() => {
+    if (!selected) return [];
+    const inlineVariants = (selected.item as SeckillItemWithVariants).variants;
+    if (Array.isArray(inlineVariants)) return inlineVariants;
+    const fetchedVariants = productVariantsById[selected.item.productId];
+    return Array.isArray(fetchedVariants) ? fetchedVariants : [];
+  }, [productVariantsById, selected]);
+
+  const selectedNormalizedOptionGroups = useMemo(
+    () => (Array.isArray(selected?.item.optionGroups) ? selected.item.optionGroups : []).map((group) => ({
+      name: group.name,
+      values: group.values || group.options || [],
+    })),
+    [selected],
+  );
 
   const reloadPaymentChannels = useCallback(() => {
     setPaymentChannelsReloadKey((key) => key + 1);
@@ -787,7 +846,7 @@ const Seckill: React.FC = () => {
       return !chosen || !values.includes(chosen);
     });
     if (missingOptionGroup) {
-      const message = `${missingOptionGroup.name}: ${t('pages.seckill.chooseOption')}`;
+      const message = `${getLocalizedOptionLabel(missingOptionGroup.name, language)}: ${t('pages.seckill.chooseOption')}`;
       setPurchaseError(message);
       announceAccessibleMessage(message, 'error');
       return;
@@ -817,7 +876,8 @@ const Seckill: React.FC = () => {
       announceAccessibleMessage(message, 'error');
       return;
     }
-    const quantity = Math.min(form.quantity, selected.item.limitPerUser, selected.item.remaining);
+    const committedQuantity = commitQuantityDraft(quantityDraft);
+    const quantity = Math.min(committedQuantity, selected.item.limitPerUser, selected.item.remaining);
     if (quantity < 1) {
       const message = t('pages.seckill.soldOut');
       setPurchaseError(message);
@@ -844,6 +904,15 @@ const Seckill: React.FC = () => {
       ) {
         itemVariants = await productVariantsPromiseRef.current.promise;
         if (abortController.signal.aborted || !mountedRef.current) return;
+      }
+      if (optionGroups.length > 0 && Array.isArray(itemVariants) && itemVariants.length > 0) {
+        const matchedVariant = findMatchingSeckillVariant(itemVariants, selectedOptions);
+        if (!matchedVariant || (matchedVariant.stock !== undefined && matchedVariant.stock <= 0)) {
+          const message = t('pages.seckill.soldOut');
+          setPurchaseError(message);
+          announceAccessibleMessage(message, 'error');
+          return;
+        }
       }
       const selectedSpecsPayload = buildSeckillSelectedSpecsPayload(selectedOptions, itemVariants);
       purchaseKeySlot = buildSeckillPurchaseFingerprint({
@@ -1214,24 +1283,54 @@ const Seckill: React.FC = () => {
             ) : null}
             <form onSubmit={submitPurchase} className="seckill-purchase__form">
               <label>{t('pages.seckill.quantity')}
-                <ShopInput type="number" min={1} max={maxPurchaseQuantity} value={String(form.quantity)} onChange={(event) => updateForm('quantity', event.target.value)} inputMode="numeric" aria-label={t('pages.seckill.quantity')} aria-required="true" required />
+                <ShopInput
+                  type="number"
+                  min={1}
+                  max={maxPurchaseQuantity}
+                  value={quantityDraft}
+                  onChange={(event) => handleQuantityChange(event.target.value)}
+                  onBlur={() => commitQuantityDraft()}
+                  inputMode="numeric"
+                  aria-label={t('pages.seckill.quantity')}
+                  aria-required="true"
+                  required
+                />
               </label>
               {selected.item.optionGroups?.map((group) => {
                 const values = group.values || group.options || [];
+                const localizedGroupName = getLocalizedOptionLabel(group.name, language);
                 return (
-                  <label key={group.name}>{group.name}
+                  <label key={group.name}>{localizedGroupName}
                     <ShopSelect
                       value={selectedOptions[group.name] || ''}
                       onChange={(value) => {
                         purchaseIdempotencyKeysRef.current.clear();
                         setPurchaseError('');
-                        setSelectedOptions((current) => ({ ...current, [group.name]: value || '' }));
+                        setSelectedOptions((current) => (
+                          value
+                            ? selectCompatibleProductOption(
+                                selectedNormalizedOptionGroups,
+                                selectedItemVariants,
+                                current,
+                                group.name,
+                                value,
+                              )
+                            : { ...current, [group.name]: '' }
+                        ));
                       }}
-                      ariaLabel={group.name}
+                      ariaLabel={localizedGroupName}
                       placeholder={t('pages.seckill.chooseOption')}
                       popupClassName="shop-mobile-popup-layer seckill-purchase__selectPopup"
                       popupZIndex={10020}
-                      options={values.map((value) => ({ value, label: value }))}
+                      options={values.map((value) => {
+                        const stockState = getOptionValueStockState(selectedItemVariants, selectedOptions, group.name, value);
+                        const localizedValue = getLocalizedOptionLabel(value, language);
+                        const disabled = stockState === 'unavailable' || stockState === 'out-of-stock';
+                        const label = stockState === 'out-of-stock'
+                          ? `${localizedValue} (${t('pages.seckill.soldOut')})`
+                          : localizedValue;
+                        return { value, label, disabled };
+                      })}
                     />
                   </label>
                 );

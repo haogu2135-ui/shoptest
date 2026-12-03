@@ -113,6 +113,9 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   const registerUrl = postLoginRedirect
     ? `/register?redirect=${encodeURIComponent(postLoginRedirect)}`
     : '/register';
+  const forgotPasswordUrl = postLoginRedirect
+    ? `/forgot-password?redirect=${encodeURIComponent(postLoginRedirect)}`
+    : '/forgot-password';
 
   const activateLoginTab = (nextTab: string) => {
     setAuthBannerError(null);
@@ -216,7 +219,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                     type="primary"
                     block
                     size="large"
-                    onClick={() => navigate('/forgot-password')}
+                    onClick={() => navigate(forgotPasswordUrl)}
                     aria-label={t('pages.auth.forgotPassword')}
                     title={t('pages.auth.forgotPassword')}
                   >
@@ -513,7 +516,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
           </div>
 
           <div className="shopee-login-links">
-            <Link to="/forgot-password">{t('pages.auth.forgotPassword')}</Link>
+            <Link to={forgotPasswordUrl}>{t('pages.auth.forgotPassword')}</Link>
             <Link to={registerUrl}>{t('pages.auth.register')}</Link>
           </div>
         </section>

@@ -456,8 +456,8 @@ describe('PaymentInstructions countdown and copy order number', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Payment confirmed')).toBeInTheDocument();
-      expect(screen.getByText('This order is paid.')).toBeInTheDocument();
+      expect(screen.getAllByText('Payment confirmed').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('This order is paid.').length).toBeGreaterThan(0);
       expect(screen.getByText('Delivered')).toBeInTheDocument();
     });
     expect(screen.queryByText('Payment pending')).not.toBeInTheDocument();

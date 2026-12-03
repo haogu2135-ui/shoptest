@@ -48,6 +48,7 @@ export type ForgotPasswordPanelsProps = {
   validateStrongPassword: (_rule: unknown, value?: string) => Promise<void>;
   onFinish: (values: ForgotPasswordForm) => void;
   sendResetCode: () => void;
+  loginUrl?: string;
 };
 
 export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
@@ -78,6 +79,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
   validateStrongPassword,
   onFinish,
   sendResetCode,
+  loginUrl = '/login',
 }) => (
     <div className="shopee-login-root shopee-login-root--reset">
       <section className="shopee-login-card shopee-login-card--reset">
@@ -126,7 +128,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
                 type="primary"
                 block
                 size="large"
-                onClick={() => navigate('/login')}
+                onClick={() => navigate(loginUrl)}
                 aria-label={t('pages.auth.backToPasswordLogin')}
                 title={t('pages.auth.backToPasswordLogin')}
               >
@@ -335,7 +337,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
         )}
 
         <div className="shopee-login-links shopee-login-links--single">
-          <Link to="/login">{t('pages.auth.backToLogin')}</Link>
+          <Link to={loginUrl}>{t('pages.auth.backToLogin')}</Link>
         </div>
       </section>
     </div>

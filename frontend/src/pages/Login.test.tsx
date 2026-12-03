@@ -877,4 +877,38 @@ describe('Login accessibility labels', () => {
     unmount();
   });
 
+  it('preserves safe ?redirect= query across Login-to-ForgotPassword footer link and locked-account recovery CTA', async () => {
+    mockLanguage = 'en';
+    const { Route, Routes, useLocation } = require('react-router-dom') as typeof import('react-router-dom');
+    const ForgotProbe: React.FC = () => {
+      const location = useLocation();
+      return <div data-testid="forgot-target">{`${location.pathname}${location.search}`}</div>;
+    };
+    (userApi.login as jest.Mock).mockRejectedValueOnce({
+      response: { status: 423, data: { code: 'ACCOUNT_LOCKED', error: 'Locked' } },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/login?redirect=%2Fcheckout']}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const forgotLink = document.querySelector('a[href^="/forgot-password"]') as HTMLAnchorElement | null;
+    expect(forgotLink).not.toBeNull();
+    expect(forgotLink?.getAttribute('href')).toBe('/forgot-password?redirect=%2Fcheckout');
+
+    fireEvent.change(screen.getByLabelText('Log in: Username'), { target: { value: 'petlover' } });
+    fireEvent.change(screen.getByLabelText('Log in: Password'), { target: { value: 'StrongPass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Password login: Log in' }));
+
+    const recoveryForgotBtn = await screen.findByRole('button', { name: 'Forgot password' });
+    fireEvent.click(recoveryForgotBtn);
+    expect(await screen.findByTestId('forgot-target')).toHaveTextContent('/forgot-password?redirect=%2Fcheckout');
+    unmount();
+  });
+
 });

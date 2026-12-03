@@ -12,17 +12,17 @@ import { adminApi } from '../api/admin';
 import type { AdminEmailDeliveryDetail, AdminEmailDeliveryItem, AdminEmailDeliverySummary, SystemAlert, SystemAlertSummary } from '../types';
 import { useLanguage } from '../i18n';
 import { useDebounce } from '../hooks/useDebounce';
+import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibility';
+import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import {
   ALERTS_ACKNOWLEDGE_PERMISSION,
   ALERTS_PURGE_PERMISSION,
   ALERTS_RESOLVE_PERMISSION,
   ALERTS_SELF_CHECK_PERMISSION,
-  getEffectiveRole,
-  hasAdminPermission,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
@@ -59,6 +59,9 @@ const EMAIL_DELIVERY_PURGE_DAYS = 30;
 const KNOWN_EMAIL_TEMPLATE_TYPES = ['ORDER_STATUS', 'BACK_IN_STOCK', 'ABANDONED_CART', 'GENERAL'] as const;
 type AlertAdminTab = 'alerts' | 'emailDeliveries';
 type EmailDeliveryStatusFilter = 'ALL' | 'PENDING_RETRY' | 'RETRYING' | 'FAILED' | 'SENT';
+const ALERT_ADMIN_TABS: AlertAdminTab[] = ['alerts', 'emailDeliveries'];
+const getAlertTabId = (tab: AlertAdminTab) => `alert-admin-tab-${tab}`;
+const getAlertPanelId = (tab: AlertAdminTab) => `alert-admin-panel-${tab}`;
 
 const emailDeliveryStatusColor = (status: string) => {
   if (status === 'FAILED') return 'red';
@@ -90,10 +93,12 @@ const AlertManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
-  const [currentRole, setCurrentRole] = useState('');
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
-  const [permissionsError, setPermissionsError] = useState<string | null>(null);
+  const {
+    loaded: permissionsLoaded,
+    error: permissionsError,
+    hasPermission,
+    reloadPermissions,
+  } = useAdminPermissions();
   const [emailDeliveries, setEmailDeliveries] = useState<AdminEmailDeliveryItem[]>([]);
   const [emailDeliverySummary, setEmailDeliverySummary] = useState<AdminEmailDeliverySummary | null>(null);
   const [emailDeliveryStatus, setEmailDeliveryStatus] = useState<EmailDeliveryStatusFilter>('ALL');
@@ -112,18 +117,13 @@ const AlertManagement: React.FC = () => {
   const emailDeliveriesAbortRef = useRef<AbortController | null>(null);
   const emailDetailAbortRef = useRef<AbortController | null>(null);
   const emailDetailSeqRef = useRef(0);
-  const permissionsAbortRef = useRef<AbortController | null>(null);
   const actingRef = useRef<string | null>(null);
-  const languageRef = useRef(language);
-  const tRef = useRef(t);
-  languageRef.current = language;
-  tRef.current = t;
   const formatTime = useCallback((value?: string) => value ? new Date(value).toLocaleString(dateLocale) : '-', [dateLocale]);
-  const canReadAlerts = hasAdminPermission(adminPermissions, currentRole, 'alerts');
-  const canPurgeResolved = hasAdminPermission(adminPermissions, currentRole, ALERTS_PURGE_PERMISSION);
-  const canRunSelfCheck = hasAdminPermission(adminPermissions, currentRole, ALERTS_SELF_CHECK_PERMISSION);
-  const canAcknowledgeAlerts = hasAdminPermission(adminPermissions, currentRole, ALERTS_ACKNOWLEDGE_PERMISSION);
-  const canResolveAlerts = hasAdminPermission(adminPermissions, currentRole, ALERTS_RESOLVE_PERMISSION);
+  const canReadAlerts = !permissionsError && hasPermission('alerts');
+  const canPurgeResolved = !permissionsError && hasPermission(ALERTS_PURGE_PERMISSION);
+  const canRunSelfCheck = !permissionsError && hasPermission(ALERTS_SELF_CHECK_PERMISSION);
+  const canAcknowledgeAlerts = !permissionsError && hasPermission(ALERTS_ACKNOWLEDGE_PERMISSION);
+  const canResolveAlerts = !permissionsError && hasPermission(ALERTS_RESOLVE_PERMISSION);
   const alertActionDisabled = loading || Boolean(loadError) || !summary;
   const alertSeverityLabels = useMemo(() => ({
     ALL: t('pages.alertAdmin.severityValues.ALL'),
@@ -231,38 +231,6 @@ const AlertManagement: React.FC = () => {
     }
   }, [canReadAlerts, language, permissionsLoaded, severity, status, t]);
 
-  const loadPermissions = useCallback(() => {
-    permissionsAbortRef.current?.abort();
-    const abortController = createApiAbortController();
-    permissionsAbortRef.current = abortController;
-    const isCurrentRequest = () => mountedRef.current
-      && permissionsAbortRef.current === abortController
-      && !abortController.signal.aborted;
-    setPermissionsError(null);
-    setLoading(true);
-    adminApi.getMyPermissions({ signal: abortController.signal })
-      .then((response) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole(getEffectiveRole(response.data.role, response.data.roleCode));
-        setAdminPermissions(response.data.permissions || []);
-        setPermissionsError(null);
-        setPermissionsLoaded(true);
-      })
-      .catch((error: unknown) => {
-        if (!isCurrentRequest()) return;
-        setCurrentRole('');
-        setAdminPermissions([]);
-        setPermissionsLoaded(false);
-        setLoading(false);
-        setPermissionsError(getApiErrorMessage(error, tRef.current('pages.alertAdmin.permissionsLoadFailed'), languageRef.current));
-      })
-      .finally(() => {
-        if (permissionsAbortRef.current === abortController) {
-          permissionsAbortRef.current = null;
-        }
-      });
-  }, []);
-
   const loadEmailDeliveries = useCallback(async (
     page = 1,
     nextStatus: EmailDeliveryStatusFilter = emailDeliveryStatus,
@@ -332,32 +300,26 @@ const AlertManagement: React.FC = () => {
       dataAbortRef.current?.abort();
       emailDeliveriesAbortRef.current?.abort();
       emailDetailAbortRef.current?.abort();
-      permissionsAbortRef.current?.abort();
       dataAbortRef.current = null;
       emailDeliveriesAbortRef.current = null;
       emailDetailAbortRef.current = null;
-      permissionsAbortRef.current = null;
       actingRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (!permissionsLoaded) {
+    if (!permissionsLoaded || permissionsError) {
       return;
     }
     void loadData();
-  }, [debouncedCategory, loadData, permissionsLoaded]);
+  }, [debouncedCategory, loadData, permissionsError, permissionsLoaded]);
 
   useEffect(() => {
-    if (!permissionsLoaded || !canReadAlerts || activeTab !== 'emailDeliveries') {
+    if (!permissionsLoaded || permissionsError || !canReadAlerts || activeTab !== 'emailDeliveries') {
       return;
     }
     void loadEmailDeliveries(1, emailDeliveryStatus, emailDeliveryTemplateType);
-  }, [activeTab, canReadAlerts, emailDeliveryStatus, emailDeliveryTemplateType, loadEmailDeliveries, permissionsLoaded]);
-
-  useEffect(() => {
-    loadPermissions();
-  }, [loadPermissions]);
+  }, [activeTab, canReadAlerts, emailDeliveryStatus, emailDeliveryTemplateType, loadEmailDeliveries, permissionsError, permissionsLoaded]);
 
   const runSelfCheck = async () => {
     if (!mountedRef.current || actingRef.current) return;

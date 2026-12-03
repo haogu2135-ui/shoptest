@@ -13,6 +13,7 @@ jest.mock('../api/admin', () => ({
     assignUserRole: jest.fn(),
     getUserLoyalty: jest.fn(),
     adjustUserLoyalty: jest.fn(),
+    getCustomerSegments: jest.fn(),
   },
 }));
 
@@ -574,6 +575,65 @@ describe('UserManagement admin search', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common.retryPermissions' }));
     await waitFor(() => {
       expect(screen.queryByText('common.permissionsLoadWarning')).not.toBeInTheDocument();
+    });
+  });
+
+  it('loads Customer RFM segments, filters cohort table on chip click, and clears segment', async () => {
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([buildUser(41, 'sofia_vip')]));
+    (mockAdminApi.getCustomerSegments as jest.Mock).mockResolvedValue({
+      data: {
+        windowDays: 90,
+        totalCustomers: 12,
+        segments: [
+          { segment: 'CHAMPIONS', userCount: 4, sharePct: 33.3, totalNetSpend: 4800, avgOrderValue: 240, avgOrders: 5 },
+          { segment: 'LOYAL', userCount: 3, sharePct: 25.0, totalNetSpend: 1800, avgOrderValue: 150, avgOrders: 4 },
+          { segment: 'AT_RISK', userCount: 2, sharePct: 16.7, totalNetSpend: 600, avgOrderValue: 100, avgOrders: 3 },
+          { segment: 'NEW_CUSTOMERS', userCount: 2, sharePct: 16.7, totalNetSpend: 220, avgOrderValue: 110, avgOrders: 1 },
+          { segment: 'HIBERNATING', userCount: 1, sharePct: 8.3, totalNetSpend: 90, avgOrderValue: 90, avgOrders: 1 },
+        ],
+        customers: [
+          {
+            userId: 41,
+            username: 'sofia_vip',
+            email: 'sofia@example.com',
+            tier: 'PAW_VIP',
+            pointsBalance: 1200,
+            orderCount: 6,
+            netSpend: 1440,
+            lastOrderAt: '2026-12-01T10:00:00Z',
+            daysSinceLastOrder: 2,
+            segment: 'CHAMPIONS',
+          },
+        ],
+      },
+    });
+
+    renderPage();
+
+    const rfmPanel = await screen.findByTestId('user-management-rfm-panel');
+    expect(mockAdminApi.getCustomerSegments).toHaveBeenCalledWith(
+      { days: 90, segment: undefined, limit: 50 },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    const championsChip = screen.getByRole('button', { name: /pages\.adminUsers\.rfmChampions/i });
+    expect(championsChip).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(championsChip);
+
+    await waitFor(() => {
+      expect(championsChip).toHaveAttribute('aria-pressed', 'true');
+      expect(mockAdminApi.getCustomerSegments).toHaveBeenCalledWith(
+        { days: 90, segment: 'CHAMPIONS', limit: 50 },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(rfmPanel).toHaveTextContent('PAW_VIP');
+    expect(rfmPanel).toHaveTextContent('MX$1440.00');
+    expect(rfmPanel).toHaveTextContent('2d');
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.adminUsers.rfmClearSegment' }));
+    await waitFor(() => {
+      expect(championsChip).toHaveAttribute('aria-pressed', 'false');
     });
   });
 });

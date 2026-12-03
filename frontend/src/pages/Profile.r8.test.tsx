@@ -95,6 +95,9 @@ jest.mock('../i18n', () => {
   return {
     SUPPORTED_LANGUAGES: ['en', 'zh', 'es'],
     LANGUAGE_LABELS: { en: 'English', zh: '中文', es: 'Español' },
+    translateForLanguage: (_lang: string, key: string, params?: Record<string, string | number>) => (
+      params && 'defaultValue' in params ? String(params.defaultValue) : translate(key, params)
+    ),
     useLanguage: () => ({ t: translate, language: 'en' }),
   };
 });
