@@ -28,12 +28,12 @@ class OrderGuestUserCreationRaceContractTest {
                 "Guest username allocation should retry transient unique-key collisions");
         assertTrue(source.contains("for (int attempt = 1; attempt <= GUEST_USER_INSERT_MAX_ATTEMPTS; attempt++)"),
                 "Guest user insert should retry with a fresh username after an insert collision");
-        assertTrue(source.contains("saveAndFlush(buildGuestUser(request, email))"),
-                "Guest user insert should be flushed while the per-email lock is held");
+        assertTrue(source.contains("executeInNewTransaction(() -> userRepository.saveAndFlush(buildGuestUser(request, email)))"),
+                "Guest user insert should be flushed in an isolated REQUIRES_NEW transaction while the per-email lock is held");
         assertTrue(source.contains("catch (DataIntegrityViolationException ex)"),
                 "Guest user creation should recover from database unique-key races by re-reading the email");
-        assertTrue(source.contains("Optional<User> insertedByEmail = userRepository.findByEmail(email);"),
-                "Email unique-key races should still resolve by re-reading the inserted guest user");
+        assertTrue(source.contains("Optional<User> insertedByEmail = executeInNewTransaction(() -> userRepository.findByEmail(email));"),
+                "Email unique-key races should still resolve by re-reading the inserted guest user in REQUIRES_NEW");
         assertTrue(source.contains("throw new IllegalStateException(\"Unable to allocate a unique guest username\", lastCollision);"),
                 "Exhausted guest username collisions should fail with the original database cause");
         assertTrue(Pattern.compile("private Long requireGuestUser\\(User user\\)[\\s\\S]*?\"GUEST\"\\.equals\\(user\\.getStatus\\(\\)\\)")
