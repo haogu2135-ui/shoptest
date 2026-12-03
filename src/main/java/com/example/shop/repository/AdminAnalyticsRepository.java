@@ -49,4 +49,23 @@ public interface AdminAnalyticsRepository {
                                              @Param("reconcileCutoff") LocalDateTime reconcileCutoff);
 
     long countOverduePendingShipmentOrders(@Param("cutoff") LocalDateTime cutoff);
+
+    List<Map<String, Object>> inventoryVelocityCatalog(@Param("start") LocalDateTime start,
+                                                       @Param("endExclusive") LocalDateTime endExclusive,
+                                                       @Param("categoryId") Long categoryId,
+                                                       @Param("keyword") String keyword);
+
+    Map<String, Object> returnAnalyticsSummary(@Param("start") LocalDateTime start,
+                                               @Param("endExclusive") LocalDateTime endExclusive);
+
+    List<Map<String, Object>> topReturnReasons(@Param("start") LocalDateTime start,
+                                               @Param("endExclusive") LocalDateTime endExclusive,
+                                               @Param("limit") int limit);
+
+    List<Map<String, Object>> topReturnedProducts(@Param("start") LocalDateTime start,
+                                                  @Param("endExclusive") LocalDateTime endExclusive,
+                                                  @Param("limit") int limit);
+
+    List<Map<String, Object>> customerRfmMetrics(@Param("start") LocalDateTime start,
+                                                 @Param("endExclusive") LocalDateTime endExclusive);
 }

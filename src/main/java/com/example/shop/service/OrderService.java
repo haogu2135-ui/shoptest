@@ -3,10 +3,13 @@ package com.example.shop.service;
 import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.CartItemResponse;
 import com.example.shop.dto.CheckoutRequest;
+import com.example.shop.dto.ClaimableGuestOrdersResponse;
 import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponQuoteResponse;
 import com.example.shop.dto.GuestCheckoutItemRequest;
 import com.example.shop.dto.GuestCheckoutRequest;
+import com.example.shop.dto.GuestOrderClaimResponse;
+import com.example.shop.dto.LoyaltySummaryResponse;
 import com.example.shop.dto.OrderCustomerResponse;
 import com.example.shop.dto.OrderItemCustomerResponse;
 import com.example.shop.dto.OrderTrackResponse;
@@ -147,6 +150,7 @@ public class OrderService implements OrderModule {
     private static final int GUEST_USERNAME_SEED_MAX_LENGTH =
             GUEST_USERNAME_MAX_LENGTH - GUEST_USERNAME_TOKEN_LENGTH - 1;
     private static final int GUEST_USER_INSERT_MAX_ATTEMPTS = 3;
+    private static final int CLAIMABLE_GUEST_ORDERS_LIMIT = 100;
     private static final int DEFAULT_CUSTOMER_ORDER_PAGE_SIZE = 20;
     private static final int HARD_CUSTOMER_ORDER_PAGE_SIZE_LIMIT = 100;
     private static final int HARD_LEGACY_ADMIN_ORDER_LIST_LIMIT = 500;
@@ -953,10 +957,13 @@ public class OrderService implements OrderModule {
         DataIntegrityViolationException lastCollision = null;
         for (int attempt = 1; attempt <= GUEST_USER_INSERT_MAX_ATTEMPTS; attempt++) {
             try {
-                return userRepository.saveAndFlush(buildGuestUser(request, email)).getId();
+                User created = executeInNewTransaction(() -> userRepository.saveAndFlush(buildGuestUser(request, email)));
+                if (created != null && created.getId() != null) {
+                    return created.getId();
+                }
             } catch (DataIntegrityViolationException ex) {
-                Optional<User> insertedByEmail = userRepository.findByEmail(email);
-                if (insertedByEmail.isPresent()) {
+                Optional<User> insertedByEmail = executeInNewTransaction(() -> userRepository.findByEmail(email));
+                if (insertedByEmail != null && insertedByEmail.isPresent()) {
                     return requireGuestUser(insertedByEmail.get());
                 }
                 lastCollision = ex;
@@ -1809,7 +1816,7 @@ public class OrderService implements OrderModule {
         return Math.max(0L, Math.min(configured, HARD_ADMIN_ORDER_SUMMARY_CACHE_MS));
     }
 
-    private void invalidateOrderReadCaches() {
+    void invalidateOrderReadCaches() {
         dashboardOrderStatsCache.clear();
         adminOrderSummaryCache = null;
     }
@@ -2017,10 +2024,273 @@ public class OrderService implements OrderModule {
         if ("REGISTERED".equalsIgnoreCase(customerType)) {
             return false;
         }
-        if (isLegacyGuestShippingAddress(order.getShippingAddress())) {
+        Boolean registeredOwner = isRegisteredUserOwner(order.getUserId());
+        if (Boolean.TRUE.equals(registeredOwner)) {
+            return false;
+        }
+        if (Boolean.FALSE.equals(registeredOwner)) {
             return true;
         }
-        return isGuestUser(order.getUserId());
+        return isLegacyGuestShippingAddress(order.getShippingAddress());
+    }
+
+    private Boolean isRegisteredUserOwner(Long userId) {
+        if (userId == null || userRepository == null) {
+            return null;
+        }
+        try {
+            return userRepository.findById(userId)
+                    .map(User::getStatus)
+                    .map(this::trimToNull)
+                    .map(status -> !"GUEST".equalsIgnoreCase(status))
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Customer lookup failed while resolving guest order ownership: userId={}", userId, e);
+            return null;
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public ClaimableGuestOrdersResponse getClaimableGuestOrders(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        String normalizedEmail = resolveActiveRegisteredUserEmail(userId);
+        if (normalizedEmail == null || orderRepository == null) {
+            return ClaimableGuestOrdersResponse.empty();
+        }
+        List<Order> claimable = orderRepository.findClaimableGuestOrdersByEmail(
+                normalizedEmail,
+                emailLikeTerm(normalizedEmail),
+                null,
+                CLAIMABLE_GUEST_ORDERS_LIMIT);
+        if (claimable == null || claimable.isEmpty()) {
+            return ClaimableGuestOrdersResponse.empty();
+        }
+        Map<Long, Integer> itemCountsByOrderId = loadOrderItemCounts(claimable);
+        BigDecimal tierMultiplier = resolveCurrentLoyaltyMultiplier(userId);
+
+        BigDecimal totalEligibleSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int estimatedLoyaltyPoints = 0;
+        List<ClaimableGuestOrdersResponse.ClaimableOrderItem> items = new ArrayList<>(claimable.size());
+        for (Order order : claimable) {
+            if (order == null || order.getId() == null) {
+                continue;
+            }
+            BigDecimal totalAmount = normalizeMoney(order.getTotalAmount());
+            BigDecimal refundedAmount = normalizeMoney(order.getRefundedAmount());
+            BigDecimal qualifyingSpend = totalAmount.subtract(refundedAmount)
+                    .max(BigDecimal.ZERO)
+                    .setScale(2, RoundingMode.HALF_UP);
+            boolean eligibleForLoyalty = isLoyaltyEligibleClaimStatus(order.getStatus())
+                    && qualifyingSpend.compareTo(BigDecimal.ZERO) > 0;
+            int estimatedPoints = eligibleForLoyalty
+                    ? qualifyingSpend.multiply(tierMultiplier).setScale(0, RoundingMode.FLOOR).intValue()
+                    : 0;
+            if (eligibleForLoyalty) {
+                totalEligibleSpend = totalEligibleSpend.add(qualifyingSpend).setScale(2, RoundingMode.HALF_UP);
+                estimatedLoyaltyPoints += estimatedPoints;
+            }
+            items.add(new ClaimableGuestOrdersResponse.ClaimableOrderItem(
+                    order.getId(),
+                    order.getOrderNo(),
+                    order.getStatus(),
+                    totalAmount,
+                    refundedAmount,
+                    order.getCreatedAt(),
+                    itemCountsByOrderId.getOrDefault(order.getId(), 0),
+                    eligibleForLoyalty,
+                    estimatedPoints
+            ));
+        }
+        return new ClaimableGuestOrdersResponse(items.size(), totalEligibleSpend, estimatedLoyaltyPoints, items);
+    }
+
+    @Override
+    public GuestOrderClaimResponse claimGuestOrders(Long userId, String orderNo, boolean claimAll) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        String trimmedOrderNo = trimToNull(orderNo);
+        if (!claimAll && trimmedOrderNo == null) {
+            throw new IllegalArgumentException("Either orderNo or claimAll=true is required");
+        }
+        String normalizedEmail = resolveActiveRegisteredUserEmail(userId);
+        if (normalizedEmail == null) {
+            throw new IllegalStateException("An active account with a verified email is required to claim guest orders");
+        }
+
+        List<Order> claimedOrders = executeInNewTransaction(() ->
+                claimGuestOrdersInTx(userId, normalizedEmail, claimAll ? null : trimmedOrderNo, claimAll));
+
+        int totalPointsAwarded = 0;
+        List<String> claimedOrderNos = new ArrayList<>(claimedOrders.size());
+        for (Order claimed : claimedOrders) {
+            if (claimed.getOrderNo() != null) {
+                claimedOrderNos.add(claimed.getOrderNo());
+            }
+            if (loyaltyService != null && isLoyaltyEligibleClaimStatus(claimed.getStatus())) {
+                try {
+                    totalPointsAwarded += Math.max(0, loyaltyService.awardPointsForCompletedOrder(claimed));
+                } catch (RuntimeException ex) {
+                    log.warn("Retroactive loyalty award failed for claimed guest order {}: {}",
+                            safeOrderNo(claimed), ex.getMessage(), ex);
+                }
+            }
+        }
+
+        int newPointsBalance = 0;
+        String tier = LoyaltyService.Tier.BRONZE.name();
+        if (loyaltyService != null) {
+            try {
+                LoyaltySummaryResponse summary = loyaltyService.getMyLoyaltySummary(userId);
+                if (summary != null) {
+                    newPointsBalance = Math.max(0, summary.getPointsBalance());
+                    if (trimToNull(summary.getTier()) != null) {
+                        tier = summary.getTier();
+                    }
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Failed to load loyalty summary after guest order claim for userId={}: {}",
+                        userId, ex.getMessage(), ex);
+            }
+        }
+
+        return new GuestOrderClaimResponse(
+                claimedOrders.size(),
+                claimedOrderNos,
+                totalPointsAwarded,
+                newPointsBalance,
+                tier
+        );
+    }
+
+    private List<Order> claimGuestOrdersInTx(Long userId, String normalizedEmail, String orderNo, boolean claimAll) {
+        List<Order> candidates = orderRepository.findClaimableGuestOrdersByEmail(
+                normalizedEmail,
+                emailLikeTerm(normalizedEmail),
+                orderNo,
+                claimAll ? CLAIMABLE_GUEST_ORDERS_LIMIT : 1);
+        if (candidates == null || candidates.isEmpty()) {
+            if (!claimAll) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Claimable guest order not found");
+            }
+            return List.of();
+        }
+        List<Order> claimed = new ArrayList<>(candidates.size());
+        for (Order candidate : candidates) {
+            if (candidate == null || candidate.getId() == null) {
+                continue;
+            }
+            Order locked = findOrderForUpdate(candidate.getId());
+            if (locked == null || "CANCELLED".equalsIgnoreCase(locked.getStatus())) {
+                continue;
+            }
+            if (!isGuestOrder(locked) || !guestOrderMatchesClaimEmail(locked, normalizedEmail)) {
+                continue;
+            }
+            String normalizedAddress = stripLegacyGuestAddressPrefix(locked.getShippingAddress());
+            int updated = orderRepository.claimGuestOrderToUser(locked.getId(), userId, normalizedAddress);
+            if (updated > 0) {
+                locked.setUserId(userId);
+                locked.setGuestOrder(false);
+                locked.setCustomerType("REGISTERED");
+                locked.setShippingAddress(normalizedAddress);
+                claimed.add(locked);
+            }
+        }
+        if (claimed.isEmpty() && !claimAll) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Claimable guest order not found");
+        }
+        if (!claimed.isEmpty()) {
+            invalidateOrderReadCaches();
+        }
+        return claimed;
+    }
+
+    private String resolveActiveRegisteredUserEmail(Long userId) {
+        if (userId == null || userId <= 0 || userRepository == null) {
+            return null;
+        }
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty()) {
+            return null;
+        }
+        User user = userOpt.get();
+        String status = trimToNull(user.getStatus());
+        if (!"ACTIVE".equalsIgnoreCase(status)) {
+            return null;
+        }
+        return normalizeEmail(user.getEmail());
+    }
+
+    private Map<Long, Integer> loadOrderItemCounts(List<Order> orders) {
+        if (orderItemRepository == null || orders == null || orders.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> orderIds = orders.stream()
+                .filter(Objects::nonNull)
+                .map(Order::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (orderIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<OrderItem> allItems = orderItemRepository.findByOrderIds(orderIds);
+        if (allItems == null || allItems.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        for (OrderItem item : allItems) {
+            if (item == null || item.getOrderId() == null) {
+                continue;
+            }
+            int qty = item.getQuantity() == null ? 0 : Math.max(0, item.getQuantity());
+            counts.merge(item.getOrderId(), qty, Integer::sum);
+        }
+        return counts;
+    }
+
+    private BigDecimal resolveCurrentLoyaltyMultiplier(Long userId) {
+        if (loyaltyService == null || userId == null || userId <= 0) {
+            return BigDecimal.ONE;
+        }
+        try {
+            LoyaltySummaryResponse summary = loyaltyService.getMyLoyaltySummary(userId);
+            if (summary != null && summary.getTierMultiplier() != null
+                    && summary.getTierMultiplier().compareTo(BigDecimal.ZERO) > 0) {
+                return summary.getTierMultiplier();
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to resolve loyalty tier multiplier for userId={}: {}", userId, ex.getMessage());
+        }
+        return BigDecimal.ONE;
+    }
+
+    private boolean isLoyaltyEligibleClaimStatus(String status) {
+        return "COMPLETED".equalsIgnoreCase(status) || "DELIVERED".equalsIgnoreCase(status);
+    }
+
+    private boolean guestOrderMatchesClaimEmail(Order order, String normalizedEmail) {
+        if (order == null || normalizedEmail == null) {
+            return false;
+        }
+        if (guestOrderEmailMatches(order, normalizedEmail)) {
+            return true;
+        }
+        String customerEmail = normalizeEmail(order.getCustomerEmail());
+        return customerEmail != null && customerEmail.equals(normalizedEmail)
+                && ("GUEST".equalsIgnoreCase(trimToNull(order.getCustomerType())) || isGuestUser(order.getUserId()));
+    }
+
+    private String stripLegacyGuestAddressPrefix(String shippingAddress) {
+        if (!isLegacyGuestShippingAddress(shippingAddress)) {
+            return shippingAddress;
+        }
+        String stripped = shippingAddress.substring(GUEST_ADDRESS_PREFIX.length()).trim();
+        return stripped.isEmpty() ? "" : stripped;
     }
 
     public boolean guestOrderEmailMatches(Order order, String email) {
@@ -3439,7 +3709,8 @@ public class OrderService implements OrderModule {
             throw new IllegalStateException("Return refund finalization failed");
         }
         List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(id);
-        restoreStockForRefundOrReturn(items, scopedReturnAmount == null);
+        boolean allItemsReturned = areAllOrderItemsReturned(items);
+        restoreStockForRefundOrReturn(items, allItemsReturned);
         if (fullyRefundedAfterSync) {
             releaseOrderCoupon(order);
         }
@@ -3529,6 +3800,21 @@ public class OrderService implements OrderModule {
                 finalizedPayment));
     }
 
+    private String resolvePartialRefundRecoveryStatus(Order order) {
+        if (order != null) {
+            if (order.getCompletedAt() != null) {
+                return "COMPLETED";
+            }
+            if (order.getReturnShippedAt() != null) {
+                return "RETURNED";
+            }
+            if (order.getShippedAt() != null) {
+                return "SHIPPED";
+            }
+        }
+        return "PENDING_SHIPMENT";
+    }
+
     private BigDecimal normalizeOptionalRefundAmount(BigDecimal amount) {
         if (amount == null) {
             return null;
@@ -3575,6 +3861,27 @@ public class OrderService implements OrderModule {
         }
         BigDecimal capped = proportional.min(remaining);
         return capped.compareTo(remaining) >= 0 ? null : capped;
+    }
+
+    private boolean areAllOrderItemsReturned(List<OrderItem> items) {
+        if (items == null || items.isEmpty()) {
+            return true;
+        }
+        boolean hasItemScopedSelection = false;
+        boolean allReturned = true;
+        for (OrderItem item : items) {
+            if (item == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+            int returnedQty = item.getReturnedQuantity() == null ? 0 : Math.max(0, item.getReturnedQuantity());
+            if (returnedQty > 0) {
+                hasItemScopedSelection = true;
+            }
+            if (returnedQty < item.getQuantity()) {
+                allReturned = false;
+            }
+        }
+        return !hasItemScopedSelection || allReturned;
     }
 
     private void restoreStockForRefundOrReturn(List<OrderItem> items) {
@@ -3727,7 +4034,9 @@ public class OrderService implements OrderModule {
                     ? previousStatus
                     : ("RETURN_SHIPPED".equals(previousStatus)
                             ? "RETURNED"
-                            : (RETURN_REFUNDING.equals(previousStatus) ? "COMPLETED" : previousStatus));
+                            : (RETURN_REFUNDING.equals(previousStatus)
+                                    ? resolvePartialRefundRecoveryStatus(order)
+                                    : previousStatus));
             BigDecimal existingOrderRefunded = order.getRefundedAmount() == null ? BigDecimal.ZERO : order.getRefundedAmount();
             BigDecimal cumulativeRefunded = refundedPayment.getRefundedAmount() != null
                     ? refundedPayment.getRefundedAmount()

@@ -232,6 +232,15 @@ public class UserService implements UserModule {
             applyRegisteredUserFields(user, normalizedUsername, normalizedEmail, normalizedPhone, rawPassword);
             user.setId(existingEmail.getId());
             userMapper.update(user);
+            if (orderRepository != null) {
+                int clearedGuestOrders = orderRepository.clearGuestFlagsForUser(existingEmail.getId());
+                if (clearedGuestOrders > 0) {
+                    OrderService orderService = orderServiceProvider == null ? null : orderServiceProvider.getIfAvailable();
+                    if (orderService != null) {
+                        orderService.invalidateOrderReadCaches();
+                    }
+                }
+            }
             return userMapper.findById(existingEmail.getId());
         }
         applyRegisteredUserFields(user, normalizedUsername, normalizedEmail, normalizedPhone, user.getPassword());

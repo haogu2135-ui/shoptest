@@ -77,6 +77,10 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
                 || adminRoleService.hasPermission(user.getId(), AdminRoleService.LOYALTY_PAGE_PERMISSION))) {
             return true;
         }
+        if (isReadOnlyCustomerSegmentsRequest(request, path)
+                && adminRoleService.hasPermission(user.getId(), "users")) {
+            return true;
+        }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No permission for this admin page");
     }
 
@@ -97,6 +101,11 @@ public class AdminPermissionInterceptor implements HandlerInterceptor {
     private boolean isReadOnlyUserPickerRequest(HttpServletRequest request, String path) {
         return HttpMethod.GET.matches(request.getMethod())
                 && "/admin/users".equals(path);
+    }
+
+    private boolean isReadOnlyCustomerSegmentsRequest(HttpServletRequest request, String path) {
+        return HttpMethod.GET.matches(request.getMethod())
+                && "/admin/analytics/customer-segments".equals(path);
     }
 
     private boolean isReadOnlyUserLoyaltyRequest(HttpServletRequest request, String path) {

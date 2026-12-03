@@ -12,8 +12,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.persistence.criteria.Predicate;
@@ -50,11 +54,13 @@ public class InventoryStockLedgerService {
     @Autowired(required = false)
     private ProductRepository productRepository;
 
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
     void setProductRepository(ProductRepository productRepository) {
         this.productRepository = productRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void recordMovement(Long productId,
                                String eventType,
                                int delta,
@@ -79,7 +85,33 @@ public class InventoryStockLedgerService {
         entry.setActorName(truncateNullable(actorName, MAX_ACTOR_NAME_LENGTH));
         entry.setReason(truncateNullable(reason, MAX_REASON_LENGTH));
         entry.setCreatedAt(LocalDateTime.now());
-        inventoryStockLedgerRepository.saveAndFlush(entry);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        persistMovementInNewTransaction(entry);
+                    } catch (RuntimeException ex) {
+                        log.warn("Post-commit stock ledger persistence failed for productId={}, eventType={}: {}",
+                                entry.getProductId(), entry.getEventType(), ex.getMessage(), ex);
+                    }
+                }
+            });
+            return;
+        }
+        persistMovementInNewTransaction(entry);
+    }
+
+    private void persistMovementInNewTransaction(InventoryStockLedger entry) {
+        if (transactionManager == null) {
+            inventoryStockLedgerRepository.saveAndFlush(entry);
+            return;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(status -> inventoryStockLedgerRepository.saveAndFlush(entry));
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)

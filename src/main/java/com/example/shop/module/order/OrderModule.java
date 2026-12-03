@@ -1,5 +1,7 @@
 package com.example.shop.module.order;
 
+import com.example.shop.dto.ClaimableGuestOrdersResponse;
+import com.example.shop.dto.GuestOrderClaimResponse;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.entity.Order;
@@ -110,6 +112,16 @@ public interface OrderModule extends CheckoutModule {
     boolean isGuestOrder(Order order);
 
     String guestOrderEmailFingerprintValue(Order order);
+
+    /** Lists unclaimed guest orders matching the authenticated member's verified email. */
+    default ClaimableGuestOrdersResponse getClaimableGuestOrders(Long userId) {
+        throw new UnsupportedOperationException("Claimable guest orders lookup is not supported");
+    }
+
+    /** Atomically claims one or all matching guest orders for the authenticated member. */
+    default GuestOrderClaimResponse claimGuestOrders(Long userId, String orderNo, boolean claimAll) {
+        throw new UnsupportedOperationException("Guest order claim is not supported");
+    }
 
     final class OrderCancelResult {
         private final String status;

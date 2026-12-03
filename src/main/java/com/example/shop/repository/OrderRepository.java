@@ -55,6 +55,14 @@ public interface OrderRepository {
     Order findByOrderNoAndEmail(@Param("orderNo") String orderNo,
                                 @Param("email") String email,
                                 @Param("emailLike") String emailLike);
+    List<Order> findClaimableGuestOrdersByEmail(@Param("email") String email,
+                                                @Param("emailLike") String emailLike,
+                                                @Param("orderNo") String orderNo,
+                                                @Param("limit") int limit);
+    int clearGuestFlagsForUser(@Param("userId") Long userId);
+    int claimGuestOrderToUser(@Param("id") Long id,
+                              @Param("targetUserId") Long targetUserId,
+                              @Param("shippingAddress") String shippingAddress);
     List<Order> findByUserIdPage(@Param("userId") Long userId,
                                  @Param("offset") int offset,
                                  @Param("limit") int limit);

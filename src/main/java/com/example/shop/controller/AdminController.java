@@ -137,6 +137,7 @@ public class AdminController {
     private static final int DEFAULT_ADMIN_COUPON_PAGE_SIZE = 50;
     private static final int EMAIL_BATCH_REPLAY_MAX_IDS = 50;
     private static final int INVENTORY_LEDGER_EXPORT_MAX_ROWS = 5000;
+    private static final int INVENTORY_VELOCITY_EXPORT_MAX_ROWS = 5000;
 
     private final UserService userService;
     private final OrderService orderService;
@@ -172,6 +173,10 @@ public class AdminController {
 
     @Autowired(required = false)
     private OrderEmailNotificationService orderEmailNotificationService;
+
+    void setAdminAnalyticsService(AdminAnalyticsService adminAnalyticsService) {
+        this.adminAnalyticsService = adminAnalyticsService;
+    }
 
     void setOrderTimelineService(OrderTimelineService orderTimelineService) {
         this.orderTimelineService = orderTimelineService;

@@ -10,10 +10,13 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -39,6 +42,35 @@ public class AdminAnalyticsService {
     public static final int DEFAULT_REMIND_LIMIT = 20;
     public static final int MAX_REMIND_LIMIT = 100;
     public static final long REMINDER_COOLDOWN_HOURS = 24L;
+    public static final int DEFAULT_VELOCITY_WINDOW_DAYS = 30;
+    public static final int MIN_VELOCITY_WINDOW_DAYS = 7;
+    public static final int MAX_VELOCITY_WINDOW_DAYS = 90;
+    public static final int DEFAULT_TARGET_COVER_DAYS = 30;
+    public static final int MIN_TARGET_COVER_DAYS = 7;
+    public static final int MAX_TARGET_COVER_DAYS = 120;
+    public static final int DEFAULT_FORECAST_PAGE_SIZE = 20;
+    public static final int MAX_FORECAST_PAGE_SIZE = 100;
+    public static final int INVENTORY_VELOCITY_EXPORT_MAX_ROWS = 5000;
+    public static final int DEFAULT_RETURN_ANALYTICS_DAYS = 30;
+    public static final int DEFAULT_RETURN_ANALYTICS_LIMIT = 10;
+    public static final int MAX_RETURN_ANALYTICS_LIMIT = 50;
+    public static final int DEFAULT_CUSTOMER_SEGMENTS_DAYS = 90;
+    public static final int MIN_CUSTOMER_SEGMENTS_DAYS = 7;
+    public static final int MAX_CUSTOMER_SEGMENTS_DAYS = 365;
+    public static final int DEFAULT_CUSTOMER_SEGMENTS_LIMIT = 20;
+    public static final int MAX_CUSTOMER_SEGMENTS_LIMIT = 100;
+    public static final List<String> RISK_TIERS = List.of(
+            "OUT_OF_STOCK", "CRITICAL", "LOW", "HEALTHY", "OVERSTOCK");
+    public static final List<String> RFM_SEGMENTS = List.of(
+            "CHAMPIONS", "LOYAL", "AT_RISK", "NEW_CUSTOMERS", "HIBERNATING");
+    private static final BigDecimal CRITICAL_SUPPLY_DAYS = BigDecimal.valueOf(7L);
+    private static final BigDecimal LOW_SUPPLY_DAYS = BigDecimal.valueOf(14L);
+    private static final BigDecimal OVERSTOCK_SUPPLY_DAYS = BigDecimal.valueOf(90L);
+    private static final long MIN_OOS_REORDER_UNITS = 10L;
+    private static final BigDecimal CHAMPION_MIN_SPEND_3_ORDERS = new BigDecimal("200.00");
+    private static final BigDecimal CHAMPION_MIN_SPEND_2_ORDERS = new BigDecimal("500.00");
+    private static final DateTimeFormatter SQL_TIMESTAMP_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     public static final String AUTO_REMIND_ENABLED_KEY = "analytics.abandoned-cart.auto-remind-enabled";
     public static final String AUTO_REMIND_STALE_HOURS_KEY = "analytics.abandoned-cart.auto-remind-stale-hours";
     public static final String AUTO_REMIND_LIMIT_KEY = "analytics.abandoned-cart.auto-remind-limit";
@@ -378,6 +410,573 @@ public class AdminAnalyticsService {
         return insights;
     }
 
+    public String normalizeRiskTier(String riskTier) {
+        if (riskTier == null || riskTier.isBlank()) {
+            return "ALL";
+        }
+        String normalized = riskTier.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized) || RISK_TIERS.contains(normalized)) {
+            return normalized;
+        }
+        throw new IllegalArgumentException(
+                "riskTier must be one of ALL, OUT_OF_STOCK, CRITICAL, LOW, HEALTHY, OVERSTOCK");
+    }
+
+    public String normalizeCustomerSegment(String segment) {
+        if (segment == null || segment.isBlank()) {
+            return null;
+        }
+        String normalized = segment.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized)) {
+            return null;
+        }
+        if (RFM_SEGMENTS.contains(normalized)) {
+            return normalized;
+        }
+        throw new IllegalArgumentException(
+                "segment must be one of ALL, CHAMPIONS, LOYAL, AT_RISK, NEW_CUSTOMERS, HIBERNATING");
+    }
+
+    public Map<String, Object> getInventoryVelocityForecast(Integer windowDays,
+                                                            Integer targetCoverDays,
+                                                            String riskTier,
+                                                            Long categoryId,
+                                                            String keyword,
+                                                            Integer page,
+                                                            Integer size) {
+        int safeWindowDays = clampVelocityWindowDays(windowDays);
+        int safeTargetCoverDays = clampTargetCoverDays(targetCoverDays);
+        String normalizedRiskTier = normalizeRiskTier(riskTier);
+        int safePage = page == null ? 0 : Math.max(0, page);
+        int safeSize = size == null
+                ? DEFAULT_FORECAST_PAGE_SIZE
+                : Math.max(1, Math.min(size, MAX_FORECAST_PAGE_SIZE));
+
+        VelocityForecastComputation computed = computeInventoryVelocityForecast(
+                safeWindowDays, safeTargetCoverDays, normalizedRiskTier, categoryId, keyword);
+        List<Map<String, Object>> filtered = computed.filteredItems;
+        long totalElements = filtered.size();
+        int totalPages = totalElements == 0 ? 0 : (int) ((totalElements + safeSize - 1L) / safeSize);
+        int fromIndex = (int) Math.min((long) safePage * safeSize, totalElements);
+        int toIndex = (int) Math.min((long) fromIndex + safeSize, totalElements);
+        List<Map<String, Object>> content = fromIndex >= toIndex
+                ? List.of()
+                : new ArrayList<>(filtered.subList(fromIndex, toIndex));
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("windowDays", safeWindowDays);
+        response.put("targetCoverDays", safeTargetCoverDays);
+        response.put("summary", computed.summary);
+        response.put("content", content);
+        response.put("totalElements", totalElements);
+        response.put("totalPages", totalPages);
+        response.put("page", safePage);
+        response.put("size", safeSize);
+        log.debug("Computed inventory velocity forecast (windowDays={}, targetCoverDays={}, riskTier={}, total={})",
+                safeWindowDays, safeTargetCoverDays, normalizedRiskTier, totalElements);
+        return response;
+    }
+
+    public VelocityForecastExportData getInventoryVelocityForecastForExport(Integer windowDays,
+                                                                            Integer targetCoverDays,
+                                                                            String riskTier,
+                                                                            Long categoryId,
+                                                                            String keyword,
+                                                                            int maxRows) {
+        int safeWindowDays = clampVelocityWindowDays(windowDays);
+        int safeTargetCoverDays = clampTargetCoverDays(targetCoverDays);
+        String normalizedRiskTier = normalizeRiskTier(riskTier);
+        int safeLimit = maxRows <= 0
+                ? INVENTORY_VELOCITY_EXPORT_MAX_ROWS
+                : Math.min(maxRows, INVENTORY_VELOCITY_EXPORT_MAX_ROWS);
+
+        VelocityForecastComputation computed = computeInventoryVelocityForecast(
+                safeWindowDays, safeTargetCoverDays, normalizedRiskTier, categoryId, keyword);
+        List<Map<String, Object>> filtered = computed.filteredItems;
+        long total = filtered.size();
+        int returned = (int) Math.min(total, safeLimit);
+        boolean truncated = total > returned;
+        List<Map<String, Object>> rows = returned == 0
+                ? List.of()
+                : new ArrayList<>(filtered.subList(0, returned));
+        return new VelocityForecastExportData(
+                safeWindowDays, safeTargetCoverDays, total, returned, safeLimit, truncated, rows);
+    }
+
+    public Map<String, Object> getReturnAnalytics(Integer days,
+                                                  String startDateText,
+                                                  String endDateText,
+                                                  Integer limit) {
+        boolean hasCustomRange = (startDateText != null && !startDateText.isBlank())
+                || (endDateText != null && !endDateText.isBlank());
+        Integer effectiveDays = (!hasCustomRange && (days == null || days <= 0))
+                ? DEFAULT_RETURN_ANALYTICS_DAYS
+                : days;
+        DateRange range = resolveDateRange(effectiveDays, startDateText, endDateText);
+        int safeLimit = limit == null
+                ? DEFAULT_RETURN_ANALYTICS_LIMIT
+                : Math.max(1, Math.min(limit, MAX_RETURN_ANALYTICS_LIMIT));
+
+        LocalDateTime start = range.getStartDate().atStartOfDay();
+        LocalDateTime endExclusive = range.getEndDate().plusDays(1L).atStartOfDay();
+
+        Map<String, Object> summary = analyticsRepository.returnAnalyticsSummary(start, endExclusive);
+        long totalOrders = Math.max(0L, mapLong(summary, "totalOrders"));
+        long returnRequestedCount = Math.max(0L, mapLong(summary, "returnRequestedCount"));
+        long returnApprovedCount = Math.max(0L, mapLong(summary, "returnApprovedCount"));
+        long returnRejectedCount = Math.max(0L, mapLong(summary, "returnRejectedCount"));
+        long completedReturnCount = Math.max(0L, mapLong(summary, "completedReturnCount"));
+        BigDecimal totalRefundedAmount = mapMoney(summary, "totalRefundedAmount");
+        BigDecimal avgHoursToApprove = mapNullableDecimal(summary, "avgHoursToApprove");
+        BigDecimal avgHoursToRefund = mapNullableDecimal(summary, "avgHoursToRefund");
+        BigDecimal returnRatePct = computeCappedPercent(returnRequestedCount, totalOrders);
+
+        List<Map<String, Object>> topReasons = normalizeReturnReasons(
+                analyticsRepository.topReturnReasons(start, endExclusive, safeLimit),
+                returnRequestedCount);
+        List<Map<String, Object>> topReturnedProducts = normalizeReturnedProducts(
+                analyticsRepository.topReturnedProducts(start, endExclusive, safeLimit));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("rangeDays", range.getDays());
+        result.put("dateRange", range.toMap());
+        result.put("totalOrders", totalOrders);
+        result.put("returnRequestedCount", returnRequestedCount);
+        result.put("returnApprovedCount", returnApprovedCount);
+        result.put("returnRejectedCount", returnRejectedCount);
+        result.put("completedReturnCount", completedReturnCount);
+        result.put("returnRatePct", returnRatePct);
+        result.put("totalRefundedAmount", totalRefundedAmount);
+        result.put("avgHoursToApprove", avgHoursToApprove);
+        result.put("avgHoursToRefund", avgHoursToRefund);
+        result.put("topReasons", topReasons);
+        result.put("topReturnedProducts", topReturnedProducts);
+        log.debug("Computed return analytics for {}..{} ({} days, returns={})",
+                range.getStartDate(), range.getEndDate(), range.getDays(), returnRequestedCount);
+        return result;
+    }
+
+    public Map<String, Object> getCustomerSegments(Integer days, String segment, Integer limit) {
+        int safeWindowDays = days == null
+                ? DEFAULT_CUSTOMER_SEGMENTS_DAYS
+                : Math.max(MIN_CUSTOMER_SEGMENTS_DAYS, Math.min(days, MAX_CUSTOMER_SEGMENTS_DAYS));
+        String normalizedSegment = normalizeCustomerSegment(segment);
+        int safeLimit = limit == null
+                ? DEFAULT_CUSTOMER_SEGMENTS_LIMIT
+                : Math.max(1, Math.min(limit, MAX_CUSTOMER_SEGMENTS_LIMIT));
+
+        LocalDate today = LocalDate.now(clock);
+        LocalDateTime start = today.minusDays(safeWindowDays - 1L).atStartOfDay();
+        LocalDateTime endExclusive = today.plusDays(1L).atStartOfDay();
+        long recentCutoff = Math.max(7L, Math.min(30L, safeWindowDays / 3L));
+        long atRiskCutoff = Math.max(recentCutoff + 7L, Math.min(60L, (safeWindowDays * 2L) / 3L));
+
+        List<Map<String, Object>> rows = analyticsRepository.customerRfmMetrics(start, endExclusive);
+        List<Map<String, Object>> safeRows = rows == null ? List.of() : rows;
+
+        Map<String, SegmentAccumulator> accumulators = new LinkedHashMap<>();
+        for (String tierName : RFM_SEGMENTS) {
+            accumulators.put(tierName, new SegmentAccumulator(tierName));
+        }
+
+        List<Map<String, Object>> allCustomers = new ArrayList<>(safeRows.size());
+        for (Map<String, Object> row : safeRows) {
+            if (row == null) {
+                continue;
+            }
+            Long userId = mapNullableLong(row, "userId");
+            if (userId == null || userId <= 0) {
+                continue;
+            }
+            String username = mapString(row, "username");
+            String email = mapString(row, "email");
+            String tier = mapString(row, "tier");
+            if (tier == null || tier.isBlank()) {
+                tier = "BRONZE";
+            } else {
+                tier = tier.toUpperCase(Locale.ROOT);
+            }
+            long pointsBalance = Math.max(0L, mapLong(row, "pointsBalance"));
+            long orderCount = Math.max(0L, mapLong(row, "orderCount"));
+            BigDecimal netSpend = mapMoney(row, "netSpend");
+            LocalDateTime lastOrderAt = mapLocalDateTime(row, "lastOrderAt");
+            long daysSinceLastOrder = lastOrderAt == null
+                    ? safeWindowDays
+                    : Math.max(0L, ChronoUnit.DAYS.between(lastOrderAt.toLocalDate(), today));
+            String rfmSegment = classifyRfmSegment(
+                    orderCount, netSpend, daysSinceLastOrder, recentCutoff, atRiskCutoff);
+
+            SegmentAccumulator bucket = accumulators.get(rfmSegment);
+            bucket.userCount++;
+            bucket.totalOrders += orderCount;
+            bucket.totalNetSpend = bucket.totalNetSpend.add(netSpend);
+
+            Map<String, Object> customer = new LinkedHashMap<>();
+            customer.put("userId", userId);
+            customer.put("username", username == null ? "" : username);
+            customer.put("email", email == null ? "" : email);
+            customer.put("tier", tier);
+            customer.put("pointsBalance", pointsBalance);
+            customer.put("orderCount", orderCount);
+            customer.put("netSpend", netSpend);
+            customer.put("lastOrderAt", lastOrderAt);
+            customer.put("daysSinceLastOrder", daysSinceLastOrder);
+            customer.put("segment", rfmSegment);
+            allCustomers.add(customer);
+        }
+
+        long totalCustomers = allCustomers.size();
+        List<Map<String, Object>> segments = new ArrayList<>(RFM_SEGMENTS.size());
+        for (SegmentAccumulator bucket : accumulators.values()) {
+            BigDecimal sharePct = computeCappedPercent(bucket.userCount, totalCustomers);
+            BigDecimal avgOrderValue = bucket.totalOrders <= 0
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : bucket.totalNetSpend.divide(BigDecimal.valueOf(bucket.totalOrders), 2, RoundingMode.HALF_UP);
+            BigDecimal avgOrders = bucket.userCount <= 0
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.valueOf(bucket.totalOrders)
+                            .divide(BigDecimal.valueOf(bucket.userCount), 2, RoundingMode.HALF_UP);
+
+            Map<String, Object> segmentItem = new LinkedHashMap<>();
+            segmentItem.put("segment", bucket.segment);
+            segmentItem.put("userCount", bucket.userCount);
+            segmentItem.put("sharePct", sharePct);
+            segmentItem.put("totalNetSpend", bucket.totalNetSpend.setScale(2, RoundingMode.HALF_UP));
+            segmentItem.put("avgOrderValue", avgOrderValue);
+            segmentItem.put("avgOrders", avgOrders);
+            segments.add(segmentItem);
+        }
+
+        allCustomers.sort(Comparator
+                .comparing((Map<String, Object> c) -> (BigDecimal) c.get("netSpend"), Comparator.reverseOrder())
+                .thenComparing((Map<String, Object> c) -> (Long) c.get("orderCount"), Comparator.reverseOrder())
+                .thenComparing((Map<String, Object> c) -> (Long) c.get("daysSinceLastOrder"))
+                .thenComparing((Map<String, Object> c) -> (Long) c.get("userId")));
+
+        List<Map<String, Object>> customers = new ArrayList<>(Math.min(safeLimit, allCustomers.size()));
+        for (Map<String, Object> customer : allCustomers) {
+            if (normalizedSegment != null && !normalizedSegment.equals(customer.get("segment"))) {
+                continue;
+            }
+            customers.add(customer);
+            if (customers.size() >= safeLimit) {
+                break;
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("windowDays", safeWindowDays);
+        response.put("totalCustomers", totalCustomers);
+        response.put("segments", segments);
+        response.put("customers", customers);
+        log.debug("Computed customer RFM segments (windowDays={}, totalCustomers={}, filter={})",
+                safeWindowDays, totalCustomers, normalizedSegment);
+        return response;
+    }
+
+    private VelocityForecastComputation computeInventoryVelocityForecast(int safeWindowDays,
+                                                                         int safeTargetCoverDays,
+                                                                         String normalizedRiskTier,
+                                                                         Long categoryId,
+                                                                         String keyword) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDateTime start = today.minusDays(safeWindowDays - 1L).atStartOfDay();
+        LocalDateTime endExclusive = today.plusDays(1L).atStartOfDay();
+        String escapedKeyword = escapeLikeKeyword(keyword);
+
+        List<Map<String, Object>> rawRows = analyticsRepository.inventoryVelocityCatalog(
+                start, endExclusive, categoryId, escapedKeyword);
+        List<Map<String, Object>> safeRows = rawRows == null ? List.of() : rawRows;
+
+        long outOfStockCount = 0L;
+        long criticalCount = 0L;
+        long lowCount = 0L;
+        long healthyCount = 0L;
+        long overstockCount = 0L;
+        long totalRecommendedUnits = 0L;
+        BigDecimal totalRecommendedCostEstimate = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        List<Map<String, Object>> filteredItems = new ArrayList<>();
+        for (Map<String, Object> row : safeRows) {
+            if (row == null) {
+                continue;
+            }
+            Long productId = mapNullableLong(row, "productId");
+            if (productId == null) {
+                continue;
+            }
+            String productName = mapString(row, "productName");
+            if (productName == null || productName.isBlank()) {
+                productName = "#" + productId;
+            }
+            String brand = mapString(row, "brand");
+            Long rowCategoryId = mapNullableLong(row, "categoryId");
+            String categoryName = mapString(row, "categoryName");
+            if (categoryName == null || categoryName.isBlank()) {
+                categoryName = rowCategoryId == null ? "Uncategorized" : "#" + rowCategoryId;
+            }
+            BigDecimal price = mapMoney(row, "price");
+            long rawStock = mapLong(row, "stock");
+            int stock = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, rawStock));
+            String status = mapString(row, "status");
+            if (status == null || status.isBlank()) {
+                status = "ACTIVE";
+            }
+            long unitsSoldWindow = Math.max(0L, mapLong(row, "unitsSoldWindow"));
+            long activeStockAlerts = Math.max(0L, mapLong(row, "activeStockAlerts"));
+
+            BigDecimal dailyVelocity = unitsSoldWindow == 0L
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.valueOf(unitsSoldWindow)
+                            .divide(BigDecimal.valueOf(safeWindowDays), 2, RoundingMode.HALF_UP);
+            BigDecimal daysOfSupply;
+            if (rawStock <= 0L) {
+                daysOfSupply = BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
+            } else if (unitsSoldWindow == 0L) {
+                daysOfSupply = null;
+            } else {
+                daysOfSupply = BigDecimal.valueOf(stock)
+                        .multiply(BigDecimal.valueOf(safeWindowDays))
+                        .divide(BigDecimal.valueOf(unitsSoldWindow), 1, RoundingMode.HALF_UP);
+            }
+
+            String itemRiskTier = classifyInventoryRiskTier(rawStock, unitsSoldWindow, daysOfSupply);
+            switch (itemRiskTier) {
+                case "OUT_OF_STOCK":
+                    outOfStockCount++;
+                    break;
+                case "CRITICAL":
+                    criticalCount++;
+                    break;
+                case "LOW":
+                    lowCount++;
+                    break;
+                case "OVERSTOCK":
+                    overstockCount++;
+                    break;
+                default:
+                    healthyCount++;
+                    break;
+            }
+
+            long targetUnits = unitsSoldWindow == 0L
+                    ? 0L
+                    : (long) Math.ceil(((double) unitsSoldWindow * (double) safeTargetCoverDays) / (double) safeWindowDays);
+            long recommendedReorderQty = Math.max(0L, targetUnits - stock + activeStockAlerts);
+            if (rawStock <= 0L && (unitsSoldWindow > 0L || activeStockAlerts > 0L)) {
+                recommendedReorderQty = Math.max(
+                        recommendedReorderQty,
+                        Math.max(activeStockAlerts, MIN_OOS_REORDER_UNITS));
+            }
+            BigDecimal estimatedRestockValue = price
+                    .multiply(BigDecimal.valueOf(recommendedReorderQty))
+                    .setScale(2, RoundingMode.HALF_UP);
+
+            totalRecommendedUnits += recommendedReorderQty;
+            totalRecommendedCostEstimate = totalRecommendedCostEstimate.add(estimatedRestockValue);
+
+            if ("ALL".equals(normalizedRiskTier) || normalizedRiskTier.equals(itemRiskTier)) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("productId", productId);
+                item.put("productName", productName);
+                item.put("brand", brand == null ? "" : brand);
+                item.put("categoryId", rowCategoryId);
+                item.put("categoryName", categoryName);
+                item.put("price", price);
+                item.put("stock", stock);
+                item.put("status", status);
+                item.put("unitsSoldWindow", unitsSoldWindow);
+                item.put("dailyVelocity", dailyVelocity);
+                item.put("daysOfSupply", daysOfSupply);
+                item.put("activeStockAlerts", activeStockAlerts);
+                item.put("riskTier", itemRiskTier);
+                item.put("recommendedReorderQty", recommendedReorderQty);
+                item.put("estimatedRestockValue", estimatedRestockValue);
+                filteredItems.add(item);
+            }
+        }
+
+        filteredItems.sort(Comparator
+                .comparingInt((Map<String, Object> item) -> riskTierSortRank((String) item.get("riskTier")))
+                .thenComparing((Map<String, Object> item) -> (Long) item.get("recommendedReorderQty"), Comparator.reverseOrder())
+                .thenComparing((Map<String, Object> item) -> (BigDecimal) item.get("dailyVelocity"), Comparator.reverseOrder())
+                .thenComparing((Map<String, Object> item) -> (Long) item.get("activeStockAlerts"), Comparator.reverseOrder())
+                .thenComparing((Map<String, Object> item) -> (Long) item.get("productId")));
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("outOfStockCount", outOfStockCount);
+        summary.put("criticalCount", criticalCount);
+        summary.put("lowCount", lowCount);
+        summary.put("healthyCount", healthyCount);
+        summary.put("overstockCount", overstockCount);
+        summary.put("totalRecommendedUnits", totalRecommendedUnits);
+        summary.put("totalRecommendedCostEstimate", totalRecommendedCostEstimate.setScale(2, RoundingMode.HALF_UP));
+
+        return new VelocityForecastComputation(summary, filteredItems);
+    }
+
+    private int clampVelocityWindowDays(Integer windowDays) {
+        int resolved = windowDays == null ? DEFAULT_VELOCITY_WINDOW_DAYS : windowDays;
+        return Math.max(MIN_VELOCITY_WINDOW_DAYS, Math.min(resolved, MAX_VELOCITY_WINDOW_DAYS));
+    }
+
+    private int clampTargetCoverDays(Integer targetCoverDays) {
+        int resolved = targetCoverDays == null ? DEFAULT_TARGET_COVER_DAYS : targetCoverDays;
+        return Math.max(MIN_TARGET_COVER_DAYS, Math.min(resolved, MAX_TARGET_COVER_DAYS));
+    }
+
+    private String classifyInventoryRiskTier(long rawStock, long unitsSoldWindow, BigDecimal daysOfSupply) {
+        if (rawStock <= 0L) {
+            return "OUT_OF_STOCK";
+        }
+        if (unitsSoldWindow == 0L || daysOfSupply == null) {
+            return "OVERSTOCK";
+        }
+        if (daysOfSupply.compareTo(CRITICAL_SUPPLY_DAYS) < 0) {
+            return "CRITICAL";
+        }
+        if (daysOfSupply.compareTo(LOW_SUPPLY_DAYS) < 0) {
+            return "LOW";
+        }
+        if (daysOfSupply.compareTo(OVERSTOCK_SUPPLY_DAYS) > 0) {
+            return "OVERSTOCK";
+        }
+        return "HEALTHY";
+    }
+
+    private int riskTierSortRank(String riskTier) {
+        if ("OUT_OF_STOCK".equals(riskTier)) {
+            return 0;
+        }
+        if ("CRITICAL".equals(riskTier)) {
+            return 1;
+        }
+        if ("LOW".equals(riskTier)) {
+            return 2;
+        }
+        if ("HEALTHY".equals(riskTier)) {
+            return 3;
+        }
+        return 4;
+    }
+
+    private String classifyRfmSegment(long orderCount,
+                                      BigDecimal netSpend,
+                                      long daysSinceLastOrder,
+                                      long recentCutoff,
+                                      long atRiskCutoff) {
+        BigDecimal safeSpend = netSpend == null ? BigDecimal.ZERO : netSpend;
+        if (daysSinceLastOrder <= recentCutoff
+                && ((orderCount >= 3L && safeSpend.compareTo(CHAMPION_MIN_SPEND_3_ORDERS) >= 0)
+                || (orderCount >= 2L && safeSpend.compareTo(CHAMPION_MIN_SPEND_2_ORDERS) >= 0))) {
+            return "CHAMPIONS";
+        }
+        if (orderCount >= 2L && daysSinceLastOrder <= atRiskCutoff) {
+            return "LOYAL";
+        }
+        if (orderCount == 1L && daysSinceLastOrder <= recentCutoff) {
+            return "NEW_CUSTOMERS";
+        }
+        if ((orderCount >= 2L && daysSinceLastOrder > atRiskCutoff)
+                || (orderCount == 1L && daysSinceLastOrder > recentCutoff && daysSinceLastOrder <= atRiskCutoff)) {
+            return "AT_RISK";
+        }
+        return "HIBERNATING";
+    }
+
+    private List<Map<String, Object>> normalizeReturnReasons(List<Map<String, Object>> rows,
+                                                             long totalReturnRequests) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            String reason = mapString(row, "reason");
+            if (reason == null || reason.isBlank()) {
+                reason = "Unspecified";
+            }
+            long count = Math.max(0L, mapLong(row, "count"));
+            BigDecimal sharePct = computeCappedPercent(count, totalReturnRequests);
+            BigDecimal refundedAmount = mapMoney(row, "refundedAmount");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("reason", reason);
+            item.put("count", count);
+            item.put("sharePct", sharePct);
+            item.put("refundedAmount", refundedAmount);
+            result.add(item);
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> normalizeReturnedProducts(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                continue;
+            }
+            Long productId = mapNullableLong(row, "productId");
+            String productName = mapString(row, "productName");
+            if (productName == null || productName.isBlank()) {
+                productName = "#" + productId;
+            }
+            String brand = mapString(row, "brand");
+            if (brand == null || brand.isBlank()) {
+                brand = "Unbranded";
+            }
+            String categoryName = mapString(row, "categoryName");
+            if (categoryName == null || categoryName.isBlank()) {
+                categoryName = "Uncategorized";
+            }
+            long returnedUnits = Math.max(0L, mapLong(row, "returnedUnits"));
+            long soldUnits = Math.max(0L, mapLong(row, "soldUnits"));
+            BigDecimal returnRatePct = computeCappedPercent(returnedUnits, soldUnits);
+            BigDecimal refundedValue = mapMoney(row, "refundedValue");
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("productId", productId);
+            item.put("productName", productName);
+            item.put("brand", brand);
+            item.put("categoryName", categoryName);
+            item.put("returnedUnits", returnedUnits);
+            item.put("soldUnits", soldUnits);
+            item.put("returnRatePct", returnRatePct);
+            item.put("refundedValue", refundedValue);
+            result.add(item);
+        }
+        return result;
+    }
+
+    private BigDecimal computeCappedPercent(long numerator, long denominator) {
+        if (denominator <= 0L || numerator <= 0L) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal hundred = BigDecimal.valueOf(100L).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal computed = BigDecimal.valueOf(numerator)
+                .multiply(BigDecimal.valueOf(100L))
+                .divide(BigDecimal.valueOf(denominator), 2, RoundingMode.HALF_UP);
+        return computed.compareTo(hundred) > 0 ? hundred : computed;
+    }
+
+    private String escapeLikeKeyword(String keyword) {
+        if (keyword == null) {
+            return null;
+        }
+        String trimmed = keyword.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+    }
+
     private Map<String, Object> buildPeriodComparison(PeriodMetrics current, PeriodMetrics previous) {
         Map<String, Object> deltaPercent = new LinkedHashMap<>();
         deltaPercent.put("netRevenue", computeDeltaPercent(current.netRevenue, previous.netRevenue));
@@ -712,6 +1311,122 @@ public class AdminAnalyticsService {
     private String mapString(Map<String, Object> row, String key) {
         Object value = mapValue(row, key);
         return value == null ? null : String.valueOf(value).trim();
+    }
+
+    private LocalDateTime mapLocalDateTime(Map<String, Object> row, String key) {
+        Object value = mapValue(row, key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime) {
+            return (LocalDateTime) value;
+        }
+        if (value instanceof Timestamp) {
+            return ((Timestamp) value).toLocalDateTime();
+        }
+        if (value instanceof OffsetDateTime) {
+            return ((OffsetDateTime) value).toLocalDateTime();
+        }
+        if (value instanceof java.util.Date) {
+            return new Timestamp(((java.util.Date) value).getTime()).toLocalDateTime();
+        }
+        String raw = String.valueOf(value).trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(raw);
+        } catch (DateTimeParseException firstEx) {
+            log.debug("Analytics timestamp '{}' is not ISO LocalDateTime; trying fallback formats", raw);
+        }
+        try {
+            return OffsetDateTime.parse(raw).toLocalDateTime();
+        } catch (DateTimeParseException secondEx) {
+            log.debug("Analytics timestamp '{}' is not OffsetDateTime; trying SQL timestamp format", raw);
+        }
+        try {
+            String trimmedFraction = raw.contains(".") ? raw.substring(0, raw.indexOf('.')) : raw;
+            return LocalDateTime.parse(trimmedFraction, SQL_TIMESTAMP_FORMATTER);
+        } catch (DateTimeParseException thirdEx) {
+            log.debug("Unable to parse analytics timestamp '{}': {}", raw, thirdEx.getMessage());
+            return null;
+        }
+    }
+
+    public static final class VelocityForecastExportData {
+        private final int windowDays;
+        private final int targetCoverDays;
+        private final long total;
+        private final int returned;
+        private final int limit;
+        private final boolean truncated;
+        private final List<Map<String, Object>> rows;
+
+        public VelocityForecastExportData(int windowDays,
+                                          int targetCoverDays,
+                                          long total,
+                                          int returned,
+                                          int limit,
+                                          boolean truncated,
+                                          List<Map<String, Object>> rows) {
+            this.windowDays = windowDays;
+            this.targetCoverDays = targetCoverDays;
+            this.total = total;
+            this.returned = returned;
+            this.limit = limit;
+            this.truncated = truncated;
+            this.rows = rows == null ? List.of() : rows;
+        }
+
+        public int getWindowDays() {
+            return windowDays;
+        }
+
+        public int getTargetCoverDays() {
+            return targetCoverDays;
+        }
+
+        public long getTotal() {
+            return total;
+        }
+
+        public int getReturned() {
+            return returned;
+        }
+
+        public int getLimit() {
+            return limit;
+        }
+
+        public boolean isTruncated() {
+            return truncated;
+        }
+
+        public List<Map<String, Object>> getRows() {
+            return rows;
+        }
+    }
+
+    private static final class VelocityForecastComputation {
+        private final Map<String, Object> summary;
+        private final List<Map<String, Object>> filteredItems;
+
+        private VelocityForecastComputation(Map<String, Object> summary,
+                                            List<Map<String, Object>> filteredItems) {
+            this.summary = summary;
+            this.filteredItems = filteredItems;
+        }
+    }
+
+    private static final class SegmentAccumulator {
+        private final String segment;
+        private long userCount = 0L;
+        private long totalOrders = 0L;
+        private BigDecimal totalNetSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        private SegmentAccumulator(String segment) {
+            this.segment = segment;
+        }
     }
 
     public static final class DateRange {

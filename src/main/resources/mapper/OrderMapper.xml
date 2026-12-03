@@ -57,15 +57,21 @@
         users.email AS customer_email,
         users.phone AS customer_phone,
         CASE
-            WHEN COALESCE(orders.guest_order, FALSE) = TRUE OR orders.shipping_address LIKE '[Guest]%' OR users.status = 'GUEST' THEN TRUE
+            WHEN COALESCE(orders.guest_order, FALSE) = TRUE
+                 OR users.status = 'GUEST'
+                 OR (users.status IS NULL AND orders.shipping_address LIKE '[Guest]%') THEN TRUE
             ELSE FALSE
         END AS guest_order,
         CASE
-            WHEN COALESCE(orders.guest_order, FALSE) = TRUE OR orders.shipping_address LIKE '[Guest]%' OR users.status = 'GUEST' THEN 'GUEST'
+            WHEN COALESCE(orders.guest_order, FALSE) = TRUE
+                 OR users.status = 'GUEST'
+                 OR (users.status IS NULL AND orders.shipping_address LIKE '[Guest]%') THEN 'GUEST'
             ELSE 'REGISTERED'
         END AS customer_type,
         CASE
-            WHEN COALESCE(orders.guest_order, FALSE) = TRUE OR orders.shipping_address LIKE '[Guest]%' OR users.status = 'GUEST' THEN COALESCE(
+            WHEN COALESCE(orders.guest_order, FALSE) = TRUE
+                 OR users.status = 'GUEST'
+                 OR (users.status IS NULL AND orders.shipping_address LIKE '[Guest]%') THEN COALESCE(
                 NULLIF(TRIM(orders.recipient_name), ''),
                 CASE
                     WHEN orders.shipping_address LIKE '[Guest]%' THEN NULLIF(TRIM(SUBSTRING_INDEX(SUBSTRING(orders.shipping_address, 9), ' / ', 1)), '')
@@ -482,6 +488,60 @@
           )
         LIMIT 1
     </select>
+
+    <select id="findClaimableGuestOrdersByEmail" resultMap="orderMap">
+        SELECT
+            <include refid="orderCustomerSelectColumns"/>
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        WHERE (
+            COALESCE(orders.guest_order, FALSE) = TRUE
+            OR users.status = 'GUEST'
+            OR (users.status IS NULL AND orders.shipping_address LIKE '[Guest]%')
+        )
+          AND (
+              LOWER(TRIM(orders.contact_email)) = LOWER(TRIM(#{email}))
+              OR (users.status = 'GUEST' AND LOWER(TRIM(users.email)) = LOWER(TRIM(#{email})))
+              OR (
+                  orders.shipping_address LIKE '[Guest]%'
+                  AND #{emailLike} IS NOT NULL
+                  AND LOWER(orders.shipping_address) LIKE CONCAT('% / ', LOWER(#{emailLike}), ' /%') ESCAPE '!'
+              )
+          )
+          AND COALESCE(orders.status, '') != 'CANCELLED'
+        <if test="orderNo != null and orderNo != ''">
+          AND orders.order_no = #{orderNo}
+        </if>
+        ORDER BY orders.created_at DESC, orders.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="clearGuestFlagsForUser">
+        UPDATE orders
+        SET guest_order = FALSE,
+            shipping_address = CASE
+                WHEN shipping_address LIKE '[Guest]%' THEN TRIM(SUBSTRING(shipping_address, 8))
+                ELSE shipping_address
+            END,
+            updated_at = NOW()
+        WHERE user_id = #{userId}
+          AND (COALESCE(guest_order, FALSE) = TRUE OR shipping_address LIKE '[Guest]%')
+    </update>
+
+    <update id="claimGuestOrderToUser">
+        UPDATE orders
+        SET user_id = #{targetUserId},
+            guest_order = FALSE,
+            shipping_address = #{shippingAddress},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND COALESCE(status, '') != 'CANCELLED'
+          AND (
+              COALESCE(guest_order, FALSE) = TRUE
+              OR EXISTS (SELECT 1 FROM users u WHERE u.id = orders.user_id AND u.status = 'GUEST')
+              OR (NOT EXISTS (SELECT 1 FROM users u WHERE u.id = orders.user_id) AND shipping_address LIKE '[Guest]%')
+          )
+    </update>
 
     <select id="findByUserIdPage" resultMap="orderMap">
         SELECT

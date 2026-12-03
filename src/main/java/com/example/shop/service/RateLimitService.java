@@ -232,6 +232,7 @@ public class RateLimitService {
                 positiveInt("traffic.rate-limit.order-reorder-per-minute", 15),
                 positiveInt("traffic.rate-limit.coupon-guest-quote-per-minute", 20),
                 positiveInt("traffic.rate-limit.admin-order-batch-ship-csv-per-minute", 10),
+                positiveInt("traffic.rate-limit.guest-order-claim-per-minute", 10),
                 runtimeConfig.getBoolean("traffic.rate-limit.redis-enabled", true),
                 runtimeConfig.getString("traffic.rate-limit.redis-key-prefix", "shop:rate-limit"),
                 Math.max(10, Math.min(5000, runtimeConfig.getInt("traffic.rate-limit.redis-clear-scan-count", 500))),
@@ -462,8 +463,11 @@ public class RateLimitService {
         if (path.equals("/orders/checkout/guest")) {
             return new EndpointLimit("POST", "checkout:guest", config.guestCheckoutPerHour, 3600);
         }
-        if (path.equals("/orders/checkout/me")) {
+        if (path.equals("/orders/checkout/me") || path.equals("/orders/checkout")) {
             return new EndpointLimit("POST", "checkout:me", config.memberCheckoutPerMinute, 60);
+        }
+        if (path.equals("/orders/me/claim-guest-order")) {
+            return new EndpointLimit("POST", "orders:claim-guest", config.guestOrderClaimPerMinute, 60);
         }
         if (path.equals("/orders/{id}/reorder")) {
             return new EndpointLimit("POST", "orders:reorder", config.orderReorderPerMinute, 60);
@@ -812,6 +816,7 @@ public class RateLimitService {
         private final int orderReorderPerMinute;
         private final int couponGuestQuotePerMinute;
         private final int adminOrderBatchShipCsvPerMinute;
+        private final int guestOrderClaimPerMinute;
         private final boolean redisEnabled;
         private final String redisKeyPrefix;
         private final int redisClearScanCount;
@@ -861,6 +866,7 @@ public class RateLimitService {
                        int orderReorderPerMinute,
                        int couponGuestQuotePerMinute,
                        int adminOrderBatchShipCsvPerMinute,
+                       int guestOrderClaimPerMinute,
                        boolean redisEnabled,
                        String redisKeyPrefix,
                        int redisClearScanCount,
@@ -909,6 +915,7 @@ public class RateLimitService {
             this.orderReorderPerMinute = orderReorderPerMinute;
             this.couponGuestQuotePerMinute = couponGuestQuotePerMinute;
             this.adminOrderBatchShipCsvPerMinute = adminOrderBatchShipCsvPerMinute;
+            this.guestOrderClaimPerMinute = guestOrderClaimPerMinute;
             this.redisEnabled = redisEnabled;
             this.redisKeyPrefix = redisKeyPrefix;
             this.redisClearScanCount = redisClearScanCount;

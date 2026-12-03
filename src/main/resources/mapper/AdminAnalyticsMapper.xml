@@ -148,8 +148,10 @@
             COUNT(*) AS activeAlerts
         FROM stock_alerts sa
         INNER JOIN products p ON p.id = sa.product_id
+        LEFT JOIN users u ON u.id = sa.user_id
         WHERE sa.status = 'ACTIVE'
           AND COALESCE(p.stock, 0) &lt;= 0
+          AND (sa.user_id IS NULL OR u.status = 'ACTIVE')
         GROUP BY sa.product_id, p.name, p.stock
         ORDER BY activeAlerts DESC, sa.product_id ASC
         LIMIT #{limit}
@@ -240,9 +242,11 @@
             COUNT(*) AS activeAlertCount
         FROM stock_alerts sa
         INNER JOIN products p ON p.id = sa.product_id
+        LEFT JOIN users u ON u.id = sa.user_id
         WHERE sa.status = 'ACTIVE'
           AND (p.status IS NULL OR p.status = 'ACTIVE')
           AND COALESCE(p.stock, 0) &lt;= #{criticalStockThreshold}
+          AND (sa.user_id IS NULL OR u.status = 'ACTIVE')
     </select>
 
     <select id="stuckPaymentsSummary" resultType="java.util.HashMap">
@@ -258,5 +262,188 @@
         FROM orders
         WHERE status = 'PENDING_SHIPMENT'
           AND created_at &lt; #{cutoff}
+    </select>
+
+    <select id="inventoryVelocityCatalog" resultType="java.util.HashMap">
+        SELECT
+            p.id AS productId,
+            COALESCE(NULLIF(TRIM(p.name), ''), CONCAT('#', p.id)) AS productName,
+            COALESCE(NULLIF(TRIM(p.brand), ''), '') AS brand,
+            p.category_id AS categoryId,
+            COALESCE(NULLIF(TRIM(c.name), ''), CASE WHEN p.category_id IS NULL THEN 'Uncategorized' ELSE CONCAT('#', p.category_id) END) AS categoryName,
+            COALESCE(p.price, 0) AS price,
+            COALESCE(p.stock, 0) AS stock,
+            COALESCE(NULLIF(TRIM(p.status), ''), 'ACTIVE') AS status,
+            COALESCE(sales.unitsSoldWindow, 0) AS unitsSoldWindow,
+            COALESCE(alerts.activeStockAlerts, 0) AS activeStockAlerts
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN (
+            SELECT
+                oi.product_id,
+                COALESCE(SUM(GREATEST(oi.quantity - COALESCE(oi.returned_quantity, 0), 0)), 0) AS unitsSoldWindow
+            FROM order_items oi
+            INNER JOIN orders o ON o.id = oi.order_id
+            WHERE o.created_at &gt;= #{start}
+              AND o.created_at &lt; #{endExclusive}
+              AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+                   OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
+            GROUP BY oi.product_id
+        ) sales ON sales.product_id = p.id
+        LEFT JOIN (
+            SELECT
+                sa.product_id,
+                COUNT(*) AS activeStockAlerts
+            FROM stock_alerts sa
+            LEFT JOIN users u ON u.id = sa.user_id
+            WHERE sa.status = 'ACTIVE'
+              AND (sa.user_id IS NULL OR u.status = 'ACTIVE')
+            GROUP BY sa.product_id
+        ) alerts ON alerts.product_id = p.id
+        WHERE 1 = 1
+        <if test="categoryId != null">
+            AND p.category_id = #{categoryId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                LOWER(COALESCE(p.name, '')) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR LOWER(COALESCE(p.brand, '')) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR LOWER(COALESCE(c.name, '')) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+            )
+        </if>
+        ORDER BY p.id ASC
+    </select>
+
+    <select id="returnAnalyticsSummary" resultType="java.util.HashMap">
+        SELECT
+            COUNT(*) AS totalOrders,
+            COUNT(CASE
+                WHEN return_requested_at IS NOT NULL
+                  OR returned_at IS NOT NULL
+                  OR status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED')
+                  OR (return_reason IS NOT NULL AND TRIM(return_reason) &lt;&gt; '')
+                THEN 1 END) AS returnRequestedCount,
+            COUNT(CASE
+                WHEN return_approved_at IS NOT NULL
+                  OR status IN ('RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED')
+                THEN 1 END) AS returnApprovedCount,
+            COUNT(CASE
+                WHEN return_rejected_at IS NOT NULL
+                THEN 1 END) AS returnRejectedCount,
+            COUNT(CASE
+                WHEN status = 'RETURNED' OR returned_at IS NOT NULL
+                THEN 1 END) AS completedReturnCount,
+            COALESCE(SUM(CASE
+                WHEN return_requested_at IS NOT NULL
+                  OR returned_at IS NOT NULL
+                  OR status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED')
+                  OR (return_reason IS NOT NULL AND TRIM(return_reason) &lt;&gt; '')
+                THEN
+                    CASE
+                        WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount
+                        WHEN status = 'RETURNED' THEN COALESCE(total_amount, 0)
+                        ELSE 0
+                    END
+                ELSE 0
+            END), 0) AS totalRefundedAmount,
+            AVG(CASE
+                WHEN return_requested_at IS NOT NULL
+                  AND return_approved_at IS NOT NULL
+                  AND return_approved_at &gt;= return_requested_at
+                THEN TIMESTAMPDIFF(MINUTE, return_requested_at, return_approved_at) / 60.0
+            END) AS avgHoursToApprove,
+            AVG(CASE
+                WHEN return_requested_at IS NOT NULL
+                  AND COALESCE(refunded_at, returned_at) IS NOT NULL
+                  AND COALESCE(refunded_at, returned_at) &gt;= return_requested_at
+                THEN TIMESTAMPDIFF(MINUTE, return_requested_at, COALESCE(refunded_at, returned_at)) / 60.0
+            END) AS avgHoursToRefund
+        FROM orders
+        WHERE created_at &gt;= #{start}
+          AND created_at &lt; #{endExclusive}
+    </select>
+
+    <select id="topReturnReasons" resultType="java.util.HashMap">
+        SELECT
+            COALESCE(NULLIF(TRIM(return_reason), ''), 'Unspecified') AS reason,
+            COUNT(*) AS count,
+            COALESCE(SUM(CASE
+                WHEN COALESCE(refunded_amount, 0) &gt; 0 THEN refunded_amount
+                WHEN status = 'RETURNED' THEN COALESCE(total_amount, 0)
+                ELSE 0
+            END), 0) AS refundedAmount
+        FROM orders
+        WHERE created_at &gt;= #{start}
+          AND created_at &lt; #{endExclusive}
+          AND (
+              return_requested_at IS NOT NULL
+              OR returned_at IS NOT NULL
+              OR status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED')
+              OR (return_reason IS NOT NULL AND TRIM(return_reason) &lt;&gt; '')
+          )
+        GROUP BY COALESCE(NULLIF(TRIM(return_reason), ''), 'Unspecified')
+        ORDER BY count DESC, refundedAmount DESC, reason ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="topReturnedProducts" resultType="java.util.HashMap">
+        SELECT
+            oi.product_id AS productId,
+            COALESCE(NULLIF(TRIM(MAX(p.name)), ''), CONCAT('#', oi.product_id)) AS productName,
+            COALESCE(NULLIF(TRIM(MAX(p.brand)), ''), 'Unbranded') AS brand,
+            COALESCE(NULLIF(TRIM(MAX(c.name)), ''), 'Uncategorized') AS categoryName,
+            COALESCE(SUM(CASE
+                WHEN COALESCE(oi.returned_quantity, 0) &gt; 0 THEN LEAST(oi.quantity, oi.returned_quantity)
+                WHEN o.status = 'RETURNED' AND (COALESCE(o.refunded_amount, 0) &lt;= 0 OR COALESCE(o.refunded_amount, 0) &gt;= COALESCE(o.total_amount, 0)) THEN oi.quantity
+                ELSE 0
+            END), 0) AS returnedUnits,
+            COALESCE(SUM(CASE
+                WHEN o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED', 'REFUNDED')
+                THEN oi.quantity
+                ELSE 0
+            END), 0) AS soldUnits,
+            COALESCE(SUM(oi.price * CASE
+                WHEN COALESCE(oi.returned_quantity, 0) &gt; 0 THEN LEAST(oi.quantity, oi.returned_quantity)
+                WHEN o.status = 'RETURNED' AND (COALESCE(o.refunded_amount, 0) &lt;= 0 OR COALESCE(o.refunded_amount, 0) &gt;= COALESCE(o.total_amount, 0)) THEN oi.quantity
+                ELSE 0
+            END), 0) AS refundedValue
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE o.created_at &gt;= #{start}
+          AND o.created_at &lt; #{endExclusive}
+        GROUP BY oi.product_id
+        HAVING COALESCE(SUM(CASE
+            WHEN COALESCE(oi.returned_quantity, 0) &gt; 0 THEN LEAST(oi.quantity, oi.returned_quantity)
+            WHEN o.status = 'RETURNED' AND (COALESCE(o.refunded_amount, 0) &lt;= 0 OR COALESCE(o.refunded_amount, 0) &gt;= COALESCE(o.total_amount, 0)) THEN oi.quantity
+            ELSE 0
+        END), 0) &gt; 0
+        ORDER BY returnedUnits DESC, refundedValue DESC, oi.product_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="customerRfmMetrics" resultType="java.util.HashMap">
+        SELECT
+            u.id AS userId,
+            u.username AS username,
+            u.email AS email,
+            COALESCE(NULLIF(TRIM(la.tier), ''), 'BRONZE') AS tier,
+            COALESCE(la.points_balance, 0) AS pointsBalance,
+            COUNT(o.id) AS orderCount,
+            COALESCE(SUM(GREATEST(COALESCE(o.total_amount, 0) - COALESCE(o.refunded_amount, 0), 0)), 0) AS netSpend,
+            MAX(o.created_at) AS lastOrderAt
+        FROM orders o
+        INNER JOIN users u ON u.id = o.user_id
+        LEFT JOIN loyalty_accounts la ON la.user_id = u.id
+        WHERE o.user_id IS NOT NULL
+          AND o.created_at &gt;= #{start}
+          AND o.created_at &lt; #{endExclusive}
+          AND UPPER(COALESCE(u.status, '')) = 'ACTIVE'
+          AND UPPER(COALESCE(u.role, 'USER')) &lt;&gt; 'GUEST'
+          AND (o.status IN ('PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING')
+               OR (o.status = 'RETURNED' AND COALESCE(o.refunded_amount, 0) &gt; 0 AND COALESCE(o.total_amount, 0) &gt; COALESCE(o.refunded_amount, 0)))
+        GROUP BY u.id, u.username, u.email, la.tier, la.points_balance
+        ORDER BY netSpend DESC, orderCount DESC, u.id ASC
     </select>
 </mapper>

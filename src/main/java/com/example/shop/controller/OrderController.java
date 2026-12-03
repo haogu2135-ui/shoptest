@@ -2,8 +2,11 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.AdminOrderResponse;
 import com.example.shop.dto.CheckoutRequest;
+import com.example.shop.dto.ClaimableGuestOrdersResponse;
 import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.dto.GuestOrderAccessRequest;
+import com.example.shop.dto.GuestOrderClaimRequest;
+import com.example.shop.dto.GuestOrderClaimResponse;
 import com.example.shop.dto.OrderCustomerResponse;
 import com.example.shop.dto.OrderItemCustomerResponse;
 import com.example.shop.dto.OrderTrackRequest;
@@ -36,6 +39,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -159,6 +163,54 @@ public class OrderController {
                                                            Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         return customerOrderPageResponse(userDetails.getId(), safeCustomerOrderPage(page), safeCustomerOrderPageSize(size));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/me/claimable-guest-orders")
+    public ResponseEntity<ClaimableGuestOrdersResponse> getClaimableGuestOrders(Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(orderService.getClaimableGuestOrders(userDetails.getId()));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping("/me/claim-guest-order")
+    public ResponseEntity<GuestOrderClaimResponse> claimGuestOrder(
+            @Valid @RequestBody(required = false) GuestOrderClaimRequest body,
+            Authentication authentication,
+            HttpServletRequest request) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Claim request payload is required");
+        }
+        String orderNo = body.getOrderNo() == null ? null : body.getOrderNo().trim();
+        boolean claimAll = Boolean.TRUE.equals(body.getClaimAll());
+        if (!claimAll && (orderNo == null || orderNo.isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Either orderNo or claimAll=true is required");
+        }
+        try {
+            GuestOrderClaimResponse response = orderService.claimGuestOrders(userDetails.getId(), orderNo, claimAll);
+            if (auditLogService != null) {
+                String metadata = "claimAll=" + claimAll
+                        + ", claimedCount=" + response.getClaimedCount()
+                        + ", totalPointsAwarded=" + response.getTotalPointsAwarded()
+                        + (orderNo != null && !orderNo.isEmpty() ? ", orderNo=" + auditMetadataValue(orderNo) : "");
+                auditLogService.record("ORDER_GUEST_CLAIM", "SUCCESS", authentication, "ORDER", null, request,
+                        "Claimed " + response.getClaimedCount() + " guest order(s)", metadata);
+            }
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            if (auditLogService != null) {
+                auditLogService.record("ORDER_GUEST_CLAIM", "FAILURE", authentication, "ORDER", null, request,
+                        e.getMessage(), null);
+            }
+            throw e;
+        } catch (ResponseStatusException e) {
+            if (auditLogService != null) {
+                auditLogService.record("ORDER_GUEST_CLAIM", "FAILURE", authentication, "ORDER", null, request,
+                        reasonOf(e), null);
+            }
+            throw e;
+        }
     }
 
     @GetMapping("/me/by-number/{orderNo}")
