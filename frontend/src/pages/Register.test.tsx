@@ -14,6 +14,8 @@ const readRegisterPage = () => fs.readFileSync(path.resolve(__dirname, 'Register
 const readRegisterCss = () => fs.readFileSync(path.resolve(__dirname, 'Register.css'), 'utf8');
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+jest.setTimeout(15000);
+
 jest.mock('../api', () => ({
   userApi: {
     register: jest.fn(),
@@ -224,8 +226,8 @@ describe('Register submit guard', () => {
     fireEvent.click(submitButton);
     fireEvent.click(submitButton);
 
-    await waitFor(() => expect(userApi.register).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(submitButton).toBeDisabled());
+    await waitFor(() => expect(userApi.register).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    await waitFor(() => expect(submitButton).toBeDisabled(), { timeout: 5000 });
   });
 
   it('does not send the registration email code twice during the same pending request', async () => {

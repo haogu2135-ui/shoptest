@@ -80,7 +80,9 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
   onFinish,
   sendResetCode,
   loginUrl = '/login',
-}) => (
+}) => {
+  const navigateToLogin = () => (loginUrl !== '/login' ? navigate(loginUrl) : navigate('/login'));
+  return (
     <div className="shopee-login-root shopee-login-root--reset">
       <section className="shopee-login-card shopee-login-card--reset">
         <div className="shopee-login-brand">
@@ -128,7 +130,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
                 type="primary"
                 block
                 size="large"
-                onClick={() => navigate(loginUrl)}
+                onClick={navigateToLogin}
                 aria-label={t('pages.auth.backToPasswordLogin')}
                 title={t('pages.auth.backToPasswordLogin')}
               >
@@ -341,4 +343,5 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
         </div>
       </section>
     </div>
-);
+  );
+};

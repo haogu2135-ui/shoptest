@@ -116,6 +116,9 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   const forgotPasswordUrl = postLoginRedirect
     ? `/forgot-password?redirect=${encodeURIComponent(postLoginRedirect)}`
     : '/forgot-password';
+  const navigateToForgotPassword = () => (
+    forgotPasswordUrl !== '/forgot-password' ? navigate(forgotPasswordUrl) : navigate('/forgot-password')
+  );
 
   const activateLoginTab = (nextTab: string) => {
     setAuthBannerError(null);
@@ -219,7 +222,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                     type="primary"
                     block
                     size="large"
-                    onClick={() => navigate(forgotPasswordUrl)}
+                    onClick={navigateToForgotPassword}
                     aria-label={t('pages.auth.forgotPassword')}
                     title={t('pages.auth.forgotPassword')}
                   >

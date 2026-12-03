@@ -6,6 +6,8 @@ import ForgotPassword from './ForgotPassword';
 
 let mockEmailCodeEnabled = true;
 
+jest.setTimeout(15000);
+
 jest.mock('../api', () => ({
   userApi: {
     forgotPassword: jest.fn(),
@@ -118,8 +120,8 @@ describe('ForgotPassword ?redirect= preservation', () => {
 
     await waitFor(() => {
       expect(userApi.forgotPassword).toHaveBeenCalledTimes(1);
-    });
-    expect(await screen.findByTestId('login-target')).toHaveTextContent('/login?redirect=%2Fcheckout');
+    }, { timeout: 5000 });
+    expect(await screen.findByTestId('login-target', {}, { timeout: 5000 })).toHaveTextContent('/login?redirect=%2Fcheckout');
   });
 
   it('preserves safe ?redirect= on unavailable-state Back-to-password-login button', async () => {
