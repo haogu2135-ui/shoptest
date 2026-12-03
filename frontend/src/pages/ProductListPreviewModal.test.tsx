@@ -22,23 +22,23 @@ const sampleProduct: ProductPublic = {
   positiveRate: 96,
   specifications: {
     'options.Size': 'M,L',
-    'options.variants': JSON.stringify([
-      {
-        sku: 'BED-M',
-        price: 59.99,
-        stock: 8,
-        imageUrl: '/uploads/bed-m.jpg',
-        options: { Size: 'M' },
-      },
-      {
-        sku: 'BED-L',
-        price: 74.99,
-        stock: 3,
-        imageUrl: '/uploads/bed-l.jpg',
-        options: { Size: 'L' },
-      },
-    ]),
   },
+  variants: [
+    {
+      sku: 'BED-M',
+      price: 59.99,
+      stock: 8,
+      imageUrl: '/uploads/bed-m.jpg',
+      options: { Size: 'M' },
+    },
+    {
+      sku: 'BED-L',
+      price: 74.99,
+      stock: 3,
+      imageUrl: '/uploads/bed-l.jpg',
+      options: { Size: 'L' },
+    },
+  ],
 };
 
 describe('ProductListPreviewModal', () => {
