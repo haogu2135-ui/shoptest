@@ -16,7 +16,7 @@ import type {
   ClaimableGuestOrdersResponse,
   CouponPublic,
   CouponQuote,
-  CustomerOrderTimelineEvent,
+  OrderMilestoneEvent,
   CustomerQuestionPage,
   CustomerReviewPage,
   GuestOrderClaimRequest,
@@ -1164,13 +1164,13 @@ export const orderApi = {
     getTimeline: (id: number, guestCreds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
         const guestAuth = guestCreds ? resolveGuestOrderAuth(guestCreds, options) : null;
         if (guestAuth) {
-            return api.post<CustomerOrderTimelineEvent[]>(
+            return api.post<OrderMilestoneEvent[]>(
                 `/orders/guest/${toPathId(id)}/timeline`,
                 guestAuth.body,
                 guestAuth.config,
             ).then(withArrayData);
         }
-        return api.get<CustomerOrderTimelineEvent[]>(
+        return api.get<OrderMilestoneEvent[]>(
             `/orders/${toPathId(id)}/timeline`,
             withRequestOptions({}, options),
         ).then(withArrayData);

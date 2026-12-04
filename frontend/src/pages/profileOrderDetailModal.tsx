@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { CustomerOrderTimelineEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
+import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
@@ -73,7 +73,7 @@ type ProfileOrderDetailModalProps = {
   reordering: boolean;
   returnWindowDays?: number;
   selectedOrder: OrderCustomer | null;
-  selectedOrderTimeline?: CustomerOrderTimelineEvent[];
+  selectedOrderTimeline?: OrderMilestoneEvent[];
   selectedOrderTimelineLoading?: boolean;
   selectedOrderTrackActionLabel: string;
   setOrderDetailVisible: (visible: boolean) => void;

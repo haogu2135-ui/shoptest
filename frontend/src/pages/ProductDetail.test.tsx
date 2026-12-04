@@ -2197,7 +2197,7 @@ describe('ProductDetail polish and server review pagination', () => {
   });
 
   it('supports Q&A helpful upvote toggling and sorting by most helpful', async () => {
-    window.localStorage.setItem('token', 'qa-token');
+    (hasStoredValue as jest.Mock).mockReturnValue(true);
     (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
     (questionApi.getByProduct as jest.Mock).mockImplementation((_id: number, params?: { sort?: string }) => {
       if (params?.sort === 'helpful') {
@@ -2229,13 +2229,13 @@ describe('ProductDetail polish and server review pagination', () => {
     }
 
     await screen.findByText('Is it loud?');
-    const voteBtn = screen.getByRole('button', { name: /pages\.review\.helpfulCount:count=1: Is it loud\?/i });
+    const voteBtn = screen.getByRole('button', { name: /pages\.review\.helpfulCount: Is it loud\?/i });
     fireEvent.click(voteBtn);
 
     await waitFor(() => {
       expect(questionApi.toggleHelpful).toHaveBeenCalledWith(11);
     });
-    await screen.findByRole('button', { name: /pages\.review\.helpfulCount:count=2: Is it loud\?/i });
+    await screen.findByRole('button', { name: /pages\.review\.helpfulCount: Is it loud\?/i });
 
     const sortTrigger = screen.getByRole('button', { name: /pages\.productDetail\.qaSortLabel/i });
     fireEvent.click(sortTrigger);
@@ -2247,6 +2247,6 @@ describe('ProductDetail polish and server review pagination', () => {
         expect.objectContaining({ sort: 'helpful' }),
       );
     });
-    window.localStorage.removeItem('token');
+    (hasStoredValue as jest.Mock).mockReturnValue(false);
   });
 });

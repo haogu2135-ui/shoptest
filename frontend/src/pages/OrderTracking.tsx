@@ -3,7 +3,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, CustomerOrderTimelineEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
+import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
@@ -112,7 +112,7 @@ const OrderTracking: React.FC = () => {
   const [trackedGuestAccessToken, setTrackedGuestAccessToken] = useState('');
   const [order, setOrder] = useState<OrderCustomer | null>(null);
   const [items, setItems] = useState<OrderItemCustomer[]>([]);
-  const [orderTimeline, setOrderTimeline] = useState<CustomerOrderTimelineEvent[]>([]);
+  const [orderEvents, setOrderEvents] = useState<OrderMilestoneEvent[]>([]);
   const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
   const [detailsRestricted, setDetailsRestricted] = useState(false);
   const [prefillNoticeVisible, setPrefillNoticeVisible] = useState(false);
@@ -251,7 +251,7 @@ const OrderTracking: React.FC = () => {
     setReturnShipmentOpen(false);
     setCancelReturnConfirmOpen(false);
     setInvoiceModalOpen(false);
-    setOrderTimeline([]);
+    setOrderEvents([]);
     setCancelPreShipmentOpen(false);
     setEditShippingOpen(false);
     setReturnReason('');
@@ -1110,7 +1110,7 @@ const OrderTracking: React.FC = () => {
       timelineSeqRef.current += 1;
       timelineAbortRef.current?.abort();
       timelineAbortRef.current = null;
-      setOrderTimeline([]);
+      setOrderEvents([]);
       return;
     }
     timelineAbortRef.current?.abort();
@@ -1128,7 +1128,7 @@ const OrderTracking: React.FC = () => {
     Promise.resolve(orderApi.getTimeline(orderId, guestCreds, { signal: abortController.signal }))
       .then((res) => {
         if (!mountedRef.current || abortController.signal.aborted || timelineSeqRef.current !== requestSeq) return;
-        setOrderTimeline(Array.isArray(res?.data) ? res.data : []);
+        setOrderEvents(Array.isArray(res?.data) ? res.data : []);
       })
       .catch((error) => {
         if (!mountedRef.current || abortController.signal.aborted || timelineSeqRef.current !== requestSeq) return;
@@ -1244,7 +1244,7 @@ const OrderTracking: React.FC = () => {
           cancelReturnConfirmOpen,
           setCancelReturnConfirmOpen,
           cancelReturnRequest,
-          orderTimeline,
+          orderTimeline: orderEvents,
           returnShipping,
           order,
           items,

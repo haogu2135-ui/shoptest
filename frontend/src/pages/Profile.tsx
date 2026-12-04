@@ -4,7 +4,7 @@ import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   ClaimableGuestOrdersResponse,
-  CustomerOrderTimelineEvent,
+  OrderMilestoneEvent,
   CustomerQuestionItem,
   CustomerReviewItem,
   LoyaltyLedgerEntry,
@@ -180,7 +180,7 @@ const Profile: React.FC = () => {
   const [editingAddress, setEditingAddress] = useState<UserAddress | null>(null);
   const [orderDetailVisible, setOrderDetailVisible] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderCustomer | null>(null);
-  const [selectedOrderTimeline, setSelectedOrderTimeline] = useState<CustomerOrderTimelineEvent[]>([]);
+  const [selectedOrderTimeline, setSelectedOrderTimeline] = useState<OrderMilestoneEvent[]>([]);
   const [selectedOrderTimelineLoading, setSelectedOrderTimelineLoading] = useState(false);
   const orderTimelineAbortRef = useRef<AbortController | null>(null);
   const orderTimelineSeqRef = useRef(0);

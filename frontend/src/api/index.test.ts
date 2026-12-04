@@ -4215,6 +4215,7 @@ const { adminApi } = require('./admin');
   });
 
   it('covers Round 3 storefront endpoints (Q&A helpful/sort/search, return-cancel, timeline, notification summary/clear-read, loyalty ledger)', async () => {
+    const { questionApi, orderApi, notificationApi, loyaltyApi } = require('./index');
     mockGet.mockResolvedValueOnce({ data: [{ id: 1, productId: 9, question: 'Waterproof?', helpfulCount: 3, userHasVotedHelpful: true, createdAt: '2026-12-01' }] });
     await questionApi.getByProduct(9, { sort: 'helpful', search: 'waterproof' });
     expect(mockGet).toHaveBeenLastCalledWith(
@@ -4234,7 +4235,7 @@ const { adminApi } = require('./admin');
     await orderApi.cancelReturn(45, { email: 'guest@example.com', orderNo: 'SO-45' });
     expect(mockPost).toHaveBeenLastCalledWith(
       '/orders/guest/45/return-cancel',
-      { email: 'guest@example.com', orderNo: 'SO-45' },
+      { guestEmail: 'guest@example.com', orderNo: 'SO-45' },
       expect.anything(),
     );
 
@@ -4246,7 +4247,7 @@ const { adminApi } = require('./admin');
     await orderApi.getTimeline(45, { email: 'guest@example.com', orderNo: 'SO-45' });
     expect(mockPost).toHaveBeenLastCalledWith(
       '/orders/guest/45/timeline',
-      { email: 'guest@example.com', orderNo: 'SO-45' },
+      { guestEmail: 'guest@example.com', orderNo: 'SO-45' },
       expect.anything(),
     );
 

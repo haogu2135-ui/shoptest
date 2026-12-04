@@ -1582,7 +1582,7 @@ export interface WishlistItem {
     createdAt?: string;
 }
 
-export interface CustomerOrderTimelineEvent {
+export interface OrderMilestoneEvent {
     type?: string;
     source?: string;
     eventType?: string;

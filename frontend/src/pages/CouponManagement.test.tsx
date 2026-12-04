@@ -518,6 +518,12 @@ describe('CouponManagement mobile popup stacking guards', () => {
   });
 
   it('supports inline promo code copying and quick status toggle via updateCouponStatus', async () => {
+    mockAdminApi.getMyPermissions.mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['coupons', 'coupons:write'] },
+    });
+    mockAdminApi.getPetBirthdayCouponConfig.mockResolvedValue({
+      data: { enabled: false, namePrefix: 'Birthday', couponType: 'FULL_REDUCTION', thresholdAmount: 50, reductionAmount: 10, validDays: 14, maxBenefitsPerUser: 1 },
+    });
     mockAdminApi.getCoupons.mockResolvedValue({
       data: {
         items: [
