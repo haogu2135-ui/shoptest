@@ -2327,6 +2327,8 @@
       "lowRating": "baja calificación",
       "needsReply": "requieren respuesta",
       "approvedReviews": "aprobadas",
+      "reportedQueue": "reportadas",
+      "reportedCountTag": "{count} reporte(s)",
       "status": {
         "PENDING": "Pendiente",
         "APPROVED": "Aprobada",

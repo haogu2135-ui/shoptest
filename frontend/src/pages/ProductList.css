@@ -6355,3 +6355,10 @@ body .product-list__quickAddPopup.shop-select__popup {
     min-height: 44px;
   }
 }
+
+.product-list__facetCount {
+  color: #5d7064;
+  font-size: 12px;
+  font-weight: 600;
+}
+

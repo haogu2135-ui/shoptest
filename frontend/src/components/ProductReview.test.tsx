@@ -12,6 +12,7 @@ jest.mock('../api', () => ({
     uploadImage: jest.fn(),
     updateReview: jest.fn(),
     deleteReview: jest.fn(),
+    report: jest.fn(),
   },
 }));
 
@@ -663,5 +664,47 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
     expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxBy:user=c***o');
     expect(lightboxMeta).toHaveTextContent('components.productReview.photoLightboxRating:rating=4');
     expect(lightboxMeta).toHaveTextContent('Easy to wash cover');
+  });
+
+  it('opens report abuse modal for non-owner reviews and submits via reviewApi.report', async () => {
+    window.localStorage.setItem('token', 'token-report');
+    (reviewApi.report as jest.Mock).mockResolvedValueOnce({
+      data: { reviewId: 101, reportedCount: 1, alreadyReported: false },
+    });
+
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={55}
+          reviews={[
+            {
+              id: 101,
+              productId: 55,
+              rating: 2,
+              comment: 'Spam link here',
+              username: 'u***r',
+              createdAt: '2026-12-01T10:00:00Z',
+              helpfulCount: 0,
+              editableByCurrentUser: false,
+            },
+          ]}
+          reviewableOrders={[]}
+          onAddReview={jest.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const reportBtn = screen.getByRole('button', { name: 'pages.review.reportAction' });
+    fireEvent.click(reportBtn);
+
+    const reasonInput = await screen.findByLabelText('pages.review.reportReasonLabel');
+    fireEvent.change(reasonInput, { target: { value: 'Unsolicited spam' } });
+    fireEvent.click(screen.getByRole('button', { name: 'pages.review.reportSubmit' }));
+
+    await waitFor(() => {
+      expect(reviewApi.report).toHaveBeenCalledWith(101, 'Unsolicited spam');
+    });
+    expect(await screen.findByRole('button', { name: 'pages.review.reportedBadge' })).toBeDisabled();
+    window.localStorage.removeItem('token');
   });
 });

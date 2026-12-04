@@ -12,6 +12,9 @@ const labels: Record<string, string> = {
   'pages.productList.cardQuickReady': 'Quick add',
   'pages.productList.moreVariants': '+{count}',
   'pages.productList.selectVariantAria': 'Select variant {variant}',
+  'pages.productList.quickPreview': 'Quick preview',
+  'pages.productList.compare': 'Compare',
+  'pages.productList.viewCompare': 'Comparing',
   'pages.productDetail.favorite': 'Favorite',
   'pages.productDetail.favorited': 'Favorited',
   'pages.profile.productFallback': 'Product #{id}',
@@ -134,5 +137,46 @@ describe('HomeProductCard variant swatches and secondary hover preview', () => {
     expect(container.querySelector('.shopee-product__signalRow')).toHaveTextContent('Select options');
     fireEvent.click(screen.getByRole('button', { name: 'Select variant Blue' }));
     expect(container.querySelector('.shopee-product__signalRow')).toHaveTextContent('Quick add');
+  });
+
+  it('renders optional quick preview and compare toggle quick actions with accessible state', () => {
+    const onQuickPreview = jest.fn();
+    const onToggleCompare = jest.fn();
+    const product: ProductPublic = {
+      id: 42,
+      name: 'Travel Carrier',
+      price: 299,
+      stock: 10,
+      imageUrl: '/uploads/carrier.jpg',
+    };
+
+    render(
+      <MemoryRouter>
+        <HomeProductCard
+          product={product}
+          index={0}
+          sectionLabel="Featured"
+          t={t}
+          formatPrice={(value) => `$${value.toFixed(2)}`}
+          formatViewedAt={() => 'now'}
+          prefetchProduct={jest.fn()}
+          openProduct={jest.fn()}
+          handleQuickAddToCart={jest.fn()}
+          handleQuickWishlist={jest.fn()}
+          handleQuickPreview={onQuickPreview}
+          handleToggleCompare={onToggleCompare}
+          wishlistedProductIds={new Set()}
+          comparedProductIds={new Set([42])}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quick preview: Travel Carrier' }));
+    expect(onQuickPreview).toHaveBeenCalledWith(expect.any(Object), product);
+
+    const compareBtn = screen.getByRole('button', { name: 'Comparing: Travel Carrier' });
+    expect(compareBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(compareBtn);
+    expect(onToggleCompare).toHaveBeenCalledWith(expect.any(Object), product);
   });
 });

@@ -52,6 +52,7 @@ jest.mock('../api', () => ({
   productApi: {
     getAll: jest.fn(),
     getPage: jest.fn(),
+    getFacets: jest.fn(),
     getPersonalizedRecommendations: jest.fn(),
     prefetchById: jest.fn(),
   },
@@ -1274,5 +1275,38 @@ describe('ProductList active result context', () => {
       expect(screen.getByRole('button', { name: /Compare: Smart feeder bowl/i })).toBeInTheDocument();
     });
     expect(screen.getByTestId('location')).toHaveTextContent('/products');
+  });
+
+  it('hydrates dynamic catalog facet counts cleanly when productApi.getFacets resolves', async () => {
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [catalogProduct],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    (productApi.getFacets as jest.Mock).mockResolvedValueOnce({
+      data: {
+        totalMatching: 12,
+        inStockCount: 9,
+        discountCount: 4,
+        brands: [{ name: 'PawTech', count: 5 }],
+        petSizes: [{ value: 'Small', count: 6 }],
+        materials: [],
+        colors: [],
+        ratingThresholds: { '4': 7, '3': 10 },
+      },
+    });
+
+    renderProductList('/products');
+    await screen.findAllByText('Smart feeder bowl');
+
+    await waitFor(() => {
+      const stockFacet = document.querySelector('[data-facet-count="inStock"]');
+      expect(stockFacet).toHaveTextContent('(9)');
+    });
+    expect(document.querySelector('[data-facet-count="rating-4"]')).toHaveTextContent('(7)');
   });
 });

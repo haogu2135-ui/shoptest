@@ -2,8 +2,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ClaimableGuestOrdersResponse, LoyaltySummary, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, PaymentCustomer, PaymentChannel, PetProfile, ReturnPreviewResponse, UserAddress, UserProfile } from '../types';
-import { createApiAbortController, loyaltyApi, orderApi } from '../api';
+import type {
+  ClaimableGuestOrdersResponse,
+  CustomerQuestionItem,
+  CustomerReviewItem,
+  LoyaltySummary,
+  OrderCustomer,
+  OrderInvoicePayload,
+  OrderItemCustomer,
+  OrderMySummary,
+  OrderReorderResponse,
+  PaymentCustomer,
+  PaymentChannel,
+  PetProfile,
+  ReturnPreviewResponse,
+  UserAddress,
+  UserProfile,
+} from '../types';
+import { createApiAbortController, loyaltyApi, orderApi, questionApi, reviewApi } from '../api';
+import { useDebounce } from '../hooks/useDebounce';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -99,6 +116,7 @@ const Profile: React.FC = () => {
   const { config: appConfig } = useAppConfig();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderCustomer[]>([]);
+  const [orderSummary, setOrderSummary] = useState<OrderMySummary | null>(null);
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [hasMoreOrders, setHasMoreOrders] = useState(false);
   const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
@@ -118,6 +136,22 @@ const Profile: React.FC = () => {
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
   const [loyaltyLoadFailed, setLoyaltyLoadFailed] = useState(false);
   const [redeemingRewardCode, setRedeemingRewardCode] = useState<string | null>(null);
+  const [myReviews, setMyReviews] = useState<CustomerReviewItem[]>([]);
+  const [myReviewsLoading, setMyReviewsLoading] = useState(false);
+  const [myReviewsLoadFailed, setMyReviewsLoadFailed] = useState(false);
+  const [myReviewsPage, setMyReviewsPage] = useState(0);
+  const [myReviewsTotalPages, setMyReviewsTotalPages] = useState(1);
+  const [myReviewsTotal, setMyReviewsTotal] = useState(0);
+  const myReviewsLoadedRef = useRef(false);
+  const myReviewsAbortRef = useRef<AbortController | null>(null);
+  const [myQuestions, setMyQuestions] = useState<CustomerQuestionItem[]>([]);
+  const [myQuestionsLoading, setMyQuestionsLoading] = useState(false);
+  const [myQuestionsLoadFailed, setMyQuestionsLoadFailed] = useState(false);
+  const [myQuestionsPage, setMyQuestionsPage] = useState(0);
+  const [myQuestionsTotalPages, setMyQuestionsTotalPages] = useState(1);
+  const [myQuestionsTotal, setMyQuestionsTotal] = useState(0);
+  const myQuestionsLoadedRef = useRef(false);
+  const myQuestionsAbortRef = useRef<AbortController | null>(null);
   const redeemingRewardCodeRef = useRef<string | null>(null);
   const loyaltyAbortRef = useRef<AbortController | null>(null);
   const loyaltyRequestSeqRef = useRef(0);
@@ -199,6 +233,13 @@ const Profile: React.FC = () => {
   const [profileActiveTab, setProfileActiveTab] = useState(requestedProfileTab || ((isPaymentReturnSuccess || isPaymentReturnIncomplete) ? 'orders' : 'info'));
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderSearchText, setOrderSearchText] = useState('');
+  const debouncedOrderSearch = useDebounce(orderSearchText.trim(), 300);
+  const mapOrderStatusToApiParam = useCallback((statusFilter: string) => {
+    if (statusFilter === 'all') return undefined;
+    if (statusFilter === 'RETURNABLE') return 'COMPLETED';
+    if (statusFilter === 'AFTER_SALE' || statusFilter === 'RETURN_APPROVED') return 'AFTER_SALES';
+    return statusFilter;
+  }, []);
   // Notification/order deep-link: open orders tab and prefill search when orderNo is present without payment return status.
   useEffect(() => {
     if (paymentReturnStatus) return;
@@ -248,6 +289,10 @@ const Profile: React.FC = () => {
     ordersRef,
     paymentReturnSyncSeqRef,
   } = useProfileSessionData({
+    getOrderQueryParams: () => ({
+      status: mapOrderStatusToApiParam(orderStatusFilter),
+      keyword: debouncedOrderSearch || undefined,
+    }),
     profileLocalizationRef,
     setAddresses,
     setAddressesLoadFailed,
@@ -257,6 +302,7 @@ const Profile: React.FC = () => {
     setLoadingMoreOrders,
     setOrderItemPreviewFailedByOrderId,
     setOrderItemsByOrderId,
+    setOrderSummary,
     setOrders,
     setOrdersInitialLoadComplete,
     setOrdersLoadFailed,
@@ -264,6 +310,15 @@ const Profile: React.FC = () => {
     setPetProfiles,
     setUser,
   });
+
+  const lastOrderQueryKeyRef = useRef('all|');
+  useEffect(() => {
+    if (authRequired || !user) return;
+    const nextKey = `${orderStatusFilter}|${debouncedOrderSearch}`;
+    if (lastOrderQueryKeyRef.current === nextKey) return;
+    lastOrderQueryKeyRef.current = nextKey;
+    void fetchOrders();
+  }, [authRequired, debouncedOrderSearch, fetchOrders, orderStatusFilter, user]);
 
   const attemptedDeepLinkOrderNoRef = useRef('');
   useEffect(() => {
@@ -288,6 +343,75 @@ const Profile: React.FC = () => {
       setProfileActiveTab((current) => nextTab === current ? current : nextTab);
     }
   }, [isPaymentReturnIncomplete, isPaymentReturnSuccess, requestedProfileTab]);
+
+  const fetchMyReviews = useCallback(async (page = 0) => {
+    if (!getLocalStorageItem('token') || typeof reviewApi?.getMine !== 'function') return;
+    myReviewsAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    myReviewsAbortRef.current = abortController;
+    setMyReviewsLoading(true);
+    setMyReviewsLoadFailed(false);
+    try {
+      const response = await reviewApi.getMine({ page, size: 10 }, { signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted || myReviewsAbortRef.current !== abortController) return;
+      const pageData = response?.data;
+      setMyReviews(Array.isArray(pageData?.items) ? pageData.items : []);
+      setMyReviewsPage(typeof pageData?.page === 'number' ? pageData.page : page);
+      setMyReviewsTotalPages(Math.max(1, Number(pageData?.totalPages || 1)));
+      setMyReviewsTotal(Math.max(0, Number(pageData?.total || 0)));
+      myReviewsLoadedRef.current = true;
+    } catch (error: unknown) {
+      if (abortController.signal.aborted) return;
+      reportNonBlockingError('Profile.fetchMyReviews', error);
+      if (mountedRef.current) setMyReviewsLoadFailed(true);
+    } finally {
+      if (myReviewsAbortRef.current === abortController) myReviewsAbortRef.current = null;
+      if (mountedRef.current) setMyReviewsLoading(false);
+    }
+  }, [mountedRef]);
+
+  const fetchMyQuestions = useCallback(async (page = 0) => {
+    if (!getLocalStorageItem('token') || typeof questionApi?.getMine !== 'function') return;
+    myQuestionsAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    myQuestionsAbortRef.current = abortController;
+    setMyQuestionsLoading(true);
+    setMyQuestionsLoadFailed(false);
+    try {
+      const response = await questionApi.getMine({ page, size: 10 }, { signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted || myQuestionsAbortRef.current !== abortController) return;
+      const pageData = response?.data;
+      setMyQuestions(Array.isArray(pageData?.items) ? pageData.items : []);
+      setMyQuestionsPage(typeof pageData?.page === 'number' ? pageData.page : page);
+      setMyQuestionsTotalPages(Math.max(1, Number(pageData?.totalPages || 1)));
+      setMyQuestionsTotal(Math.max(0, Number(pageData?.total || 0)));
+      myQuestionsLoadedRef.current = true;
+    } catch (error: unknown) {
+      if (abortController.signal.aborted) return;
+      reportNonBlockingError('Profile.fetchMyQuestions', error);
+      if (mountedRef.current) setMyQuestionsLoadFailed(true);
+    } finally {
+      if (myQuestionsAbortRef.current === abortController) myQuestionsAbortRef.current = null;
+      if (mountedRef.current) setMyQuestionsLoading(false);
+    }
+  }, [mountedRef]);
+
+  useEffect(() => {
+    if (authRequired || !user) return;
+    if (profileActiveTab === 'reviews' && !myReviewsLoadedRef.current && !myReviewsLoading) {
+      void fetchMyReviews(0);
+    }
+    if (profileActiveTab === 'questions' && !myQuestionsLoadedRef.current && !myQuestionsLoading) {
+      void fetchMyQuestions(0);
+    }
+  }, [authRequired, fetchMyQuestions, fetchMyReviews, myQuestionsLoading, myReviewsLoading, profileActiveTab, user]);
+
+  useEffect(() => () => {
+    myReviewsAbortRef.current?.abort();
+    myReviewsAbortRef.current = null;
+    myQuestionsAbortRef.current?.abort();
+    myQuestionsAbortRef.current = null;
+  }, []);
 
   const fetchLoyalty = useCallback(async () => {
     if (!getLocalStorageItem('token') || typeof loyaltyApi?.getMyLoyalty !== 'function') return;
@@ -1046,6 +1170,7 @@ const Profile: React.FC = () => {
     orderSearchText,
     orderItemsByOrderId,
     resolveItemName: profileOrderItemName,
+    serverKeywordApplied: Boolean(debouncedOrderSearch),
   });
   const dateLocale = resolveProfileDateLocale(language);
   const { formatMoney, currency } = useMarket();
@@ -1059,9 +1184,9 @@ const Profile: React.FC = () => {
   const selectedPaymentRecovery = getPaymentRecoveryState(selectedPayment);
   const selectedPaymentExpiredOrFailed = selectedPaymentFailed || selectedPaymentRecovery.isExpired;
   const {
-    pendingPaymentCount,
-    inTransitCount,
-    afterSaleCount,
+    pendingPaymentCount: rawPendingPaymentCount,
+    inTransitCount: rawInTransitCount,
+    afterSaleCount: rawAfterSaleCount,
     returnableOrdersCount,
     returnApprovedCount,
     returnShippedCount,
@@ -1084,6 +1209,9 @@ const Profile: React.FC = () => {
     petProfiles,
     user,
   });
+  const pendingPaymentCount = orderSummary ? Number(orderSummary.pendingPayment ?? rawPendingPaymentCount) : rawPendingPaymentCount;
+  const inTransitCount = orderSummary ? Number(orderSummary.shipped ?? rawInTransitCount) : rawInTransitCount;
+  const afterSaleCount = orderSummary ? Number(orderSummary.afterSales ?? rawAfterSaleCount) : rawAfterSaleCount;
   const nextReturnDeadline = useMemo(
     () => resolveNextReturnDeadlineLabel(orders, dateLocale),
     [dateLocale, orders],
@@ -1215,7 +1343,8 @@ const Profile: React.FC = () => {
     openProfileTab,
     openAddressSetup,
     orders,
-    ordersTotal,
+    orderSummary,
+    ordersTotal: orderSummary ? Number(orderSummary.all ?? ordersTotal) : ordersTotal,
     hasMoreOrders,
     loadingMoreOrders,
     loadMoreOrders,
@@ -1441,6 +1570,20 @@ const Profile: React.FC = () => {
     loyaltyLoading,
     loyaltySummary,
     redeemingRewardCode,
+    myReviews,
+    myReviewsLoading,
+    myReviewsLoadFailed,
+    myReviewsPage,
+    myReviewsTotalPages,
+    myReviewsTotal,
+    fetchMyReviews,
+    myQuestions,
+    myQuestionsLoading,
+    myQuestionsLoadFailed,
+    myQuestionsPage,
+    myQuestionsTotalPages,
+    myQuestionsTotal,
+    fetchMyQuestions,
   });
 
   return (

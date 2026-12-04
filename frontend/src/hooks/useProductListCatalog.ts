@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { ProductPublic as Product, ProductPublicPage } from '../types';
-import { productApi, createApiAbortController } from '../api';
+import type { CatalogFacetsResponse, ProductPublic as Product, ProductPublicPage } from '../types';
+import { productApi, searchApi, createApiAbortController } from '../api';
 import { localizeProduct } from '../utils/localizedProduct';
 import { loadFallbackProductCatalog, loadProductCatalogSnapshot, saveProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -67,6 +67,7 @@ type UseProductListCatalogArgs = {
   setColors: Dispatch<SetStateAction<string[]>>;
   setPriceFilterTouched: Dispatch<SetStateAction<boolean>>;
   setPriceRange: Dispatch<SetStateAction<[number, number]>>;
+  setCatalogFacets?: Dispatch<SetStateAction<CatalogFacetsResponse | null>>;
 };
 
 export const useProductListCatalog = ({
@@ -106,6 +107,7 @@ export const useProductListCatalog = ({
   setColors,
   setPriceFilterTouched,
   setPriceRange,
+  setCatalogFacets,
 }: UseProductListCatalogArgs) => {
   const productRequestSeqRef = useRef(0);
   const productFetchAbortRef = useRef<AbortController | null>(null);
@@ -128,6 +130,17 @@ export const useProductListCatalog = ({
         page: requestedPage,
         size: requestedSize,
       };
+      const facetLoader = kw ? searchApi?.getFacets : productApi?.getFacets;
+      if (setCatalogFacets && typeof facetLoader === 'function') {
+        void Promise.resolve(facetLoader(kw || undefined, cid, disc, boundedFilters, { signal: abortController.signal }))
+          .then((facetRes) => {
+            if (!isCurrentRequest() || abortController.signal.aborted) return;
+            if (facetRes?.data) {
+              setCatalogFacets(facetRes.data);
+            }
+          })
+          .catch(() => null);
+      }
       const res = await productApi.getPage(kw || undefined, cid, disc, boundedFilters, { signal: abortController.signal });
       if (!isCurrentRequest()) return;
       let pageData: ProductPublicPage = res.data;

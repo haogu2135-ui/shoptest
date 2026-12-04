@@ -13,7 +13,7 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import { ProductCardSkeleton, StatsStripSkeleton } from '../components/SkeletonLoader';
-import type { CategoryPublic, ProductPublic as Product } from '../types';
+import type { CatalogFacetsResponse, CategoryPublic, ProductPublic as Product } from '../types';
 import { ProductListCard } from './productListCard';
 import type { ProductListTranslate, ProductListViewMode } from './productListHelpers';
 
@@ -182,6 +182,7 @@ export const ProductListCategoryPanel: React.FC<{
 export const ProductListFilterPanel: React.FC<{
   brand: string;
   brandOptions: ProductListFilterOption[];
+  catalogFacets?: CatalogFacetsResponse | null;
   clearPriceRange?: () => void;
   colors: string[];
   colorOptions: ProductListFilterOption[];
@@ -213,6 +214,7 @@ export const ProductListFilterPanel: React.FC<{
 }> = ({
   brand,
   brandOptions,
+  catalogFacets,
   clearPriceRange,
   colors,
   colorOptions,
@@ -314,6 +316,11 @@ export const ProductListFilterPanel: React.FC<{
     setRangeError(null);
     commitPriceRange([nextMinMxn, nextMaxMxn]);
   };
+
+  const brandFacetMap = new Map((catalogFacets?.brands || []).map((entry) => [entry.name.toLowerCase(), entry.count]));
+  const sizeFacetMap = new Map((catalogFacets?.petSizes || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
+  const materialFacetMap = new Map((catalogFacets?.materials || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
+  const colorFacetMap = new Map((catalogFacets?.colors || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
 
   return (
   <div className="product-list__filterStack">
@@ -442,7 +449,12 @@ export const ProductListFilterPanel: React.FC<{
     </div>
     <div className="product-list__filterGroup">
       <div className="product-list__stockToggleRow">
-        <span className="product-list__stockToggleLabel">{t('pages.productList.inStockOnly')}</span>
+        <span className="product-list__stockToggleLabel">
+          {t('pages.productList.inStockOnly')}
+          {catalogFacets ? (
+            <span className="product-list__facetCount" data-facet-count="inStock"> ({catalogFacets.inStockCount})</span>
+          ) : null}
+        </span>
         <ShopSwitch
           checked={inStockOnly}
           onChange={updateInStockOnly}
@@ -461,7 +473,13 @@ export const ProductListFilterPanel: React.FC<{
         title={t('pages.productList.filterBrand')}
         options={[
           { value: '', label: t('pages.productList.allBrands') },
-          ...brandOptions.map((option) => ({ value: option.value, label: option.label })),
+          ...brandOptions.map((option) => {
+            const count = brandFacetMap.get(option.value.toLowerCase());
+            return {
+              value: option.value,
+              label: count !== undefined ? `${option.label} (${count})` : option.label,
+            };
+          }),
         ]}
         popupClassName="shop-mobile-popup-layer"
         popupZIndex={2700}
@@ -476,6 +494,7 @@ export const ProductListFilterPanel: React.FC<{
           { value: 3, label: t('pages.productList.ratingAndUp', { rating: 3 }) },
         ].map((option) => {
           const isSelected = option.value === undefined ? minRating === undefined : minRating === option.value;
+          const thresholdCount = option.value !== undefined ? catalogFacets?.ratingThresholds?.[String(option.value)] : undefined;
           return (
             <button
               key={option.value === undefined ? 'all' : String(option.value)}
@@ -484,7 +503,12 @@ export const ProductListFilterPanel: React.FC<{
               aria-pressed={isSelected}
               onClick={() => updateMinRating(option.value)}
             >
-              <span>{option.label}</span>
+              <span>
+                {option.label}
+                {thresholdCount !== undefined ? (
+                  <span className="product-list__facetCount" data-facet-count={`rating-${option.value}`}> ({thresholdCount})</span>
+                ) : null}
+              </span>
               {option.value !== undefined ? (
                 <span className="product-list__ratingStars" aria-hidden="true">
                   <ShopIcon path={SI.star} />
@@ -501,7 +525,15 @@ export const ProductListFilterPanel: React.FC<{
         value={petSizes}
         aria-label={`${t('pages.productList.filterSize')}: ${t('pages.productList.filters')}`}
         onChange={(value) => updatePetSizes(value.map(String))}
-        options={petSizeOptions}
+        options={petSizeOptions.map((option) => {
+          const count = sizeFacetMap.get(option.value.toLowerCase());
+          return {
+            value: option.value,
+            label: count !== undefined ? (
+              <span>{option.label} <span className="product-list__facetCount">({count})</span></span>
+            ) : option.label,
+          };
+        })}
       />
     </div>
     <div>
@@ -510,7 +542,15 @@ export const ProductListFilterPanel: React.FC<{
         value={materials}
         aria-label={`${t('pages.productList.filterMaterial')}: ${t('pages.productList.filters')}`}
         onChange={(value) => updateMaterials(value.map(String))}
-        options={materialOptions}
+        options={materialOptions.map((option) => {
+          const count = materialFacetMap.get(option.value.toLowerCase());
+          return {
+            value: option.value,
+            label: count !== undefined ? (
+              <span>{option.label} <span className="product-list__facetCount">({count})</span></span>
+            ) : option.label,
+          };
+        })}
       />
     </div>
     <div>
@@ -520,19 +560,25 @@ export const ProductListFilterPanel: React.FC<{
         aria-label={`${t('pages.productList.filterColor')}: ${t('pages.productList.filters')}`}
         onChange={(value) => updateColors(value.map(String))}
       >
-        {colorOptions.map((option) => (
-          <ShopCheckbox key={option.value} value={option.value} aria-label={option.label}>
-            <span className="product-list__colorOption">
-              <span
-                className="product-list__colorSwatch"
-                style={{ backgroundColor: option.swatch }}
-                aria-hidden="true"
-                data-color-value={option.value}
-              />
-              <span className="product-list__colorName">{option.label}</span>
-            </span>
-          </ShopCheckbox>
-        ))}
+        {colorOptions.map((option) => {
+          const count = colorFacetMap.get(option.value.toLowerCase());
+          return (
+            <ShopCheckbox key={option.value} value={option.value} aria-label={option.label}>
+              <span className="product-list__colorOption">
+                <span
+                  className="product-list__colorSwatch"
+                  style={{ backgroundColor: option.swatch }}
+                  aria-hidden="true"
+                  data-color-value={option.value}
+                />
+                <span className="product-list__colorName">
+                  {option.label}
+                  {count !== undefined ? <span className="product-list__facetCount"> ({count})</span> : null}
+                </span>
+              </span>
+            </ShopCheckbox>
+          );
+        })}
       </ShopCheckboxGroup>
     </div>
   </div>

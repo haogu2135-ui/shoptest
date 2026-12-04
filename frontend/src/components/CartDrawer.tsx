@@ -1864,7 +1864,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
                 className="cart-drawer__savedViewAll"
                 onClick={() => closeAndGo('/cart#saved-for-later')}
               >
-                {t('common.viewAll')}
+                {t('home.viewAll')}
               </ShopButton>
             </div>
             {savedPreviewExpanded && savedForLaterItems.length > 0 ? (

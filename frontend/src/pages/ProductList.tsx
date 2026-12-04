@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { BrandPublic, CategoryPublic, PetProfile, ProductPublic as Product } from '../types';
+import type { BrandPublic, CatalogFacetsResponse, CategoryPublic, PetProfile, ProductPublic as Product } from '../types';
 import { flattenCategoryTree, getDisplayCategoryRoots, getLocalizedCategoryValue } from '../utils/categoryTree';
 import type { CategoryTreeNode } from '../utils/categoryTree';
 import { useLanguage } from '../i18n';
@@ -99,6 +99,7 @@ const ProductList: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryPublic[]>([]);
   const [brands, setBrands] = useState<BrandPublic[]>([]);
+  const [catalogFacets, setCatalogFacets] = useState<CatalogFacetsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [usingCatalogSnapshot, setUsingCatalogSnapshot] = useState(false);
@@ -285,12 +286,13 @@ const ProductList: React.FC = () => {
       options.push({ value: name, label: name });
     };
     brands.forEach((item) => addBrandName(item.name));
+    catalogFacets?.brands?.forEach((item) => addBrandName(item.name));
     if (options.length === 0) {
       products.forEach((product) => addBrandName(product.brand));
     }
     if (brand) addBrandName(brand);
     return options.sort((left, right) => left.label.localeCompare(right.label));
-  }, [brand, brands, products]);
+  }, [brand, brands, catalogFacets?.brands, products]);
 
   useProductListSessionData({
     language,
@@ -467,6 +469,7 @@ const ProductList: React.FC = () => {
     setColors,
     setPriceFilterTouched,
     setPriceRange,
+    setCatalogFacets,
   });
 
   const buildActiveFetchFiltersForShell = useCallback((page = 0) => {
@@ -1095,6 +1098,7 @@ const ProductList: React.FC = () => {
     <ProductListFilterPanel
       brand={brand}
       brandOptions={brandOptions}
+      catalogFacets={catalogFacets}
       clearPriceRange={clearPriceRange}
       colors={colors}
       colorOptions={colorOptions}

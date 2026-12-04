@@ -740,7 +740,7 @@ class ReviewServiceTest {
         assertEquals(55L, first.getReviewId());
         assertEquals(1, first.getReportedCount());
         assertFalse(first.isAlreadyReported());
-        verify(reportRepository).save(any(ReviewReport.class));
+        verify(reportRepository).saveAndFlush(any(ReviewReport.class));
 
         when(reportRepository.existsByReviewIdAndUserId(55L, 9L)).thenReturn(true);
         ReviewReportResponse second = service.reportReview(55L, 9L, "Spam link");

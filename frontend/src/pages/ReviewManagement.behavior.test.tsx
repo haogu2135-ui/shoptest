@@ -11,6 +11,7 @@ jest.mock('../api', () => ({
 jest.mock('../api/admin', () => ({
   adminApi: {
     getReviews: jest.fn(),
+    getReviewSummary: jest.fn(),
     updateReviewStatus: jest.fn(),
     replyReview: jest.fn(),
     deleteReview: jest.fn(),
@@ -122,5 +123,53 @@ describe('ReviewManagement StrictMode & fatal error recovery behavior', () => {
     expect(container.querySelector('.review-ops-panel')).not.toBeInTheDocument();
     expect(container.querySelector('.review-management-page__toolbar')).not.toBeInTheDocument();
     expect(container.querySelector('.review-management-page__table')).not.toBeInTheDocument();
+  });
+
+  it('supports filtering by REPORTED quick queue and displaying reportedReviews count', async () => {
+    (adminApi.getReviewSummary as jest.Mock).mockResolvedValue({ data: { reportedReviews: 2 } });
+    (adminApi.getReviews as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 202,
+            userId: 88,
+            productId: 9,
+            productName: 'Chew Toy',
+            rating: 1,
+            comment: 'Flagged spam',
+            status: 'APPROVED',
+            reportedCount: 3,
+            username: 'spammer',
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        size: 20,
+        totalPages: 1,
+        summary: { LOW_RATING: 1, NEEDS_REPLY: 1, APPROVED: 1, REPORTED: 2, AVERAGE_RATING: 1 },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <ReviewManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Flagged spam')).toBeInTheDocument();
+    const reportedMetric = await screen.findByRole('button', { name: /pages\.adminReviews\.reportedQueue/i });
+    await waitFor(() => {
+      expect(reportedMetric).toHaveTextContent('2');
+    });
+    expect(screen.getByText('pages.adminReviews.reportedCountTag')).toBeInTheDocument();
+
+    fireEvent.click(reportedMetric);
+    await waitFor(() => {
+      expect(adminApi.getReviews).toHaveBeenLastCalledWith(
+        expect.objectContaining({ quick: 'REPORTED' }),
+        expect.anything(),
+      );
+    });
   });
 });

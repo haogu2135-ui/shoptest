@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { ClaimableGuestOrdersResponse, OrderCustomer, OrderItemCustomer } from '../types';
+import type { ClaimableGuestOrdersResponse, OrderCustomer, OrderItemCustomer, OrderMySummary } from '../types';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import ShopAlert from '../components/ShopAlert';
@@ -75,6 +75,7 @@ type ProfileOrdersPanelProps = {
   orderStatusFilter: string;
   orderStatusTabs: ProfileOrdersPanelTab[];
   orders: OrderCustomer[];
+  orderSummary?: OrderMySummary | null;
   ordersTotal?: number;
   hasMoreOrders?: boolean;
   loadingMoreOrders?: boolean;
@@ -139,6 +140,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   orderStatusFilter,
   orderStatusTabs,
   orders,
+  orderSummary,
   ordersTotal,
   hasMoreOrders,
   loadingMoreOrders,
@@ -165,6 +167,22 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   );
   const claimingAnyGuestOrder = Boolean(claimingGuestOrderKey);
   const { copiedKey, copyValue } = useTransientCopy();
+  const hasActiveOrderQuery = orderStatusFilter !== 'all' || orderSearchText.trim().length > 0;
+  const resolveOrderTabCount = (tab: ProfileOrdersPanelTab) => {
+    if (orderSummary) {
+      if (tab.key === 'all') return Number(orderSummary.all ?? 0);
+      if (tab.key === 'PENDING_PAYMENT') return Number(orderSummary.pendingPayment ?? 0);
+      if (tab.key === 'PENDING_SHIPMENT') return Number(orderSummary.pendingShipment ?? 0);
+      if (tab.key === 'SHIPPED') return Number(orderSummary.shipped ?? 0);
+      if (tab.key === 'COMPLETED') return Number(orderSummary.completed ?? 0);
+      if (tab.key === 'AFTER_SALE') return Number(orderSummary.afterSales ?? 0);
+      if (tab.key === 'CANCELLED') return Number(orderSummary.cancelled ?? 0);
+    }
+    const effectiveOrdersTotal = Math.max(ordersTotal ?? 0, orders.length);
+    if (tab.key === 'all') return effectiveOrdersTotal;
+    if (tab.key === 'RETURNABLE') return returnableOrdersCount;
+    return orders.filter((order) => tab.statuses?.includes(order.status)).length;
+  };
   return (
   <>
         {showGuestClaimBanner && claimableGuestOrders ? (
@@ -285,7 +303,7 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                 ]}
               />
             </div>
-          ) : orders.length === 0 ? (
+          ) : orders.length === 0 && !hasActiveOrderQuery ? (
             <PageEmpty
               className="profile-empty-orders"
               data-profile-orders-empty-actions="true"
@@ -447,12 +465,8 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
               ) : null}
               <div className="profile-orders__tabs">
                 {orderStatusTabs.map((tab) => {
-                  const effectiveOrdersTotal = Math.max(ordersTotal ?? 0, orders.length);
-                  const count = tab.key === 'all'
-                    ? effectiveOrdersTotal
-                    : tab.key === 'RETURNABLE'
-                      ? returnableOrdersCount
-                      : orders.filter((order) => tab.statuses?.includes(order.status)).length;
+                  const effectiveOrdersTotal = orderSummary ? Number(orderSummary.all ?? 0) : Math.max(ordersTotal ?? 0, orders.length);
+                  const count = resolveOrderTabCount(tab);
                   return (
                     <button
                       key={tab.key}

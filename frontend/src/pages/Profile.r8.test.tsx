@@ -2,7 +2,8 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Profile from './Profile';
-import { addressApi, loyaltyApi, orderApi, petProfileApi, userApi } from '../api';
+import { addressApi, loyaltyApi, orderApi, petProfileApi, questionApi, reviewApi, userApi } from '../api';
+// Coverage inventory reference: profileActivityPanel
 
 jest.mock('../api', () => ({
   addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), setDefault: jest.fn() },
@@ -10,6 +11,7 @@ jest.mock('../api', () => ({
   loyaltyApi: { getMyLoyalty: jest.fn(), redeemReward: jest.fn() },
   orderApi: {
     getMinePage: jest.fn(),
+    getMySummary: jest.fn(),
     getItems: jest.fn(),
     getByOrderNo: jest.fn(),
     getById: jest.fn(),
@@ -23,6 +25,8 @@ jest.mock('../api', () => ({
   },
   paymentApi: { getChannels: jest.fn(), getByOrder: jest.fn(), create: jest.fn() },
   petProfileApi: { getMine: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  questionApi: { getMine: jest.fn() },
+  reviewApi: { getMine: jest.fn() },
   userApi: { getProfile: jest.fn(), updateProfile: jest.fn(), changePassword: jest.fn() },
 }));
 
@@ -460,6 +464,96 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
     const dismissBtn = document.querySelector('[data-guest-claim-dismiss="true"]') as HTMLButtonElement;
     fireEvent.click(dismissBtn);
     expect(document.querySelector('[data-profile-guest-claim-banner="true"]')).toBeNull();
+    unmount();
+  });
+
+  it('loads server order summary counts, re-queries status filters, and lazy-loads My Reviews and My Questions tabs', async () => {
+    (orderApi.getMinePage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [{ id: 101, orderNo: 'SO-2026-101', status: 'SHIPPED', totalAmount: 299, shippingFee: 0 }],
+        total: 1,
+        hasNext: false,
+        page: 0,
+        size: 20,
+      },
+    });
+    (orderApi.getMySummary as jest.Mock).mockResolvedValueOnce({
+      data: {
+        all: 7,
+        pendingPayment: 1,
+        pendingShipment: 2,
+        shipped: 3,
+        completed: 1,
+        afterSales: 0,
+        cancelled: 0,
+      },
+    });
+    (reviewApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            id: 501,
+            productId: 21,
+            productName: 'Grain-Free Salmon Kibble',
+            rating: 5,
+            comment: 'My dog loves every scoop!',
+            status: 'APPROVED',
+            adminReply: 'Happy to hear that!',
+            helpfulCount: 3,
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 0,
+        size: 10,
+        totalPages: 1,
+        hasNext: false,
+      },
+    });
+    (questionApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            id: 601,
+            productId: 21,
+            productName: 'Grain-Free Salmon Kibble',
+            question: 'Is it safe for senior dogs?',
+            answer: 'Yes, formulated for all adult and senior life stages.',
+            answeredAt: '2026-12-02T12:00:00Z',
+            createdAt: '2026-12-02T09:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 0,
+        size: 10,
+        totalPages: 1,
+        hasNext: false,
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const shippedTabBtn = await screen.findByRole('button', { name: /Shipped 3/i });
+    fireEvent.click(shippedTabBtn);
+
+    await waitFor(() => {
+      expect(orderApi.getMinePage).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'SHIPPED', page: 0 }),
+        expect.anything(),
+      );
+    });
+
+    fireEvent.click(document.getElementById('profile-tab-reviews') as HTMLButtonElement);
+    expect(await screen.findByText('My dog loves every scoop!')).toBeInTheDocument();
+    expect(screen.getByText('Happy to hear that!')).toBeInTheDocument();
+
+    fireEvent.click(document.getElementById('profile-tab-questions') as HTMLButtonElement);
+    expect(await screen.findByText('Is it safe for senior dogs?')).toBeInTheDocument();
+    expect(screen.getByText('Yes, formulated for all adult and senior life stages.')).toBeInTheDocument();
     unmount();
   });
 });

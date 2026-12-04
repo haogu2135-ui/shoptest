@@ -911,7 +911,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             myReviewsLoadFailed={myReviewsLoadFailed}
             myReviewsPage={myReviewsPage}
             myReviewsTotalPages={myReviewsTotalPages}
-            myReviewsTotal={myQuestionsTotal ? myReviewsTotal : myReviewsTotal}
+            myReviewsTotal={myReviewsTotal}
             dateLocale={dateLocale}
             language={language}
             fetchMyReviews={fetchMyReviews}

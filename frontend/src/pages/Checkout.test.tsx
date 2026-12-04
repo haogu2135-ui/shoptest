@@ -2649,4 +2649,97 @@ describe('Checkout payment availability', () => {
       announceSpy.mockRestore();
     }
   });
+
+  it('quotes and submits direct promo couponCode for authenticated checkout without wallet userCouponId', async () => {
+    (hasAuthenticatedCartSession as jest.Mock).mockImplementation(() => true);
+    (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => [101]);
+    (cartApi.getItems as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 101,
+        productId: 501,
+        productName: 'Interactive Cat Wand',
+        price: 200,
+        quantity: 1,
+        stock: 8,
+      }],
+    });
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 10,
+        recipientName: 'Carlos Mendez',
+        phone: '5512345678',
+        region: ['Mexico', 'Ciudad de Mexico', 'Cuauhtemoc', 'Roma'],
+        postalCode: '06700',
+        detailAddress: 'Calle Orizaba 120',
+        address: 'Ciudad de Mexico Cuauhtemoc Roma Calle Orizaba 120',
+        isDefault: true,
+      }],
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
+    });
+    (couponApi.quote as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          subtotal: 200,
+          discountAmount: 0,
+          shippingFee: 0,
+          payableAmount: 200,
+          selectedUserCouponId: null,
+          availableCoupons: [],
+        },
+      })
+      .mockResolvedValue({
+        data: {
+          subtotal: 200,
+          discountAmount: 40,
+          shippingFee: 0,
+          payableAmount: 160,
+          selectedUserCouponId: null,
+          appliedCouponCode: 'SAVE20',
+          appliedCouponName: 'Save 20% Promo',
+          availableCoupons: [],
+        },
+      });
+    (couponApi.redeemCode as jest.Mock).mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Checkout promo code only' } },
+    });
+    (orderApi.checkout as jest.Mock).mockResolvedValue({
+      data: { id: 909, orderNo: 'SO-PROMO-909', status: 'PENDING_PAYMENT', totalAmount: 160 },
+    });
+    (paymentApi.create as jest.Mock).mockResolvedValue({
+      data: { id: 709, orderId: 909, orderNo: 'SO-PROMO-909', amount: 160, channel: 'STRIPE', status: 'PENDING' },
+    });
+
+    renderCheckout();
+
+    const promoInput = await screen.findByLabelText('Promo / Coupon Code');
+    fireEvent.change(promoInput, { target: { value: 'save20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => {
+      expect(couponApi.quote).toHaveBeenCalledWith(expect.objectContaining({
+        couponCode: 'SAVE20',
+        userCouponId: null,
+        autoSelectCoupon: false,
+      }));
+    });
+
+    await waitFor(() => {
+      const submitBtn = document.querySelector('.checkout-page__submitButton') as HTMLButtonElement | null;
+      expect(submitBtn).not.toBeDisabled();
+    });
+
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(orderApi.checkout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          couponCode: 'SAVE20',
+          userCouponId: null,
+        }),
+        expect.anything(),
+      );
+    });
+  });
 });

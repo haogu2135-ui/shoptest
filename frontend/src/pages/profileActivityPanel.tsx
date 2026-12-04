@@ -302,7 +302,7 @@ export const ProfileMyQuestionsPanel: React.FC<ProfileMyQuestionsPanelProps> = (
                     <p className="profile-activity-card__comment">{item.question}</p>
                     {isAnswered ? (
                       <div className="profile-activity-card__reply">
-                        <strong>{t('pages.productDetail.officialReply')}: </strong>
+                        <strong>{t('pages.profile.questionOfficialReply')}: </strong>
                         <span>{item.answer}</span>
                       </div>
                     ) : null}

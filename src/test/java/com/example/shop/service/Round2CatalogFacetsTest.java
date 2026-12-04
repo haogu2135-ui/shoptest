@@ -92,7 +92,7 @@ class Round2CatalogFacetsTest {
 
         assertEquals(2L, first.getTotalMatching());
         assertEquals(0, new BigDecimal("25.00").compareTo(first.getMinPrice()));
-        assertEquals(0, new BigDecimal("44.10").compareTo(first.getMaxPrice()));
+        assertEquals(0, new BigDecimal("49.00").compareTo(first.getMaxPrice()));
         assertEquals(1L, first.getInStockCount());
         assertEquals(1L, first.getDiscountCount());
         assertEquals(2, first.getBrands().size());

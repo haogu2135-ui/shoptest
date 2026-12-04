@@ -166,4 +166,16 @@ describe('CartDrawer mobile overlay and trust-row contracts', () => {
     expect(source).toContain("t('pages.cart.mxnBillingDisclosure'");
     expect(source).toContain('isNonBaseCurrency(currency)');
   });
+
+  it('provides inline collapsible saved-for-later preview and 1-tap move-to-cart action', () => {
+    const source = readCartDrawerSource();
+    const css = readCartDrawerCss();
+
+    expect(source).toContain('data-cart-drawer-saved-preview="true"');
+    expect(source).toContain('moveSavedItemToCartAccountAware');
+    expect(source).toContain("t('pages.cart.moveToCart')");
+    expect(source).toContain("t('home.viewAll')");
+    expect(css).toContain('.cart-drawer__savedPreviewList');
+    expect(css).toContain('.cart-drawer__savedRestoreBtn');
+  });
 });

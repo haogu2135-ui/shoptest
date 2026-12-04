@@ -778,7 +778,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setCouponQuoteStatus,
     setCouponQuoteErrorMessage,
     setCouponSelectionErrorMessage,
-    setSelectedUserCouponId: handleSelectWalletCoupon,
+    setSelectedUserCouponId,
     showCheckoutMessage,
   });
 
@@ -1089,6 +1089,17 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setPromoCodeFeedback(null);
   }, [isGuestCheckout]);
 
+  const handleRemoveGuestPromoCode = useCallback(() => {
+    guestPromoAbortRef.current?.abort();
+    guestPromoAbortRef.current = null;
+    appliedGuestPromoCartKeyRef.current = '';
+    setAppliedGuestPromoCode('');
+    setAppliedGuestPromoQuote(null);
+    setPromoCode('');
+    setPromoCodeFeedback(null);
+    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+  }, []);
+
   const handleRemoveAuthPromoCode = useCallback(() => {
     setAppliedAuthCouponCode('');
     setPromoCode('');
@@ -1098,16 +1109,14 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setCouponQuoteRefreshKey((key) => key + 1);
   }, []);
 
-  const handleSelectWalletCoupon = useCallback((value: SetStateAction<number | null>) => {
-    setSelectedUserCouponId((prev) => {
-      const next = typeof value === 'function' ? value(prev) : value;
-      if (next != null) {
-        setAppliedAuthCouponCode('');
-        setPromoCodeFeedback(null);
-      }
-      return next;
-    });
-  }, []);
+  const handleSelectWalletCoupon = useCallback((value: React.SetStateAction<number | null>) => {
+    const next = typeof value === 'function' ? value(selectedUserCouponId) : value;
+    if (next != null) {
+      setAppliedAuthCouponCode('');
+      setPromoCodeFeedback(null);
+    }
+    setSelectedUserCouponId(value);
+  }, [selectedUserCouponId]);
 
   const applyPromoCodeValue = useCallback(async (rawCode: string) => {
     if (promoCodeApplying) return;
