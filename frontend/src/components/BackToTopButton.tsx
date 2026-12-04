@@ -32,7 +32,7 @@ const BackToTopButton: React.FC = () => {
 
   useEffect(() => {
     updateVisibility();
-    if (disabledOnRoute) return undefined;
+    if (disabledOnRoute) return;
     const removeScrollListener = addAppScrollListener(updateVisibility, { passive: true });
     window.addEventListener('resize', updateVisibility, { passive: true });
     return () => {

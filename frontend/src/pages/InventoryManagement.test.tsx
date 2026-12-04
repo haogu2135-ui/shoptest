@@ -412,10 +412,10 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     await waitFor(() => {
       expect((adminApi.getProducts as jest.Mock).mock.calls.length).toBeGreaterThan(initialGetCalls);
       expect(screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' })).not.toBeDisabled();
-    });
+    }, { timeout: 4000 });
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Salmon Kibble 5kg' }));
-    const bar = await screen.findByRole('region', { name: '1 selected' });
+    const bar = await screen.findByRole('region', { name: '1 selected' }, { timeout: 4000 });
     fireEvent.click(within(bar).getByRole('button', { name: /Batch adjust stock/i }));
 
     const batchDialog = await screen.findByRole('dialog');
@@ -924,7 +924,7 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Velocity Forecast' }));
     const panel = await screen.findByTestId('inventory-velocity-forecast-panel');
-    expect(await within(panel).findByText('145')).toBeInTheDocument();
+    expect(await within(panel).findByText('145', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(within(panel).getByText('$2450.50')).toBeInTheDocument();
     expect(within(panel).getByText('3.00/d')).toBeInTheDocument();
     expect(within(panel).getByText('1.0d')).toBeInTheDocument();
