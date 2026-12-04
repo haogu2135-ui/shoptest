@@ -1406,6 +1406,8 @@ export interface CouponPublic {
     applicableProductIds?: number[] | null;
     maxClaimsPerUser?: number;
     userClaimedCount?: number;
+    claimedByCurrentUser?: boolean;
+    canClaim?: boolean;
 }
 
 export interface Coupon extends CouponPublic {
@@ -1484,6 +1486,8 @@ export interface UserCoupon {
     applicableProductIds?: number[] | null;
     maxClaimsPerUser?: number;
     userClaimedCount?: number;
+    claimedByCurrentUser?: boolean;
+    canClaim?: boolean;
 }
 
 export interface CouponQuote {
@@ -1866,6 +1870,18 @@ export interface SearchSuggestResponse {
     keywords: string[];
     categories: SearchSuggestCategory[];
     products: SearchSuggestProduct[];
+}
+
+export interface SearchTrendingCategory {
+    id: number;
+    name: string;
+    imageUrl?: string | null;
+    productCount: number;
+}
+
+export interface SearchTrendingResponse {
+    keywords: string[];
+    categories: SearchTrendingCategory[];
 }
 
 export interface ReviewableOrder {

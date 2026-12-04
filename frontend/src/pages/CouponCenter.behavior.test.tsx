@@ -149,4 +149,48 @@ describe('CouponCenter synchronous claim guards (#377.7)', () => {
     await waitFor(() => expect(announceAccessibleMessage).toHaveBeenCalledWith('pages.coupons.claimedAllSuccess', 'success'));
     unmount();
   });
+
+  it('respects server userClaimedCount, claimedByCurrentUser, and canClaim quota metadata', async () => {
+    (couponApi.getPublic as jest.Mock).mockResolvedValueOnce({
+      data: [
+        {
+          id: 21,
+          name: 'VIP Multi Claim',
+          couponType: 'FULL_REDUCTION',
+          thresholdAmount: 100,
+          reductionAmount: 15,
+          remainingQuantity: 25,
+          maxClaimsPerUser: 3,
+          userClaimedCount: 1,
+          claimedByCurrentUser: true,
+          canClaim: true,
+        },
+        {
+          id: 22,
+          name: 'Already Claimed Limit',
+          couponType: 'DISCOUNT',
+          thresholdAmount: 50,
+          discountPercent: 90,
+          remainingQuantity: 10,
+          maxClaimsPerUser: 1,
+          userClaimedCount: 1,
+          claimedByCurrentUser: true,
+          canClaim: false,
+        },
+      ],
+    });
+    (couponApi.getByUser as jest.Mock).mockResolvedValueOnce({ data: [] });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <CouponCenter />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText('VIP Multi Claim')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Already Claimed Limit')).not.toBeInTheDocument();
+    expect(screen.getByText('pages.coupons.remainingClaims')).toBeInTheDocument();
+    expect(screen.getByText('pages.coupons.claimedQuota')).toBeInTheDocument();
+    unmount();
+  });
 });

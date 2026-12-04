@@ -21,6 +21,10 @@ public interface StockAlertRepository extends JpaRepository<StockAlert, Long> {
     long countByUserId(Long userId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM StockAlert a WHERE a.userId = :userId AND a.status = :status")
+    int deleteByUserIdAndStatus(@Param("userId") Long userId, @Param("status") String status);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM StockAlert a WHERE a.userId = :userId AND a.productId = :productId")
     int deleteByUserIdAndProductId(@Param("userId") Long userId, @Param("productId") Long productId);
 

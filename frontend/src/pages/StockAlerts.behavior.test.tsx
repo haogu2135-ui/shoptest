@@ -188,6 +188,7 @@ describe('StockAlerts authenticated loading & error race guard', () => {
     fireEvent.click(await screen.findByText('common.confirm'));
 
     await waitFor(() => expect(mockClearNotifiedStockAlerts).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockGetProductsByIds).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole('button', { name: 'pages.stockAlerts.resetFilter' }));
     expect(await screen.findByText('Still Out Food')).toBeInTheDocument();
   });

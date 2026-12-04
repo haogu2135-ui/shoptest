@@ -987,6 +987,7 @@
       "scopeProduct": "Selected Products",
       "remainingClaims": "{remaining} claims left",
       "maxClaimsPerUser": "Up to {count} per shopper",
+      "claimedQuota": "Claimed {claimed}/{max}",
       "promoCodeLabel": "Code",
       "copyCode": "Copy code",
       "codeCopied": "Promo code \"{code}\" copied",

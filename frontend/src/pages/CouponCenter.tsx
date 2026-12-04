@@ -282,7 +282,7 @@ const CouponCenter: React.FC = () => {
       for (const coupon of publicCoupons) {
         const remaining = getCouponRemaining(coupon);
         const quota = getUserCouponClaimQuota(coupon, ownedCouponCounts.get(coupon.id) || 0);
-        if (quota.remainingClaims > 0 && remaining !== 0 && isCouponInValidWindow(coupon)) result.push(coupon);
+        if (quota.canClaim && quota.remainingClaims > 0 && remaining !== 0 && isCouponInValidWindow(coupon)) result.push(coupon);
       }
       return result;
     },

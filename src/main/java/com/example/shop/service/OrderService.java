@@ -3723,6 +3723,50 @@ public class OrderService implements OrderModule {
         return updated;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String switchOrderPaymentMethod(Long id, String paymentMethod) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Order ID must be positive");
+        }
+        String normalizedMethod = normalizeRequiredText(
+                paymentMethod,
+                "Payment method",
+                runtimeConfig == null ? 40 : runtimeConfig.getInt("order.payment-method-max-chars", 40)
+        );
+        String canonicalMethod = resolveCanonicalCheckoutChannel(normalizedMethod);
+        Order order = orderRepository.findById(id);
+        if (order == null) {
+            return null;
+        }
+        if (!"PENDING_PAYMENT".equals(order.getStatus())) {
+            throw new IllegalStateException("Payment method can only be changed while order is pending payment");
+        }
+        String current = trimToNull(order.getPaymentMethod());
+        if (current != null && current.equals(canonicalMethod)) {
+            return canonicalMethod;
+        }
+        boolean updated = orderRepository.updatePaymentMethodIfCurrent(id, "PENDING_PAYMENT", canonicalMethod) > 0;
+        if (!updated) {
+            throw new IllegalStateException("Payment method can only be changed while order is pending payment");
+        }
+        invalidateOrderReadCaches();
+        return canonicalMethod;
+    }
+
+    private String resolveCanonicalCheckoutChannel(String paymentMethod) {
+        PaymentChannelConfig.Channel channelConfig = null;
+        if (paymentChannelAvailabilityService != null) {
+            channelConfig = paymentChannelAvailabilityService.requireAvailableForCheckout(paymentMethod);
+        } else if (paymentChannelConfig != null) {
+            channelConfig = paymentChannelConfig.requireEnabled(paymentMethod);
+        }
+        if (channelConfig != null && !channelConfig.getCode().isBlank()) {
+            return channelConfig.getCode();
+        }
+        return paymentMethod.trim().toUpperCase(Locale.ROOT);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber) {
         Order order = orderRepository.findById(id);

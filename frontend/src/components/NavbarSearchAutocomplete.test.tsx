@@ -15,7 +15,7 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   notificationApi: { getUnreadCount: jest.fn() },
   productApi: { getByIds: jest.fn() },
-  searchApi: { suggest: jest.fn() },
+  searchApi: { suggest: jest.fn(), trending: jest.fn() },
   userApi: { getProfile: jest.fn(), logout: jest.fn() },
   wishlistApi: { getCount: jest.fn() },
 }));
@@ -117,6 +117,9 @@ describe('Navbar Live Search Autocomplete', () => {
     (resolveMobileReleaseDownloadUrl as jest.Mock).mockReturnValue('');
     (readSearchHistory as jest.Mock).mockReturnValue(['cat harness']);
     (recordSearchHistoryTerm as jest.Mock).mockImplementation((term: string) => [term]);
+    (searchApi.trending as jest.Mock).mockResolvedValue({
+      data: { keywords: [], categories: [] },
+    });
     (searchApi.suggest as jest.Mock).mockResolvedValue({
       data: {
         keywords: ['dog leash retractable'],
@@ -356,5 +359,32 @@ describe('Navbar Live Search Autocomplete', () => {
     const litterButton = screen.getByRole('button', { name: 'cat litter' });
     fireEvent.click(litterButton);
     expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=litter');
+  });
+
+  it('fetches and routes live trending keywords and category chips when search opens', async () => {
+    (searchApi.trending as jest.Mock).mockResolvedValueOnce({
+      data: {
+        keywords: ['joint chews', 'grain free kibble'],
+        categories: [{ id: 7, name: 'Dental Care', imageUrl: null, productCount: 14 }],
+      },
+    });
+
+    renderNavbar();
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    await flushMicrotasks();
+
+    expect(searchApi.trending).toHaveBeenCalledWith(8, expect.objectContaining({ signal: expect.any(Object) }));
+    const keywordChip = screen.getByRole('option', { name: 'joint chews' });
+    const categoryChip = screen.getByRole('option', { name: /Dental Care/i });
+    expect(keywordChip).toBeInTheDocument();
+    expect(categoryChip).toBeInTheDocument();
+
+    fireEvent.click(keywordChip);
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=joint%20chews');
+
+    fireEvent.focus(input);
+    fireEvent.click(screen.getByRole('option', { name: /Dental Care/i }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/products?categoryId=7');
   });
 });

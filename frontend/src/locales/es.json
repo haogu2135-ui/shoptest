@@ -724,6 +724,7 @@
       "scopeProduct": "Productos seleccionados",
       "remainingClaims": "Quedan {remaining} canjes",
       "maxClaimsPerUser": "Hasta {count} por cliente",
+      "claimedQuota": "Canjeados {claimed}/{max}",
       "promoCodeLabel": "Código",
       "copyCode": "Copiar código",
       "codeCopied": "Código \"{code}\" copiado",

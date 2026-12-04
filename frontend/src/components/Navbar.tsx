@@ -13,7 +13,7 @@ import { useAuth } from '../hooks/useAuth';
 import { usePetProfiles } from '../hooks/usePetProfiles';
 import { LANGUAGE_LABELS, type Language, SUPPORTED_LANGUAGES, useLanguage } from '../i18n';
 import type { CartItem, SiteAnnouncementPublic } from '../types';
-import type { SearchSuggestCategory, SearchSuggestProduct, SearchSuggestResponse } from '../types';
+import type { SearchSuggestCategory, SearchSuggestProduct, SearchSuggestResponse, SearchTrendingCategory, SearchTrendingResponse } from '../types';
 import { CurrencyCode, markets } from '../utils/market';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { useMarket } from '../hooks/useMarket';
@@ -88,7 +88,7 @@ type NavSuggestOption =
   | { id: string; kind: 'recent'; value: string }
   | { id: string; kind: 'popular'; value: string; query: string }
   | { id: string; kind: 'keyword'; value: string }
-  | { id: string; kind: 'category'; category: SearchSuggestCategory }
+  | { id: string; kind: 'category'; category: SearchSuggestCategory | SearchTrendingCategory }
   | { id: string; kind: 'product'; product: SearchSuggestProduct }
   | { id: string; kind: 'view-all'; value: string };
 
@@ -158,6 +158,8 @@ const Navbar: React.FC = () => {
   const [suggestLoading, setSuggestLoading] = useState(false);
   const [suggestError, setSuggestError] = useState(false);
   const [suggestData, setSuggestData] = useState<SearchSuggestResponse | null>(null);
+  const [trendingData, setTrendingData] = useState<SearchTrendingResponse | null>(null);
+  const trendingLoadedRef = useRef(false);
   const [activeSuggestIndex, setActiveSuggestIndex] = useState(-1);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const suggestListboxId = useId();
@@ -888,6 +890,16 @@ const Navbar: React.FC = () => {
       .filter((item) => Boolean(item.label)),
     [t],
   );
+  const resolvedTrendingKeywords = useMemo(
+    () => (trendingData && trendingData.keywords.length > 0
+      ? trendingData.keywords.map((term) => ({ key: term, label: term, query: term }))
+      : popularSuggestionTerms),
+    [popularSuggestionTerms, trendingData],
+  );
+  const trendingCategories = useMemo(
+    () => (trendingData?.categories ?? []),
+    [trendingData],
+  );
 
   useEffect(() => {
     setSuggestOpen(false);
@@ -905,6 +917,36 @@ const Navbar: React.FC = () => {
     document.addEventListener('mousedown', handleOutsideClick);
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [suggestOpen]);
+
+  useEffect(() => {
+    if (!suggestOpen || trendingLoadedRef.current || typeof searchApi?.trending !== 'function') {
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    searchApi.trending(NAV_SEARCH_SUGGEST_LIMIT, { signal: abortController.signal })
+      .then((response) => {
+        if (disposed || abortController.signal.aborted) return;
+        trendingLoadedRef.current = true;
+        const payload = response?.data;
+        const keywords = Array.isArray(payload?.keywords)
+          ? payload.keywords.map((kw) => normalizeNavKeyword(String(kw || ''))).filter(Boolean).slice(0, NAV_SEARCH_SUGGEST_LIMIT)
+          : [];
+        const categories = Array.isArray(payload?.categories)
+          ? payload.categories.filter((cat) => Boolean(cat && cat.id > 0 && cat.name))
+          : [];
+        setTrendingData({ keywords, categories });
+      })
+      .catch((error: unknown) => {
+        if (disposed || abortController.signal.aborted) return;
+        trendingLoadedRef.current = true;
+        reportNonBlockingError('Navbar.fetchTrendingSearch', error);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
     };
   }, [suggestOpen]);
 
@@ -984,8 +1026,11 @@ const Navbar: React.FC = () => {
       recentSearches.slice(0, 5).forEach((term, index) => {
         options.push({ id: `${suggestListboxId}-recent-${index}`, kind: 'recent', value: term });
       });
-      popularSuggestionTerms.forEach((item, index) => {
+      resolvedTrendingKeywords.forEach((item, index) => {
         options.push({ id: `${suggestListboxId}-popular-${index}`, kind: 'popular', value: item.label, query: item.query });
+      });
+      trendingCategories.forEach((category) => {
+        options.push({ id: `${suggestListboxId}-trending-cat-${category.id}`, kind: 'category', category });
       });
       return options;
     }
@@ -1004,14 +1049,14 @@ const Navbar: React.FC = () => {
       recentSearches.slice(0, 3).forEach((term, index) => {
         options.push({ id: `${suggestListboxId}-fallback-recent-${index}`, kind: 'recent', value: term });
       });
-      popularSuggestionTerms.forEach((item, index) => {
+      resolvedTrendingKeywords.forEach((item, index) => {
         options.push({ id: `${suggestListboxId}-fallback-popular-${index}`, kind: 'popular', value: item.label, query: item.query });
       });
     }
 
     options.push({ id: `${suggestListboxId}-view-all`, kind: 'view-all', value: trimmedSearchQuery });
     return options;
-  }, [popularSuggestionTerms, recentSearches, suggestData, suggestError, suggestListboxId, trimmedSearchQuery]);
+  }, [recentSearches, resolvedTrendingKeywords, suggestData, suggestError, suggestListboxId, trendingCategories, trimmedSearchQuery]);
 
   const showSuggestDropdown = suggestOpen && (Boolean(trimmedSearchQuery) || suggestOptions.length > 0);
   const activeSuggestOption = activeSuggestIndex >= 0 && activeSuggestIndex < suggestOptions.length
@@ -1588,7 +1633,7 @@ const Navbar: React.FC = () => {
                             </div>
                           </div>
                         ) : null}
-                        {popularSuggestionTerms.length > 0 ? (
+                        {resolvedTrendingKeywords.length > 0 ? (
                           <div className="shop-nav__suggestSection">
                             <div className="shop-nav__suggestSectionHeader">
                               <span>{t('nav.searchSuggestKeywords')}</span>
@@ -1611,6 +1656,40 @@ const Navbar: React.FC = () => {
                                   >
                                     <ShopIcon path={SI.search} />
                                     <span>{option.value}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                        {trendingCategories.length > 0 ? (
+                          <div className="shop-nav__suggestSection">
+                            <div className="shop-nav__suggestSectionHeader">
+                              <span>{t('nav.searchSuggestCategories')}</span>
+                            </div>
+                            <div className="shop-nav__suggestChips">
+                              {suggestOptions.filter((option): option is Extract<NavSuggestOption, { kind: 'category' }> => option.kind === 'category').map((option) => {
+                                const optionIndex = optionIndexById.get(option.id) ?? -1;
+                                const isActive = optionIndex === activeSuggestIndex;
+                                return (
+                                  <button
+                                    key={option.id}
+                                    id={option.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    className={`shop-nav__suggestChip${isActive ? ' shop-nav__suggestChip--active' : ''}`}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setActiveSuggestIndex(optionIndex)}
+                                    onClick={() => selectSuggestOption(option)}
+                                  >
+                                    <ShopIcon path={SI.filter} />
+                                    <span>{option.category.name}</span>
+                                    {option.category.productCount > 0 ? (
+                                      <span className="shop-nav__suggestCategoryCount">
+                                        {option.category.productCount}
+                                      </span>
+                                    ) : null}
                                   </button>
                                 );
                               })}

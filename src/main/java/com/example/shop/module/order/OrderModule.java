@@ -125,6 +125,11 @@ public interface OrderModule extends CheckoutModule {
         return false;
     }
 
+    /** Switches the selected payment channel for a PENDING_PAYMENT order after validating checkout channel availability. */
+    default String switchOrderPaymentMethod(Long id, String paymentMethod) {
+        throw new UnsupportedOperationException("Payment method switch is not supported");
+    }
+
     /** Reconciles an order after an external payment provider refund webhook or sync. */
     default boolean finalizeExternalProviderRefund(Long orderId,
                                                    BigDecimal refundedAmount,

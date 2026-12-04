@@ -63,6 +63,7 @@ import type {
   SavedCartItemPayload,
   SavedCartMoveResponse,
   SearchSuggestResponse,
+  SearchTrendingResponse,
   SeckillCampaign,
   StockAlert,
   StockAlertClearNotifiedResponse,
@@ -513,6 +514,11 @@ export const searchApi = {
         if (discount) params.append('discount', 'true');
         appendProductListFilterParams(params, filters);
         return api.get<CatalogFacetsResponse>('/search/facets', anonymousGetConfig({ params }, options));
+    },
+    trending: (limit = 8, options?: ApiRequestOptions) => {
+        const clampedLimit = Math.max(1, Math.min(12, Math.floor(Number(limit) || 8)));
+        const params = new URLSearchParams({ limit: clampedLimit.toString() });
+        return api.get<SearchTrendingResponse>('/search/trending', anonymousGetConfig({ params }, options));
     },
 };
 

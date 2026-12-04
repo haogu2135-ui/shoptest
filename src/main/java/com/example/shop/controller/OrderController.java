@@ -546,6 +546,79 @@ public class OrderController {
         return updateInvoiceInternal(id, body, null, request, true);
     }
 
+    @PutMapping("/{id}/payment-method")
+    public ResponseEntity<OrderCustomerResponse> updatePaymentMethod(@PathVariable Long id,
+                                                                     @RequestBody(required = false) Map<String, ?> body,
+                                                                     Authentication authentication,
+                                                                     HttpServletRequest request) {
+        return updatePaymentMethodInternal(id, body, authentication, request, false);
+    }
+
+    @PostMapping("/guest/{id}/payment-method")
+    public ResponseEntity<OrderCustomerResponse> updateGuestPaymentMethod(@PathVariable Long id,
+                                                                          @RequestBody(required = false) Map<String, ?> body,
+                                                                          HttpServletRequest request) {
+        return updatePaymentMethodInternal(id, body, null, request, true);
+    }
+
+    private ResponseEntity<OrderCustomerResponse> updatePaymentMethodInternal(Long id,
+                                                                              Map<String, ?> body,
+                                                                              Authentication authentication,
+                                                                              HttpServletRequest request,
+                                                                              boolean allowGuestCredentials) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method payload is required");
+        }
+        String guestEmail = allowGuestCredentials ? mapStringValue(body, "guestEmail") : null;
+        String orderNo = allowGuestCredentials ? mapStringValue(body, "orderNo") : null;
+        String guestAccessToken = allowGuestCredentials ? mapStringValue(body, "guestAccessToken") : null;
+        if (allowGuestCredentials) {
+            assertGuestAccessAllowed("order-mutation", orderNo, guestEmail, request);
+        }
+        try {
+            Order order = orderService.getOrderById(id);
+            if (order == null) {
+                if (allowGuestCredentials) {
+                    recordGuestAccessFailure("order-mutation", orderNo, guestEmail, request);
+                    recordGuestOrderOperationFailure(true, request, "guest-order not found");
+                }
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            resolveCustomerUserId(order, authentication,
+                    guestEmail,
+                    orderNo,
+                    guestAccessToken,
+                    allowGuestCredentials,
+                    "Payment method update is not available for this order",
+                    request,
+                    AdminRoleService.ORDER_STATUS_PERMISSION,
+                    true);
+            String requestedMethod = mapStringValue(body, "paymentMethod");
+            String updatedMethod = orderService.switchOrderPaymentMethod(id, requestedMethod);
+            if (updatedMethod == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            Order refreshed = orderService.getOrderById(id);
+            Order targetOrder = refreshed != null ? refreshed : order;
+            if (refreshed == null) {
+                targetOrder.setPaymentMethod(updatedMethod);
+            }
+            auditLogService.record("ORDER_PAYMENT_METHOD_UPDATE", "SUCCESS", authentication, "ORDER", id, request,
+                    "Order payment method updated",
+                    "orderNo=" + auditMetadataValue(targetOrder.getOrderNo())
+                            + ", paymentMethod=" + auditMetadataValue(updatedMethod));
+            return ResponseEntity.ok(toCustomerOrder(targetOrder));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("ORDER_PAYMENT_METHOD_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    e.getMessage(), null);
+            throw e;
+        } catch (ResponseStatusException e) {
+            auditLogService.record("ORDER_PAYMENT_METHOD_UPDATE", "FAILURE", authentication, "ORDER", id, request,
+                    reasonOf(e), null);
+            throw e;
+        }
+    }
+
     private ResponseEntity<OrderCustomerResponse> updateInvoiceInternal(Long id,
                                                                         Map<String, ?> body,
                                                                         Authentication authentication,

@@ -1,6 +1,7 @@
 package com.example.shop.controller;
 
 import com.example.shop.dto.StockAlertResponse;
+import com.example.shop.dto.StockAlertSummaryResponse;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.StockAlertService;
@@ -39,6 +40,22 @@ public class StockAlertController {
     public ResponseEntity<List<StockAlertResponse>> getMyStockAlerts(Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         return ResponseEntity.ok(stockAlertService.getMyAlerts(userDetails.getId()));
+    }
+
+    @GetMapping("/me/summary")
+    public ResponseEntity<StockAlertSummaryResponse> getMyStockAlertsSummary(Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(stockAlertService.getSummary(userDetails.getId()));
+    }
+
+    @DeleteMapping("/me/notified")
+    public ResponseEntity<Map<String, Object>> clearNotifiedStockAlerts(Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        int deleted = stockAlertService.clearNotified(userDetails.getId());
+        return ResponseEntity.ok(Map.of(
+                "message", "Notified stock alerts cleared",
+                "deleted", deleted
+        ));
     }
 
     @PostMapping("/me")

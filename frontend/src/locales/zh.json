@@ -898,6 +898,7 @@
       "scopeProduct": "指定商品可用",
       "remainingClaims": "还可领取 {remaining} 次",
       "maxClaimsPerUser": "每人限领 {count} 张",
+      "claimedQuota": "已领 {claimed}/{max}",
       "promoCodeLabel": "优惠码",
       "copyCode": "复制优惠码",
       "codeCopied": "优惠码“{code}”已复制",

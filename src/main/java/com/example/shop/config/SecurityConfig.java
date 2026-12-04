@@ -104,6 +104,7 @@ public class SecurityConfig {
             .antMatchers(HttpMethod.POST, "/orders/guest/return-images", "/orders/guest/*/return-images/*").permitAll()
             .antMatchers(HttpMethod.POST, "/orders/guest/*/shipping-address", "/orders/guest/**/shipping-address").permitAll()
             .antMatchers(HttpMethod.POST, "/orders/guest/*/invoice", "/orders/guest/**/invoice").permitAll()
+            .antMatchers(HttpMethod.POST, "/orders/guest/*/payment-method", "/orders/guest/**/payment-method").permitAll()
             .antMatchers(HttpMethod.POST, "/orders/guest/*/cancel", "/orders/guest/**/cancel").permitAll()
             .antMatchers(HttpMethod.POST, "/orders/guest/*/confirm", "/orders/guest/**/confirm").permitAll()
             .antMatchers(HttpMethod.POST, "/orders/guest/*/return", "/orders/guest/**/return").permitAll()

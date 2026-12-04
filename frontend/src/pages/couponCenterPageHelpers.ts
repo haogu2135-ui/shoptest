@@ -38,20 +38,30 @@ export const resolveCouponScopeBadge = (
 };
 
 export const getUserCouponClaimQuota = (
-  coupon: Pick<CouponPublic, 'maxClaimsPerUser' | 'userClaimedCount'>,
+  coupon: Pick<CouponPublic, 'maxClaimsPerUser' | 'userClaimedCount' | 'claimedByCurrentUser' | 'canClaim' | 'remainingQuantity'>,
   ownedCount: number,
-): { maxClaimsPerUser: number; claimedCount: number; remainingClaims: number } => {
+): { maxClaimsPerUser: number; claimedCount: number; remainingClaims: number; claimedByUser: boolean; canClaim: boolean } => {
   const parsedMax = Number(coupon.maxClaimsPerUser);
   const maxClaimsPerUser = Number.isFinite(parsedMax) && parsedMax >= 1 ? Math.floor(parsedMax) : 1;
   const parsedServerClaimed = Number(coupon.userClaimedCount);
   const safeOwned = Math.max(0, Math.floor(ownedCount));
-  const claimedCount = Number.isFinite(parsedServerClaimed) && parsedServerClaimed >= 0
+  let claimedCount = Number.isFinite(parsedServerClaimed) && parsedServerClaimed >= 0
     ? Math.max(Math.floor(parsedServerClaimed), safeOwned)
     : safeOwned;
+  const claimedByUser = Boolean(coupon.claimedByCurrentUser) || claimedCount > 0;
+  if (claimedByUser && claimedCount === 0) {
+    claimedCount = 1;
+  }
+  const hasStock = coupon.remainingQuantity == null || Number(coupon.remainingQuantity) > 0;
+  const serverQuotaExhausted = coupon.canClaim === false && hasStock;
+  const remainingClaims = serverQuotaExhausted ? 0 : Math.max(0, maxClaimsPerUser - claimedCount);
+  const canClaim = coupon.canClaim !== false && remainingClaims > 0;
   return {
     maxClaimsPerUser,
     claimedCount,
-    remainingClaims: Math.max(0, maxClaimsPerUser - claimedCount),
+    remainingClaims,
+    claimedByUser,
+    canClaim,
   };
 };
 

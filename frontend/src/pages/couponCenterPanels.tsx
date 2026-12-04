@@ -886,9 +886,9 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
               ) : filteredClaimablePublicCoupons.map((coupon) => {
               const ownedCountForCoupon = myCoupons.filter((item) => item.couponId === coupon.id).length;
               const claimQuota = getUserCouponClaimQuota(coupon, ownedCountForCoupon);
-              const claimed = claimQuota.remainingClaims === 0;
-              const scopeBadge = resolveCouponScopeBadge(coupon.applicableScope);
               const remaining = getCouponRemaining(coupon);
+              const claimed = claimQuota.remainingClaims === 0 || (isAuthenticated && coupon.canClaim === false && remaining !== 0);
+              const scopeBadge = resolveCouponScopeBadge(coupon.applicableScope);
               const endingSoon = isCouponEndingSoon(coupon.endAt) && !claimed && remaining !== 0;
               const limitedStock = remaining != null && remaining > 0 && remaining <= 10 && !claimed;
               const estimatedValue = getCouponEstimatedValue(coupon);
@@ -942,6 +942,14 @@ export const CouponCenterClaimPanel: React.FC<CouponCenterPanelsProps> = (p) => 
                             {isAuthenticated
                               ? t('pages.coupons.remainingClaims', { remaining: claimQuota.remainingClaims })
                               : t('pages.coupons.maxClaimsPerUser', { count: claimQuota.maxClaimsPerUser })}
+                          </ShopTag>
+                        ) : null}
+                        {isAuthenticated && claimQuota.claimedByUser && !claimed ? (
+                          <ShopTag color="green" data-coupon-user-claimed={claimQuota.claimedCount}>
+                            {t('pages.coupons.claimedQuota', {
+                              claimed: claimQuota.claimedCount,
+                              max: claimQuota.maxClaimsPerUser,
+                            })}
                           </ShopTag>
                         ) : null}
                         {endingSoon ? <ShopTag color="volcano">{t('pages.coupons.expiringSoon')}</ShopTag> : null}

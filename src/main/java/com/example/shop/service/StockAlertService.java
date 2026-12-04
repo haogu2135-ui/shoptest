@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.dto.StockAlertResponse;
+import com.example.shop.dto.StockAlertSummaryResponse;
 import com.example.shop.entity.Notification;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.StockAlert;
@@ -70,6 +71,50 @@ public class StockAlertService {
         requirePositiveId(userId, "User");
         List<StockAlert> alerts = stockAlertRepository.findByUserIdOrderByCreatedAtDesc(userId);
         return toResponses(alerts);
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public StockAlertSummaryResponse getSummary(Long userId) {
+        requirePositiveId(userId, "User");
+        List<StockAlert> alerts = stockAlertRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        if (alerts == null || alerts.isEmpty()) {
+            return new StockAlertSummaryResponse(0L, 0L, 0L, 0L, MAX_ALERTS_PER_USER);
+        }
+        Set<Long> productIds = alerts.stream()
+                .map(StockAlert::getProductId)
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toSet());
+        Map<Long, Product> productsById = loadProductsById(productIds);
+        long activeCount = 0L;
+        long notifiedCount = 0L;
+        long inStockCount = 0L;
+        for (StockAlert alert : alerts) {
+            if (alert == null) {
+                continue;
+            }
+            if (StockAlert.STATUS_NOTIFIED.equalsIgnoreCase(alert.getStatus())) {
+                notifiedCount++;
+            } else {
+                activeCount++;
+            }
+            Product product = productsById.get(alert.getProductId());
+            if (product != null && ProductVariantService.hasSellableStock(product)) {
+                inStockCount++;
+            }
+        }
+        return new StockAlertSummaryResponse(
+                alerts.size(),
+                activeCount,
+                notifiedCount,
+                inStockCount,
+                MAX_ALERTS_PER_USER
+        );
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int clearNotified(Long userId) {
+        requirePositiveId(userId, "User");
+        return stockAlertRepository.deleteByUserIdAndStatus(userId, StockAlert.STATUS_NOTIFIED);
     }
 
     public StockAlertResponse subscribe(Long userId, Long productId) {

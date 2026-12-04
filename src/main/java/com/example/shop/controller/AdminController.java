@@ -5,6 +5,7 @@ import com.example.shop.dto.AdminOrderBatchShipResponse;
 import com.example.shop.dto.AdminOrderResponse;
 import com.example.shop.dto.AdminProductBatchStockRequest;
 import com.example.shop.dto.AdminProductBatchStockResponse;
+import com.example.shop.dto.AdminProductStockUpdateRequest;
 import com.example.shop.dto.AdminReviewResponse;
 import com.example.shop.dto.AdminUserResponse;
 import com.example.shop.dto.AdminUserUpdateRequest;
@@ -2425,6 +2426,74 @@ public class AdminController {
                 "failed", failed,
                 "requested", rawIds.size(),
                 "max", maxBatchSize));
+    }
+
+    @PutMapping("/products/{id}/stock")
+    public ResponseEntity<?> updateProductStock(@PathVariable Long id,
+                                                @Valid @RequestBody(required = false) AdminProductStockUpdateRequest body,
+                                                Authentication authentication,
+                                                HttpServletRequest request) {
+        String rawMode = body == null ? null : body.getMode();
+        Integer amount = body == null ? null : body.getAmount();
+        String requestMetadata = "mode=" + normalizeAdminFilter(rawMode, 20) + ",amount=" + amount;
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_WRITE_PERMISSION,
+                "PRODUCT_STOCK_UPDATE", "PRODUCT", id, request,
+                requestMetadata,
+                "Missing admin action permission");
+        if (id == null || id <= 0) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Product ID must be positive", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Product ID must be positive"));
+        }
+        if (body == null) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Product stock payload is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Product stock payload is required"));
+        }
+        String normalizedMode = normalizeBatchStockMode(rawMode);
+        if (normalizedMode == null) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Invalid stock mode", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "mode must be one of SET, INCREASE, DECREASE"));
+        }
+        if (amount == null || amount < 0 || amount > AdminProductBatchStockRequest.MAX_AMOUNT) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Invalid stock amount", requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "amount must be between 0 and " + AdminProductBatchStockRequest.MAX_AMOUNT));
+        }
+        if (productService.findById(id).isEmpty()) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Product not found", requestMetadata);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Product not found"));
+        }
+        try {
+            AdminProductBatchStockResponse result = productService.batchAdjustStock(
+                    List.of(id), normalizedMode, amount, 1);
+            if (result.getFailed() > 0 || result.getSuccess() <= 0) {
+                auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                        "Product stock update failed", requestMetadata);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Product not found"));
+            }
+            Product updated = productService.findById(id).orElse(null);
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "SUCCESS", authentication, "PRODUCT", id, request,
+                    "Product stock updated",
+                    "mode=" + normalizedMode
+                            + ",amount=" + amount
+                            + ",stock=" + (updated == null ? null : updated.getStock()));
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("id", id);
+            payload.put("mode", normalizedMode);
+            payload.put("amount", amount);
+            payload.put("stock", updated == null ? null : updated.getStock());
+            payload.put("status", updated == null ? null : updated.getStatus());
+            payload.put("product", updated);
+            return ResponseEntity.ok(payload);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("PRODUCT_STOCK_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    e.getMessage(), requestMetadata);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @PostMapping("/products/batch-stock")
