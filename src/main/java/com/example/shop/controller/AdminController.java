@@ -1604,6 +1604,9 @@ public class AdminController {
         User before = copyUserForAudit(existing);
         boolean selfUpdate = Objects.equals(SecurityUtils.requireUser(authentication).getId(), id);
         if (user.getStatus() != null) {
+            requireAdminActionPermission(authentication, AdminRoleService.USERS_STATUS_PERMISSION,
+                    "USER_STATUS_UPDATE", "USER", id, request, userUpdateRequestMetadata(user),
+                    "Missing admin action permission");
             ResponseEntity<?> statusError = applyValidatedUserStatusUpdate(
                     id, user.getStatus(), existing, selfUpdate, authentication, request, userUpdateRequestMetadata(user));
             if (statusError != null) {
@@ -1678,9 +1681,6 @@ public class AdminController {
                                                              Authentication authentication,
                                                              HttpServletRequest request,
                                                              String metadata) {
-        requireAdminActionPermission(authentication, AdminRoleService.USERS_STATUS_PERMISSION,
-                "USER_STATUS_UPDATE", "USER", id, request, metadata,
-                "Missing admin action permission");
         String normalizedStatus = normalizeUserStatus(rawStatus);
         if (normalizedStatus == null) {
             auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,

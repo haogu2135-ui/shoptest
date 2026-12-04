@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { petGalleryApi } from '../api';
 import PetGallery from './PetGallery';
@@ -83,8 +83,14 @@ describe('PetGallery sorting, filtering, and lightbox carousel', () => {
 
     fireEvent.click(document.querySelector('.shop-modal__close') as HTMLButtonElement);
 
-    // Filter to My uploads
+    // Filter to My uploads (awaits server mineOnly reload)
+    (petGalleryApi.getAll as jest.Mock).mockResolvedValueOnce({ data: [samplePhotos[1]] });
     fireEvent.click(screen.getByRole('button', { name: 'pages.petGallery.filterMine' }));
-    expect(cardOwnersPopular()).toEqual(['@newest_friend']);
+    await waitFor(() => expect(cardOwnersPopular()).toEqual(['@newest_friend']));
+    expect(petGalleryApi.getAll).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ signal: expect.anything() }),
+      true,
+    );
   });
 });

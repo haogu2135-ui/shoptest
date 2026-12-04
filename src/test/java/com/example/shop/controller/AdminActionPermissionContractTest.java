@@ -24,6 +24,7 @@ class AdminActionPermissionContractTest {
         assertMethodContains(source, "updateCoupon(", "AdminRoleService.COUPONS_WRITE_PERMISSION");
         assertMethodContains(source, "updateUser(", "AdminRoleService.USERS_STATUS_PERMISSION");
         assertMethodContains(source, "updateUser(", "AdminRoleService.USERS_WRITE_PERMISSION");
+        assertMethodContains(source, "updateUserStatus(", "AdminRoleService.USERS_STATUS_PERMISSION");
         assertMethodContains(source, "updateOrderStatus(", "permissionForOrderStatusAction(order.getStatus(), newStatus)");
         assertMethodContains(source, "String deniedMessage)", "adminRoleService.hasPermission(user.getId(), permission)");
         assertMethodContains(source, "String deniedMessage)", "HttpStatus.FORBIDDEN");

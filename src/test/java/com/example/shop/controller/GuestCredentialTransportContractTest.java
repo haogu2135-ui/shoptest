@@ -44,8 +44,8 @@ class GuestCredentialTransportContractTest {
         assertTrue(supportController.contains("@PostMapping(\"/support/guest/sessions/{sessionId}/messages\")"));
         assertTrue(supportController.contains("@Valid @RequestBody(required = false) GuestOrderAccessRequest body"));
         assertTrue(supportController.contains("@Valid @RequestBody(required = false) GuestSupportMessagesRequest body"));
-        assertTrue(supportController.contains("Authenticated support endpoints expose only default account sessions"));
-        assertTrue(supportController.contains("supportService.isDefaultUserSession(session)"));
+        assertTrue(supportController.contains("guest-order sessions stay credential scoped"));
+        assertTrue(supportController.contains("supportService.isCustomerAccessibleSession(session)"));
         assertFalse(supportController.contains("@GetMapping(\"/support/guest/session\")"));
         assertFalse(supportController.contains("@GetMapping(\"/support/guest/sessions/{sessionId}/messages\")"));
         assertFalse(supportController.contains("@RequestParam String orderNo"));
