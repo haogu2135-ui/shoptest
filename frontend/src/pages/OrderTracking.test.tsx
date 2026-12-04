@@ -26,9 +26,11 @@ jest.mock('../api', () => ({
     cancel: jest.fn(),
     cancelOrder: jest.fn(),
     cancelGuestOrder: jest.fn(),
+    cancelReturn: jest.fn(),
     confirm: jest.fn(),
     fetchGuestReturnImageBlob: jest.fn(),
     fetchReturnImageBlob: jest.fn(),
+    getTimeline: jest.fn(),
     previewGuestReturn: jest.fn(),
     previewReturn: jest.fn(),
     reorder: jest.fn(),
@@ -1657,6 +1659,79 @@ describe('OrderTracking after-sales return and refund polish', () => {
     });
     expect(container.querySelector('[data-order-tracking-write-review="true"]')).toBeNull();
     expect(container.querySelector('[data-order-tracking-item-review="905"]')).toBeNull();
+    unmount();
+  });
+
+  it('renders customer-safe milestone timeline and withdraws RETURN_REQUESTED orders back to COMPLETED', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation(() => true);
+    (orderApi.track as jest.Mock)
+      .mockResolvedValueOnce({
+        data: {
+          detailsRestricted: false,
+          items: [{ id: 81, productId: 901, quantity: 1, price: 150, productName: 'Orthopedic Bed' }],
+          order: makeTrackedOrder({
+            id: 220,
+            orderNo: 'SO202606080220',
+            status: 'RETURN_REQUESTED',
+            totalAmount: 150,
+            guestOrder: false,
+            returnReason: 'Too small for pet',
+          }),
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          detailsRestricted: false,
+          items: [{ id: 81, productId: 901, quantity: 1, price: 150, productName: 'Orthopedic Bed' }],
+          order: makeTrackedOrder({
+            id: 220,
+            orderNo: 'SO202606080220',
+            status: 'COMPLETED',
+            totalAmount: 150,
+            guestOrder: false,
+          }),
+        },
+      });
+    (orderApi.getTimeline as jest.Mock).mockResolvedValue({
+      data: [
+        { type: 'ORDER_CREATED', source: 'ORDER', title: 'Order placed', detail: 'Paid via Stripe', timestamp: '2026-12-01T10:00:00Z' },
+        { type: 'RETURN_REQUESTED', source: 'RETURN', title: 'Return requested', detail: 'Too small for pet', timestamp: '2026-12-02T12:00:00Z' },
+      ],
+    });
+    (orderApi.cancelReturn as jest.Mock).mockResolvedValueOnce({
+      data: makeTrackedOrder({
+        id: 220,
+        orderNo: 'SO202606080220',
+        status: 'COMPLETED',
+        totalAmount: 150,
+        guestOrder: false,
+      }),
+    });
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080220' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'buyer@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-order-tracking-timeline="true"]')).toHaveTextContent('Order placed');
+    });
+    const withdrawBtn = container.querySelector('[data-order-tracking-withdraw-return="true"]') as HTMLButtonElement;
+    expect(withdrawBtn).not.toBeNull();
+    fireEvent.click(withdrawBtn);
+
+    const confirmWithdrawBtns = await screen.findAllByRole('button', { name: /pages\.orderTracking\.withdrawReturn/i });
+    fireEvent.click(confirmWithdrawBtns[confirmWithdrawBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(orderApi.cancelReturn).toHaveBeenCalledWith(220, undefined);
+    });
     unmount();
   });
 });

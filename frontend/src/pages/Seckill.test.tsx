@@ -812,4 +812,39 @@ describe('Seckill page', () => {
     fireEvent.click(sizeSelectTrigger);
     expect(screen.getByRole('option', { name: 'Grande (Sold out)' })).toBeDisabled();
   });
+
+  it('shows a regular product fallback link when a flash-sale item is sold out', async () => {
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({
+      data: [
+        {
+          id: 99,
+          title: 'Sold Out Drop',
+          state: 'ONGOING',
+          startAt: '2026-01-01T00:00:00Z',
+          endAt: '2099-01-01T00:00:00Z',
+          items: [
+            {
+              id: 501,
+              productId: 888,
+              productName: 'Interactive Cat Fountain',
+              seckillPrice: 199,
+              originalPrice: 299,
+              quota: 10,
+              sold: 10,
+              remaining: 0,
+              limitPerUser: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    renderSeckill();
+
+    const soldOutBtn = await screen.findByRole('button', { name: 'Sold out: Interactive Cat Fountain' });
+    expect(soldOutBtn).toBeDisabled();
+    const regularLink = document.querySelector('[data-seckill-regular-link="888"]') as HTMLAnchorElement | null;
+    expect(regularLink).not.toBeNull();
+    expect(regularLink?.getAttribute('href')).toBe('/products/888');
+  });
 });

@@ -4213,4 +4213,63 @@ const { adminApi } = require('./admin');
 
     await expect(orderApi.claimGuestOrder({})).rejects.toThrow('Order number or claimAll is required');
   });
+
+  it('covers Round 3 storefront endpoints (Q&A helpful/sort/search, return-cancel, timeline, notification summary/clear-read, loyalty ledger)', async () => {
+    mockGet.mockResolvedValueOnce({ data: [{ id: 1, productId: 9, question: 'Waterproof?', helpfulCount: 3, userHasVotedHelpful: true, createdAt: '2026-12-01' }] });
+    await questionApi.getByProduct(9, { sort: 'helpful', search: 'waterproof' });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/product-questions/product/9',
+      expect.objectContaining({ params: { sort: 'helpful', search: 'waterproof' } }),
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { questionId: 1, helpfulCount: 4, helpful: true } });
+    await questionApi.toggleHelpful(1);
+    expect(mockPost).toHaveBeenLastCalledWith('/product-questions/1/helpful', null, {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 44, status: 'COMPLETED' } });
+    await orderApi.cancelReturn(44);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/44/return-cancel', undefined, {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 45, status: 'COMPLETED' } });
+    await orderApi.cancelReturn(45, { email: 'guest@example.com', orderNo: 'SO-45' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/45/return-cancel',
+      { email: 'guest@example.com', orderNo: 'SO-45' },
+      expect.anything(),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: [{ type: 'ORDER_CREATED', title: 'Created' }] });
+    await orderApi.getTimeline(44);
+    expect(mockGet).toHaveBeenLastCalledWith('/orders/44/timeline', {});
+
+    mockPost.mockResolvedValueOnce({ data: [{ type: 'ORDER_CREATED', title: 'Created' }] });
+    await orderApi.getTimeline(45, { email: 'guest@example.com', orderNo: 'SO-45' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/45/timeline',
+      { email: 'guest@example.com', orderNo: 'SO-45' },
+      expect.anything(),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: [] });
+    await notificationApi.getByUser(0, false, 1, 20, { type: 'ORDER', unreadOnly: true });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/notifications/me',
+      expect.objectContaining({ params: { page: 1, size: 20, type: 'ORDER', unreadOnly: true } }),
+    );
+
+    mockGet.mockResolvedValueOnce({ data: { total: 5, unread: 2, byType: { ORDER: 3 }, unreadByType: { ORDER: 1 } } });
+    await notificationApi.getSummary();
+    expect(mockGet).toHaveBeenLastCalledWith('/notifications/me/summary', {});
+
+    mockDelete.mockResolvedValueOnce({ data: { deletedCount: 3 } });
+    await notificationApi.clearRead();
+    expect(mockDelete).toHaveBeenLastCalledWith('/notifications/me/read', {});
+
+    mockGet.mockResolvedValueOnce({ data: { items: [], page: 0, size: 20, total: 0, totalPages: 0, hasNext: false } });
+    await loyaltyApi.getLedger({ page: 0, size: 20, eventType: 'ORDER_EARN' });
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/loyalty/me/ledger',
+      expect.objectContaining({ params: { page: 0, size: 20, eventType: 'ORDER_EARN' } }),
+    );
+  });
 });

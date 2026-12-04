@@ -19,6 +19,7 @@ jest.mock('../api/admin', () => ({
     getMyPermissions: jest.fn(),
     createCoupon: jest.fn(),
     updateCoupon: jest.fn(),
+    updateCouponStatus: jest.fn(),
   },
 }));
 
@@ -514,5 +515,45 @@ describe('CouponManagement mobile popup stacking guards', () => {
     expect(pageSource).toContain("import { useAdminPermissions } from '../hooks/useAdminPermissions';");
     expect(pageSource).toContain("t('common.permissionsLoadWarning')");
     expect(pageSource).toContain("t('common.retryPermissions')");
+  });
+
+  it('supports inline promo code copying and quick status toggle via updateCouponStatus', async () => {
+    mockAdminApi.getCoupons.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 42,
+            name: 'Holiday Deal',
+            code: 'PAW20',
+            couponType: 'DISCOUNT',
+            discountPercent: 80,
+            scope: 'PUBLIC',
+            status: 'INACTIVE',
+            claimedQuantity: 5,
+            totalQuantity: 100,
+          },
+        ],
+        total: 1,
+        page: 1,
+        size: 10,
+        totalPages: 1,
+      },
+    });
+    mockAdminApi.updateCouponStatus.mockResolvedValue({
+      data: { id: 42, status: 'ACTIVE' },
+    });
+
+    const { unmount } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
+
+    await screen.findByText('PAW20');
+    expect(document.querySelector('[data-copy-control="coupon-copy-42"]')).not.toBeNull();
+
+    const activateBtn = screen.getByRole('button', { name: /pages\.adminCoupons\.activateCoupon: Holiday Deal/i });
+    fireEvent.click(activateBtn);
+
+    await waitFor(() => {
+      expect(mockAdminApi.updateCouponStatus).toHaveBeenCalledWith(42, 'ACTIVE', expect.anything());
+    });
+    unmount();
   });
 });

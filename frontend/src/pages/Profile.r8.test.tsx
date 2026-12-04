@@ -8,16 +8,18 @@ import { addressApi, loyaltyApi, orderApi, petProfileApi, questionApi, reviewApi
 jest.mock('../api', () => ({
   addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), setDefault: jest.fn() },
   createApiAbortController: () => new AbortController(),
-  loyaltyApi: { getMyLoyalty: jest.fn(), redeemReward: jest.fn() },
+  loyaltyApi: { getMyLoyalty: jest.fn(), redeemReward: jest.fn(), getLedger: jest.fn() },
   orderApi: {
     getMinePage: jest.fn(),
     getMySummary: jest.fn(),
     getItems: jest.fn(),
+    getTimeline: jest.fn(),
     getByOrderNo: jest.fn(),
     getById: jest.fn(),
     getClaimableGuestOrders: jest.fn(),
     claimGuestOrder: jest.fn(),
     cancel: jest.fn(),
+    cancelReturn: jest.fn(),
     confirm: jest.fn(),
     previewReturn: jest.fn(),
     reorder: jest.fn(),
@@ -554,6 +556,114 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
     fireEvent.click(document.getElementById('profile-tab-questions') as HTMLButtonElement);
     expect(await screen.findByText('Is it safe for senior dogs?')).toBeInTheDocument();
     expect(screen.getByText('Yes, formulated for all adult and senior life stages.')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('supports paginated loyalty ledger event filtering, load-more, and return withdrawal', async () => {
+    (orderApi.getMinePage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 702,
+            orderNo: 'SO-RET-702',
+            status: 'RETURN_REQUESTED',
+            totalAmount: 210,
+            createdAt: '2026-12-01T10:00:00',
+            returnReason: 'Ordered wrong color',
+            returnable: false,
+          },
+        ],
+        total: 1,
+        page: 0,
+        size: 20,
+        totalPages: 1,
+        hasNext: false,
+      },
+    });
+    (orderApi.cancelReturn as jest.Mock).mockResolvedValueOnce({
+      data: { id: 702, orderNo: 'SO-RET-702', status: 'COMPLETED', totalAmount: 210, createdAt: '2026-12-01T10:00:00' },
+    });
+    (loyaltyApi.getMyLoyalty as jest.Mock).mockResolvedValue({
+      data: {
+        pointsBalance: 850,
+        lifetimePoints: 1200,
+        lifetimeSpend: 1200,
+        tier: 'SILVER',
+        tierMultiplier: 1.25,
+        nextTier: 'GOLD',
+        spendToNextTier: 800,
+        rewardCatalog: [],
+        recentLedger: [],
+      },
+    });
+    (loyaltyApi.getLedger as jest.Mock).mockImplementation((params?: { page?: number; eventType?: string }) => {
+      if (params?.eventType === 'ORDER_EARN') {
+        return Promise.resolve({
+          data: {
+            items: [{ id: 901, deltaPoints: 200, balanceAfter: 850, eventType: 'ORDER_EARN', description: 'Order #SO-1', createdAt: '2026-12-02T10:00:00' }],
+            page: 0,
+            size: 20,
+            total: 1,
+            totalPages: 1,
+            hasNext: false,
+          },
+        });
+      }
+      if (params?.page === 1) {
+        return Promise.resolve({
+          data: {
+            items: [{ id: 902, deltaPoints: -100, balanceAfter: 650, eventType: 'REDEEM_COUPON', description: 'Redeemed voucher', createdAt: '2026-11-30T10:00:00' }],
+            page: 1,
+            size: 20,
+            total: 2,
+            totalPages: 2,
+            hasNext: false,
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          items: [{ id: 901, deltaPoints: 200, balanceAfter: 850, eventType: 'ORDER_EARN', description: 'Order #SO-1', createdAt: '2026-12-02T10:00:00' }],
+          page: 0,
+          size: 20,
+          total: 2,
+          totalPages: 2,
+          hasNext: true,
+        },
+      });
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const withdrawBtn = await screen.findByRole('button', { name: /pages\.orderTracking\.withdrawReturn: SO-RET-702/i });
+    fireEvent.click(withdrawBtn);
+    const confirmBtns = await screen.findAllByRole('button', { name: /pages\.orderTracking\.withdrawReturn/i });
+    fireEvent.click(confirmBtns[confirmBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(orderApi.cancelReturn).toHaveBeenCalledWith(702);
+    });
+
+    fireEvent.click(document.getElementById('profile-tab-rewards') as HTMLButtonElement);
+    expect(await screen.findByText('Order #SO-1')).toBeInTheDocument();
+
+    const loadMoreBtn = document.querySelector('[data-loyalty-ledger-load-more="true"]') as HTMLButtonElement;
+    expect(loadMoreBtn).not.toBeNull();
+    fireEvent.click(loadMoreBtn);
+
+    expect(await screen.findByText('Redeemed voucher')).toBeInTheDocument();
+
+    fireEvent.click(document.querySelector('[data-ledger-filter="ORDER_EARN"]') as HTMLButtonElement);
+    await waitFor(() => {
+      expect(loyaltyApi.getLedger).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 0, eventType: 'ORDER_EARN' }),
+        expect.anything(),
+      );
+    });
     unmount();
   });
 });

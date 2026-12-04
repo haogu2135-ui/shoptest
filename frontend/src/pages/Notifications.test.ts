@@ -206,4 +206,16 @@ describe('Notifications modularization', () => {
     expect(panels).toContain('className="notifications-page__headerTitle"');
     expect(panels).not.toContain("style={{ fontSize: '1rem'");
   });
+
+  it('wires server notification summary, type/unreadOnly filtering, and clear-read cleanup', () => {
+    const page = readNotificationsPage();
+    const panels = fs.readFileSync(path.resolve(__dirname, 'notificationsPanels.tsx'), 'utf8');
+
+    expect(page).toContain('notificationApi.getSummary');
+    expect(page).toContain('notificationApi.clearRead');
+    expect(page).toContain('unreadOnly: true');
+    expect(page).toContain('type: activeFilter');
+    expect(panels).toContain('data-notifications-clear-read="true"');
+    expect(panels).toContain("quickFilter === 'STOCK_ALERT'");
+  });
 });

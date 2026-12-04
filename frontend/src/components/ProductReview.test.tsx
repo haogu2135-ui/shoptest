@@ -707,4 +707,45 @@ describe('ProductReview social proof, helpful upvote, and lightbox', () => {
     expect(await screen.findByRole('button', { name: 'pages.review.reportedBadge' })).toBeDisabled();
     window.localStorage.removeItem('token');
   });
+
+  it('filters reviews by keyword search and clears back to all reviews', async () => {
+    render(
+      <MemoryRouter>
+        <ProductReview
+          productId={55}
+          reviews={[
+            {
+              id: 201,
+              productId: 55,
+              rating: 5,
+              comment: 'Fits my corgi snugly and very waterproof',
+              username: 'alice',
+              createdAt: '2026-12-01T10:00:00Z',
+              helpfulCount: 3,
+            },
+            {
+              id: 202,
+              productId: 55,
+              rating: 4,
+              comment: 'Quiet motor and bright LED indicator',
+              username: 'bob',
+              createdAt: '2026-12-02T10:00:00Z',
+              helpfulCount: 1,
+            },
+          ]}
+          reviewableOrders={[]}
+          onAddReview={jest.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const searchInput = screen.getByLabelText('pages.review.searchAriaLabel');
+    fireEvent.change(searchInput, { target: { value: 'waterproof' } });
+
+    expect(screen.getByText('Fits my corgi snugly and very waterproof')).toBeInTheDocument();
+    expect(screen.queryByText('Quiet motor and bright LED indicator')).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    expect(screen.getByText('Quiet motor and bright LED indicator')).toBeInTheDocument();
+  });
 });

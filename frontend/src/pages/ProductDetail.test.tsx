@@ -70,6 +70,7 @@ jest.mock('../api', () => ({
   questionApi: {
     ask: jest.fn(),
     getByProduct: jest.fn(),
+    toggleHelpful: jest.fn(),
   },
   reviewApi: {
     create: jest.fn(),
@@ -2193,5 +2194,59 @@ describe('ProductDetail polish and server review pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: "Which size fits my pet's weight and measurements?" }));
     const textarea = screen.getByLabelText('pages.ask.title: Smart feeder bowl') as HTMLTextAreaElement;
     expect(textarea.value).toBe("Which size fits my pet's weight and measurements?");
+  });
+
+  it('supports Q&A helpful upvote toggling and sorting by most helpful', async () => {
+    window.localStorage.setItem('token', 'qa-token');
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: loadedProduct });
+    (questionApi.getByProduct as jest.Mock).mockImplementation((_id: number, params?: { sort?: string }) => {
+      if (params?.sort === 'helpful') {
+        return Promise.resolve({
+          data: [
+            { id: 12, productId: 101, question: 'Does it fit giant breeds?', answer: 'Yes, up to 40kg.', createdAt: '2026-05-02T10:00:00Z', helpfulCount: 9, userHasVotedHelpful: false },
+            { id: 11, productId: 101, question: 'Is it loud?', answer: 'Very quiet.', createdAt: '2026-05-01T10:00:00Z', helpfulCount: 1, userHasVotedHelpful: false },
+          ],
+        });
+      }
+      return Promise.resolve({
+        data: [
+          { id: 11, productId: 101, question: 'Is it loud?', answer: 'Very quiet.', createdAt: '2026-05-01T10:00:00Z', helpfulCount: 1, userHasVotedHelpful: false },
+          { id: 12, productId: 101, question: 'Does it fit giant breeds?', answer: 'Yes, up to 40kg.', createdAt: '2026-05-02T10:00:00Z', helpfulCount: 9, userHasVotedHelpful: false },
+        ],
+      });
+    });
+    (questionApi.toggleHelpful as jest.Mock).mockResolvedValueOnce({
+      data: { questionId: 11, helpfulCount: 2, helpful: true },
+    });
+
+    renderProductDetail();
+    await screen.findByRole('heading', { name: 'Smart feeder bowl' });
+    const scrollWarmupListener = (addAppScrollListener as jest.Mock).mock.calls[0]?.[0] as (() => void) | undefined;
+    if (scrollWarmupListener) {
+      act(() => {
+        scrollWarmupListener();
+      });
+    }
+
+    await screen.findByText('Is it loud?');
+    const voteBtn = screen.getByRole('button', { name: /pages\.review\.helpfulCount:count=1: Is it loud\?/i });
+    fireEvent.click(voteBtn);
+
+    await waitFor(() => {
+      expect(questionApi.toggleHelpful).toHaveBeenCalledWith(11);
+    });
+    await screen.findByRole('button', { name: /pages\.review\.helpfulCount:count=2: Is it loud\?/i });
+
+    const sortTrigger = screen.getByRole('button', { name: /pages\.productDetail\.qaSortLabel/i });
+    fireEvent.click(sortTrigger);
+    fireEvent.click(await screen.findByRole('option', { name: 'pages.productDetail.qaSortHelpful' }));
+
+    await waitFor(() => {
+      expect(questionApi.getByProduct).toHaveBeenCalledWith(
+        101,
+        expect.objectContaining({ sort: 'helpful' }),
+      );
+    });
+    window.localStorage.removeItem('token');
   });
 });

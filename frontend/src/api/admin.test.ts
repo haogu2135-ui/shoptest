@@ -353,5 +353,10 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
         },
       }),
     );
+
+    mockPut.mockResolvedValueOnce({ data: { id: 19, status: 'INACTIVE' } });
+    const statusRes = await adminApi.updateCouponStatus(19, 'INACTIVE');
+    expect(statusRes.data).toEqual({ id: 19, status: 'INACTIVE' });
+    expect(mockPut).toHaveBeenCalledWith('/admin/coupons/19/status', { status: 'INACTIVE' });
   });
 });
