@@ -2429,7 +2429,7 @@ public class AdminController {
     }
 
     @PutMapping("/products/{id}/stock")
-    public ResponseEntity<?> updateProductStock(@PathVariable Long id,
+    public ResponseEntity<?> adjustProductStock(@PathVariable Long id,
                                                 @Valid @RequestBody(required = false) AdminProductStockUpdateRequest body,
                                                 Authentication authentication,
                                                 HttpServletRequest request) {

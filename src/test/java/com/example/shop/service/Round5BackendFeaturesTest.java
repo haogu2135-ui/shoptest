@@ -433,14 +433,14 @@ class Round5BackendFeaturesTest {
         AdminProductStockUpdateRequest badMode = new AdminProductStockUpdateRequest();
         badMode.setMode("MULTIPLY");
         badMode.setAmount(5);
-        assertEquals(400, adminController.updateProductStock(91L, badMode, adminAuth(1L), req).getStatusCodeValue());
+        assertEquals(400, adminController.adjustProductStock(91L, badMode, adminAuth(1L), req).getStatusCodeValue());
 
         AdminProductStockUpdateRequest valid = new AdminProductStockUpdateRequest();
         valid.setMode("set");
         valid.setAmount(20);
-        assertEquals(404, adminController.updateProductStock(999L, valid, adminAuth(1L), req).getStatusCodeValue());
+        assertEquals(404, adminController.adjustProductStock(999L, valid, adminAuth(1L), req).getStatusCodeValue());
 
-        ResponseEntity<?> ok = adminController.updateProductStock(91L, valid, adminAuth(1L), req);
+        ResponseEntity<?> ok = adminController.adjustProductStock(91L, valid, adminAuth(1L), req);
         assertEquals(200, ok.getStatusCodeValue());
         Map<?, ?> payload = assertInstanceOf(Map.class, ok.getBody());
         assertEquals(91L, payload.get("id"));
