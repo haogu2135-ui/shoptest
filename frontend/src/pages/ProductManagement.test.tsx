@@ -115,6 +115,10 @@ describe('ProductManagement source contracts', () => {
     expect(source).toContain("value: 'SET_ORIGINAL_PRICE'");
     expect(source).toContain("value: 'SET_CATEGORY'");
     expect(source).toContain("value: 'SET_FEATURED'");
+    expect(source).toContain("value: 'SET_STATUS'");
+    expect(source).toContain('adminApi.updateProductFeatured(record.id, !record.isFeatured)');
+    expect(source).toContain("handleBatchProductStatus('ON_SALE')");
+    expect(source).toContain("handleBatchProductStatus('OFF_SALE')");
     expect(source).toContain('prefix={BASE_CURRENCY}');
   });
 

@@ -19,6 +19,7 @@ jest.mock('../api/admin', () => ({
     getAbandonedCarts: jest.fn(),
     remindAbandonedCarts: jest.fn(),
     getReturnAnalytics: jest.fn(),
+    exportAnalyticsCsv: jest.fn(),
   },
 }));
 
@@ -1582,6 +1583,21 @@ describe('AdminDashboard mobile layout regression guards', () => {
     );
 
     const secondPanel = await screen.findByTestId('admin-dashboard-return-analytics');
+    (adminApi.exportAnalyticsCsv as jest.Mock).mockResolvedValueOnce({
+      data: new Blob(['metric,value\n'], { type: 'text/csv' }),
+      truncated: false,
+      returnedCount: 1,
+      exportLimit: 5000,
+    });
+    const exportReturnsBtn = await screen.findByTestId('admin-dashboard-export-returns-csv');
+    fireEvent.click(exportReturnsBtn);
+    await waitFor(() => {
+      expect(adminApi.exportAnalyticsCsv).toHaveBeenCalledWith(expect.objectContaining({
+        report: 'returns',
+        days: 7,
+      }));
+    });
+
     const inspectBtn = await within(secondPanel).findByRole('button', { name: 'Inspect product: Reflective Dog Harness' });
     fireEvent.click(inspectBtn);
     expect(await screen.findByTestId('route-probe')).toHaveTextContent('/admin/products?keyword=Reflective%20Dog%20Harness');

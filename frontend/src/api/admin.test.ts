@@ -377,5 +377,31 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
     const stockRes = await adminApi.adjustProductStock(101, { mode: 'INCREASE', amount: 7 });
     expect(stockRes.data.stock).toBe(10);
     expect(mockPut).toHaveBeenCalledWith('/admin/products/101/stock', { mode: 'INCREASE', amount: 7 });
+
+    mockGet.mockResolvedValueOnce({
+      data: { totalProducts: 20, activeProducts: 15, inactiveProducts: 3, pendingProducts: 2, featuredProducts: 5, lowStockProducts: 4, outOfStockProducts: 1 },
+    });
+    const catalogSummaryRes = await adminApi.getProductCatalogSummary();
+    expect(catalogSummaryRes.data.featuredProducts).toBe(5);
+    expect(mockGet).toHaveBeenCalledWith('/admin/products/summary', {});
+
+    mockPut.mockResolvedValueOnce({ data: { id: 101, featured: true, product: { id: 101, isFeatured: true } } });
+    const featuredRes = await adminApi.updateProductFeatured(101, true);
+    expect(featuredRes.data.featured).toBe(true);
+    expect(mockPut).toHaveBeenCalledWith('/admin/products/101/featured', { featured: true });
+
+    mockPost.mockResolvedValueOnce({ data: { mode: 'SET_STATUS', updatedCount: 2, requestedCount: 2, updatedIds: [101, 102], failedIds: [], max: 100 } });
+    await adminApi.batchUpdateProducts({ productIds: [101, 102], mode: 'SET_STATUS', value: 'ON_SALE' });
+    expect(mockPost).toHaveBeenCalledWith('/admin/products/batch-update', { productIds: [101, 102], mode: 'SET_STATUS', value: 'ON_SALE' });
+
+    mockGet.mockResolvedValueOnce({
+      data: new Blob(['metric,value\n'], { type: 'text/csv' }),
+      headers: { 'x-export-truncated': 'false', 'x-export-returned': '1', 'x-export-limit': '5000' },
+    });
+    await adminApi.exportAnalyticsCsv({ report: 'returns', days: 30 });
+    expect(mockGet).toHaveBeenCalledWith('/admin/analytics/export', {
+      params: { report: 'returns', days: 30 },
+      responseType: 'blob',
+    });
   });
 });

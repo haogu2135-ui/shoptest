@@ -4373,4 +4373,54 @@ const { adminApi } = require('./admin');
       expect.anything(),
     );
   });
+
+  it('wires Round 6 browsingHistoryApi, cartApi.getSummary, and wishlistApi filters/summary/clear', async () => {
+    const {
+      browsingHistoryApi,
+      cartApi,
+      wishlistApi,
+    } = require('./storefront');
+
+    mockGet.mockResolvedValueOnce({ data: [{ productId: 501, productName: 'Salmon Kibble' }] });
+    await browsingHistoryApi.getMine({ inStockOnly: true, keyword: 'kibble', limit: 20 });
+    expect(mockGet).toHaveBeenLastCalledWith('/browsing-history/me', {
+      params: { inStockOnly: true, keyword: 'kibble', limit: 20 },
+    });
+
+    mockPost.mockResolvedValueOnce({ data: { productId: 501, viewCount: 2 } });
+    await browsingHistoryApi.record(501);
+    expect(mockPost).toHaveBeenLastCalledWith('/browsing-history/me/501', null, {});
+
+    mockPost.mockResolvedValueOnce({ data: [{ productId: 501 }, { productId: 502 }] });
+    await browsingHistoryApi.sync([501, 502]);
+    expect(mockPost).toHaveBeenLastCalledWith('/browsing-history/me/sync', { productIds: [501, 502] }, {});
+
+    mockDelete.mockResolvedValueOnce({ data: { message: 'Removed' } });
+    await browsingHistoryApi.remove(501);
+    expect(mockDelete).toHaveBeenLastCalledWith('/browsing-history/me/501');
+
+    mockDelete.mockResolvedValueOnce({ data: { message: 'Cleared', deleted: 2 } });
+    await browsingHistoryApi.clear();
+    expect(mockDelete).toHaveBeenLastCalledWith('/browsing-history/me');
+
+    mockGet.mockResolvedValueOnce({ data: { itemCount: 3, subtotal: 450, freeShippingQualified: false } });
+    await cartApi.getSummary();
+    expect(mockGet).toHaveBeenLastCalledWith('/cart/me/summary', {});
+
+    mockGet.mockResolvedValueOnce({ data: [{ id: 1, productId: 77 }] });
+    await wishlistApi.getByUser(0, { inStockOnly: true, onSaleOnly: true, keyword: 'bed' });
+    expect(mockGet).toHaveBeenLastCalledWith('/wishlist/me', {
+      params: { inStockOnly: true, onSaleOnly: true, keyword: 'bed' },
+    });
+
+    mockGet.mockResolvedValueOnce({ data: { totalCount: 4, inStockCount: 3, outOfStockCount: 1, onSaleCount: 2, totalSavings: 45 } });
+    const wishlistSummary = await wishlistApi.getSummary();
+    expect(wishlistSummary.data.totalCount).toBe(4);
+    expect(mockGet).toHaveBeenLastCalledWith('/wishlist/me/summary', {});
+
+    mockDelete.mockResolvedValueOnce({ data: { deleted: 4 } });
+    const clearedWishlist = await wishlistApi.clear();
+    expect(clearedWishlist.data.deleted).toBe(4);
+    expect(mockDelete).toHaveBeenLastCalledWith('/wishlist/me/clear');
+  });
 });

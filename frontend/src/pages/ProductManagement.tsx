@@ -799,6 +799,7 @@ const ProductManagement: React.FC = () => {
   const [batchEditOriginalPrice, setBatchEditOriginalPrice] = useState<number | null>(null);
   const [batchEditCategoryId, setBatchEditCategoryId] = useState<number | undefined>(undefined);
   const [batchEditFeatured, setBatchEditFeatured] = useState(true);
+  const [batchEditStatus, setBatchEditStatus] = useState<string>('ON_SALE');
   const [batchEditSubmitting, setBatchEditSubmitting] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -1437,7 +1438,11 @@ const ProductManagement: React.FC = () => {
       return;
     }
     try {
-      await adminApi.updateProduct(record.id, { ...record, isFeatured: !record.isFeatured });
+      if (typeof adminApi.updateProductFeatured === 'function') {
+        await adminApi.updateProductFeatured(record.id, !record.isFeatured);
+      } else {
+        await adminApi.updateProduct(record.id, { ...record, isFeatured: !record.isFeatured });
+      }
       message.success(record.isFeatured ? t('pages.productAdmin.unfeatured') : t('pages.productAdmin.featured'));
       fetchProducts();
     } catch (err: unknown) {
@@ -1511,6 +1516,7 @@ const ProductManagement: React.FC = () => {
     setBatchEditOriginalPrice(null);
     setBatchEditCategoryId(undefined);
     setBatchEditFeatured(true);
+    setBatchEditStatus('ON_SALE');
     setBatchEditOpen(true);
   };
 
@@ -1534,7 +1540,7 @@ const ProductManagement: React.FC = () => {
     }
     if (batchEditSubmitting) return;
 
-    let value: number | boolean | null = null;
+    let value: number | string | boolean | null = null;
     if (batchEditMode === 'SET_PRICE') {
       if (batchEditPrice === null || !Number.isFinite(batchEditPrice) || batchEditPrice <= 0) {
         message.error(t('pages.productAdmin.batchEditFailed'));
@@ -1564,6 +1570,12 @@ const ProductManagement: React.FC = () => {
         return;
       }
       value = batchEditCategoryId;
+    } else if (batchEditMode === 'SET_STATUS') {
+      if (!batchEditStatus) {
+        message.error(t('pages.productAdmin.batchEditFailed'));
+        return;
+      }
+      value = batchEditStatus;
     } else {
       value = Boolean(batchEditFeatured);
     }
@@ -2556,6 +2568,8 @@ const ProductManagement: React.FC = () => {
   const statusFilterLabel = `${pageLabel}: ${t('pages.productAdmin.reviewStatus')}`;
   const batchApproveActionLabel = `${t('pages.productAdmin.batchApprove')}: ${selectedVisibleProductIds.length}`;
   const batchRejectActionLabel = `${t('pages.productAdmin.batchReject')}: ${selectedVisibleProductIds.length}`;
+  const batchOnSaleActionLabel = `${t('pages.productAdmin.batchOnSale')}: ${selectedVisibleProductIds.length}`;
+  const batchOffSaleActionLabel = `${t('pages.productAdmin.batchOffSale')}: ${selectedVisibleProductIds.length}`;
   const batchEditActionLabel = t('pages.productAdmin.batchEditButton', { count: selectedVisibleProductIds.length });
   const selectAllVisibleProductsLabel = t('pages.productAdmin.selectAllVisibleProducts');
   const downloadTemplateActionLabel = `${pageLabel}: ${t('pages.productAdmin.downloadTemplate')}`;
@@ -2774,6 +2788,36 @@ const ProductManagement: React.FC = () => {
             >
               <ShopButton disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || !!batchStatusUpdating} loading={batchStatusUpdating === 'REJECTED'} danger aria-label={batchRejectActionLabel} title={batchRejectActionLabel}>
                 {t('pages.productAdmin.batchReject')}
+              </ShopButton>
+            </ShopPopconfirm>
+          ) : null}
+          {canChangeProductStatus ? (
+            <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
+              title={t('pages.productAdmin.batchOnSaleConfirm', { count: selectedVisibleProductIds.length })}
+              onConfirm={() => handleBatchProductStatus('ON_SALE')}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || !!batchStatusUpdating}
+              okButtonProps={{ disabled: productActionDisabled, 'aria-label': batchOnSaleActionLabel, title: batchOnSaleActionLabel }}
+              cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${batchOnSaleActionLabel}`, title: `${t('common.cancel')}: ${batchOnSaleActionLabel}` }}
+            >
+              <ShopButton disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || !!batchStatusUpdating} loading={batchStatusUpdating === 'ON_SALE'} aria-label={batchOnSaleActionLabel} title={batchOnSaleActionLabel}>
+                {t('pages.productAdmin.batchOnSale')}
+              </ShopButton>
+            </ShopPopconfirm>
+          ) : null}
+          {canChangeProductStatus ? (
+            <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
+              title={t('pages.productAdmin.batchOffSaleConfirm', { count: selectedVisibleProductIds.length })}
+              onConfirm={() => handleBatchProductStatus('OFF_SALE')}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || !!batchStatusUpdating}
+              okButtonProps={{ disabled: productActionDisabled, 'aria-label': batchOffSaleActionLabel, title: batchOffSaleActionLabel }}
+              cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${batchOffSaleActionLabel}`, title: `${t('common.cancel')}: ${batchOffSaleActionLabel}` }}
+            >
+              <ShopButton disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || !!batchStatusUpdating} loading={batchStatusUpdating === 'OFF_SALE'} aria-label={batchOffSaleActionLabel} title={batchOffSaleActionLabel}>
+                {t('pages.productAdmin.batchOffSale')}
               </ShopButton>
             </ShopPopconfirm>
           ) : null}
@@ -3860,6 +3904,7 @@ const ProductManagement: React.FC = () => {
                   { value: 'SET_ORIGINAL_PRICE', label: t('pages.productAdmin.batchEditModeSetOriginalPrice') },
                   { value: 'SET_CATEGORY', label: t('pages.productAdmin.batchEditModeSetCategory') },
                   { value: 'SET_FEATURED', label: t('pages.productAdmin.batchEditModeSetFeatured') },
+                  { value: 'SET_STATUS', label: t('pages.productAdmin.batchEditModeSetStatus') },
                 ]}
               />
             </Form.Item>
@@ -3925,6 +3970,23 @@ const ProductManagement: React.FC = () => {
                   checked={batchEditFeatured}
                   onChange={setBatchEditFeatured}
                   aria-label={t('pages.productAdmin.batchEditModeSetFeatured')}
+                />
+              ) : null}
+              {batchEditMode === 'SET_STATUS' ? (
+                <ShopSelect
+                  value={batchEditStatus}
+                  onChange={(value) => setBatchEditStatus(value || 'ON_SALE')}
+                  ariaLabel={t('pages.productAdmin.batchEditModeSetStatus')}
+                  title={t('pages.productAdmin.batchEditModeSetStatus')}
+                  popupClassName="shop-mobile-popup-layer"
+                  options={[
+                    { value: 'ON_SALE', label: t('pages.productAdmin.batchOnSale') },
+                    { value: 'OFF_SALE', label: t('pages.productAdmin.batchOffSale') },
+                    { value: 'ACTIVE', label: t('pages.productAdmin.approved') },
+                    { value: 'INACTIVE', label: t('status.INACTIVE') },
+                    { value: 'PENDING_REVIEW', label: t('pages.productAdmin.pending') },
+                    { value: 'REJECTED', label: t('pages.productAdmin.rejected') },
+                  ]}
                 />
               ) : null}
             </Form.Item>

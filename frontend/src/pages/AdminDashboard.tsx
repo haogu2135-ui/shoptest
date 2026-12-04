@@ -493,6 +493,7 @@ const AdminDashboard: React.FC = () => {
   const [abandonedLoading, setAbandonedLoading] = useState(false);
   const [abandonedRemindLoading, setAbandonedRemindLoading] = useState<'dryRun' | 'send' | null>(null);
   const [abandonedRemindConfirmOpen, setAbandonedRemindConfirmOpen] = useState(false);
+  const [exportingReturnsCsv, setExportingReturnsCsv] = useState(false);
   const { t, language } = useLanguage();
   const { formatMoney } = useMarket();
   const effectiveRole = (!token || !isAdminRole(user?.role))
@@ -1338,6 +1339,28 @@ const AdminDashboard: React.FC = () => {
     }
     message.success(t('pages.adminDashboard.exportSuccess'));
   };
+
+  const handleExportReturnsCsv = async () => {
+    if (exportingReturnsCsv || typeof adminApi?.exportAnalyticsCsv !== 'function') return;
+    setExportingReturnsCsv(true);
+    try {
+      const response = await adminApi.exportAnalyticsCsv({
+        report: 'returns',
+        ...(appliedCustomRange
+          ? { startDate: appliedCustomRange.startDate, endDate: appliedCustomRange.endDate }
+          : { days: trendDays }),
+      });
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        downloadBlob(response.data, `shopmx-returns-analytics-${dateStamp}.csv`);
+      }
+      message.success(t('pages.adminDashboard.exportSuccess'));
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('messages.operationFailed'), language));
+    } finally {
+      setExportingReturnsCsv(false);
+    }
+  };
   const renderScopeBadge = (scope: 'period' | 'allTime') => (
     <span className={`admin-dashboard__scopeBadge admin-dashboard__scopeBadge--${scope}`}>
       {scope === 'period' ? t('pages.adminDashboard.periodScopedBadge') : t('pages.adminDashboard.allTimeBadge')}
@@ -2003,7 +2026,22 @@ const AdminDashboard: React.FC = () => {
           <ShopCard
             className="admin-dashboard__panel"
             title={t('pages.adminDashboard.returnsAnalyticsTitle')}
-            extra={renderScopeBadge('period')}
+            extra={(
+              <ShopSpace size="small">
+                <ShopButton
+                  size="small"
+                  icon={<DownloadOutlined />}
+                  loading={exportingReturnsCsv}
+                  data-testid="admin-dashboard-export-returns-csv"
+                  aria-label={t('pages.adminDashboard.exportReturnsCsv')}
+                  title={t('pages.adminDashboard.exportReturnsCsv')}
+                  onClick={() => { void handleExportReturnsCsv(); }}
+                >
+                  {t('pages.adminDashboard.exportReturnsCsv')}
+                </ShopButton>
+                {renderScopeBadge('period')}
+              </ShopSpace>
+            )}
           >
             <div className="admin-ops-shell" data-testid="admin-dashboard-return-analytics">
               <ShopTypography.Text type="secondary">
