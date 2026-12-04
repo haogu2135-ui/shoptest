@@ -17,6 +17,8 @@ public interface CartModule {
 
     boolean updateQuantity(Long cartItemId, Integer quantity);
 
+    CartSpecsUpdateResult updateSelectedSpecs(Long userId, Long cartItemId, String selectedSpecs, Integer quantity);
+
     void removeFromCart(Long cartItemId);
 
     void removeFromCart(List<Long> cartItemIds, Authentication authentication);

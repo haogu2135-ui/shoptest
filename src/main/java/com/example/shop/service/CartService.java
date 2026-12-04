@@ -4,6 +4,7 @@ import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Product;
 import com.example.shop.module.cart.CartMergeItem;
 import com.example.shop.module.cart.CartModule;
+import com.example.shop.module.cart.CartSpecsUpdateResult;
 import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.security.SecurityUtils;
@@ -12,9 +13,11 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
@@ -26,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -287,6 +291,94 @@ public class CartService implements CartModule {
         cartItem.setUpdatedAt(LocalDateTime.now());
         cartItemMapper.update(cartItem);
         return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CartSpecsUpdateResult updateSelectedSpecs(Long userId, Long cartItemId, String selectedSpecs, Integer quantity) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        if (cartItemId == null || cartItemId <= 0) {
+            throw new IllegalArgumentException("Cart item is required");
+        }
+        CartItem sourceItem = cartItemMapper.findByIdForUpdate(cartItemId);
+        if (sourceItem == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cart item not found");
+        }
+        if (!userId.equals(sourceItem.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+        }
+        int currentQuantity = sourceItem.getQuantity() == null ? 1 : sourceItem.getQuantity();
+        int targetQuantity = quantity == null ? normalizeQuantity(currentQuantity) : normalizeQuantity(quantity);
+        Product product = requirePurchasableProduct(sourceItem.getProductId(), targetQuantity);
+
+        String normalizedSpecs = normalizeSelectedSpecs(selectedSpecs);
+        productVariantService.validateSelection(product, normalizedSpecs);
+        String canonicalSpecs = productVariantService.canonicalizeSelection(product, normalizedSpecs);
+        if (canonicalSpecs != null) {
+            normalizedSpecs = canonicalSpecs;
+        }
+        BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
+        if (resolvedPrice == null) {
+            throw new IllegalStateException("Invalid product price");
+        }
+        Integer availableStock = productVariantService.resolveStock(product, normalizedSpecs);
+
+        if (Objects.equals(sourceItem.getSelectedSpecs(), normalizedSpecs)) {
+            if (availableStock == null || availableStock < targetQuantity) {
+                throw new IllegalStateException("Insufficient stock for product: " + product.getName());
+            }
+            sourceItem.setQuantity(targetQuantity);
+            sourceItem.setPrice(resolvedPrice);
+            sourceItem.setUpdatedAt(LocalDateTime.now());
+            cartItemMapper.update(sourceItem);
+            return new CartSpecsUpdateResult(sourceItem.getId(), false);
+        }
+
+        CartItem targetItem = cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(
+                userId, sourceItem.getProductId(), normalizedSpecs);
+        if (targetItem != null && !Objects.equals(targetItem.getId(), sourceItem.getId())) {
+            return mergeCartItemSelectionIntoTarget(sourceItem, targetItem, product, targetQuantity, resolvedPrice, availableStock);
+        }
+
+        if (availableStock == null || availableStock < targetQuantity) {
+            throw new IllegalStateException("Insufficient stock for product: " + product.getName());
+        }
+        sourceItem.setSelectedSpecs(normalizedSpecs);
+        sourceItem.setQuantity(targetQuantity);
+        sourceItem.setPrice(resolvedPrice);
+        sourceItem.setUpdatedAt(LocalDateTime.now());
+        try {
+            cartItemMapper.updateSelection(sourceItem);
+            return new CartSpecsUpdateResult(sourceItem.getId(), false);
+        } catch (DuplicateKeyException duplicateKeyException) {
+            CartItem racedTarget = cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(
+                    userId, sourceItem.getProductId(), normalizedSpecs);
+            if (racedTarget == null || Objects.equals(racedTarget.getId(), sourceItem.getId())) {
+                throw duplicateKeyException;
+            }
+            return mergeCartItemSelectionIntoTarget(sourceItem, racedTarget, product, targetQuantity, resolvedPrice, availableStock);
+        }
+    }
+
+    private CartSpecsUpdateResult mergeCartItemSelectionIntoTarget(CartItem sourceItem,
+                                                                   CartItem targetItem,
+                                                                   Product product,
+                                                                   int sourceQuantity,
+                                                                   BigDecimal resolvedPrice,
+                                                                   Integer availableStock) {
+        int existingTargetQuantity = targetItem.getQuantity() == null ? 0 : targetItem.getQuantity();
+        int combinedQuantity = normalizeQuantity(existingTargetQuantity + sourceQuantity);
+        if (availableStock == null || availableStock < combinedQuantity) {
+            throw new IllegalStateException("Insufficient stock for product: " + product.getName());
+        }
+        targetItem.setQuantity(combinedQuantity);
+        targetItem.setPrice(resolvedPrice);
+        targetItem.setUpdatedAt(LocalDateTime.now());
+        cartItemMapper.update(targetItem);
+        cartItemMapper.deleteById(sourceItem.getId());
+        return new CartSpecsUpdateResult(targetItem.getId(), true);
     }
 
     @Transactional(rollbackFor = Exception.class)

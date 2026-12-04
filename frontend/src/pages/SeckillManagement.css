@@ -119,8 +119,8 @@
 }
 
 .admin-seckill__window span {
-  color: #758279;
-  font-size: 11px;
+  color: #55665c;
+  font-size: 12px;
 }
 
 .admin-seckill__window strong {
@@ -188,8 +188,8 @@
 
 .admin-seckill__price del {
   margin-left: 5px;
-  color: #8b968e;
-  font-size: 11px;
+  color: #55665c;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -208,8 +208,8 @@
 }
 
 .admin-seckill__itemMeta {
-  color: #637268;
-  font-size: 11px;
+  color: #55665c;
+  font-size: 12px;
   line-height: 1.35;
 }
 

@@ -4837,8 +4837,20 @@ body .profile-popconfirm.shop-popconfirm {
   color: #0e3a29;
 }
 
+.profile-order-card__copyBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
 .profile-order-card__copyBtn[data-copied='true'] {
   background: #124734;
   border-color: #124734;
   color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .profile-order-card__copyBtn {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
 }

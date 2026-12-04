@@ -27,6 +27,8 @@ public interface CartItemMapper {
     int insert(CartItem cartItem);
     
     int update(CartItem cartItem);
+
+    int updateSelection(CartItem cartItem);
     
     int deleteById(Long id);
 

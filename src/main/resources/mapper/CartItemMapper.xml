@@ -103,6 +103,15 @@
         WHERE id = #{id}
     </update>
 
+    <update id="updateSelection" parameterType="com.example.shop.entity.CartItem">
+        UPDATE cart_items
+        SET selected_specs = #{selectedSpecs},
+            quantity = #{quantity},
+            price = #{price},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
     <delete id="deleteById">
         DELETE FROM cart_items WHERE id = #{id}
     </delete>

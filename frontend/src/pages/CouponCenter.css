@@ -5805,8 +5805,8 @@ ul.coupon-wallet__list {
 }
 
 .coupon-center-page__codeLabel {
-  color: #4f6457;
-  font-size: 11px;
+  color: #3f5147;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -5826,13 +5826,13 @@ ul.coupon-wallet__list {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 1px 8px;
+  min-height: 28px;
+  padding: 2px 10px;
   border: 1px solid #c4dccb;
   border-radius: 999px;
   background: #ffffff;
   color: #124734;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -5846,8 +5846,20 @@ ul.coupon-wallet__list {
   color: #0e3a29;
 }
 
+.coupon-center-page__codeCopyBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
 .coupon-center-page__codeCopyBtn[data-copied='true'] {
   background: #124734;
   border-color: #124734;
   color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .coupon-center-page__codeCopyBtn {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
 }

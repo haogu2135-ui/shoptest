@@ -7,6 +7,7 @@ import com.example.shop.entity.CartItem;
 import com.example.shop.module.cart.CartMergeItem;
 import com.example.shop.module.cart.CartMergeResult;
 import com.example.shop.module.cart.CartModule;
+import com.example.shop.module.cart.CartSpecsUpdateResult;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.SavedCartItemService;
@@ -142,6 +143,32 @@ public class CartController {
                 return ResponseEntity.notFound().build();
             }
             return ResponseEntity.ok().build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/me/{cartItemId}/specs")
+    public ResponseEntity<?> updateMyCartItemSpecs(@PathVariable @Min(1) Long cartItemId,
+                                                   @Valid @RequestBody(required = false) CartSpecsUpdateRequest request,
+                                                   Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        if (request == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Cart specs payload is required"));
+        }
+        try {
+            CartSpecsUpdateResult result = cartService.updateSelectedSpecs(
+                    userId, cartItemId, request.getSelectedSpecs(), request.getQuantity());
+            List<CartItemResponse> items = toResponses(cartService.getCartItems(userId));
+            CartItemResponse updatedItem = items.stream()
+                    .filter(entry -> entry.getId() != null && entry.getId().equals(result.getItemId()))
+                    .findFirst()
+                    .orElse(null);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("item", updatedItem);
+            body.put("items", items);
+            body.put("merged", result.isMerged());
+            return ResponseEntity.ok(body);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -353,6 +380,16 @@ public class CartController {
         public void setItems(List<CartMergeItem> items) {
             this.items = items;
         }
+    }
+
+    @Data
+    public static class CartSpecsUpdateRequest {
+        @Size(max = MAX_SELECTED_SPECS_LENGTH)
+        private String selectedSpecs;
+
+        @Min(1)
+        @Max(MAX_CART_REQUEST_QUANTITY)
+        private Integer quantity;
     }
 
     @Data

@@ -2242,8 +2242,20 @@
   color: #0e3a29;
 }
 
+.order-tracking-page__copyBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
 .order-tracking-page__copyBtn[data-copied='true'] {
   background: #124734;
   border-color: #124734;
   color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .order-tracking-page__copyBtn {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
 }
