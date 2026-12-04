@@ -117,10 +117,18 @@ export const profileOrderLabel = (order: Pick<OrderCustomer, 'id' | 'orderNo'>) 
 export const sortOrdersNewestFirst = (items: OrderCustomer[]) =>
   [...items].sort((left, right) => getOrderSortTime(right) - getOrderSortTime(left) || right.id - left.id);
 
-export const PROFILE_TAB_KEYS = ['info', 'addresses', 'orders', 'pets', 'rewards'] as const;
+export const PROFILE_TAB_KEYS = ['info', 'addresses', 'orders', 'pets', 'rewards', 'reviews', 'questions'] as const;
 export const PROFILE_MOBILE_ENTRY_TAB_KEYS = ['orders', 'addresses', 'info', 'pets', 'rewards'] as const;
 export const normalizeProfileTab = (value: string | null) =>
-  value === 'info' || value === 'addresses' || value === 'orders' || value === 'pets' || value === 'rewards' ? value : null;
+  value === 'info'
+  || value === 'addresses'
+  || value === 'orders'
+  || value === 'pets'
+  || value === 'rewards'
+  || value === 'reviews'
+  || value === 'questions'
+    ? value
+    : null;
 
 export const PROFILE_REORDER_REASON_KEYS = new Set([
   'PRODUCT_NOT_FOUND',
@@ -279,11 +287,12 @@ export const filterProfileOrders = (params: {
   orderSearchText: string;
   orderItemsByOrderId: Record<number, OrderItemCustomer[]>;
   resolveItemName: (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => string;
+  serverKeywordApplied?: boolean;
 }) => {
   const normalizedSearchText = params.orderSearchText.trim().toLowerCase();
   const filteredOrders = params.orders.filter((order) => {
     if (!matchesProfileOrderFilter(order, params.orderStatusFilter)) return false;
-    if (!normalizedSearchText) return true;
+    if (params.serverKeywordApplied || !normalizedSearchText) return true;
     for (const value of [order.orderNo, order.id, order.trackingNumber, order.shippingAddress]) {
       if (String(value || '').toLowerCase().includes(normalizedSearchText)) return true;
     }

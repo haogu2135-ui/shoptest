@@ -37,6 +37,7 @@ const DEFAULT_PAGE_SIZE = 20;
 const REVIEW_REPLY_MAX_LENGTH = 1000;
 const REVIEW_STATUS_KEYS = new Set(['PENDING', 'APPROVED', 'HIDDEN']);
 type ReviewQuickFilter = 'LOW_RATING' | 'NEEDS_REPLY';
+type ReviewQuickFilterState = ReviewQuickFilter | 'REPORTED';
 
 const ReviewManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -51,7 +52,7 @@ const ReviewManagement: React.FC = () => {
   const [selectedReviewIds, setSelectedReviewIds] = useState<React.Key[]>([]);
   const [batchModerating, setBatchModerating] = useState<'APPROVED' | 'HIDDEN' | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
-  const [quickFilter, setQuickFilter] = useState<ReviewQuickFilter | undefined>();
+  const [quickFilter, setQuickFilter] = useState<ReviewQuickFilterState | undefined>();
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [pageState, setPageState] = useState({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, totalPages: 0 });
@@ -96,8 +97,9 @@ const ReviewManagement: React.FC = () => {
     const lowRating = summaryNumber('LOW_RATING');
     const needsReply = summaryNumber('NEEDS_REPLY');
     const approved = summaryNumber('APPROVED');
+    const reported = summaryNumber('REPORTED') || summaryNumber('reportedReviews');
     const averageRating = summaryNumber('AVERAGE_RATING');
-    return { pending, lowRating, needsReply, approved, averageRating };
+    return { pending, lowRating, needsReply, approved, reported, averageRating };
   }, [reviewSummary]);
   const visibleReviews = reviews;
   const selectedVisibleReviewIds = useMemo(() => {
@@ -106,7 +108,7 @@ const ReviewManagement: React.FC = () => {
       .map((key) => Number(key))
       .filter((id) => Number.isInteger(id) && visibleIdSet.has(id));
   }, [selectedReviewIds, visibleReviews]);
-  const toggleQuickFilter = useCallback((nextQuickFilter: ReviewQuickFilter) => {
+  const toggleQuickFilter = useCallback((nextQuickFilter: ReviewQuickFilterState) => {
     setQuickFilter((prev) => (prev === nextQuickFilter ? undefined : nextQuickFilter));
   }, []);
   const toggleApprovedQuickFilter = useCallback(() => {
@@ -179,6 +181,14 @@ const ReviewManagement: React.FC = () => {
         totalPages: res.data.totalPages || 0,
       });
       setReviewSummary(res.data.summary || {});
+      if (typeof adminApi.getReviewSummary === 'function') {
+        void Promise.resolve(adminApi.getReviewSummary({ signal: abortController.signal }))
+          .then((summaryRes) => {
+            if (!isCurrentRequest() || !summaryRes?.data) return;
+            setReviewSummary((prev) => ({ ...prev, ...summaryRes.data }));
+          })
+          .catch(() => null);
+      }
       setReviewSnapshotLoaded(true);
       setLoadError(null);
     } catch (err: unknown) {
@@ -414,9 +424,19 @@ const ReviewManagement: React.FC = () => {
       key: 'status',
       width: 110,
       onCell: () => reviewCellLabel(reviewColumnLabels.status),
-      render: (status: string) => {
+      render: (status: string, record: Review) => {
         const value = String(status || 'PENDING').trim().toUpperCase();
-        return <ShopTag color={statusColors[value] || 'default'}>{formatReviewStatus(status)}</ShopTag>;
+        const reportedCount = Number(record.reportedCount || 0);
+        return (
+          <ShopSpace size={4} wrap>
+            <ShopTag color={statusColors[value] || 'default'}>{formatReviewStatus(status)}</ShopTag>
+            {reportedCount > 0 ? (
+              <ShopTag color="volcano">
+                {t('pages.adminReviews.reportedCountTag', { count: reportedCount })}
+              </ShopTag>
+            ) : null}
+          </ShopSpace>
+        );
       },
     },
     {
@@ -626,6 +646,19 @@ const ReviewManagement: React.FC = () => {
           <div
             role="button"
             tabIndex={0}
+            className={quickFilter === 'REPORTED' ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
+            aria-pressed={quickFilter === 'REPORTED'}
+            aria-label={`${t('pages.adminReviews.reportedQueue')}: ${reviewSnapshotLoaded ? reviewStats.reported : '-'}`}
+            onClick={() => toggleQuickFilter('REPORTED')}
+            onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('REPORTED'))}
+          >
+            <WarningOutlined />
+            <strong>{reviewSnapshotLoaded ? reviewStats.reported : '-'}</strong>
+            <span>{t('pages.adminReviews.reportedQueue')}</span>
+          </div>
+          <div
+            role="button"
+            tabIndex={0}
             className={statusFilter === 'APPROVED' && !quickFilter ? 'review-ops-panel__metric review-ops-panel__metric--interactive review-ops-panel__metric--active' : 'review-ops-panel__metric review-ops-panel__metric--interactive'}
             aria-pressed={statusFilter === 'APPROVED' && !quickFilter}
             aria-label={`${t('pages.adminReviews.approvedReviews')}: ${reviewSnapshotLoaded ? reviewStats.approved : '-'}`}
@@ -712,7 +745,11 @@ const ReviewManagement: React.FC = () => {
         ) : null}
         {quickFilter ? (
           <ShopTag color="blue" closable onClose={() => setQuickFilter(undefined)}>
-            {quickFilter === 'LOW_RATING' ? t('pages.adminReviews.lowRating') : t('pages.adminReviews.needsReply')}
+            {quickFilter === 'LOW_RATING'
+              ? t('pages.adminReviews.lowRating')
+              : quickFilter === 'REPORTED'
+                ? t('pages.adminReviews.reportedQueue')
+                : t('pages.adminReviews.needsReply')}
           </ShopTag>
         ) : null}
       </ShopSpace>

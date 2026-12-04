@@ -1,20 +1,24 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.MyReviewItemResponse;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicResponse;
 import com.example.shop.dto.ProductReviewsResponse;
 import com.example.shop.dto.ReviewHelpfulResponse;
+import com.example.shop.dto.ReviewReportResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.Review;
 import com.example.shop.entity.ReviewHelpfulVote;
+import com.example.shop.entity.ReviewReport;
 import com.example.shop.entity.User;
 import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.ReviewHelpfulVoteRepository;
+import com.example.shop.repository.ReviewReportRepository;
 import com.example.shop.repository.ReviewRepository;
 import com.example.shop.repository.UserRepository;
 import com.example.shop.service.impl.ReviewServiceImpl;
@@ -700,5 +704,61 @@ class ReviewServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(List.of(0L), "APPROVED"));
         List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, 101).boxed().collect(java.util.stream.Collectors.toList());
         assertThrows(IllegalArgumentException.class, () -> service.batchUpdateReviewStatus(tooMany, "APPROVED"));
+    }
+
+    @Test
+    void reportReviewIsIdempotentAndMyReviewsAndReportedSummaryWork() {
+        ReviewReportRepository reportRepository = mock(ReviewReportRepository.class);
+        ReflectionTestUtils.setField(service, "reviewReportRepository", reportRepository);
+
+        Product product = new Product();
+        product.setId(7L);
+        product.setName("Kibble Bowl");
+        product.setImageUrl("/uploads/bowl.png");
+        User author = new User();
+        author.setId(3L);
+        author.setUsername("mia");
+
+        Review review = new Review();
+        review.setId(55L);
+        review.setProduct(product);
+        review.setUser(author);
+        review.setStatus("APPROVED");
+        review.setRating(2);
+        review.setComment("Arrived chipped");
+        review.setHelpfulCount(1);
+        review.setReportedCount(0);
+
+        when(reviewRepository.findById(55L)).thenReturn(Optional.of(review));
+        when(reportRepository.existsByReviewIdAndUserId(55L, 9L)).thenReturn(false);
+        when(reviewRepository.incrementReportedCount(55L)).thenAnswer(inv -> {
+            review.setReportedCount(1);
+            return 1;
+        });
+
+        ReviewReportResponse first = service.reportReview(55L, 9L, "Spam link");
+        assertEquals(55L, first.getReviewId());
+        assertEquals(1, first.getReportedCount());
+        assertFalse(first.isAlreadyReported());
+        verify(reportRepository).save(any(ReviewReport.class));
+
+        when(reportRepository.existsByReviewIdAndUserId(55L, 9L)).thenReturn(true);
+        ReviewReportResponse second = service.reportReview(55L, 9L, "Spam link");
+        assertEquals(1, second.getReportedCount());
+        assertTrue(second.isAlreadyReported());
+
+        when(reviewRepository.findByUserIdOrderByCreatedAtDescIdDesc(eq(3L), any()))
+                .thenReturn(List.of(review));
+        when(reviewRepository.countByUser_Id(3L)).thenReturn(1L);
+        List<MyReviewItemResponse> myItems = service.getMyReviews(3L, 0, 20);
+        assertEquals(1, myItems.size());
+        assertEquals(7L, myItems.get(0).getProductId());
+        assertEquals("Kibble Bowl", myItems.get(0).getProductName());
+        assertEquals(1L, service.countMyReviews(3L));
+
+        when(reviewRepository.summarizeAdminReviewMetrics(isNull(), isNull(), isNull()))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, 2L, 0L, 1L, 2L, 4.0, 3L}));
+        java.util.Map<String, Number> summary = service.summarizeAdminReviews(null, null);
+        assertEquals(3L, summary.get("REPORTED"));
     }
 }

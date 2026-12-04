@@ -2,6 +2,7 @@ package com.example.shop.controller;
 
 import com.example.shop.config.ApiErrorResponseFactory;
 import com.example.shop.config.GlobalApiExceptionHandler;
+import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.entity.Product;
 import com.example.shop.service.ProductService;
@@ -222,5 +223,46 @@ class SearchControllerTest {
         ProductListQuery query = queryCaptor.getValue();
         assertThat(query.getKeyword()).isNull();
         assertThat(query.getCollection()).isEqualTo("smart-devices");
+    }
+
+    @Test
+    void searchFacetsForwardsFiltersAndRejectsExplicitBlankWithoutFilters() throws Exception {
+        mockMvc.perform(get("/search/facets").param("q", "   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("search query is required"));
+
+        ProductFacetsResponse facets = new ProductFacetsResponse(
+                12L,
+                new BigDecimal("9.99"),
+                new BigDecimal("89.99"),
+                10L,
+                3L,
+                List.of(new ProductFacetsResponse.BrandFacetItem("PawJoy", 7L)),
+                List.of(new ProductFacetsResponse.ValueFacetItem("M", 5L)),
+                List.of(new ProductFacetsResponse.ValueFacetItem("Cotton", 4L)),
+                List.of(new ProductFacetsResponse.ValueFacetItem("Blue", 6L)),
+                Map.of("4", 8L, "3", 11L));
+        when(productService.getPublicProductFacets(any(ProductListQuery.class))).thenReturn(facets);
+
+        mockMvc.perform(get("/search/facets")
+                        .param("q", "harness")
+                        .param("inStockOnly", "true")
+                        .param("brand", "PawJoy"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalMatching").value(12))
+                .andExpect(jsonPath("$.inStockCount").value(10))
+                .andExpect(jsonPath("$.discountCount").value(3))
+                .andExpect(jsonPath("$.brands[0].name").value("PawJoy"))
+                .andExpect(jsonPath("$.brands[0].count").value(7))
+                .andExpect(jsonPath("$.petSizes[0].value").value("M"))
+                .andExpect(jsonPath("$.materials[0].value").value("Cotton"))
+                .andExpect(jsonPath("$.colors[0].value").value("Blue"))
+                .andExpect(jsonPath("$.ratingThresholds['4']").value(8));
+
+        ArgumentCaptor<ProductListQuery> queryCaptor = ArgumentCaptor.forClass(ProductListQuery.class);
+        verify(productService).getPublicProductFacets(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getKeyword()).isEqualTo("harness");
+        assertThat(queryCaptor.getValue().getInStockOnly()).isTrue();
+        assertThat(queryCaptor.getValue().getBrand()).isEqualTo("PawJoy");
     }
 }

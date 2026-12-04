@@ -158,6 +158,12 @@ public class OrderController {
         }
     }
 
+    public ResponseEntity<Map<String, Object>> getMyOrders(Integer page,
+                                                           Integer size,
+                                                           Authentication authentication) {
+        return getMyOrders(page, size, null, null, authentication);
+    }
+
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> getMyOrders(@RequestParam(required = false) Integer page,
                                                            @RequestParam(required = false) Integer size,

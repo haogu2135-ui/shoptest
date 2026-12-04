@@ -234,6 +234,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [couponQuoteErrorMessage, setCouponQuoteErrorMessage] = useState<string | null>(null);
   const [couponSelectionErrorMessage, setCouponSelectionErrorMessage] = useState<string | null>(null);
   const [selectedUserCouponId, setSelectedUserCouponId] = useState<number | null>(null);
+  const [appliedAuthCouponCode, setAppliedAuthCouponCode] = useState('');
   const [couponManuallyChanged, setCouponManuallyChanged] = useState(false);
   const [couponQuoteRefreshKey, setCouponQuoteRefreshKey] = useState(0);
   const [promoCode, setPromoCode] = useState('');
@@ -768,6 +769,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     couponManuallyChanged,
     couponQuoteRefreshKey,
     selectedUserCouponId,
+    appliedCouponCode: isGuestCheckout ? '' : appliedAuthCouponCode,
     mountedRef,
     couponAutoSelectedQuoteRef,
     redeemedLoyaltyTrackingRef,
@@ -776,7 +778,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setCouponQuoteStatus,
     setCouponQuoteErrorMessage,
     setCouponSelectionErrorMessage,
-    setSelectedUserCouponId,
+    setSelectedUserCouponId: handleSelectWalletCoupon,
     showCheckoutMessage,
   });
 
@@ -1087,15 +1089,24 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setPromoCodeFeedback(null);
   }, [isGuestCheckout]);
 
-  const handleRemoveGuestPromoCode = useCallback(() => {
-    guestPromoAbortRef.current?.abort();
-    guestPromoAbortRef.current = null;
-    appliedGuestPromoCartKeyRef.current = '';
-    setAppliedGuestPromoCode('');
-    setAppliedGuestPromoQuote(null);
+  const handleRemoveAuthPromoCode = useCallback(() => {
+    setAppliedAuthCouponCode('');
     setPromoCode('');
     setPromoCodeFeedback(null);
-    removeSessionStorageItem(PENDING_CHECKOUT_PROMO_KEY);
+    setCouponQuoteErrorMessage(null);
+    setCouponSelectionErrorMessage(null);
+    setCouponQuoteRefreshKey((key) => key + 1);
+  }, []);
+
+  const handleSelectWalletCoupon = useCallback((value: SetStateAction<number | null>) => {
+    setSelectedUserCouponId((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      if (next != null) {
+        setAppliedAuthCouponCode('');
+        setPromoCodeFeedback(null);
+      }
+      return next;
+    });
   }, []);
 
   const applyPromoCodeValue = useCallback(async (rawCode: string) => {
@@ -1195,47 +1206,127 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       }
       return;
     }
-    if (typeof couponApi?.redeemCode !== 'function') {
-      const msg = t('pages.checkout.promoCodeError');
-      setPromoCodeFeedback({ type: 'error', text: msg });
-      showCheckoutMessage('error', msg);
+    if (typeof couponApi?.redeemCode === 'function') {
+      setPromoCodeApplying(true);
+      setPromoCodeFeedback(null);
+      try {
+        const res = await couponApi.redeemCode(trimmed);
+        if (!mountedRef.current) return;
+        const redeemed = res.data;
+        if (redeemed?.id) {
+          const appliedCode = (redeemed?.code || trimmed).toUpperCase();
+          couponAutoSelectedQuoteRef.current = null;
+          setCouponManuallyChanged(true);
+          setCouponQuoteErrorMessage(null);
+          setCouponSelectionErrorMessage(null);
+          setAppliedAuthCouponCode('');
+          setSelectedUserCouponId(redeemed.id);
+          setCouponQuoteRefreshKey((key) => key + 1);
+          setPromoCode('');
+          const successMsg = t('pages.checkout.promoCodeApplied', { code: appliedCode });
+          setPromoCodeFeedback({ type: 'success', text: successMsg });
+          showCheckoutMessage('success', successMsg);
+          dispatchDomEvent('shop:coupons-updated');
+          return;
+        }
+      } catch (redeemError: unknown) {
+        if (!mountedRef.current) return;
+        if (typeof couponApi?.quote === 'function') {
+          try {
+            const quoteRes = await couponApi.quote({
+              cartItemIds: cartItems.map((item) => item.id),
+              userCouponId: null,
+              couponCode: trimmed,
+              autoSelectCoupon: false,
+            });
+            if (!mountedRef.current) return;
+            const quoted = normalizeCouponQuote(quoteRes?.data);
+            const quotedDiscount = Math.max(0, toSafeMoney(Number(quoted?.discountAmount) || 0));
+            const resolvedCode = String(quoted?.appliedCouponCode || trimmed).trim().toUpperCase();
+            if (quoted && (quoted.appliedCouponCode || quotedDiscount > 0)) {
+              couponAutoSelectedQuoteRef.current = null;
+              setCouponManuallyChanged(true);
+              setSelectedUserCouponId(null);
+              setAppliedAuthCouponCode(resolvedCode);
+              setCouponQuote(quoted);
+              setCouponQuoteStatus('ready');
+              setCouponQuoteErrorMessage(null);
+              setCouponSelectionErrorMessage(null);
+              setPromoCode(resolvedCode);
+              const successMsg = quotedDiscount > 0
+                ? t('pages.checkout.promoCodeGuestValid', { code: resolvedCode, amount: formatMoney(quotedDiscount) })
+                : t('pages.checkout.promoCodeApplied', { code: resolvedCode });
+              setPromoCodeFeedback({ type: 'success', text: successMsg });
+              showCheckoutMessage('success', successMsg);
+              return;
+            }
+          } catch (quoteError: unknown) {
+            if (!mountedRef.current) return;
+            const quoteErrorMsg = getCheckoutCouponErrorMessage(quoteError, t('pages.checkout.promoCodeError'), t, language);
+            setPromoCodeFeedback({ type: 'error', text: quoteErrorMsg });
+            showCheckoutMessage('error', quoteErrorMsg);
+            return;
+          }
+        }
+        const errorMsg = getCheckoutCouponErrorMessage(redeemError, t('pages.checkout.promoCodeError'), t, language);
+        setPromoCodeFeedback({ type: 'error', text: errorMsg });
+        showCheckoutMessage('error', errorMsg);
+        return;
+      } finally {
+        if (mountedRef.current) {
+          setPromoCodeApplying(false);
+        }
+      }
+    }
+    if (typeof couponApi?.quote === 'function') {
+      setPromoCodeApplying(true);
+      setPromoCodeFeedback(null);
+      try {
+        const quoteRes = await couponApi.quote({
+          cartItemIds: cartItems.map((item) => item.id),
+          userCouponId: null,
+          couponCode: trimmed,
+          autoSelectCoupon: false,
+        });
+        if (!mountedRef.current) return;
+        const quoted = normalizeCouponQuote(quoteRes?.data);
+        const quotedDiscount = Math.max(0, toSafeMoney(Number(quoted?.discountAmount) || 0));
+        const resolvedCode = String(quoted?.appliedCouponCode || trimmed).trim().toUpperCase();
+        if (quoted && (quoted.appliedCouponCode || quotedDiscount > 0)) {
+          couponAutoSelectedQuoteRef.current = null;
+          setCouponManuallyChanged(true);
+          setSelectedUserCouponId(null);
+          setAppliedAuthCouponCode(resolvedCode);
+          setCouponQuote(quoted);
+          setCouponQuoteStatus('ready');
+          setCouponQuoteErrorMessage(null);
+          setCouponSelectionErrorMessage(null);
+          setPromoCode(resolvedCode);
+          const successMsg = quotedDiscount > 0
+            ? t('pages.checkout.promoCodeGuestValid', { code: resolvedCode, amount: formatMoney(quotedDiscount) })
+            : t('pages.checkout.promoCodeApplied', { code: resolvedCode });
+          setPromoCodeFeedback({ type: 'success', text: successMsg });
+          showCheckoutMessage('success', successMsg);
+          return;
+        }
+        const msg = t('pages.checkout.promoCodeError');
+        setPromoCodeFeedback({ type: 'error', text: msg });
+        showCheckoutMessage('error', msg);
+      } catch (error: unknown) {
+        if (!mountedRef.current) return;
+        const errorMsg = getCheckoutCouponErrorMessage(error, t('pages.checkout.promoCodeError'), t, language);
+        setPromoCodeFeedback({ type: 'error', text: errorMsg });
+        showCheckoutMessage('error', errorMsg);
+      } finally {
+        if (mountedRef.current) {
+          setPromoCodeApplying(false);
+        }
+      }
       return;
     }
-    setPromoCodeApplying(true);
-    setPromoCodeFeedback(null);
-    try {
-      const res = await couponApi.redeemCode(trimmed);
-      if (!mountedRef.current) return;
-      const redeemed = res.data;
-      const appliedCode = (redeemed?.code || trimmed).toUpperCase();
-      couponAutoSelectedQuoteRef.current = null;
-      setCouponManuallyChanged(true);
-      setCouponQuoteErrorMessage(null);
-      setCouponSelectionErrorMessage(null);
-      if (redeemed?.id) {
-        setSelectedUserCouponId(redeemed.id);
-      }
-      setCouponQuoteRefreshKey((key) => key + 1);
-      setPromoCode('');
-      const successMsg = t('pages.checkout.promoCodeApplied', { code: appliedCode });
-      setPromoCodeFeedback({ type: 'success', text: successMsg });
-      showCheckoutMessage('success', successMsg);
-      dispatchDomEvent('shop:coupons-updated');
-    } catch (error: unknown) {
-      if (!mountedRef.current) return;
-      const errorMsg = getCheckoutCouponErrorMessage(
-        error,
-        t('pages.checkout.promoCodeError'),
-        t,
-        language,
-      );
-      setPromoCodeFeedback({ type: 'error', text: errorMsg });
-      showCheckoutMessage('error', errorMsg);
-    } finally {
-      if (mountedRef.current) {
-        setPromoCodeApplying(false);
-      }
-    }
+    const msg = t('pages.checkout.promoCodeError');
+    setPromoCodeFeedback({ type: 'error', text: msg });
+    showCheckoutMessage('error', msg);
   }, [cartItems, cartTotal, formatMoney, guestPromoCartFingerprint, isGuestCheckout, language, promoCodeApplying, shippingFee, showCheckoutMessage, t]);
 
   const handleApplyPromoCode = useCallback(() => applyPromoCodeValue(promoCode), [applyPromoCodeValue, promoCode]);
@@ -1306,6 +1397,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       payableAmountMxn: toSafeMoney(effectivePayableAmount),
       appliedGuestPromoCode: isGuestCheckout && appliedGuestPromoQuote?.valid ? appliedGuestPromoCode : '',
       onRemoveGuestPromoCode: isGuestCheckout ? handleRemoveGuestPromoCode : undefined,
+      appliedAuthPromoCode: !isGuestCheckout ? appliedAuthCouponCode : '',
+      onRemoveAuthPromoCode: !isGuestCheckout ? handleRemoveAuthPromoCode : undefined,
       loyaltyTierMultiplier,
       estimatedLoyaltyPoints,
       loyaltyPointsBalance: isGuestCheckout ? null : loyaltyPointsBalance,
@@ -1315,6 +1408,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       onRedeemLoyaltyReward: isGuestCheckout ? undefined : handleRedeemLoyaltyReward,
     }),
     [
+      appliedAuthCouponCode,
       appliedGuestPromoCode,
       appliedGuestPromoQuote?.valid,
       cartTotal,
@@ -1322,6 +1416,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       effectivePayableAmount,
       estimatedLoyaltyPoints,
       handleRedeemLoyaltyReward,
+      handleRemoveAuthPromoCode,
       handleRemoveGuestPromoCode,
       isGuestCheckout,
       loyaltyPointsBalance,
@@ -1346,6 +1441,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const handleApplyBestCoupon = useCallback(() => {
     if (!bestCouponCandidate) return;
     couponAutoSelectedQuoteRef.current = null;
+    setAppliedAuthCouponCode('');
+    setPromoCodeFeedback(null);
     setCouponManuallyChanged(true);
     setCouponQuoteErrorMessage(null);
     setCouponSelectionErrorMessage(null);
@@ -1544,6 +1641,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     taxInvoice,
     guestPaymentEmail,
     guestPromoCode: isGuestCheckout ? appliedGuestPromoCode : '',
+    authPromoCode: !isGuestCheckout ? appliedAuthCouponCode : '',
     language,
     mountedRef,
     navigate,
@@ -1887,8 +1985,16 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     onRetryCouponQuote: handleRetryCouponQuote,
     bestCouponSuggestion,
     onApplyBestCoupon: handleApplyBestCoupon,
-    selectedCoupon,
-    selectedIsBestCoupon,
+    selectedCoupon: !isGuestCheckout && appliedAuthCouponCode
+      ? {
+          id: 0,
+          couponId: 0,
+          couponName: couponQuote?.appliedCouponName || appliedAuthCouponCode,
+          couponType: 'PROMO_CODE',
+          status: 'UNUSED',
+        }
+      : selectedCoupon,
+    selectedIsBestCoupon: appliedAuthCouponCode ? false : selectedIsBestCoupon,
     couponQuote,
     availableCoupons,
     calculateCouponDiscount,
@@ -1901,7 +2007,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     setCouponManuallyChanged,
     setCouponQuoteErrorMessage,
     setCouponSelectionErrorMessage,
-    setSelectedUserCouponId,
+    setSelectedUserCouponId: handleSelectWalletCoupon,
     paymentChannelsLoading,
     reloadPaymentChannels,
     openSupport,

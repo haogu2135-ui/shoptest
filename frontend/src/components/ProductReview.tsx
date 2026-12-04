@@ -169,6 +169,10 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     });
     const [helpfulOverrides, setHelpfulOverrides] = useState<Record<number, { count: number; voted: boolean }>>({});
     const [helpfulPendingIds, setHelpfulPendingIds] = useState<number[]>([]);
+    const [reportedOverrides, setReportedOverrides] = useState<Record<number, boolean>>({});
+    const [reportingReview, setReportingReview] = useState<PublicReview | null>(null);
+    const [reportReason, setReportReason] = useState('');
+    const [reportSubmitting, setReportSubmitting] = useState(false);
     const [lightboxState, setLightboxState] = useState<{ items: ReviewLightboxPhoto[]; index: number } | null>(null);
     const [composerUserToggled, setComposerUserToggled] = useState(false);
     const [composerManualOpen, setComposerManualOpen] = useState(false);
@@ -415,6 +419,40 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         } finally {
             if (mountedRef.current) {
                 setHelpfulPendingIds((ids) => ids.filter((id) => id !== review.id));
+            }
+        }
+    };
+
+    const openReportModal = (review: PublicReview) => {
+        if (!isLoggedIn) {
+            announceAccessibleMessage(t('pages.review.reportLoginRequired'), 'warning');
+            navigate(buildLoginUrlFromWindow());
+            return;
+        }
+        setReportingReview(review);
+        setReportReason('');
+    };
+
+    const handleSubmitReport = async () => {
+        if (!reportingReview || reportSubmitting) return;
+        const targetId = reportingReview.id;
+        setReportSubmitting(true);
+        try {
+            const res = await reviewApi.report(targetId, reportReason.trim() || undefined);
+            if (!mountedRef.current) return;
+            setReportedOverrides((prev) => ({ ...prev, [targetId]: true }));
+            setReportingReview(null);
+            setReportReason('');
+            announceAccessibleMessage(
+                res?.data?.alreadyReported ? t('pages.review.alreadyReported') : t('pages.review.reportSuccess'),
+                res?.data?.alreadyReported ? 'info' : 'success',
+            );
+        } catch (error: unknown) {
+            if (!mountedRef.current) return;
+            announceAccessibleMessage(getApiErrorMessage(error, t('pages.review.reportFailed'), language), 'error');
+        } finally {
+            if (mountedRef.current) {
+                setReportSubmitting(false);
             }
         }
     };
@@ -1049,6 +1087,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                         const helpfulCount = override ? override.count : Math.max(0, Number(review.helpfulCount || 0));
                         const userHasVoted = override ? override.voted : Boolean(review.userHasVoted);
                         const helpfulPending = helpfulPendingIds.includes(review.id);
+                        const hasReported = reportedOverrides[review.id] ?? Boolean(review.userHasReported);
                         const helpfulLabel = helpfulCount > 0
                             ? t('pages.review.helpfulCount', { count: helpfulCount })
                             : t('pages.review.helpful');
@@ -1170,6 +1209,19 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                                     <ShopIcon path={userHasVoted ? SI.checkCircle : SI.arrowUp} />
                                                     <span>{helpfulLabel}</span>
                                                 </button>
+                                                {!review.editableByCurrentUser ? (
+                                                    <button
+                                                        type="button"
+                                                        className={`product-review__reportBtn${hasReported ? ' product-review__reportBtn--reported' : ''}`}
+                                                        disabled={hasReported}
+                                                        aria-label={hasReported ? t('pages.review.reportedBadge') : t('pages.review.reportAction')}
+                                                        title={hasReported ? t('pages.review.reportedBadge') : t('pages.review.reportAction')}
+                                                        onClick={() => openReportModal(review)}
+                                                    >
+                                                        <ShopIcon path={SI.alert} />
+                                                        <span>{hasReported ? t('pages.review.reportedBadge') : t('pages.review.reportAction')}</span>
+                                                    </button>
+                                                ) : null}
                                             </div>
                                         </div>
                                 </div>
@@ -1203,6 +1255,40 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                 ) : null}
                 </>
             )}
+
+            <ShopModal
+                open={Boolean(reportingReview)}
+                title={t('pages.review.reportModalTitle')}
+                onClose={() => {
+                    if (reportSubmitting) return;
+                    setReportingReview(null);
+                    setReportReason('');
+                }}
+                onOk={handleSubmitReport}
+                okText={t('pages.review.reportSubmit')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{
+                    loading: reportSubmitting,
+                    disabled: reportSubmitting,
+                }}
+                cancelButtonProps={{ disabled: reportSubmitting }}
+                className="profile-mobile-safe-modal"
+            >
+                <div className="product-review__reportModalBody">
+                    <p className="product-review__text product-review__text--secondary">
+                        {t('pages.review.reportModalHint')}
+                    </p>
+                    <ShopTextArea
+                        rows={3}
+                        maxLength={300}
+                        showCount
+                        value={reportReason}
+                        onChange={(event) => setReportReason(event.target.value)}
+                        placeholder={t('pages.review.reportReasonPlaceholder')}
+                        aria-label={t('pages.review.reportReasonLabel')}
+                    />
+                </div>
+            </ShopModal>
 
             <ShopModal
                 open={Boolean(editingReview)}

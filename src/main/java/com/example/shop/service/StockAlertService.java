@@ -90,7 +90,7 @@ public class StockAlertService {
         if (!ProductStatusUtils.isPublicProduct(product)) {
             throw new IllegalStateException("Product is not available for stock alerts");
         }
-        if (product.getStock() != null && product.getStock() > 0) {
+        if (ProductVariantService.hasSellableStock(product)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Product is already in stock");
         }
 
@@ -170,7 +170,7 @@ public class StockAlertService {
             Product product = productsById.get(productId);
             if (product == null
                     || !ProductStatusUtils.isPublicProduct(product)
-                    || (product.getStock() != null && product.getStock() > 0)) {
+                    || ProductVariantService.hasSellableStock(product)) {
                 continue;
             }
             StockAlert existing = existingByProductId.get(productId);
@@ -243,8 +243,7 @@ public class StockAlertService {
                     Product product = productsById.get(id);
                     return product != null
                             && ProductStatusUtils.isPublicProduct(product)
-                            && product.getStock() != null
-                            && product.getStock() > 0;
+                            && ProductVariantService.hasSellableStock(product);
                 })
                 .collect(Collectors.toList());
         if (eligibleProductIds.isEmpty()) {

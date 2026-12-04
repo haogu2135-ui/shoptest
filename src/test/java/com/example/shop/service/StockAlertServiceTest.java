@@ -229,6 +229,51 @@ class StockAlertServiceTest {
     }
 
     @Test
+    void variantStockAwareSubscribeAndRestockUseVariantStocksWhenDefined() {
+        Product inStockVariantProduct = product(21L, "Harness", 0, "ACTIVE");
+        inStockVariantProduct.setVariantsList(List.of(
+                java.util.Map.of("sku", "H-S", "stock", 0),
+                java.util.Map.of("sku", "H-M", "stock", 4)));
+        when(productRepository.findById(21L)).thenReturn(Optional.of(inStockVariantProduct));
+
+        ResponseStatusException conflict = assertThrows(
+                ResponseStatusException.class,
+                () -> service.subscribe(5L, 21L));
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatus());
+
+        Product outOfStockVariantsOnly = product(22L, "Leash", 5, "ACTIVE");
+        outOfStockVariantsOnly.setVariantsList(List.of(
+                java.util.Map.of("sku", "L-S", "stock", 0),
+                java.util.Map.of("sku", "L-M", "stock", 0)));
+        User user = user(5L, "buyer@example.com");
+        when(productRepository.findById(22L)).thenReturn(Optional.of(outOfStockVariantsOnly));
+        when(userRepository.findById(5L)).thenReturn(Optional.of(user));
+        when(stockAlertRepository.findByUserIdAndProductId(5L, 22L)).thenReturn(Optional.empty());
+        when(stockAlertRepository.countByUserId(5L)).thenReturn(0L);
+
+        StockAlertResponse subscribed = service.subscribe(5L, 22L);
+        assertEquals(0, subscribed.getStock());
+        assertFalse(subscribed.isInStock());
+
+        StockAlert restockedAlert = new StockAlert();
+        restockedAlert.setId(301L);
+        restockedAlert.setUserId(5L);
+        restockedAlert.setProductId(21L);
+        restockedAlert.setEmail("buyer@example.com");
+        restockedAlert.setStatus(StockAlert.STATUS_ACTIVE);
+
+        when(productRepository.findAllById(anyCollection())).thenReturn(List.of(inStockVariantProduct));
+        when(stockAlertRepository.findByProductIdInAndStatus(List.of(21L), StockAlert.STATUS_ACTIVE))
+                .thenReturn(List.of(restockedAlert));
+        when(stockAlertRepository.markNotifiedIfActive(eq(301L), any(LocalDateTime.class))).thenReturn(1);
+        when(userRepository.findAllById(anyCollection())).thenReturn(List.of(user));
+
+        int notified = service.notifyRestockedProducts(List.of(21L));
+        assertEquals(1, notified);
+        verify(notificationMapper).insert(any(Notification.class));
+    }
+
+    @Test
     void removeDeletesAlertForUserAndProduct() {
         service.remove(5L, 10L);
         verify(stockAlertRepository).deleteByUserIdAndProductId(5L, 10L);

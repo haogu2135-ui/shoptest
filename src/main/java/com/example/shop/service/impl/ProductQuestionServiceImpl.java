@@ -2,6 +2,7 @@ package com.example.shop.service.impl;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.example.shop.dto.MyProductQuestionResponse;
 import com.example.shop.dto.ProductQuestionAdminSummaryResponse;
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.Product;
@@ -73,6 +74,32 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
             responses.add(ProductQuestionPublicResponse.from(question, productId));
         }
         return responses;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<MyProductQuestionResponse> getMyQuestions(Long userId, int page, int size) {
+        if (userId == null || userId <= 0) {
+            return List.of();
+        }
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, MAX_PUBLIC_ROWS));
+        List<ProductQuestion> questions = questionRepository.findByUserIdOrderByCreatedAtDescIdDesc(
+                userId, PageRequest.of(safePage, safeSize));
+        List<MyProductQuestionResponse> responses = new ArrayList<>(questions.size());
+        for (ProductQuestion question : questions) {
+            responses.add(MyProductQuestionResponse.from(question));
+        }
+        return responses;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public long countMyQuestions(Long userId) {
+        if (userId == null || userId <= 0) {
+            return 0L;
+        }
+        return questionRepository.countByUser_Id(userId);
     }
 
     @Override

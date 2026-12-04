@@ -1,40 +1,69 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.MyProductQuestionResponse;
+import com.example.shop.dto.ProductQuestionCreateRequest;
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.ProductQuestion;
 import com.example.shop.module.catalog.ProductQuestionModule;
 import com.example.shop.security.SecurityUtils;
+import com.example.shop.security.UserDetailsImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import javax.validation.Valid;
+import javax.validation.constraints.Positive;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/product-questions")
 @RequiredArgsConstructor
+@Validated
 public class ProductQuestionController {
+    private static final int DEFAULT_MY_QUESTIONS_SIZE = 20;
+    private static final int MAX_MY_QUESTIONS_SIZE = 50;
+
     private final ProductQuestionModule questionService;
 
     @GetMapping("/product/{productId}")
-    public ResponseEntity<?> getQuestions(@PathVariable Long productId) {
+    public ResponseEntity<?> getQuestions(@Positive @PathVariable Long productId) {
         return ResponseEntity.ok(questionService.getPublicByProductId(productId));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> getMyQuestions(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        int safePage = page == null || page < 0 ? 0 : page;
+        int safeSize = size == null ? DEFAULT_MY_QUESTIONS_SIZE : Math.max(1, Math.min(size, MAX_MY_QUESTIONS_SIZE));
+        List<MyProductQuestionResponse> items = questionService.getMyQuestions(userDetails.getId(), safePage, safeSize);
+        long total = questionService.countMyQuestions(userDetails.getId());
+        long totalPages = total == 0 ? 0 : (total + safeSize - 1) / safeSize;
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", items);
+        body.put("page", safePage);
+        body.put("size", safeSize);
+        body.put("total", total);
+        body.put("totalPages", totalPages);
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping("/product/{productId}")
     public ResponseEntity<?> askQuestion(
-            @PathVariable Long productId,
-            @RequestBody(required = false) Map<String, String> body,
+            @Positive @PathVariable Long productId,
+            @Valid @RequestBody(required = false) ProductQuestionCreateRequest body,
             Authentication authentication) {
-        try {
-            ProductQuestion question = questionService.ask(
-                    productId,
-                    SecurityUtils.requireUser(authentication).getId(),
-                    body == null ? null : body.get("question"));
-            return ResponseEntity.ok(ProductQuestionPublicResponse.from(question, productId));
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            throw e;
-        }
+        ProductQuestion question = questionService.ask(
+                productId,
+                SecurityUtils.requireUser(authentication).getId(),
+                body == null ? null : body.getQuestion());
+        return ResponseEntity.ok(ProductQuestionPublicResponse.from(question, productId));
     }
 }

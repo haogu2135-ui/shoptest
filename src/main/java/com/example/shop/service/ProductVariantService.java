@@ -70,6 +70,34 @@ public class ProductVariantService {
         return unitsPerQuantity <= 1 ? rawStock : Math.max(0, rawStock / unitsPerQuantity);
     }
 
+    public static Integer resolveTotalSellableStock(Product product) {
+        if (product == null) {
+            return null;
+        }
+        List<Map<String, Object>> variants = product.getVariantsList();
+        if (variants == null || variants.isEmpty()) {
+            return product.getStock();
+        }
+        long totalVariantStock = 0L;
+        boolean hasNumericVariantStock = false;
+        for (Map<String, Object> variant : variants) {
+            if (variant == null) {
+                continue;
+            }
+            Integer variantStock = parseOptionalStockValue(variant.get("stock"));
+            if (variantStock != null) {
+                hasNumericVariantStock = true;
+                totalVariantStock = Math.min(totalVariantStock + Math.max(0, variantStock), (long) Integer.MAX_VALUE);
+            }
+        }
+        return hasNumericVariantStock ? (int) totalVariantStock : product.getStock();
+    }
+
+    public static boolean hasSellableStock(Product product) {
+        Integer effectiveStock = resolveTotalSellableStock(product);
+        return effectiveStock != null && effectiveStock > 0;
+    }
+
     public int resolveStockUnitsPerQuantity(Product product, String selectedSpecs) {
         if (product == null) {
             return 1;
@@ -565,6 +593,10 @@ public class ProductVariantService {
     }
 
     private Integer integerValue(Object value) {
+        return parseOptionalStockValue(value);
+    }
+
+    private static Integer parseOptionalStockValue(Object value) {
         if (value instanceof Number) {
             return ((Number) value).intValue();
         }

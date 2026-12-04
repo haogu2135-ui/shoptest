@@ -56,6 +56,7 @@ type UseCheckoutOrderActionsParams = {
   taxInvoice?: OrderInvoicePayload;
   guestPaymentEmail?: string;
   guestPromoCode?: string;
+  authPromoCode?: string;
   language: Language;
   mountedRef: MutableRefObject<boolean>;
   navigate: NavigateFunction;
@@ -124,6 +125,7 @@ export const useCheckoutOrderActions = ({
   taxInvoice,
   guestPaymentEmail,
   guestPromoCode = '',
+  authPromoCode = '',
   language,
   mountedRef,
   navigate,
@@ -347,6 +349,7 @@ export const useCheckoutOrderActions = ({
         const recipientPayload = buildRecipientPayload(values);
         const normalizedCustomerNote = normalizeCheckoutText(customerNote, 500);
         const normalizedGuestCouponCode = normalizeCheckoutText(guestPromoCode, 64).toUpperCase();
+        const normalizedAuthCouponCode = hasToken ? normalizeCheckoutText(authPromoCode, 64).toUpperCase() : '';
         const guestCheckoutPayload = {
           guestEmail: normalizedGuestEmail as string,
           guestName: normalizeCheckoutText(values.recipientName, 80),
@@ -365,8 +368,9 @@ export const useCheckoutOrderActions = ({
               recipientName: recipientPayload.recipientName,
               recipientPhone: recipientPayload.recipientPhone,
               paymentMethod: normalizedPaymentMethod,
-              userCouponId: selectedUserCouponId,
-              ...(selectedUserCouponId == null ? { autoSelectCoupon: false } : {}),
+              userCouponId: normalizedAuthCouponCode ? null : selectedUserCouponId,
+              ...(normalizedAuthCouponCode ? { couponCode: normalizedAuthCouponCode } : {}),
+              ...(selectedUserCouponId == null && !normalizedAuthCouponCode ? { autoSelectCoupon: false } : {}),
               ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
               ...normalizedTaxInvoicePayload,
             }, { idempotencyKey: checkoutIdempotencyKey })

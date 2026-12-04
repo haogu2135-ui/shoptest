@@ -344,16 +344,16 @@ public class ProductServiceImpl implements ProductService {
         String normalizedStatus = normalizePublicStatusFilter(normalizedQuery.getStatus());
         String normalizedCollection = normalizePublicCollection(normalizedQuery.getCollection());
         Set<Long> collectionCategoryIds = smartDeviceCollectionCategoryIds(normalizedCollection);
+        ProductListQuery facetQuery = copyFilterQueryWithoutSort(normalizedQuery);
         Page<Product> matchedPage = productRepository.findAll(publicProductSpecification(
-                normalizedQuery,
+                facetQuery,
                 keywordSearchScope,
                 categoryIds,
                 normalizedCollection,
                 collectionCategoryIds,
                 minPrice,
                 maxPrice,
-                normalizedStatus,
-                false), PageRequest.of(0, HARD_FACET_SCAN_LIMIT, Sort.by(Sort.Direction.ASC, "id")));
+                normalizedStatus), PageRequest.of(0, HARD_FACET_SCAN_LIMIT, Sort.by(Sort.Direction.ASC, "id")));
         List<Product> products = matchedPage == null ? List.of() : matchedPage.getContent();
         long totalMatching = matchedPage == null ? 0L : matchedPage.getTotalElements();
         if (products.isEmpty()) {
@@ -467,24 +467,25 @@ public class ProductServiceImpl implements ProductService {
         return new PageImpl<>(enrichReviewStats(page.getContent()), page.getPageable(), page.getTotalElements());
     }
 
-    private Specification<Product> publicProductSpecification(ProductListQuery query,
-                                                              KeywordSearchScope keywordSearchScope,
-                                                              Set<Long> categoryIds,
-                                                              String normalizedCollection,
-                                                              Set<Long> collectionCategoryIds,
-                                                              BigDecimal minPrice,
-                                                              BigDecimal maxPrice,
-                                                              String normalizedStatus) {
-        return publicProductSpecification(
-                query,
-                keywordSearchScope,
-                categoryIds,
-                normalizedCollection,
-                collectionCategoryIds,
-                minPrice,
-                maxPrice,
-                normalizedStatus,
-                true);
+    private ProductListQuery copyFilterQueryWithoutSort(ProductListQuery source) {
+        ProductListQuery copy = new ProductListQuery();
+        copy.setKeyword(source.getKeyword());
+        copy.setCategoryId(source.getCategoryId());
+        copy.setIncludeChildren(source.getIncludeChildren());
+        copy.setDiscount(source.getDiscount());
+        copy.setFeatured(source.getFeatured());
+        copy.setBrand(source.getBrand());
+        copy.setInStockOnly(source.getInStockOnly());
+        copy.setMinRating(source.getMinRating());
+        copy.setMinPrice(source.getMinPrice());
+        copy.setMaxPrice(source.getMaxPrice());
+        copy.setPetSizes(source.getPetSizes());
+        copy.setMaterials(source.getMaterials());
+        copy.setColors(source.getColors());
+        copy.setCollection(source.getCollection());
+        copy.setStatus(source.getStatus());
+        copy.setLevel(source.getLevel());
+        return copy;
     }
 
     private Specification<Product> publicProductSpecification(ProductListQuery query,
@@ -494,8 +495,7 @@ public class ProductServiceImpl implements ProductService {
                                                               Set<Long> collectionCategoryIds,
                                                               BigDecimal minPrice,
                                                               BigDecimal maxPrice,
-                                                              String normalizedStatus,
-                                                              boolean applyRanking) {
+                                                              String normalizedStatus) {
         return (root, criteriaQuery, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(criteriaBuilder.or(
@@ -547,9 +547,7 @@ public class ProductServiceImpl implements ProductService {
             if (keywordSearchScope != null && !keywordSearchScope.isEmpty()) {
                 predicates.add(publicKeywordPredicate(criteriaBuilder, root, keywordSearchScope));
             }
-            if (applyRanking) {
-                applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
-            }
+            applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }
@@ -1109,9 +1107,7 @@ public class ProductServiceImpl implements ProductService {
                         ? criteriaBuilder.disjunction()
                         : criteriaBuilder.or(keywordPredicates.toArray(new Predicate[0])));
             }
-            if (applyRanking) {
-                applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
-            }
+            applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }

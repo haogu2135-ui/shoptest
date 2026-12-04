@@ -6,6 +6,7 @@ import com.example.shop.dto.CouponQuoteResponse;
 import com.example.shop.dto.GuestCheckoutItemRequest;
 import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.entity.CartItem;
+import com.example.shop.entity.Coupon;
 import com.example.shop.entity.Order;
 import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Payment;
@@ -430,5 +431,69 @@ class OrderCheckoutParityTest {
         request.setRecipientPhone("+1 555 010 2020");
         request.setPaymentMethod("STRIPE");
         return request;
+    }
+
+    @Test
+    void authenticatedQuoteAndCheckoutSupportDirectCouponCode() {
+        User user = new User();
+        user.setId(7L);
+        user.setUsername("mia");
+        user.setStatus("ACTIVE");
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+
+        Product itemProduct = simpleProduct(50L, new BigDecimal("100.00"), "https://cdn.example.com/p.jpg");
+        CartItem cartItem = cartItem(1L, 7L, 50L, 1, null);
+        when(cartItemMapper.findByIdInAndUserId(List.of(1L), 7L)).thenReturn(List.of(cartItem));
+        when(productRepository.findAllById(any())).thenReturn(List.of(itemProduct));
+        when(productRepository.findById(50L)).thenReturn(Optional.of(itemProduct));
+
+        Coupon promoCoupon = new Coupon();
+        promoCoupon.setId(88L);
+        promoCoupon.setName("SAVE20 Code");
+        promoCoupon.setCode("SAVE20");
+        promoCoupon.setScope("ALL");
+        promoCoupon.setStatus("ACTIVE");
+        promoCoupon.setType("FULL_REDUCTION");
+        promoCoupon.setThresholdAmount(new BigDecimal("50.00"));
+        promoCoupon.setReductionAmount(new BigDecimal("20.00"));
+        promoCoupon.setTotalCount(100);
+        promoCoupon.setIssuedCount(0);
+        promoCoupon.setMaxClaimsPerUser(1);
+
+        when(couponRepository.findByCodeIgnoreCase("SAVE20")).thenReturn(Optional.of(promoCoupon));
+        when(userCouponMapper.findUnusedByCouponIdAndUserId(88L, 7L)).thenReturn(null);
+        when(userCouponMapper.countByCouponIdAndUserId(88L, 7L)).thenReturn(0);
+        when(userCouponMapper.findAvailableByUserId(7L)).thenReturn(List.of());
+
+        CouponQuoteRequest quoteReq = new CouponQuoteRequest();
+        quoteReq.setUserId(7L);
+        quoteReq.setCartItemIds(List.of(1L));
+        quoteReq.setCouponCode(" save20 ");
+
+        CouponQuoteResponse quoteResp = orderService.quoteCheckout(quoteReq);
+        assertTrue(quoteResp.isCouponApplied());
+        assertEquals("SAVE20", quoteResp.getAppliedCouponCode());
+        assertEquals("SAVE20 Code", quoteResp.getAppliedCouponName());
+        assertEquals(0, new BigDecimal("20.00").compareTo(quoteResp.getDiscountAmount()));
+
+        UserCoupon claimedCoupon = activeFullReductionCoupon(901L, 88L, new BigDecimal("20.00"));
+        when(userCouponMapper.findUnusedByCouponIdAndUserId(88L, 7L)).thenReturn(claimedCoupon);
+        when(userCouponMapper.markUsedIfUnused(901L)).thenReturn(1);
+        when(productRepository.decreaseStockIfEnough(50L, 1)).thenReturn(1);
+        doAnswer(inv -> {
+            Order saved = inv.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(300L);
+            }
+            return saved;
+        }).when(orderRepository).save(any(Order.class));
+
+        CheckoutRequest checkoutReq = checkoutRequest(7L, List.of(1L));
+        checkoutReq.setCouponCode("SAVE20");
+        Order created = orderService.createCheckoutOrder(checkoutReq);
+
+        assertEquals(901L, created.getUserCouponId());
+        assertEquals(0, new BigDecimal("20.00").compareTo(created.getDiscountAmount()));
+        verify(userCouponMapper).markUsedIfUnused(901L);
     }
 }

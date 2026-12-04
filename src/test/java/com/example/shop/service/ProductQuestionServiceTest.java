@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.MyProductQuestionResponse;
 import com.example.shop.dto.ProductQuestionAdminSummaryResponse;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.ProductQuestion;
@@ -191,5 +192,41 @@ class ProductQuestionServiceTest {
         ProductQuestion answered = service.answer(
                 11L, 99L, "<!-- comment --><style>body{}</style><p>Yes, IP67 rated.</p>");
         assertEquals("Yes, IP67 rated.", answered.getAnswer());
+    }
+
+    @Test
+    void getMyQuestionsMapsProductDetailsAndClampsPagination() {
+        Product product = new Product();
+        product.setId(7L);
+        product.setName("Cat Bed");
+        product.setImageUrl("/uploads/cat-bed.jpg");
+
+        ProductQuestion question = new ProductQuestion();
+        question.setId(22L);
+        question.setProduct(product);
+        question.setQuestion("Machine washable?");
+        question.setAnswer("Yes, gentle cycle.");
+        question.setCreatedAt(LocalDateTime.of(2026, 5, 2, 12, 0));
+
+        when(questionRepository.findByUserIdOrderByCreatedAtDescIdDesc(eq(3L), any(Pageable.class)))
+                .thenReturn(List.of(question));
+        when(questionRepository.countByUser_Id(3L)).thenReturn(1L);
+
+        List<MyProductQuestionResponse> items = service.getMyQuestions(3L, -1, 200);
+        long total = service.countMyQuestions(3L);
+
+        assertEquals(1, items.size());
+        assertEquals(22L, items.get(0).getId());
+        assertEquals(7L, items.get(0).getProductId());
+        assertEquals("Cat Bed", items.get(0).getProductName());
+        assertEquals("/uploads/cat-bed.jpg", items.get(0).getProductImageUrl());
+        assertEquals("Machine washable?", items.get(0).getQuestion());
+        assertEquals("Yes, gentle cycle.", items.get(0).getAnswer());
+        assertEquals(1L, total);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(questionRepository).findByUserIdOrderByCreatedAtDescIdDesc(eq(3L), pageableCaptor.capture());
+        assertEquals(0, pageableCaptor.getValue().getPageNumber());
+        assertEquals(100, pageableCaptor.getValue().getPageSize());
     }
 }

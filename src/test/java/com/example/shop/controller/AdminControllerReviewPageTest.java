@@ -143,4 +143,22 @@ class AdminControllerReviewPageTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.contains("updated=2"));
     }
+
+    @Test
+    void reviewPageForwardsReportedQuickFilter() {
+        AdminReviewResponse row = new AdminReviewResponse();
+        row.setId(15L);
+        when(runtimeConfig.getInt("admin.reviews.page-max-size", 20)).thenReturn(20);
+        when(reviewService.countAdminReviews(null, null, "REPORTED")).thenReturn(1L);
+        when(reviewService.searchAdminReviewResponses(null, null, "REPORTED", 0, 20)).thenReturn(List.of(row));
+        when(reviewService.summarizeAdminReviews(null, null)).thenReturn(Map.of("REPORTED", 1L));
+
+        ResponseEntity<Map<String, Object>> response = controller.getAllReviews(null, null, "REPORTED", 0, 20);
+
+        assertEquals(200, response.getStatusCodeValue());
+        Map<String, Object> body = assertInstanceOf(Map.class, response.getBody());
+        assertEquals(List.of(row), body.get("items"));
+        verify(reviewService).countAdminReviews(null, null, "REPORTED");
+        verify(reviewService).searchAdminReviewResponses(null, null, "REPORTED", 0, 20);
+    }
 }

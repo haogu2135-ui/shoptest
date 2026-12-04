@@ -16,6 +16,7 @@ import {
 import { ProfileOrdersPanel } from './profileOrdersPanel';
 import { ProfileAddressesPanel } from './profileAddressesPanel';
 import { ProfilePetsPanel } from './profilePetsPanel';
+import { ProfileMyQuestionsPanel, ProfileMyReviewsPanel } from './profileActivityPanel';
 import { ProfileOrderDetailModal } from './profileOrderDetailModal';
 import { ProfileReturnModals } from './profileReturnModals';
 import { ProfilePaymentModal } from './profilePaymentModal';
@@ -105,6 +106,8 @@ type ProfileMainShellPanelProps =
   & React.ComponentProps<typeof ProfileOrdersPanel>
   & React.ComponentProps<typeof ProfilePetsPanel>
   & React.ComponentProps<typeof ProfileRewardsPanel>
+  & React.ComponentProps<typeof ProfileMyReviewsPanel>
+  & React.ComponentProps<typeof ProfileMyQuestionsPanel>
   & React.ComponentProps<typeof ProfileAccountModals>
   & React.ComponentProps<typeof ProfileOrderDetailModal>
   & React.ComponentProps<typeof ProfileReturnModals>
@@ -140,6 +143,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     openProfileTab,
     openAddressSetup,
     orders,
+    orderSummary,
     ordersTotal,
     hasMoreOrders,
     loadingMoreOrders,
@@ -366,6 +370,20 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     loyaltyLoading,
     loyaltySummary,
     redeemingRewardCode,
+    myReviews,
+    myReviewsLoading,
+    myReviewsLoadFailed,
+    myReviewsPage,
+    myReviewsTotalPages,
+    myReviewsTotal,
+    fetchMyReviews,
+    myQuestions,
+    myQuestionsLoading,
+    myQuestionsLoadFailed,
+    myQuestionsPage,
+    myQuestionsTotalPages,
+    myQuestionsTotal,
+    fetchMyQuestions,
 
   } = props;
 
@@ -680,6 +698,46 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
           >
             <span className="profile-tabs__tabLabel">{t('pages.profile.rewardsTab')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="profile-tab-reviews"
+            className={profileActiveTab === 'reviews' ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
+            aria-selected={profileActiveTab === 'reviews'}
+            aria-controls="profile-panel-reviews"
+            tabIndex={profileActiveTab === 'reviews' ? 0 : -1}
+            onClick={() => openProfileTab('reviews')}
+            onKeyDown={(event) => {
+              handleRovingTablistKeyDown(event, {
+                tabKeys: PROFILE_TAB_KEYS as unknown as string[],
+                activeKey: profileActiveTab,
+                onActivate: openProfileTab,
+                getTabElementId: (key) => `profile-tab-${key}`,
+              });
+            }}
+          >
+            <span className="profile-tabs__tabLabel">{t('pages.profile.reviewsTab')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="profile-tab-questions"
+            className={profileActiveTab === 'questions' ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
+            aria-selected={profileActiveTab === 'questions'}
+            aria-controls="profile-panel-questions"
+            tabIndex={profileActiveTab === 'questions' ? 0 : -1}
+            onClick={() => openProfileTab('questions')}
+            onKeyDown={(event) => {
+              handleRovingTablistKeyDown(event, {
+                tabKeys: PROFILE_TAB_KEYS as unknown as string[],
+                activeKey: profileActiveTab,
+                onActivate: openProfileTab,
+                getTabElementId: (key) => `profile-tab-${key}`,
+              });
+            }}
+          >
+            <span className="profile-tabs__tabLabel">{t('pages.profile.questionsTab')}</span>
+          </button>
         </div>
         <div className="profile-tabs__panels">
         <div
@@ -774,6 +832,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             orderStatusFilter={orderStatusFilter}
             orderStatusTabs={orderStatusTabs}
             orders={orders}
+            orderSummary={orderSummary}
             ordersTotal={ordersTotal}
             hasMoreOrders={hasMoreOrders}
             loadingMoreOrders={loadingMoreOrders}
@@ -836,6 +895,49 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             loyaltySummary={loyaltySummary}
             navigate={navigate}
             redeemingRewardCode={redeemingRewardCode}
+            t={t}
+          />
+        </div>
+        <div
+          className="profile-tabs__panel"
+          role="tabpanel"
+          id="profile-panel-reviews"
+          aria-labelledby="profile-tab-reviews"
+          hidden={profileActiveTab !== 'reviews'}
+        >
+          <ProfileMyReviewsPanel
+            myReviews={myReviews}
+            myReviewsLoading={myReviewsLoading}
+            myReviewsLoadFailed={myReviewsLoadFailed}
+            myReviewsPage={myReviewsPage}
+            myReviewsTotalPages={myReviewsTotalPages}
+            myReviewsTotal={myQuestionsTotal ? myReviewsTotal : myReviewsTotal}
+            dateLocale={dateLocale}
+            language={language}
+            fetchMyReviews={fetchMyReviews}
+            openProductDetail={openProductDetail}
+            navigate={navigate}
+            t={t}
+          />
+        </div>
+        <div
+          className="profile-tabs__panel"
+          role="tabpanel"
+          id="profile-panel-questions"
+          aria-labelledby="profile-tab-questions"
+          hidden={profileActiveTab !== 'questions'}
+        >
+          <ProfileMyQuestionsPanel
+            myQuestions={myQuestions}
+            myQuestionsLoading={myQuestionsLoading}
+            myQuestionsLoadFailed={myQuestionsLoadFailed}
+            myQuestionsPage={myQuestionsPage}
+            myQuestionsTotalPages={myQuestionsTotalPages}
+            myQuestionsTotal={myQuestionsTotal}
+            dateLocale={dateLocale}
+            fetchMyQuestions={fetchMyQuestions}
+            openProductDetail={openProductDetail}
+            navigate={navigate}
             t={t}
           />
         </div>

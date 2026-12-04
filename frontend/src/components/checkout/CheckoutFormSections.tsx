@@ -41,6 +41,8 @@ export type CheckoutBillingContextValue = {
   payableAmountMxn?: number;
   appliedGuestPromoCode?: string;
   onRemoveGuestPromoCode?: () => void;
+  appliedAuthPromoCode?: string;
+  onRemoveAuthPromoCode?: () => void;
   loyaltyTierMultiplier?: number;
   estimatedLoyaltyPoints?: number;
   loyaltyPointsBalance?: number | null;
@@ -1301,7 +1303,10 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
 }) => {
   const billingContext = React.useContext(CheckoutBillingContext);
   const appliedGuestPromoCode = isGuestCheckout ? String(billingContext.appliedGuestPromoCode || '').trim() : '';
+  const appliedAuthPromoCode = !isGuestCheckout ? String(billingContext.appliedAuthPromoCode || '').trim() : '';
+  const appliedPromoCode = isGuestCheckout ? appliedGuestPromoCode : appliedAuthPromoCode;
   const onRemoveGuestPromoCode = isGuestCheckout ? billingContext.onRemoveGuestPromoCode : undefined;
+  const onRemovePromoCode = isGuestCheckout ? billingContext.onRemoveGuestPromoCode : billingContext.onRemoveAuthPromoCode;
   const loyaltyPointsBalance = !isGuestCheckout && typeof billingContext.loyaltyPointsBalance === 'number'
     ? Math.max(0, Math.floor(billingContext.loyaltyPointsBalance))
     : null;
@@ -1566,13 +1571,13 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
             ? (isGuestCheckout ? t('pages.checkout.promoCodeChecking') : t('pages.checkout.promoCodeApplying'))
             : t('pages.checkout.promoCodeApply')}
         </ShopButton>
-        {appliedGuestPromoCode && onRemoveGuestPromoCode ? (
+        {appliedPromoCode && onRemovePromoCode ? (
           <ShopButton
             type="default"
             className="checkout-page__promoCodeRemoveBtn"
             data-checkout-promo-remove="true"
             disabled={promoCodeApplying}
-            onClick={onRemoveGuestPromoCode}
+            onClick={onRemovePromoCode}
           >
             {t('pages.checkout.promoCodeRemove')}
           </ShopButton>
@@ -1699,6 +1704,7 @@ export const CheckoutCouponAndSummarySection: React.FC<CheckoutCouponAndSummaryS
           cartTotal={cartTotal}
           discountAmount={discountAmount}
           showDiscount
+          guestPromoCode={appliedAuthPromoCode}
           customerNote={customerNote}
           formatMoney={formatMoney}
           shippingQuoteReady={shippingQuoteReady}

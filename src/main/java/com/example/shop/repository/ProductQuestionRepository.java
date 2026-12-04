@@ -70,4 +70,12 @@ public interface ProductQuestionRepository extends JpaRepository<ProductQuestion
     List<Object[]> summarizeAdminQuestionMetrics(@Param("answered") Boolean answered,
                                                  @Param("search") String search,
                                                  @Param("staleBefore") LocalDateTime staleBefore);
+
+    @Query("select q from ProductQuestion q "
+            + "left join fetch q.product p "
+            + "where q.user.id = :userId "
+            + "order by q.createdAt desc, q.id desc")
+    List<ProductQuestion> findByUserIdOrderByCreatedAtDescIdDesc(@Param("userId") Long userId, Pageable pageable);
+
+    long countByUser_Id(Long userId);
 }

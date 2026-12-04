@@ -1,5 +1,6 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.CustomerOrderSummaryResponse;
 import com.example.shop.entity.Order;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.IpBlacklistService;
@@ -93,6 +94,31 @@ class OrderControllerCustomerPaginationTest {
     @Test
     void myOrdersRejectNegativePage() {
         assertThrows(ResponseStatusException.class, () -> controller.getMyOrders(-1, 20, userAuthentication(7L)));
+    }
+
+    @Test
+    void myOrdersForwardStatusAndKeywordAndReturnSummary() {
+        Order order = new Order();
+        order.setId(22L);
+        order.setUserId(7L);
+        order.setOrderNo("ORD-22");
+        order.setStatus("PENDING_SHIPMENT");
+
+        when(orderService.countOrdersByUserId(7L, "PENDING_SHIPMENT", "ORD-22")).thenReturn(1);
+        when(orderService.getOrdersByUserId(7L, "PENDING_SHIPMENT", "ORD-22", 0, 20)).thenReturn(List.of(order));
+
+        ResponseEntity<?> response = controller.getMyOrders(0, 20, "PENDING_SHIPMENT", "ORD-22", userAuthentication(7L));
+        assertEquals(200, response.getStatusCodeValue());
+        Map<?, ?> body = assertInstanceOf(Map.class, response.getBody());
+        assertEquals(1, body.get("totalElements"));
+        verify(orderService).getOrdersByUserId(7L, "PENDING_SHIPMENT", "ORD-22", 0, 20);
+
+        CustomerOrderSummaryResponse summary = new CustomerOrderSummaryResponse(10L, 1L, 2L, 3L, 2L, 1L, 1L);
+        when(orderService.getCustomerOrderSummary(7L)).thenReturn(summary);
+        ResponseEntity<CustomerOrderSummaryResponse> summaryResp = controller.getMyOrderSummary(userAuthentication(7L));
+        assertEquals(200, summaryResp.getStatusCodeValue());
+        assertEquals(10L, summaryResp.getBody().getAll());
+        assertEquals(2L, summaryResp.getBody().getPendingShipment());
     }
 
     private Authentication userAuthentication(Long userId) {

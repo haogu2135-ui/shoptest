@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { addressApi, createApiAbortController, orderApi, petProfileApi, userApi } from '../api';
 import type { Language } from '../i18n';
-import type { OrderCustomer, OrderItemCustomer, PetProfile, UserAddress, UserProfile } from '../types';
+import type { OrderCustomer, OrderItemCustomer, OrderMySummary, PetProfile, UserAddress, UserProfile } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -22,6 +22,7 @@ type ProfileLocalization = {
 const PROFILE_ORDERS_PAGE_SIZE = 20;
 
 type UseProfileSessionDataParams = {
+  getOrderQueryParams?: () => { status?: string; keyword?: string };
   profileLocalizationRef: MutableRefObject<ProfileLocalization>;
   setAddresses: Dispatch<SetStateAction<UserAddress[]>>;
   setAddressesLoadFailed: Dispatch<SetStateAction<boolean>>;
@@ -31,6 +32,7 @@ type UseProfileSessionDataParams = {
   setLoadingMoreOrders: Dispatch<SetStateAction<boolean>>;
   setOrderItemPreviewFailedByOrderId: Dispatch<SetStateAction<Record<number, boolean>>>;
   setOrderItemsByOrderId: Dispatch<SetStateAction<Record<number, OrderItemCustomer[]>>>;
+  setOrderSummary?: Dispatch<SetStateAction<OrderMySummary | null>>;
   setOrders: Dispatch<SetStateAction<OrderCustomer[]>>;
   setOrdersInitialLoadComplete: Dispatch<SetStateAction<boolean>>;
   setOrdersLoadFailed: Dispatch<SetStateAction<boolean>>;
@@ -44,6 +46,7 @@ type UseProfileSessionDataParams = {
  * auth gate, profile/orders/addresses/pets loaders, and mount lifecycle.
  */
 export const useProfileSessionData = ({
+  getOrderQueryParams,
   profileLocalizationRef,
   setAddresses,
   setAddressesLoadFailed,
@@ -53,6 +56,7 @@ export const useProfileSessionData = ({
   setLoadingMoreOrders,
   setOrderItemPreviewFailedByOrderId,
   setOrderItemsByOrderId,
+  setOrderSummary,
   setOrders,
   setOrdersInitialLoadComplete,
   setOrdersLoadFailed,
@@ -60,6 +64,8 @@ export const useProfileSessionData = ({
   setPetProfiles,
   setUser,
 }: UseProfileSessionDataParams) => {
+  const orderQueryGetterRef = useRef(getOrderQueryParams);
+  orderQueryGetterRef.current = getOrderQueryParams;
   const mountedRef = useRef(false);
   const ordersRef = useRef<OrderCustomer[]>([]);
   const ordersPageRef = useRef(0);
@@ -169,10 +175,28 @@ export const useProfileSessionData = ({
     const requestSeq = ordersRequestSeqRef.current + 1;
     ordersRequestSeqRef.current = requestSeq;
     try {
+      const rawQuery = orderQueryGetterRef.current?.();
+      const queryStatus = String(rawQuery?.status || '').trim().toUpperCase();
+      const queryKeyword = String(rawQuery?.keyword || '').trim();
       const response = await orderApi.getMinePage(
-        { page: 0, size: PROFILE_ORDERS_PAGE_SIZE },
+        {
+          page: 0,
+          size: PROFILE_ORDERS_PAGE_SIZE,
+          ...(queryStatus ? { status: queryStatus } : {}),
+          ...(queryKeyword ? { keyword: queryKeyword } : {}),
+        },
         { signal: abortController.signal },
       );
+      if (setOrderSummary && typeof orderApi.getMySummary === 'function') {
+        void Promise.resolve(orderApi.getMySummary({ signal: abortController.signal }))
+          .then((summaryRes) => {
+            if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq || abortController.signal.aborted) return;
+            if (summaryRes?.data) {
+              setOrderSummary(summaryRes.data);
+            }
+          })
+          .catch(() => null);
+      }
       const pageData = response.data;
       const sortedOrders = sortOrdersNewestFirst(pageData.items || []);
       if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq) return;
@@ -223,6 +247,7 @@ export const useProfileSessionData = ({
     setLoadingMoreOrders,
     setOrderItemPreviewFailedByOrderId,
     setOrderItemsByOrderId,
+    setOrderSummary,
     setOrders,
     setOrdersInitialLoadComplete,
     setOrdersLoadFailed,
@@ -279,8 +304,16 @@ export const useProfileSessionData = ({
     const abortController = createApiAbortController();
     loadMoreOrdersAbortRef.current = abortController;
     try {
+      const rawQuery = orderQueryGetterRef.current?.();
+      const queryStatus = String(rawQuery?.status || '').trim().toUpperCase();
+      const queryKeyword = String(rawQuery?.keyword || '').trim();
       const response = await orderApi.getMinePage(
-        { page: nextPage, size: PROFILE_ORDERS_PAGE_SIZE },
+        {
+          page: nextPage,
+          size: PROFILE_ORDERS_PAGE_SIZE,
+          ...(queryStatus ? { status: queryStatus } : {}),
+          ...(queryKeyword ? { keyword: queryKeyword } : {}),
+        },
         { signal: abortController.signal },
       );
       if (!mountedRef.current || ordersRequestSeqRef.current !== requestSeq || abortController.signal.aborted) return;

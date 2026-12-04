@@ -2,6 +2,7 @@ package com.example.shop.dto;
 
 import com.example.shop.entity.Product;
 import com.example.shop.entity.StockAlert;
+import com.example.shop.service.ProductVariantService;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -37,9 +38,10 @@ public class StockAlertResponse {
             response.setProductName(product.getName());
             response.setImageUrl(product.getImageUrl());
             response.setPrice(product.getEffectivePrice() != null ? product.getEffectivePrice() : product.getPrice());
-            response.setStock(product.getStock());
+            Integer effectiveStock = ProductVariantService.resolveTotalSellableStock(product);
+            response.setStock(effectiveStock);
             response.setProductStatus(product.getStatus());
-            response.setInStock(product.getStock() != null && product.getStock() > 0);
+            response.setInStock(effectiveStock != null && effectiveStock > 0);
         }
         return response;
     }

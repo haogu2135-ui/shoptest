@@ -23,6 +23,7 @@ type UseCheckoutCouponQuoteParams = {
   couponManuallyChanged: boolean;
   couponQuoteRefreshKey?: number;
   selectedUserCouponId: number | null;
+  appliedCouponCode?: string;
   mountedRef: MutableRefObject<boolean>;
   couponAutoSelectedQuoteRef: MutableRefObject<{ cartKey: string; couponId: number } | null>;
   redeemedLoyaltyTrackingRef?: MutableRefObject<{ couponId: number; resolvedOnce: boolean } | null>;
@@ -45,6 +46,7 @@ export const useCheckoutCouponQuote = ({
   couponManuallyChanged,
   couponQuoteRefreshKey = 0,
   selectedUserCouponId,
+  appliedCouponCode = '',
   mountedRef,
   couponAutoSelectedQuoteRef,
   redeemedLoyaltyTrackingRef,
@@ -71,10 +73,13 @@ export const useCheckoutCouponQuote = ({
       setCouponSelectionErrorMessage(null);
       return;
     }
+    const normalizedCouponCode = String(appliedCouponCode || '').trim().toUpperCase();
+    const effectiveUserCouponId = normalizedCouponCode ? null : selectedUserCouponId;
     if (
-      selectedUserCouponId
+      effectiveUserCouponId
+      && !normalizedCouponCode
       && couponAutoSelectedQuoteRef.current?.cartKey === couponQuoteCartKey
-      && couponAutoSelectedQuoteRef.current.couponId === selectedUserCouponId
+      && couponAutoSelectedQuoteRef.current.couponId === effectiveUserCouponId
     ) {
       couponAutoSelectedQuoteRef.current = null;
       setCouponSelectionErrorMessage(null);
@@ -86,14 +91,15 @@ export const useCheckoutCouponQuote = ({
     setCouponQuote(null);
     setCouponQuoteStatus('loading');
     setCouponQuoteErrorMessage(null);
-    if (selectedUserCouponId) {
+    if (effectiveUserCouponId || normalizedCouponCode) {
       setCouponSelectionErrorMessage(null);
     }
     let disposed = false;
-    const autoSelectCoupon = !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;
+    const autoSelectCoupon = !normalizedCouponCode && !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;
     couponApi.quote({
       cartItemIds,
-      userCouponId: selectedUserCouponId,
+      userCouponId: effectiveUserCouponId,
+      ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
       autoSelectCoupon,
     }, { signal: abortController.signal })
       .then((res) => {
@@ -110,10 +116,10 @@ export const useCheckoutCouponQuote = ({
         setCouponQuote(nextCouponQuote);
         setCouponQuoteStatus('ready');
         setCouponQuoteErrorMessage(null);
-        if (selectedUserCouponId) {
+        if (effectiveUserCouponId || normalizedCouponCode) {
           setCouponSelectionErrorMessage(null);
         }
-        if (!selectedUserCouponId && !couponManuallyChanged) {
+        if (!normalizedCouponCode && !selectedUserCouponId && !couponManuallyChanged) {
           const bestCoupon = conversionConfig.checkout.autoSelectBestCoupon
             ? findBestCoupon(nextAvailableCoupons, cartTotal)?.coupon
             : null;
@@ -133,11 +139,11 @@ export const useCheckoutCouponQuote = ({
         const { t: latestT, language: latestLanguage } = checkoutLocalizationRef.current;
         const couponErrorMessage = getCheckoutCouponErrorMessage(error, latestT('pages.checkout.couponUnavailable'), latestT, latestLanguage);
         setCouponQuoteErrorMessage(couponErrorMessage);
-        if (selectedUserCouponId) {
+        if (effectiveUserCouponId) {
           const isSettlingRedeemedLoyalty = Boolean(
             redeemedLoyaltyTrackingRef?.current
             && !redeemedLoyaltyTrackingRef.current.resolvedOnce
-            && redeemedLoyaltyTrackingRef.current.couponId === selectedUserCouponId,
+            && redeemedLoyaltyTrackingRef.current.couponId === effectiveUserCouponId,
           );
           setCouponSelectionErrorMessage(couponErrorMessage);
           if (!isSettlingRedeemedLoyalty) {
@@ -152,6 +158,7 @@ export const useCheckoutCouponQuote = ({
       abortController.abort();
     };
   }, [
+    appliedCouponCode,
     cartItems,
     cartTotal,
     checkoutLocalizationRef,
