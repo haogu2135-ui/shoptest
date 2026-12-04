@@ -97,6 +97,12 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
   isGuestOrderOnboarding = false,
   loginUrl = '/login',
 }) => {
+  const [capsLockOn, setCapsLockOn] = React.useState(false);
+  const syncCapsLockState = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof event.getModifierState === 'function') {
+      setCapsLockOn(event.getModifierState('CapsLock'));
+    }
+  };
   const navigateToLogin = () => (loginUrl !== '/login' ? navigate(loginUrl) : navigate('/login'));
   return (
     <div className="register-page">
@@ -257,6 +263,9 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               aria-label={passwordInputLabel}
               aria-describedby="register-password-strength"
               title={passwordInputLabel}
+              onKeyDown={syncCapsLockState}
+              onKeyUp={syncCapsLockState}
+              onBlur={() => setCapsLockOn(false)}
               iconRender={(visible) => (
                 <button
                   type="button"
@@ -271,6 +280,14 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
             />
           </Form.Item>
           <PasswordStrengthMeter id="register-password-strength" password={passwordValue} />
+          <div
+            className={capsLockOn ? 'register-page__capsWarning is-visible' : 'register-page__capsWarning'}
+            role="status"
+            aria-live="polite"
+            data-register-capslock-warning={capsLockOn ? 'true' : 'false'}
+          >
+            {capsLockOn ? t('pages.auth.capsLockWarning') : null}
+          </div>
 
           <Form.Item
             name="confirmPassword"
@@ -295,6 +312,9 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               maxLength={128}
               aria-label={confirmPasswordInputLabel}
               title={confirmPasswordInputLabel}
+              onKeyDown={syncCapsLockState}
+              onKeyUp={syncCapsLockState}
+              onBlur={() => setCapsLockOn(false)}
               iconRender={(visible) => (
                 <button
                   type="button"

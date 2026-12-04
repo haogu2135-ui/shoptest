@@ -3052,3 +3052,20 @@ h1.shopee-login-subtitle,
     min-width: 70px;
   }
 }
+
+.shopee-login-returnBanner {
+  margin-bottom: 12px;
+  border-radius: 10px;
+}
+
+.shopee-login-capsWarning {
+  min-height: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--login-link-active);
+  line-height: 1.4;
+}
+
+.shopee-login-capsWarning.is-visible {
+  margin: -10px 0 12px;
+}

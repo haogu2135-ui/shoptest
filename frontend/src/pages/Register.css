@@ -1591,3 +1591,15 @@
     width: 100%;
   }
 }
+
+.register-page__capsWarning {
+  min-height: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  line-height: 1.4;
+}
+
+.register-page__capsWarning.is-visible {
+  margin: 4px 0 10px;
+}

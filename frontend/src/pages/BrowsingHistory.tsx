@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
 import { cartApi, createApiAbortController, productApi } from '../api';
-import { wishlistApi } from '../api';
+import { browsingHistoryApi, wishlistApi } from '../api';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -156,6 +156,22 @@ const BrowsingHistory: React.FC = () => {
     };
   }, [reloadToken]);
 
+  useEffect(() => {
+    const token = getLocalStorageItem('token');
+    if (!token || preferences.recent.length === 0 || typeof browsingHistoryApi?.sync !== 'function') {
+      return;
+    }
+    const abortController = createApiAbortController();
+    void browsingHistoryApi.sync(preferences.recent, { signal: abortController.signal }).catch((error: unknown) => {
+      if (!abortController.signal.aborted) {
+        reportNonBlockingError('BrowsingHistory.syncServerHistory', error);
+      }
+    });
+    return () => {
+      abortController.abort();
+    };
+  }, [preferences.recent]);
+
   const viewedAtById = useMemo(
     () => buildViewedAtById(preferences.recentEntries),
     [preferences.recentEntries],
@@ -187,12 +203,22 @@ const BrowsingHistory: React.FC = () => {
     clearProductViewHistory();
     setSelectedIds([]);
     setPreferences(loadProductViewPreferences());
+    if (getLocalStorageItem('token') && typeof browsingHistoryApi?.clear === 'function') {
+      void browsingHistoryApi.clear().catch((error: unknown) => {
+        reportNonBlockingError('BrowsingHistory.clearServerHistory', error);
+      });
+    }
   };
 
   const removeItem = (productId: number) => {
     removeProductViewHistoryItem(productId);
     setSelectedIds((current) => current.filter((id) => id !== productId));
     setPreferences(loadProductViewPreferences());
+    if (getLocalStorageItem('token') && typeof browsingHistoryApi?.remove === 'function') {
+      void browsingHistoryApi.remove(productId).catch((error: unknown) => {
+        reportNonBlockingError('BrowsingHistory.removeServerHistoryItem', error);
+      });
+    }
   };
 
   const toggleSelectItem = (productId: number, checked: boolean) => {
@@ -205,9 +231,17 @@ const BrowsingHistory: React.FC = () => {
 
   const removeSelectedItems = () => {
     if (selectedIds.length === 0) return;
-    removeProductViewHistoryItems(selectedIds);
+    const idsToRemove = [...selectedIds];
+    removeProductViewHistoryItems(idsToRemove);
     setSelectedIds([]);
     setPreferences(loadProductViewPreferences());
+    if (getLocalStorageItem('token') && typeof browsingHistoryApi?.remove === 'function') {
+      idsToRemove.forEach((productId) => {
+        void browsingHistoryApi.remove(productId).catch((error: unknown) => {
+          reportNonBlockingError('BrowsingHistory.removeSelectedServerHistoryItem', error);
+        });
+      });
+    }
   };
 
   const toggleWishlistItem = async (productId: number) => {

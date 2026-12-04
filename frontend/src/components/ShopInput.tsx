@@ -14,6 +14,7 @@ export type ShopInputProps = {
   onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
   onFocus?: (event: React.FocusEvent<HTMLInputElement>) => void;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  onKeyUp?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   onPressEnter?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   type?: React.HTMLInputTypeAttribute;
   placeholder?: string;
@@ -55,6 +56,7 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
   onBlur,
   onFocus,
   onKeyDown,
+  onKeyUp,
   onPressEnter,
   type = 'text',
   placeholder = '',
@@ -153,6 +155,7 @@ const ShopInput = forwardRef<HTMLInputElement, ShopInputProps>((props, ref) => {
             }
             onKeyDown?.(event);
           }}
+          onKeyUp={onKeyUp}
         />
         {showClear ? (
           <button
@@ -262,6 +265,7 @@ export type ShopTextAreaProps = {
   onBlur?: (event: React.FocusEvent<HTMLTextAreaElement>) => void;
   onFocus?: (event: React.FocusEvent<HTMLTextAreaElement>) => void;
   onKeyDown?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  onKeyUp?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onPressEnter?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   placeholder?: string;
   disabled?: boolean;
@@ -310,6 +314,7 @@ export const ShopTextArea = forwardRef<HTMLTextAreaElement, ShopTextAreaProps>((
   spellCheck,
   status = '',
   onKeyDown,
+  onKeyUp,
   onPressEnter,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
@@ -377,6 +382,7 @@ export const ShopTextArea = forwardRef<HTMLTextAreaElement, ShopTextAreaProps>((
             }
             onKeyDown?.(event);
           }}
+          onKeyUp={onKeyUp}
         />
         {allowClear && !disabled && !readOnly && Boolean(resolved) ? (
           <button

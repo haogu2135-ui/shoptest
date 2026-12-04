@@ -6,10 +6,12 @@ import type {
   BoughtTogetherResponse,
   Brand,
   BrandPublic,
+  BrowsingHistoryItemResponse,
   CartItem,
   CartMergeItemPayload,
   CartMergeResponse,
   CartSpecsUpdateResponse,
+  CartSummaryResponse,
   CatalogFacetsResponse,
   Category,
   CategoryPublic,
@@ -74,8 +76,10 @@ import type {
   SupportWebSocketTicket,
   UserAddress,
   UserCoupon,
+  WishlistClearResponse,
   WishlistItem,
   WishlistMoveToCartResponse,
+  WishlistSummaryResponse,
 } from '../types';
 import {
   ADDRESS_CACHE_MS,
@@ -619,6 +623,7 @@ const normalizeSavedCartSyncItems = (items: SavedCartItemPayload[] = []) => {
 // 购物车相关 API
 export const cartApi = {
     getItems: (_userId: number, options?: ApiRequestOptions) => api.get<CartItem[]>('/cart/me', withRequestOptions({}, options)).then(withArrayData),
+    getSummary: (options?: ApiRequestOptions) => api.get<CartSummaryResponse>('/cart/me/summary', withRequestOptions({}, options)),
     addItem: (_userId: number, productId: number, quantity: number, selectedSpecs?: string, options?: ApiRequestOptions) =>
         api.post('/cart/me/add', null, withRequestOptions({
             params: {
@@ -1770,7 +1775,26 @@ export const addressApi = {
 };
 
 export const wishlistApi = {
-    getByUser: (_userId: number, options?: ApiRequestOptions) => api.get<WishlistItem[]>('/wishlist/me', withRequestOptions({}, options)).then(withArrayData),
+    getByUser: (
+        _userId: number,
+        options?: ApiRequestOptions & { inStockOnly?: boolean; onSaleOnly?: boolean; keyword?: string },
+    ) => {
+        const keyword = normalizeTextParam(options?.keyword, 120);
+        const params = {
+            ...(options?.inStockOnly ? { inStockOnly: true } : {}),
+            ...(options?.onSaleOnly ? { onSaleOnly: true } : {}),
+            ...(keyword ? { keyword } : {}),
+        };
+        const hasFilters = Object.keys(params).length > 0;
+        return api.get<WishlistItem[]>(
+            '/wishlist/me',
+            withRequestOptions(hasFilters ? { params } : {}, options),
+        ).then(withArrayData);
+    },
+    getSummary: (options?: ApiRequestOptions) => api.get<WishlistSummaryResponse>('/wishlist/me/summary', withRequestOptions({}, options)),
+    clear: (options?: ApiRequestOptions) => (options
+        ? api.delete<WishlistClearResponse>('/wishlist/me/clear', withRequestOptions({}, options))
+        : api.delete<WishlistClearResponse>('/wishlist/me/clear')),
     check: (_userId: number, productId: number, options?: ApiRequestOptions) =>
         api.get<{ wishlisted: boolean }>('/wishlist/me/check', withRequestOptions({ params: { productId: toPathId(productId) } }, options)),
     getCount: (_userId: number, options?: ApiRequestOptions) => (options
@@ -1788,6 +1812,41 @@ export const wishlistApi = {
             : api.post<WishlistMoveToCartResponse>('/wishlist/me/move-to-cart', body);
     },
     remove: (_userId: number, productId: number, options?: ApiRequestOptions) => api.delete('/wishlist/me', withRequestOptions({ params: { productId: toPathId(productId) } }, options)),
+};
+
+export const browsingHistoryApi = {
+    getMine: (
+        params?: { categoryId?: number; inStockOnly?: boolean; keyword?: string; limit?: number },
+        options?: ApiRequestOptions,
+    ) => {
+        const categoryId = normalizePositiveInt(params?.categoryId);
+        const keyword = normalizeTextParam(params?.keyword, 120);
+        const limit = params?.limit == null ? undefined : normalizeBoundedPositiveInt(params.limit, 50, 100);
+        const queryParams = {
+            ...(categoryId ? { categoryId } : {}),
+            ...(params?.inStockOnly ? { inStockOnly: true } : {}),
+            ...(keyword ? { keyword } : {}),
+            ...(limit !== undefined ? { limit } : {}),
+        };
+        return api.get<BrowsingHistoryItemResponse[]>(
+            '/browsing-history/me',
+            withRequestOptions(Object.keys(queryParams).length > 0 ? { params: queryParams } : {}, options),
+        ).then(withArrayData);
+    },
+    record: (productId: number, options?: ApiRequestOptions) =>
+        api.post<BrowsingHistoryItemResponse>(`/browsing-history/me/${toPathId(productId)}`, null, withRequestOptions({}, options)),
+    sync: (productIds: number[], options?: ApiRequestOptions) =>
+        api.post<BrowsingHistoryItemResponse[]>(
+            '/browsing-history/me/sync',
+            { productIds: normalizePositiveIntList(productIds, 100) },
+            withRequestOptions({}, options),
+        ).then(withArrayData),
+    remove: (productId: number, options?: ApiRequestOptions) => (options
+        ? api.delete<{ message?: string }>(`/browsing-history/me/${toPathId(productId)}`, withRequestOptions({}, options))
+        : api.delete<{ message?: string }>(`/browsing-history/me/${toPathId(productId)}`)),
+    clear: (options?: ApiRequestOptions) => (options
+        ? api.delete<{ message?: string; deleted?: number }>('/browsing-history/me', withRequestOptions({}, options))
+        : api.delete<{ message?: string; deleted?: number }>('/browsing-history/me')),
 };
 
 export const notificationApi = {

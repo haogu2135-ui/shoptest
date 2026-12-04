@@ -756,12 +756,29 @@ export type AdminProductBatchUpdateMode =
     | 'PRICE_PERCENT_DELTA'
     | 'SET_ORIGINAL_PRICE'
     | 'SET_CATEGORY'
-    | 'SET_FEATURED';
+    | 'SET_FEATURED'
+    | 'SET_STATUS';
 
 export interface AdminProductBatchUpdateRequest {
     productIds: number[];
     mode: AdminProductBatchUpdateMode;
-    value: number | boolean | null;
+    value: number | string | boolean | null;
+}
+
+export interface AdminProductFeaturedResponse {
+    id: number;
+    featured: boolean;
+    product: Product;
+}
+
+export interface AdminProductCatalogSummary {
+    totalProducts: number;
+    activeProducts: number;
+    inactiveProducts: number;
+    pendingProducts: number;
+    featuredProducts: number;
+    lowStockProducts: number;
+    outOfStockProducts: number;
 }
 
 export interface AdminProductBatchUpdateResponse {
@@ -1611,6 +1628,51 @@ export interface WishlistMoveToCartSkippedItem {
 export interface WishlistMoveToCartResponse {
     addedCount: number;
     skippedItems: WishlistMoveToCartSkippedItem[];
+}
+
+export interface WishlistSummaryResponse {
+    totalCount: number;
+    inStockCount: number;
+    outOfStockCount: number;
+    onSaleCount: number;
+    totalSavings: number;
+}
+
+export interface WishlistClearResponse {
+    message?: string;
+    deleted: number;
+}
+
+export interface CartSummaryResponse {
+    itemCount: number;
+    lineCount: number;
+    inStockLineCount: number;
+    unavailableLineCount: number;
+    subtotal: number;
+    originalSubtotal: number;
+    productSavings: number;
+    freeShippingThreshold: number;
+    freeShippingQualified: boolean;
+    amountToFreeShipping: number;
+}
+
+export interface BrowsingHistoryItemResponse {
+    id?: number;
+    productId: number;
+    productName?: string;
+    imageUrl?: string | null;
+    price?: number;
+    effectivePrice?: number;
+    originalPrice?: number | null;
+    discount?: number;
+    categoryId?: number | null;
+    brand?: string | null;
+    stock?: number;
+    inStock?: boolean;
+    requiresSelection?: boolean;
+    status?: string;
+    viewCount?: number;
+    lastViewedAt?: string;
 }
 
 export interface OrderMilestoneEvent {

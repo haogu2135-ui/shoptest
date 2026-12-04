@@ -42,6 +42,8 @@ import type {
   AdminProductBatchUpdateMode,
   AdminProductBatchUpdateRequest,
   AdminProductBatchUpdateResponse,
+  AdminProductCatalogSummary,
+  AdminProductFeaturedResponse,
   AdminProductStockLedgerPage,
   AdminOrderInternalNote,
   AdminOrderTimelineEvent,
@@ -377,6 +379,45 @@ export const adminApi = {
                 ...(normalizedLimit !== undefined ? { limit: normalizedLimit } : {}),
             },
         }, options));
+    },
+    exportAnalyticsCsv: (
+        params?: {
+            report?: 'overview' | 'returns' | 'customer-segments' | string;
+            days?: number;
+            startDate?: string;
+            endDate?: string;
+            segment?: CustomerRfmSegmentName | 'ALL' | string;
+        },
+        options?: ApiRequestOptions,
+    ) => {
+        const rawReport = normalizeTextParam(params?.report, 32).toLowerCase();
+        const report = (
+            rawReport === 'overview' || rawReport === 'returns' || rawReport === 'customer-segments'
+        ) ? rawReport : 'overview';
+        const normalizedDays = params?.days == null ? undefined : normalizeBoundedPositiveInt(params.days, 30, 365);
+        const rawStartDate = normalizeTextParam(params?.startDate, 10);
+        const rawEndDate = normalizeTextParam(params?.endDate, 10);
+        const normalizedStartDate = /^\d{4}-\d{2}-\d{2}$/.test(rawStartDate) ? rawStartDate : undefined;
+        const normalizedEndDate = /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) ? rawEndDate : undefined;
+        const rawSegment = normalizeTextParam(params?.segment, 32).toUpperCase();
+        const segment = (
+            rawSegment === 'ALL'
+            || rawSegment === 'CHAMPIONS'
+            || rawSegment === 'LOYAL'
+            || rawSegment === 'AT_RISK'
+            || rawSegment === 'NEW_CUSTOMERS'
+            || rawSegment === 'HIBERNATING'
+        ) ? rawSegment : undefined;
+        return api.get<Blob>('/admin/analytics/export', withRequestOptions({
+            params: {
+                report,
+                ...(normalizedDays !== undefined ? { days: normalizedDays } : {}),
+                ...(normalizedStartDate ? { startDate: normalizedStartDate } : {}),
+                ...(normalizedEndDate ? { endDate: normalizedEndDate } : {}),
+                ...(segment ? { segment } : {}),
+            },
+            responseType: 'blob',
+        }, options)).then(withCsvExportMeta);
     },
     getRegistryStatus: (options?: ApiRequestOptions) =>
         api.get<AdminRegistryStatus>('/admin/registry', withRequestOptions({}, options)),
@@ -924,6 +965,7 @@ export const adminApi = {
             || normalizedMode === 'SET_ORIGINAL_PRICE'
             || normalizedMode === 'SET_CATEGORY'
             || normalizedMode === 'SET_FEATURED'
+            || normalizedMode === 'SET_STATUS'
         ) ? normalizedMode : 'SET_PRICE';
         return postWithOptions<AdminProductBatchUpdateResponse>('/admin/products/batch-update', {
             productIds: normalizePositiveIntList(payload.productIds, 100),
@@ -1193,6 +1235,14 @@ export const adminApi = {
             responseType: 'blob',
         }, options)).then(withCsvExportMeta);
     },
+    getProductCatalogSummary: (options?: ApiRequestOptions) =>
+        api.get<AdminProductCatalogSummary>('/admin/products/summary', withRequestOptions({}, options)),
+    updateProductFeatured: (id: number, featured: boolean, options?: ApiRequestOptions) =>
+        putWithOptions<AdminProductFeaturedResponse>(
+            `/admin/products/${toPathId(id)}/featured`,
+            { featured: Boolean(featured) },
+            options,
+        ).finally(() => clearAdminProductCaches(toPathId(id))),
     updateProductStatus: (id: number, status: string, options?: ApiRequestOptions) =>
         putWithOptions(`/admin/products/${toPathId(id)}/status`, { status: normalizeTextParam(status, MAX_PRODUCT_STATUS_LENGTH) }, options).finally(() => clearAdminProductCaches(toPathId(id))),
     batchUpdateProductStatus: (productIds: number[], status: string, options?: ApiRequestOptions) =>

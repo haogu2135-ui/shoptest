@@ -449,4 +449,29 @@ describe('Register modularization', () => {
     expect(screen.getByRole('button', { name: 'Create account: Send code' })).toBeInTheDocument();
     unmount();
   });
+
+  it('shows accessible Caps Lock warning when typing in password field and clears on blur', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    const passwordInput = screen.getByLabelText('Create account: Password');
+    const warning = document.querySelector('[data-register-capslock-warning]');
+    expect(warning).toHaveAttribute('data-register-capslock-warning', 'false');
+
+    fireEvent.keyDown(passwordInput, { key: 'A', modifierCapsLock: true });
+    expect(warning).toHaveAttribute('data-register-capslock-warning', 'true');
+
+    fireEvent.keyUp(passwordInput, { key: 'CapsLock', modifierCapsLock: false });
+    expect(warning).toHaveAttribute('data-register-capslock-warning', 'false');
+
+    fireEvent.keyUp(passwordInput, { key: 'A', modifierCapsLock: true });
+    expect(warning).toHaveAttribute('data-register-capslock-warning', 'true');
+
+    fireEvent.blur(passwordInput);
+    expect(warning).toHaveAttribute('data-register-capslock-warning', 'false');
+    unmount();
+  });
 });

@@ -911,4 +911,26 @@ describe('Login accessibility labels', () => {
     unmount();
   });
 
+  it('shows return-to-checkout banner and accessible Caps Lock warning on password input', () => {
+    mockLanguage = 'en';
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/login?redirect=%2Fcheckout']}>
+        <Login />
+      </MemoryRouter>,
+    );
+
+    expect(document.querySelector('[data-login-return-hint="true"]')).not.toBeNull();
+
+    const passwordInput = screen.getByLabelText('Password login: Log in: Password');
+    const warning = document.querySelector('[data-login-capslock-warning]');
+    expect(warning).toHaveAttribute('data-login-capslock-warning', 'false');
+
+    fireEvent.keyDown(passwordInput, { key: 'A', modifierCapsLock: true });
+    expect(warning).toHaveAttribute('data-login-capslock-warning', 'true');
+
+    fireEvent.blur(passwordInput);
+    expect(warning).toHaveAttribute('data-login-capslock-warning', 'false');
+    unmount();
+  });
+
 });

@@ -109,7 +109,15 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   sendEmailCode,
 }) => {
   const location = useLocation();
+  const [capsLockOn, setCapsLockOn] = React.useState(false);
   const postLoginRedirect = getPostLoginRedirectTarget(location.search, '');
+  const showReturnCheckoutHint = postLoginRedirect.startsWith('/checkout');
+  const showReturnTrackOrderHint = postLoginRedirect.startsWith('/track-order');
+  const syncCapsLockState = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof event.getModifierState === 'function') {
+      setCapsLockOn(event.getModifierState('CapsLock'));
+    }
+  };
   const registerUrl = postLoginRedirect
     ? `/register?redirect=${encodeURIComponent(postLoginRedirect)}`
     : '/register';
@@ -196,6 +204,17 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                 : t('pages.auth.loginHeroSubtitle')}
             </p>
           </div>
+
+          {showReturnCheckoutHint || showReturnTrackOrderHint ? (
+            <ShopAlert
+              className="shopee-login-returnBanner"
+              data-login-return-hint="true"
+              type="info"
+              showIcon
+              role="status"
+              message={showReturnCheckoutHint ? t('pages.auth.loginReturnCheckoutHint') : t('pages.auth.loginReturnTrackOrderHint')}
+            />
+          ) : null}
 
           {authBannerError ? (
             <div
@@ -331,6 +350,9 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                         autoComplete="current-password"
                         aria-label={passwordLoginPasswordInputLabel}
                         title={passwordLoginPasswordInputLabel}
+                        onKeyDown={syncCapsLockState}
+                        onKeyUp={syncCapsLockState}
+                        onBlur={() => setCapsLockOn(false)}
                         iconRender={(visible) => (
                           <button
                             type="button"
@@ -344,6 +366,14 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                         )}
                       />
                     </Form.Item>
+                    <div
+                      className={capsLockOn ? 'shopee-login-capsWarning is-visible' : 'shopee-login-capsWarning'}
+                      role="status"
+                      aria-live="polite"
+                      data-login-capslock-warning={capsLockOn ? 'true' : 'false'}
+                    >
+                      {capsLockOn ? t('pages.auth.capsLockWarning') : null}
+                    </div>
                     <Form.Item>
                       <ShopButton type="primary" htmlType="submit" block size="large" loading={loading} disabled={loading} aria-label={passwordLoginActionLabel} title={passwordLoginActionLabel}>
                         {t('pages.auth.login')}
