@@ -360,18 +360,6 @@ const Home: React.FC = () => {
     );
   }, [t]);
 
-  const handlePreviewPrimary = useCallback((
-    event: React.MouseEvent,
-    product: Product,
-    initialOptions?: Record<string, string>,
-  ) => {
-    setPreviewProduct(null);
-    const selectedSpecs = initialOptions && Object.keys(initialOptions).length > 0
-      ? Object.entries(initialOptions).map(([key, value]) => `${key}: ${value}`).join(', ')
-      : undefined;
-    void handleQuickAddToCart(event, product, selectedSpecs ? { selectedSpecs } : undefined);
-  }, [handleQuickAddToCart]);
-
   const {
     activeCampaign: activeSeckillCampaign,
     activeState: activeSeckillState,
@@ -404,6 +392,18 @@ const Home: React.FC = () => {
     setLocalPetGalleryLikes,
     setWishlistedProductIds,
   });
+
+  const handlePreviewPrimary = useCallback((
+    event: React.MouseEvent,
+    product: Product,
+    initialOptions?: Record<string, string>,
+  ) => {
+    setPreviewProduct(null);
+    const selectedSpecs = initialOptions && Object.keys(initialOptions).length > 0
+      ? Object.entries(initialOptions).map(([key, value]) => `${key}: ${value}`).join(', ')
+      : undefined;
+    void handleQuickAddToCart(event, product, selectedSpecs ? { selectedSpecs } : undefined);
+  }, [handleQuickAddToCart]);
 
 
   const displayCategoryRoots = useMemo(() => getDisplayCategoryRoots(categories), [categories]);

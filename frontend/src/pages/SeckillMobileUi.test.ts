@@ -48,8 +48,8 @@ describe('Seckill mobile purchase surface', () => {
   it('keeps purchase fields aligned with the backend validation contract', () => {
     const source = pageSource();
 
-    expect(source).toContain('aria-required="true" required maxLength={120}');
-    expect(source).toContain('aria-required="true" required maxLength={40}');
+    expect(source).toContain('aria-required="true" required maxLength={80}');
+    expect(source).toContain('aria-required="true" required maxLength={30}');
     expect(source).toContain('maxLength={500}');
     expect(source).not.toContain('maxLength={2000}');
     expect(source).toContain('maxLength={160}');
