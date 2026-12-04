@@ -4,10 +4,13 @@ import lombok.extern.slf4j.Slf4j;
 
 import com.example.shop.dto.MyProductQuestionResponse;
 import com.example.shop.dto.ProductQuestionAdminSummaryResponse;
+import com.example.shop.dto.ProductQuestionHelpfulResponse;
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.ProductQuestion;
+import com.example.shop.entity.ProductQuestionHelpfulVote;
 import com.example.shop.entity.User;
+import com.example.shop.repository.ProductQuestionHelpfulVoteRepository;
 import com.example.shop.repository.ProductQuestionRepository;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.repository.UserRepository;
@@ -15,19 +18,30 @@ import com.example.shop.service.NotificationService;
 import com.example.shop.service.ProductQuestionService;
 import com.example.shop.service.RuntimeConfigService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @Service
@@ -52,6 +66,10 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     private final ConcurrentMap<Long, RateBucket> askRateBuckets = new ConcurrentHashMap<>();
     @Autowired(required = false)
     private NotificationService notificationService;
+    @Autowired(required = false)
+    private ProductQuestionHelpfulVoteRepository helpfulVoteRepository;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     public ProductQuestionServiceImpl(
             ProductQuestionRepository questionRepository,
@@ -67,13 +85,121 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<ProductQuestionPublicResponse> getPublicByProductId(Long productId) {
+        return getPublicByProductId(productId, null, null, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<ProductQuestionPublicResponse> getPublicByProductId(Long productId,
+                                                                    Long currentUserId,
+                                                                    String sort,
+                                                                    String search) {
         int limit = Math.max(1, Math.min(runtimeConfig.getInt("product-question.public-max-rows", 20), MAX_PUBLIC_ROWS));
-        List<ProductQuestion> questions = questionRepository.findAnsweredByProductId(productId, PageRequest.of(0, limit));
+        String normalizedSearch = normalizeSearch(search);
+        String normalizedSort = sort == null ? "newest" : sort.trim().toLowerCase(Locale.ROOT);
+        PageRequest pageable = PageRequest.of(0, limit);
+        List<ProductQuestion> questions;
+        if ("helpful".equals(normalizedSort)) {
+            questions = questionRepository.findAnsweredByProductIdHelpfulOrder(productId, normalizedSearch, pageable);
+        } else if (normalizedSearch != null) {
+            questions = questionRepository.findAnsweredByProductIdFiltered(productId, normalizedSearch, pageable);
+        } else {
+            questions = questionRepository.findAnsweredByProductId(productId, pageable);
+        }
+        Set<Long> votedQuestionIds = Collections.emptySet();
+        if (currentUserId != null && currentUserId > 0 && helpfulVoteRepository != null && !questions.isEmpty()) {
+            List<Long> ids = new ArrayList<>(questions.size());
+            for (ProductQuestion q : questions) {
+                if (q != null && q.getId() != null) {
+                    ids.add(q.getId());
+                }
+            }
+            if (!ids.isEmpty()) {
+                Set<Long> voted = new HashSet<>();
+                for (ProductQuestionHelpfulVote vote : helpfulVoteRepository.findByUserIdAndQuestionIdIn(currentUserId, ids)) {
+                    if (vote != null && vote.getQuestionId() != null) {
+                        voted.add(vote.getQuestionId());
+                    }
+                }
+                votedQuestionIds = voted;
+            }
+        }
         List<ProductQuestionPublicResponse> responses = new ArrayList<>(questions.size());
         for (ProductQuestion question : questions) {
-            responses.add(ProductQuestionPublicResponse.from(question, productId));
+            boolean voted = question != null && question.getId() != null && votedQuestionIds.contains(question.getId());
+            responses.add(ProductQuestionPublicResponse.from(question, productId, voted));
         }
         return responses;
+    }
+
+    @Override
+    public ProductQuestionHelpfulResponse toggleHelpful(Long questionId, Long userId) {
+        if (questionId == null || questionId <= 0) {
+            throw new IllegalArgumentException("Question ID must be positive");
+        }
+        if (userId == null || userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        try {
+            return executeInNewTransaction(() -> toggleHelpfulInTx(questionId, userId));
+        } catch (DataIntegrityViolationException ex) {
+            int currentCount = executeInNewTransaction(() -> questionRepository.findById(questionId)
+                    .map(q -> Math.max(0, q.getHelpfulCount()))
+                    .orElse(0));
+            return new ProductQuestionHelpfulResponse(questionId, currentCount, true);
+        }
+    }
+
+    private ProductQuestionHelpfulResponse toggleHelpfulInTx(Long questionId, Long userId) {
+        ProductQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
+        if (question.getAnswer() == null || question.getAnswer().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found");
+        }
+        if (helpfulVoteRepository == null) {
+            int updated = questionRepository.incrementHelpfulCount(questionId);
+            int next = resolveUpdatedHelpfulCount(questionId, updated, Math.max(0, question.getHelpfulCount()) + 1);
+            return new ProductQuestionHelpfulResponse(questionId, next, true);
+        }
+        Optional<ProductQuestionHelpfulVote> existing = helpfulVoteRepository.findByQuestionIdAndUserId(questionId, userId);
+        if (existing.isPresent()) {
+            int deleted = helpfulVoteRepository.deleteByQuestionIdAndUserId(questionId, userId);
+            helpfulVoteRepository.flush();
+            if (deleted > 0) {
+                int updated = questionRepository.decrementHelpfulCount(questionId);
+                int next = resolveUpdatedHelpfulCount(questionId, updated, 0);
+                return new ProductQuestionHelpfulResponse(questionId, next, false);
+            }
+            int current = questionRepository.findById(questionId)
+                    .map(q -> Math.max(0, q.getHelpfulCount()))
+                    .orElse(Math.max(0, question.getHelpfulCount()));
+            return new ProductQuestionHelpfulResponse(questionId, current, false);
+        }
+        ProductQuestionHelpfulVote vote = new ProductQuestionHelpfulVote();
+        vote.setQuestionId(questionId);
+        vote.setUserId(userId);
+        helpfulVoteRepository.saveAndFlush(vote);
+        int updated = questionRepository.incrementHelpfulCount(questionId);
+        int next = resolveUpdatedHelpfulCount(questionId, updated, Math.max(0, question.getHelpfulCount()) + 1);
+        return new ProductQuestionHelpfulResponse(questionId, next, true);
+    }
+
+    private int resolveUpdatedHelpfulCount(Long questionId, int updatedRows, int fallbackCount) {
+        if (updatedRows > 0) {
+            return questionRepository.findById(questionId)
+                    .map(q -> Math.max(0, q.getHelpfulCount()))
+                    .orElse(Math.max(0, fallbackCount));
+        }
+        return Math.max(0, fallbackCount);
+    }
+
+    private <T> T executeInNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
     }
 
     @Override
@@ -218,6 +344,9 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
     public ProductQuestion delete(Long questionId) {
         ProductQuestion question = questionRepository.findById(questionId)
                 .orElseThrow(() -> new IllegalArgumentException("Question not found"));
+        if (helpfulVoteRepository != null) {
+            helpfulVoteRepository.deleteByQuestionId(questionId);
+        }
         questionRepository.delete(question);
         return question;
     }

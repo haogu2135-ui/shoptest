@@ -161,6 +161,22 @@ class OrderMapperDashboardIntegrationTest {
                 assertNull(rs.getString("return_rejection_reason"));
                 assertNull(rs.getString("return_image_urls"));
             }
+
+            int withdrawn = session.update(
+                    "com.example.shop.repository.OrderRepository.cancelReturnIfCurrent",
+                    Map.of("id", 10L, "currentStatus", "RETURN_REQUESTED"));
+            assertEquals(1, withdrawn);
+
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery(
+                         "SELECT status, return_reason, return_requested_at, return_image_urls FROM orders WHERE id = 10")) {
+                rs.next();
+                assertEquals("COMPLETED", rs.getString("status"));
+                assertNull(rs.getString("return_reason"));
+                assertNull(rs.getTimestamp("return_requested_at"));
+                assertNull(rs.getString("return_image_urls"));
+            }
         }
     }
 

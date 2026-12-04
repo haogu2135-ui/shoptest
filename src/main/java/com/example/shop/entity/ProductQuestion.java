@@ -47,6 +47,9 @@ public class ProductQuestion {
     @Column(name = "answered_at")
     private LocalDateTime answeredAt;
 
+    @Column(name = "helpful_count", nullable = false)
+    private int helpfulCount = 0;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

@@ -168,6 +168,50 @@ public class LoyaltyService {
         );
     }
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Object> getMyLoyaltyLedgerPage(Long userId, Integer page, Integer size, String eventType) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        int safePage = page == null || page < 0 ? 0 : page;
+        int safeSize = size == null ? 20 : Math.max(1, Math.min(size, MAX_ADMIN_PAGE_SIZE));
+        String normalizedEventType = normalizeCustomerLedgerEventType(eventType);
+        Page<LoyaltyLedger> ledgerPage = normalizedEventType == null
+                ? loyaltyLedgerRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(safePage, safeSize))
+                : loyaltyLedgerRepository.findByUserIdAndEventTypeOrderByCreatedAtDescIdDesc(
+                        userId, normalizedEventType, PageRequest.of(safePage, safeSize));
+        List<LoyaltySummaryResponse.LedgerItem> items = ledgerPage == null || ledgerPage.getContent() == null
+                ? List.of()
+                : ledgerPage.getContent().stream()
+                .map(LoyaltySummaryResponse.LedgerItem::from)
+                .collect(Collectors.toList());
+        long total = ledgerPage == null ? 0L : ledgerPage.getTotalElements();
+        int totalPages = ledgerPage == null ? 0 : ledgerPage.getTotalPages();
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("items", items);
+        response.put("page", safePage);
+        response.put("size", safeSize);
+        response.put("total", total);
+        response.put("totalPages", totalPages);
+        response.put("hasNext", ledgerPage != null && ledgerPage.hasNext());
+        return response;
+    }
+
+    private String normalizeCustomerLedgerEventType(String eventType) {
+        String normalized = trimToNull(eventType);
+        if (normalized == null || "ALL".equalsIgnoreCase(normalized)) {
+            return null;
+        }
+        String upper = normalized.toUpperCase(Locale.ROOT);
+        if (EVENT_ORDER_EARN.equals(upper)
+                || EVENT_ORDER_CLAWBACK.equals(upper)
+                || EVENT_REDEEM_COUPON.equals(upper)
+                || EVENT_ADMIN_ADJUST.equals(upper)) {
+            return upper;
+        }
+        throw new IllegalArgumentException("Unsupported loyalty eventType: " + normalized);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public LoyaltyRedeemResponse redeemReward(Long userId, String rewardCode) {
         return redeemRewardInTx(userId, rewardCode, null);

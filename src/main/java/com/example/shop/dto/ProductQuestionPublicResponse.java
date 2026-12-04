@@ -11,8 +11,14 @@ public class ProductQuestionPublicResponse {
     private String answer;
     private LocalDateTime answeredAt;
     private LocalDateTime createdAt;
+    private int helpfulCount;
+    private boolean userHasVotedHelpful;
 
     public static ProductQuestionPublicResponse from(ProductQuestion question, Long productId) {
+        return from(question, productId, false);
+    }
+
+    public static ProductQuestionPublicResponse from(ProductQuestion question, Long productId, boolean userHasVotedHelpful) {
         ProductQuestionPublicResponse response = new ProductQuestionPublicResponse();
         response.setId(question == null ? null : question.getId());
         response.setProductId(productId);
@@ -20,6 +26,8 @@ public class ProductQuestionPublicResponse {
         response.setAnswer(question == null ? null : question.getAnswer());
         response.setAnsweredAt(question == null ? null : question.getAnsweredAt());
         response.setCreatedAt(question == null ? null : question.getCreatedAt());
+        response.setHelpfulCount(question == null ? 0 : Math.max(0, question.getHelpfulCount()));
+        response.setUserHasVotedHelpful(userHasVotedHelpful);
         return response;
     }
 
@@ -69,5 +77,21 @@ public class ProductQuestionPublicResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public int getHelpfulCount() {
+        return helpfulCount;
+    }
+
+    public void setHelpfulCount(int helpfulCount) {
+        this.helpfulCount = helpfulCount;
+    }
+
+    public boolean isUserHasVotedHelpful() {
+        return userHasVotedHelpful;
+    }
+
+    public void setUserHasVotedHelpful(boolean userHasVotedHelpful) {
+        this.userHasVotedHelpful = userHasVotedHelpful;
     }
 }

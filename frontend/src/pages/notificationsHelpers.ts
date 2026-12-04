@@ -3,16 +3,17 @@ import { dispatchDomEvent } from '../utils/domEvents';
 
 export type NotificationsTranslate = (key: string, params?: Record<string, string | number>) => string;
 
-export type NotificationQuickFilter = 'ALL' | 'UNREAD' | 'PROMOTION' | 'ORDER' | 'DELIVERY';
+export type NotificationQuickFilter = 'ALL' | 'UNREAD' | 'PROMOTION' | 'ORDER' | 'DELIVERY' | 'STOCK_ALERT' | 'SYSTEM';
 
 export const typeColors: Record<string, string> = {
   ORDER: 'blue',
   PROMOTION: 'orange',
   SYSTEM: 'default',
   DELIVERY: 'green',
+  STOCK_ALERT: 'purple',
 };
 
-export const NOTIFICATION_TYPE_KEYS = new Set(['ORDER', 'PROMOTION', 'SYSTEM', 'DELIVERY']);
+export const NOTIFICATION_TYPE_KEYS = new Set(['ORDER', 'PROMOTION', 'SYSTEM', 'DELIVERY', 'STOCK_ALERT']);
 export const NOTIFICATION_PAGE_SIZE = 50;
 const NOTIFICATION_ORDER_PATTERNS = [
   /\b((?:SO|SQ)[A-Z0-9]{8,})\b/i,
@@ -94,15 +95,28 @@ export type NotificationInsights = {
   promotions: number;
   orders: number;
   deliveries: number;
+  stockAlerts?: number;
+  system?: number;
+  total?: number;
 };
 
 export const deriveNotificationInsights = (notifications: AppNotification[]): NotificationInsights => {
-  const summary: NotificationInsights = { unread: 0, promotions: 0, orders: 0, deliveries: 0 };
+  const summary: NotificationInsights = {
+    unread: 0,
+    promotions: 0,
+    orders: 0,
+    deliveries: 0,
+    stockAlerts: 0,
+    system: 0,
+    total: notifications.length,
+  };
   for (const item of notifications) {
     if (!item.isRead) summary.unread += 1;
     if (item.type === 'PROMOTION') summary.promotions += 1;
     if (item.type === 'ORDER') summary.orders += 1;
     if (item.type === 'DELIVERY') summary.deliveries += 1;
+    if (item.type === 'STOCK_ALERT') summary.stockAlerts = (summary.stockAlerts || 0) + 1;
+    if (item.type === 'SYSTEM') summary.system = (summary.system || 0) + 1;
   }
   return summary;
 };
@@ -212,6 +226,8 @@ export const buildNotificationQuickFilterLabels = (t: NotificationsTranslate) =>
   PROMOTION: t('pages.notifications.promotionCount'),
   ORDER: t('pages.notifications.orderCount'),
   DELIVERY: t('pages.notifications.deliveryCount'),
+  STOCK_ALERT: t('pages.notifications.typeValues.STOCK_ALERT'),
+  SYSTEM: t('pages.notifications.typeValues.SYSTEM'),
 });
 
 /** Build a11y / CTA labels for Notifications residual modularization. */

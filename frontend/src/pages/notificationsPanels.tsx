@@ -45,6 +45,9 @@ export type NotificationsPanelsProps = {
   handleMarkAllAsRead: () => void;
   handleMarkAsRead: (id: number) => void;
   handleDelete: (id: number) => void;
+  handleClearRead?: () => void;
+  hasReadNotifications?: boolean;
+  clearingRead?: boolean;
   openRelatedNotification: (item: AppNotification) => void;
   markAllActionLabel: string;
   clearFilterActionLabel: string;
@@ -154,6 +157,9 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
   handleMarkAllAsRead,
   handleMarkAsRead,
   handleDelete,
+  handleClearRead,
+  hasReadNotifications = false,
+  clearingRead = false,
   openRelatedNotification,
   markAllActionLabel,
   clearFilterActionLabel,
@@ -181,19 +187,52 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
         <ShopIcon path={SI.bell} />
         <h1 className="notifications-page__title">{t('pages.notifications.title')}</h1>
       </div>
-      {hasUnreadNotifications && (
-        <ShopButton
-          icon={<ShopIcon path={SI.check} />}
-          aria-label={markAllActionLabel}
-          title={markAllActionLabel}
-          onClick={handleMarkAllAsRead}
-          disabled={notificationActionsDisabled}
-        >
-          {t('pages.notifications.markAll')}
-        </ShopButton>
-      )}
+      <div className="notifications-page__headerActions">
+        {hasUnreadNotifications && (
+          <ShopButton
+            icon={<ShopIcon path={SI.check} />}
+            aria-label={markAllActionLabel}
+            title={markAllActionLabel}
+            onClick={handleMarkAllAsRead}
+            disabled={notificationActionsDisabled}
+          >
+            {t('pages.notifications.markAll')}
+          </ShopButton>
+        )}
+        {hasReadNotifications && handleClearRead ? (
+          <ShopPopconfirm
+            rootClassName="shop-mobile-popup-layer"
+            title={t('pages.notifications.clearReadConfirm')}
+            onConfirm={handleClearRead}
+            disabled={notificationActionsDisabled}
+            okText={t('common.confirm')}
+            cancelText={t('common.cancel')}
+            okButtonProps={{
+              danger: true,
+              disabled: notificationActionsDisabled,
+              'aria-label': t('pages.notifications.clearRead'),
+              title: t('pages.notifications.clearRead'),
+            }}
+            cancelButtonProps={{
+              'aria-label': `${t('common.cancel')}: ${t('pages.notifications.clearRead')}`,
+              title: `${t('common.cancel')}: ${t('pages.notifications.clearRead')}`,
+            }}
+          >
+            <ShopButton
+              icon={<ShopIcon path={SI.delete} />}
+              loading={clearingRead}
+              disabled={notificationActionsDisabled}
+              data-notifications-clear-read="true"
+              aria-label={t('pages.notifications.clearRead')}
+              title={t('pages.notifications.clearRead')}
+            >
+              {t('pages.notifications.clearRead')}
+            </ShopButton>
+          </ShopPopconfirm>
+        ) : null}
+      </div>
     </div>
-    {notifications.length > 0 ? (
+    {(notifications.length > 0 || quickFilter !== 'ALL' || (notificationInsights.total || 0) > 0) ? (
       <section className="notifications-page__actionPlan" aria-label={t('pages.notifications.actionPlanTitle')}>
         <div className="notifications-page__assistantCopy">
           <span className="notifications-page__text notifications-page__eyebrow">{t('pages.notifications.actionPlanEyebrow')}</span>
@@ -250,6 +289,34 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
             <strong>{notificationInsights.deliveries}</strong>
             <span>{t('pages.notifications.deliveryCount')}</span>
           </button>
+          {(Number(notificationInsights.stockAlerts || 0) > 0 || quickFilter === 'STOCK_ALERT') ? (
+            <button
+              type="button"
+              className={`notifications-page__signal ${quickFilter === 'STOCK_ALERT' ? 'is-active' : ''}`}
+              aria-pressed={quickFilter === 'STOCK_ALERT'}
+              aria-label={`${t('pages.notifications.typeValues.STOCK_ALERT')}: ${Number(notificationInsights.stockAlerts || 0)}`}
+              title={`${t('pages.notifications.typeValues.STOCK_ALERT')}: ${Number(notificationInsights.stockAlerts || 0)}`}
+              onClick={() => setQuickFilter((current) => (current === 'STOCK_ALERT' ? 'ALL' : 'STOCK_ALERT'))}
+            >
+              <ShopIcon path={SI.bell} />
+              <strong>{Number(notificationInsights.stockAlerts || 0)}</strong>
+              <span>{t('pages.notifications.typeValues.STOCK_ALERT')}</span>
+            </button>
+          ) : null}
+          {(Number(notificationInsights.system || 0) > 0 || quickFilter === 'SYSTEM') ? (
+            <button
+              type="button"
+              className={`notifications-page__signal ${quickFilter === 'SYSTEM' ? 'is-active' : ''}`}
+              aria-pressed={quickFilter === 'SYSTEM'}
+              aria-label={`${t('pages.notifications.typeValues.SYSTEM')}: ${Number(notificationInsights.system || 0)}`}
+              title={`${t('pages.notifications.typeValues.SYSTEM')}: ${Number(notificationInsights.system || 0)}`}
+              onClick={() => setQuickFilter((current) => (current === 'SYSTEM' ? 'ALL' : 'SYSTEM'))}
+            >
+              <ShopIcon path={SI.info} />
+              <strong>{Number(notificationInsights.system || 0)}</strong>
+              <span>{t('pages.notifications.typeValues.SYSTEM')}</span>
+            </button>
+          ) : null}
         </div>
         </div>
         <div className="notifications-page__planCtas">
@@ -304,7 +371,7 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
           ]}
         />
       </div>
-    ) : notifications.length === 0 ? (
+    ) : (notifications.length === 0 && quickFilter === 'ALL') ? (
       <PageEmpty
         className="notifications-page__emptyPanel"
         description={(

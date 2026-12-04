@@ -1844,12 +1844,79 @@
 
 .order-tracking-page__summaryCard,
 .order-tracking-page__itemsCard,
-.order-tracking-page__logisticsCard {
+.order-tracking-page__logisticsCard,
+.order-tracking-page__timelineCard {
   background: #fff;
   border: 1px solid #e4ebe4;
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 16px;
+}
+
+.order-tracking-page__timelineHeader {
+  margin-bottom: 10px;
+}
+
+.order-tracking-page__timelineTitle {
+  margin: 0;
+  font-size: 16px;
+  color: #173f2b;
+}
+
+.order-tracking-page__timelineList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.order-tracking-page__timelineEvent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.order-tracking-page__timelineDot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #124734;
+}
+
+.order-tracking-page__timelineBody {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.order-tracking-page__timelineTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.order-tracking-page__timelineEventTitle {
+  font-size: 13px;
+  color: #173f2b;
+}
+
+.order-tracking-page__timelineTime {
+  font-size: 12px;
+  color: #5b6d62;
+}
+
+.order-tracking-page__timelineDetail {
+  margin: 0;
+  font-size: 12px;
+  color: #3f5147;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 /* Keep empty-state recovery actions above the first-visit consent rail on

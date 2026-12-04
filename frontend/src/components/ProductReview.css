@@ -817,6 +817,19 @@
   color: #ffffff;
 }
 
+.product-review__searchAndSort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.product-review__searchField {
+  min-width: 210px;
+  flex: 1 1 210px;
+}
+
 .product-review__sortWrap {
   display: inline-flex;
   align-items: center;
@@ -1025,8 +1038,11 @@
     align-items: stretch;
   }
 
+  .product-review__searchAndSort,
+  .product-review__searchField,
   .product-review__sortWrap {
     width: 100%;
+    min-width: 0;
   }
 
   .product-review__sortSelect {

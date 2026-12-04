@@ -7920,6 +7920,66 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
   color: #ffffff;
 }
 
+.product-qa-sortSelect {
+  min-width: 150px;
+}
+
+.product-qa-item__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.product-qa-item__helpfulBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #d5e4d9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #244b37;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.product-qa-item__helpfulBtn:hover {
+  border-color: #124734;
+  background: #eff7f2;
+}
+
+.product-qa-item__helpfulBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.product-qa-item__helpfulBtn--voted {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.product-qa-item__helpfulBtn--voted:hover,
+.product-qa-item__helpfulBtn--voted:focus-visible {
+  background: #0d3627;
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .product-qa-sortSelect {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .product-qa-item__helpfulBtn {
+    min-height: 44px;
+  }
+}
+
 /* Round 9: PDP 1-click pet-fit chip & above-the-fold commerce confidence strip */
 .product-option-header__actions {
   display: inline-flex;

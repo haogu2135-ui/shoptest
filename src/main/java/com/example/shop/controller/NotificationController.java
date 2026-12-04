@@ -1,6 +1,7 @@
 package com.example.shop.controller;
 
 import com.example.shop.dto.NotificationResponse;
+import com.example.shop.dto.NotificationSummaryResponse;
 import com.example.shop.entity.Notification;
 import com.example.shop.module.notification.NotificationModule;
 import com.example.shop.security.SecurityUtils;
@@ -40,8 +41,25 @@ public class NotificationController {
     @GetMapping("/me")
     public List<NotificationResponse> getMyNotifications(@RequestParam(required = false) Integer page,
                                                          @RequestParam(required = false) Integer size,
+                                                         @RequestParam(required = false) String type,
+                                                         @RequestParam(required = false) Boolean unreadOnly,
                                                          Authentication authentication) {
-        return toResponses(notificationService.getNotifications(SecurityUtils.requireUser(authentication).getId(), page, size));
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        boolean isDefault = (type == null || type.isBlank()) && !Boolean.TRUE.equals(unreadOnly);
+        return toResponses(isDefault
+                ? notificationService.getNotifications(userId, page, size)
+                : notificationService.getNotifications(userId, page, size, type, unreadOnly));
+    }
+
+    @GetMapping("/me/summary")
+    public NotificationSummaryResponse getMyNotificationSummary(Authentication authentication) {
+        return notificationService.getNotificationSummary(SecurityUtils.requireUser(authentication).getId());
+    }
+
+    @DeleteMapping("/me/read")
+    public Map<String, Object> deleteMyReadNotifications(Authentication authentication) {
+        int deletedCount = notificationService.deleteReadNotifications(SecurityUtils.requireUser(authentication).getId());
+        return Map.of("deletedCount", deletedCount, "message", "Cleared read notifications");
     }
 
     @GetMapping("/unread-count")

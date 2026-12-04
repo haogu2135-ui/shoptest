@@ -578,6 +578,7 @@
       "soldOut": "Sold out",
       "buyNow": "Buy now",
       "notStarted": "Not started",
+      "viewRegularItem": "View regular item",
       "purchaseEyebrow": "Confirm flash-sale purchase",
       "quantity": "Quantity",
       "chooseOption": "Choose an option",
@@ -999,6 +1000,14 @@
       "created": "Coupon created",
       "updated": "Coupon updated",
       "deleted": "Coupon deleted",
+      "copyCode": "Copy code",
+      "codeCopied": "Copied",
+      "codeCopyFailed": "Failed to copy promo code",
+      "pauseCoupon": "Pause",
+      "activateCoupon": "Activate",
+      "pauseConfirm": "Pause this active coupon?",
+      "statusUpdated": "Coupon status updated",
+      "statusUpdateFailed": "Failed to update coupon status",
       "deleteFailed": "Failed to delete coupon",
       "grantFailed": "Failed to grant coupon",
       "granted": "Granted {count} coupons",
@@ -1355,11 +1364,15 @@
       "loadedCount": "{count} loaded",
       "loadMore": "Load more",
       "loadingMore": "Loading more",
+      "clearRead": "Clear read",
+      "clearReadConfirm": "Delete all read notifications?",
+      "readCleared": "Cleared {count} read notifications",
       "typeValues": {
         "ORDER": "Order",
         "PROMOTION": "Promotion",
         "SYSTEM": "System",
-        "DELIVERY": "Delivery"
+        "DELIVERY": "Delivery",
+        "STOCK_ALERT": "Restock"
       },
       "actionPlanEyebrow": "Next best action",
       "actionPlanTitle": "Notification action plan",
@@ -1428,6 +1441,8 @@
       "sortHighest": "Highest Rating",
       "sortLowest": "Lowest Rating",
       "sortHelpful": "Most Helpful",
+      "searchPlaceholder": "Search reviews by keyword...",
+      "searchAriaLabel": "Search product reviews",
       "helpful": "Helpful",
       "helpfulCount": "Helpful ({count})",
       "helpfulLoginRequired": "Sign in to mark reviews as helpful",
@@ -1482,7 +1497,9 @@
       "answeredCount": "{answered} of {total} answered",
       "filteredCount": "Showing {shown} of {total} questions",
       "noSearchResults": "No questions matched \"{query}\". Try another keyword or ask below.",
-      "clearSearch": "Clear search"
+      "clearSearch": "Clear search",
+      "helpfulLoginRequired": "Sign in to mark questions as helpful",
+      "helpfulFailed": "Failed to update helpful vote"
     },
     "payment": {
       "title": "Select payment method",
@@ -1979,7 +1996,13 @@
       "returnPreviewWindowClosed": "The return window for this order has closed.",
       "returnPreviewLoading": "Calculating estimated refund...",
       "returnPreviewUnavailable": "Refund estimate is temporarily unavailable. Final refund is confirmed upon return review.",
-      "writeReviewCta": "Write a review"
+      "writeReviewCta": "Write a review",
+      "withdrawReturn": "Withdraw return",
+      "withdrawReturnConfirmTitle": "Withdraw this return request?",
+      "withdrawReturnConfirmDesc": "Your order status will return to Completed.",
+      "returnWithdrawn": "Return request withdrawn.",
+      "returnWithdrawFailed": "Failed to withdraw return request",
+      "timelineTitle": "Order timeline"
     },
     "adminDashboard": {
       "title": "Dashboard",
@@ -3232,6 +3255,7 @@
       "insufficientPoints": "Need {points} more points",
       "ledgerTitle": "Points Activity",
       "ledgerEmpty": "No points activity yet. Complete an order to start earning rewards.",
+      "loadMoreLedger": "Load more points activity",
       "ledgerEvents": {
         "ORDER_EARN": "Order Earned",
         "ORDER_CLAWBACK": "Order Refund Adjustment",
@@ -5278,6 +5302,9 @@
       "petSwitcherLabel": "Check fit for another pet",
       "qaFilterAll": "All ({count})",
       "qaFilterAnswered": "Answered ({count})",
+      "qaSortLabel": "Sort questions",
+      "qaSortNewest": "Newest",
+      "qaSortHelpful": "Most helpful",
       "qaStartersLabel": "Quick question starters",
       "qaStarterSizing": "Which size fits my pet's weight and measurements?",
       "qaStarterMaterials": "What materials or ingredients are used, and is it pet-safe?",

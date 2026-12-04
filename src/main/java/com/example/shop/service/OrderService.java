@@ -221,6 +221,8 @@ public class OrderService implements OrderModule {
     @Autowired(required = false)
     private ReturnImageService returnImageService;
     @Autowired(required = false)
+    private OrderTimelineService orderTimelineService;
+    @Autowired(required = false)
     private CartService cartService;
     @Autowired(required = false)
     private LoyaltyService loyaltyService;
@@ -3622,6 +3624,45 @@ public class OrderService implements OrderModule {
             ));
         }
         return updated;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean cancelReturn(Long id, Long userId) {
+        if (id == null || id <= 0) {
+            return false;
+        }
+        Order order = orderRepository.findById(id);
+        if (order == null) {
+            return false;
+        }
+        if (userId != null && !userId.equals(order.getUserId())) {
+            throw new IllegalStateException("Order does not belong to this user");
+        }
+        if (!"RETURN_REQUESTED".equals(order.getStatus())) {
+            throw new IllegalStateException("Only pending return requests can be withdrawn");
+        }
+        boolean updated = orderRepository.cancelReturnIfCurrent(id, "RETURN_REQUESTED") > 0;
+        if (updated) {
+            if (orderItemRepository != null) {
+                orderItemRepository.resetReturnedQuantitiesByOrderId(id);
+            }
+            invalidateOrderReadCaches();
+            notifyLifecycle(order, "ORDER", OrderLifecycleNotificationCopy.returnCancelled(
+                    OrderLifecycleNotificationCopy.resolveLocale(),
+                    safeOrderNo(order)
+            ));
+        }
+        return updated;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Map<String, Object>> getCustomerTimeline(Long orderId) {
+        if (orderTimelineService == null) {
+            return List.of();
+        }
+        return orderTimelineService.getCustomerTimeline(orderId);
     }
 
     @Override

@@ -224,6 +224,21 @@ public final class OrderLifecycleNotificationCopy {
         );
     }
 
+    public static Notice returnCancelled(Locale locale, String orderNo) {
+        String safeOrderNo = safe(orderNo);
+        Language language = languageOf(locale);
+        if (language == Language.ZH) {
+            return new Notice("已撤回退货申请", "您已撤回订单 " + safeOrderNo + " 的退货申请，订单已恢复为已完成状态。");
+        }
+        if (language == Language.ES) {
+            return new Notice("Solicitud de devolución cancelada", "Cancelaste la solicitud de devolución del pedido " + safeOrderNo + ". El pedido volvió a completado.");
+        }
+        return new Notice(
+                "Return request withdrawn",
+                "Your return request for order " + safeOrderNo + " has been withdrawn. The order remains completed."
+        );
+    }
+
     public static Notice orderCreated(Locale locale, String orderNo, String amountPlain, String paymentMethod, boolean zeroPayable) {
         String safeOrderNo = safe(orderNo);
         String amount = safe(amountPlain);

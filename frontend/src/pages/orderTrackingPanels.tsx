@@ -12,7 +12,7 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, ReturnPreviewResponse } from '../types';
+import type { CustomerOrderTimelineEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, ReturnPreviewResponse } from '../types';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
@@ -88,6 +88,11 @@ t: OrderTrackingTranslate;
   reorderSummary?: OrderReorderResponse | null;
   onCloseReorderSummary?: () => void;
   returning: boolean;
+  cancelingReturn?: boolean;
+  cancelReturnConfirmOpen?: boolean;
+  setCancelReturnConfirmOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  cancelReturnRequest?: () => void;
+  orderTimeline?: CustomerOrderTimelineEvent[];
   returnShipping: boolean;
   order: OrderCustomer | null;
   items: OrderItemCustomer[];
@@ -196,7 +201,14 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   canceling,
   confirmingReceipt,
   reordering,
+  reorderSummary = null,
+  onCloseReorderSummary,
   returning,
+  cancelingReturn = false,
+  cancelReturnConfirmOpen = false,
+  setCancelReturnConfirmOpen,
+  cancelReturnRequest,
+  orderTimeline = [],
   returnShipping,
   order,
   items,
@@ -684,6 +696,19 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                       {t('pages.profile.returnOrder')}
                     </ShopButton>
                   ) : null}
+                  {order.status === 'RETURN_REQUESTED' && cancelReturnRequest && setCancelReturnConfirmOpen ? (
+                    <ShopButton
+                      danger
+                      icon={<ShopIcon path={SI.close} />}
+                      loading={cancelingReturn}
+                      data-order-tracking-withdraw-return="true"
+                      aria-label={trackActionLabel(t('pages.orderTracking.withdrawReturn'))}
+                      title={trackActionLabel(t('pages.orderTracking.withdrawReturn'))}
+                      onClick={() => setCancelReturnConfirmOpen(true)}
+                    >
+                      {t('pages.orderTracking.withdrawReturn')}
+                    </ShopButton>
+                  ) : null}
                   {order.status === 'RETURN_APPROVED' ? (
                     <ShopButton type="primary" icon={<ShopIcon path={SI.truck} />} loading={returnShipping} aria-label={returnShipmentActionLabel} title={returnShipmentActionLabel} onClick={() => { setReturnTrackingNumber(order.returnTrackingNumber || ''); setReturnShipmentOpen(true); }}>
                       {t('pages.orderTracking.submitReturnTracking')}
@@ -949,6 +974,48 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
 
           {canShowFullTrackingDetails ? (
             <div className="order-tracking-page__detailsAside">
+              {orderTimeline.length > 0 ? (
+                <section
+                  className="order-tracking-page__timelineCard"
+                  data-order-tracking-timeline="true"
+                  aria-label={t('pages.orderTracking.timelineTitle')}
+                >
+                  <div className="order-tracking-page__timelineHeader">
+                    <h2 className="order-tracking-page__title order-tracking-page__timelineTitle">
+                      {t('pages.orderTracking.timelineTitle')}
+                    </h2>
+                  </div>
+                  <ol className="order-tracking-page__timelineList">
+                    {orderTimeline.map((eventItem, eventIndex) => {
+                      const eventCode = String(eventItem.type || eventItem.eventType || 'EVENT').trim();
+                      const eventTitle = String(eventItem.title || eventCode).trim();
+                      const formattedAt = eventItem.timestamp
+                        ? new Date(eventItem.timestamp).toLocaleString(dateLocale)
+                        : '';
+                      return (
+                        <li
+                          key={`${eventCode}-${eventIndex}`}
+                          className="order-tracking-page__timelineEvent"
+                          data-timeline-event-type={eventCode}
+                        >
+                          <span className="order-tracking-page__timelineDot" aria-hidden="true" />
+                          <div className="order-tracking-page__timelineBody">
+                            <div className="order-tracking-page__timelineTop">
+                              <strong className="order-tracking-page__timelineEventTitle">{eventTitle}</strong>
+                              {formattedAt ? (
+                                <span className="order-tracking-page__timelineTime">{formattedAt}</span>
+                              ) : null}
+                            </div>
+                            {eventItem.detail ? (
+                              <p className="order-tracking-page__timelineDetail">{eventItem.detail}</p>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              ) : null}
               <section className="order-tracking-page__itemsCard" aria-label={t('pages.profile.orderItems')}>
                 {(!items || items.length === 0) ? (
                       <div className="order-tracking-page__itemsEmpty" data-order-tracking-items-empty="true">
@@ -1150,6 +1217,10 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   reorderSummary = null,
   onCloseReorderSummary,
   returning,
+  cancelingReturn = false,
+  cancelReturnConfirmOpen = false,
+  setCancelReturnConfirmOpen,
+  cancelReturnRequest,
   returnShipping,
   order,
   items,
@@ -1820,6 +1891,29 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         onOk={confirmReceipt}
         onCancel={() => { if (!confirmingReceipt) setReceiptConfirmOpen(false); }}
       />
+      {setCancelReturnConfirmOpen && cancelReturnRequest ? (
+        <ShopConfirm
+          open={cancelReturnConfirmOpen}
+          title={t('pages.orderTracking.withdrawReturnConfirmTitle')}
+          description={t('pages.orderTracking.withdrawReturnConfirmDesc')}
+          okText={t('pages.orderTracking.withdrawReturn')}
+          cancelText={t('common.cancel')}
+          confirmLoading={cancelingReturn}
+          okButtonProps={{
+            danger: true,
+            'aria-label': trackActionLabel(t('pages.orderTracking.withdrawReturn')),
+            title: trackActionLabel(t('pages.orderTracking.withdrawReturn')),
+          }}
+          cancelButtonProps={{
+            'aria-label': `${t('common.cancel')}: ${t('pages.orderTracking.withdrawReturn')}`,
+            title: `${t('common.cancel')}: ${t('pages.orderTracking.withdrawReturn')}`,
+          }}
+          className="profile-mobile-safe-modal order-tracking-page__withdrawReturnConfirmModal"
+          closeLabel={t('common.close', { defaultValue: 'Close' })}
+          onOk={cancelReturnRequest}
+          onCancel={() => { if (!cancelingReturn) setCancelReturnConfirmOpen(false); }}
+        />
+      ) : null}
       {onCloseReorderSummary ? (
         <ReorderSummaryModal
           summary={reorderSummary ?? null}

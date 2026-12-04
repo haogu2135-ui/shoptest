@@ -1236,6 +1236,17 @@ const Seckill: React.FC = () => {
                         >
                           {itemActionLabel}
                         </ShopButton>
+                        {soldOut ? (
+                          <Link
+                            className="seckill-item__regularLink"
+                            data-seckill-regular-link={item.productId}
+                            to={`/products/${item.productId}`}
+                            aria-label={`${t('pages.seckill.viewRegularItem')}: ${itemProductName}`}
+                            title={`${t('pages.seckill.viewRegularItem')}: ${itemProductName}`}
+                          >
+                            {t('pages.seckill.viewRegularItem')}
+                          </Link>
+                        ) : null}
                       </div>
                     </article>
                   );

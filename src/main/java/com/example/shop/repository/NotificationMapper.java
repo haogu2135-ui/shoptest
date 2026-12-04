@@ -4,6 +4,7 @@ import com.example.shop.entity.Notification;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface NotificationMapper {
@@ -11,6 +12,14 @@ public interface NotificationMapper {
     List<Notification> findByUserIdPage(@Param("userId") Long userId,
                                         @Param("limit") int limit,
                                         @Param("offset") int offset);
+
+    List<Notification> findByUserIdFilteredPage(@Param("userId") Long userId,
+                                                @Param("type") String type,
+                                                @Param("unreadOnly") Boolean unreadOnly,
+                                                @Param("limit") int limit,
+                                                @Param("offset") int offset);
+
+    List<Map<String, Object>> summarizeByUserId(@Param("userId") Long userId);
 
     Notification findById(Long id);
 
@@ -23,6 +32,8 @@ public interface NotificationMapper {
     int markAsRead(@Param("id") Long id);
 
     int markAllAsRead(Long userId);
+
+    int deleteReadByUserId(@Param("userId") Long userId);
 
     int deleteById(Long id);
 }

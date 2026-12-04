@@ -16,6 +16,7 @@ import { getLocalStorageItem } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import ShopButton from './ShopButton';
+import ShopSearchField from './ShopSearchField';
 import ShopPopconfirm from './ShopPopconfirm';
 import ShopUpload from './ShopUpload';
 import ShopAvatar from './ShopAvatar';
@@ -162,6 +163,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     const [uploadingImage, setUploadingImage] = useState(false);
     const [imageUrls, setImageUrls] = useState<string[]>([]);
     const [reviewPage, setReviewPage] = useState(1);
+    const [reviewSearchQuery, setReviewSearchQuery] = useState('');
     const [localFilters, setLocalFilters] = useState<ProductReviewFilterState>({
         rating: null,
         withPhotos: false,
@@ -359,6 +361,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
     };
 
     const handleClearFilters = () => {
+        setReviewSearchQuery('');
         applyFilterUpdate({
             rating: null,
             withPhotos: false,
@@ -667,28 +670,43 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         }
     };
 
+    const normalizedReviewQuery = reviewSearchQuery.trim().toLowerCase();
+
     const filteredAndSortedReviews = useMemo(() => {
-        if (isServerFiltered) return effectiveReviews;
         let next = effectiveReviews.slice();
-        if (currentFilters.rating !== null) {
-            next = next.filter((item) => Math.round(Number(item.rating || 0)) === currentFilters.rating);
+        if (!isServerFiltered) {
+            if (currentFilters.rating !== null) {
+                next = next.filter((item) => Math.round(Number(item.rating || 0)) === currentFilters.rating);
+            }
+            if (currentFilters.withPhotos) {
+                next = next.filter((item) => Array.isArray(item.imageUrls) && item.imageUrls.length > 0);
+            }
+            if (currentFilters.sort === 'highest') {
+                next.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+            } else if (currentFilters.sort === 'lowest') {
+                next.sort((a, b) => Number(a.rating || 0) - Number(b.rating || 0));
+            } else if (currentFilters.sort === 'helpful') {
+                next.sort((a, b) => {
+                    const countA = helpfulOverrides[a.id]?.count ?? Number(a.helpfulCount || 0);
+                    const countB = helpfulOverrides[b.id]?.count ?? Number(b.helpfulCount || 0);
+                    return countB - countA;
+                });
+            }
         }
-        if (currentFilters.withPhotos) {
-            next = next.filter((item) => Array.isArray(item.imageUrls) && item.imageUrls.length > 0);
-        }
-        if (currentFilters.sort === 'highest') {
-            next.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
-        } else if (currentFilters.sort === 'lowest') {
-            next.sort((a, b) => Number(a.rating || 0) - Number(b.rating || 0));
-        } else if (currentFilters.sort === 'helpful') {
-            next.sort((a, b) => {
-                const countA = helpfulOverrides[a.id]?.count ?? Number(a.helpfulCount || 0);
-                const countB = helpfulOverrides[b.id]?.count ?? Number(b.helpfulCount || 0);
-                return countB - countA;
+        if (normalizedReviewQuery) {
+            next = next.filter((item) => {
+                const ext = item as ExtendedPublicReview;
+                const haystack = [
+                    item.comment,
+                    item.reply,
+                    item.username,
+                    ext.selectedSpecs,
+                ].filter(Boolean).join(' ').toLowerCase();
+                return haystack.includes(normalizedReviewQuery);
             });
         }
         return next;
-    }, [currentFilters.rating, currentFilters.sort, currentFilters.withPhotos, effectiveReviews, helpfulOverrides, isServerFiltered]);
+    }, [currentFilters.rating, currentFilters.sort, currentFilters.withPhotos, effectiveReviews, helpfulOverrides, isServerFiltered, normalizedReviewQuery]);
 
     const safePageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 8;
     const isServerPaginated = typeof onPageChange === 'function';
@@ -711,7 +729,7 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
         }
     };
 
-    const hasActiveFilter = currentFilters.rating !== null || currentFilters.withPhotos;
+    const hasActiveFilter = currentFilters.rating !== null || currentFilters.withPhotos || Boolean(normalizedReviewQuery);
     const hasAnyReviews = effectiveReviews.length > 0 || Number(effectiveSummary.totalCount || 0) > 0;
     const isComposerOpen = composerUserToggled ? composerManualOpen : !hasAnyReviews;
     const handleToggleComposer = () => {
@@ -855,22 +873,37 @@ export const ProductReview: React.FC<ProductReviewProps> = ({
                                 );
                             })}
                         </div>
-                        <div className="product-review__sortWrap">
-                            <ShopSelect
-                                className="product-review__sortSelect"
-                                value={currentFilters.sort}
-                                onChange={handleSortChange}
-                                popupClassName="shop-mobile-popup-layer"
-                                popupZIndex={2700}
-                                ariaLabel={t('pages.review.sortLabel')}
-                                title={t('pages.review.sortLabel')}
-                                options={[
-                                    { value: 'newest', label: t('pages.review.sortNewest') },
-                                    { value: 'highest', label: t('pages.review.sortHighest') },
-                                    { value: 'lowest', label: t('pages.review.sortLowest') },
-                                    { value: 'helpful', label: t('pages.review.sortHelpful') },
-                                ]}
+                        <div className="product-review__searchAndSort">
+                            <ShopSearchField
+                                className="product-review__searchField"
+                                allowClear
+                                showSubmit={false}
+                                value={reviewSearchQuery}
+                                onChange={(value) => {
+                                    setReviewPage(1);
+                                    setReviewSearchQuery(value);
+                                }}
+                                placeholder={t('pages.review.searchPlaceholder')}
+                                ariaLabel={t('pages.review.searchAriaLabel')}
+                                title={t('pages.review.searchAriaLabel')}
                             />
+                            <div className="product-review__sortWrap">
+                                <ShopSelect
+                                    className="product-review__sortSelect"
+                                    value={currentFilters.sort}
+                                    onChange={handleSortChange}
+                                    popupClassName="shop-mobile-popup-layer"
+                                    popupZIndex={2700}
+                                    ariaLabel={t('pages.review.sortLabel')}
+                                    title={t('pages.review.sortLabel')}
+                                    options={[
+                                        { value: 'newest', label: t('pages.review.sortNewest') },
+                                        { value: 'highest', label: t('pages.review.sortHighest') },
+                                        { value: 'lowest', label: t('pages.review.sortLowest') },
+                                        { value: 'helpful', label: t('pages.review.sortHelpful') },
+                                    ]}
+                                />
+                            </div>
                         </div>
                     </div>
                 </>

@@ -450,6 +450,7 @@
       "soldOut": "Agotado",
       "buyNow": "Comprar ahora",
       "notStarted": "Aún no comienza",
+      "viewRegularItem": "Ver producto regular",
       "purchaseEyebrow": "Confirmar venta relámpago",
       "quantity": "Cantidad",
       "chooseOption": "Elige una opción",
@@ -996,11 +997,15 @@
       "loadedCount": "{count} cargadas",
       "loadMore": "Cargar más",
       "loadingMore": "Cargando más",
+      "clearRead": "Limpiar leídas",
+      "clearReadConfirm": "¿Eliminar todas las notificaciones leídas?",
+      "readCleared": "Se limpiaron {count} notificaciones leídas",
       "typeValues": {
         "ORDER": "Pedido",
         "PROMOTION": "Promoción",
         "SYSTEM": "Sistema",
-        "DELIVERY": "Entrega"
+        "DELIVERY": "Entrega",
+        "STOCK_ALERT": "Reposición"
       },
       "actionPlanEyebrow": "Siguiente mejor acción",
       "actionPlanTitle": "Plan de acción de notificaciones",
@@ -1670,6 +1675,8 @@
       "sortHighest": "Mayor calificación",
       "sortLowest": "Menor calificación",
       "sortHelpful": "Más útiles",
+      "searchPlaceholder": "Buscar reseñas por palabra clave...",
+      "searchAriaLabel": "Buscar reseñas de productos",
       "helpful": "Útil",
       "helpfulCount": "Útil ({count})",
       "helpfulLoginRequired": "Inicia sesión para marcar reseñas como útiles",
@@ -1724,7 +1731,9 @@
       "answeredCount": "{answered} de {total} respondidas",
       "filteredCount": "Mostrando {shown} de {total} preguntas",
       "noSearchResults": "No hay preguntas que coincidan con \"{query}\". Prueba otra palabra o pregunta abajo.",
-      "clearSearch": "Limpiar búsqueda"
+      "clearSearch": "Limpiar búsqueda",
+      "helpfulLoginRequired": "Inicia sesión para marcar preguntas como útiles",
+      "helpfulFailed": "No se pudo actualizar el voto útil"
     },
     "payment": {
       "title": "Seleccionar método de pago",
@@ -2221,7 +2230,13 @@
       "returnPreviewWindowClosed": "El plazo de devolución para este pedido ha finalizado.",
       "returnPreviewLoading": "Calculando reembolso estimado...",
       "returnPreviewUnavailable": "La estimación de reembolso no está disponible por ahora. El monto final se confirmará al revisar la devolución.",
-      "writeReviewCta": "Escribir una reseña"
+      "writeReviewCta": "Escribir una reseña",
+      "withdrawReturn": "Retirar devolución",
+      "withdrawReturnConfirmTitle": "¿Retirar esta solicitud de devolución?",
+      "withdrawReturnConfirmDesc": "El estado del pedido volverá a Completado.",
+      "returnWithdrawn": "Solicitud de devolución retirada.",
+      "returnWithdrawFailed": "No se pudo retirar la solicitud de devolución",
+      "timelineTitle": "Cronología del pedido"
     },
     "productDetail": {
       "notFound": "Producto no encontrado",
@@ -2446,6 +2461,9 @@
       "petSwitcherLabel": "Ver ajuste para otra mascota",
       "qaFilterAll": "Todas ({count})",
       "qaFilterAnswered": "Respondidas ({count})",
+      "qaSortLabel": "Ordenar preguntas",
+      "qaSortNewest": "Más recientes",
+      "qaSortHelpful": "Más útiles",
       "qaStartersLabel": "Preguntas rápidas sugeridas",
       "qaStarterSizing": "¿Qué talla se ajusta al peso y medidas de mi mascota?",
       "qaStarterMaterials": "¿Qué materiales o ingredientes usa y es seguro para mascotas?",
@@ -2810,6 +2828,7 @@
       "insufficientPoints": "Faltan {points} puntos",
       "ledgerTitle": "Historial de puntos",
       "ledgerEmpty": "Aún no hay movimientos de puntos. Completa un pedido para empezar a acumular.",
+      "loadMoreLedger": "Cargar más movimientos",
       "ledgerEvents": {
         "ORDER_EARN": "Puntos por pedido",
         "ORDER_CLAWBACK": "Ajuste por reembolso",

@@ -1398,6 +1398,13 @@
 
 
 /* Commercial notification meta without inline styles. */
+.notifications-page__headerActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .notifications-page__readIcon {
   color: #52c41a;
 }

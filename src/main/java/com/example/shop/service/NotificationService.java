@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.NotificationSummaryResponse;
 import com.example.shop.entity.Notification;
 import com.example.shop.module.notification.NotificationModule;
 import com.example.shop.repository.NotificationMapper;
@@ -58,6 +59,95 @@ public class NotificationService implements NotificationModule {
         long offsetLong = (long) (normalizedPage - 1) * normalizedSize;
         int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
         return notificationMapper.findByUserIdPage(userId, normalizedSize, offset);
+    }
+
+    @Override
+    public List<Notification> getNotifications(Long userId,
+                                               Integer page,
+                                               Integer size,
+                                               String type,
+                                               Boolean unreadOnly) {
+        String normalizedType = normalizeFilterType(type);
+        boolean onlyUnread = Boolean.TRUE.equals(unreadOnly);
+        if (normalizedType == null && !onlyUnread) {
+            return getNotifications(userId, page, size);
+        }
+        int normalizedPage = page == null || page < 1 ? DEFAULT_PAGE : page;
+        int normalizedSize = size == null || size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        long offsetLong = (long) (normalizedPage - 1) * normalizedSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
+        return notificationMapper.findByUserIdFilteredPage(userId, normalizedType, onlyUnread, normalizedSize, offset);
+    }
+
+    @Override
+    public NotificationSummaryResponse getNotificationSummary(Long userId) {
+        if (userId == null || userId <= 0) {
+            return NotificationSummaryResponse.empty();
+        }
+        Map<String, Long> byType = NotificationSummaryResponse.defaultTypeCounts();
+        Map<String, Long> unreadByType = NotificationSummaryResponse.defaultTypeCounts();
+        long total = 0L;
+        long unread = 0L;
+        List<Map<String, Object>> rows = notificationMapper.summarizeByUserId(userId);
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                if (row == null) {
+                    continue;
+                }
+                String rawType = stringColumn(row, "notificationType", "notificationtype");
+                String key = normalizeType(rawType);
+                long typeTotal = numberColumn(row, "totalCount", "totalcount");
+                long typeUnread = numberColumn(row, "unreadCount", "unreadcount");
+                byType.put(key, byType.getOrDefault(key, 0L) + typeTotal);
+                unreadByType.put(key, unreadByType.getOrDefault(key, 0L) + typeUnread);
+                total += typeTotal;
+                unread += typeUnread;
+            }
+        }
+        return new NotificationSummaryResponse(total, unread, byType, unreadByType);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteReadNotifications(Long userId) {
+        if (userId == null || userId <= 0) {
+            return 0;
+        }
+        return notificationMapper.deleteReadByUserId(userId);
+    }
+
+    private String normalizeFilterType(String type) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        String normalized = type.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized)) {
+            return null;
+        }
+        if ("PROMOTION".equals(normalized)
+                || "ORDER".equals(normalized)
+                || "DELIVERY".equals(normalized)
+                || "STOCK_ALERT".equals(normalized)
+                || "SYSTEM".equals(normalized)) {
+            return normalized;
+        }
+        throw new IllegalArgumentException("Unsupported notification type: " + type.trim());
+    }
+
+    private String stringColumn(Map<String, Object> row, String primary, String fallback) {
+        Object value = row.get(primary);
+        if (value == null) {
+            value = row.get(fallback);
+        }
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private long numberColumn(Map<String, Object> row, String primary, String fallback) {
+        Object value = row.get(primary);
+        if (value == null) {
+            value = row.get(fallback);
+        }
+        return value instanceof Number ? ((Number) value).longValue() : 0L;
     }
 
     public Notification getNotification(Long id) {

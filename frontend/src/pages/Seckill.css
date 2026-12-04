@@ -849,3 +849,37 @@ body .seckill-purchase__selectPopup.shop-select__popup {
   margin-top: 2px;
   color: #124734;
 }
+
+.seckill-item__regularLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #d5e4d9;
+  border-radius: 6px;
+  background: #f6faf7;
+  color: #124734;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.seckill-item__regularLink:hover {
+  border-color: #124734;
+  background: #eaf4ee;
+  color: #0d3627;
+}
+
+.seckill-item__regularLink:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+  background: #eaf4ee;
+}
+
+@media (max-width: 640px) {
+  .seckill-item__regularLink {
+    min-height: 44px;
+  }
+}

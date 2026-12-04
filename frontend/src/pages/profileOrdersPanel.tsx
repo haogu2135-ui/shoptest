@@ -53,6 +53,8 @@ type ProfileOrdersPanelProps = {
   guestClaimDismissed?: boolean;
   handleBuyAgainOrder?: (order: OrderCustomer, cachedItems?: OrderItemCustomer[]) => void | Promise<void>;
   handleCancelOrder: (orderId: number) => void | Promise<void>;
+  handleCancelReturn?: (order: OrderCustomer) => void | Promise<void>;
+  cancelingReturnOrderId?: number | null;
   handleClaimGuestOrder?: (orderNo?: string) => void | Promise<void>;
   handleContinuePayment: (order: OrderCustomer) => void | Promise<void>;
   handleTrackShipment: (trackingNumber?: string, carrierCode?: string, orderId?: number) => void;
@@ -118,6 +120,8 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
   guestClaimDismissed = false,
   handleBuyAgainOrder,
   handleCancelOrder,
+  handleCancelReturn,
+  cancelingReturnOrderId = null,
   handleClaimGuestOrder,
   handleContinuePayment,
   handleTrackShipment,
@@ -776,7 +780,40 @@ export const ProfileOrdersPanel: React.FC<ProfileOrdersPanelProps> = ({
                             <ShopButton danger aria-label={returnActionLabel} title={returnActionLabel} disabled={ordersStale} onClick={() => openReturnModal(order)}>{t('pages.profile.returnOrder')}</ShopButton>
                           )}
                           {order.status === 'RETURN_REQUESTED' && (
-                            <ShopTag color="gold">{t('status.RETURN_REQUESTED')}</ShopTag>
+                            <>
+                              <ShopTag color="gold">{t('status.RETURN_REQUESTED')}</ShopTag>
+                              {handleCancelReturn ? (
+                                <ShopPopconfirm
+                                  rootClassName="shop-mobile-popup-layer"
+                                  title={t('pages.orderTracking.withdrawReturnConfirmTitle')}
+                                  description={t('pages.orderTracking.withdrawReturnConfirmDesc')}
+                                  onConfirm={() => { void handleCancelReturn(order); }}
+                                  okText={t('pages.orderTracking.withdrawReturn')}
+                                  cancelText={t('common.cancel')}
+                                  okButtonProps={{
+                                    danger: true,
+                                    'aria-label': `${t('pages.orderTracking.withdrawReturn')}: ${orderLabel}`,
+                                    title: `${t('pages.orderTracking.withdrawReturn')}: ${orderLabel}`,
+                                  }}
+                                  cancelButtonProps={{
+                                    'aria-label': `${t('common.cancel')}: ${t('pages.orderTracking.withdrawReturn')}`,
+                                    title: `${t('common.cancel')}: ${t('pages.orderTracking.withdrawReturn')}`,
+                                  }}
+                                >
+                                  <ShopButton
+                                    size="small"
+                                    danger
+                                    loading={cancelingReturnOrderId === order.id}
+                                    disabled={ordersStale || cancelingReturnOrderId !== null}
+                                    data-profile-withdraw-return={order.id}
+                                    aria-label={`${t('pages.orderTracking.withdrawReturn')}: ${orderLabel}`}
+                                    title={t('pages.orderTracking.withdrawReturn')}
+                                  >
+                                    {t('pages.orderTracking.withdrawReturn')}
+                                  </ShopButton>
+                                </ShopPopconfirm>
+                              ) : null}
+                            </>
                           )}
                           {order.status === 'RETURN_APPROVED' && (
                             <ShopButton type="link" aria-label={submitReturnShipmentActionLabel} title={submitReturnShipmentActionLabel} disabled={ordersStale} onClick={() => { setReturnShipmentOrder(order); setReturnTrackingNumber(order.returnTrackingNumber || ''); }}>

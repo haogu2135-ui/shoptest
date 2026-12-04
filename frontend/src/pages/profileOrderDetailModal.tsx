@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
+import type { CustomerOrderTimelineEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
@@ -73,6 +73,8 @@ type ProfileOrderDetailModalProps = {
   reordering: boolean;
   returnWindowDays?: number;
   selectedOrder: OrderCustomer | null;
+  selectedOrderTimeline?: CustomerOrderTimelineEvent[];
+  selectedOrderTimelineLoading?: boolean;
   selectedOrderTrackActionLabel: string;
   setOrderDetailVisible: (visible: boolean) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -100,6 +102,8 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
   reordering,
   returnWindowDays,
   selectedOrder,
+  selectedOrderTimeline = [],
+  selectedOrderTimelineLoading = false,
   selectedOrderTrackActionLabel,
   setOrderDetailVisible,
   t,
@@ -324,6 +328,41 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
                 </ShopButton>
               </div>
             </div>
+            {selectedOrderTimeline.length > 0 || selectedOrderTimelineLoading ? (
+              <div className="profile-order-detail__timeline" data-profile-order-timeline="true">
+                <span className="profile-page__text profile-page__text--strong">
+                  {t('pages.orderTracking.timelineTitle')}
+                </span>
+                {selectedOrderTimelineLoading && selectedOrderTimeline.length === 0 ? (
+                  <span className="profile-page__text profile-page__text--secondary">{t('common.loading')}</span>
+                ) : (
+                  <ol className="profile-order-detail__timelineList">
+                    {selectedOrderTimeline.map((eventItem, eventIndex) => {
+                      const eventCode = String(eventItem.type || eventItem.eventType || 'EVENT').trim();
+                      const eventTitle = String(eventItem.title || eventCode).trim();
+                      const formattedAt = eventItem.timestamp
+                        ? new Date(eventItem.timestamp).toLocaleString(dateLocale)
+                        : '';
+                      return (
+                        <li
+                          key={`${eventCode}-${eventIndex}`}
+                          className="profile-order-detail__timelineEvent"
+                        >
+                          <span className="profile-order-detail__timelineDot" aria-hidden="true" />
+                          <div className="profile-order-detail__timelineBody">
+                            <div className="profile-order-detail__timelineTop">
+                              <strong>{eventTitle}</strong>
+                              {formattedAt ? <span>{formattedAt}</span> : null}
+                            </div>
+                            {eventItem.detail ? <p>{eventItem.detail}</p> : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
+            ) : null}
             {orderItems.length > 0 ? (
               <ul className="profile-page__itemList profile-order-detail__itemList" role="list">
                 {orderItems.map((item, index) => {

@@ -35,6 +35,7 @@ public class CommerceSchemaConfig {
             ensureCategoryTableCompatibility();
             ensureProductTableCompatibility();
             ensureReviewTableCompatibility();
+            ensureProductQuestionTableCompatibility();
             ensureCartTableCompatibility();
             ensureWishlistTableCompatibility();
             ensureNotificationTableCompatibility();
@@ -163,6 +164,20 @@ public class CommerceSchemaConfig {
                 + "INDEX idx_review_reports_user (user_id),"
                 + "CONSTRAINT fk_review_reports_review FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,"
                 + "CONSTRAINT fk_review_reports_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                + ") DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+
+    private void ensureProductQuestionTableCompatibility() {
+        addColumnIfMissing("product_questions", "helpful_count", "INT NOT NULL DEFAULT 0");
+        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS product_question_helpful_votes ("
+                + "id BIGINT PRIMARY KEY AUTO_INCREMENT,"
+                + "question_id BIGINT NOT NULL,"
+                + "user_id BIGINT NOT NULL,"
+                + "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + "UNIQUE KEY uk_pq_helpful_votes_q_user (question_id, user_id),"
+                + "INDEX idx_pq_helpful_votes_user (user_id),"
+                + "CONSTRAINT fk_pq_helpful_votes_question FOREIGN KEY (question_id) REFERENCES product_questions(id) ON DELETE CASCADE,"
+                + "CONSTRAINT fk_pq_helpful_votes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 + ") DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 

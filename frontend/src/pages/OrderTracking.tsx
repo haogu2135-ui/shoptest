@@ -3,7 +3,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
+import type { CartItem, CustomerOrderTimelineEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
@@ -80,6 +80,8 @@ const OrderTracking: React.FC = () => {
   const [reordering, setReordering] = useState(false);
   const [reorderSummary, setReorderSummary] = useState<OrderReorderResponse | null>(null);
   const [returning, setReturning] = useState(false);
+  const [cancelingReturn, setCancelingReturn] = useState(false);
+  const [cancelReturnConfirmOpen, setCancelReturnConfirmOpen] = useState(false);
   const [returnShipping, setReturnShipping] = useState(false);
   const [returnRequestOpen, setReturnRequestOpen] = useState(false);
   const [returnShipmentOpen, setReturnShipmentOpen] = useState(false);
@@ -110,6 +112,8 @@ const OrderTracking: React.FC = () => {
   const [trackedGuestAccessToken, setTrackedGuestAccessToken] = useState('');
   const [order, setOrder] = useState<OrderCustomer | null>(null);
   const [items, setItems] = useState<OrderItemCustomer[]>([]);
+  const [orderTimeline, setOrderTimeline] = useState<CustomerOrderTimelineEvent[]>([]);
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
   const [detailsRestricted, setDetailsRestricted] = useState(false);
   const [prefillNoticeVisible, setPrefillNoticeVisible] = useState(false);
   const [paymentReturnEmailGateVisible, setPaymentReturnEmailGateVisible] = useState(false);
@@ -123,6 +127,9 @@ const OrderTracking: React.FC = () => {
   const paymentRequestSeqRef = useRef(0);
   const payingRef = useRef(false);
   const reorderingRef = useRef(false);
+  const cancelingReturnRef = useRef(false);
+  const timelineAbortRef = useRef<AbortController | null>(null);
+  const timelineSeqRef = useRef(0);
   const { t, language } = useLanguage();
   usePageTitle(t('pages.orderTracking.title'));
   useDocumentMeta({
@@ -219,10 +226,12 @@ const OrderTracking: React.FC = () => {
       mountedRef.current = false;
       trackRequestSeqRef.current += 1;
       returnPreviewSeqRef.current += 1;
+      timelineSeqRef.current += 1;
       trackAbortRef.current?.abort();
       refreshAbortRef.current?.abort();
       paymentAbortRef.current?.abort();
       returnPreviewAbortRef.current?.abort();
+      timelineAbortRef.current?.abort();
     };
   }, []);
 
@@ -240,7 +249,9 @@ const OrderTracking: React.FC = () => {
     setLookupError('');
     setReturnRequestOpen(false);
     setReturnShipmentOpen(false);
+    setCancelReturnConfirmOpen(false);
     setInvoiceModalOpen(false);
+    setOrderTimeline([]);
     setCancelPreShipmentOpen(false);
     setEditShippingOpen(false);
     setReturnReason('');
@@ -399,6 +410,7 @@ const OrderTracking: React.FC = () => {
       setDetailsRestricted(refreshed.data.detailsRestricted === true);
       setReturnReason(refreshed.data.order?.returnReason || '');
       setReturnTrackingNumber(refreshed.data.order?.returnTrackingNumber || '');
+      setTimelineRefreshKey((key) => key + 1);
       return true;
     } catch (error: unknown) {
       if (!mountedRef.current || abortController.signal.aborted) return false;
@@ -1092,6 +1104,89 @@ const OrderTracking: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const orderId = Number(order?.id || 0);
+    if (!orderId || !canShowFullTrackingDetails || detailsRestricted || typeof orderApi?.getTimeline !== 'function') {
+      timelineSeqRef.current += 1;
+      timelineAbortRef.current?.abort();
+      timelineAbortRef.current = null;
+      setOrderTimeline([]);
+      return;
+    }
+    timelineAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    timelineAbortRef.current = abortController;
+    const requestSeq = timelineSeqRef.current + 1;
+    timelineSeqRef.current = requestSeq;
+    const guestCreds = canUseGuestActions
+      ? {
+          email: trackedEmail || undefined,
+          orderNo: order?.orderNo || undefined,
+          guestAccessToken: trackedGuestAccessToken || undefined,
+        }
+      : undefined;
+    Promise.resolve(orderApi.getTimeline(orderId, guestCreds, { signal: abortController.signal }))
+      .then((res) => {
+        if (!mountedRef.current || abortController.signal.aborted || timelineSeqRef.current !== requestSeq) return;
+        setOrderTimeline(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((error) => {
+        if (!mountedRef.current || abortController.signal.aborted || timelineSeqRef.current !== requestSeq) return;
+        reportNonBlockingError('OrderTracking.fetchTimeline', error);
+      })
+      .finally(() => {
+        if (timelineAbortRef.current === abortController) {
+          timelineAbortRef.current = null;
+        }
+      });
+    return () => {
+      abortController.abort();
+    };
+  }, [
+    canShowFullTrackingDetails,
+    canUseGuestActions,
+    detailsRestricted,
+    order?.id,
+    order?.orderNo,
+    timelineRefreshKey,
+    trackedEmail,
+    trackedGuestAccessToken,
+  ]);
+
+  const cancelReturnRequest = async () => {
+    if (!order || order.status !== 'RETURN_REQUESTED' || !canOperateTrackedOrder || cancelingReturnRef.current) return;
+    if (typeof orderApi?.cancelReturn !== 'function') return;
+    cancelingReturnRef.current = true;
+    setCancelingReturn(true);
+    try {
+      const guestCreds = canUseGuestActions
+        ? {
+            email: trackedEmail || undefined,
+            orderNo: order.orderNo || undefined,
+            guestAccessToken: trackedGuestAccessToken || undefined,
+          }
+        : undefined;
+      const response = await orderApi.cancelReturn(order.id, guestCreds);
+      if (!mountedRef.current) return;
+      if (response?.data) {
+        setOrder(response.data);
+      }
+      await refreshTrackedOrder();
+      if (!canUseGuestActions && hasStoredValue('token')) {
+        dispatchDomEvent('shop:loyalty-updated');
+      }
+      setCancelReturnConfirmOpen(false);
+      announceAccessibleMessage(t('pages.orderTracking.returnWithdrawn'), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.orderTracking.returnWithdrawFailed'), language), 'error');
+      }
+    } finally {
+      cancelingReturnRef.current = false;
+      if (mountedRef.current) setCancelingReturn(false);
+    }
+  };
+
   const handleSaveTaxInvoice = async (payload: OrderInvoicePayload) => {
     if (!order) return;
     const response = canUseGuestActions
@@ -1145,6 +1240,11 @@ const OrderTracking: React.FC = () => {
           confirmingReceipt,
           reordering,
           returning,
+          cancelingReturn,
+          cancelReturnConfirmOpen,
+          setCancelReturnConfirmOpen,
+          cancelReturnRequest,
+          orderTimeline,
           returnShipping,
           order,
           items,

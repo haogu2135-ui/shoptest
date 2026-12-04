@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
@@ -33,6 +33,7 @@ import {
 import { buildPaginationItemRender } from '../utils/paginationLabels';
 import { getCouponPayablePercent } from '../utils/couponCenter';
 import ShopButton from '../components/ShopButton';
+import InlineCopyButton from '../components/InlineCopyButton';
 import message from '../components/ShopMessage';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
@@ -111,6 +112,8 @@ const CouponManagement: React.FC = () => {
   const [clonedCouponDraft, setClonedCouponDraft] = useState<Coupon | null>(null);
   const [grantCoupon, setGrantCoupon] = useState<Coupon | null>(null);
   const [mutationPending, setMutationPending] = useState(false);
+  const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
+  const [statusToggleId, setStatusToggleId] = useState<number | null>(null);
   const {
     error: permissionsError,
     reloadPermissions,
@@ -123,6 +126,7 @@ const CouponManagement: React.FC = () => {
   const pageSizeRef = useRef(DEFAULT_COUPON_PAGE_SIZE);
   const userSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const productSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyCodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const couponLoadSeqRef = useRef(0);
   const couponLoadAbortRef = useRef<AbortController | null>(null);
   const userLookupSeqRef = useRef(0);
@@ -324,6 +328,10 @@ const CouponManagement: React.FC = () => {
       if (productSearchTimerRef.current) {
         clearTimeout(productSearchTimerRef.current);
         productSearchTimerRef.current = null;
+      }
+      if (copyCodeTimerRef.current) {
+        clearTimeout(copyCodeTimerRef.current);
+        copyCodeTimerRef.current = null;
       }
       couponLoadSeqRef.current += 1;
       userLookupSeqRef.current += 1;
@@ -800,6 +808,59 @@ const CouponManagement: React.FC = () => {
     }
   };
 
+  const toggleCouponStatus = async (coupon: Coupon) => {
+    if (!mountedRef.current || mutationRef.current) return;
+    if (!canWriteCoupons) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (couponMutationDisabled) {
+      message.warning(couponLoadError || (loading ? t('common.loading') : t('pages.adminCoupons.loadFailed')));
+      return;
+    }
+    const nextStatus = String(coupon.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const requestOptions = beginMutation();
+    if (!requestOptions) return;
+    setStatusToggleId(coupon.id);
+    try {
+      await adminApi.updateCouponStatus(coupon.id, nextStatus, requestOptions);
+      if (!mountedRef.current || requestOptions.signal?.aborted) return;
+      message.success(t('pages.adminCoupons.statusUpdated'));
+      await loadCoupons(pageState.page, pageState.size);
+    } catch (error: unknown) {
+      if (!mountedRef.current || requestOptions.signal?.aborted) return;
+      message.error(getApiErrorMessage(error, t('pages.adminCoupons.statusUpdateFailed'), language));
+    } finally {
+      if (mountedRef.current) setStatusToggleId(null);
+      finishMutation(requestOptions);
+    }
+  };
+
+  const copyPromoCode = async (couponId: number, code: string) => {
+    if (!code) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+      if (!mountedRef.current) return;
+      setCopiedCodeId(couponId);
+      if (copyCodeTimerRef.current) {
+        clearTimeout(copyCodeTimerRef.current);
+      }
+      copyCodeTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) {
+          setCopiedCodeId((current) => (current === couponId ? null : current));
+        }
+      }, 1800);
+    } catch {
+      if (mountedRef.current) {
+        message.error(t('pages.adminCoupons.codeCopyFailed'));
+      }
+    }
+  };
+
   const openGrant = (coupon: Coupon) => {
     if (!canGrantCoupons) {
       message.error(t('adminLayout.noPermission'));
@@ -1005,11 +1066,25 @@ const CouponManagement: React.FC = () => {
       dataIndex: 'code',
       key: 'code',
       onCell: () => couponTableCell(t('pages.adminCoupons.promoCode')),
-      render: (code?: string | null) => {
+      render: (code?: string | null, record?: Coupon) => {
         const normalized = String(code || '').trim().toUpperCase();
-        return normalized
-          ? <ShopTag color="geekblue" className="coupon-management-page__codeTag">{normalized}</ShopTag>
-          : <ShopTypography.Text type="secondary">{t('pages.adminCoupons.noPromoCode')}</ShopTypography.Text>;
+        if (!normalized) {
+          return <ShopTypography.Text type="secondary">{t('pages.adminCoupons.noPromoCode')}</ShopTypography.Text>;
+        }
+        const recordId = Number(record?.id || 0);
+        return (
+          <div className="coupon-management-page__codeCell">
+            <ShopTag color="geekblue" className="coupon-management-page__codeTag">{normalized}</ShopTag>
+            <InlineCopyButton
+              copied={copiedCodeId === recordId}
+              label={t('pages.adminCoupons.copyCode')}
+              copiedLabel={t('pages.adminCoupons.codeCopied')}
+              className="coupon-management-page__copyBtn"
+              dataTestAttr={`coupon-copy-${recordId}`}
+              onClick={() => { void copyPromoCode(recordId, normalized); }}
+            />
+          </div>
+        );
       },
     },
     {
@@ -1096,6 +1171,9 @@ const CouponManagement: React.FC = () => {
       onCell: () => couponTableCell(t('common.actions')),
       render: (_: unknown, record: Coupon) => {
         const couponName = getCouponLabel(record);
+        const normalizedStatus = String(record.status || 'ACTIVE').trim().toUpperCase();
+        const isCouponActive = normalizedStatus === 'ACTIVE';
+        const toggleLabel = `${isCouponActive ? t('pages.adminCoupons.pauseCoupon') : t('pages.adminCoupons.activateCoupon')}: ${couponName}`;
         const grantActionLabel = `${t('pages.adminCoupons.grant')}: ${couponName}`;
         const cloneActionLabel = `${t('pages.adminCoupons.cloneCoupon')}: ${couponName}`;
         const editActionLabel = `${t('common.edit')}: ${couponName}`;
@@ -1103,6 +1181,29 @@ const CouponManagement: React.FC = () => {
         return (
           <ShopSpace wrap>
             {canGrantCoupons ? <ShopButton size="small" icon={<SendOutlined />} disabled={couponMutationDisabled} aria-label={grantActionLabel} title={grantActionLabel} onClick={() => openGrant(record)}>{t('pages.adminCoupons.grant')}</ShopButton> : null}
+            {canWriteCoupons ? (
+              isCouponActive ? (
+                <ShopPopconfirm
+                  rootClassName="shop-mobile-popup-layer"
+                  title={t('pages.adminCoupons.pauseConfirm')}
+                  description={couponName}
+                  onConfirm={() => toggleCouponStatus(record)}
+                  disabled={couponMutationDisabled}
+                  okText={t('common.confirm')}
+                  cancelText={t('common.cancel')}
+                  okButtonProps={{ disabled: couponMutationDisabled, 'aria-label': toggleLabel, title: toggleLabel }}
+                  cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${couponName}`, title: `${t('common.cancel')}: ${couponName}` }}
+                >
+                  <ShopButton size="small" icon={<PauseCircleOutlined />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel}>
+                    {t('pages.adminCoupons.pauseCoupon')}
+                  </ShopButton>
+                </ShopPopconfirm>
+              ) : (
+                <ShopButton size="small" icon={<PlayCircleOutlined />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel} onClick={() => { void toggleCouponStatus(record); }}>
+                  {t('pages.adminCoupons.activateCoupon')}
+                </ShopButton>
+              )
+            ) : null}
             {canWriteCoupons ? <ShopButton size="small" icon={<CopyOutlined />} disabled={couponMutationDisabled} aria-label={cloneActionLabel} title={cloneActionLabel} onClick={() => openClone(record)}>{t('pages.adminCoupons.cloneCoupon')}</ShopButton> : null}
             {canWriteCoupons ? <ShopButton size="small" icon={<EditOutlined />} disabled={couponMutationDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEdit(record)}>{t('common.edit')}</ShopButton> : null}
             {canDeleteCoupons ? (

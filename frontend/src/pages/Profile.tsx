@@ -4,8 +4,10 @@ import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   ClaimableGuestOrdersResponse,
+  CustomerOrderTimelineEvent,
   CustomerQuestionItem,
   CustomerReviewItem,
+  LoyaltyLedgerEntry,
   LoyaltySummary,
   OrderCustomer,
   OrderInvoicePayload,
@@ -156,6 +158,15 @@ const Profile: React.FC = () => {
   const loyaltyAbortRef = useRef<AbortController | null>(null);
   const loyaltyRequestSeqRef = useRef(0);
   const loyaltyLoadedForUserRef = useRef<number | null>(null);
+  const [ledgerItems, setLedgerItems] = useState<LoyaltyLedgerEntry[] | null>(null);
+  const [ledgerFilter, setLedgerFilter] = useState('ALL');
+  const [ledgerPage, setLedgerPage] = useState(0);
+  const [ledgerHasMore, setLedgerHasMore] = useState(false);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const ledgerAbortRef = useRef<AbortController | null>(null);
+  const ledgerSeqRef = useRef(0);
+  const ledgerFilterRef = useRef('ALL');
+  ledgerFilterRef.current = ledgerFilter;
   const currentUserIdRef = useRef<number | null>(null);
   currentUserIdRef.current = user?.id ?? null;
   const skipNextLoyaltyEventFetchRef = useRef(false);
@@ -169,7 +180,13 @@ const Profile: React.FC = () => {
   const [editingAddress, setEditingAddress] = useState<UserAddress | null>(null);
   const [orderDetailVisible, setOrderDetailVisible] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderCustomer | null>(null);
+  const [selectedOrderTimeline, setSelectedOrderTimeline] = useState<CustomerOrderTimelineEvent[]>([]);
+  const [selectedOrderTimelineLoading, setSelectedOrderTimelineLoading] = useState(false);
+  const orderTimelineAbortRef = useRef<AbortController | null>(null);
+  const orderTimelineSeqRef = useRef(0);
   const [orderItems, setOrderItems] = useState<OrderItemCustomer[]>([]);
+  const [cancelingReturnOrderId, setCancelingReturnOrderId] = useState<number | null>(null);
+  const cancelingReturnRef = useRef(false);
   const [orderItemsByOrderId, setOrderItemsByOrderId] = useState<Record<number, OrderItemCustomer[]>>({});
   const [orderItemPreviewFailedByOrderId, setOrderItemPreviewFailedByOrderId] = useState<Record<number, boolean>>({});
   const [reordering, setReordering] = useState(false);
@@ -449,9 +466,61 @@ const Profile: React.FC = () => {
     }
   }, [mountedRef]);
 
+  const fetchLoyaltyLedger = useCallback(async (page = 0, append = false, eventType = ledgerFilterRef.current) => {
+    if (!getLocalStorageItem('token') || typeof loyaltyApi?.getLedger !== 'function') return;
+    ledgerAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    ledgerAbortRef.current = abortController;
+    const requestSeq = ledgerSeqRef.current + 1;
+    ledgerSeqRef.current = requestSeq;
+    setLedgerLoading(true);
+    try {
+      const response = await loyaltyApi.getLedger(
+        { page, size: 20, eventType },
+        { signal: abortController.signal },
+      );
+      if (!mountedRef.current || abortController.signal.aborted || ledgerSeqRef.current !== requestSeq) {
+        return;
+      }
+      const nextItems = Array.isArray(response?.data?.items) ? response.data.items : [];
+      setLedgerItems((current) => (append && Array.isArray(current) ? [...current, ...nextItems] : nextItems));
+      setLedgerPage(Number(response?.data?.page ?? page));
+      setLedgerHasMore(Boolean(response?.data?.hasNext));
+    } catch (err: unknown) {
+      if (!mountedRef.current || abortController.signal.aborted || ledgerSeqRef.current !== requestSeq) {
+        return;
+      }
+      reportNonBlockingError('Profile.fetchLoyaltyLedger', err);
+    } finally {
+      if (ledgerAbortRef.current === abortController) {
+        ledgerAbortRef.current = null;
+      }
+      if (mountedRef.current && ledgerSeqRef.current === requestSeq) {
+        setLedgerLoading(false);
+      }
+    }
+  }, [mountedRef]);
+
+  const handleChangeLedgerFilter = useCallback(async (nextFilter: string) => {
+    const normalized = String(nextFilter || 'ALL').trim().toUpperCase() || 'ALL';
+    ledgerFilterRef.current = normalized;
+    setLedgerFilter(normalized);
+    setLedgerPage(0);
+    await fetchLoyaltyLedger(0, false, normalized);
+  }, [fetchLoyaltyLedger]);
+
+  const handleLoadMoreLedger = useCallback(async () => {
+    if (ledgerLoading || !ledgerHasMore) return;
+    await fetchLoyaltyLedger(ledgerPage + 1, true, ledgerFilterRef.current);
+  }, [fetchLoyaltyLedger, ledgerHasMore, ledgerLoading, ledgerPage]);
+
   useEffect(() => () => {
     loyaltyRequestSeqRef.current += 1;
+    ledgerSeqRef.current += 1;
+    orderTimelineSeqRef.current += 1;
     loyaltyAbortRef.current?.abort();
+    ledgerAbortRef.current?.abort();
+    orderTimelineAbortRef.current?.abort();
   }, []);
 
   const profileActiveTabRef = useRef(profileActiveTab);
@@ -493,7 +562,8 @@ const Profile: React.FC = () => {
     if (loyaltyLoadedForUserRef.current === userId) return;
     loyaltyLoadedForUserRef.current = userId;
     void fetchLoyalty();
-  }, [fetchLoyalty, profileActiveTab, user?.id]);
+    void fetchLoyaltyLedger(0, false, ledgerFilterRef.current);
+  }, [fetchLoyalty, fetchLoyaltyLedger, profileActiveTab, user?.id]);
 
   const fetchClaimableGuestOrders = useCallback(async () => {
     if (!getLocalStorageItem('token') || typeof orderApi?.getClaimableGuestOrders !== 'function') {
@@ -1067,6 +1137,71 @@ const Profile: React.FC = () => {
     uploadingReturnImage,
   ]);
 
+  const handleCancelReturn = useCallback(async (order: OrderCustomer) => {
+    if (!order?.id || order.status !== 'RETURN_REQUESTED' || cancelingReturnRef.current) return;
+    if (typeof orderApi?.cancelReturn !== 'function') return;
+    cancelingReturnRef.current = true;
+    setCancelingReturnOrderId(order.id);
+    try {
+      const response = await orderApi.cancelReturn(order.id);
+      if (!mountedRef.current) return;
+      const updated = response?.data;
+      if (updated) {
+        setSelectedOrder((current) => (current?.id === updated.id ? updated : current));
+      }
+      announceAccessibleMessage(t('pages.orderTracking.returnWithdrawn'), 'success');
+      loyaltyLoadedForUserRef.current = null;
+      dispatchDomEvent(LOYALTY_UPDATED_EVENT);
+      await fetchOrders();
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(err, t('pages.orderTracking.returnWithdrawFailed'), language), 'error');
+      }
+    } finally {
+      cancelingReturnRef.current = false;
+      if (mountedRef.current) setCancelingReturnOrderId(null);
+    }
+  }, [fetchOrders, language, mountedRef, t]);
+
+  useEffect(() => {
+    const orderId = Number(selectedOrder?.id || 0);
+    if (!orderDetailVisible || !orderId || typeof orderApi?.getTimeline !== 'function') {
+      orderTimelineSeqRef.current += 1;
+      orderTimelineAbortRef.current?.abort();
+      orderTimelineAbortRef.current = null;
+      setSelectedOrderTimeline([]);
+      setSelectedOrderTimelineLoading(false);
+      return;
+    }
+    orderTimelineAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    orderTimelineAbortRef.current = abortController;
+    const requestSeq = orderTimelineSeqRef.current + 1;
+    orderTimelineSeqRef.current = requestSeq;
+    setSelectedOrderTimeline([]);
+    setSelectedOrderTimelineLoading(true);
+    Promise.resolve(orderApi.getTimeline(orderId, undefined, { signal: abortController.signal }))
+      .then((res) => {
+        if (!mountedRef.current || abortController.signal.aborted || orderTimelineSeqRef.current !== requestSeq) return;
+        setSelectedOrderTimeline(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((error) => {
+        if (!mountedRef.current || abortController.signal.aborted || orderTimelineSeqRef.current !== requestSeq) return;
+        reportNonBlockingError('Profile.fetchOrderTimeline', error);
+      })
+      .finally(() => {
+        if (orderTimelineAbortRef.current === abortController) {
+          orderTimelineAbortRef.current = null;
+        }
+        if (mountedRef.current && orderTimelineSeqRef.current === requestSeq) {
+          setSelectedOrderTimelineLoading(false);
+        }
+      });
+    return () => {
+      abortController.abort();
+    };
+  }, [mountedRef, orderDetailVisible, selectedOrder?.id]);
+
   const openPreShipmentCancelModal = useCallback((order: OrderCustomer) => {
     setCancelPreShipmentOrder(order);
     setCancelPreShipmentReason('');
@@ -1389,6 +1524,8 @@ const Profile: React.FC = () => {
     guestClaimDismissed,
     handleBuyAgainOrder,
     handleCancelOrder,
+    handleCancelReturn,
+    cancelingReturnOrderId,
     handleClaimGuestOrder,
     handleContinuePayment,
     handleTrackShipment,
@@ -1517,6 +1654,8 @@ const Profile: React.FC = () => {
     reordering,
     reorderingOrderId,
     selectedOrder,
+    selectedOrderTimeline,
+    selectedOrderTimelineLoading,
     selectedOrderTrackActionLabel,
     setOrderDetailVisible,
     handleSubmitReturnShipment,
@@ -1566,9 +1705,15 @@ const Profile: React.FC = () => {
     setReceiptConfirmOrder,
     fetchLoyalty,
     handleRedeemReward,
+    ledgerFilter,
+    ledgerHasMore,
+    ledgerItems,
+    ledgerLoading,
     loyaltyLoadFailed,
     loyaltyLoading,
     loyaltySummary,
+    onChangeLedgerFilter: handleChangeLedgerFilter,
+    onLoadMoreLedger: handleLoadMoreLedger,
     redeemingRewardCode,
     myReviews,
     myReviewsLoading,

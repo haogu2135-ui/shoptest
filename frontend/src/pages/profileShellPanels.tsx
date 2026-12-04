@@ -189,6 +189,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     guestClaimDismissed,
     handleBuyAgainOrder,
     handleCancelOrder,
+    handleCancelReturn,
+    cancelingReturnOrderId,
     handleClaimGuestOrder,
     handleContinuePayment,
     handleTrackShipment,
@@ -317,6 +319,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     reordering,
     reorderingOrderId,
     selectedOrder,
+    selectedOrderTimeline,
+    selectedOrderTimelineLoading,
     selectedOrderTrackActionLabel,
     setOrderDetailVisible,
     handleSubmitReturnShipment,
@@ -366,9 +370,15 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     setReceiptConfirmOrder,
     fetchLoyalty,
     handleRedeemReward,
+    ledgerFilter,
+    ledgerHasMore,
+    ledgerItems,
+    ledgerLoading,
     loyaltyLoadFailed,
     loyaltyLoading,
     loyaltySummary,
+    onChangeLedgerFilter,
+    onLoadMoreLedger,
     redeemingRewardCode,
     myReviews,
     myReviewsLoading,
@@ -810,6 +820,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             guestClaimDismissed={guestClaimDismissed}
             handleBuyAgainOrder={handleBuyAgainOrder}
             handleCancelOrder={handleCancelOrder}
+            handleCancelReturn={handleCancelReturn}
+            cancelingReturnOrderId={cancelingReturnOrderId}
             handleClaimGuestOrder={handleClaimGuestOrder}
             handleContinuePayment={handleContinuePayment}
             handleTrackShipment={handleTrackShipment}
@@ -887,13 +899,21 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         >
           <ProfileRewardsPanel
             dateLocale={dateLocale}
-            fetchLoyalty={fetchLoyalty}
+            fetchLoyalty={() => {
+              void fetchLoyalty();
+            }}
             formatMoney={formatMoney}
             handleRedeemReward={handleRedeemReward}
+            ledgerFilter={ledgerFilter}
+            ledgerHasMore={ledgerHasMore}
+            ledgerItems={ledgerItems}
+            ledgerLoading={ledgerLoading}
             loyaltyLoadFailed={loyaltyLoadFailed}
             loyaltyLoading={loyaltyLoading}
             loyaltySummary={loyaltySummary}
             navigate={navigate}
+            onChangeLedgerFilter={onChangeLedgerFilter}
+            onLoadMoreLedger={onLoadMoreLedger}
             redeemingRewardCode={redeemingRewardCode}
             t={t}
           />
@@ -1013,6 +1033,8 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         reordering={reordering}
         returnWindowDays={returnWindowDays}
         selectedOrder={selectedOrder}
+        selectedOrderTimeline={selectedOrderTimeline}
+        selectedOrderTimelineLoading={selectedOrderTimelineLoading}
         selectedOrderTrackActionLabel={selectedOrderTrackActionLabel}
         setOrderDetailVisible={setOrderDetailVisible}
         t={t}

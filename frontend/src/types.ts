@@ -1582,6 +1582,18 @@ export interface WishlistItem {
     createdAt?: string;
 }
 
+export interface CustomerOrderTimelineEvent {
+    type?: string;
+    source?: string;
+    eventType?: string;
+    category?: string;
+    title?: string | null;
+    detail?: string | null;
+    actor?: string | null;
+    timestamp?: string | null;
+    metadata?: Record<string, unknown> | null;
+}
+
 export interface AppNotification {
     id: number;
     type: string;
@@ -1590,6 +1602,13 @@ export interface AppNotification {
     contentFormat?: 'TEXT' | 'HTML';
     isRead: boolean;
     createdAt?: string;
+}
+
+export interface NotificationSummaryResponse {
+    total: number;
+    unread: number;
+    byType: Record<string, number>;
+    unreadByType: Record<string, number>;
 }
 
 export interface PetProfile {
@@ -1819,6 +1838,8 @@ export interface ProductQuestion {
     product?: Product;
 }
 
+export type ProductQuestionSortOption = 'newest' | 'helpful';
+
 export interface ProductQuestionPublic {
     id: number;
     productId: number;
@@ -1826,6 +1847,14 @@ export interface ProductQuestionPublic {
     answer?: string;
     answeredAt?: string;
     createdAt: string;
+    helpfulCount?: number;
+    userHasVotedHelpful?: boolean;
+}
+
+export interface ProductQuestionHelpfulResponse {
+    questionId: number;
+    helpfulCount: number;
+    helpful: boolean;
 }
 
 export interface CustomerQuestionItem {
@@ -2168,6 +2197,15 @@ export interface LoyaltyLedgerEntry {
     referenceId?: number | null;
     description?: string | null;
     createdAt: string;
+}
+
+export interface LoyaltyLedgerPage {
+    items: LoyaltyLedgerEntry[];
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
 }
 
 export interface LoyaltySummary {

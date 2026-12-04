@@ -17,10 +17,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.validation.Valid;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/loyalty")
@@ -35,6 +37,20 @@ public class LoyaltyController {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         log.debug("Fetching loyalty summary for userId={}", userDetails.getId());
         return ResponseEntity.ok(loyaltyService.getMyLoyaltySummary(userDetails.getId()));
+    }
+
+    @GetMapping("/me/ledger")
+    public ResponseEntity<Map<String, Object>> getMyLoyaltyLedger(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String eventType,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        try {
+            return ResponseEntity.ok(loyaltyService.getMyLoyaltyLedgerPage(userDetails.getId(), page, size, eventType));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
     }
 
     public ResponseEntity<LoyaltyRedeemResponse> redeemReward(

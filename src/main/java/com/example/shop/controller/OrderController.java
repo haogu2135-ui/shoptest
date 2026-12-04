@@ -346,6 +346,24 @@ public class OrderController {
         return ResponseEntity.ok(toCustomerOrderItems(orderItemService.getOrderItemsByOrderId(id)));
     }
 
+    @GetMapping("/{id}/timeline")
+    public ResponseEntity<List<Map<String, Object>>> getOrderTimeline(@PathVariable Long id,
+                                                                      Authentication authentication) {
+        requireVisibleOrder(id, authentication);
+        return ResponseEntity.ok(orderService.getCustomerTimeline(id));
+    }
+
+    @PostMapping("/guest/{id}/timeline")
+    public ResponseEntity<List<Map<String, Object>>> getGuestOrderTimeline(@PathVariable Long id,
+                                                                           @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
+                                                                           HttpServletRequest request) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest order access payload is required");
+        }
+        requireGuestVisibleOrder(id, body.getGuestEmail(), body.getOrderNo(), body.getGuestAccessToken(), request);
+        return ResponseEntity.ok(orderService.getCustomerTimeline(id));
+    }
+
     @PostMapping("/{id}/items")
     public ResponseEntity<OrderItem> addOrderItem(@PathVariable Long id, Authentication authentication) {
         SecurityUtils.assertAdmin(authentication);
@@ -807,6 +825,58 @@ public class OrderController {
                                               @RequestBody(required = false) Map<String, ?> body,
                                               HttpServletRequest request) {
         return returnOrderInternal(id, body, null, request, true);
+    }
+
+    @PostMapping("/{id}/return-cancel")
+    public ResponseEntity<?> cancelReturnRequest(@PathVariable Long id,
+                                                 Authentication authentication,
+                                                 HttpServletRequest request) {
+        return cancelReturnInternal(id, null, authentication, request, false);
+    }
+
+    @PostMapping("/guest/{id}/return-cancel")
+    public ResponseEntity<?> cancelGuestReturnRequest(@PathVariable Long id,
+                                                      @RequestBody(required = false) Map<String, String> body,
+                                                      HttpServletRequest request) {
+        return cancelReturnInternal(id, body, null, request, true);
+    }
+
+    private ResponseEntity<?> cancelReturnInternal(Long id,
+                                                   Map<String, String> body,
+                                                   Authentication authentication,
+                                                   HttpServletRequest request,
+                                                   boolean allowGuestCredentials) {
+        assertGuestMutationAllowed(body, allowGuestCredentials, request);
+        try {
+            Order order = orderService.getOrderById(id);
+            if (order == null) {
+                recordGuestMutationFailure(body, allowGuestCredentials, request);
+                recordGuestOrderOperationFailure(allowGuestCredentials, request, "guest-order not found");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            Long userId = resolveCustomerUserId(order, authentication,
+                    guestBodyValue(body, "guestEmail", allowGuestCredentials),
+                    guestBodyValue(body, "orderNo", allowGuestCredentials),
+                    guestBodyValue(body, "guestAccessToken", allowGuestCredentials),
+                    allowGuestCredentials,
+                    "Return cancellation is not available for this order",
+                    request,
+                    null,
+                    false);
+            if (!orderService.cancelReturn(id, userId)) {
+                auditLogService.record("RETURN_CANCEL", "FAILURE", authentication, "ORDER", id, request,
+                        "Order not found or return cancellation was not applied", null);
+                throw new IllegalStateException("Return cancellation failed");
+            }
+            auditLogService.record("RETURN_CANCEL", "SUCCESS", authentication, "ORDER", id, request,
+                    "Return request withdrawn", null);
+            Order refreshed = orderService.getOrderById(id);
+            return ResponseEntity.ok(toCustomerOrder(refreshed != null ? refreshed : order));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("RETURN_CANCEL", "FAILURE", authentication, "ORDER", id, request,
+                    e.getMessage(), null);
+            throw e;
+        }
     }
 
     private ResponseEntity<?> returnOrderInternal(Long id,

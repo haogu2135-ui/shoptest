@@ -19,6 +19,28 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <select id="findByUserIdFilteredPage" resultMap="notificationMap">
+        SELECT * FROM notifications
+        WHERE user_id = #{userId}
+        <if test="type != null and type != ''">
+            AND UPPER(COALESCE(type, 'SYSTEM')) = #{type}
+        </if>
+        <if test="unreadOnly != null and unreadOnly">
+            AND is_read = FALSE
+        </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="summarizeByUserId" resultType="java.util.HashMap">
+        SELECT UPPER(COALESCE(type, 'SYSTEM')) AS notificationType,
+               COUNT(*) AS totalCount,
+               SUM(CASE WHEN is_read = FALSE THEN 1 ELSE 0 END) AS unreadCount
+        FROM notifications
+        WHERE user_id = #{userId}
+        GROUP BY UPPER(COALESCE(type, 'SYSTEM'))
+    </select>
+
     <select id="findById" resultMap="notificationMap">
         SELECT * FROM notifications WHERE id = #{id}
     </select>
@@ -47,6 +69,10 @@
     <update id="markAllAsRead">
         UPDATE notifications SET is_read = TRUE WHERE user_id = #{userId}
     </update>
+
+    <delete id="deleteReadByUserId">
+        DELETE FROM notifications WHERE user_id = #{userId} AND is_read = TRUE
+    </delete>
 
     <delete id="deleteById">
         DELETE FROM notifications WHERE id = #{id}

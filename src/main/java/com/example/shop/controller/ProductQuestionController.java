@@ -2,6 +2,7 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.MyProductQuestionResponse;
 import com.example.shop.dto.ProductQuestionCreateRequest;
+import com.example.shop.dto.ProductQuestionHelpfulResponse;
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.ProductQuestion;
 import com.example.shop.module.catalog.ProductQuestionModule;
@@ -29,9 +30,35 @@ public class ProductQuestionController {
 
     private final ProductQuestionModule questionService;
 
+    public ResponseEntity<?> getQuestions(Long productId) {
+        return getQuestions(productId, null, null, null);
+    }
+
     @GetMapping("/product/{productId}")
-    public ResponseEntity<?> getQuestions(@Positive @PathVariable Long productId) {
-        return ResponseEntity.ok(questionService.getPublicByProductId(productId));
+    public ResponseEntity<?> getQuestions(
+            @Positive @PathVariable Long productId,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String search,
+            Authentication authentication) {
+        Long currentUserId = null;
+        if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
+            currentUserId = ((UserDetailsImpl) authentication.getPrincipal()).getId();
+        }
+        boolean isDefault = currentUserId == null
+                && (sort == null || sort.isBlank())
+                && (search == null || search.isBlank());
+        if (isDefault) {
+            return ResponseEntity.ok(questionService.getPublicByProductId(productId));
+        }
+        return ResponseEntity.ok(questionService.getPublicByProductId(productId, currentUserId, sort, search));
+    }
+
+    @PostMapping("/{questionId}/helpful")
+    public ResponseEntity<ProductQuestionHelpfulResponse> toggleHelpful(
+            @Positive @PathVariable Long questionId,
+            Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        return ResponseEntity.ok(questionService.toggleHelpful(questionId, userId));
     }
 
     @GetMapping("/me")

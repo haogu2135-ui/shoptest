@@ -1,6 +1,7 @@
 package com.example.shop.module.catalog;
 
 import com.example.shop.dto.MyProductQuestionResponse;
+import com.example.shop.dto.ProductQuestionHelpfulResponse;
 import com.example.shop.dto.ProductQuestionPublicResponse;
 import com.example.shop.entity.ProductQuestion;
 
@@ -10,7 +11,15 @@ import java.util.List;
 public interface ProductQuestionModule {
     List<ProductQuestionPublicResponse> getPublicByProductId(Long productId);
 
+    default List<ProductQuestionPublicResponse> getPublicByProductId(Long productId, Long currentUserId, String sort, String search) {
+        return getPublicByProductId(productId);
+    }
+
     ProductQuestion ask(Long productId, Long userId, String question);
+
+    default ProductQuestionHelpfulResponse toggleHelpful(Long questionId, Long userId) {
+        throw new UnsupportedOperationException("Product question helpful voting is not supported");
+    }
 
     default List<MyProductQuestionResponse> getMyQuestions(Long userId, int page, int size) {
         return List.of();

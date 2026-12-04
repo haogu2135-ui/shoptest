@@ -765,10 +765,49 @@
   margin-bottom: 16px;
 }
 
+.coupon-management-page__codeCell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .coupon-management-page__codeTag {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+.coupon-management-page__copyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid #d5e4d9;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #124734;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.coupon-management-page__copyBtn:hover {
+  border-color: #124734;
+  background: #eff7f2;
+}
+
+.coupon-management-page__copyBtn:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .coupon-management-page__copyBtn {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
 }
 
 .coupon-management-page__discountPreview {

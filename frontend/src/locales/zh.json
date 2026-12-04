@@ -578,6 +578,7 @@
       "soldOut": "已售罄",
       "buyNow": "立即秒杀",
       "notStarted": "尚未开始",
+      "viewRegularItem": "查看常规商品",
       "purchaseEyebrow": "确认秒杀订单",
       "quantity": "购买数量",
       "chooseOption": "请选择规格",
@@ -910,6 +911,14 @@
       "created": "优惠券已创建",
       "updated": "优惠券已更新",
       "deleted": "优惠券已删除",
+      "copyCode": "复制优惠码",
+      "codeCopied": "已复制",
+      "codeCopyFailed": "复制优惠码失败",
+      "pauseCoupon": "停用",
+      "activateCoupon": "启用",
+      "pauseConfirm": "确定停用这张进行中的优惠券？",
+      "statusUpdated": "优惠券状态已更新",
+      "statusUpdateFailed": "更新优惠券状态失败",
       "deleteFailed": "删除优惠券失败",
       "grantFailed": "发放优惠券失败",
       "granted": "已发放 {count} 张优惠券",
@@ -1266,11 +1275,15 @@
       "loadedCount": "已加载 {count} 条",
       "loadMore": "加载更多",
       "loadingMore": "加载中",
+      "clearRead": "清空已读",
+      "clearReadConfirm": "确定删除所有已读通知？",
+      "readCleared": "已清空 {count} 条已读通知",
       "typeValues": {
         "ORDER": "订单",
         "PROMOTION": "优惠",
         "SYSTEM": "系统",
-        "DELIVERY": "配送"
+        "DELIVERY": "配送",
+        "STOCK_ALERT": "补货提醒"
       },
       "actionPlanEyebrow": "下一步建议",
       "actionPlanTitle": "通知行动计划",
@@ -1702,6 +1715,8 @@
       "sortHighest": "评分最高",
       "sortLowest": "评分最低",
       "sortHelpful": "最有帮助",
+      "searchPlaceholder": "按关键词搜索评价...",
+      "searchAriaLabel": "搜索商品评价",
       "helpful": "有帮助",
       "helpfulCount": "有帮助 ({count})",
       "helpfulLoginRequired": "请先登录后再点赞评价",
@@ -1756,7 +1771,9 @@
       "answeredCount": "已回复 {answered}/{total} 条",
       "filteredCount": "显示 {shown}/{total} 条问答",
       "noSearchResults": "未找到与“{query}”相关的问答，试试其他关键词或在下方提问。",
-      "clearSearch": "清空搜索"
+      "clearSearch": "清空搜索",
+      "helpfulLoginRequired": "请先登录后再标记问答为有用",
+      "helpfulFailed": "更新有用状态失败"
     },
     "payment": {
       "title": "选择支付方式",
@@ -2253,7 +2270,13 @@
       "returnPreviewWindowClosed": "该订单的退货期限已过。",
       "returnPreviewLoading": "正在计算预计退款金额...",
       "returnPreviewUnavailable": "暂无法获取退款预估，最终退款金额将以退货审核结果为准。",
-      "writeReviewCta": "去写评价"
+      "writeReviewCta": "去写评价",
+      "withdrawReturn": "撤销退货申请",
+      "withdrawReturnConfirmTitle": "确定撤销此退货申请？",
+      "withdrawReturnConfirmDesc": "撤销后订单状态将恢复为已完成。",
+      "returnWithdrawn": "退货申请已撤销。",
+      "returnWithdrawFailed": "撤销退货申请失败",
+      "timelineTitle": "订单时间线"
     },
     "adminDashboard": {
       "title": "仪表盘",
@@ -4185,6 +4208,9 @@
       "petSwitcherLabel": "切换其他宠物匹配尺码",
       "qaFilterAll": "全部 ({count})",
       "qaFilterAnswered": "已回复 ({count})",
+      "qaSortLabel": "问答排序",
+      "qaSortNewest": "最新提问",
+      "qaSortHelpful": "最有帮助",
       "qaStartersLabel": "常见提问模板",
       "qaStarterSizing": "这款按宠物体重和体型应该选什么尺码？",
       "qaStarterMaterials": "材质或配方成分是什么？对宠物安全吗？",
@@ -4549,6 +4575,7 @@
       "insufficientPoints": "还差 {points} 积分",
       "ledgerTitle": "积分明细",
       "ledgerEmpty": "暂无积分记录，完成订单后即可开始累积积分。",
+      "loadMoreLedger": "加载更多积分记录",
       "ledgerEvents": {
         "ORDER_EARN": "订单完成奖励",
         "ORDER_CLAWBACK": "订单退款扣回",

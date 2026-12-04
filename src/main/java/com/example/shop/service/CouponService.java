@@ -279,6 +279,20 @@ public class CouponService implements CouponModule {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public Coupon updateStatus(Long id, String status) {
+        requirePositiveId(id, "Coupon");
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException("status is required");
+        }
+        String normalizedStatus = normalizeStatus(status);
+        Coupon coupon = couponRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon not found"));
+        coupon.setStatus(normalizedStatus);
+        coupon.setUpdatedAt(LocalDateTime.now());
+        return couponRepository.save(coupon);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         requirePositiveId(id, "Coupon");
         if (!couponRepository.existsById(id)) {

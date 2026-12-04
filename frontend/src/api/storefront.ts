@@ -16,6 +16,7 @@ import type {
   ClaimableGuestOrdersResponse,
   CouponPublic,
   CouponQuote,
+  CustomerOrderTimelineEvent,
   CustomerQuestionPage,
   CustomerReviewPage,
   GuestOrderClaimRequest,
@@ -25,8 +26,10 @@ import type {
   GuestPromoQuoteResponse,
   LogisticsCarrier,
   LogisticsTrackResponse,
+  LoyaltyLedgerPage,
   LoyaltyRedeemResponse,
   LoyaltySummary,
+  NotificationSummaryResponse,
   Order,
   OrderCancelResponse,
   OrderCustomer,
@@ -1151,6 +1154,27 @@ export const orderApi = {
             ...(credentials || {}),
         }, guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options))).finally(clearOrderTrackCache);
     },
+    cancelReturn: (id: number, guestCreds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = guestCreds ? resolveGuestOrderAuth(guestCreds, options) : null;
+        const path = guestAuth ? `/orders/guest/${toPathId(id)}/return-cancel` : `/orders/${toPathId(id)}/return-cancel`;
+        const body = guestAuth ? guestAuth.body : undefined;
+        const config = guestAuth ? guestAuth.config : withRequestOptions({}, options);
+        return api.post<OrderCustomer>(path, body, config).finally(clearOrderTrackCache);
+    },
+    getTimeline: (id: number, guestCreds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = guestCreds ? resolveGuestOrderAuth(guestCreds, options) : null;
+        if (guestAuth) {
+            return api.post<CustomerOrderTimelineEvent[]>(
+                `/orders/guest/${toPathId(id)}/timeline`,
+                guestAuth.body,
+                guestAuth.config,
+            ).then(withArrayData);
+        }
+        return api.get<CustomerOrderTimelineEvent[]>(
+            `/orders/${toPathId(id)}/timeline`,
+            withRequestOptions({}, options),
+        ).then(withArrayData);
+    },
     updateInvoice: (id: number, payload: OrderInvoicePayload, options?: ApiRequestOptions) =>
         api.put<OrderCustomer>(
             `/orders/${toPathId(id)}/invoice`,
@@ -1559,17 +1583,43 @@ export const stockAlertApi = {
 };
 
 export const questionApi = {
-    getByProduct: (productId: number, options?: ApiRequestOptions) => {
+    getByProduct: (
+        productId: number,
+        paramsOrOptions?: ApiRequestOptions | { sort?: 'newest' | 'helpful'; search?: string; signal?: AbortSignal },
+        maybeOptions?: ApiRequestOptions,
+    ) => {
         const normalizedProductId = normalizePositiveInt(productId);
+        const isQueryObject = Boolean(
+            paramsOrOptions
+            && ('sort' in paramsOrOptions || 'search' in paramsOrOptions),
+        );
+        const query = isQueryObject ? (paramsOrOptions as { sort?: 'newest' | 'helpful'; search?: string; signal?: AbortSignal }) : undefined;
+        const options: ApiRequestOptions | undefined = isQueryObject
+            ? (maybeOptions || (query?.signal ? { signal: query.signal } : undefined))
+            : (paramsOrOptions as ApiRequestOptions | undefined);
+        const sort = query?.sort === 'helpful' ? 'helpful' : undefined;
+        const search = normalizeTextParam(query?.search, 100) || undefined;
         if (!normalizedProductId) return withAbortSignal(Promise.resolve({ data: [] } as unknown as AxiosResponse<ProductQuestionPublic[]>), options?.signal);
-        return cachedGet(questionCache, questionRequests, normalizedProductId, QUESTION_CACHE_MS, () => api.get<ProductQuestionPublic[]>(
+        if (!sort && !search) {
+            return cachedGet(questionCache, questionRequests, normalizedProductId, QUESTION_CACHE_MS, () => api.get<ProductQuestionPublic[]>(
+                `/product-questions/product/${normalizedProductId}`,
+                anonymousGetConfig(undefined, cacheLoaderOptions(options)),
+            ).then(withArrayData), options);
+        }
+        return api.get<ProductQuestionPublic[]>(
             `/product-questions/product/${normalizedProductId}`,
-            anonymousGetConfig(undefined, cacheLoaderOptions(options)),
-        ).then(withArrayData), options);
+            anonymousGetConfig({ params: { ...(sort ? { sort } : {}), ...(search ? { search } : {}) } }, options),
+        ).then(withArrayData);
     },
     ask: (productId: number, question: string, options?: ApiRequestOptions) =>
         api.post<ProductQuestionPublic>(`/product-questions/product/${toPathId(productId)}`, { question: normalizeTextParam(question, MAX_PRODUCT_QUESTION_LENGTH) }, withRequestOptions({}, options))
             .finally(() => clearQuestionCache(toPathId(productId))),
+    toggleHelpful: (questionId: number, options?: ApiRequestOptions) =>
+        api.post<{ questionId: number; helpfulCount: number; helpful: boolean }>(
+            `/product-questions/${toPathId(questionId)}/helpful`,
+            null,
+            withRequestOptions({}, options),
+        ).finally(() => clearQuestionCache()),
     getMine: (params?: { page?: number; size?: number }, options?: ApiRequestOptions) => {
         const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
         const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
@@ -1678,10 +1728,19 @@ export const wishlistApi = {
 };
 
 export const notificationApi = {
-    getByUser: (_userId = 0, force = false, page = 1, size = 50, options?: ApiRequestOptions) => {
+    getByUser: (
+        _userId = 0,
+        force = false,
+        page = 1,
+        size = 50,
+        options?: ApiRequestOptions & { type?: string; unreadOnly?: boolean },
+    ) => {
         const normalizedPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
         const normalizedSize = Number.isSafeInteger(size) && size > 0 ? Math.min(size, 100) : 50;
-        const cacheKey = `list:${currentUserCacheKey()}:${normalizedPage}:${normalizedSize}`;
+        const normalizedType = normalizeTextParam(options?.type, 40).toUpperCase();
+        const typeParam = normalizedType && normalizedType !== 'ALL' ? normalizedType : undefined;
+        const unreadOnlyParam = options?.unreadOnly === true ? true : undefined;
+        const cacheKey = `list:${currentUserCacheKey()}:${normalizedPage}:${normalizedSize}:${typeParam || 'ALL'}:${unreadOnlyParam ? '1' : '0'}`;
         const useSharedRequest = !force && !options?.bypassCache && !options?.signal;
         if (useSharedRequest) {
             const cached = notificationCache.get(cacheKey) as { expiresAt: number; response: AxiosResponse<AppNotification[]> } | undefined;
@@ -1690,7 +1749,12 @@ export const notificationApi = {
             if (pending) return pending;
         }
         const request = api.get<AppNotification[]>('/notifications/me', withRequestOptions({
-            params: { page: normalizedPage, size: normalizedSize },
+            params: {
+                page: normalizedPage,
+                size: normalizedSize,
+                ...(typeParam ? { type: typeParam } : {}),
+                ...(unreadOnlyParam ? { unreadOnly: true } : {}),
+            },
         }, options))
             .then((response) => {
                 const normalized = withArrayData(response);
@@ -1705,6 +1769,11 @@ export const notificationApi = {
         if (useSharedRequest) setBoundedMapEntry(notificationRequests, cacheKey, request);
         return request;
     },
+    getSummary: (options?: ApiRequestOptions) =>
+        api.get<NotificationSummaryResponse>('/notifications/me/summary', withRequestOptions({}, options)),
+    clearRead: (options?: ApiRequestOptions) =>
+        api.delete<{ deletedCount: number; message?: string }>('/notifications/me/read', withRequestOptions({}, options))
+            .finally(() => clearNotificationCache()),
     getForUser: (userId: number, page = 1, size = 50, options?: ApiRequestOptions) => api.get<AppNotification[]>('/notifications', withRequestOptions({
         params: {
             userId: toPathId(userId),
@@ -1967,6 +2036,22 @@ export const supportApi = {
 export const loyaltyApi = {
     getMyLoyalty: (options?: ApiRequestOptions) =>
         api.get<LoyaltySummary>('/loyalty/me', withRequestOptions({}, options)),
+    getLedger: (
+        params?: { page?: number; size?: number; eventType?: string },
+        options?: ApiRequestOptions,
+    ) => {
+        const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
+        const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
+        const normalizedEventType = normalizeTextParam(params?.eventType, 40).toUpperCase();
+        const eventType = normalizedEventType && normalizedEventType !== 'ALL' ? normalizedEventType : undefined;
+        return api.get<LoyaltyLedgerPage>('/loyalty/me/ledger', withRequestOptions({
+            params: {
+                page,
+                size,
+                ...(eventType ? { eventType } : {}),
+            },
+        }, options));
+    },
     redeemReward: (rewardCode: string, options?: ApiRequestOptions & { idempotencyKey?: string }) => {
         const normalizedCode = normalizeTextParam(rewardCode, 64).toUpperCase();
         if (!normalizedCode) {

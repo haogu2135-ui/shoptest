@@ -455,11 +455,23 @@ CREATE TABLE IF NOT EXISTS product_questions (
     answer VARCHAR(1000),
     answered_by BIGINT,
     answered_at TIMESTAMP NULL,
+    helpful_count INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(id),
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (answered_by) REFERENCES users(id),
     INDEX idx_product_questions_product_answered_created (product_id, answered_at, created_at, id)
+);
+
+CREATE TABLE IF NOT EXISTS product_question_helpful_votes (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    question_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_pq_helpful_votes_q_user (question_id, user_id),
+    INDEX idx_pq_helpful_votes_user (user_id),
+    FOREIGN KEY (question_id) REFERENCES product_questions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS support_sessions (

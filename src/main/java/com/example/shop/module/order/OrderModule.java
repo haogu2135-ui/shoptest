@@ -100,6 +100,14 @@ public interface OrderModule extends CheckoutModule {
         throw new UnsupportedOperationException("Return preview is not supported");
     }
 
+    default boolean cancelReturn(Long id, Long userId) {
+        throw new UnsupportedOperationException("Return cancellation is not supported");
+    }
+
+    default List<Map<String, Object>> getCustomerTimeline(Long orderId) {
+        return List.of();
+    }
+
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);
 
     /** Adds all purchasable items from a prior order owned by the user back into their cart. */

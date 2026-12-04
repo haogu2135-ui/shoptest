@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import type { LoyaltyLedgerEventType, LoyaltyRewardOption, LoyaltySummary, LoyaltyTier } from '../types';
+import type { LoyaltyLedgerEntry, LoyaltyLedgerEventType, LoyaltyRewardOption, LoyaltySummary, LoyaltyTier } from '../types';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopConfirm from '../components/ShopConfirm';
@@ -29,6 +29,7 @@ const KNOWN_LEDGER_EVENTS = new Set<string>([
   'REDEEM_COUPON',
   'ADMIN_ADJUST',
 ]);
+const LEDGER_FILTER_OPTIONS = ['ALL', 'ORDER_EARN', 'ORDER_CLAWBACK', 'REDEEM_COUPON', 'ADMIN_ADJUST'] as const;
 
 const resolveTierClassSuffix = (tier: LoyaltyTier | string): string => {
   const normalized = String(tier || 'BRONZE').trim().toUpperCase();
@@ -68,10 +69,16 @@ export type ProfileRewardsPanelProps = {
   fetchLoyalty: () => void | Promise<void>;
   formatMoney: (amount?: number | null) => string;
   handleRedeemReward: (rewardCode: string) => Promise<ProfileRedeemRewardResult>;
+  ledgerFilter?: string;
+  ledgerHasMore?: boolean;
+  ledgerItems?: LoyaltyLedgerEntry[] | null;
+  ledgerLoading?: boolean;
   loyaltyLoadFailed: boolean;
   loyaltyLoading: boolean;
   loyaltySummary: LoyaltySummary | null;
   navigate: NavigateFunction;
+  onChangeLedgerFilter?: (nextFilter: string) => void | Promise<void>;
+  onLoadMoreLedger?: () => void | Promise<void>;
   redeemingRewardCode: string | null;
   t: ProfileTranslate;
 };
@@ -81,10 +88,16 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
   fetchLoyalty,
   formatMoney,
   handleRedeemReward,
+  ledgerFilter = 'ALL',
+  ledgerHasMore = false,
+  ledgerItems = null,
+  ledgerLoading = false,
   loyaltyLoadFailed,
   loyaltyLoading,
   loyaltySummary,
   navigate,
+  onChangeLedgerFilter,
+  onLoadMoreLedger,
   redeemingRewardCode,
   t,
 }) => {
@@ -171,6 +184,7 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
   const recentLedger = loyaltySummary && Array.isArray(loyaltySummary.recentLedger)
     ? loyaltySummary.recentLedger
     : [];
+  const displayedLedger = Array.isArray(ledgerItems) ? ledgerItems : recentLedger;
 
   return (
     <section className="profile-rewards" data-profile-rewards-panel="true">
@@ -393,53 +407,96 @@ export const ProfileRewardsPanel: React.FC<ProfileRewardsPanelProps> = ({
           </div>
 
           <div className="profile-rewards__section" data-profile-loyalty-ledger="true">
-            <h3 className="profile-page__title profile-rewards__sectionTitle">
-              {t('pages.profile.ledgerTitle')}
-            </h3>
-            {recentLedger.length === 0 ? (
+            <div className="profile-rewards__ledgerHeader">
+              <h3 className="profile-page__title profile-rewards__sectionTitle">
+                {t('pages.profile.ledgerTitle')}
+              </h3>
+              {onChangeLedgerFilter ? (
+                <div
+                  className="profile-rewards__ledgerFilterBar"
+                  role="group"
+                  aria-label={t('pages.profile.ledgerTitle')}
+                >
+                  {LEDGER_FILTER_OPTIONS.map((filterKey) => {
+                    const active = ledgerFilter === filterKey;
+                    const label = filterKey === 'ALL'
+                      ? t('common.all')
+                      : resolveLedgerEventLabel(filterKey, t);
+                    return (
+                      <button
+                        key={filterKey}
+                        type="button"
+                        className={`profile-rewards__ledgerFilterPill${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        data-ledger-filter={filterKey}
+                        onClick={() => { void onChangeLedgerFilter(filterKey); }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+            {ledgerLoading && displayedLedger.length === 0 ? (
+              <SkeletonLoader rows={2} type="card" />
+            ) : displayedLedger.length === 0 ? (
               <div className="profile-rewards__ledgerEmpty" data-loyalty-ledger-empty="true">
                 <ShopIcon path={SI.history} />
                 <span>{t('pages.profile.ledgerEmpty')}</span>
               </div>
             ) : (
-              <ul className="profile-rewards__ledgerList">
-                {recentLedger.map((entry) => {
-                  const delta = Number(entry.deltaPoints || 0);
-                  const isPositive = delta >= 0;
-                  const formattedDate = formatSafeDateTime(entry.createdAt, dateLocale, '');
-                  return (
-                    <li
-                      key={entry.id}
-                      className="profile-rewards__ledgerItem"
-                      data-loyalty-ledger-entry={entry.id}
+              <>
+                <ul className="profile-rewards__ledgerList">
+                  {displayedLedger.map((entry) => {
+                    const delta = Number(entry.deltaPoints || 0);
+                    const isPositive = delta >= 0;
+                    const formattedDate = formatSafeDateTime(entry.createdAt, dateLocale, '');
+                    return (
+                      <li
+                        key={entry.id}
+                        className="profile-rewards__ledgerItem"
+                        data-loyalty-ledger-entry={entry.id}
+                      >
+                        <div className="profile-rewards__ledgerInfo">
+                          <span className="profile-rewards__ledgerEvent">
+                            {resolveLedgerEventLabel(entry.eventType, t)}
+                          </span>
+                          {entry.description ? (
+                            <span className="profile-rewards__ledgerDesc">{entry.description}</span>
+                          ) : null}
+                          {formattedDate ? (
+                            <span className="profile-rewards__ledgerDate">{formattedDate}</span>
+                          ) : null}
+                        </div>
+                        <div className="profile-rewards__ledgerPoints">
+                          <strong
+                            className={isPositive
+                              ? 'profile-rewards__delta profile-rewards__delta--positive'
+                              : 'profile-rewards__delta profile-rewards__delta--negative'}
+                          >
+                            {isPositive ? `+${delta.toLocaleString(dateLocale)}` : delta.toLocaleString(dateLocale)}
+                          </strong>
+                          <span className="profile-rewards__balanceAfter">
+                            {Number(entry.balanceAfter || 0).toLocaleString(dateLocale)}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {ledgerHasMore && onLoadMoreLedger ? (
+                  <div className="profile-rewards__ledgerMore">
+                    <ShopButton
+                      loading={ledgerLoading}
+                      onClick={() => { void onLoadMoreLedger(); }}
+                      data-loyalty-ledger-load-more="true"
                     >
-                      <div className="profile-rewards__ledgerInfo">
-                        <span className="profile-rewards__ledgerEvent">
-                          {resolveLedgerEventLabel(entry.eventType, t)}
-                        </span>
-                        {entry.description ? (
-                          <span className="profile-rewards__ledgerDesc">{entry.description}</span>
-                        ) : null}
-                        {formattedDate ? (
-                          <span className="profile-rewards__ledgerDate">{formattedDate}</span>
-                        ) : null}
-                      </div>
-                      <div className="profile-rewards__ledgerPoints">
-                        <strong
-                          className={isPositive
-                            ? 'profile-rewards__delta profile-rewards__delta--positive'
-                            : 'profile-rewards__delta profile-rewards__delta--negative'}
-                        >
-                          {isPositive ? `+${delta.toLocaleString(dateLocale)}` : delta.toLocaleString(dateLocale)}
-                        </strong>
-                        <span className="profile-rewards__balanceAfter">
-                          {Number(entry.balanceAfter || 0).toLocaleString(dateLocale)}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                      {t('pages.profile.loadMoreLedger')}
+                    </ShopButton>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </>

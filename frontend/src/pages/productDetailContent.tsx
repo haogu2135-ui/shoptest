@@ -1,14 +1,17 @@
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import { ShopTextArea } from '../components/ShopInput';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopSearchField from '../components/ShopSearchField';
+import ShopSelect from '../components/ShopSelect';
 import ShopTag from '../components/ShopTag';
 import type {
   ProductPublic as Product,
   PublicReview,
   ProductQuestionPublic,
+  ProductQuestionSortOption,
   ReviewStatsSummary,
   ReviewableOrder,
 } from '../types';
@@ -48,6 +51,9 @@ export type ProductDetailContentProps = {
   product: Product;
   productFaqItems: FaqItem[];
   productShippingText: ReactNode;
+  onQuestionQueryChange?: (query: { sort?: ProductQuestionSortOption; search?: string }) => void | Promise<void>;
+  onToggleQuestionHelpful?: (questionId: number) => void | Promise<void>;
+  questionHelpfulPendingIds?: number[];
   questionInputLabel: string;
   questionSubmitActionLabel: string;
   questionSubmitting: boolean;
@@ -86,6 +92,9 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   product,
   productFaqItems,
   productShippingText,
+  onQuestionQueryChange,
+  onToggleQuestionHelpful,
+  questionHelpfulPendingIds = [],
   questionInputLabel,
   questionSubmitActionLabel,
   questionSubmitting,
@@ -104,6 +113,31 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
 }) => {
   const [qaSearchQuery, setQaSearchQuery] = useState('');
   const [qaFilterMode, setQaFilterMode] = useState<'all' | 'answered'>('all');
+  const [qaSort, setQaSort] = useState<ProductQuestionSortOption>('newest');
+  const qaQueryInitializedRef = useRef(false);
+  const qaQueryChangeRef = useRef(onQuestionQueryChange);
+  qaQueryChangeRef.current = onQuestionQueryChange;
+
+  useEffect(() => {
+    qaQueryInitializedRef.current = false;
+    setQaSearchQuery('');
+    setQaFilterMode('all');
+    setQaSort('newest');
+  }, [id]);
+
+  useEffect(() => {
+    if (!qaQueryInitializedRef.current) {
+      qaQueryInitializedRef.current = true;
+      return;
+    }
+    const handler = qaQueryChangeRef.current;
+    if (!handler) return;
+    const timer = window.setTimeout(() => {
+      void handler({ sort: qaSort, search: qaSearchQuery.trim() });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [qaSearchQuery, qaSort]);
+
   const publicSpecificationEntries = product.specifications
     ? Object.entries(product.specifications).filter(
       ([key]) => !key.startsWith('options.') && !key.startsWith('i18n.') && !key.startsWith('bundle.'),
@@ -114,8 +148,8 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
     [questions],
   );
   const normalizedQaQuery = qaSearchQuery.trim().toLowerCase();
-  const filteredQuestions = useMemo(() => (
-    questions.filter((q) => {
+  const filteredQuestions = useMemo(() => {
+    const filtered = questions.filter((q) => {
       if (qaFilterMode === 'answered' && !String(q.answer || '').trim()) {
         return false;
       }
@@ -123,8 +157,14 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
       const questionMatches = String(q.question || '').toLowerCase().includes(normalizedQaQuery);
       const answerMatches = String(q.answer || '').toLowerCase().includes(normalizedQaQuery);
       return questionMatches || answerMatches;
-    })
-  ), [normalizedQaQuery, qaFilterMode, questions]);
+    });
+    if (qaSort === 'helpful') {
+      return filtered.slice().sort((left, right) => (
+        Math.max(0, Number(right.helpfulCount || 0)) - Math.max(0, Number(left.helpfulCount || 0))
+      ));
+    }
+    return filtered;
+  }, [normalizedQaQuery, qaFilterMode, qaSort, questions]);
   const qaStarters = useMemo(() => ([
     { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
     { key: 'materials', text: t('pages.productDetail.qaStarterMaterials') },
@@ -344,6 +384,19 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
                 ariaLabel={t('pages.ask.searchAriaLabel')}
                 title={t('pages.ask.searchAriaLabel')}
               />
+              <ShopSelect
+                className="product-qa-sortSelect"
+                value={qaSort}
+                onChange={(value) => setQaSort(value === 'helpful' ? 'helpful' : 'newest')}
+                popupClassName="shop-mobile-popup-layer"
+                popupZIndex={2700}
+                ariaLabel={t('pages.productDetail.qaSortLabel')}
+                title={t('pages.productDetail.qaSortLabel')}
+                options={[
+                  { value: 'newest', label: t('pages.productDetail.qaSortNewest') },
+                  { value: 'helpful', label: t('pages.productDetail.qaSortHelpful') },
+                ]}
+              />
               {(normalizedQaQuery || qaFilterMode === 'answered') ? (
                 <ShopTag color="blue">
                   {t('pages.ask.filteredCount', { shown: filteredQuestions.length, total: questions.length })}
@@ -406,6 +459,12 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
             <ul className="product-detail-page__itemList product-qa-list" role="list">
               {filteredQuestions.map((q) => {
                 const trimmedAnswer = String(q.answer || '').trim();
+                const helpfulCount = Math.max(0, Number(q.helpfulCount || 0));
+                const userHasVotedHelpful = Boolean(q.userHasVotedHelpful);
+                const helpfulPending = questionHelpfulPendingIds.includes(q.id);
+                const helpfulLabel = helpfulCount > 0
+                  ? t('pages.review.helpfulCount', { count: helpfulCount })
+                  : t('pages.review.helpful');
                 return (
                   <li key={q.id} className="product-detail-page__item">
                     <div className="product-question-item">
@@ -423,6 +482,20 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
                           <span className="product-detail-page__text product-detail-page__text--secondary">{t('pages.ask.pendingAnswer')}</span>
                         </div>
                       )}
+                      <div className="product-qa-item__footer">
+                        <button
+                          type="button"
+                          className={`product-qa-item__helpfulBtn${userHasVotedHelpful ? ' product-qa-item__helpfulBtn--voted' : ''}`}
+                          aria-pressed={userHasVotedHelpful}
+                          aria-label={`${helpfulLabel}: ${q.question}`}
+                          title={helpfulLabel}
+                          disabled={helpfulPending}
+                          onClick={() => { void onToggleQuestionHelpful?.(q.id); }}
+                        >
+                          <ShopIcon path={userHasVotedHelpful ? SI.checkCircle : SI.arrowUp} />
+                          <span>{helpfulLabel}</span>
+                        </button>
+                      </div>
                     </div>
                   </li>
                 );

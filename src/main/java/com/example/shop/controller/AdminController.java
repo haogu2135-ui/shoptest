@@ -1231,6 +1231,37 @@ public class AdminController {
         }
     }
 
+    @PutMapping("/coupons/{id}/status")
+    public ResponseEntity<?> updateCouponStatus(@PathVariable Long id,
+                                                @RequestBody(required = false) Map<String, String> body,
+                                                Authentication authentication,
+                                                HttpServletRequest httpRequest) {
+        String requestedStatus = body == null ? null : body.get("status");
+        requireAdminActionPermission(authentication, AdminRoleService.COUPONS_WRITE_PERMISSION,
+                "COUPON_STATUS", "COUPON", id, httpRequest,
+                requestedStatus == null ? null : "status=" + requestedStatus,
+                "Missing admin action permission");
+        if (requestedStatus == null || requestedStatus.isBlank()) {
+            auditLogService.record("COUPON_STATUS", "FAILURE", authentication, "COUPON", id, httpRequest,
+                    "status is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "status is required"));
+        }
+        try {
+            Coupon updated = couponService.updateStatus(id, requestedStatus);
+            auditLogService.record("COUPON_STATUS", "SUCCESS", authentication, "COUPON", id, httpRequest,
+                    "Coupon status updated", couponMetadata(updated));
+            return ResponseEntity.ok(updated);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("COUPON_STATUS", "FAILURE", authentication, "COUPON", id, httpRequest,
+                    e.getMessage(), "status=" + requestedStatus);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (ResponseStatusException e) {
+            auditLogService.record("COUPON_STATUS", "FAILURE", authentication, "COUPON", id, httpRequest,
+                    e.getReason(), "status=" + requestedStatus);
+            throw e;
+        }
+    }
+
     @DeleteMapping("/coupons/{id}")
     public ResponseEntity<?> deleteCoupon(@PathVariable Long id,
                                           Authentication authentication,
@@ -1760,6 +1791,7 @@ public class AdminController {
             summary.putAll(baseSummary);
         }
         summary.putIfAbsent("MISSING_TRACKING", 0L);
+        summary.putIfAbsent("AFTER_SALES", 0L);
         return summary;
     }
 

@@ -1287,6 +1287,11 @@ export const adminApi = {
             : api.put<Coupon>(`/admin/coupons/${toPathId(id)}`, body)
         ).finally(clearCouponCache);
     },
+    updateCouponStatus: (id: number, status: 'ACTIVE' | 'INACTIVE', options?: ApiRequestOptions) => {
+        const normalizedStatus = normalizeTextParam(status, 20).toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+        return putWithOptions<Coupon>(`/admin/coupons/${toPathId(id)}/status`, { status: normalizedStatus }, options)
+            .finally(clearCouponCache);
+    },
     deleteCoupon: (id: number, options?: ApiRequestOptions) => (options
         ? api.delete(`/admin/coupons/${toPathId(id)}`, withRequestOptions({}, options))
         : api.delete(`/admin/coupons/${toPathId(id)}`)

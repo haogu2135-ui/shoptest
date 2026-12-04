@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController, notificationApi } from '../api';
-import type { AppNotification } from '../types';
+import type { AppNotification, NotificationSummaryResponse } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -41,9 +41,16 @@ const Notifications: React.FC = () => {
   const [notificationPage, setNotificationPage] = useState(1);
   const [hasMoreNotifications, setHasMoreNotifications] = useState(false);
   const [quickFilter, setQuickFilter] = useState<NotificationQuickFilter>('ALL');
+  const quickFilterRef = useRef<NotificationQuickFilter>('ALL');
+  quickFilterRef.current = quickFilter;
+  const quickFilterInitializedRef = useRef(false);
+  const [notificationSummary, setNotificationSummary] = useState<NotificationSummaryResponse | null>(null);
+  const [clearingRead, setClearingRead] = useState(false);
   const mountedRef = useRef(true);
   const notificationFetchSeqRef = useRef(0);
   const notificationAbortRef = useRef<AbortController | null>(null);
+  const summaryFetchSeqRef = useRef(0);
+  const summaryAbortRef = useRef<AbortController | null>(null);
   const notificationMutationRef = useRef<Set<string>>(new Set());
   const [mutationPending, setMutationPending] = useState(false);
   const navigate = useNavigate();
@@ -74,8 +81,14 @@ const Notifications: React.FC = () => {
       setFetchError('');
     }
     try {
+      const activeFilter = quickFilterRef.current;
       const res = await notificationApi.getByUser(0, false, nextPage, NOTIFICATION_PAGE_SIZE, {
         signal: abortController.signal,
+        ...(activeFilter === 'UNREAD'
+          ? { unreadOnly: true }
+          : activeFilter !== 'ALL'
+            ? { type: activeFilter }
+            : {}),
       });
       if (!isCurrentRequest()) return;
       const nextNotifications = sortNotifications(res.data);
@@ -109,10 +122,34 @@ const Notifications: React.FC = () => {
     return () => {
       mountedRef.current = false;
       notificationFetchSeqRef.current += 1;
+      summaryFetchSeqRef.current += 1;
       notificationAbortRef.current?.abort();
       notificationAbortRef.current = null;
+      summaryAbortRef.current?.abort();
+      summaryAbortRef.current = null;
       notificationMutationRef.current.clear();
     };
+  }, []);
+
+  const fetchNotificationSummary = useCallback(async () => {
+    if (!hasStoredValue('token') || typeof notificationApi?.getSummary !== 'function') return;
+    summaryAbortRef.current?.abort();
+    const requestSeq = summaryFetchSeqRef.current + 1;
+    summaryFetchSeqRef.current = requestSeq;
+    const abortController = createApiAbortController();
+    summaryAbortRef.current = abortController;
+    try {
+      const res = await notificationApi.getSummary({ signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted || summaryFetchSeqRef.current !== requestSeq) return;
+      setNotificationSummary(res?.data || null);
+    } catch (error) {
+      if (!mountedRef.current || abortController.signal.aborted || summaryFetchSeqRef.current !== requestSeq) return;
+      reportNonBlockingError('Notifications.fetchSummary', error);
+    } finally {
+      if (summaryAbortRef.current === abortController) {
+        summaryAbortRef.current = null;
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -123,6 +160,7 @@ const Notifications: React.FC = () => {
         setAuthRequired(true);
         setLoading(false);
         setNotifications([]);
+        setNotificationSummary(null);
         setFetchError('');
         setHasMoreNotifications(false);
         return;
@@ -130,6 +168,7 @@ const Notifications: React.FC = () => {
       setAuthRequired(false);
       setLoading(true);
       void fetchNotifications();
+      void fetchNotificationSummary();
     };
     syncAuthSession();
     const handleStorage = (event: StorageEvent) => {
@@ -141,7 +180,16 @@ const Notifications: React.FC = () => {
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, syncAuthSession);
       window.removeEventListener('storage', handleStorage);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotificationSummary, fetchNotifications]);
+
+  useEffect(() => {
+    if (!quickFilterInitializedRef.current) {
+      quickFilterInitializedRef.current = true;
+      return;
+    }
+    if (!hasStoredValue('token')) return;
+    void fetchNotifications(1, false);
+  }, [fetchNotifications, quickFilter]);
 
   const handleMarkAsRead = useCallback(async (id: number) => {
     const actionKey = `read:${id}`;
@@ -157,6 +205,7 @@ const Notifications: React.FC = () => {
       notifyNavbarChanged();
       if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.map(n => n.id === id ? { ...n, isRead: true } : n));
+      void fetchNotificationSummary();
     } catch (error) {
       if (!mountedRef.current) return;
       reportNonBlockingError('Notifications.handleMarkAsRead', error);
@@ -177,6 +226,7 @@ const Notifications: React.FC = () => {
       if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.map(n => ({ ...n, isRead: true })));
       notifyNavbarChanged();
+      void fetchNotificationSummary();
       announceAccessibleMessage(t('pages.notifications.allRead'), 'success');
     } catch (error) {
       if (!mountedRef.current) return;
@@ -202,6 +252,7 @@ const Notifications: React.FC = () => {
       if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
       setNotifications((current) => current.filter(n => n.id !== id));
       notifyNavbarChanged();
+      void fetchNotificationSummary();
       announceAccessibleMessage(t('messages.deleteSuccess'), 'success');
     } catch (error) {
       if (!mountedRef.current) return;
@@ -213,10 +264,54 @@ const Notifications: React.FC = () => {
     }
   };
 
-  const notificationInsights = useMemo(
-    () => deriveNotificationInsights(notifications),
-    [notifications],
-  );
+  const handleClearRead = async () => {
+    if (!mountedRef.current || notificationMutationRef.current.size > 0) return;
+    if (typeof notificationApi?.clearRead !== 'function') return;
+    notificationMutationRef.current.add('clear-read');
+    const mutationSeq = notificationFetchSeqRef.current;
+    setMutationPending(true);
+    setClearingRead(true);
+    try {
+      const res = await notificationApi.clearRead();
+      notifyNavbarChanged();
+      if (!mountedRef.current || notificationFetchSeqRef.current !== mutationSeq) return;
+      const deletedCount = Math.max(0, Number(res?.data?.deletedCount ?? 0));
+      setNotifications((current) => current.filter((item) => !item.isRead));
+      void fetchNotificationSummary();
+      announceAccessibleMessage(t('pages.notifications.readCleared', { count: deletedCount }), 'success');
+    } catch (error) {
+      if (!mountedRef.current) return;
+      reportNonBlockingError('Notifications.handleClearRead', error);
+      announceAccessibleMessage(t('messages.operationFailed'), 'error');
+    } finally {
+      notificationMutationRef.current.delete('clear-read');
+      if (mountedRef.current) {
+        setClearingRead(false);
+        setMutationPending(notificationMutationRef.current.size > 0);
+      }
+    }
+  };
+
+  const notificationInsights = useMemo(() => {
+    const derived = deriveNotificationInsights(notifications);
+    if (!notificationSummary) return derived;
+    const byType = notificationSummary.byType || {};
+    return {
+      unread: Number(notificationSummary.unread ?? derived.unread),
+      promotions: Number(byType.PROMOTION ?? derived.promotions),
+      orders: Number(byType.ORDER ?? derived.orders),
+      deliveries: Number(byType.DELIVERY ?? derived.deliveries),
+      stockAlerts: Number(byType.STOCK_ALERT ?? derived.stockAlerts ?? 0),
+      system: Number(byType.SYSTEM ?? derived.system ?? 0),
+      total: Number(notificationSummary.total ?? derived.total ?? notifications.length),
+    };
+  }, [notificationSummary, notifications]);
+  const hasReadNotifications = useMemo(() => {
+    if (notificationSummary) {
+      return Math.max(0, Number(notificationSummary.total || 0) - Number(notificationSummary.unread || 0)) > 0;
+    }
+    return notifications.some((item) => item.isRead);
+  }, [notificationSummary, notifications]);
 
   const openRelatedNotification = useCallback((item: AppNotification) => {
     const related = resolveNotificationRelatedPath(item);
@@ -312,6 +407,9 @@ const Notifications: React.FC = () => {
     handleMarkAllAsRead,
     handleMarkAsRead,
     handleDelete,
+    handleClearRead,
+    hasReadNotifications,
+    clearingRead,
     openRelatedNotification,
     markAllActionLabel,
     clearFilterActionLabel,

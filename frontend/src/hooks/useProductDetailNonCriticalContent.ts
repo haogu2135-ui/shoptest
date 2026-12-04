@@ -5,6 +5,7 @@ import type {
   CouponPublic,
   ProductPublic as Product,
   ProductQuestionPublic,
+  ProductQuestionSortOption,
   PublicReview,
   ReviewSortOption,
   ReviewStatsSummary,
@@ -72,6 +73,12 @@ export const useProductDetailNonCriticalContent = ({
   const nonCriticalRequestSeqRef = useRef(0);
   const nonCriticalLoadedRef = useRef(false);
   const nonCriticalAbortRef = useRef<AbortController | null>(null);
+  const questionAbortRef = useRef<AbortController | null>(null);
+  const questionSeqRef = useRef(0);
+  const questionQueryRef = useRef<{ sort: ProductQuestionSortOption; search: string }>({
+    sort: 'newest',
+    search: '',
+  });
   const reviewPageAbortRef = useRef<AbortController | null>(null);
   const reviewRequestSeqRef = useRef(0);
   const reviewFiltersRef = useRef<ProductReviewQueryFilters>(
@@ -270,21 +277,62 @@ export const useProductDetailNonCriticalContent = ({
     }
   }, [id, isCurrentNonCriticalRequest, language, setRecommendations, setRecommendationsLoadFailed, setRecommendationsLoading]);
 
-  const fetchQuestions = useCallback(async (requestSeq: number, signal = nonCriticalAbortRef.current?.signal) => {
+  const fetchQuestions = useCallback(async (
+    requestSeq: number,
+    signal = nonCriticalAbortRef.current?.signal,
+    queryOverride?: { sort?: ProductQuestionSortOption; search?: string },
+  ) => {
+    const activeQuery = queryOverride
+      ? {
+          sort: queryOverride.sort === 'helpful' ? ('helpful' as const) : ('newest' as const),
+          search: String(queryOverride.search || '').trim(),
+        }
+      : questionQueryRef.current;
+    const questionSeq = questionSeqRef.current + 1;
+    questionSeqRef.current = questionSeq;
+    const isCurrentQuestionFetch = () => (
+      isCurrentNonCriticalRequest(requestSeq, signal) && questionSeqRef.current === questionSeq
+    );
     try {
-      const res = await questionApi.getByProduct(Number(id), signal ? { signal } : undefined);
-      if (!isCurrentNonCriticalRequest(requestSeq, signal)) return;
+      const hasCustomQuery = activeQuery.sort === 'helpful' || Boolean(activeQuery.search);
+      const res = hasCustomQuery
+        ? await questionApi.getByProduct(Number(id), {
+            sort: activeQuery.sort,
+            ...(activeQuery.search ? { search: activeQuery.search } : {}),
+            ...(signal ? { signal } : {}),
+          })
+        : await questionApi.getByProduct(Number(id), signal ? { signal } : undefined);
+      if (!isCurrentQuestionFetch()) return;
       const answeredQuestions = res.data || [];
       setQuestions(answeredQuestions);
       setPendingQuestions((current) => current.filter((pendingQuestion) => (
         !answeredQuestions.some((question) => normalizeQuestionText(question.question) === normalizeQuestionText(pendingQuestion.question))
       )));
     } catch (error) {
-      if (!isCurrentNonCriticalRequest(requestSeq, signal)) return;
+      if (!isCurrentQuestionFetch()) return;
       reportNonBlockingError('ProductDetail.fetchQuestions', error);
       setQuestions([]);
     }
   }, [id, isCurrentNonCriticalRequest, setPendingQuestions, setQuestions]);
+
+  const handleQuestionQueryChange = useCallback(async (nextQuery: { sort?: ProductQuestionSortOption; search?: string }) => {
+    const normalized: { sort: ProductQuestionSortOption; search: string } = {
+      sort: nextQuery.sort === 'helpful' ? 'helpful' : 'newest',
+      search: String(nextQuery.search || '').trim(),
+    };
+    questionQueryRef.current = normalized;
+    const requestSeq = nonCriticalRequestSeqRef.current;
+    questionAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    questionAbortRef.current = abortController;
+    try {
+      await fetchQuestions(requestSeq, abortController.signal, normalized);
+    } finally {
+      if (questionAbortRef.current === abortController) {
+        questionAbortRef.current = null;
+      }
+    }
+  }, [fetchQuestions]);
 
   const fetchReviewableOrders = useCallback(async (requestSeq: number, signal = nonCriticalAbortRef.current?.signal) => {
     try {
@@ -317,9 +365,13 @@ export const useProductDetailNonCriticalContent = ({
 
   const cancelNonCriticalContent = useCallback(() => {
     nonCriticalRequestSeqRef.current += 1;
+    questionSeqRef.current += 1;
     reviewRequestSeqRef.current += 1;
     nonCriticalAbortRef.current?.abort();
     nonCriticalAbortRef.current = null;
+    questionAbortRef.current?.abort();
+    questionAbortRef.current = null;
+    questionQueryRef.current = { sort: 'newest', search: '' };
     reviewPageAbortRef.current?.abort();
     reviewPageAbortRef.current = null;
   }, []);
@@ -330,6 +382,7 @@ export const useProductDetailNonCriticalContent = ({
     fetchReviewSummary,
     fetchReviewableOrders,
     fetchReviews,
+    handleQuestionQueryChange,
     handleReviewFilterChange,
     handleReviewPageChange,
     isCurrentNonCriticalRequest,

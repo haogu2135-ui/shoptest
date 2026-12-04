@@ -113,6 +113,8 @@ public interface OrderRepository {
     int rejectReturnIfCurrent(@Param("id") Long id,
                               @Param("currentStatus") String currentStatus,
                               @Param("rejectionReason") String rejectionReason);
+    int cancelReturnIfCurrent(@Param("id") Long id,
+                              @Param("currentStatus") String currentStatus);
     int updateShipping(@Param("id") Long id,
                        @Param("currentStatus") String currentStatus,
                        @Param("status") String status,

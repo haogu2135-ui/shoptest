@@ -358,6 +358,9 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
     purchaseSubtotal,
     quantity,
     quantityValueLabel,
+    onQuestionQueryChange,
+    onToggleQuestionHelpful,
+    questionHelpfulPendingIds,
     questionInputLabel,
     questionSubmitActionLabel,
     questionSubmitting,
@@ -604,6 +607,9 @@ export const ProductDetailMainShell: React.FC<ProductDetailMainShellProps> = (pr
           product={product}
           productFaqItems={productFaqItems}
           productShippingText={productShippingText}
+          onQuestionQueryChange={onQuestionQueryChange}
+          onToggleQuestionHelpful={onToggleQuestionHelpful}
+          questionHelpfulPendingIds={questionHelpfulPendingIds}
           questionInputLabel={questionInputLabel}
           questionSubmitActionLabel={questionSubmitActionLabel}
           questionSubmitting={questionSubmitting}

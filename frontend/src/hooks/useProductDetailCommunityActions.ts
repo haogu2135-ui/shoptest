@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { questionApi, reviewApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import type { Language } from '../i18n';
+import type { ProductQuestionPublic } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -24,6 +25,7 @@ type UseProductDetailCommunityActionsParams = {
   nonCriticalRequestSeqRef: MutableRefObject<number>;
   questionText: string;
   setPendingQuestions: Dispatch<SetStateAction<PendingProductQuestion[]>>;
+  setQuestions?: Dispatch<SetStateAction<ProductQuestionPublic[]>>;
   setQuestionSubmitting: Dispatch<SetStateAction<boolean>>;
   setQuestionText: Dispatch<SetStateAction<string>>;
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -44,21 +46,27 @@ export const useProductDetailCommunityActions = ({
   nonCriticalRequestSeqRef,
   questionText,
   setPendingQuestions,
+  setQuestions,
   setQuestionSubmitting,
   setQuestionText,
   t,
 }: UseProductDetailCommunityActionsParams) => {
   const questionSubmittingRef = useRef(false);
   const activeQuestionSubmissionRef = useRef(0);
+  const questionHelpfulInFlightRef = useRef<Set<number>>(new Set());
+  const [questionHelpfulPendingIds, setQuestionHelpfulPendingIds] = useState<number[]>([]);
 
   useEffect(() => {
     activeQuestionSubmissionRef.current += 1;
     questionSubmittingRef.current = false;
+    questionHelpfulInFlightRef.current.clear();
+    setQuestionHelpfulPendingIds([]);
   }, [id]);
 
   useEffect(() => () => {
     activeQuestionSubmissionRef.current += 1;
     questionSubmittingRef.current = false;
+    questionHelpfulInFlightRef.current.clear();
   }, []);
 
   const handleAddReview = async (orderId: number, rating: number, comment: string, imageUrls: string[] = [], options?: ApiRequestOptions) => {
@@ -116,8 +124,42 @@ export const useProductDetailCommunityActions = ({
     }
   };
 
+  const handleToggleQuestionHelpful = async (questionId: number) => {
+    if (!questionId || questionHelpfulInFlightRef.current.has(questionId)) return;
+    if (!hasStoredValue('token')) {
+      announceAccessibleMessage(t('pages.ask.helpfulLoginRequired'), 'warning');
+      navigate(buildLoginUrlFromWindow());
+      return;
+    }
+    if (typeof questionApi?.toggleHelpful !== 'function') return;
+    const requestSeq = nonCriticalRequestSeqRef.current;
+    questionHelpfulInFlightRef.current.add(questionId);
+    setQuestionHelpfulPendingIds((current) => (current.includes(questionId) ? current : [...current, questionId]));
+    try {
+      const res = await questionApi.toggleHelpful(questionId);
+      if (!isCurrentNonCriticalRequest(requestSeq)) return;
+      const nextCount = Number.isFinite(Number(res.data?.helpfulCount))
+        ? Math.max(0, Math.floor(Number(res.data.helpfulCount)))
+        : 0;
+      const nextVoted = Boolean(res.data?.helpful);
+      setQuestions?.((current) => current.map((item) => (
+        item.id === questionId
+          ? { ...item, helpfulCount: nextCount, userHasVotedHelpful: nextVoted }
+          : item
+      )));
+    } catch (err: unknown) {
+      if (!isCurrentNonCriticalRequest(requestSeq)) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('pages.ask.helpfulFailed'), language), 'error');
+    } finally {
+      questionHelpfulInFlightRef.current.delete(questionId);
+      setQuestionHelpfulPendingIds((current) => current.filter((itemId) => itemId !== questionId));
+    }
+  };
+
   return {
     handleAddReview,
     handleAskQuestion,
+    handleToggleQuestionHelpful,
+    questionHelpfulPendingIds,
   };
 };

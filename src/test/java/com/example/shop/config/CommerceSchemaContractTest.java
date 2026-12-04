@@ -653,6 +653,14 @@ class CommerceSchemaContractTest {
                 "V21 should guard column width alterations idempotently");
         assertTrue(round9Migration.contains("ALTER TABLE user_addresses MODIFY COLUMN recipient_name VARCHAR(80) NOT NULL"));
         assertTrue(round9Migration.contains("ALTER TABLE user_addresses MODIFY COLUMN phone VARCHAR(30) NOT NULL"));
+
+        String round9ReviewMigration = readResource("db/migration/V22__round9_review_reports.sql");
+        assertTrue(round9ReviewMigration.contains("CREATE TABLE IF NOT EXISTS review_reports"));
+
+        String round10Migration = readResource("db/migration/V23__round10_product_question_helpful_votes.sql");
+        assertTrue(round10Migration.contains("information_schema.columns"),
+                "V23 should guard helpful_count addition idempotently");
+        assertTrue(round10Migration.contains("CREATE TABLE IF NOT EXISTS product_question_helpful_votes"));
     }
 
     @Test

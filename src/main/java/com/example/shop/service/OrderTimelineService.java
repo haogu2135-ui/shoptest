@@ -97,7 +97,7 @@ public class OrderTimelineService {
         List<TimelineEntry> entries = new ArrayList<>();
         int sequence = 0;
 
-        sequence = appendOrderMilestones(order, entries, sequence);
+        sequence = appendOrderMilestones(order, entries, sequence, true);
         if (includePayments) {
             sequence = appendPaymentEvents(orderId, entries, sequence);
         }
@@ -115,6 +115,19 @@ public class OrderTimelineService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Map<String, Object>> getCustomerTimeline(Long orderId) {
+        Order order = requireExistingOrder(orderId);
+        List<TimelineEntry> entries = new ArrayList<>();
+        appendOrderMilestones(order, entries, 0, false);
+        entries.sort(Comparator
+                .comparing((TimelineEntry entry) -> entry.timestamp, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(entry -> entry.sequence));
+        return entries.stream()
+                .map(entry -> entry.payload)
+                .collect(Collectors.toList());
+    }
+
     private Order requireExistingOrder(Long orderId) {
         if (orderId == null || orderId <= 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
@@ -126,8 +139,10 @@ public class OrderTimelineService {
         return order;
     }
 
-    private int appendOrderMilestones(Order order, List<TimelineEntry> entries, int sequence) {
-        String customerActor = firstNonBlank(order.getCustomerDisplayName(), order.getCustomerUsername(), "CUSTOMER");
+    private int appendOrderMilestones(Order order, List<TimelineEntry> entries, int sequence, boolean includeRawCustomerIdentity) {
+        String customerActor = includeRawCustomerIdentity
+                ? firstNonBlank(order.getCustomerDisplayName(), order.getCustomerUsername(), "CUSTOMER")
+                : "CUSTOMER";
         if (order.getCreatedAt() != null) {
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("orderNo", order.getOrderNo());

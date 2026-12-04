@@ -17,6 +17,8 @@ public interface LoyaltyLedgerRepository extends JpaRepository<LoyaltyLedger, Lo
 
     Page<LoyaltyLedger> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
 
+    Page<LoyaltyLedger> findByUserIdAndEventTypeOrderByCreatedAtDescIdDesc(Long userId, String eventType, Pageable pageable);
+
     Optional<LoyaltyLedger> findByEventTypeAndReferenceTypeAndReferenceId(
             String eventType,
             String referenceType,
