@@ -3,6 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.dto.SavedCartItemResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.module.cart.CartModule;
+import com.example.shop.module.cart.CartSpecsUpdateResult;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.SavedCartItemService;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,6 +121,59 @@ class CartControllerTest {
                 .andExpect(jsonPath("$.error").value("Insufficient stock for product: Cat Tree"));
 
         mockMvc.perform(post("/cart/me/saved/999/move-to-cart").principal(authentication(7L)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateMyCartItemSpecsReturnsUpdatedItemAndCartSnapshot() throws Exception {
+        CartItem mergedItem = new CartItem();
+        mergedItem.setId(15L);
+        mergedItem.setProductId(10L);
+        mergedItem.setQuantity(5);
+        mergedItem.setPrice(new BigDecimal("29.00"));
+        mergedItem.setSelectedSpecs("{\"Color\":\"Blue\"}");
+
+        when(cartService.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", null))
+                .thenReturn(new CartSpecsUpdateResult(15L, true));
+        when(cartService.getCartItems(7L)).thenReturn(List.of(mergedItem));
+
+        mockMvc.perform(put("/cart/me/12/specs")
+                        .principal(authentication(7L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"selectedSpecs\":\"{\\\"Color\\\":\\\"Blue\\\"}\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.merged").value(true))
+                .andExpect(jsonPath("$.item.id").value(15))
+                .andExpect(jsonPath("$.item.quantity").value(5))
+                .andExpect(jsonPath("$.items[0].id").value(15));
+    }
+
+    @Test
+    void updateMyCartItemSpecsPropagatesErrorsForStockOwnershipAndMissingItem() throws Exception {
+        when(cartService.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", 2))
+                .thenThrow(new IllegalStateException("Insufficient stock for product: Harness"));
+        when(cartService.updateSelectedSpecs(7L, 13L, "{\"Color\":\"Blue\"}", null))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"));
+        when(cartService.updateSelectedSpecs(7L, 999L, "{\"Color\":\"Blue\"}", null))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Cart item not found"));
+
+        mockMvc.perform(put("/cart/me/12/specs")
+                        .principal(authentication(7L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"selectedSpecs\":\"{\\\"Color\\\":\\\"Blue\\\"}\",\"quantity\":2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Insufficient stock for product: Harness"));
+
+        mockMvc.perform(put("/cart/me/13/specs")
+                        .principal(authentication(7L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"selectedSpecs\":\"{\\\"Color\\\":\\\"Blue\\\"}\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/cart/me/999/specs")
+                        .principal(authentication(7L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"selectedSpecs\":\"{\\\"Color\\\":\\\"Blue\\\"}\"}"))
                 .andExpect(status().isNotFound());
     }
 

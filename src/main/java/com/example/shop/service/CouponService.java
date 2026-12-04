@@ -513,10 +513,13 @@ public class CouponService implements CouponModule {
     }
 
     private GrantBatchResult grantBatch(Long couponId, List<Long> userIds) {
+        Coupon lockedCoupon = couponRepository.findByIdForUpdate(couponId)
+                .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
+        ensureClaimable(lockedCoupon);
         int granted = 0;
         List<Long> existingUserIds = userCouponMapper.findUserIdsByCouponIdAndUserIdIn(couponId, userIds);
         Set<Long> existingUserIdSet = existingUserIds == null
-                ? Set.of()
+                ? new LinkedHashSet<>()
                 : new LinkedHashSet<>(existingUserIds);
         for (Long userId : userIds) {
             if (existingUserIdSet.contains(userId)) {
@@ -532,6 +535,7 @@ public class CouponService implements CouponModule {
             userCoupon.setClaimedAt(LocalDateTime.now());
             try {
                 userCouponMapper.insert(userCoupon);
+                existingUserIdSet.add(userId);
                 granted++;
             } catch (DuplicateKeyException e) {
                 couponRepository.decrementClaimedQuantity(couponId, 1);

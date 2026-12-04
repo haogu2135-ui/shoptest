@@ -1126,6 +1126,12 @@ export interface CartMergeResponse {
     items: CartItem[];
 }
 
+export interface CartSpecsUpdateResponse {
+    item: CartItem | null;
+    items: CartItem[];
+    merged: boolean;
+}
+
 export interface SavedCartItem {
     id: number;
     productId: number;

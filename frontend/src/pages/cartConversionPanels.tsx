@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import type { CartItem, UserCoupon } from '../types';
+import type { CartItem, CartSpecsUpdateResponse, UserCoupon } from '../types';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
@@ -279,6 +279,59 @@ export const buildGuestCartOptionSwappedItems = (params: {
     }
   }
   return nextItems;
+};
+
+export type CartOptionSwitchApi = {
+  getItems: (userId: number) => Promise<{ data: CartItem[] }>;
+  removeItem: (id: number) => Promise<unknown>;
+  updateSpecs: (
+    cartItemId: number,
+    selectedSpecs: string | null,
+    quantity?: number,
+  ) => Promise<{ data?: Partial<CartSpecsUpdateResponse> | null }>;
+};
+
+export const executeAuthenticatedOptionSwitch = async (params: {
+  api: CartOptionSwitchApi;
+  currentItems: CartItem[];
+  sourceItem: CartItem;
+  nextSelectedSpecs: string;
+  targetQuantity: number;
+  availableStock?: number;
+}): Promise<CartItem[]> => {
+  const {
+    api,
+    currentItems,
+    sourceItem,
+    nextSelectedSpecs,
+    targetQuantity,
+    availableStock,
+  } = params;
+  const preExistingTargetLine = currentItems.find(
+    (entry) => entry.id !== sourceItem.id
+      && entry.productId === sourceItem.productId
+      && (entry.selectedSpecs || '') === nextSelectedSpecs,
+  );
+  const preExistingTargetQty = preExistingTargetLine
+    ? Math.max(1, Math.floor(Number(preExistingTargetLine.quantity) || 1))
+    : null;
+  const addableDelta = preExistingTargetQty !== null && availableStock !== undefined
+    ? Math.max(0, availableStock - preExistingTargetQty)
+    : targetQuantity;
+  const qtyToSend = Math.min(targetQuantity, addableDelta);
+
+  if (qtyToSend <= 0) {
+    await api.removeItem(sourceItem.id);
+    const snapshotRes = await api.getItems(0);
+    return Array.isArray(snapshotRes?.data) ? snapshotRes.data : [];
+  }
+
+  const response = await api.updateSpecs(sourceItem.id, nextSelectedSpecs || null, qtyToSend);
+  if (Array.isArray(response?.data?.items)) {
+    return response.data.items;
+  }
+  const snapshotRes = await api.getItems(0);
+  return Array.isArray(snapshotRes?.data) ? snapshotRes.data : [];
 };
 
 export type CartOptionRollbackApi = {

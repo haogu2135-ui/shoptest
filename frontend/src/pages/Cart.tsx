@@ -77,9 +77,9 @@ import {
   CartInlineEmptyPanel,
   CartOrderSummary,
   CartPaymentReturnBanner,
+  executeAuthenticatedOptionSwitch,
   extractTopWalletCouponChips,
   PENDING_CHECKOUT_PROMO_KEY,
-  rollbackAuthenticatedOptionSwitch,
   type CartPromoPreviewState,
 } from './cartConversionPanels';
 import { CartLineItems } from './cartLineItems';
@@ -1467,30 +1467,16 @@ const Cart: React.FC = () => {
         return;
       }
 
-      const preExistingTargetLine = cartItemsRef.current.find(
-        (entry) => entry.id !== optionSwitcherItem.id
-          && entry.productId === optionSwitcherItem.productId
-          && (entry.selectedSpecs || '') === nextSelectedSpecs,
-      );
-      const preExistingTargetId = preExistingTargetLine?.id ?? null;
-      const preExistingTargetQty = preExistingTargetLine
-        ? Math.max(1, Math.floor(Number(preExistingTargetLine.quantity) || 1))
-        : null;
-      const addableDelta = preExistingTargetQty !== null && availableStock !== undefined
-        ? Math.max(0, availableStock - preExistingTargetQty)
-        : targetQuantity;
-      const qtyToAdd = Math.min(targetQuantity, addableDelta);
-
-      let addedNewLine = false;
       try {
-        if (qtyToAdd > 0) {
-          await cartApi.addItem(0, optionSwitcherItem.productId, qtyToAdd, nextSelectedSpecs);
-          addedNewLine = true;
-        }
-        await cartApi.removeItem(optionSwitcherItem.id);
-        const snapshotRes = await cartApi.getItems(0);
+        const nextItems = await executeAuthenticatedOptionSwitch({
+          api: cartApi,
+          currentItems: cartItemsRef.current,
+          sourceItem: optionSwitcherItem,
+          nextSelectedSpecs,
+          targetQuantity,
+          availableStock,
+        });
         if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
-        const nextItems = Array.isArray(snapshotRes.data) ? snapshotRes.data : [];
         cartItemsRef.current = nextItems;
         setCartItems(nextItems);
         setSelectedIds(nextItems.filter(canCheckout).map((entry) => entry.id));
@@ -1499,25 +1485,6 @@ const Cart: React.FC = () => {
         announceAccessibleMessage(t('pages.cart.changeOptionUpdated'), 'success');
         shouldCloseModal = true;
       } catch (error: unknown) {
-        if (addedNewLine) {
-          try {
-            const restoredItems = await rollbackAuthenticatedOptionSwitch({
-              api: cartApi,
-              sourceItemId: optionSwitcherItem.id,
-              productId: optionSwitcherItem.productId,
-              nextSelectedSpecs,
-              preExistingTargetId,
-              preExistingTargetQty,
-            });
-            if (mountedRef.current && Array.isArray(restoredItems)) {
-              cartItemsRef.current = restoredItems;
-              setCartItems(restoredItems);
-              dispatchDomEvent('shop:cart-updated', { items: restoredItems });
-            }
-          } catch (rollbackError: unknown) {
-            reportNonBlockingError('Cart.rollbackOptionSwitch', rollbackError);
-          }
-        }
         if (!mountedRef.current) return;
         const message = getApiErrorMessage(error, t('pages.cart.changeOptionFailed'), language);
         setOptionSwitcherError(message);

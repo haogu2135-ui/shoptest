@@ -647,6 +647,12 @@ class CommerceSchemaContractTest {
                 "idx_email_delivery_status_retry (status, next_retry_at)")) {
             assertTrue(round8Migration.contains(snippet), "V20 should include: " + snippet);
         }
+
+        String round9Migration = readResource("db/migration/V21__round9_user_address_contact_widths.sql");
+        assertTrue(round9Migration.contains("information_schema.columns"),
+                "V21 should guard column width alterations idempotently");
+        assertTrue(round9Migration.contains("ALTER TABLE user_addresses MODIFY COLUMN recipient_name VARCHAR(80) NOT NULL"));
+        assertTrue(round9Migration.contains("ALTER TABLE user_addresses MODIFY COLUMN phone VARCHAR(30) NOT NULL"));
     }
 
     @Test

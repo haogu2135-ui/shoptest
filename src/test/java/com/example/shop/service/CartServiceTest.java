@@ -285,6 +285,153 @@ class CartServiceTest {
         verify(cartItemMapper, never()).insert(any(CartItem.class));
     }
 
+    @Test
+    void updateSelectedSpecsUpdatesInPlaceWhenNoMatchingTargetLineExists() {
+        CartItem source = cartItem("25.00", 2);
+        source.setId(12L);
+        source.setUserId(7L);
+        source.setProductId(10L);
+        source.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+        product.setPrice(new BigDecimal("25.00"));
+        product.setStock(5);
+
+        when(cartItemMapper.findByIdForUpdate(12L)).thenReturn(source);
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(product));
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Blue\"}")).thenReturn("{\"Color\":\"Blue\"}");
+        when(productVariantService.resolvePrice(product, "{\"Color\":\"Blue\"}")).thenReturn(new BigDecimal("29.00"));
+        when(productVariantService.resolveStock(product, "{\"Color\":\"Blue\"}")).thenReturn(4);
+        when(cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(7L, 10L, "{\"Color\":\"Blue\"}"))
+                .thenReturn(null);
+
+        com.example.shop.module.cart.CartSpecsUpdateResult result =
+                service.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", null);
+
+        assertEquals(12L, result.getItemId());
+        assertFalse(result.isMerged());
+        assertEquals("{\"Color\":\"Blue\"}", source.getSelectedSpecs());
+        assertEquals(new BigDecimal("29.00"), source.getPrice());
+        verify(cartItemMapper).updateSelection(source);
+        verify(cartItemMapper, never()).deleteById(any());
+    }
+
+    @Test
+    void updateSelectedSpecsMergesIntoExistingMatchingLineAtomically() {
+        CartItem source = cartItem("25.00", 2);
+        source.setId(12L);
+        source.setUserId(7L);
+        source.setProductId(10L);
+        source.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        CartItem target = cartItem("29.00", 3);
+        target.setId(15L);
+        target.setUserId(7L);
+        target.setProductId(10L);
+        target.setSelectedSpecs("{\"Color\":\"Blue\"}");
+
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+        product.setPrice(new BigDecimal("25.00"));
+        product.setStock(6);
+
+        when(cartItemMapper.findByIdForUpdate(12L)).thenReturn(source);
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(product));
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Blue\"}")).thenReturn("{\"Color\":\"Blue\"}");
+        when(productVariantService.resolvePrice(product, "{\"Color\":\"Blue\"}")).thenReturn(new BigDecimal("29.00"));
+        when(productVariantService.resolveStock(product, "{\"Color\":\"Blue\"}")).thenReturn(6);
+        when(cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(7L, 10L, "{\"Color\":\"Blue\"}"))
+                .thenReturn(target);
+
+        com.example.shop.module.cart.CartSpecsUpdateResult result =
+                service.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", null);
+
+        assertEquals(15L, result.getItemId());
+        assertTrue(result.isMerged());
+        assertEquals(5, target.getQuantity());
+        assertEquals(new BigDecimal("29.00"), target.getPrice());
+        verify(cartItemMapper).update(target);
+        verify(cartItemMapper).deleteById(12L);
+        verify(cartItemMapper, never()).updateSelection(any());
+    }
+
+    @Test
+    void updateSelectedSpecsRejectsMergeWhenCombinedQuantityExceedsStock() {
+        CartItem source = cartItem("25.00", 2);
+        source.setId(12L);
+        source.setUserId(7L);
+        source.setProductId(10L);
+        source.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        CartItem target = cartItem("29.00", 3);
+        target.setId(15L);
+        target.setUserId(7L);
+        target.setProductId(10L);
+        target.setSelectedSpecs("{\"Color\":\"Blue\"}");
+
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+
+        when(cartItemMapper.findByIdForUpdate(12L)).thenReturn(source);
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(product));
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Blue\"}")).thenReturn("{\"Color\":\"Blue\"}");
+        when(productVariantService.resolvePrice(product, "{\"Color\":\"Blue\"}")).thenReturn(new BigDecimal("29.00"));
+        when(productVariantService.resolveStock(product, "{\"Color\":\"Blue\"}")).thenReturn(4);
+        when(cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(7L, 10L, "{\"Color\":\"Blue\"}"))
+                .thenReturn(target);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", null));
+        verify(cartItemMapper, never()).update(any());
+        verify(cartItemMapper, never()).deleteById(any());
+    }
+
+    @Test
+    void updateSelectedSpecsRecoversFromConcurrentDuplicateKeyByMerging() {
+        CartItem source = cartItem("25.00", 2);
+        source.setId(12L);
+        source.setUserId(7L);
+        source.setProductId(10L);
+        source.setSelectedSpecs("{\"Color\":\"Red\"}");
+
+        CartItem racedTarget = cartItem("29.00", 1);
+        racedTarget.setId(18L);
+        racedTarget.setUserId(7L);
+        racedTarget.setProductId(10L);
+        racedTarget.setSelectedSpecs("{\"Color\":\"Blue\"}");
+
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Harness");
+        product.setStatus("ACTIVE");
+
+        when(cartItemMapper.findByIdForUpdate(12L)).thenReturn(source);
+        when(productRepository.findById(10L)).thenReturn(java.util.Optional.of(product));
+        when(productVariantService.normalizeSpecs("{\"Color\":\"Blue\"}")).thenReturn("{\"Color\":\"Blue\"}");
+        when(productVariantService.resolvePrice(product, "{\"Color\":\"Blue\"}")).thenReturn(new BigDecimal("29.00"));
+        when(productVariantService.resolveStock(product, "{\"Color\":\"Blue\"}")).thenReturn(5);
+        when(cartItemMapper.findByUserIdAndProductIdAndSelectedSpecsForUpdate(7L, 10L, "{\"Color\":\"Blue\"}"))
+                .thenReturn(null, racedTarget);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DuplicateKeyException("uk_cart_user_product_specs"))
+                .when(cartItemMapper).updateSelection(source);
+
+        com.example.shop.module.cart.CartSpecsUpdateResult result =
+                service.updateSelectedSpecs(7L, 12L, "{\"Color\":\"Blue\"}", null);
+
+        assertEquals(18L, result.getItemId());
+        assertTrue(result.isMerged());
+        assertEquals(3, racedTarget.getQuantity());
+        verify(cartItemMapper).update(racedTarget);
+        verify(cartItemMapper).deleteById(12L);
+    }
+
     private CartItem cartItem(String price, Integer quantity) {
         CartItem item = new CartItem();
         item.setPrice(new BigDecimal(price));

@@ -228,6 +228,37 @@ class UserAddressServiceTest {
         assertEquals(7L, captor.getValue().getUserId());
     }
 
+    @Test
+    void addressValidationAndRuntimeConfigClampAlignAt80And30Chars() {
+        when(runtimeConfig.getInt("user-address.recipient-name-max-chars", 80)).thenReturn(150);
+        when(runtimeConfig.getInt("user-address.phone-max-chars", 30)).thenReturn(60);
+        when(runtimeConfig.getInt("user-address.address-max-chars", 500)).thenReturn(500);
+        when(userAddressMapper.countByUserId(7L)).thenReturn(0);
+
+        UserAddress exactBoundary = address(7L, "R".repeat(80), "1".repeat(30), "1 Main Street");
+        service.addAddress(exactBoundary);
+        verify(userAddressMapper).insert(exactBoundary);
+
+        UserAddress tooLongName = address(7L, "R".repeat(81), "1".repeat(30), "1 Main Street");
+        assertThrows(IllegalArgumentException.class, () -> service.addAddress(tooLongName));
+
+        UserAddress tooLongPhone = address(7L, "Mia Chen", "1".repeat(31), "1 Main Street");
+        assertThrows(IllegalArgumentException.class, () -> service.addAddress(tooLongPhone));
+
+        javax.validation.Validator validator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        com.example.shop.dto.UserAddressRequest validDto = new com.example.shop.dto.UserAddressRequest();
+        validDto.setRecipientName("R".repeat(80));
+        validDto.setPhone("1".repeat(30));
+        validDto.setRegion(List.of("CDMX"));
+        validDto.setPostalCode("03100");
+        validDto.setDetailAddress("Av Insurgentes 123");
+        validDto.setAddress("CDMX 03100 Av Insurgentes 123");
+        assertEquals(0, validator.validate(validDto).size());
+
+        validDto.setRecipientName("R".repeat(81));
+        assertEquals(1, validator.validate(validDto).size());
+    }
+
     private UserAddress address(Long userId, String recipientName, String phone, String addressText) {
         UserAddress address = new UserAddress();
         address.setUserId(userId);

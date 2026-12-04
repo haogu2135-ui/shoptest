@@ -106,7 +106,9 @@ class CouponClaimStockRaceContractTest {
 
     @Test
     void grantStopsIssuingWhenAtomicStockIncrementReportsSoldOut() {
-        when(couponRepository.findById(5L)).thenReturn(Optional.of(activePublicCoupon(5L)));
+        Coupon coupon = activePublicCoupon(5L);
+        when(couponRepository.findById(5L)).thenReturn(Optional.of(coupon));
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(coupon));
         when(userMapper.findExistingIds(List.of(2L, 3L))).thenReturn(List.of(2L, 3L));
         when(userCouponMapper.findUserIdsByCouponIdAndUserIdIn(5L, List.of(2L, 3L))).thenReturn(List.of());
         when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1, 0);
@@ -115,8 +117,64 @@ class CouponClaimStockRaceContractTest {
         int granted = service.grant(5L, List.of(2L, 3L));
 
         assertEquals(1, granted);
+        InOrder inOrder = inOrder(couponRepository, userCouponMapper);
+        inOrder.verify(couponRepository).findByIdForUpdate(5L);
+        inOrder.verify(userCouponMapper).findUserIdsByCouponIdAndUserIdIn(5L, List.of(2L, 3L));
+        inOrder.verify(couponRepository).incrementClaimedQuantity(5L);
         verify(couponRepository, org.mockito.Mockito.times(2)).incrementClaimedQuantity(5L);
         verify(userCouponMapper, org.mockito.Mockito.times(1)).insert(any(UserCoupon.class));
+    }
+
+    @Test
+    void concurrentGrantSerializedByCouponRowLockPreventsDoubleGrantWithoutUniqueIndex() throws Exception {
+        Coupon coupon = activePublicCoupon(5L);
+        coupon.setTotalQuantity(10);
+        java.util.concurrent.locks.ReentrantLock rowLock = new java.util.concurrent.locks.ReentrantLock();
+        java.util.List<Long> issuedUserIds = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        org.springframework.transaction.support.TransactionTemplate txTemplate = mock(org.springframework.transaction.support.TransactionTemplate.class);
+        when(txTemplate.execute(any())).thenAnswer(invocation -> {
+            org.springframework.transaction.support.TransactionCallback<?> callback = invocation.getArgument(0);
+            rowLock.lock();
+            try {
+                return callback.doInTransaction(mock(org.springframework.transaction.TransactionStatus.class));
+            } finally {
+                rowLock.unlock();
+            }
+        });
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "transactionTemplate", txTemplate);
+
+        when(couponRepository.findById(5L)).thenReturn(Optional.of(coupon));
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(coupon));
+        when(userMapper.findExistingIds(List.of(2L, 3L))).thenReturn(List.of(2L, 3L));
+        when(userCouponMapper.findUserIdsByCouponIdAndUserIdIn(5L, List.of(2L, 3L)))
+                .thenAnswer(inv -> new java.util.ArrayList<>(issuedUserIds));
+        when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1);
+        when(userCouponMapper.insert(any(UserCoupon.class))).thenAnswer(inv -> {
+            UserCoupon uc = inv.getArgument(0);
+            issuedUserIds.add(uc.getUserId());
+            return 1;
+        });
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Future<Integer> first = pool.submit(() -> {
+                startGate.await();
+                return service.grant(5L, List.of(2L, 3L));
+            });
+            java.util.concurrent.Future<Integer> second = pool.submit(() -> {
+                startGate.await();
+                return service.grant(5L, List.of(2L, 3L));
+            });
+            startGate.countDown();
+            int totalGranted = first.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                    + second.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertEquals(2, totalGranted);
+            assertEquals(2, issuedUserIds.size());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -134,6 +192,8 @@ class CouponClaimStockRaceContractTest {
         assertFalse(grantBatch.contains("setClaimedQuantity("));
         assertTrue(claim.contains("couponRepository.incrementClaimedQuantity(couponId) == 0"));
         assertTrue(grant.contains("executeGrantBatchInTransaction(couponId, batch)"));
+        assertTrue(grantBatch.contains("couponRepository.findByIdForUpdate(couponId)"));
+        assertTrue(grantBatch.contains("ensureClaimable(lockedCoupon)"));
         assertTrue(grantBatch.contains("couponRepository.incrementClaimedQuantity(couponId) == 0"));
         assertTrue(grantBatch.contains("findUserIdsByCouponIdAndUserIdIn(couponId, userIds)"));
         assertFalse(grantBatch.contains("findByCouponIdAndUserId(couponId, userId)"));

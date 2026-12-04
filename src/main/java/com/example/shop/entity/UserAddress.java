@@ -24,12 +24,12 @@ public class UserAddress implements Serializable {
 
     @Column(name = "recipient_name")
     @NotBlank
-    @Size(max = 50)
+    @Size(max = 80)
     private String recipientName;
 
     @Column(name = "phone")
     @NotBlank
-    @Size(max = 20)
+    @Size(max = 30)
     private String phone;
 
     @Column(name = "region")

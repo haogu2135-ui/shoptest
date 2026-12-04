@@ -14,7 +14,7 @@ INSERT INTO site_announcements
     (title, content, link_url, status, sort_order, starts_at, ends_at)
 SELECT
     '宠物用品满额免运费',
-    '活动期间，符合条件的宠物食品与用品订单满 199 元即可享受免运费配送。',
+    '活动期间，符合条件的宠物食品与用品订单满 899 MXN 即可享受免运费配送。',
     '/products', 'ACTIVE', 20, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 21 DAY
 WHERE NOT EXISTS (SELECT 1 FROM site_announcements WHERE title = '宠物用品满额免运费');
 

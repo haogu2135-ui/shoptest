@@ -34,6 +34,7 @@ jest.mock('../api', () => ({
     getItems: jest.fn(),
     addItem: jest.fn(),
     updateQuantity: jest.fn(),
+    updateSpecs: jest.fn(),
     removeItem: jest.fn(),
     removeItems: jest.fn(),
     listSaved: jest.fn(),
@@ -257,7 +258,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
   });
 
-  it('preserves pre-existing target cart line quantity on Change option rollback and unlocks modal on stale snapshot', async () => {
+  it('uses atomic updateSpecs for authenticated Change option and unlocks modal on failure without partial mutation', async () => {
     window.localStorage.setItem('token', 'member-token');
     window.localStorage.setItem('userId', '42');
     const sizeSItem: CartItem = {
@@ -282,14 +283,11 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
       productStatus: 'ACTIVE',
       selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
     };
-    const mergedSizeMItem: CartItem = { ...existingSizeMItem, quantity: 3 };
 
-    (cartApi.getItems as jest.Mock)
-      .mockResolvedValueOnce({ data: [sizeSItem, existingSizeMItem] })
-      .mockResolvedValueOnce({ data: [sizeSItem, mergedSizeMItem] })
-      .mockResolvedValueOnce({ data: [sizeSItem, existingSizeMItem] });
-    (cartApi.addItem as jest.Mock).mockResolvedValueOnce({ data: mergedSizeMItem });
-    (cartApi.removeItem as jest.Mock).mockRejectedValueOnce(new Error('Remove failed'));
+    (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [sizeSItem, existingSizeMItem] });
+    (cartApi.updateSpecs as jest.Mock).mockRejectedValueOnce({
+      response: { data: { error: 'Insufficient stock for merged option' } },
+    });
 
     renderWithProviders(<Cart />, ['/cart']);
 
@@ -304,11 +302,16 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
 
     await waitFor(() => {
-      expect(cartApi.updateQuantity).toHaveBeenCalledWith(102, 2);
+      expect(cartApi.updateSpecs).toHaveBeenCalledWith(
+        101,
+        JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+        1,
+      );
     });
-    expect(cartApi.removeItem).toHaveBeenCalledTimes(1);
-    expect(cartApi.removeItem).toHaveBeenCalledWith(101);
-    expect(cartApi.removeItem).not.toHaveBeenCalledWith(102);
+    expect(await screen.findByText('Insufficient stock for merged option')).toBeInTheDocument();
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+    expect(cartApi.removeItem).not.toHaveBeenCalled();
+    expect(cartApi.updateQuantity).not.toHaveBeenCalled();
 
     // Clicking Cancel must close the modal cleanly (not locked open)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -756,7 +759,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
   });
 
-  it('caps authenticated option-switcher duplicate merge delta to available stock and skips addItem when target is at cap in Cart and CartDrawer', async () => {
+  it('uses atomic updateSpecs for duplicate merge delta and skips updateSpecs when target is at cap in Cart and CartDrawer', async () => {
     window.localStorage.setItem('token', 'member-token');
     window.localStorage.setItem('userId', '42');
     const cappedProduct: Product = {
@@ -768,7 +771,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     } as Product;
     (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
 
-    // 1) Cart.tsx partial delta cap: source qty 4 + target qty 2 with stock 5 => addItem delta must be 3 (not 4)
+    // 1) Cart.tsx partial delta cap: source qty 4 + target qty 2 with stock 5 => atomic updateSpecs sends delta 3
     const sourceLine: CartItem = {
       id: 701,
       productId: 501,
@@ -791,9 +794,11 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
       productStatus: 'ACTIVE',
       selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
     };
-    (cartApi.getItems as jest.Mock)
-      .mockResolvedValueOnce({ data: [sourceLine, existingTargetPartial] })
-      .mockResolvedValueOnce({ data: [{ ...existingTargetPartial, quantity: 5 }] });
+    const mergedTargetLine: CartItem = { ...existingTargetPartial, quantity: 5 };
+    (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [sourceLine, existingTargetPartial] });
+    (cartApi.updateSpecs as jest.Mock).mockResolvedValueOnce({
+      data: { item: mergedTargetLine, items: [mergedTargetLine], merged: true },
+    });
 
     const cartRender = renderWithProviders(<Cart />, ['/cart']);
     await waitFor(() => {
@@ -804,17 +809,17 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
 
     await waitFor(() => {
-      expect(cartApi.addItem).toHaveBeenCalledWith(
-        0,
-        501,
-        3,
+      expect(cartApi.updateSpecs).toHaveBeenCalledWith(
+        701,
         JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+        3,
       );
-      expect(cartApi.removeItem).toHaveBeenCalledWith(701);
     });
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+    expect(cartApi.removeItem).not.toHaveBeenCalled();
     cartRender.unmount();
 
-    // 2) CartDrawer.tsx zero-delta cap: source qty 2 + target qty 5 with stock 5 => skip addItem, directly removeItem(801)
+    // 2) CartDrawer.tsx zero-delta cap: source qty 2 + target qty 5 with stock 5 => skip updateSpecs/addItem, directly removeItem(801)
     jest.clearAllMocks();
     (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
     (couponApi.quote as jest.Mock).mockResolvedValue({
@@ -838,6 +843,46 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     await waitFor(() => {
       expect(cartApi.removeItem).toHaveBeenCalledWith(801);
     });
+    expect(cartApi.updateSpecs).not.toHaveBeenCalled();
     expect(cartApi.addItem).not.toHaveBeenCalled();
+
+    // 3) CartDrawer.tsx in-place option switch uses atomic updateSpecs without addItem/removeItem
+    jest.clearAllMocks();
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
+    (couponApi.quote as jest.Mock).mockResolvedValue({
+      data: { subtotal: 400, discountAmount: 0, shippingFee: 0, payableAmount: 400, availableCoupons: [] },
+    });
+    const standaloneSource: CartItem = { ...sourceLine, id: 901, quantity: 2 };
+    const updatedStandalone: CartItem = {
+      ...standaloneSource,
+      price: 400,
+      stock: 5,
+      imageUrl: '/harness-m.jpg',
+      selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+    };
+    (cartApi.updateSpecs as jest.Mock).mockResolvedValueOnce({
+      data: { item: updatedStandalone, items: [updatedStandalone], merged: false },
+    });
+
+    renderWithProviders(
+      <CartDrawer initialOpenRequest={{ id: 89, items: [standaloneSource] }} />,
+      ['/products'],
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-cart-drawer-change-option="901"]')).not.toBeNull();
+    });
+    fireEvent.click(document.querySelector('[data-cart-drawer-change-option="901"]') as HTMLButtonElement);
+    fireEvent.click(await screen.findByRole('button', { name: 'M' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
+
+    await waitFor(() => {
+      expect(cartApi.updateSpecs).toHaveBeenCalledWith(
+        901,
+        JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
+        2,
+      );
+    });
+    expect(cartApi.addItem).not.toHaveBeenCalled();
+    expect(cartApi.removeItem).not.toHaveBeenCalled();
   });
 });

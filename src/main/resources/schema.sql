@@ -181,8 +181,8 @@ CREATE TABLE IF NOT EXISTS checkout_idempotency_keys (
 CREATE TABLE IF NOT EXISTS user_addresses (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     user_id BIGINT NOT NULL,
-    recipient_name VARCHAR(50) NOT NULL,
-    phone VARCHAR(20) NOT NULL,
+    recipient_name VARCHAR(80) NOT NULL,
+    phone VARCHAR(30) NOT NULL,
     region VARCHAR(1000) NULL,
     postal_code VARCHAR(20) NULL,
     detail_address VARCHAR(260) NULL,

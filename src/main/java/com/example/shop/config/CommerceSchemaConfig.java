@@ -276,6 +276,8 @@ public class CommerceSchemaConfig {
     }
 
     private void ensureUserAddressDeliveryFields() {
+        executeQuietly("ALTER TABLE user_addresses MODIFY COLUMN recipient_name VARCHAR(80) NOT NULL");
+        executeQuietly("ALTER TABLE user_addresses MODIFY COLUMN phone VARCHAR(30) NOT NULL");
         addColumnIfMissing("user_addresses", "region", "VARCHAR(1000) NULL");
         addColumnIfMissing("user_addresses", "postal_code", "VARCHAR(20) NULL");
         addColumnIfMissing("user_addresses", "detail_address", "VARCHAR(260) NULL");

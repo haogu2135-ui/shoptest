@@ -12,11 +12,11 @@ public class UserAddressRequest {
     private static final String REGION_DELIMITER = " | ";
 
     @NotBlank
-    @Size(max = 50)
+    @Size(max = 80)
     private String recipientName;
 
     @NotBlank
-    @Size(max = 20)
+    @Size(max = 30)
     private String phone;
 
     @NotNull

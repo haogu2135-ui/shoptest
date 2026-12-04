@@ -9,6 +9,7 @@ import type {
   CartItem,
   CartMergeItemPayload,
   CartMergeResponse,
+  CartSpecsUpdateResponse,
   Category,
   CategoryPublic,
   ClaimableGuestOrdersResponse,
@@ -609,6 +610,20 @@ export const cartApi = {
     },
     updateQuantity: (cartItemId: number, quantity: number, options?: ApiRequestOptions) =>
         api.put('/cart/update', null, withRequestOptions({ params: { cartItemId: toPathId(cartItemId), quantity: normalizeQuantityParam(quantity) } }, options)),
+    updateSpecs: (cartItemId: number, selectedSpecs: string | null, quantity?: number, options?: ApiRequestOptions) => {
+        const normalizedSpecs = selectedSpecs ? normalizeTextParam(selectedSpecs, MAX_SELECTED_SPECS_LENGTH) : '';
+        const body: { selectedSpecs: string | null; quantity?: number } = {
+            selectedSpecs: normalizedSpecs || null,
+        };
+        if (quantity !== undefined) {
+            body.quantity = normalizeQuantityParam(quantity);
+        }
+        return api.put<CartSpecsUpdateResponse>(
+            `/cart/me/${toPathId(cartItemId)}/specs`,
+            body,
+            withRequestOptions({}, options),
+        );
+    },
     removeItem: (cartItemId: number, options?: ApiRequestOptions) => options
         ? api.delete(`/cart/remove/${toPathId(cartItemId)}`, withRequestOptions({}, options))
         : api.delete(`/cart/remove/${toPathId(cartItemId)}`),

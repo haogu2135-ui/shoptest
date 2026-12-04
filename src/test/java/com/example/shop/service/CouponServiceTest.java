@@ -367,6 +367,7 @@ class CouponServiceTest {
     void grantDeduplicatesPositiveUserIdsBeforeIssuing() {
         Coupon coupon = activePublicCoupon();
         when(couponRepository.findById(5L)).thenReturn(Optional.of(coupon));
+        when(couponRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(coupon));
         when(userMapper.findExistingIds(List.of(2L, 3L))).thenReturn(List.of(2L, 3L));
         when(couponRepository.incrementClaimedQuantity(5L)).thenReturn(1);
 

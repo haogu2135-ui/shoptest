@@ -971,6 +971,8 @@ describe('api parameter normalization', () => {
     const { cartApi } = require('./index');
 
     await cartApi.addItem(0, 8, Number.NaN, '  Size=S   Color=Blue  ');
+    await cartApi.updateSpecs(19, '  Size=M   Color=Teal  ', 3);
+    await cartApi.updateSpecs(20, '   ');
     await cartApi.removeItems([1, '2', 2, 3.4, -1] as unknown as number[]);
 
     expect(mockPost.mock.calls[0][2].params).toEqual({
@@ -978,6 +980,16 @@ describe('api parameter normalization', () => {
       quantity: 1,
       selectedSpecs: 'Size=S Color=Blue',
     });
+    expect(mockPut.mock.calls[0]).toEqual([
+      '/cart/me/19/specs',
+      { selectedSpecs: 'Size=M Color=Teal', quantity: 3 },
+      {},
+    ]);
+    expect(mockPut.mock.calls[1]).toEqual([
+      '/cart/me/20/specs',
+      { selectedSpecs: null },
+      {},
+    ]);
     expect((mockDelete.mock.calls[0][1].params as URLSearchParams).getAll('cartItemIds')).toEqual(['1', '2']);
   });
 

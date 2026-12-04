@@ -69,9 +69,9 @@ import {
   buildCartSelectionPromoSignature,
   buildGuestCartOptionSwappedItems,
   buildNextSelectedSpecsForOptionSwitch,
+  executeAuthenticatedOptionSwitch,
   extractTopWalletCouponChips,
   PENDING_CHECKOUT_PROMO_KEY,
-  rollbackAuthenticatedOptionSwitch,
 } from '../pages/cartConversionPanels';
 import ShopDrawer from './ShopDrawer';
 import ShopModal from './ShopModal';
@@ -1097,55 +1097,22 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         return;
       }
 
-      const preExistingTargetLine = itemsRef.current.find(
-        (entry) => entry.id !== optionSwitcherItem.id
-          && entry.productId === optionSwitcherItem.productId
-          && (entry.selectedSpecs || '') === nextSelectedSpecs,
-      );
-      const preExistingTargetId = preExistingTargetLine?.id ?? null;
-      const preExistingTargetQty = preExistingTargetLine
-        ? Math.max(1, Math.floor(Number(preExistingTargetLine.quantity) || 1))
-        : null;
-      const addableDelta = preExistingTargetQty !== null && availableStock !== undefined
-        ? Math.max(0, availableStock - preExistingTargetQty)
-        : targetQuantity;
-      const qtyToAdd = Math.min(targetQuantity, addableDelta);
-
-      let addedNewLine = false;
       try {
-        if (qtyToAdd > 0) {
-          await cartApi.addItem(0, optionSwitcherItem.productId, qtyToAdd, nextSelectedSpecs);
-          addedNewLine = true;
-        }
-        await cartApi.removeItem(optionSwitcherItem.id);
-        const snapshotRes = await cartApi.getItems(0);
+        const nextItems = await executeAuthenticatedOptionSwitch({
+          api: cartApi,
+          currentItems: itemsRef.current,
+          sourceItem: optionSwitcherItem,
+          nextSelectedSpecs,
+          targetQuantity,
+          availableStock,
+        });
         if (!mountedRef.current || loadCartRequestRef.current !== mutationRequestId) return;
-        const nextItems = Array.isArray(snapshotRes.data) ? snapshotRes.data : [];
         itemsRef.current = nextItems;
         setItems(nextItems);
         dispatchDomEvent('shop:cart-updated', { items: nextItems });
         announceAccessibleMessage(t('components.cartDrawer.changeOptionUpdated'), 'success');
         shouldCloseModal = true;
       } catch (error: unknown) {
-        if (addedNewLine) {
-          try {
-            const restoredItems = await rollbackAuthenticatedOptionSwitch({
-              api: cartApi,
-              sourceItemId: optionSwitcherItem.id,
-              productId: optionSwitcherItem.productId,
-              nextSelectedSpecs,
-              preExistingTargetId,
-              preExistingTargetQty,
-            });
-            if (mountedRef.current && Array.isArray(restoredItems)) {
-              itemsRef.current = restoredItems;
-              setItems(restoredItems);
-              dispatchDomEvent('shop:cart-updated', { items: restoredItems });
-            }
-          } catch (rollbackError: unknown) {
-            reportNonBlockingError('CartDrawer.rollbackOptionSwitch', rollbackError);
-          }
-        }
         if (!mountedRef.current) return;
         const message = getApiErrorMessage(error, t('components.cartDrawer.changeOptionFailed'), language);
         setOptionSwitcherError(message);

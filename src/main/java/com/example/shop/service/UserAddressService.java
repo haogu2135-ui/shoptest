@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 @Slf4j
 public class UserAddressService implements AddressModule {
     private static final int MAX_ADDRESSES_PER_USER = 100;
+    private static final int MAX_RECIPIENT_NAME_CHARS = 80;
+    private static final int MAX_PHONE_CHARS = 30;
     private static final Pattern CONTROL_TEXT_PATTERN = Pattern.compile("[\\p{Cntrl}&&[^\\r\\n\\t]]");
     private static final Pattern WHITESPACE_TEXT_PATTERN = Pattern.compile("\\s+");
 
@@ -123,9 +125,9 @@ public class UserAddressService implements AddressModule {
             throw new IllegalArgumentException("User is required");
         }
         address.setRecipientName(normalizeRequiredText(address.getRecipientName(), "Recipient name",
-                runtimeConfig.getInt("user-address.recipient-name-max-chars", 80)));
+                Math.min(MAX_RECIPIENT_NAME_CHARS, Math.max(1, runtimeConfig.getInt("user-address.recipient-name-max-chars", 80)))));
         address.setPhone(normalizeRequiredText(address.getPhone(), "Phone number",
-                runtimeConfig.getInt("user-address.phone-max-chars", 30)));
+                Math.min(MAX_PHONE_CHARS, Math.max(1, runtimeConfig.getInt("user-address.phone-max-chars", 30)))));
         String region = normalizeRequiredText(address.getRegion(), "Region",
                 runtimeConfig.getInt("user-address.region-max-chars", 1000));
         String postalCode = normalizeRequiredText(address.getPostalCode(), "Postal code",
