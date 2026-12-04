@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
 import { cartApi, createApiAbortController, productApi } from '../api';
+import { wishlistApi } from '../api';
+import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -19,6 +21,7 @@ import {
   loadProductViewPreferences,
   PRODUCT_VIEW_PREFERENCES_KEY,
   removeProductViewHistoryItem,
+  removeProductViewHistoryItems,
 } from '../utils/productViewPreferences';
 import {
   buildBrowsingHistoryActionLabels,
@@ -48,6 +51,10 @@ const BrowsingHistory: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const [quickFilter, setQuickFilter] = useState<HistoryQuickFilter>('all');
   const [preferences, setPreferences] = useState(() => loadProductViewPreferences());
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [addingProductId, setAddingProductId] = useState<number | null>(null);
+  const [wishlistedIds, setWishlistedIds] = useState<Set<number>>(() => new Set());
+  const [wishlistPendingId, setWishlistPendingId] = useState<number | null>(null);
   const mountedRef = useRef(true);
   const inFlightCartProductIds = useRef(new Set<number>());
   const historyCartAbortControllersRef = useRef(new Map<number, AbortController>());
@@ -121,6 +128,34 @@ const BrowsingHistory: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const token = getLocalStorageItem('token');
+    if (!token || typeof wishlistApi?.getByUser !== 'function') {
+      setWishlistedIds(new Set());
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    Promise.resolve(wishlistApi.getByUser(0, { signal: abortController.signal }))
+      .then((res) => {
+        if (!mountedRef.current || disposed || abortController.signal.aborted) return;
+        const ids = new Set<number>();
+        for (const item of res?.data || []) {
+          const productId = Number(item?.productId);
+          if (Number.isSafeInteger(productId) && productId > 0) ids.add(productId);
+        }
+        setWishlistedIds(ids);
+      })
+      .catch((error: unknown) => {
+        if (!mountedRef.current || disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('BrowsingHistory.fetchWishlist', error);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [reloadToken]);
+
   const viewedAtById = useMemo(
     () => buildViewedAtById(preferences.recentEntries),
     [preferences.recentEntries],
@@ -150,12 +185,61 @@ const BrowsingHistory: React.FC = () => {
 
   const clearHistory = () => {
     clearProductViewHistory();
+    setSelectedIds([]);
     setPreferences(loadProductViewPreferences());
   };
 
   const removeItem = (productId: number) => {
     removeProductViewHistoryItem(productId);
+    setSelectedIds((current) => current.filter((id) => id !== productId));
     setPreferences(loadProductViewPreferences());
+  };
+
+  const toggleSelectItem = (productId: number, checked: boolean) => {
+    setSelectedIds((current) => (
+      checked
+        ? (current.includes(productId) ? current : [...current, productId])
+        : current.filter((id) => id !== productId)
+    ));
+  };
+
+  const removeSelectedItems = () => {
+    if (selectedIds.length === 0) return;
+    removeProductViewHistoryItems(selectedIds);
+    setSelectedIds([]);
+    setPreferences(loadProductViewPreferences());
+  };
+
+  const toggleWishlistItem = async (productId: number) => {
+    if (!mountedRef.current || wishlistPendingId === productId) return;
+    const token = getLocalStorageItem('token');
+    if (!token) {
+      announceAccessibleMessage(t('messages.loginRequired'), 'warning');
+      navigate(buildLoginUrlFromWindow());
+      return;
+    }
+    if (typeof wishlistApi?.toggle !== 'function') return;
+    setWishlistPendingId(productId);
+    try {
+      const response = await wishlistApi.toggle(0, productId);
+      if (!mountedRef.current) return;
+      const wishlisted = Boolean(response?.data?.wishlisted);
+      setWishlistedIds((current) => {
+        const next = new Set(current);
+        if (wishlisted) next.add(productId);
+        else next.delete(productId);
+        return next;
+      });
+      dispatchDomEvent('shop:wishlist-updated');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('messages.loadFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setWishlistPendingId((current) => (current === productId ? null : current));
+      }
+    }
   };
 
   const addHistoryProductToCart = async (product: Product) => {
@@ -173,6 +257,7 @@ const BrowsingHistory: React.FC = () => {
       return;
     }
     inFlightCartProductIds.current.add(product.id);
+    setAddingProductId(product.id);
     const token = getLocalStorageItem('token');
     const abortController = createApiAbortController();
     historyCartAbortControllersRef.current.set(product.id, abortController);
@@ -196,6 +281,9 @@ const BrowsingHistory: React.FC = () => {
       inFlightCartProductIds.current.delete(product.id);
       if (historyCartAbortControllersRef.current.get(product.id) === abortController) {
         historyCartAbortControllersRef.current.delete(product.id);
+      }
+      if (mountedRef.current) {
+        setAddingProductId((current) => (current === product.id ? null : current));
       }
     }
   };
@@ -280,6 +368,13 @@ const BrowsingHistory: React.FC = () => {
     historyProductName,
     clearHistory,
     removeItem,
+    selectedIds,
+    toggleSelectItem,
+    removeSelectedItems,
+    addingProductId,
+    wishlistedIds,
+    wishlistPendingId,
+    toggleWishlistItem,
     addHistoryProductToCart,
   });
 

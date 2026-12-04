@@ -30,4 +30,22 @@ public final class ProductStatusUtils {
         String normalized = normalizedInput.toUpperCase(Locale.ROOT);
         return PRODUCT_STATUSES.contains(normalized) ? normalized : null;
     }
+
+    public static String normalizeProductStatusOrAlias(String status) {
+        if (status == null) {
+            return null;
+        }
+        String normalizedInput = status.trim();
+        if (normalizedInput.isEmpty()) {
+            return null;
+        }
+        String normalized = normalizedInput.toUpperCase(Locale.ROOT);
+        if ("ON_SALE".equals(normalized)) {
+            return "ACTIVE";
+        }
+        if ("OFF_SALE".equals(normalized)) {
+            return "INACTIVE";
+        }
+        return PRODUCT_STATUSES.contains(normalized) ? normalized : null;
+    }
 }

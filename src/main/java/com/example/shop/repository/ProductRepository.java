@@ -84,6 +84,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     ProductInventorySummary getInventorySummary();
     @Query("select count(p) from Product p where upper(coalesce(p.status, '')) = 'ACTIVE'")
     long countActiveProducts();
+
+    long countByIsFeaturedTrue();
     @Query("select p.categoryId, count(p) from Product p where p.categoryId in :categoryIds"
             + " and (p.status is null or upper(p.status) = 'ACTIVE')"
             + " and p.name is not null and p.name <> ''"

@@ -3,6 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.dto.WishlistItemResponse;
 import com.example.shop.dto.WishlistMoveToCartRequest;
 import com.example.shop.dto.WishlistMoveToCartResponse;
+import com.example.shop.dto.WishlistSummaryResponse;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.module.wishlist.WishlistModule;
 import com.example.shop.security.SecurityUtils;
@@ -34,8 +35,24 @@ public class WishlistController {
     }
 
     @GetMapping("/me")
-    public List<WishlistItemResponse> getMyWishlist(Authentication authentication) {
-        return toResponses(wishlistService.getWishlist(SecurityUtils.requireUser(authentication).getId()));
+    public List<WishlistItemResponse> getMyWishlist(
+            @RequestParam(required = false) Boolean inStockOnly,
+            @RequestParam(required = false) Boolean onSaleOnly,
+            @RequestParam(required = false) String keyword,
+            Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        boolean hasFilters = Boolean.TRUE.equals(inStockOnly)
+                || Boolean.TRUE.equals(onSaleOnly)
+                || (keyword != null && !keyword.trim().isEmpty());
+        List<Wishlist> items = hasFilters
+                ? wishlistService.getWishlist(userId, inStockOnly, onSaleOnly, keyword)
+                : wishlistService.getWishlist(userId);
+        return toResponses(items);
+    }
+
+    @GetMapping("/me/summary")
+    public WishlistSummaryResponse getMyWishlistSummary(Authentication authentication) {
+        return wishlistService.getSummary(SecurityUtils.requireUser(authentication).getId());
     }
 
     @GetMapping("/check")
@@ -80,6 +97,12 @@ public class WishlistController {
     public Map<String, String> removeMine(@RequestParam Long productId, Authentication authentication) {
         wishlistService.removeFromWishlist(SecurityUtils.requireUser(authentication).getId(), productId);
         return Map.of("message", "Removed from wishlist");
+    }
+
+    @DeleteMapping("/me/clear")
+    public Map<String, Object> clearMine(Authentication authentication) {
+        int deleted = wishlistService.clearWishlist(SecurityUtils.requireUser(authentication).getId());
+        return Map.of("message", "Wishlist cleared", "deleted", deleted);
     }
 
     @PostMapping("/me/move-to-cart")

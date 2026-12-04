@@ -2029,3 +2029,29 @@
 
 /* Gate115: browsing-history-clear-popconfirm ShopPopconfirm z-index */
 body .browsing-history-clear-popconfirm.shop-popconfirm { z-index: 10050 !important; }
+
+/* Round 6: BrowsingHistory multi-select checkbox overlay + wishlist toggle */
+.browsing-history__mediaCell {
+  position: relative;
+  display: grid;
+}
+
+.browsing-history__selectWrap {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(18, 71, 52, 0.14);
+}
+
+.browsing-history__wishlistBtn[aria-pressed="true"] {
+  border-color: #ee4d2d !important;
+  color: #ee4d2d !important;
+  background: #fff4f0 !important;
+}

@@ -120,7 +120,7 @@ public class ProductServiceImpl implements ProductService {
     private static final BigDecimal MAX_BATCH_PERCENT_DELTA = new BigDecimal("1000");
     private static final Set<String> BATCH_STOCK_MODES = Set.of("SET", "INCREASE", "DECREASE");
     private static final Set<String> BATCH_UPDATE_MODES = Set.of(
-            "SET_PRICE", "PRICE_PERCENT_DELTA", "SET_ORIGINAL_PRICE", "SET_CATEGORY", "SET_FEATURED"
+            "SET_PRICE", "PRICE_PERCENT_DELTA", "SET_ORIGINAL_PRICE", "SET_CATEGORY", "SET_FEATURED", "SET_STATUS"
     );
     private static final Pattern DIACRITIC_MARKS_PATTERN = Pattern.compile("\\p{M}+");
     private static final Set<String> SEARCH_STOP_WORDS = Set.of(
@@ -1148,6 +1148,22 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Long> getCatalogSummary() {
+        ProductRepository.ProductDashboardCounts counts = productRepository.countDashboardProductCounts();
+        ProductRepository.ProductInventorySummary inventory = productRepository.getInventorySummary();
+        Map<String, Long> summary = new LinkedHashMap<>();
+        summary.put("totalProducts", dashboardCount(counts == null ? null : counts.getTotalProducts()));
+        summary.put("activeProducts", dashboardCount(counts == null ? null : counts.getActiveProducts()));
+        summary.put("inactiveProducts", dashboardCount(counts == null ? null : counts.getInactiveProducts()));
+        summary.put("pendingProducts", dashboardCount(counts == null ? null : counts.getPendingProducts()));
+        summary.put("featuredProducts", productRepository.countByIsFeaturedTrue());
+        summary.put("lowStockProducts", dashboardCount(counts == null ? null : counts.getLowStockProducts()));
+        summary.put("outOfStockProducts", dashboardCount(inventory == null ? null : inventory.getOutOfStock()));
+        return summary;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public ProductInventorySummaryResponse getInventorySummary() {
         ProductRepository.ProductInventorySummary summary = productRepository.getInventorySummary();
         return ProductInventorySummaryResponse.of(
@@ -1463,7 +1479,7 @@ public class ProductServiceImpl implements ProductService {
         String normalizedMode = normalizeBatchUpdateMode(mode);
         if (normalizedMode == null) {
             throw new IllegalArgumentException(
-                    "mode must be one of SET_PRICE, PRICE_PERCENT_DELTA, SET_ORIGINAL_PRICE, SET_CATEGORY, SET_FEATURED");
+                    "mode must be one of SET_PRICE, PRICE_PERCENT_DELTA, SET_ORIGINAL_PRICE, SET_CATEGORY, SET_FEATURED, SET_STATUS");
         }
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("productIds must not be empty");
@@ -1484,6 +1500,7 @@ public class ProductServiceImpl implements ProductService {
         BigDecimal targetOriginalPrice = null;
         Long targetCategoryId = null;
         Boolean targetFeatured = null;
+        String targetStatus = null;
 
         switch (normalizedMode) {
             case "SET_PRICE":
@@ -1503,6 +1520,13 @@ public class ProductServiceImpl implements ProductService {
                 break;
             case "SET_FEATURED":
                 targetFeatured = parseBatchBooleanValue(value);
+                break;
+            case "SET_STATUS":
+                targetStatus = ProductStatusUtils.normalizeProductStatusOrAlias(
+                        value == null ? null : String.valueOf(value));
+                if (targetStatus == null) {
+                    throw new IllegalArgumentException("status must be one of " + ProductStatusUtils.PRODUCT_STATUSES);
+                }
                 break;
             default:
                 throw new IllegalArgumentException("Unsupported batch update mode");
@@ -1577,6 +1601,9 @@ public class ProductServiceImpl implements ProductService {
                 case "SET_FEATURED":
                     product.setIsFeatured(targetFeatured);
                     applyOutOfStockFeaturedHygiene(product);
+                    break;
+                case "SET_STATUS":
+                    product.setStatus(targetStatus);
                     break;
                 default:
                     throw new IllegalArgumentException("Unsupported batch update mode");

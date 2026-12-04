@@ -82,6 +82,10 @@ public interface ProductService extends CatalogModule {
     long countLowStockProducts();
     Map<String, Long> countDashboardProductSummary();
     ProductInventorySummaryResponse getInventorySummary();
+
+    default Map<String, Long> getCatalogSummary() {
+        return Map.of();
+    }
     List<Product> findLowStockProducts(int limit);
     ProductImportResult previewImportCsv(MultipartFile file);
     ProductImportResult importCsv(MultipartFile file);

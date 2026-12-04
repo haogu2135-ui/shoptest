@@ -3,6 +3,7 @@ import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
+import ShopCheckbox from '../components/ShopCheckbox';
 import type { ProductPublic as Product } from '../types';
 import { getLowStockCount } from '../utils/conversionConfig';
 import { needsOptionSelection } from '../utils/productOptions';
@@ -59,6 +60,13 @@ export type BrowsingHistoryPanelsProps = {
   historyProductName: (product: Pick<Product, 'id' | 'name'>) => string;
   clearHistory: () => void;
   removeItem: (productId: number) => void;
+  selectedIds?: number[];
+  toggleSelectItem?: (productId: number, checked: boolean) => void;
+  removeSelectedItems?: () => void;
+  addingProductId?: number | null;
+  wishlistedIds?: Set<number>;
+  wishlistPendingId?: number | null;
+  toggleWishlistItem?: (productId: number) => void;
   addHistoryProductToCart: (product: Product) => void;
 };
 
@@ -105,6 +113,13 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
   historyProductName,
   clearHistory,
   removeItem,
+  selectedIds = [],
+  toggleSelectItem,
+  removeSelectedItems,
+  addingProductId = null,
+  wishlistedIds,
+  wishlistPendingId = null,
+  toggleWishlistItem,
   addHistoryProductToCart,
 }) => {
   const emptyQuickActions = [
@@ -165,6 +180,34 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
             aria-label={t('pages.browsingHistory.searchPlaceholder')}
             title={t('pages.browsingHistory.searchPlaceholder')}
           />
+          {selectedIds.length > 0 && removeSelectedItems ? (
+            <ShopPopconfirm
+              rootClassName="shop-mobile-popup-layer browsing-history-clear-popconfirm"
+              title={t('pages.browsingHistory.removeSelectedConfirm', { count: selectedIds.length })}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              okButtonProps={{
+                danger: true,
+                'aria-label': t('pages.browsingHistory.removeSelected', { count: selectedIds.length }),
+                title: t('pages.browsingHistory.removeSelected', { count: selectedIds.length }),
+              }}
+              cancelButtonProps={{
+                'aria-label': `${t('common.cancel')}: ${t('pages.browsingHistory.removeSelected', { count: selectedIds.length })}`,
+                title: `${t('common.cancel')}: ${t('pages.browsingHistory.removeSelected', { count: selectedIds.length })}`,
+              }}
+              onConfirm={removeSelectedItems}
+            >
+              <ShopButton
+                danger
+                data-history-remove-selected="true"
+                icon={<ShopIcon path={SI.delete} />}
+                aria-label={t('pages.browsingHistory.removeSelected', { count: selectedIds.length })}
+                title={t('pages.browsingHistory.removeSelected', { count: selectedIds.length })}
+              >
+                {t('pages.browsingHistory.removeSelected', { count: selectedIds.length })}
+              </ShopButton>
+            </ShopPopconfirm>
+          ) : null}
           <ShopPopconfirm
             rootClassName='shop-mobile-popup-layer browsing-history-clear-popconfirm'
             title={t('pages.browsingHistory.clearConfirm')}
@@ -349,17 +392,29 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
             });
             return (
               <article className={`browsing-history__item${productReadyToCart ? ' browsing-history__item--ready' : ''}${productLowStock ? ' browsing-history__item--urgent' : ''}`} key={product.id}>
-                <button type="button" className="browsing-history__image" aria-label={viewActionLabel} title={viewActionLabel} onClick={() => navigate(`/products/${product.id}`)}>
-                  <img
-                    src={resolveHistoryImage(product.imageUrl)}
-                    alt={productName}
-                    onError={(event) => {
-                      if (event.currentTarget.src !== fallbackImage) {
-                        event.currentTarget.src = fallbackImage;
-                      }
-                    }}
-                  />
-                </button>
+                <div className="browsing-history__mediaCell">
+                  {toggleSelectItem ? (
+                    <span className="browsing-history__selectWrap">
+                      <ShopCheckbox
+                        checked={selectedIds.includes(product.id)}
+                        ariaLabel={t('pages.browsingHistory.selectItem', { name: productName })}
+                        title={t('pages.browsingHistory.selectItem', { name: productName })}
+                        onChange={(event) => toggleSelectItem(product.id, event.target.checked)}
+                      />
+                    </span>
+                  ) : null}
+                  <button type="button" className="browsing-history__image" aria-label={viewActionLabel} title={viewActionLabel} onClick={() => navigate(`/products/${product.id}`)}>
+                    <img
+                      src={resolveHistoryImage(product.imageUrl)}
+                      alt={productName}
+                      onError={(event) => {
+                        if (event.currentTarget.src !== fallbackImage) {
+                          event.currentTarget.src = fallbackImage;
+                        }
+                      }}
+                    />
+                  </button>
+                </div>
                 <div className="browsing-history__content">
                   <div>
                     <button type="button" className="browsing-history__name" aria-label={viewActionLabel} title={viewActionLabel} onClick={() => navigate(`/products/${product.id}`)}>
@@ -383,8 +438,31 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
                     </span>
                     <div>
                       {productReadyToCart ? (
-                        <ShopButton type="primary" icon={<ShopIcon path={SI.cart} />} disabled={hasStaleHistoryData} aria-label={addActionLabel} title={addActionLabel} onClick={() => addHistoryProductToCart(product)}>
+                        <ShopButton
+                          type="primary"
+                          icon={<ShopIcon path={SI.cart} />}
+                          loading={addingProductId === product.id}
+                          disabled={hasStaleHistoryData || addingProductId === product.id}
+                          aria-label={addActionLabel}
+                          title={addActionLabel}
+                          onClick={() => addHistoryProductToCart(product)}
+                        >
                           {t('pages.browsingHistory.addToCart')}
+                        </ShopButton>
+                      ) : null}
+                      {toggleWishlistItem ? (
+                        <ShopButton
+                          type="default"
+                          className="browsing-history__wishlistBtn"
+                          icon={<ShopIcon path={wishlistedIds?.has(product.id) ? SI.heartFill : SI.heart} />}
+                          loading={wishlistPendingId === product.id}
+                          disabled={hasStaleHistoryData || wishlistPendingId === product.id}
+                          aria-pressed={Boolean(wishlistedIds?.has(product.id))}
+                          aria-label={`${wishlistedIds?.has(product.id) ? t('pages.browsingHistory.savedInWishlist') : t('pages.browsingHistory.saveToWishlist')}: ${productName}`}
+                          title={`${wishlistedIds?.has(product.id) ? t('pages.browsingHistory.savedInWishlist') : t('pages.browsingHistory.saveToWishlist')}: ${productName}`}
+                          onClick={() => toggleWishlistItem(product.id)}
+                        >
+                          {wishlistedIds?.has(product.id) ? t('pages.browsingHistory.savedInWishlist') : t('pages.browsingHistory.saveToWishlist')}
                         </ShopButton>
                       ) : null}
                       <ShopButton type={productNeedsOptions ? 'primary' : 'default'} icon={<ShopIcon path={SI.shopping} />} aria-label={viewActionLabel} title={viewActionLabel} onClick={() => navigate(`/products/${product.id}`)}>

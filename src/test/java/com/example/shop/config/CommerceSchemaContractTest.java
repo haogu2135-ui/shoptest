@@ -664,7 +664,7 @@ class CommerceSchemaContractTest {
 
         String round11Migration = readResource("db/migration/V24__round11_user_browsing_history.sql");
         assertTrue(round11Migration.contains("CREATE TABLE IF NOT EXISTS user_browsing_history"));
-        assertTrue(schema.contains("CREATE TABLE IF NOT EXISTS user_browsing_history"));
+        assertTrue(readResource("schema.sql").contains("CREATE TABLE IF NOT EXISTS user_browsing_history"));
     }
 
     @Test

@@ -146,3 +146,16 @@ export const removeProductViewHistoryItem = (productId: number) => {
   });
   saveProductViewPreferences({ ...preferences, recent, recentEntries, updatedAt: Date.now() });
 };
+
+export const removeProductViewHistoryItems = (productIds: number[]) => {
+  const toRemove = new Set(
+    productIds
+      .map((id) => Number(id))
+      .filter((id) => Number.isSafeInteger(id) && id > 0),
+  );
+  if (toRemove.size === 0) return;
+  const preferences = loadProductViewPreferences();
+  const recent = preferences.recent.filter((id) => !toRemove.has(id));
+  const recentEntries = preferences.recentEntries.filter((entry) => !toRemove.has(entry.productId));
+  saveProductViewPreferences({ ...preferences, recent, recentEntries, updatedAt: Date.now() });
+};

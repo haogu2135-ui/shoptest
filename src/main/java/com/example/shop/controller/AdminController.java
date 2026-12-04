@@ -406,6 +406,15 @@ public class AdminController {
         return ResponseEntity.ok(productService.findAdminFrequentlyBoughtTogether(id, safeLimit));
     }
 
+    @GetMapping("/products/summary")
+    public ResponseEntity<Map<String, Long>> getProductCatalogSummary(Authentication authentication,
+                                                                      HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_PAGE_PERMISSION,
+                "PRODUCT_SUMMARY_VIEW", "PRODUCT", null, request, null,
+                "Missing admin action permission");
+        return ResponseEntity.ok(productService.getCatalogSummary());
+    }
+
     @GetMapping("/products/inventory-summary")
     public ResponseEntity<ProductInventorySummaryResponse> getProductInventorySummary() {
         return ResponseEntity.ok(productService.getInventorySummary());
@@ -1148,8 +1157,209 @@ public class AdminController {
         }
     }
 
+    @GetMapping("/analytics/export")
+    public ResponseEntity<?> exportAnalytics(
+            @RequestParam(required = false, defaultValue = "overview") String report,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String segment,
+            @RequestParam(required = false) Integer limit,
+            Authentication authentication,
+            HttpServletRequest request) {
+        String normalizedReport = normalizeAnalyticsReportType(report);
+        String safeSegment = normalizeAdminFilter(segment, 40);
+        String metadata = "report=" + safeAuditFilter(normalizedReport)
+                + ",days=" + days
+                + ",startDate=" + safeAuditFilter(startDate)
+                + ",endDate=" + safeAuditFilter(endDate)
+                + ",segment=" + safeAuditFilter(safeSegment);
+        requireAdminActionPermission(authentication, "dashboard",
+                "ANALYTICS_EXPORT", "ANALYTICS", null, request, metadata,
+                "Missing admin dashboard permission");
+        if (normalizedReport == null) {
+            auditLogService.record("ANALYTICS_EXPORT", "FAILURE", authentication, "ANALYTICS", null, request,
+                    "Unsupported analytics report type", metadata);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "report must be one of overview, returns, customer-segments"));
+        }
+        try {
+            List<List<Object>> rows = new ArrayList<>();
+            String filename;
+            if ("returns".equals(normalizedReport)) {
+                Map<String, Object> data = adminAnalyticsService == null
+                        ? Map.of("totalOrders", 0L, "returnRequestedCount", 0L, "returnRatePct", BigDecimal.ZERO)
+                        : adminAnalyticsService.getReturnAnalytics(days, startDate, endDate, limit);
+                rows.add(Arrays.asList("section", "label", "count", "amount", "ratePct"));
+                rows.add(Arrays.asList("summary", "totalOrders", data.get("totalOrders"), "", ""));
+                rows.add(Arrays.asList("summary", "returnRequestedCount", data.get("returnRequestedCount"),
+                        data.get("totalRefundedAmount"), data.get("returnRatePct")));
+                rows.add(Arrays.asList("summary", "returnApprovedCount", data.get("returnApprovedCount"), "", ""));
+                rows.add(Arrays.asList("summary", "returnRejectedCount", data.get("returnRejectedCount"), "", ""));
+                rows.add(Arrays.asList("summary", "completedReturnCount", data.get("completedReturnCount"), "", ""));
+                appendMapRows(rows, "topReasons", data.get("topReasons"),
+                        List.of("reason", "count", "", "sharePct"));
+                appendMapRows(rows, "topReturnedProducts", data.get("topReturnedProducts"),
+                        List.of("productName", "returnCount", "refundedAmount", ""));
+                filename = "analytics-returns.csv";
+            } else if ("customer-segments".equals(normalizedReport)) {
+                Map<String, Object> data = adminAnalyticsService == null
+                        ? Map.of("segments", List.of(), "customers", List.of())
+                        : adminAnalyticsService.getCustomerSegments(days, safeSegment, limit);
+                rows.add(Arrays.asList("rowType", "segment", "userId", "username", "email",
+                        "tier", "orderCount", "netSpend", "daysSinceLastOrder", "pointsBalance"));
+                Object segList = data.get("segments");
+                if (segList instanceof List<?>) {
+                    for (Object item : (List<?>) segList) {
+                        if (item instanceof Map<?, ?>) {
+                            Map<?, ?> map = (Map<?, ?>) item;
+                            rows.add(Arrays.asList("SEGMENT_SUMMARY", map.get("segment"), "", "", "", "",
+                                    map.get("userCount"), map.get("totalNetSpend"), "", map.get("avgOrders")));
+                        }
+                    }
+                }
+                Object custList = data.get("customers");
+                if (custList instanceof List<?>) {
+                    for (Object item : (List<?>) custList) {
+                        if (item instanceof Map<?, ?>) {
+                            Map<?, ?> map = (Map<?, ?>) item;
+                            rows.add(Arrays.asList("CUSTOMER", map.get("segment"), map.get("userId"),
+                                    map.get("username"), map.get("email"), map.get("tier"),
+                                    map.get("orderCount"), map.get("netSpend"),
+                                    map.get("daysSinceLastOrder"), map.get("pointsBalance")));
+                        }
+                    }
+                }
+                filename = "analytics-customer-segments.csv";
+            } else {
+                Map<String, Object> data = adminAnalyticsService == null
+                        ? Map.of()
+                        : adminAnalyticsService.buildDashboardAnalytics(days, startDate, endDate);
+                rows.add(Arrays.asList("section", "label", "metric", "value"));
+                Object comparison = data.get("periodComparison");
+                if (comparison instanceof Map<?, ?>) {
+                    for (Map.Entry<?, ?> entry : ((Map<?, ?>) comparison).entrySet()) {
+                        rows.add(Arrays.asList("periodComparison", "period", entry.getKey(), entry.getValue()));
+                    }
+                }
+                Object funnel = data.get("orderFunnel");
+                if (funnel instanceof Map<?, ?>) {
+                    for (Map.Entry<?, ?> entry : ((Map<?, ?>) funnel).entrySet()) {
+                        rows.add(Arrays.asList("orderFunnel", "funnel", entry.getKey(), entry.getValue()));
+                    }
+                }
+                Object trend = data.get("salesTrend");
+                if (trend instanceof List<?>) {
+                    for (Object item : (List<?>) trend) {
+                        if (item instanceof Map<?, ?>) {
+                            Map<?, ?> map = (Map<?, ?>) item;
+                            rows.add(Arrays.asList("salesTrend", map.get("date"),
+                                    map.get("orders"), map.get("netSales")));
+                        }
+                    }
+                }
+                Object categories = data.get("categoryRevenueBreakdown");
+                if (categories instanceof List<?>) {
+                    for (Object item : (List<?>) categories) {
+                        if (item instanceof Map<?, ?>) {
+                            Map<?, ?> map = (Map<?, ?>) item;
+                            rows.add(Arrays.asList("categoryRevenue", map.get("categoryName"),
+                                    map.get("orders"), map.get("revenue")));
+                        }
+                    }
+                }
+                Object brands = data.get("brandRevenueBreakdown");
+                if (brands instanceof List<?>) {
+                    for (Object item : (List<?>) brands) {
+                        if (item instanceof Map<?, ?>) {
+                            Map<?, ?> map = (Map<?, ?>) item;
+                            rows.add(Arrays.asList("brandRevenue", map.get("brand"),
+                                    map.get("orders"), map.get("revenue")));
+                        }
+                    }
+                }
+                filename = "analytics-overview.csv";
+            }
+
+            int dataRowCount = Math.max(0, rows.size() - 1);
+            auditLogService.record("ANALYTICS_EXPORT", "SUCCESS", authentication, "ANALYTICS", null, request,
+                    "Analytics report exported", metadata + ",rows=" + dataRowCount);
+
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                int written = 0;
+                for (List<Object> row : rows) {
+                    writer.write(CsvUtils.row(row));
+                    writer.write("\r\n");
+                    written++;
+                    if (written >= CSV_EXPORT_BATCH_SIZE) {
+                        writer.flush();
+                        written = 0;
+                    }
+                }
+                writer.flush();
+            };
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename)
+                    .header("X-Export-Row-Count", String.valueOf(dataRowCount))
+                    .header("X-Export-Total", String.valueOf(dataRowCount))
+                    .header("X-Export-Returned", String.valueOf(dataRowCount))
+                    .header("X-Export-Truncated", "false")
+                    .header("X-Export-Limit", String.valueOf(Math.max(1000, dataRowCount)))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ANALYTICS_EXPORT", "FAILURE", authentication, "ANALYTICS", null, request,
+                    ex.getMessage(), metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (RuntimeException ex) {
+            auditLogService.record("ANALYTICS_EXPORT", "FAILURE", authentication, "ANALYTICS", null, request,
+                    ex.getMessage(), metadata);
+            throw ex;
+        }
+    }
+
+    private String normalizeAnalyticsReportType(String report) {
+        if (report == null || report.isBlank()) {
+            return "overview";
+        }
+        String normalized = report.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("overview".equals(normalized) || "summary".equals(normalized) || "dashboard".equals(normalized)) {
+            return "overview";
+        }
+        if ("returns".equals(normalized)) {
+            return "returns";
+        }
+        if ("customer-segments".equals(normalized) || "segments".equals(normalized)) {
+            return "customer-segments";
+        }
+        return null;
+    }
+
+    private void appendMapRows(List<List<Object>> rows, String section, Object rawList, List<String> keys) {
+        if (!(rawList instanceof List<?>)) {
+            return;
+        }
+        for (Object item : (List<?>) rawList) {
+            if (!(item instanceof Map<?, ?>)) {
+                continue;
+            }
+            Map<?, ?> map = (Map<?, ?>) item;
+            List<Object> row = new ArrayList<>(keys.size() + 1);
+            row.add(section);
+            for (String key : keys) {
+                row.add(key.isEmpty() ? "" : map.get(key));
+            }
+            rows.add(row);
+        }
+    }
+
     private String normalizeProductStatus(String status) {
-        return ProductStatusUtils.normalizeProductStatus(status);
+        return ProductStatusUtils.normalizeProductStatusOrAlias(status);
     }
 
     // ==================== Coupon Management ====================
@@ -2428,6 +2638,69 @@ public class AdminController {
                 "max", maxBatchSize));
     }
 
+    @PutMapping("/products/{id}/featured")
+    public ResponseEntity<?> adjustProductFeatured(@PathVariable Long id,
+                                                   @RequestBody(required = false) Map<String, Object> body,
+                                                   Authentication authentication,
+                                                   HttpServletRequest request) {
+        Object rawFeatured = body == null ? null : (body.containsKey("featured") ? body.get("featured") : body.get("isFeatured"));
+        String metadata = "featured=" + rawFeatured;
+        requireAdminActionPermission(authentication, AdminRoleService.PRODUCTS_WRITE_PERMISSION,
+                "PRODUCT_FEATURED_UPDATE", "PRODUCT", id, request, metadata,
+                "Missing admin action permission");
+        if (id == null || id <= 0) {
+            auditLogService.record("PRODUCT_FEATURED_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Product ID must be positive", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Product ID must be positive"));
+        }
+        if (rawFeatured == null) {
+            auditLogService.record("PRODUCT_FEATURED_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "featured flag is required", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "featured flag is required"));
+        }
+        Boolean targetFeatured;
+        if (rawFeatured instanceof Boolean) {
+            targetFeatured = (Boolean) rawFeatured;
+        } else {
+            String text = String.valueOf(rawFeatured).trim();
+            if ("true".equalsIgnoreCase(text)) {
+                targetFeatured = Boolean.TRUE;
+            } else if ("false".equalsIgnoreCase(text)) {
+                targetFeatured = Boolean.FALSE;
+            } else {
+                auditLogService.record("PRODUCT_FEATURED_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                        "featured must be true or false", metadata);
+                return ResponseEntity.badRequest().body(Map.of("error", "featured must be true or false"));
+            }
+        }
+        if (productService.findById(id).isEmpty()) {
+            auditLogService.record("PRODUCT_FEATURED_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    "Product not found", metadata);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Product not found"));
+        }
+        try {
+            Map<String, Object> result = productService.batchUpdateProducts(
+                    List.of(id), "SET_FEATURED", targetFeatured, 1);
+            Product updated = productService.findById(id).orElse(null);
+            boolean effectiveFeatured = updated != null
+                    ? Boolean.TRUE.equals(updated.getIsFeatured())
+                    : Boolean.TRUE.equals(targetFeatured);
+            auditLogService.record("PRODUCT_FEATURED_UPDATE", "SUCCESS", authentication, "PRODUCT", id, request,
+                    "Product featured status updated",
+                    "requested=" + targetFeatured + ",effective=" + effectiveFeatured
+                            + ",updated=" + result.get("updatedCount"));
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("id", id);
+            payload.put("featured", effectiveFeatured);
+            payload.put("product", updated);
+            return ResponseEntity.ok(payload);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("PRODUCT_FEATURED_UPDATE", "FAILURE", authentication, "PRODUCT", id, request,
+                    e.getMessage(), metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PutMapping("/products/{id}/stock")
     public ResponseEntity<?> adjustProductStock(@PathVariable Long id,
                                                 @Valid @RequestBody(required = false) AdminProductStockUpdateRequest body,
@@ -3065,6 +3338,9 @@ public class AdminController {
         }
         if ("SET_FEATURED".equals(normalizedMode)) {
             return body.containsKey("featured") ? body.get("featured") : body.get("isFeatured");
+        }
+        if ("SET_STATUS".equals(normalizedMode)) {
+            return body.containsKey("status") ? body.get("status") : body.get("value");
         }
         return null;
     }

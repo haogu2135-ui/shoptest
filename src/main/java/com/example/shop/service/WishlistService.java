@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.dto.WishlistMoveToCartResponse;
+import com.example.shop.dto.WishlistSummaryResponse;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.entity.Product;
 import com.example.shop.module.cart.CartModule;
@@ -57,6 +58,91 @@ public class WishlistService implements WishlistModule {
         List<Wishlist> items = wishlistMapper.findByUserId(userId, maxItemsPerUser());
         attachSelectionRequirements(items);
         return items;
+    }
+
+    @Override
+    public List<Wishlist> getWishlist(Long userId, Boolean inStockOnly, Boolean onSaleOnly, String keyword) {
+        List<Wishlist> items = getWishlist(userId);
+        String loweredKeyword = keyword == null || keyword.trim().isEmpty()
+                ? null
+                : keyword.trim().toLowerCase(Locale.ROOT);
+        if (!Boolean.TRUE.equals(inStockOnly) && !Boolean.TRUE.equals(onSaleOnly) && loweredKeyword == null) {
+            return items;
+        }
+        List<Wishlist> filtered = new ArrayList<>(items.size());
+        for (Wishlist item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(inStockOnly) && !Boolean.TRUE.equals(item.getInStock())) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(onSaleOnly) && !isWishlistItemOnSale(item)) {
+                continue;
+            }
+            if (loweredKeyword != null) {
+                String name = item.getProductName() == null ? "" : item.getProductName().toLowerCase(Locale.ROOT);
+                if (!name.contains(loweredKeyword)) {
+                    continue;
+                }
+            }
+            filtered.add(item);
+        }
+        return filtered;
+    }
+
+    @Override
+    public WishlistSummaryResponse getSummary(Long userId) {
+        List<Wishlist> items = getWishlist(userId);
+        if (items.isEmpty()) {
+            return WishlistSummaryResponse.empty();
+        }
+        int totalCount = items.size();
+        int inStockCount = 0;
+        int outOfStockCount = 0;
+        int onSaleCount = 0;
+        BigDecimal totalSavings = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (Wishlist item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(item.getInStock())) {
+                inStockCount++;
+            } else {
+                outOfStockCount++;
+            }
+            if (isWishlistItemOnSale(item)) {
+                onSaleCount++;
+            }
+            BigDecimal original = item.getOriginalPrice();
+            BigDecimal effective = item.getEffectivePrice() != null ? item.getEffectivePrice() : item.getProductPrice();
+            if (original != null && effective != null && original.compareTo(effective) > 0) {
+                totalSavings = totalSavings.add(original.subtract(effective));
+            }
+        }
+        return new WishlistSummaryResponse(
+                totalCount,
+                inStockCount,
+                outOfStockCount,
+                onSaleCount,
+                totalSavings.setScale(2, RoundingMode.HALF_UP)
+        );
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int clearWishlist(Long userId) {
+        requirePositiveId(userId, "User");
+        return wishlistMapper.deleteByUserId(userId);
+    }
+
+    private boolean isWishlistItemOnSale(Wishlist item) {
+        if (item.getDiscount() != null && item.getDiscount() > 0) {
+            return true;
+        }
+        BigDecimal original = item.getOriginalPrice();
+        BigDecimal effective = item.getEffectivePrice() != null ? item.getEffectivePrice() : item.getProductPrice();
+        return original != null && effective != null && original.compareTo(effective) > 0;
     }
 
     public boolean isWishlisted(Long userId, Long productId) {

@@ -2,6 +2,7 @@ package com.example.shop.controller;
 
 import com.example.shop.dto.CartAddRequest;
 import com.example.shop.dto.CartItemResponse;
+import com.example.shop.dto.CartSummaryResponse;
 import com.example.shop.dto.SavedCartItemResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.module.cart.CartMergeItem;
@@ -63,6 +64,11 @@ public class CartController {
     @GetMapping("/me")
     public List<CartItemResponse> getMyCartItems(Authentication authentication) {
         return toResponses(cartService.getCartItems(SecurityUtils.requireUser(authentication).getId()));
+    }
+
+    @GetMapping("/me/summary")
+    public ResponseEntity<CartSummaryResponse> getMyCartSummary(Authentication authentication) {
+        return ResponseEntity.ok(cartService.getCartSummary(SecurityUtils.requireUser(authentication).getId()));
     }
 
     @PostMapping("/add")
