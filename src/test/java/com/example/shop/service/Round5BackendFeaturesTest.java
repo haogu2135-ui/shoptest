@@ -19,10 +19,8 @@ import com.example.shop.entity.Product;
 import com.example.shop.entity.StockAlert;
 import com.example.shop.module.catalog.CatalogModule;
 import com.example.shop.module.order.CheckoutModule;
-import com.example.shop.module.order.OrderModule;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.CouponRepository;
-import com.example.shop.repository.OrderItemRepository;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.ProductRepository;
@@ -55,7 +53,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -182,14 +179,17 @@ class Round5BackendFeaturesTest {
         soldOut.setClaimedQuantity(10);
         soldOut.setMaxClaimsPerUser(1);
 
-        when(couponRepository.findPublicActive(any(), any())).thenReturn(List.of(multi, maxed, soldOut));
+        when(couponRepository.findClaimableByScopeAndStatus(eq("PUBLIC"), eq("ACTIVE"), any(), any()))
+                .thenReturn(List.of(multi, maxed, soldOut));
         when(userCouponMapper.countClaimsByCouponIdsAndUserId(anyList(), eq(42L)))
                 .thenReturn(List.of(
                         Map.of("couponId", 1L, "claimCount", 1L),
                         Map.of("couponId", 2L, "claimCount", 1L)
                 ));
 
-        CouponService couponService = new CouponService(couponRepository, userCouponMapper);
+        RuntimeConfigService runtimeConfig = mock(RuntimeConfigService.class);
+        when(runtimeConfig.getInt("coupon.public-list-max-rows", 100)).thenReturn(100);
+        CouponService couponService = new CouponService(couponRepository, userCouponMapper, null, null, runtimeConfig);
 
         List<CouponPublicResponse> guestView = couponService.findPublicActiveResponses(null);
         assertEquals(3, guestView.size());
@@ -331,10 +331,8 @@ class Round5BackendFeaturesTest {
         OrderController controller = new OrderController(
                 orderService,
                 mock(OrderItemService.class),
-                mock(ImageStorageService.class),
                 auditLogService,
-                mock(AdminRoleService.class),
-                runtimeConfig);
+                mock(IpBlacklistService.class));
         ReflectionTestUtils.setField(controller, "paymentChannelConfig", channelConfig);
 
         MockHttpServletRequest req = new MockHttpServletRequest("PUT", "/orders/301/payment-method");
@@ -350,13 +348,17 @@ class Round5BackendFeaturesTest {
         Order guestOrder = new Order();
         guestOrder.setId(401L);
         guestOrder.setOrderNo("ORD-GUEST-401");
-        guestOrder.setGuestEmail("guest@example.com");
+        guestOrder.setGuestOrder(true);
+        guestOrder.setCustomerType("GUEST");
+        guestOrder.setContactEmail("guest@example.com");
         guestOrder.setStatus("PENDING_PAYMENT");
         guestOrder.setPaymentMethod("OXXO");
         Order updatedGuestOrder = new Order();
         updatedGuestOrder.setId(401L);
         updatedGuestOrder.setOrderNo("ORD-GUEST-401");
-        updatedGuestOrder.setGuestEmail("guest@example.com");
+        updatedGuestOrder.setGuestOrder(true);
+        updatedGuestOrder.setCustomerType("GUEST");
+        updatedGuestOrder.setContactEmail("guest@example.com");
         updatedGuestOrder.setStatus("PENDING_PAYMENT");
         updatedGuestOrder.setPaymentMethod("STRIPE");
 

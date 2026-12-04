@@ -202,6 +202,7 @@ const Profile: React.FC = () => {
   const [orderPayments, setOrderPayments] = useState<PaymentCustomer[]>([]);
   const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
   const [refreshingPayment, setRefreshingPayment] = useState(false);
+  const [switchingPaymentMethod, setSwitchingPaymentMethod] = useState(false);
   const [returnShipmentOrder, setReturnShipmentOrder] = useState<OrderCustomer | null>(null);
   const [returnTrackingNumber, setReturnTrackingNumber] = useState('');
   const [submittingReturnShipment, setSubmittingReturnShipment] = useState(false);
@@ -761,6 +762,7 @@ const Profile: React.FC = () => {
   const {
     handleContinuePayment,
     handleRefreshPayment,
+    handleSwitchPaymentMethod,
     loadPaymentChannels,
     refreshPaymentState,
   } = useProfilePaymentActions({
@@ -774,6 +776,7 @@ const Profile: React.FC = () => {
     selectedPayment,
     selectedPaymentMethod,
     setOrderPayments,
+    setOrders,
     setPayingOrderId,
     setPaymentChannels,
     setPaymentChannelsError,
@@ -781,6 +784,7 @@ const Profile: React.FC = () => {
     setPaymentChannelsLoading,
     setPaymentModalVisible,
     setRefreshingPayment,
+    setSwitchingPaymentMethod,
     setSelectedOrder,
     setSelectedPayment,
     setSelectedPaymentMethod,
@@ -1688,6 +1692,7 @@ const Profile: React.FC = () => {
     trackingVisible,
     closePaymentActionLabel,
     handleRefreshPayment,
+    handleSwitchPaymentMethod,
     loadPaymentChannels,
     openPaymentActionLabel,
     paymentChannelsError,
@@ -1698,6 +1703,7 @@ const Profile: React.FC = () => {
     paymentOptions,
     refreshPaymentActionLabel,
     refreshingPayment,
+    switchingPaymentMethod,
     retryPaymentChannelsActionLabel,
     selectedPayment,
     selectedPaymentExpiredOrFailed,

@@ -344,6 +344,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     trackingVisible,
     closePaymentActionLabel,
     handleRefreshPayment,
+    handleSwitchPaymentMethod,
     loadPaymentChannels,
     openPaymentActionLabel,
     paymentChannelsError,
@@ -354,6 +355,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     paymentOptions,
     refreshPaymentActionLabel,
     refreshingPayment,
+    switchingPaymentMethod,
     retryPaymentChannelsActionLabel,
     selectedPayment,
     selectedPaymentExpiredOrFailed,
@@ -1106,6 +1108,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         formatPaymentStatusLabel={formatPaymentStatusLabel}
         getPaymentStatusColor={getPaymentStatusColor}
         handleRefreshPayment={handleRefreshPayment}
+        handleSwitchPaymentMethod={handleSwitchPaymentMethod}
         loadPaymentChannels={loadPaymentChannels}
         navigate={navigate}
         openPaymentActionLabel={openPaymentActionLabel}
@@ -1118,6 +1121,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         paymentOptions={paymentOptions}
         refreshPaymentActionLabel={refreshPaymentActionLabel}
         refreshingPayment={refreshingPayment}
+        switchingPaymentMethod={switchingPaymentMethod}
         retryPaymentChannelsActionLabel={retryPaymentChannelsActionLabel}
         selectedOrder={selectedOrder}
         selectedPayment={selectedPayment}

@@ -14,6 +14,7 @@ jest.mock('../api/admin', () => ({
     getMyPermissions: jest.fn(),
     getProductCategories: jest.fn(),
     updateProduct: jest.fn(),
+    adjustProductStock: jest.fn(),
     batchAdjustStock: jest.fn(),
     getProductStockLedger: jest.fn(),
     getInventoryLedger: jest.fn(),
@@ -355,15 +356,15 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     expect(screen.queryByTestId('inventory-page-filter-notice')).not.toBeInTheDocument();
   });
 
-  it('routes single-product stock adjustment through atomic batchAdjustStock instead of partial updateProduct', async () => {
-    (adminApi.batchAdjustStock as jest.Mock).mockResolvedValueOnce({
+  it('routes single-product stock adjustment through dedicated adjustProductStock instead of partial updateProduct', async () => {
+    (adminApi.adjustProductStock as jest.Mock).mockResolvedValueOnce({
       data: {
-        success: 1,
-        failed: 0,
-        requested: 1,
-        max: 100,
-        updatedIds: [101],
-        failedIds: [],
+        id: 101,
+        mode: 'INCREASE',
+        amount: 7,
+        stock: 10,
+        status: 'ON_SALE',
+        product: { id: 101, name: 'Salmon Kibble 5kg', stock: 10, status: 'ON_SALE' },
       },
     });
 
@@ -383,12 +384,12 @@ describe('InventoryManagement batch stock adjust & CSV export', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /Save: Adjust stock: Salmon Kibble 5kg/i }));
 
     await waitFor(() => {
-      expect(adminApi.batchAdjustStock).toHaveBeenCalledWith({
-        productIds: [101],
+      expect(adminApi.adjustProductStock).toHaveBeenCalledWith(101, {
         mode: 'INCREASE',
         amount: 7,
       });
     });
+    expect(adminApi.batchAdjustStock).not.toHaveBeenCalled();
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
     expect(mockMessageSuccess).toHaveBeenCalledWith('Stock for Salmon Kibble 5kg was adjusted to 10');
   });

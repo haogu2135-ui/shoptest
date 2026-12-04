@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import OrderTracking, { ORDER_TRACKING_AUTO_REFRESH_MS, shouldAutoRefreshTrackedOrder } from './OrderTracking';
 import { getTrackingStep, resolveOrderTrackingAssurancePlanDescriptor, resolveOrderTrackingNextActionDescriptor } from './orderTrackingHelpers';
 import type { OrderCustomer } from '../types';
-import { orderApi } from '../api';
+import { orderApi, paymentApi } from '../api';
 
 const readOrderTrackingPage = () => fs.readFileSync(path.resolve(__dirname, 'OrderTracking.tsx'), 'utf8');
 const readOrderTrackingSource = () => [
@@ -41,6 +41,7 @@ jest.mock('../api', () => ({
     updateGuestInvoice: jest.fn(),
     updateGuestShippingAddress: jest.fn(),
     updateInvoice: jest.fn(),
+    updatePaymentMethod: jest.fn(),
     updateShippingAddress: jest.fn(),
     uploadGuestReturnImage: jest.fn(),
     uploadReturnImage: jest.fn(),
@@ -227,6 +228,13 @@ jest.mock('../utils/productMedia', () => ({
 
 jest.mock('../utils/paymentMethods', () => ({
   paymentMethodLabel: (method: string) => method,
+  createPaymentMethodOptions: (
+    _t: (key: string) => string,
+    channels: Array<{ code: string; displayName?: string; name?: string }> = [],
+  ) => channels.map((channel) => ({
+    value: channel.code,
+    label: channel.displayName || channel.name || channel.code,
+  })),
 }));
 
 jest.mock('../utils/selectedSpecs', () => ({
@@ -1731,6 +1739,74 @@ describe('OrderTracking after-sales return and refund polish', () => {
 
     await waitFor(() => {
       expect(orderApi.cancelReturn).toHaveBeenCalledWith(220, undefined);
+    });
+    unmount();
+  });
+
+  it('switches payment method on a pending guest order via orderApi.updatePaymentMethod', async () => {
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        restricted: false,
+        order: makeTrackedOrder({
+          id: 230,
+          orderNo: 'SO202606080230',
+          status: 'PENDING_PAYMENT',
+          paymentMethod: 'STRIPE',
+          guestOrder: true,
+        }),
+        items: [{ id: 1, productId: 10, productName: 'Orthopedic Bed', price: 150, quantity: 1 }],
+      },
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { code: 'STRIPE', displayName: 'Stripe', market: 'GLOBAL', recommended: true },
+        { code: 'SPEI', displayName: 'SPEI', market: 'MX', recommended: false },
+      ],
+    });
+    (orderApi.updatePaymentMethod as jest.Mock).mockResolvedValueOnce({
+      data: makeTrackedOrder({
+        id: 230,
+        orderNo: 'SO202606080230',
+        status: 'PENDING_PAYMENT',
+        paymentMethod: 'SPEI',
+        guestOrder: true,
+      }),
+    });
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080230' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => {
+      expect(paymentApi.getChannels).toHaveBeenCalledTimes(1);
+    });
+
+    const selectTrigger = await waitFor(() => {
+      const btn = container.querySelector('.order-tracking-page__paymentSwitch .shop-select') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(selectTrigger);
+    const speiOption = await screen.findByRole('option', { name: /SPEI/i });
+    fireEvent.click(speiOption);
+
+    const switchBtn = container.querySelector('[data-order-tracking-switch-payment-method="true"]') as HTMLButtonElement;
+    expect(switchBtn).not.toBeNull();
+    expect(switchBtn.disabled).toBe(false);
+    fireEvent.click(switchBtn);
+
+    await waitFor(() => {
+      expect(orderApi.updatePaymentMethod).toHaveBeenCalledWith(230, 'SPEI', {
+        email: 'guest@example.com',
+        orderNo: 'SO202606080230',
+        guestAccessToken: undefined,
+      });
     });
     unmount();
   });

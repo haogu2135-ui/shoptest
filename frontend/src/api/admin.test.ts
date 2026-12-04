@@ -363,5 +363,19 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
     const userStatusRes = await adminApi.updateUserStatus(52, 'BANNED');
     expect(userStatusRes.data).toEqual({ id: 52, status: 'BANNED' });
     expect(mockPut).toHaveBeenCalledWith('/admin/users/52/status', { status: 'BANNED' });
+
+    mockPut.mockResolvedValueOnce({
+      data: {
+        id: 101,
+        mode: 'INCREASE',
+        amount: 7,
+        stock: 10,
+        status: 'ON_SALE',
+        product: { id: 101, name: 'Salmon Kibble 5kg', stock: 10, status: 'ON_SALE' },
+      },
+    });
+    const stockRes = await adminApi.adjustProductStock(101, { mode: 'INCREASE', amount: 7 });
+    expect(stockRes.data.stock).toBe(10);
+    expect(mockPut).toHaveBeenCalledWith('/admin/products/101/stock', { mode: 'INCREASE', amount: 7 });
   });
 });

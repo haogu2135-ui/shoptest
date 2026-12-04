@@ -728,6 +728,20 @@ export interface AdminProductBatchStockRequest {
     amount: number;
 }
 
+export interface AdminSingleProductStockRequest {
+    mode: AdminBatchStockMode;
+    amount: number;
+}
+
+export interface AdminSingleProductStockResponse {
+    id: number;
+    mode: string;
+    amount: number;
+    stock: number;
+    status: string;
+    product: Product;
+}
+
 export interface AdminProductBatchStockResponse {
     success: number;
     failed: number;
@@ -1486,8 +1500,6 @@ export interface UserCoupon {
     applicableProductIds?: number[] | null;
     maxClaimsPerUser?: number;
     userClaimedCount?: number;
-    claimedByCurrentUser?: boolean;
-    canClaim?: boolean;
 }
 
 export interface CouponQuote {

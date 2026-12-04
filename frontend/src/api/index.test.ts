@@ -4327,4 +4327,50 @@ const { adminApi } = require('./admin');
       expect.objectContaining({ params: { mineOnly: true } }),
     );
   });
+
+  it('wires Round 5 stock alerts summary/clearNotified, search trending, and order payment method switchers', async () => {
+    const {
+      orderApi,
+      searchApi,
+      stockAlertApi,
+    } = require('./storefront');
+
+    mockGet.mockResolvedValueOnce({ data: { total: 4, activeCount: 3, notifiedCount: 1, inStockCount: 2, maxAlerts: 100 } });
+    const summaryRes = await stockAlertApi.getSummary();
+    expect(summaryRes.data.notifiedCount).toBe(1);
+    expect(mockGet).toHaveBeenLastCalledWith('/stock-alerts/me/summary', {});
+
+    mockDelete.mockResolvedValueOnce({ data: { deleted: 1 } });
+    const clearRes = await stockAlertApi.clearNotified();
+    expect(clearRes.data.deleted).toBe(1);
+    expect(mockDelete).toHaveBeenLastCalledWith('/stock-alerts/me/notified', {});
+
+    mockGet.mockResolvedValueOnce({ data: { keywords: ['salmon kibble'], categories: [{ id: 3, name: 'Dogs', imageUrl: null, productCount: 12 }] } });
+    await searchApi.trending(8);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/search/trending',
+      expect.objectContaining({
+        params: expect.any(URLSearchParams),
+      }),
+    );
+    const trendingCall = mockGet.mock.calls[mockGet.mock.calls.length - 1];
+    expect((trendingCall[1].params as URLSearchParams).get('limit')).toBe('8');
+
+    mockGet.mockResolvedValueOnce({ data: { keywords: [], categories: [] } });
+    await searchApi.trending(99);
+    const clampedCall = mockGet.mock.calls[mockGet.mock.calls.length - 1];
+    expect((clampedCall[1].params as URLSearchParams).get('limit')).toBe('12');
+
+    mockPut.mockResolvedValueOnce({ data: { id: 44, orderNo: 'SO-44', paymentMethod: 'SPEI' } });
+    await orderApi.updatePaymentMethod(44, 'spei');
+    expect(mockPut).toHaveBeenLastCalledWith('/orders/44/payment-method', { paymentMethod: 'SPEI' }, {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 45, orderNo: 'SO-45', paymentMethod: 'OXXO' } });
+    await orderApi.updatePaymentMethod(45, 'oxxo', { email: 'guest@example.com', orderNo: 'SO-45' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/45/payment-method',
+      { guestEmail: 'guest@example.com', orderNo: 'SO-45', paymentMethod: 'OXXO' },
+      expect.anything(),
+    );
+  });
 });

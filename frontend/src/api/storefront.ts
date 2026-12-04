@@ -1049,6 +1049,31 @@ export const orderApi = {
             guestAuth.config,
         ).finally(clearOrderTrackCache);
     },
+    updatePaymentMethod: (id: number, paymentMethod: string, guestCreds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const normalizedMethod = normalizeTextParam(paymentMethod, 32).toUpperCase();
+        if (!normalizedMethod) {
+            return Promise.reject(new Error('Payment method is required'));
+        }
+        if (guestCreds) {
+            const guestAuth = resolveGuestOrderAuth(guestCreds, options);
+            if (!guestAuth) {
+                return Promise.reject(new Error('Order number and email are required'));
+            }
+            return api.post<OrderCustomer>(
+                `/orders/guest/${toPathId(id)}/payment-method`,
+                {
+                    ...guestAuth.body,
+                    paymentMethod: normalizedMethod,
+                },
+                guestAuth.config,
+            ).finally(clearOrderTrackCache);
+        }
+        return api.put<OrderCustomer>(
+            `/orders/${toPathId(id)}/payment-method`,
+            { paymentMethod: normalizedMethod },
+            withRequestOptions({}, options),
+        ).finally(clearOrderTrackCache);
+    },
     confirm: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
         api.post(`${guestOrderPath(id, guestEmail, orderNo)}/confirm`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
             .finally(clearOrderTrackCache),

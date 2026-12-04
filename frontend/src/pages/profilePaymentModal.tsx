@@ -20,6 +20,7 @@ type ProfilePaymentModalProps = {
   formatPaymentStatusLabel: (status?: string) => string;
   getPaymentStatusColor: (status?: string) => string;
   handleRefreshPayment: () => void | Promise<void>;
+  handleSwitchPaymentMethod?: () => void | Promise<void>;
   loadPaymentChannels: (isActive?: () => boolean) => void | Promise<void>;
   navigate: (path: string) => void;
   openPaymentActionLabel: string;
@@ -32,6 +33,7 @@ type ProfilePaymentModalProps = {
   paymentOptions: PaymentMethodOption[];
   refreshPaymentActionLabel: string;
   refreshingPayment: boolean;
+  switchingPaymentMethod?: boolean;
   retryPaymentChannelsActionLabel: string;
   selectedOrder: OrderCustomer | null;
   selectedPayment: PaymentCustomer | null;
@@ -58,6 +60,7 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
   formatPaymentStatusLabel,
   getPaymentStatusColor,
   handleRefreshPayment,
+  handleSwitchPaymentMethod,
   loadPaymentChannels,
   navigate,
   openPaymentActionLabel,
@@ -70,6 +73,7 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
   paymentOptions,
   refreshPaymentActionLabel,
   refreshingPayment,
+  switchingPaymentMethod = false,
   retryPaymentChannelsActionLabel,
   selectedOrder,
   selectedPayment,
@@ -187,6 +191,19 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
                   ariaLabel={paymentMethodSelectLabel}
                   title={paymentMethodSelectLabel}
                 />
+                {handleSwitchPaymentMethod && selectedOrder.status === 'PENDING_PAYMENT' && !selectedPaymentPaid && !selectedPaymentReconcileRequired && selectedPaymentMethod && selectedPaymentMethod !== selectedOrder.paymentMethod ? (
+                  <ShopButton
+                    size="small"
+                    loading={switchingPaymentMethod}
+                    disabled={refreshingPayment || paymentChannelsLoading}
+                    data-profile-switch-payment-method="true"
+                    aria-label={t('pages.orderTracking.switchPaymentMethod')}
+                    title={t('pages.orderTracking.switchPaymentMethod')}
+                    onClick={() => handleSwitchPaymentMethod()}
+                  >
+                    {t('pages.orderTracking.switchPaymentMethod')}
+                  </ShopButton>
+                ) : null}
                 {paymentOptions.length === 0 ? (
                   <ShopAlert
                     type="warning"

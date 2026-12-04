@@ -708,19 +708,32 @@ const InventoryManagement: React.FC = () => {
       const nextAmount = normalizeStockValue(values.amount);
       const nextStock = resolveAdjustedStock(adjustTarget.stock, values.mode, nextAmount);
       setSaving(true);
-      const res = await adminApi.batchAdjustStock({
-        productIds: [adjustTarget.id],
-        mode: toBatchStockApiMode(values.mode),
-        amount: nextAmount,
-      });
-      if (!mountedRef.current) return;
-      if (Number(res.data?.failed ?? 0) > 0 || Number(res.data?.success ?? 0) < 1) {
-        message.error(t('pages.inventoryAdmin.adjustFailed'));
-        return;
+      let resolvedStock = nextStock;
+      if (typeof adminApi.adjustProductStock === 'function') {
+        const res = await adminApi.adjustProductStock(adjustTarget.id, {
+          mode: toBatchStockApiMode(values.mode),
+          amount: nextAmount,
+        });
+        if (!mountedRef.current) return;
+        const serverStock = Number(res?.data?.stock);
+        if (Number.isFinite(serverStock)) {
+          resolvedStock = serverStock;
+        }
+      } else {
+        const res = await adminApi.batchAdjustStock({
+          productIds: [adjustTarget.id],
+          mode: toBatchStockApiMode(values.mode),
+          amount: nextAmount,
+        });
+        if (!mountedRef.current) return;
+        if (Number(res.data?.failed ?? 0) > 0 || Number(res.data?.success ?? 0) < 1) {
+          message.error(t('pages.inventoryAdmin.adjustFailed'));
+          return;
+        }
       }
       message.success(t('pages.inventoryAdmin.adjusted', {
         name: productLabel(adjustTarget),
-        stock: nextStock,
+        stock: resolvedStock,
       }));
       setAdjustTarget(null);
       form.resetFields();

@@ -37,6 +37,8 @@ import type {
   AdminBatchStockMode,
   AdminProductBatchStockRequest,
   AdminProductBatchStockResponse,
+  AdminSingleProductStockRequest,
+  AdminSingleProductStockResponse,
   AdminProductBatchUpdateMode,
   AdminProductBatchUpdateRequest,
   AdminProductBatchUpdateResponse,
@@ -893,6 +895,16 @@ export const adminApi = {
             }, options),
         ).then(withArrayData),
     getInventorySummary: (options?: ApiRequestOptions) => api.get<AdminInventorySummary>('/admin/products/inventory-summary', withRequestOptions({}, options)),
+    adjustProductStock: (id: number, payload: AdminSingleProductStockRequest, options?: ApiRequestOptions) => {
+        const normalizedMode = normalizeTextParam(payload.mode, 20).toUpperCase();
+        const mode: AdminBatchStockMode = (
+            normalizedMode === 'SET' || normalizedMode === 'INCREASE' || normalizedMode === 'DECREASE'
+        ) ? normalizedMode : 'SET';
+        return putWithOptions<AdminSingleProductStockResponse>(`/admin/products/${toPathId(id)}/stock`, {
+            mode,
+            amount: normalizeNonNegativeIntParam(payload.amount, 0, 1_000_000),
+        }, options).finally(() => clearAdminProductCaches(toPathId(id)));
+    },
     batchAdjustStock: (payload: AdminProductBatchStockRequest, options?: ApiRequestOptions) => {
         const normalizedMode = normalizeTextParam(payload.mode, 20).toUpperCase();
         const mode: AdminBatchStockMode = (

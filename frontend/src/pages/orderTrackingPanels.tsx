@@ -15,7 +15,8 @@ import PageError from '../components/PageError';
 import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse, OrderReorderResponse, ReturnPreviewResponse } from '../types';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
-import { paymentMethodLabel } from '../utils/paymentMethods';
+import { paymentMethodLabel, type PaymentMethodOption } from '../utils/paymentMethods';
+import ShopSelect from '../components/ShopSelect';
 import {
   isReturnReasonReady,
   isReturnTrackingReady,
@@ -180,6 +181,11 @@ t: OrderTrackingTranslate;
   handleSaveShippingAddress?: () => void;
   syncingPayment?: boolean;
   handleSyncOrderPayment?: () => void;
+  paymentMethodOptions?: PaymentMethodOption[];
+  pendingPaymentMethod?: string;
+  setPendingPaymentMethod?: React.Dispatch<React.SetStateAction<string>>;
+  switchingPaymentMethod?: boolean;
+  handleSwitchPaymentMethod?: () => void | Promise<void>;
   handleSaveTaxInvoice?: (payload: OrderInvoicePayload) => Promise<OrderCustomer | void> | void;
   restoreTrackedItemsToCart: () => void;
   onReorderTrackedItems?: () => void;
@@ -263,6 +269,11 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   openEditShippingModal,
   syncingPayment = false,
   handleSyncOrderPayment,
+  paymentMethodOptions,
+  pendingPaymentMethod = '',
+  setPendingPaymentMethod,
+  switchingPaymentMethod = false,
+  handleSwitchPaymentMethod,
   restoreTrackedItemsToCart,
   onReorderTrackedItems,
   signInForOrder,
@@ -800,7 +811,36 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
                   <div className="order-tracking-page__descRow">
                     <dt className="order-tracking-page__descLabel">{t('pages.checkout.paymentMethod')}</dt>
                     <dd className="order-tracking-page__descValue">
-                      {order.paymentMethod ? paymentMethodLabel(order.paymentMethod, t) : '-'}
+                      <span>{order.paymentMethod ? paymentMethodLabel(order.paymentMethod, t) : '-'}</span>
+                      {order.status === 'PENDING_PAYMENT'
+                        && canOperateTrackedOrder
+                        && paymentMethodOptions
+                        && paymentMethodOptions.length > 0
+                        && setPendingPaymentMethod
+                        && handleSwitchPaymentMethod ? (
+                        <div className="order-tracking-page__paymentSwitch" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+                          <ShopSelect
+                            size="small"
+                            value={pendingPaymentMethod || order.paymentMethod || ''}
+                            options={paymentMethodOptions}
+                            onChange={(value) => setPendingPaymentMethod(value || '')}
+                            disabled={switchingPaymentMethod || paying}
+                            ariaLabel={trackActionLabel(t('pages.checkout.paymentMethod'))}
+                            title={trackActionLabel(t('pages.checkout.paymentMethod'))}
+                          />
+                          <ShopButton
+                            size="small"
+                            loading={switchingPaymentMethod}
+                            disabled={paying || !pendingPaymentMethod || pendingPaymentMethod === String(order.paymentMethod || '').trim().toUpperCase()}
+                            data-order-tracking-switch-payment-method="true"
+                            aria-label={trackActionLabel(t('pages.orderTracking.switchPaymentMethod'))}
+                            title={trackActionLabel(t('pages.orderTracking.switchPaymentMethod'))}
+                            onClick={() => handleSwitchPaymentMethod()}
+                          >
+                            {t('pages.orderTracking.switchPaymentMethod')}
+                          </ShopButton>
+                        </div>
+                      ) : null}
                     </dd>
                   </div>
                   <div className="order-tracking-page__descRow">

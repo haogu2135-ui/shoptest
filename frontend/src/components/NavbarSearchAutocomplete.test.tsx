@@ -383,6 +383,7 @@ describe('Navbar Live Search Autocomplete', () => {
     fireEvent.click(keywordChip);
     expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=joint%20chews');
 
+    fireEvent.change(input, { target: { value: '' } });
     fireEvent.focus(input);
     fireEvent.click(screen.getByRole('option', { name: /Dental Care/i }));
     expect(screen.getByTestId('location')).toHaveTextContent('/products?categoryId=7');

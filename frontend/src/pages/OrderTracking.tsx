@@ -3,11 +3,12 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
+import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentChannel, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
 import { ShopIcon, SI } from '../components/ShopIcon';
+import { createPaymentMethodOptions } from '../utils/paymentMethods';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -107,6 +108,9 @@ const OrderTracking: React.FC = () => {
   const [editCustomerNote, setEditCustomerNote] = useState('');
   const [savingShippingAddress, setSavingShippingAddress] = useState(false);
   const [syncingPayment, setSyncingPayment] = useState(false);
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
+  const [pendingPaymentMethod, setPendingPaymentMethod] = useState('');
+  const [switchingPaymentMethod, setSwitchingPaymentMethod] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [trackedEmail, setTrackedEmail] = useState('');
   const [trackedGuestAccessToken, setTrackedGuestAccessToken] = useState('');
@@ -140,7 +144,7 @@ const OrderTracking: React.FC = () => {
     noIndex: true,
     siteName: t('common.siteTitle'),
   });
-  const { formatMoney } = useMarket();
+  const { currency, formatMoney } = useMarket();
   const dateLocale = resolveOrderTrackingDateLocale(language);
   const orderTrackingItemName = (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => (
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
@@ -1105,6 +1109,75 @@ const OrderTracking: React.FC = () => {
   };
 
   useEffect(() => {
+    setPendingPaymentMethod(String(order?.paymentMethod || '').trim().toUpperCase());
+  }, [order?.id, order?.paymentMethod]);
+
+  useEffect(() => {
+    if (order?.status !== 'PENDING_PAYMENT' || !canOperateTrackedOrder || paymentChannels.length > 0 || typeof paymentApi?.getChannels !== 'function') {
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    Promise.resolve(paymentApi.getChannels({ signal: abortController.signal }))
+      .then((res) => {
+        if (!mountedRef.current || disposed || abortController.signal.aborted) return;
+        setPaymentChannels(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((error: unknown) => {
+        if (!mountedRef.current || disposed || abortController.signal.aborted) return;
+        reportNonBlockingError('OrderTracking.fetchPaymentChannels', error);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [canOperateTrackedOrder, order?.status, paymentChannels.length]);
+
+  const paymentMethodOptions = useMemo(
+    () => (
+      typeof createPaymentMethodOptions === 'function'
+        ? createPaymentMethodOptions(t, paymentChannels, { currency })
+        : paymentChannels.map((channel) => ({
+          value: channel.code,
+          label: channel.displayName || channel.name || channel.code,
+        }))
+    ),
+    [currency, paymentChannels, t],
+  );
+
+  const handleSwitchPaymentMethod = async () => {
+    if (!order || order.status !== 'PENDING_PAYMENT' || !canOperateTrackedOrder || switchingPaymentMethod) return;
+    const nextMethod = String(pendingPaymentMethod || '').trim().toUpperCase();
+    if (!nextMethod || nextMethod === String(order.paymentMethod || '').trim().toUpperCase()) return;
+    if (typeof orderApi?.updatePaymentMethod !== 'function') return;
+    setSwitchingPaymentMethod(true);
+    try {
+      const guestCreds = canUseGuestActions
+        ? {
+          email: trackedEmail || undefined,
+          orderNo: order.orderNo,
+          guestAccessToken: trackedGuestAccessToken || undefined,
+        }
+        : undefined;
+      const response = await orderApi.updatePaymentMethod(order.id, nextMethod, guestCreds);
+      if (!mountedRef.current) return;
+      if (response?.data) {
+        setOrder(response.data);
+        setPendingPaymentMethod(String(response.data.paymentMethod || nextMethod).trim().toUpperCase());
+      } else {
+        setOrder((current) => (current ? { ...current, paymentMethod: nextMethod } : current));
+      }
+      announceAccessibleMessage(t('pages.orderTracking.paymentMethodUpdated'), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.orderTracking.paymentMethodUpdateFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setSwitchingPaymentMethod(false);
+    }
+  };
+
+  useEffect(() => {
     const orderId = Number(order?.id || 0);
     if (!orderId || !canShowFullTrackingDetails || detailsRestricted || typeof orderApi?.getTimeline !== 'function') {
       timelineSeqRef.current += 1;
@@ -1342,6 +1415,11 @@ const OrderTracking: React.FC = () => {
           handleSaveShippingAddress,
           syncingPayment,
           handleSyncOrderPayment,
+          paymentMethodOptions,
+          pendingPaymentMethod,
+          setPendingPaymentMethod,
+          switchingPaymentMethod,
+          handleSwitchPaymentMethod,
           handleSaveTaxInvoice,
           restoreTrackedItemsToCart,
           onReorderTrackedItems: handleReorderTrackedItems,

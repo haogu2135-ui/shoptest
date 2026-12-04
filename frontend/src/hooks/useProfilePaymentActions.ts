@@ -27,6 +27,7 @@ type UseProfilePaymentActionsParams = {
   selectedPayment: PaymentCustomer | null;
   selectedPaymentMethod: string;
   setOrderPayments: Dispatch<SetStateAction<PaymentCustomer[]>>;
+  setOrders?: Dispatch<SetStateAction<OrderCustomer[]>>;
   setPayingOrderId: Dispatch<SetStateAction<number | null>>;
   setPaymentChannels: Dispatch<SetStateAction<PaymentChannel[]>>;
   setPaymentChannelsError: Dispatch<SetStateAction<string>>;
@@ -34,6 +35,7 @@ type UseProfilePaymentActionsParams = {
   setPaymentChannelsLoading: Dispatch<SetStateAction<boolean>>;
   setPaymentModalVisible: Dispatch<SetStateAction<boolean>>;
   setRefreshingPayment: Dispatch<SetStateAction<boolean>>;
+  setSwitchingPaymentMethod?: Dispatch<SetStateAction<boolean>>;
   setSelectedOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
   setSelectedPayment: Dispatch<SetStateAction<PaymentCustomer | null>>;
   setSelectedPaymentMethod: Dispatch<SetStateAction<string>>;
@@ -55,6 +57,7 @@ export const useProfilePaymentActions = ({
   selectedPayment,
   selectedPaymentMethod,
   setOrderPayments,
+  setOrders,
   setPayingOrderId,
   setPaymentChannels,
   setPaymentChannelsError,
@@ -62,6 +65,7 @@ export const useProfilePaymentActions = ({
   setPaymentChannelsLoading,
   setPaymentModalVisible,
   setRefreshingPayment,
+  setSwitchingPaymentMethod,
   setSelectedOrder,
   setSelectedPayment,
   setSelectedPaymentMethod,
@@ -246,9 +250,53 @@ export const useProfilePaymentActions = ({
     setPaymentChannelsLoading,
   ]);
 
+  const handleSwitchPaymentMethod = useCallback(async () => {
+    if (!selectedOrder || selectedOrder.status !== 'PENDING_PAYMENT') return;
+    const currentPaymentStatus = normalizeStatusCode(selectedPayment?.status);
+    if (currentPaymentStatus === 'PAID' || currentPaymentStatus === 'RECONCILE_REQUIRED') return;
+    const method = getPreferredPaymentChannel(paymentChannels, selectedPaymentMethod || selectedOrder.paymentMethod);
+    if (!method || method === selectedOrder.paymentMethod || typeof orderApi?.updatePaymentMethod !== 'function') return;
+    setSwitchingPaymentMethod?.(true);
+    try {
+      const response = await orderApi.updatePaymentMethod(selectedOrder.id, method);
+      if (!mountedRef.current) return;
+      const updatedOrder = response?.data;
+      if (updatedOrder) {
+        setSelectedOrder(updatedOrder);
+        setSelectedPaymentMethod(updatedOrder.paymentMethod || method);
+        setOrders?.((prev) => prev.map((item) => (item.id === updatedOrder.id ? { ...item, ...updatedOrder } : item)));
+      } else {
+        setSelectedPaymentMethod(method);
+      }
+      announceAccessibleMessage(t('pages.orderTracking.paymentMethodUpdated'), 'success');
+      void fetchOrders();
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(error, t('pages.orderTracking.paymentMethodUpdateFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) {
+        setSwitchingPaymentMethod?.(false);
+      }
+    }
+  }, [
+    fetchOrders,
+    language,
+    mountedRef,
+    paymentChannels,
+    selectedOrder,
+    selectedPayment,
+    selectedPaymentMethod,
+    setOrders,
+    setSelectedOrder,
+    setSelectedPaymentMethod,
+    setSwitchingPaymentMethod,
+    t,
+  ]);
+
   return {
     handleContinuePayment,
     handleRefreshPayment,
+    handleSwitchPaymentMethod,
     loadPaymentChannels,
     refreshPaymentState,
   };

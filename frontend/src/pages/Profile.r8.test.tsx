@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Profile from './Profile';
-import { addressApi, loyaltyApi, orderApi, petProfileApi, questionApi, reviewApi, userApi } from '../api';
+import { addressApi, loyaltyApi, orderApi, paymentApi, petProfileApi, questionApi, reviewApi, userApi } from '../api';
 // Coverage inventory reference: profileActivityPanel
 
 jest.mock('../api', () => ({
@@ -24,6 +24,7 @@ jest.mock('../api', () => ({
     previewReturn: jest.fn(),
     reorder: jest.fn(),
     requestReturn: jest.fn(),
+    updatePaymentMethod: jest.fn(),
   },
   paymentApi: { getChannels: jest.fn(), getByOrder: jest.fn(), create: jest.fn() },
   petProfileApi: { getMine: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
@@ -663,6 +664,84 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
         expect.objectContaining({ page: 0, eventType: 'ORDER_EARN' }),
         expect.anything(),
       );
+    });
+    unmount();
+  });
+
+  it('switches payment method for a pending-payment order inside ProfilePaymentModal', async () => {
+    (orderApi.getMinePage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 710,
+            orderNo: 'SO-PAY-710',
+            status: 'PENDING_PAYMENT',
+            paymentMethod: 'MERCADO_PAGO',
+            totalAmount: 500,
+            createdAt: '2026-12-01T12:00:00Z',
+          },
+        ],
+        total: 1,
+        hasNext: false,
+        page: 0,
+        size: 10,
+      },
+    });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({
+      data: [
+        { code: 'MERCADO_PAGO', displayName: 'Mercado Pago', market: 'MX', recommended: true },
+        { code: 'SPEI', displayName: 'SPEI', market: 'MX', recommended: false },
+      ],
+    });
+    (paymentApi.getByOrder as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 9101,
+          orderId: 710,
+          channel: 'MERCADO_PAGO',
+          status: 'PENDING',
+          amount: 500,
+          paymentUrl: 'https://pay.example/9101',
+          createdAt: '2026-12-01T12:01:00Z',
+        },
+      ],
+    });
+    (orderApi.updatePaymentMethod as jest.Mock).mockResolvedValueOnce({
+      data: {
+        id: 710,
+        orderNo: 'SO-PAY-710',
+        status: 'PENDING_PAYMENT',
+        paymentMethod: 'SPEI',
+        totalAmount: 500,
+        createdAt: '2026-12-01T12:00:00Z',
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/profile?tab=orders']}>
+        <Profile />
+      </MemoryRouter>,
+    );
+
+    const continuePayBtn = await screen.findByRole('button', { name: /pages\.profile\.continuePay: SO-PAY-710/i });
+    fireEvent.click(continuePayBtn);
+
+    const methodSelect = await waitFor(() => {
+      const el = document.querySelector('.profile-payment-modal__methodSelect') as HTMLButtonElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.disabled).toBe(false);
+      return el as HTMLButtonElement;
+    });
+    fireEvent.click(methodSelect);
+    const speiOption = await screen.findByRole('option', { name: /SPEI/i });
+    fireEvent.click(speiOption);
+
+    const switchBtn = document.querySelector('[data-profile-switch-payment-method="true"]') as HTMLButtonElement;
+    expect(switchBtn).not.toBeNull();
+    fireEvent.click(switchBtn);
+
+    await waitFor(() => {
+      expect(orderApi.updatePaymentMethod).toHaveBeenCalledWith(710, 'SPEI');
     });
     unmount();
   });
