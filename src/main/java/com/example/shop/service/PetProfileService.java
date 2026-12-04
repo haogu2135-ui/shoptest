@@ -1,15 +1,19 @@
 package com.example.shop.service;
 
 import com.example.shop.entity.PetProfile;
+import com.example.shop.entity.Product;
 import com.example.shop.module.user.PetProfileModule;
 import com.example.shop.repository.PetProfileMapper;
 import com.example.shop.repository.UserMapper;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -75,6 +79,45 @@ public class PetProfileService implements PetProfileModule {
     public void delete(Long userId, Long id) {
         petProfileMapper.deleteByIdAndUserId(id, userId);
         productService.clearPersonalizedRecommendationCache(userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Product> findRecommendationsForPet(Long userId, Long petId, int limit) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User is required");
+        }
+        if (petId == null || petId <= 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet profile not found");
+        }
+        PetProfile target = findByUserId(userId).stream()
+                .filter(p -> p != null && petId.equals(p.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet profile not found"));
+        int safeLimit = Math.max(1, Math.min(limit, 24));
+        List<String> keywords = new ArrayList<>();
+        if ("CAT".equalsIgnoreCase(target.getPetType())) {
+            keywords.add("cat");
+        } else if ("SMALL_PET".equalsIgnoreCase(target.getPetType())) {
+            keywords.add("small pet");
+        } else {
+            keywords.add("dog");
+        }
+        if (target.getBreed() != null && !target.getBreed().isBlank()) {
+            keywords.add(target.getBreed().trim());
+        }
+        if (target.getSize() != null && !target.getSize().isBlank()) {
+            keywords.add(target.getSize().trim().toLowerCase(Locale.ROOT));
+        }
+        List<Product> candidates = productService.findFinderCandidates(keywords, safeLimit);
+        if (candidates != null && !candidates.isEmpty()) {
+            return candidates;
+        }
+        List<Product> personalized = productService.findPersonalizedRecommendations(userId);
+        if (personalized == null || personalized.isEmpty()) {
+            return List.of();
+        }
+        return personalized.size() <= safeLimit ? personalized : personalized.subList(0, safeLimit);
     }
 
     private void lockOwnerForProfileCreate(Long userId) {

@@ -1,12 +1,15 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { productApi } from '../api';
+import { petProfileApi, productApi } from '../api';
 import { usePetProfiles } from '../hooks/usePetProfiles';
 import PetPersonalizedAssistant from './PetPersonalizedAssistant';
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
+  petProfileApi: {
+    getRecommendations: jest.fn(),
+  },
   productApi: {
     getPersonalizedRecommendations: jest.fn(),
   },
@@ -32,6 +35,7 @@ jest.mock('../i18n', () => ({
   }),
 }));
 
+const mockedGetPetRecommendations = petProfileApi.getRecommendations as jest.Mock;
 const mockedGetRecommendations = productApi.getPersonalizedRecommendations as jest.Mock;
 const mockedUsePetProfiles = usePetProfiles as jest.Mock;
 
@@ -57,6 +61,7 @@ describe('PetPersonalizedAssistant behavior', () => {
   });
 
   it('uses activePet from usePetProfiles, passes AbortSignal, and guards against rapid double-click add-to-cart', async () => {
+    mockedGetPetRecommendations.mockResolvedValue({ data: [] });
     let requestSignal: AbortSignal | undefined;
     mockedGetRecommendations.mockImplementation((options?: { signal?: AbortSignal }) => {
       requestSignal = options?.signal;
@@ -98,5 +103,21 @@ describe('PetPersonalizedAssistant behavior', () => {
 
     unmount();
     expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it('prefers petProfileApi.getRecommendations for activePet before falling back', async () => {
+    mockedGetPetRecommendations.mockResolvedValue({
+      data: [{ id: 202, name: 'Salmon Freeze-Dried Treats', price: 99, stock: 8, imageUrl: '/uploads/salmon.jpg' }],
+    });
+
+    render(
+      <MemoryRouter>
+        <PetPersonalizedAssistant />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Salmon Freeze-Dried Treats')).toBeInTheDocument();
+    expect(mockedGetPetRecommendations).toHaveBeenCalledWith(2, 8, expect.objectContaining({ signal: expect.anything() }));
+    expect(mockedGetRecommendations).not.toHaveBeenCalled();
   });
 });

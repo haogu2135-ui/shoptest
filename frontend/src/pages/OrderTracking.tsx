@@ -1198,6 +1198,22 @@ const OrderTracking: React.FC = () => {
     return response.data;
   };
 
+  const loadOrderReceipt = useMemo(() => {
+    if (!order?.id || typeof orderApi?.getReceipt !== 'function') return undefined;
+    const orderId = order.id;
+    const guestCreds = canUseGuestActions && order.orderNo
+      ? {
+          email: trackedEmail || undefined,
+          orderNo: order.orderNo,
+          guestAccessToken: trackedGuestAccessToken || undefined,
+        }
+      : undefined;
+    return async (signal: AbortSignal) => {
+      const response = await orderApi.getReceipt(orderId, guestCreds, { signal });
+      return response.data;
+    };
+  }, [canUseGuestActions, order?.id, order?.orderNo, trackedEmail, trackedGuestAccessToken]);
+
   const submitReturnTracking = async () => {
     if (!order || order.status !== 'RETURN_APPROVED' || !canOperateTrackedOrder) return;
     const cleanedTracking = normalizeReturnTrackingNumber(returnTrackingNumber);
@@ -1273,6 +1289,7 @@ const OrderTracking: React.FC = () => {
           setReturnShipmentOpen,
           invoiceModalOpen,
           setInvoiceModalOpen,
+          loadOrderReceipt,
           returnReason,
           setReturnReason,
           returnTrackingNumber,

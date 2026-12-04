@@ -74,7 +74,7 @@
         FROM support_messages sm
         JOIN support_sessions ss ON sm.session_id = ss.id
         WHERE ss.user_id = #{userId}
-          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '')
+          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '' OR LOWER(TRIM(ss.context_key)) LIKE 'order:%')
           AND sm.sender_role = 'ADMIN'
           AND sm.is_read_by_user = FALSE
     </select>

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from './ShopIcon';
 import { useNavigate } from 'react-router-dom';
-import { createApiAbortController, productApi } from '../api';
+import { createApiAbortController, petProfileApi, productApi } from '../api';
 import type { ProductPublic as Product } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
@@ -73,6 +73,9 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
     [excludedKey],
   );
 
+  const leadPet = activePet ?? petProfiles[0];
+  const leadPetId = leadPet?.id;
+
   useEffect(() => {
     if (!isAuthenticated) {
       setProducts([]);
@@ -83,7 +86,26 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
     let cancelled = false;
     const abortController = createApiAbortController();
     setRecommendationsLoading(true);
-    Promise.resolve(productApi.getPersonalizedRecommendations({ signal: abortController.signal }))
+    const loadRecommendations = async () => {
+      if (leadPetId && typeof petProfileApi?.getRecommendations === 'function') {
+        try {
+          const petRes = await petProfileApi.getRecommendations(
+            leadPetId,
+            variant === 'compact' ? 6 : 8,
+            { signal: abortController.signal },
+          );
+          if (cancelled || abortController.signal.aborted) return petRes;
+          if (Array.isArray(petRes?.data) && petRes.data.length > 0) {
+            return petRes;
+          }
+        } catch (error: unknown) {
+          if (cancelled || abortController.signal.aborted) throw error;
+          reportNonBlockingError('PetPersonalizedAssistant.loadPetRecommendations', error);
+        }
+      }
+      return productApi.getPersonalizedRecommendations({ signal: abortController.signal });
+    };
+    Promise.resolve(loadRecommendations())
       .then((response) => {
         if (cancelled || !mountedRef.current || abortController.signal.aborted) return;
         const excludedSet = new Set(normalizedExcludedProductIds);
@@ -110,13 +132,12 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
       cancelled = true;
       abortController.abort();
     };
-  }, [excludedKey, isAuthenticated, language, normalizedExcludedProductIds]);
+  }, [excludedKey, isAuthenticated, language, leadPetId, normalizedExcludedProductIds, variant]);
 
   const displayProducts = useMemo(
     () => products.slice(0, variant === 'compact' ? 2 : 3),
     [products, variant],
   );
-  const leadPet = activePet ?? petProfiles[0];
   const productMetrics = useMemo(() => products.reduce((summary, product) => {
     if (!needsOptionSelection(product)) summary.quickAddReadyCount += 1;
     if (isDealProduct(product)) summary.dealCount += 1;

@@ -281,6 +281,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     getPaymentStatusColor,
     handleReorder,
     handleSaveTaxInvoice,
+    loadSelectedOrderReceipt,
     handleReturnOrder,
     handleConfirmPreShipmentCancel,
     handleSaveShippingAddress,
@@ -1022,6 +1023,7 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
         getOrderStatusColor={getOrderStatusColor}
         handleReorder={handleReorder}
         handleSaveTaxInvoice={handleSaveTaxInvoice}
+        loadSelectedOrderReceipt={loadSelectedOrderReceipt}
         handleTrackShipment={handleTrackShipment}
         language={language}
         openEditShippingModal={openEditShippingModal}

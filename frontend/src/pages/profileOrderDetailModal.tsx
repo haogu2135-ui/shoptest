@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer } from '../types';
+import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse } from '../types';
 import ReturnEvidenceImage from '../components/ReturnEvidenceImage';
 import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
@@ -62,6 +62,7 @@ type ProfileOrderDetailModalProps = {
   getOrderStatusColor: (status?: string) => string;
   handleReorder: () => void | Promise<void>;
   handleSaveTaxInvoice?: (orderId: number, payload: OrderInvoicePayload) => Promise<OrderCustomer | void> | void;
+  loadSelectedOrderReceipt?: (signal: AbortSignal) => Promise<OrderReceiptResponse | null | undefined>;
   handleTrackShipment: (trackingNumber?: string, carrierCode?: string, orderId?: number) => void;
   language: string;
   openEditShippingModal?: (order: OrderCustomer) => void;
@@ -91,6 +92,7 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
   getOrderStatusColor,
   handleReorder,
   handleSaveTaxInvoice,
+  loadSelectedOrderReceipt,
   handleTrackShipment,
   language,
   openEditShippingModal,
@@ -439,6 +441,7 @@ export const ProfileOrderDetailModal: React.FC<ProfileOrderDetailModalProps> = (
             onSaveTaxInvoice={handleSaveTaxInvoice
               ? (payload) => handleSaveTaxInvoice(selectedOrder.id, payload)
               : undefined}
+            loadReceipt={loadSelectedOrderReceipt}
             dateLocale={dateLocale}
             language={language}
             formatMoney={formatMoney}

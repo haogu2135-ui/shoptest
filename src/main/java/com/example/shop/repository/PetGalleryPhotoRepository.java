@@ -34,6 +34,9 @@ public interface PetGalleryPhotoRepository extends JpaRepository<PetGalleryPhoto
 
     Page<PetGalleryPhoto> findByStatusOrderByLikeCountDescCreatedAtDescIdDesc(String status, Pageable pageable);
 
+    @Query("select p from PetGalleryPhoto p where p.userId = :userId and p.status = :status order by p.createdAt desc, p.id desc")
+    Page<PetGalleryPhoto> findOwnActivePhotos(@Param("userId") Long userId, @Param("status") String status, Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PetGalleryPhoto p where p.id = :photoId")
     Optional<PetGalleryPhoto> findByIdForLikeUpdate(@Param("photoId") Long photoId);

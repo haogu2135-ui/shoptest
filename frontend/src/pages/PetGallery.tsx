@@ -134,6 +134,8 @@ const PetGallery: React.FC = () => {
     };
   }, []);
 
+  const isMineFilterActive = galleryFilterMode === 'mine' && isAuthenticated;
+
   const refreshGallery = useCallback(async (force = false) => {
     const requestSeq = galleryRefreshSeqRef.current + 1;
     galleryRefreshSeqRef.current = requestSeq;
@@ -146,7 +148,9 @@ const PetGallery: React.FC = () => {
     try {
       setLoading(true);
       const [photosRes, quotaRes] = await Promise.all([
-        petGalleryApi.getAll(force, { signal: abortController.signal }),
+        isMineFilterActive
+          ? petGalleryApi.getAll(force, { signal: abortController.signal }, true)
+          : petGalleryApi.getAll(force, { signal: abortController.signal }),
         isAuthenticated
           ? petGalleryApi.getQuota(force, { signal: abortController.signal }).catch((error) => {
             reportNonBlockingError('PetGallery.refreshGalleryQuota', error);
@@ -169,7 +173,7 @@ const PetGallery: React.FC = () => {
       if (galleryAbortRef.current === abortController) galleryAbortRef.current = null;
       if (shouldUpdateLoading) setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isMineFilterActive]);
 
   useEffect(() => {
     mountedRef.current = true;

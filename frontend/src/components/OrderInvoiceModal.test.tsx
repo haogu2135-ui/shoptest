@@ -270,4 +270,55 @@ describe('OrderInvoiceModal', () => {
     expect(screen.getByText('06600')).toBeInTheDocument();
     expect(screen.getByText('601')).toBeInTheDocument();
   });
+
+  it('hydrates authoritative totals, payment info, and items from loadReceipt on open', async () => {
+    const loadReceipt = jest.fn().mockResolvedValue({
+      id: 108,
+      orderNo: 'SO202611280108',
+      status: 'COMPLETED',
+      customerName: 'Maria Lopez Official',
+      contactEmail: 'receipt@example.com',
+      recipientName: 'Maria Lopez',
+      recipientPhone: '+52 55 1234 5678',
+      shippingAddress: 'Av. Reforma 222, CDMX',
+      paymentMethod: 'STRIPE',
+      paymentChannel: 'STRIPE',
+      paymentStatus: 'PAID',
+      transactionId: 'pi_authoritative_777',
+      originalAmount: 95,
+      discountAmount: 15,
+      shippingFee: 12,
+      totalAmount: 92,
+      couponName: 'PET15',
+      invoiceRequested: true,
+      taxRfc: 'XAXX010101000',
+      taxLegalName: 'Mascotas Official SA',
+      taxCfdiUse: 'G03',
+      taxPostalCode: '06600',
+      taxRegime: '601',
+      items: sampleItems,
+    });
+
+    render(
+      <OrderInvoiceModal
+        open
+        onClose={jest.fn()}
+        order={{ ...sampleOrder, taxRfc: undefined, taxLegalName: undefined }}
+        items={[]}
+        loadReceipt={loadReceipt}
+        dateLocale="en-US"
+        language="en"
+        formatMoney={(amount) => `$${Number(amount || 0).toFixed(2)}`}
+        formatOrderStatusLabel={(status) => status || '-'}
+        formatItemName={(item) => item.productName || `#${item.productId}`}
+        t={t}
+      />,
+    );
+
+    await waitFor(() => expect(loadReceipt).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('pi_authoritative_777')).toBeInTheDocument();
+    expect(screen.getByText('receipt@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Mascotas Official SA')).toBeInTheDocument();
+    expect(screen.getByText('Orthopedic Pet Bed')).toBeInTheDocument();
+  });
 });

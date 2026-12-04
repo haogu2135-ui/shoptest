@@ -36,6 +36,7 @@ import type {
   OrderInvoicePayload,
   OrderItemCustomer,
   OrderMySummary,
+  OrderReceiptResponse,
   OrderReorderResponse,
   OrderReturnItemSelection,
   OrderReturnRequestPayload,
@@ -1176,6 +1177,20 @@ export const orderApi = {
             withRequestOptions({}, options),
         ).then(withArrayData);
     },
+    getReceipt: (id: number, guestCreds?: GuestOrderCredentials, options?: ApiRequestOptions) => {
+        const guestAuth = guestCreds ? resolveGuestOrderAuth(guestCreds, options) : null;
+        if (guestAuth) {
+            return api.post<OrderReceiptResponse>(
+                `/orders/guest/${toPathId(id)}/receipt`,
+                guestAuth.body,
+                guestAuth.config,
+            );
+        }
+        return api.get<OrderReceiptResponse>(
+            `/orders/${toPathId(id)}/receipt`,
+            withRequestOptions({}, options),
+        );
+    },
     updateInvoice: (id: number, payload: OrderInvoicePayload, options?: ApiRequestOptions) =>
         api.put<OrderCustomer>(
             `/orders/${toPathId(id)}/invoice`,
@@ -1878,12 +1893,22 @@ export const petProfileApi = {
         clearPetProfileCache();
         clearPersonalizedRecommendationCache();
     }),
+    getRecommendations: (id: number, limit = 8, options?: ApiRequestOptions) => {
+        const normalizedLimit = normalizeBoundedPositiveInt(limit, 8, 24);
+        return api.get<ProductPublic[]>(
+            `/pet-profiles/${toPathId(id)}/recommendations`,
+            withRequestOptions({ params: { limit: normalizedLimit } }, options),
+        ).then(withArrayData);
+    },
 };
 
 export const petGalleryApi = {
-    getAll: (force = false, options?: ApiRequestOptions) => {
+    getAll: (force = false, options?: ApiRequestOptions, mineOnly = false) => {
         const hasToken = Boolean(getStoredItem('token'));
-        const cacheKey = hasToken ? `photos:auth:${currentUserCacheKey()}` : 'photos:anon';
+        const useMineOnly = Boolean(mineOnly && hasToken);
+        const cacheKey = hasToken
+            ? `photos:auth:${currentUserCacheKey()}${useMineOnly ? ':mine' : ''}`
+            : 'photos:anon';
         const canShare = !force && !options?.bypassCache && !options?.signal;
         if (canShare) {
             const cached = petGalleryCache.get(cacheKey) as { expiresAt: number; response: AxiosResponse<PetGalleryPhotoPublic[]> } | undefined;
@@ -1893,9 +1918,10 @@ export const petGalleryApi = {
             const pending = petGalleryRequests.get(cacheKey) as Promise<AxiosResponse<PetGalleryPhotoPublic[]>> | undefined;
             if (pending) return pending;
         }
+        const queryConfig = useMineOnly ? { params: { mineOnly: true } } : undefined;
         const request = api.get<PetGalleryPhotoPublic[]>('/pet-gallery', hasToken
-            ? optionalAnonymousGetConfig(undefined, options)
-            : anonymousGetConfig(undefined, options))
+            ? optionalAnonymousGetConfig(queryConfig, options)
+            : anonymousGetConfig(queryConfig, options))
             .then((response) => {
                 const normalized = withArrayData(response);
                 if (!options?.bypassCache) {
@@ -1989,6 +2015,15 @@ export const logisticsApi = {
 };
 
 
+const buildSupportOrderContextBody = (orderContext?: { orderId?: number; orderNo?: string }) => {
+    const orderId = normalizePositiveInt(orderContext?.orderId);
+    const orderNo = normalizeOrderTrackingNumber(orderContext?.orderNo || '');
+    return {
+        ...(orderId ? { orderId } : {}),
+        ...(orderNo ? { orderNo } : {}),
+    };
+};
+
 export const supportApi = {
     createWebSocketTicket: (options?: ApiRequestOptions) => options
         ? api.post<SupportWebSocketTicket>('/support/websocket-ticket', null, withRequestOptions({}, options))
@@ -1996,17 +2031,22 @@ export const supportApi = {
     getSession: (options?: ApiRequestOptions) => options
         ? api.get<SupportSessionCustomer>('/support/session', withRequestOptions({}, options))
         : api.get<SupportSessionCustomer>('/support/session'),
-    createSession: (options?: ApiRequestOptions) => options
-        ? api.post<SupportSessionCustomer>('/support/session', null, withRequestOptions({}, options))
-        : api.post<SupportSessionCustomer>('/support/session'),
+    createSession: (options?: ApiRequestOptions, orderContext?: { orderId?: number; orderNo?: string }) => {
+        const contextBody = buildSupportOrderContextBody(orderContext);
+        const body = Object.keys(contextBody).length > 0 ? contextBody : null;
+        return options
+            ? api.post<SupportSessionCustomer>('/support/session', body, withRequestOptions({}, options))
+            : api.post<SupportSessionCustomer>('/support/session', body);
+    },
     getSessions: (options?: SupportSessionQuery) =>
         api.get<SupportSessionCustomer[]>('/support/sessions', withRequestOptions({ params: normalizeSupportSessionParams(options) }, options)),
     getMessages: (sessionId: number, options?: SupportMessageQuery) =>
         api.get<SupportMessageCustomer[]>(`/support/sessions/${toPathId(sessionId)}/messages`, withRequestOptions({ params: normalizeSupportMessageParams(options) }, options)),
-    sendMessage: (content: string, sessionId?: number, options?: ApiRequestOptions) => {
+    sendMessage: (content: string, sessionId?: number, options?: ApiRequestOptions, orderContext?: { orderId?: number; orderNo?: string }) => {
         const body = {
             content: normalizeSupportMessageContent(content),
             sessionId: normalizePositiveInt(sessionId) || undefined,
+            ...buildSupportOrderContextBody(orderContext),
         };
         return options
             ? api.post<{ message: SupportMessageCustomer; session: SupportSessionCustomer }>('/support/messages', body, withRequestOptions({}, options))

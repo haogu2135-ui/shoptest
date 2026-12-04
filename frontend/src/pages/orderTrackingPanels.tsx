@@ -12,7 +12,7 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderResponse, ReturnPreviewResponse } from '../types';
+import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse, OrderReorderResponse, ReturnPreviewResponse } from '../types';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel } from '../utils/paymentMethods';
@@ -127,6 +127,7 @@ t: OrderTrackingTranslate;
   setReturnShipmentOpen: React.Dispatch<React.SetStateAction<boolean>>;
   invoiceModalOpen?: boolean;
   setInvoiceModalOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  loadOrderReceipt?: (signal: AbortSignal) => Promise<OrderReceiptResponse | null | undefined>;
   returnReason: string;
   setReturnReason: React.Dispatch<React.SetStateAction<string>>;
   returnTrackingNumber: string;
@@ -237,6 +238,7 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   setReturnShipmentOpen,
   invoiceModalOpen,
   setInvoiceModalOpen,
+  loadOrderReceipt,
   returnReason,
   setReturnReason,
   returnTrackingNumber,
@@ -1249,6 +1251,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   setReturnShipmentOpen,
   invoiceModalOpen,
   setInvoiceModalOpen,
+  loadOrderReceipt,
   returnReason,
   setReturnReason,
   returnTrackingNumber,
@@ -1935,6 +1938,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
             items={items}
             canEditTaxInvoice={Boolean(canOperateTrackedOrder && order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && handleSaveTaxInvoice)}
             onSaveTaxInvoice={handleSaveTaxInvoice}
+            loadReceipt={loadOrderReceipt}
             contactEmail={order.contactEmail || trackedEmail || undefined}
             dateLocale={dateLocale}
             language={language}

@@ -78,9 +78,30 @@ type SupportButtonPosition = {
 
 type SupportOpenRequest = {
   id: number;
+  orderId?: number;
+  orderNo?: string;
   guestOrderNo?: string;
   guestEmail?: string;
   clearGuestContext?: boolean;
+};
+
+type SupportAuthOrderContext = {
+  orderId?: number;
+  orderNo?: string;
+};
+
+const getAuthOrderContextFromOpenSource = (source?: SupportOpenRequest | Event | null): SupportAuthOrderContext | null => {
+  if (!source || typeof source !== 'object') return null;
+  const detail = isSupportOpenCustomEvent(source) ? source.detail : source;
+  if (!detail || typeof detail !== 'object') return null;
+  const record = detail as SupportOpenRequest;
+  const orderId = normalizeSupportOrderId(record.orderId) ?? undefined;
+  const rawOrderNo = String(record.orderNo || (!record.guestEmail ? record.guestOrderNo || '' : '')).trim();
+  if (!orderId && !rawOrderNo) return null;
+  return {
+    ...(orderId ? { orderId } : {}),
+    ...(rawOrderNo ? { orderNo: rawOrderNo } : {}),
+  };
 };
 
 type SupportOpenSourceDetail = SupportOpenRequest & {
@@ -178,6 +199,8 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
   const [detailLoading, setDetailLoading] = useState(false);
   const [sendingOrderId, setSendingOrderId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+  const [authOrderContextKey, setAuthOrderContextKey] = useState('');
+  const pendingAuthOrderContextRef = useRef<SupportAuthOrderContext | null>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [content, setContent] = useState('');
   const [unread, setUnread] = useState(0);
@@ -273,9 +296,12 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     const token = getSupportOrderToken(order);
     return token ? `${t('pages.support.order')} ${token}` : t('pages.support.order');
   }, [t]);
-  const supportSessionLabel = useCallback((item: Pick<SupportSessionCustomer, 'id' | 'status' | 'lastMessageAt'>) => (
-    `${item.status === 'OPEN' ? t('status.OPEN') : t('status.CLOSED')} - ${formatSafeDateTime(item.lastMessageAt, dateLocale, `#${item.id}`)}`
-  ), [dateLocale, t]);
+  const supportSessionLabel = useCallback((item: Pick<SupportSessionCustomer, 'id' | 'status' | 'lastMessageAt' | 'orderNo'>) => {
+    const statusLabel = item.status === 'OPEN' ? t('status.OPEN') : t('status.CLOSED');
+    const orderPart = item.orderNo ? ` (${item.orderNo})` : '';
+    const datePart = formatSafeDateTime(item.lastMessageAt, dateLocale, `#${item.id}`);
+    return `${statusLabel}${orderPart} - ${datePart}`;
+  }, [dateLocale, t]);
   const formatOrderStatusLabel = useCallback((status?: string) => {
     const rawStatus = String(status || '').trim();
     const normalizedStatus = rawStatus.toUpperCase();
@@ -323,7 +349,8 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     }
     return null;
   }, [messages]);
-  const hasSharedOrder = Boolean(sharedOrderContext);
+  const boundOrderNo = (session?.orderNo || sharedOrderContext?.orderNo || '').trim();
+  const hasSharedOrder = Boolean(sharedOrderContext || boundOrderNo);
   const supportIntent = useMemo(() => {
     const normalizedContent = trimmedContent.toLowerCase();
     const matchedQuickReplyIndex = quickReplies.findIndex((reply) => normalizedContent.includes(reply.toLowerCase()));
@@ -557,7 +584,10 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
     const load = async () => {
       setSessionLoading(true);
       try {
-        const sessionRes = await supportApi.createSession({ signal: abortController.signal });
+        const requestedOrderContext = pendingAuthOrderContextRef.current;
+        const sessionRes = requestedOrderContext
+          ? await supportApi.createSession({ signal: abortController.signal }, requestedOrderContext)
+          : await supportApi.createSession({ signal: abortController.signal });
         if (disposed || abortController.signal.aborted) return;
         setSession(sessionRes.data);
         upsertSessionHistory(sessionRes.data);
@@ -592,7 +622,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
       disposed = true;
       abortController.abort();
     };
-  }, [open, token, t, sortSupportSessions, upsertSessionHistory]);
+  }, [authOrderContextKey, open, token, t, sortSupportSessions, upsertSessionHistory]);
 
   const hasOpenedSocketRef = useRef(false);
   const shouldSyncOnSocketOpenRef = useRef(false);
@@ -825,6 +855,11 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
       setGuestContext(existingGuestContext);
     } else if (getLocalStorageItem('token')) {
       setGuestContext(null);
+      const authOrderContext = getAuthOrderContextFromOpenSource(source);
+      pendingAuthOrderContextRef.current = authOrderContext;
+      if (authOrderContext) {
+        setAuthOrderContextKey(`${authOrderContext.orderId || ''}:${authOrderContext.orderNo || ''}`);
+      }
     }
     setOpen(true);
   }, [guestContext]);
@@ -1110,7 +1145,10 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
           }
         }
         if (!sentOverSocket) {
-          const res = await supportApi.sendMessage(text, activeSessionId, mutationOptions);
+          const orderContextPayload = order.orderNo || order.id
+            ? { orderId: order.id, ...(order.orderNo ? { orderNo: order.orderNo } : {}) }
+            : undefined;
+          const res = await supportApi.sendMessage(text, activeSessionId, mutationOptions, orderContextPayload);
           if (!mountedRef.current || mutationOptions.signal.aborted) return;
           setSession(res.data.session);
           upsertSessionHistory(res.data.session);
@@ -1335,7 +1373,7 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
           </div>
           <div className="customer-support-widget__mobileStatus" aria-label={t('pages.support.conversationBrief')}>
             <span className={supportOnline ? 'is-online' : ''}>{supportPresenceText}</span>
-            <span>{hasSharedOrder ? t('pages.support.orderContextReady') : t('pages.support.orderContextMissing')}</span>
+            <span>{hasSharedOrder ? (boundOrderNo || t('pages.support.orderContextReady')) : t('pages.support.orderContextMissing')}</span>
             {unread > 0 ? <span>{unread}</span> : null}
           </div>
           {!activeGuestContext && sessionHistory.length > 1 ? (
@@ -1365,6 +1403,9 @@ const CustomerSupportWidget: React.FC<CustomerSupportWidgetProps> = ({ initialOp
               </span>
             </div>
             <div className="customer-support-widget__briefSide">
+              {boundOrderNo ? (
+                <ShopTag color="blue" className="customer-support-widget__flushTag">{boundOrderNo}</ShopTag>
+              ) : null}
               <ShopTag color={hasSharedOrder ? 'green' : 'default'}>{hasSharedOrder ? t('pages.support.orderContextReady') : t('pages.support.orderContextMissing')}</ShopTag>
               {conversationUpdatedAt ? (
                 <span className="customer-support-widget__briefMeta customer-support-widget__text customer-support-widget__text--secondary">

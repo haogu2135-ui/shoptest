@@ -139,7 +139,7 @@ const supportSessionMatchesQueue = (session: SupportSession, filter?: string, se
   if (!normalizedSearch) {
     return true;
   }
-  const searchable = `${session.id} ${session.userId} ${session.username || ''} ${session.status || ''} ${session.assignedAdminName || ''} ${session.lastMessage || ''}`.toLowerCase();
+  const searchable = `${session.id} ${session.userId} ${session.username || ''} ${session.orderNo || ''} ${session.status || ''} ${session.assignedAdminName || ''} ${session.lastMessage || ''}`.toLowerCase();
   return searchable.includes(normalizedSearch);
 };
 
@@ -1429,6 +1429,7 @@ const SupportManagement: React.FC = () => {
                         <ShopSpace>
                           <Text strong>{sessionLabel}</Text>
                           <ShopTag color={item.status === 'OPEN' ? 'green' : 'default'}>{formatStatusLabel(item.status)}</ShopTag>
+                          {item.orderNo ? <ShopTag color="blue">{item.orderNo}</ShopTag> : null}
                           {!!item.unreadByAdmin && <ShopBadge count={item.unreadByAdmin} size="small" />}
                         </ShopSpace>
                       }
@@ -1467,6 +1468,7 @@ const SupportManagement: React.FC = () => {
                 <ShopSpace wrap className="support-management__conversationIdentity">
                   <Text strong className="support-management__conversationUser">{selectedSession.username || `${t('pages.adminSupport.user')} #${selectedSession.userId}`}</Text>
                   <ShopTag color={selectedSession.status === 'OPEN' ? 'green' : 'default'}>{formatStatusLabel(selectedSession.status)}</ShopTag>
+                  {selectedSession.orderNo ? <ShopTag color="blue">{selectedSession.orderNo}</ShopTag> : null}
                   <ShopTag color={selectedSession.assignedAdminId ? 'blue' : 'default'}>
                     {selectedSession.assignedAdminName || t('pages.adminSupport.unassigned')}
                   </ShopTag>

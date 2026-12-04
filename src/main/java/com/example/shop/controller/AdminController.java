@@ -1604,35 +1604,11 @@ public class AdminController {
         User before = copyUserForAudit(existing);
         boolean selfUpdate = Objects.equals(SecurityUtils.requireUser(authentication).getId(), id);
         if (user.getStatus() != null) {
-            requireAdminActionPermission(authentication, AdminRoleService.USERS_STATUS_PERMISSION,
-                    "USER_STATUS_UPDATE", "USER", id, request, userUpdateRequestMetadata(user),
-                    "Missing admin action permission");
-            String normalizedStatus = normalizeUserStatus(user.getStatus());
-            if (normalizedStatus == null) {
-                auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
-                        "Invalid status", userUpdateRequestMetadata(user));
-                return ResponseEntity.badRequest().body(Map.of("error", "Invalid status"));
+            ResponseEntity<?> statusError = applyValidatedUserStatusUpdate(
+                    id, user.getStatus(), existing, selfUpdate, authentication, request, userUpdateRequestMetadata(user));
+            if (statusError != null) {
+                return statusError;
             }
-            if (isGuestStatus(existing.getStatus()) || isGuestStatus(normalizedStatus)) {
-                auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
-                        "Guest status is system-managed", userUpdateRequestMetadata(user));
-                return ResponseEntity.badRequest().body(Map.of("error", "Guest status is system-managed"));
-            }
-            if (selfUpdate) {
-                auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
-                        "Cannot change current operator status", userUpdateRequestMetadata(user));
-                return ResponseEntity.badRequest().body(Map.of("error", "Cannot change current operator status"));
-            }
-            if (isPrivilegedOperator(existing)) {
-                try {
-                    SecurityUtils.assertSuperAdmin(authentication);
-                } catch (RuntimeException e) {
-                    auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
-                            e.getMessage(), userUpdateRequestMetadata(user));
-                    throw e;
-                }
-            }
-            existing.setStatus(normalizedStatus);
         }
         if (hasAddressUpdate(user) && isPrivilegedOperator(existing) && !selfUpdate) {
             try {
@@ -1657,6 +1633,81 @@ public class AdminController {
         auditLogService.record(action, "SUCCESS", authentication, "USER", id, request,
                 userUpdateMessage(action), userChangeMetadata(before, updated == null ? existing : updated));
         return ResponseEntity.ok(AdminUserResponse.from(updated == null ? existing : updated));
+    }
+
+    @PutMapping("/users/{id}/status")
+    public ResponseEntity<?> updateUserStatus(@PathVariable Long id,
+                                              @RequestBody(required = false) Map<String, String> body,
+                                              Authentication authentication,
+                                              HttpServletRequest request) {
+        String requestedStatus = body == null ? null : body.get("status");
+        String requestMeta = requestedStatus == null ? null : "status=" + requestedStatus;
+        requireAdminActionPermission(authentication, AdminRoleService.USERS_STATUS_PERMISSION,
+                "USER_STATUS_UPDATE", "USER", id, request, requestMeta,
+                "Missing admin action permission");
+        if (requestedStatus == null || requestedStatus.isBlank()) {
+            auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                    "status is required", requestMeta);
+            return ResponseEntity.badRequest().body(Map.of("error", "status is required"));
+        }
+        User existing = userService.findById(id);
+        if (existing == null) {
+            auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                    "User not found", requestMeta);
+            return ResponseEntity.notFound().build();
+        }
+        User before = copyUserForAudit(existing);
+        boolean selfUpdate = Objects.equals(SecurityUtils.requireUser(authentication).getId(), id);
+        ResponseEntity<?> statusError = applyValidatedUserStatusUpdate(
+                id, requestedStatus, existing, selfUpdate, authentication, request, requestMeta);
+        if (statusError != null) {
+            return statusError;
+        }
+        userService.update(existing);
+        User updated = userService.findById(id);
+        User effective = updated == null ? existing : updated;
+        auditLogService.record("USER_STATUS_UPDATE", "SUCCESS", authentication, "USER", id, request,
+                userUpdateMessage("USER_STATUS_UPDATE"), userChangeMetadata(before, effective));
+        return ResponseEntity.ok(AdminUserResponse.from(effective));
+    }
+
+    private ResponseEntity<?> applyValidatedUserStatusUpdate(Long id,
+                                                             String rawStatus,
+                                                             User existing,
+                                                             boolean selfUpdate,
+                                                             Authentication authentication,
+                                                             HttpServletRequest request,
+                                                             String metadata) {
+        requireAdminActionPermission(authentication, AdminRoleService.USERS_STATUS_PERMISSION,
+                "USER_STATUS_UPDATE", "USER", id, request, metadata,
+                "Missing admin action permission");
+        String normalizedStatus = normalizeUserStatus(rawStatus);
+        if (normalizedStatus == null) {
+            auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                    "Invalid status", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid status"));
+        }
+        if (isGuestStatus(existing.getStatus()) || isGuestStatus(normalizedStatus)) {
+            auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                    "Guest status is system-managed", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Guest status is system-managed"));
+        }
+        if (selfUpdate) {
+            auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                    "Cannot change current operator status", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Cannot change current operator status"));
+        }
+        if (isPrivilegedOperator(existing)) {
+            try {
+                SecurityUtils.assertSuperAdmin(authentication);
+            } catch (RuntimeException e) {
+                auditLogService.record("USER_STATUS_UPDATE", "FAILURE", authentication, "USER", id, request,
+                        e.getMessage(), metadata);
+                throw e;
+            }
+        }
+        existing.setStatus(normalizedStatus);
+        return null;
     }
 
     @DeleteMapping("/users/{id}")

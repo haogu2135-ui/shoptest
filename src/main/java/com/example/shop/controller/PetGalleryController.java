@@ -27,18 +27,30 @@ public class PetGalleryController {
     private final PetGalleryModule petGalleryService;
     private final ClientIpResolver clientIpResolver;
 
+    public ResponseEntity<?> list(
+            Integer page,
+            Integer size,
+            Authentication authentication,
+            HttpServletRequest request) {
+        return list(page, size, null, authentication, request);
+    }
+
     @GetMapping
     public ResponseEntity<?> list(
             @RequestParam(required = false, defaultValue = "0") Integer page,
             @RequestParam(required = false, defaultValue = "24") Integer size,
+            @RequestParam(required = false) Boolean mineOnly,
             Authentication authentication,
             HttpServletRequest request) {
-        UserDetailsImpl userDetails = optionalUser(authentication);
+        boolean ownOnly = Boolean.TRUE.equals(mineOnly);
+        UserDetailsImpl userDetails = ownOnly ? requireUser(authentication) : optionalUser(authentication);
         Long viewerId = userDetails == null ? null : userDetails.getId();
         String clientIp = resolveClientIp(request);
 
         if (page != null && page > 0) {
-            Page<PetGalleryPhoto> result = petGalleryService.findPublicPhotos(viewerId, clientIp, page - 1, size);
+            Page<PetGalleryPhoto> result = ownOnly
+                    ? petGalleryService.findOwnPhotos(viewerId, clientIp, page - 1, size)
+                    : petGalleryService.findPublicPhotos(viewerId, clientIp, page - 1, size);
             Map<String, Object> response = new HashMap<>();
             response.put("items", publicPhotos(result.getContent()));
             response.put("page", result.getNumber() + 1);
@@ -47,7 +59,9 @@ public class PetGalleryController {
             response.put("pages", result.getTotalPages());
             return ResponseEntity.ok(response);
         }
-        List<PetGalleryPhoto> photos = petGalleryService.findPublicPhotos(viewerId, clientIp);
+        List<PetGalleryPhoto> photos = ownOnly
+                ? petGalleryService.findOwnPhotos(viewerId, clientIp)
+                : petGalleryService.findPublicPhotos(viewerId, clientIp);
         return ResponseEntity.ok(publicPhotos(photos));
     }
 

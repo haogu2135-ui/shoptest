@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { OrderInvoicePayload, OrderItemCustomer, TaxCfdiUseCode } from '../types';
+import type { OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse, TaxCfdiUseCode } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import {
   buildOrderReceiptData,
@@ -35,6 +35,7 @@ export type OrderInvoiceModalProps = {
   returnWindowDays?: number;
   canEditTaxInvoice?: boolean;
   onSaveTaxInvoice?: (payload: OrderInvoicePayload) => Promise<OrderReceiptOrder | void> | void;
+  loadReceipt?: (signal: AbortSignal) => Promise<OrderReceiptResponse | null | undefined>;
   dateLocale: string;
   language: string;
   formatMoney: (amount?: number | null) => string;
@@ -62,6 +63,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
   returnWindowDays,
   canEditTaxInvoice,
   onSaveTaxInvoice,
+  loadReceipt,
   dateLocale,
   language,
   formatMoney,
@@ -73,6 +75,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
   onPrint,
 }) => {
   const [orderOverride, setOrderOverride] = useState<OrderReceiptOrder | null>(null);
+  const [serverReceipt, setServerReceipt] = useState<OrderReceiptResponse | null>(null);
   const [editingTax, setEditingTax] = useState(false);
   const [savingTax, setSavingTax] = useState(false);
   const [taxError, setTaxError] = useState('');
@@ -84,18 +87,94 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
 
   const effectiveOrder = useMemo(() => {
     if (!order) return null;
+    const receiptPatch: Partial<OrderReceiptOrder> = serverReceipt && serverReceipt.id === order.id
+      ? {
+          orderNo: serverReceipt.orderNo || order.orderNo,
+          status: serverReceipt.status || order.status,
+          guestOrder: serverReceipt.guestOrder ?? order.guestOrder,
+          customerDisplayName: serverReceipt.customerName ?? order.customerDisplayName,
+          contactEmail: serverReceipt.contactEmail ?? order.contactEmail,
+          recipientName: serverReceipt.recipientName ?? order.recipientName,
+          recipientPhone: serverReceipt.recipientPhone ?? order.recipientPhone,
+          shippingAddress: serverReceipt.shippingAddress ?? order.shippingAddress,
+          paymentMethod: serverReceipt.paymentMethod ?? order.paymentMethod,
+          originalAmount: serverReceipt.originalAmount ?? order.originalAmount,
+          discountAmount: serverReceipt.discountAmount ?? order.discountAmount,
+          shippingFee: serverReceipt.shippingFee ?? order.shippingFee,
+          refundedAmount: serverReceipt.refundedAmount ?? order.refundedAmount,
+          totalAmount: serverReceipt.totalAmount ?? order.totalAmount,
+          couponName: serverReceipt.couponName ?? order.couponName,
+          invoiceRequested: serverReceipt.invoiceRequested ?? order.invoiceRequested,
+          taxRfc: serverReceipt.taxRfc ?? order.taxRfc,
+          taxLegalName: serverReceipt.taxLegalName ?? order.taxLegalName,
+          taxCfdiUse: (serverReceipt.taxCfdiUse ?? order.taxCfdiUse) as TaxCfdiUseCode | undefined,
+          taxPostalCode: serverReceipt.taxPostalCode ?? order.taxPostalCode,
+          taxRegime: serverReceipt.taxRegime ?? order.taxRegime,
+          trackingNumber: serverReceipt.trackingNumber ?? order.trackingNumber,
+          trackingCarrierName: serverReceipt.trackingCarrierName ?? order.trackingCarrierName,
+          shippedAt: serverReceipt.shippedAt ?? order.shippedAt,
+          completedAt: serverReceipt.completedAt ?? order.completedAt,
+          createdAt: serverReceipt.createdAt ?? order.createdAt,
+        }
+      : {};
     if (orderOverride && orderOverride.id === order.id) {
-      return { ...order, ...orderOverride };
+      return { ...order, ...receiptPatch, ...orderOverride };
     }
-    return order;
-  }, [order, orderOverride]);
+    return { ...order, ...receiptPatch };
+  }, [order, orderOverride, serverReceipt]);
+
+  const effectiveItems = useMemo(
+    () => (serverReceipt && serverReceipt.id === order?.id && Array.isArray(serverReceipt.items) && serverReceipt.items.length > 0
+      ? serverReceipt.items
+      : items),
+    [items, order?.id, serverReceipt],
+  );
+  const effectiveContactEmail = (serverReceipt && serverReceipt.id === order?.id ? serverReceipt.contactEmail : undefined) || contactEmail;
+  const effectivePaymentStatus = (serverReceipt && serverReceipt.id === order?.id ? serverReceipt.paymentStatus : undefined) || paymentStatus;
+  const effectiveTransactionId = (serverReceipt && serverReceipt.id === order?.id ? serverReceipt.transactionId : undefined) || transactionId;
+  const effectivePayments = useMemo<OrderReceiptPaymentSummary[] | undefined>(() => {
+    if (payments && payments.length > 0) return payments;
+    if (serverReceipt && serverReceipt.id === order?.id && (serverReceipt.paymentStatus || serverReceipt.transactionId || serverReceipt.paymentChannel)) {
+      return [{
+        status: serverReceipt.paymentStatus || '',
+        transactionId: serverReceipt.transactionId || undefined,
+        channel: serverReceipt.paymentChannel || undefined,
+        paidAt: serverReceipt.paidAt || undefined,
+      }];
+    }
+    return payments;
+  }, [order?.id, payments, serverReceipt]);
 
   useEffect(() => {
     setOrderOverride(null);
+    setServerReceipt(null);
     setEditingTax(false);
     setSavingTax(false);
     setTaxError('');
   }, [open, order?.id]);
+
+  useEffect(() => {
+    if (!open || !order?.id || typeof loadReceipt !== 'function') {
+      return undefined;
+    }
+    let cancelled = false;
+    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
+    const signal = abortController ? abortController.signal : (new AbortController().signal);
+    Promise.resolve(loadReceipt(signal))
+      .then((receipt) => {
+        if (!cancelled && !signal.aborted && receipt && receipt.id === order.id) {
+          setServerReceipt(receipt);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled || signal.aborted) return;
+        reportNonBlockingError('OrderInvoiceModal.loadReceipt', error);
+      });
+    return () => {
+      cancelled = true;
+      abortController?.abort();
+    };
+  }, [loadReceipt, open, order?.id]);
 
   useEffect(() => {
     if (!open || !effectiveOrder || typeof document === 'undefined') {
@@ -111,11 +190,11 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
     if (!effectiveOrder) return null;
     return buildOrderReceiptData({
       order: effectiveOrder,
-      items,
-      payments,
-      contactEmail,
-      paymentStatus,
-      transactionId,
+      items: effectiveItems,
+      payments: effectivePayments,
+      contactEmail: effectiveContactEmail,
+      paymentStatus: effectivePaymentStatus,
+      transactionId: effectiveTransactionId,
       returnWindowDays,
       dateLocale,
       language,
@@ -125,19 +204,19 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
       t,
     });
   }, [
-    contactEmail,
     dateLocale,
+    effectiveContactEmail,
+    effectiveItems,
     effectiveOrder,
+    effectivePaymentStatus,
+    effectivePayments,
+    effectiveTransactionId,
     formatItemName,
     formatOrderStatusLabel,
     formatPaymentStatusLabel,
-    items,
     language,
-    paymentStatus,
-    payments,
     returnWindowDays,
     t,
-    transactionId,
   ]);
 
   const cfdiOptions = useMemo(

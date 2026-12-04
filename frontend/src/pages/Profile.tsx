@@ -1297,6 +1297,15 @@ const Profile: React.FC = () => {
     return updated;
   }, [mountedRef]);
 
+  const loadSelectedOrderReceipt = useMemo(() => {
+    const orderId = selectedOrder?.id;
+    if (!orderId || typeof orderApi?.getReceipt !== 'function') return undefined;
+    return async (signal: AbortSignal) => {
+      const response = await orderApi.getReceipt(orderId, undefined, { signal });
+      return response.data;
+    };
+  }, [selectedOrder?.id]);
+
   const afterSaleStatuses = [...PROFILE_AFTER_SALE_STATUSES];
   const orderStatusTabs = buildProfileOrderStatusTabs(t);
   const filteredOrders = filterProfileOrders({
@@ -1616,6 +1625,7 @@ const Profile: React.FC = () => {
     getPaymentStatusColor,
     handleReorder,
     handleSaveTaxInvoice,
+    loadSelectedOrderReceipt,
     handleReturnOrder: submitReturnRequestWithDetails,
     handleConfirmPreShipmentCancel,
     handleSaveShippingAddress,

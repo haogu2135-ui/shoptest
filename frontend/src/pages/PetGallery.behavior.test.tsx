@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { petGalleryApi } from '../api';
 import PetGallery from './PetGallery';
@@ -105,5 +105,39 @@ describe('PetGallery live vs fallback rendering (#330.7)', () => {
     );
 
     await screen.findByText('@strict_mode_pup');
+  });
+
+  it('requests server-side mineOnly=true when signed-in user selects the Mine gallery filter', async () => {
+    window.localStorage.setItem('token', 'valid-token');
+    (petGalleryApi.getQuota as jest.Mock).mockResolvedValue({ data: { limit: 3, remaining: 2, canUpload: true } });
+    (petGalleryApi.getAll as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 31,
+          username: 'my_corgi',
+          imageUrl: '/uploads/corgi.jpg',
+          likeCount: 4,
+          likedByMe: false,
+          canDelete: true,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <PetGallery />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('@my_corgi');
+    expect(petGalleryApi.getAll).toHaveBeenCalledWith(false, expect.objectContaining({ signal: expect.anything() }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.petGallery.filterMine' }));
+
+    await waitFor(() => expect(petGalleryApi.getAll).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ signal: expect.anything() }),
+      true,
+    ));
   });
 });

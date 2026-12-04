@@ -4,7 +4,7 @@ import ShopSelect from '../components/ShopSelect';
 import ShopRangeSlider from '../components/ShopRangeSlider';
 import ShopSkeleton from '../components/ShopSkeleton';
 import { useNavigate } from 'react-router-dom';
-import { createApiAbortController, productApi } from '../api';
+import { createApiAbortController, petProfileApi, productApi } from '../api';
 import { cartApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -114,15 +114,37 @@ const finderCandidateKeywords = (petType: PetType, need: NeedType) => {
   return uniqueFinderKeywords(selectedKeywords.length > 0 ? selectedKeywords : FINDER_CANDIDATE_KEYWORDS);
 };
 
-const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?: AbortSignal) => {
+const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?: AbortSignal, petId?: number | null) => {
+  let petMatches: Product[] = [];
+  if (petId && typeof petProfileApi?.getRecommendations === 'function') {
+    try {
+      const petRes = await petProfileApi.getRecommendations(petId, 12, { signal });
+      if (Array.isArray(petRes?.data)) {
+        petMatches = petRes.data;
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      reportNonBlockingError('PetFinder.loadPetRecommendations', error);
+    }
+  }
   try {
     const res = await productApi.getFinderCandidates(finderCandidateKeywords(petType, need), 36, { signal });
-    if (res.data.length > 0) {
-      return res.data;
+    const merged = [...petMatches, ...res.data];
+    const seen = new Set<number>();
+    const uniqueMerged = merged.filter((product) => {
+      if (!product?.id || seen.has(product.id)) return false;
+      seen.add(product.id);
+      return true;
+    });
+    if (uniqueMerged.length > 0) {
+      return uniqueMerged;
     }
   } catch (error) {
     if (signal?.aborted) throw error;
     reportNonBlockingError('PetFinder.loadOptimizedCandidates', error);
+    if (petMatches.length > 0) {
+      return petMatches;
+    }
   }
   const res = await productApi.getAll(undefined, undefined, undefined, undefined, { signal });
   return res.data;
@@ -267,7 +289,7 @@ const PetFinder: React.FC = () => {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        const liveProducts = await loadLiveFinderProducts(petType, need, abortController.signal);
+        const liveProducts = await loadLiveFinderProducts(petType, need, abortController.signal, prefilledPetId);
         if (!isActive()) return;
         const applyFinderCatalog = (rawProducts: Product[]) => {
           const localizedProducts = rawProducts.map((product) => localizeProduct(product, language));
@@ -319,7 +341,7 @@ const PetFinder: React.FC = () => {
       isCurrent = false;
       abortController.abort();
     };
-  }, [language, need, petType, reloadKey]);
+  }, [language, need, petType, prefilledPetId, reloadKey]);
 
   useEffect(() => {
     setLocalStorageItem(FINDER_STORAGE_KEY, JSON.stringify({ petType, need, budget, budgetCustomized, priority }));

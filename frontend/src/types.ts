@@ -1609,6 +1609,42 @@ export interface OrderMilestoneEvent {
     metadata?: Record<string, unknown> | null;
 }
 
+export interface OrderReceiptResponse {
+    id: number;
+    orderNo: string;
+    status: string;
+    guestOrder?: boolean;
+    customerName?: string | null;
+    contactEmail?: string | null;
+    recipientName?: string | null;
+    recipientPhone?: string | null;
+    shippingAddress?: string | null;
+    paymentMethod?: string | null;
+    paymentChannel?: string | null;
+    paymentStatus?: string | null;
+    transactionId?: string | null;
+    paidAt?: string | null;
+    originalAmount?: number | null;
+    discountAmount?: number | null;
+    shippingFee?: number | null;
+    refundedAmount?: number | null;
+    totalAmount: number;
+    couponName?: string | null;
+    currency?: string | null;
+    invoiceRequested?: boolean;
+    taxRfc?: string | null;
+    taxLegalName?: string | null;
+    taxCfdiUse?: TaxCfdiUseCode | string | null;
+    taxPostalCode?: string | null;
+    taxRegime?: string | null;
+    trackingNumber?: string | null;
+    trackingCarrierName?: string | null;
+    shippedAt?: string | null;
+    completedAt?: string | null;
+    createdAt?: string | null;
+    items?: OrderItemCustomer[];
+}
+
 export interface AppNotification {
     id: number;
     type: string;
@@ -2133,6 +2169,7 @@ export interface SecurityAuditPurgeResponse {
 export interface SupportSessionCustomer {
     id: number;
     assignedAdminName?: string;
+    orderNo?: string | null;
     status: string;
     lastMessage?: string;
     lastMessageAt?: string;

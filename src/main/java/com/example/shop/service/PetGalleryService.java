@@ -102,6 +102,31 @@ public class PetGalleryService implements PetGalleryModule {
         return new PageImpl<>(visiblePhotos, result.getPageable(), adjustedTotal);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<PetGalleryPhoto> findOwnPhotos(Long userId, String ipAddress) {
+        return findOwnPhotos(userId, ipAddress, 0, 24).getContent();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Page<PetGalleryPhoto> findOwnPhotos(Long userId, String ipAddress, int page, int size) {
+        if (userId == null || userId <= 0) {
+            return Page.empty();
+        }
+        int safePage = Math.max(0, page);
+        int maxSize = Math.max(1, Math.min(size <= 0 ? 24 : size, 50));
+        Page<PetGalleryPhoto> result = photoRepository.findOwnActivePhotos(
+                userId, ACTIVE_STATUS, PageRequest.of(safePage, maxSize));
+        List<PetGalleryPhoto> visiblePhotos = result.getContent().stream()
+                .filter(this::isRenderablePublicPhoto)
+                .collect(Collectors.toList());
+        decorateViewerStates(visiblePhotos, userId, ipAddress);
+        int hiddenCount = result.getContent().size() - visiblePhotos.size();
+        long adjustedTotal = Math.max(0L, result.getTotalElements() - hiddenCount);
+        return new PageImpl<>(visiblePhotos, result.getPageable(), adjustedTotal);
+    }
+
     @Scheduled(fixedDelayString = "${pet-gallery.orphan-cleanup-interval-ms:1800000}",
                initialDelayString = "${pet-gallery.orphan-cleanup-initial-delay-ms:300000}")
     @Transactional(rollbackFor = Exception.class)

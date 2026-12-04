@@ -13,6 +13,14 @@ public interface PetGalleryModule {
 
     Page<PetGalleryPhoto> findPublicPhotos(Long viewerId, String ipAddress, int page, int size);
 
+    default List<PetGalleryPhoto> findOwnPhotos(Long userId, String ipAddress) {
+        return List.of();
+    }
+
+    default Page<PetGalleryPhoto> findOwnPhotos(Long userId, String ipAddress, int page, int size) {
+        return Page.empty();
+    }
+
     PetGalleryQuota getQuota(Long userId, String ipAddress);
 
     PetGalleryPhoto upload(Long userId, String username, String ipAddress, MultipartFile file);
