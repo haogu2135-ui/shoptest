@@ -608,6 +608,18 @@ export const adminApi = {
             }
             return response;
         }),
+    updateUserStatus: (id: number, status: 'ACTIVE' | 'BANNED', options?: ApiRequestOptions) =>
+        putWithOptions<User>(
+            `/admin/users/${toPathId(id)}/status`,
+            { status: normalizeTextParam(status, 40).toUpperCase() },
+            options,
+        ).then((response) => {
+            clearAdminUserCache();
+            clearAdminPermissionsCache();
+            clearAdminRoleCache();
+            dispatchDomEvent('shop:admin-permissions-updated');
+            return response;
+        }),
     assignUserRole: (id: number, roleCode: string, options?: ApiRequestOptions) => (options
         ? api.put<User>(`/admin/users/${toPathId(id)}/role-code`, { roleCode: normalizeTextParam(roleCode, 80) }, withRequestOptions({}, options))
         : api.put<User>(`/admin/users/${toPathId(id)}/role-code`, { roleCode: normalizeTextParam(roleCode, 80) }))

@@ -9,6 +9,7 @@ jest.mock('../api/admin', () => ({
     getMyPermissions: jest.fn(),
     exportUsers: jest.fn(),
     updateUser: jest.fn(),
+    updateUserStatus: jest.fn(),
     deleteUser: jest.fn(),
     assignUserRole: jest.fn(),
     getUserLoyalty: jest.fn(),
@@ -635,5 +636,24 @@ describe('UserManagement admin search', () => {
     await waitFor(() => {
       expect(championsChip).toHaveAttribute('aria-pressed', 'false');
     });
+  });
+
+  it('toggles user status via dedicated updateUserStatus endpoint', async () => {
+    (mockAdminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['users', 'users:status'] },
+    });
+    const targetUser = buildUser(52, 'carlos_m');
+    (mockAdminApi.getUsersPage as jest.Mock).mockResolvedValue(usersPage([targetUser]));
+    (mockAdminApi.updateUserStatus as jest.Mock).mockResolvedValue({ data: { ...targetUser, status: 'BANNED' } });
+
+    renderPage();
+    await screen.findByText('carlos_m');
+
+    const banButton = screen.getByRole('button', { name: 'pages.adminUsers.ban: carlos_m' });
+    await waitFor(() => expect(banButton).not.toBeDisabled());
+    fireEvent.click(banButton);
+    fireEvent.click(await screen.findByText('common.confirm'));
+
+    await waitFor(() => expect(mockAdminApi.updateUserStatus).toHaveBeenCalledWith(52, 'BANNED'));
   });
 });

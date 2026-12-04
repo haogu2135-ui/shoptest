@@ -205,6 +205,7 @@ class Round4BackendFeaturesTest {
         item.setId(501L);
         item.setOrderId(88L);
         item.setProductId(9L);
+        item.setProductName("Smart Bowl");
         item.setProductNameSnapshot("Smart Bowl");
         item.setQuantity(2);
         item.setPrice(new BigDecimal("60.00"));
@@ -335,8 +336,10 @@ class Round4BackendFeaturesTest {
 
         PetGalleryPhotoRepository photoRepo = mock(PetGalleryPhotoRepository.class);
         PetGalleryPhotoLikeRepository likeRepo = mock(PetGalleryPhotoLikeRepository.class);
+        RuntimeConfigService galleryRuntimeConfig = mock(RuntimeConfigService.class);
+        when(galleryRuntimeConfig.getString(anyString(), anyString())).thenAnswer(inv -> inv.getArgument(1));
         PetGalleryService galleryService = new PetGalleryService(
-                photoRepo, likeRepo, mock(RuntimeConfigService.class), mock(ImageStorageService.class));
+                photoRepo, likeRepo, galleryRuntimeConfig, mock(ImageStorageService.class));
 
         PetGalleryPhoto ownPhoto = new PetGalleryPhoto();
         ownPhoto.setId(88L);

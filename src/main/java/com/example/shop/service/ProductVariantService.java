@@ -90,7 +90,7 @@ public class ProductVariantService {
                 totalVariantStock = Math.min(totalVariantStock + Math.max(0, variantStock), (long) Integer.MAX_VALUE);
             }
         }
-        return hasNumericVariantStock ? (int) totalVariantStock : product.getStock();
+        return hasNumericVariantStock ? Integer.valueOf((int) totalVariantStock) : product.getStock();
     }
 
     public static boolean hasSellableStock(Product product) {

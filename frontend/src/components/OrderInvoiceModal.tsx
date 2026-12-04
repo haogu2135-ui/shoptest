@@ -155,7 +155,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
 
   useEffect(() => {
     if (!open || !order?.id || typeof loadReceipt !== 'function') {
-      return undefined;
+      return;
     }
     let cancelled = false;
     const abortController = typeof AbortController !== 'undefined' ? new AbortController() : undefined;

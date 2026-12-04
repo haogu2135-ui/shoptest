@@ -4,8 +4,8 @@ import ShopSelect from '../components/ShopSelect';
 import ShopRangeSlider from '../components/ShopRangeSlider';
 import ShopSkeleton from '../components/ShopSkeleton';
 import { useNavigate } from 'react-router-dom';
-import { createApiAbortController, petProfileApi, productApi } from '../api';
-import { cartApi } from '../api';
+import { createApiAbortController, productApi } from '../api';
+import { cartApi, petProfileApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -114,37 +114,15 @@ const finderCandidateKeywords = (petType: PetType, need: NeedType) => {
   return uniqueFinderKeywords(selectedKeywords.length > 0 ? selectedKeywords : FINDER_CANDIDATE_KEYWORDS);
 };
 
-const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?: AbortSignal, petId?: number | null) => {
-  let petMatches: Product[] = [];
-  if (petId && typeof petProfileApi?.getRecommendations === 'function') {
-    try {
-      const petRes = await petProfileApi.getRecommendations(petId, 12, { signal });
-      if (Array.isArray(petRes?.data)) {
-        petMatches = petRes.data;
-      }
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      reportNonBlockingError('PetFinder.loadPetRecommendations', error);
-    }
-  }
+const loadLiveFinderProducts = async (petType: PetType, need: NeedType, signal?: AbortSignal) => {
   try {
     const res = await productApi.getFinderCandidates(finderCandidateKeywords(petType, need), 36, { signal });
-    const merged = [...petMatches, ...res.data];
-    const seen = new Set<number>();
-    const uniqueMerged = merged.filter((product) => {
-      if (!product?.id || seen.has(product.id)) return false;
-      seen.add(product.id);
-      return true;
-    });
-    if (uniqueMerged.length > 0) {
-      return uniqueMerged;
+    if (res.data.length > 0) {
+      return res.data;
     }
   } catch (error) {
     if (signal?.aborted) throw error;
     reportNonBlockingError('PetFinder.loadOptimizedCandidates', error);
-    if (petMatches.length > 0) {
-      return petMatches;
-    }
   }
   const res = await productApi.getAll(undefined, undefined, undefined, undefined, { signal });
   return res.data;
@@ -289,7 +267,24 @@ const PetFinder: React.FC = () => {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        const liveProducts = await loadLiveFinderProducts(petType, need, abortController.signal, prefilledPetId);
+        const [petMatches, finderCandidates] = await Promise.all([
+          prefilledPetId && typeof petProfileApi?.getRecommendations === 'function'
+            ? petProfileApi.getRecommendations(prefilledPetId, 12, { signal: abortController.signal })
+              .then((res) => (Array.isArray(res?.data) ? res.data : []))
+              .catch((error: unknown) => {
+                if (abortController.signal.aborted) throw error;
+                reportNonBlockingError('PetFinder.loadPetRecommendations', error);
+                return [] as Product[];
+              })
+            : Promise.resolve([] as Product[]),
+          loadLiveFinderProducts(petType, need, abortController.signal),
+        ]);
+        const seenLiveIds = new Set<number>();
+        const liveProducts = [...petMatches, ...finderCandidates].filter((product) => {
+          if (!product?.id || seenLiveIds.has(product.id)) return false;
+          seenLiveIds.add(product.id);
+          return true;
+        });
         if (!isActive()) return;
         const applyFinderCatalog = (rawProducts: Product[]) => {
           const localizedProducts = rawProducts.map((product) => localizeProduct(product, language));

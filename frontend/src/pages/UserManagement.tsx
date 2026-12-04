@@ -526,7 +526,11 @@ const UserManagement: React.FC = () => {
     const newStatus = currentStatus === 'ACTIVE' ? 'BANNED' : 'ACTIVE';
     statusToggleLockRef.current = true;
     try {
-      await adminApi.updateUser(user.id, { status: newStatus });
+      if (typeof adminApi.updateUserStatus === 'function') {
+        await adminApi.updateUserStatus(user.id, newStatus);
+      } else {
+        await adminApi.updateUser(user.id, { status: newStatus });
+      }
       if (!mountedRef.current) return;
       message.success(newStatus === 'BANNED' ? t('pages.adminUsers.banned') : t('pages.adminUsers.unbanned'));
       fetchUsers(pageState.page, pageState.size);

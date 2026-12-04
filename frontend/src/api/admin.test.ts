@@ -358,5 +358,10 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
     const statusRes = await adminApi.updateCouponStatus(19, 'INACTIVE');
     expect(statusRes.data).toEqual({ id: 19, status: 'INACTIVE' });
     expect(mockPut).toHaveBeenCalledWith('/admin/coupons/19/status', { status: 'INACTIVE' });
+
+    mockPut.mockResolvedValueOnce({ data: { id: 52, status: 'BANNED' } });
+    const userStatusRes = await adminApi.updateUserStatus(52, 'BANNED');
+    expect(userStatusRes.data).toEqual({ id: 52, status: 'BANNED' });
+    expect(mockPut).toHaveBeenCalledWith('/admin/users/52/status', { status: 'BANNED' });
   });
 });

@@ -4273,4 +4273,58 @@ const { adminApi } = require('./admin');
       expect.objectContaining({ params: { page: 0, size: 20, eventType: 'ORDER_EARN' } }),
     );
   });
+
+  it('wires Round 4 wishlist batch move-to-cart, receipts, support order context, pet recommendations, and gallery mineOnly', async () => {
+    const {
+      orderApi,
+      petGalleryApi,
+      petProfileApi,
+      supportApi,
+      wishlistApi,
+    } = require('./storefront');
+
+    mockPost.mockResolvedValueOnce({ data: { addedCount: 2, skippedItems: [] } });
+    await wishlistApi.moveToCart([401, 402]);
+    expect(mockPost).toHaveBeenLastCalledWith('/wishlist/me/move-to-cart', { productIds: [401, 402] });
+
+    mockGet.mockResolvedValueOnce({ data: { id: 44, orderNo: 'SO-44', totalAmount: 90 } });
+    await orderApi.getReceipt(44);
+    expect(mockGet).toHaveBeenLastCalledWith('/orders/44/receipt', {});
+
+    mockPost.mockResolvedValueOnce({ data: { id: 45, orderNo: 'SO-45', totalAmount: 95 } });
+    await orderApi.getReceipt(45, { email: 'guest@example.com', orderNo: 'SO-45' });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/orders/guest/45/receipt',
+      { guestEmail: 'guest@example.com', orderNo: 'SO-45' },
+      expect.anything(),
+    );
+
+    mockPost.mockResolvedValueOnce({ data: { id: 7, status: 'OPEN', orderNo: 'SO-12' } });
+    await supportApi.createSession(undefined, { orderId: 12, orderNo: 'SO-12' });
+    expect(mockPost).toHaveBeenLastCalledWith('/support/session', { orderId: 12, orderNo: 'SO-12' });
+
+    mockPost.mockResolvedValueOnce({ data: { message: { id: 1 }, session: { id: 7, orderNo: 'SO-12' } } });
+    await supportApi.sendMessage('Need update', 7, undefined, { orderId: 12, orderNo: 'SO-12' });
+    expect(mockPost).toHaveBeenLastCalledWith('/support/messages', {
+      content: 'Need update',
+      sessionId: 7,
+      orderId: 12,
+      orderNo: 'SO-12',
+    });
+
+    mockGet.mockResolvedValueOnce({ data: [{ id: 101, name: 'Dog Toy' }] });
+    await petProfileApi.getRecommendations(3, 8);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/pet-profiles/3/recommendations',
+      expect.objectContaining({ params: { limit: 8 } }),
+    );
+
+    localStorage.setItem('token', 'user-token');
+    mockGet.mockResolvedValueOnce({ data: [] });
+    await petGalleryApi.getAll(true, undefined, true);
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/pet-gallery',
+      expect.objectContaining({ params: { mineOnly: true } }),
+    );
+  });
 });
