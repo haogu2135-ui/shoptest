@@ -12,6 +12,14 @@ import { loadGuestSupportContext } from '../utils/guestSupportContext';
 import { hasStoredValue } from '../utils/safeStorage';
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { openCartDrawerWithSnapshot } from '../utils/cartDrawer';
+import { announceAccessibleMessage } from '../utils/accessibleMessage';
+import {
+  addCompareProduct,
+  isProductCompared,
+  MAX_COMPARE_ITEMS,
+  readCompareProductIds,
+  removeCompareProduct,
+} from '../utils/productCompare';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useHomeCatalog } from '../hooks/useHomeCatalog';
@@ -69,6 +77,11 @@ import './Home.css';
 
 const LazyHomePetGallery = React.lazy(() => import(/* webpackChunkName: "home-pet-gallery" */ '../components/HomePetGallery'));
 const LazySocialProofToast = React.lazy(() => import(/* webpackChunkName: "social-proof-toast" */ '../components/SocialProofToast'));
+const LazyProductListPreviewModal = React.lazy(() =>
+  import(/* webpackChunkName: "product-preview-modal" */ './productListModals').then((mod) => ({
+    default: mod.ProductListPreviewModal,
+  })),
+);
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -97,6 +110,8 @@ const Home: React.FC = () => {
   const [uploadingPetPhoto, setUploadingPetPhoto] = useState(false);
   const [localPetGalleryLikes, setLocalPetGalleryLikes] = useState<string[]>(() => readLocalPetGalleryLikes());
   const [wishlistedProductIds, setWishlistedProductIds] = useState<Set<number>>(new Set());
+  const [comparedProductIds, setComparedProductIds] = useState<Set<number>>(() => new Set(readCompareProductIds()));
+  const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [petPreviewItem, setPetPreviewItem] = useState<HomePetGalleryItem | null>(null);
   const petUploadInputRef = useRef<HTMLInputElement>(null);
   usePageTitle(); // commercial home SEO: bare site title, not "Brand | Brand Site"
@@ -315,6 +330,48 @@ const Home: React.FC = () => {
     setRecentlyViewedHydrated,
   });
 
+  const handleQuickPreview = useCallback((event: React.MouseEvent, product: Product) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPreviewProduct(product);
+  }, []);
+
+  const handleToggleCompare = useCallback((event: React.MouseEvent, product: Product) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (isProductCompared(product.id)) {
+      removeCompareProduct(product.id);
+      setComparedProductIds(new Set(readCompareProductIds()));
+      announceAccessibleMessage(
+        t('pages.compare.trayRemoveItem', { name: product.name || `#${product.id}` }),
+        'info',
+      );
+      return;
+    }
+    const result = addCompareProduct(product);
+    setComparedProductIds(new Set(readCompareProductIds()));
+    if (result.status === 'full') {
+      announceAccessibleMessage(t('pages.productList.compareFull', { count: MAX_COMPARE_ITEMS }), 'warning');
+      return;
+    }
+    announceAccessibleMessage(
+      result.status === 'exists' ? t('pages.productList.compareExists') : t('pages.productList.compareAdded'),
+      'success',
+    );
+  }, [t]);
+
+  const handlePreviewPrimary = useCallback((
+    event: React.MouseEvent,
+    product: Product,
+    initialOptions?: Record<string, string>,
+  ) => {
+    setPreviewProduct(null);
+    const selectedSpecs = initialOptions && Object.keys(initialOptions).length > 0
+      ? Object.entries(initialOptions).map(([key, value]) => `${key}: ${value}`).join(', ')
+      : undefined;
+    void handleQuickAddToCart(event, product, selectedSpecs ? { selectedSpecs } : undefined);
+  }, [handleQuickAddToCart]);
+
   const {
     activeCampaign: activeSeckillCampaign,
     activeState: activeSeckillState,
@@ -409,6 +466,19 @@ const Home: React.FC = () => {
       action,
     };
   });
+  useEffect(() => {
+    const syncCompareIds = () => setComparedProductIds(new Set(readCompareProductIds()));
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'shop-product-compare') syncCompareIds();
+    };
+    window.addEventListener('shop:compare-updated', syncCompareIds);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('shop:compare-updated', syncCompareIds);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
   const productCardCommonProps = {
     t,
     formatPrice,
@@ -417,7 +487,10 @@ const Home: React.FC = () => {
     openProduct,
     handleQuickAddToCart,
     handleQuickWishlist,
+    handleQuickPreview,
+    handleToggleCompare,
     wishlistedProductIds,
+    comparedProductIds,
   };
 
   if (loading) {
@@ -561,6 +634,31 @@ const Home: React.FC = () => {
       <React.Suspense fallback={null}>
         <LazySocialProofToast />
       </React.Suspense>
+      {previewProduct ? (
+        <React.Suspense fallback={null}>
+          <LazyProductListPreviewModal
+            product={previewProduct}
+            productName={homeProductName(previewProduct)}
+            topCategoryName={previewProduct.categoryName || t('nav.products')}
+            language={language}
+            wishlisted={wishlistedProductIds.has(previewProduct.id)}
+            stockAlerted={false}
+            formatMoney={formatPrice}
+            t={t}
+            onClose={() => setPreviewProduct(null)}
+            onPrimary={handlePreviewPrimary}
+            onStockAlert={(_event, product) => {
+              setPreviewProduct(null);
+              openProduct(product.id);
+            }}
+            onViewDetails={(productId) => {
+              setPreviewProduct(null);
+              openProduct(productId);
+            }}
+            onWishlistToggle={handleQuickWishlist}
+          />
+        </React.Suspense>
+      ) : null}
     </div>
   );
 };

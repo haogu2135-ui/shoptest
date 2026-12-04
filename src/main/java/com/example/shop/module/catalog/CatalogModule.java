@@ -1,5 +1,6 @@
 package com.example.shop.module.catalog;
 
+import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.SearchSuggestResponse;
 import com.example.shop.entity.Product;
@@ -31,4 +32,8 @@ public interface CatalogModule {
     List<Product> findPersonalizedRecommendations(Long userId);
 
     SearchSuggestResponse suggest(String query, int limit);
+
+    default ProductFacetsResponse getPublicProductFacets(ProductListQuery query) {
+        return ProductFacetsResponse.empty();
+    }
 }

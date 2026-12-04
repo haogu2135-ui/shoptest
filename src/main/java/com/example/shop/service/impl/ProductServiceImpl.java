@@ -3,6 +3,7 @@ package com.example.shop.service.impl;
 import com.example.shop.dto.AdminProductBatchStockRequest;
 import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.BoughtTogetherProductResponse;
+import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.ProductListQuery;
@@ -130,6 +131,11 @@ public class ProductServiceImpl implements ProductService {
     private static final List<String> CJK_PET_PREFIXES = List.of("宠物", "狗", "犬", "猫");
     private static final Set<String> INVENTORY_LEVELS = Set.of("out", "critical", "low", "healthy");
     private static final int HARD_LEGACY_PRODUCT_LIST_LIMIT = 500;
+    private static final int HARD_FACET_SCAN_LIMIT = 1_000;
+    private static final int MAX_FACET_VALUES_PER_GROUP = 20;
+    private static final BigDecimal FACET_RATING_FOUR = new BigDecimal("4.0");
+    private static final BigDecimal FACET_RATING_THREE = new BigDecimal("3.0");
+    private static final Pattern FACET_VALUE_SPLIT_PATTERN = Pattern.compile("\\s*[,/;\\u3001]+\\s*");
     private static final int HARD_PRODUCT_IMPORT_CATEGORY_PAGE_SIZE = 1_000;
     private static final int MAX_CATEGORY_TREE_DEPTH = 10;
     private static final int HARD_PRODUCT_IMPORT_VARIANT_SCAN_ROWS = 5_000;
@@ -276,6 +282,7 @@ public class ProductServiceImpl implements ProductService {
     private final AtomicLong productSearchCacheEpoch = new AtomicLong(0L);
     private final ConcurrentMap<String, CompletableFuture<List<Product>>> inFlightProductLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<Page<Product>>> inFlightProductPageLoads = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<ProductFacetsResponse>> inFlightProductFacetLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<List<BoughtTogetherProductResponse>>> inFlightFbtLoads = new ConcurrentHashMap<>();
 
     @Override
@@ -318,6 +325,122 @@ public class ProductServiceImpl implements ProductService {
         return getCachedProductPage(cacheKey, () -> findPublicProductPageUncached(normalizedQuery, normalizedKeyword));
     }
 
+    @Override
+    public ProductFacetsResponse getPublicProductFacets(ProductListQuery query) {
+        ProductListQuery normalizedQuery = query == null ? new ProductListQuery() : query;
+        String normalizedKeyword = normalizeSearchText(normalizedQuery.getKeyword());
+        String cacheKey = productFacetsCacheKey(normalizedQuery, normalizedKeyword);
+        return getCachedProductFacets(cacheKey, () -> computePublicProductFacets(normalizedQuery, normalizedKeyword));
+    }
+
+    private ProductFacetsResponse computePublicProductFacets(ProductListQuery normalizedQuery, String normalizedKeyword) {
+        BigDecimal minPrice = normalizeMinPrice(normalizedQuery.getMinPrice());
+        BigDecimal maxPrice = normalizeMaxPrice(normalizedQuery.getMaxPrice());
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            return ProductFacetsResponse.empty();
+        }
+        Set<Long> categoryIds = selectedCategoryIds(normalizedQuery);
+        KeywordSearchScope keywordSearchScope = resolveKeywordSearchScope(normalizedKeyword);
+        String normalizedStatus = normalizePublicStatusFilter(normalizedQuery.getStatus());
+        String normalizedCollection = normalizePublicCollection(normalizedQuery.getCollection());
+        Set<Long> collectionCategoryIds = smartDeviceCollectionCategoryIds(normalizedCollection);
+        Page<Product> matchedPage = productRepository.findAll(publicProductSpecification(
+                normalizedQuery,
+                keywordSearchScope,
+                categoryIds,
+                normalizedCollection,
+                collectionCategoryIds,
+                minPrice,
+                maxPrice,
+                normalizedStatus,
+                false), PageRequest.of(0, HARD_FACET_SCAN_LIMIT, Sort.by(Sort.Direction.ASC, "id")));
+        List<Product> products = matchedPage == null ? List.of() : matchedPage.getContent();
+        long totalMatching = matchedPage == null ? 0L : matchedPage.getTotalElements();
+        if (products.isEmpty()) {
+            return new ProductFacetsResponse(
+                    totalMatching,
+                    null,
+                    null,
+                    0L,
+                    0L,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    ProductFacetsResponse.defaultRatingThresholds());
+        }
+
+        BigDecimal observedMinPrice = null;
+        BigDecimal observedMaxPrice = null;
+        long inStockCount = 0L;
+        long discountCount = 0L;
+        long rating4Plus = 0L;
+        long rating3Plus = 0L;
+        Map<String, FacetBucket> brandBuckets = new LinkedHashMap<>();
+        Map<String, FacetBucket> petSizeBuckets = new LinkedHashMap<>();
+        Map<String, FacetBucket> materialBuckets = new LinkedHashMap<>();
+        Map<String, FacetBucket> colorBuckets = new LinkedHashMap<>();
+
+        for (Product product : products) {
+            if (product == null) {
+                continue;
+            }
+            BigDecimal effectivePrice = effectivePrice(product);
+            if (effectivePrice != null && effectivePrice.compareTo(BigDecimal.ZERO) > 0) {
+                if (observedMinPrice == null || effectivePrice.compareTo(observedMinPrice) < 0) {
+                    observedMinPrice = effectivePrice;
+                }
+                if (observedMaxPrice == null || effectivePrice.compareTo(observedMaxPrice) > 0) {
+                    observedMaxPrice = effectivePrice;
+                }
+            }
+            if (product.getStock() != null && product.getStock() > 0) {
+                inStockCount++;
+            }
+            if (hasActiveDiscount(product)) {
+                discountCount++;
+            }
+            BigDecimal rating = product.getAverageRating() == null ? BigDecimal.ZERO : product.getAverageRating();
+            if (rating.compareTo(FACET_RATING_FOUR) >= 0) {
+                rating4Plus++;
+            }
+            if (rating.compareTo(FACET_RATING_THREE) >= 0) {
+                rating3Plus++;
+            }
+            if (product.getBrand() != null && !product.getBrand().isBlank()) {
+                addFacetBucket(brandBuckets, product.getBrand().trim());
+            }
+            Map<String, String> specs = product.getSpecificationsMap();
+            if (specs != null && !specs.isEmpty()) {
+                for (String value : extractFacetSpecValues(specs, PET_SIZE_SPEC_KEYS)) {
+                    addFacetBucket(petSizeBuckets, value);
+                }
+                for (String value : extractFacetSpecValues(specs, MATERIAL_SPEC_KEYS)) {
+                    addFacetBucket(materialBuckets, value);
+                }
+                for (String value : extractFacetSpecValues(specs, COLOR_SPEC_KEYS)) {
+                    addFacetBucket(colorBuckets, value);
+                }
+            }
+        }
+
+        Map<String, Long> ratingThresholds = new LinkedHashMap<>();
+        ratingThresholds.put("4", rating4Plus);
+        ratingThresholds.put("3", rating3Plus);
+
+        return new ProductFacetsResponse(
+                totalMatching,
+                observedMinPrice,
+                observedMaxPrice,
+                inStockCount,
+                discountCount,
+                toBrandFacetItems(brandBuckets),
+                toValueFacetItems(petSizeBuckets),
+                toValueFacetItems(materialBuckets),
+                toValueFacetItems(colorBuckets),
+                ratingThresholds);
+    }
+
     private Page<Product> findPublicProductPageUncached(ProductListQuery normalizedQuery, String normalizedKeyword) {
         int normalizedPage = normalizeProductPage(normalizedQuery.getPage());
         int normalizedSize = normalizeProductPageSize(normalizedQuery.getSize());
@@ -352,6 +475,27 @@ public class ProductServiceImpl implements ProductService {
                                                               BigDecimal minPrice,
                                                               BigDecimal maxPrice,
                                                               String normalizedStatus) {
+        return publicProductSpecification(
+                query,
+                keywordSearchScope,
+                categoryIds,
+                normalizedCollection,
+                collectionCategoryIds,
+                minPrice,
+                maxPrice,
+                normalizedStatus,
+                true);
+    }
+
+    private Specification<Product> publicProductSpecification(ProductListQuery query,
+                                                              KeywordSearchScope keywordSearchScope,
+                                                              Set<Long> categoryIds,
+                                                              String normalizedCollection,
+                                                              Set<Long> collectionCategoryIds,
+                                                              BigDecimal minPrice,
+                                                              BigDecimal maxPrice,
+                                                              String normalizedStatus,
+                                                              boolean applyRanking) {
         return (root, criteriaQuery, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(criteriaBuilder.or(
@@ -403,7 +547,9 @@ public class ProductServiceImpl implements ProductService {
             if (keywordSearchScope != null && !keywordSearchScope.isEmpty()) {
                 predicates.add(publicKeywordPredicate(criteriaBuilder, root, keywordSearchScope));
             }
-            applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
+            if (applyRanking) {
+                applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
+            }
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }
@@ -963,7 +1109,9 @@ public class ProductServiceImpl implements ProductService {
                         ? criteriaBuilder.disjunction()
                         : criteriaBuilder.or(keywordPredicates.toArray(new Predicate[0])));
             }
-            applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
+            if (applyRanking) {
+                applyProductPageRanking(criteriaQuery, criteriaBuilder, root, query.getSort());
+            }
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }
@@ -2036,6 +2184,25 @@ public class ProductServiceImpl implements ProductService {
 
     private String productPageCacheKey(ProductListQuery query, String normalizedKeyword) {
         return "public:page:" + productListCacheKey(query, normalizedKeyword).substring("public:list:".length());
+    }
+
+    private String productFacetsCacheKey(ProductListQuery query, String normalizedKeyword) {
+        return "public:facets:"
+                + "kw=" + normalizedKeyword
+                + ":category=" + stringValue(query.getCategoryId())
+                + ":includeChildren=" + stringValue(query.getIncludeChildren())
+                + ":discount=" + query.getDiscount()
+                + ":featured=" + query.getFeatured()
+                + ":brand=" + normalizeCacheText(query.getBrand())
+                + ":inStockOnly=" + query.getInStockOnly()
+                + ":minRating=" + moneyKey(query.getMinRating())
+                + ":min=" + moneyKey(query.getMinPrice())
+                + ":max=" + moneyKey(query.getMaxPrice())
+                + ":petSizes=" + listKey(query.getPetSizes())
+                + ":materials=" + listKey(query.getMaterials())
+                + ":colors=" + listKey(query.getColors())
+                + ":collection=" + normalizeCacheText(normalizePublicCollection(query.getCollection()))
+                + ":status=" + normalizeCacheText(query.getStatus());
     }
 
     private String productListCacheKey(ProductListQuery query, String normalizedKeyword) {
@@ -4878,6 +5045,61 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    private ProductFacetsResponse getCachedProductFacets(String cacheKey, ProductFacetsLoader loader) {
+        long searchCacheTtlMs = runtimeConfig == null ? 0L : runtimeConfig.getLong("product.search-cache-ttl-ms", 30000);
+        long normalizedTtlMs = Math.max(0, searchCacheTtlMs);
+        if (normalizedTtlMs <= 0) {
+            return loader.load();
+        }
+        long now = System.currentTimeMillis();
+        synchronized (productSearchCacheLock) {
+            ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+            if (cached != null && cached.isFacetsEntry() && now - cached.createdAt <= normalizedTtlMs) {
+                return cached.facets;
+            }
+        }
+        CompletableFuture<ProductFacetsResponse> newFuture = new CompletableFuture<>();
+        CompletableFuture<ProductFacetsResponse> existingFuture = inFlightProductFacetLoads.putIfAbsent(cacheKey, newFuture);
+        if (existingFuture != null) {
+            return awaitInFlightLoad(existingFuture);
+        }
+        try {
+            long epochBeforeLoad;
+            synchronized (productSearchCacheLock) {
+                ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+                if (cached != null && cached.isFacetsEntry() && System.currentTimeMillis() - cached.createdAt <= normalizedTtlMs) {
+                    newFuture.complete(cached.facets);
+                    return cached.facets;
+                }
+                epochBeforeLoad = productSearchCacheEpoch.get();
+            }
+            ProductFacetsResponse facets = loader.load();
+            ProductFacetsResponse safeFacets = facets == null ? ProductFacetsResponse.empty() : facets;
+            long completedAt = System.currentTimeMillis();
+            synchronized (productSearchCacheLock) {
+                if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                    if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                        evictOldestProductSearchCacheEntry();
+                    }
+                    productSearchCache.put(cacheKey, ProductSearchCacheEntry.facets(completedAt, safeFacets));
+                }
+            }
+            newFuture.complete(safeFacets);
+            return safeFacets;
+        } catch (Throwable ex) {
+            newFuture.completeExceptionally(ex);
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            if (ex instanceof Error) {
+                throw (Error) ex;
+            }
+            throw new IllegalStateException("Product facets cache load failed", ex);
+        } finally {
+            inFlightProductFacetLoads.remove(cacheKey, newFuture);
+        }
+    }
+
     private <T> T awaitInFlightLoad(CompletableFuture<T> future) {
         try {
             return future.join();
@@ -5028,6 +5250,9 @@ public class ProductServiceImpl implements ProductService {
                                                             boolean featuredCandidate,
                                                             boolean discountCandidate,
                                                             boolean publicCandidate) {
+        if (cacheKey.startsWith("public:facets:")) {
+            return true;
+        }
         if (productId != null && (entry.containsProductId(productId)
                 || cacheKey.startsWith("related:" + productId + ":")
                 || cacheKey.startsWith("fbt:" + productId + ":"))) {
@@ -5110,36 +5335,110 @@ public class ProductServiceImpl implements ProductService {
         List<BoughtTogetherProductResponse> load();
     }
 
+    @FunctionalInterface
+    private interface ProductFacetsLoader {
+        ProductFacetsResponse load();
+    }
+
+    private static class FacetBucket {
+        private final String displayLabel;
+        private long count;
+
+        private FacetBucket(String displayLabel) {
+            this.displayLabel = displayLabel;
+        }
+    }
+
+    private void addFacetBucket(Map<String, FacetBucket> buckets, String label) {
+        if (label == null || label.isBlank()) {
+            return;
+        }
+        String trimmed = label.trim();
+        String key = trimmed.toLowerCase(Locale.ROOT);
+        FacetBucket bucket = buckets.computeIfAbsent(key, ignored -> new FacetBucket(trimmed));
+        bucket.count++;
+    }
+
+    private Collection<String> extractFacetSpecValues(Map<String, String> specs, List<String> specKeys) {
+        Map<String, String> uniquePerProduct = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : specs.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null || entry.getValue().isBlank()) {
+                continue;
+            }
+            String normalizedKey = entry.getKey().trim().toLowerCase(Locale.ROOT);
+            if (!specKeys.contains(normalizedKey)) {
+                continue;
+            }
+            String[] parts = FACET_VALUE_SPLIT_PATTERN.split(entry.getValue().trim());
+            for (String part : parts) {
+                if (part == null) {
+                    continue;
+                }
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    uniquePerProduct.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+                }
+            }
+        }
+        return uniquePerProduct.values();
+    }
+
+    private List<ProductFacetsResponse.BrandFacetItem> toBrandFacetItems(Map<String, FacetBucket> buckets) {
+        return buckets.values().stream()
+                .sorted(Comparator.comparingLong((FacetBucket b) -> b.count).reversed()
+                        .thenComparing(b -> b.displayLabel, String.CASE_INSENSITIVE_ORDER))
+                .limit(MAX_FACET_VALUES_PER_GROUP)
+                .map(b -> new ProductFacetsResponse.BrandFacetItem(b.displayLabel, b.count))
+                .collect(Collectors.toList());
+    }
+
+    private List<ProductFacetsResponse.ValueFacetItem> toValueFacetItems(Map<String, FacetBucket> buckets) {
+        return buckets.values().stream()
+                .sorted(Comparator.comparingLong((FacetBucket b) -> b.count).reversed()
+                        .thenComparing(b -> b.displayLabel, String.CASE_INSENSITIVE_ORDER))
+                .limit(MAX_FACET_VALUES_PER_GROUP)
+                .map(b -> new ProductFacetsResponse.ValueFacetItem(b.displayLabel, b.count))
+                .collect(Collectors.toList());
+    }
+
     private static class ProductSearchCacheEntry {
         private final long createdAt;
         private final List<Product> products;
         private final Long totalElements;
         private final Pageable pageable;
         private final List<BoughtTogetherProductResponse> boughtTogetherItems;
+        private final ProductFacetsResponse facets;
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products) {
-            this(createdAt, products, null, null, null);
+            this(createdAt, products, null, null, null, null);
         }
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products, Long totalElements, Pageable pageable) {
-            this(createdAt, products, totalElements, pageable, null);
+            this(createdAt, products, totalElements, pageable, null, null);
         }
 
         private ProductSearchCacheEntry(long createdAt,
                                         List<Product> products,
                                         Long totalElements,
                                         Pageable pageable,
-                                        List<BoughtTogetherProductResponse> boughtTogetherItems) {
+                                        List<BoughtTogetherProductResponse> boughtTogetherItems,
+                                        ProductFacetsResponse facets) {
             this.createdAt = createdAt;
             this.products = products == null ? List.of() : products;
             this.totalElements = totalElements;
             this.pageable = pageable;
             this.boughtTogetherItems = boughtTogetherItems;
+            this.facets = facets;
         }
 
         private static ProductSearchCacheEntry boughtTogether(long createdAt,
                                                               List<BoughtTogetherProductResponse> items) {
-            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, items == null ? List.of() : items);
+            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, items == null ? List.of() : items, null);
+        }
+
+        private static ProductSearchCacheEntry facets(long createdAt, ProductFacetsResponse facets) {
+            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, null,
+                    facets == null ? ProductFacetsResponse.empty() : facets);
         }
 
         private boolean isPageEntry() {
@@ -5148,6 +5447,10 @@ public class ProductServiceImpl implements ProductService {
 
         private boolean isBoughtTogetherEntry() {
             return boughtTogetherItems != null;
+        }
+
+        private boolean isFacetsEntry() {
+            return facets != null;
         }
 
         private boolean containsProductId(Long productId) {

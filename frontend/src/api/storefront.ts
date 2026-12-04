@@ -10,11 +10,14 @@ import type {
   CartMergeItemPayload,
   CartMergeResponse,
   CartSpecsUpdateResponse,
+  CatalogFacetsResponse,
   Category,
   CategoryPublic,
   ClaimableGuestOrdersResponse,
   CouponPublic,
   CouponQuote,
+  CustomerQuestionPage,
+  CustomerReviewPage,
   GuestOrderClaimRequest,
   GuestOrderClaimResponse,
   GuestOrderCredentials,
@@ -29,6 +32,7 @@ import type {
   OrderCustomer,
   OrderInvoicePayload,
   OrderItemCustomer,
+  OrderMySummary,
   OrderReorderResponse,
   OrderReturnItemSelection,
   OrderReturnRequestPayload,
@@ -46,6 +50,7 @@ import type {
   PublicReview,
   ReturnPreviewResponse,
   ReviewHelpfulToggleResponse,
+  ReviewReportResponse,
   ReviewSortOption,
   ReviewStatsSummary,
   ReviewUpdatePayload,
@@ -280,6 +285,16 @@ export const productApi = {
                     return normalized;
                 }), options);
     },
+    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+        const normalizedKeyword = normalizeTextParam(keyword, 120);
+        const normalizedCategoryId = normalizePositiveInt(categoryId);
+        const params = new URLSearchParams();
+        if (normalizedKeyword) params.append('keyword', normalizedKeyword);
+        if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
+        if (discount) params.append('discount', 'true');
+        appendProductListFilterParams(params, filters);
+        return api.get<CatalogFacetsResponse>('/products/facets', anonymousGetConfig({ params }, options));
+    },
     getFinderCandidates: (keywords: string[] = [], limit = 36, options?: ApiRequestOptions) => {
         const normalizedKeywords = normalizeStringListParam(keywords, 12, 80);
         const normalizedLimit = normalizeBoundedPositiveInt(limit, 36, 60);
@@ -481,6 +496,16 @@ export const searchApi = {
         params.append('size', String(normalizedSize));
         return api.get<ProductPublicPage | ProductPublic[]>('/search', anonymousGetConfig({ params }, options))
             .then((response) => normalizeProductPublicPageResponse(response));
+    },
+    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+        const normalizedKeyword = normalizeTextParam(keyword, 120);
+        const normalizedCategoryId = normalizePositiveInt(categoryId);
+        const params = new URLSearchParams();
+        if (normalizedKeyword) params.append('q', normalizedKeyword);
+        if (normalizedCategoryId) params.append('categoryId', normalizedCategoryId.toString());
+        if (discount) params.append('discount', 'true');
+        appendProductListFilterParams(params, filters);
+        return api.get<CatalogFacetsResponse>('/search/facets', anonymousGetConfig({ params }, options));
     },
 };
 
@@ -784,14 +809,25 @@ export const orderApi = {
     },
     getByUser: (_userId: number, options?: ApiRequestOptions) => api.get<OrderCustomer[]>('/orders/me', withRequestOptions({}, options)).then(withArrayData),
     getMine: (options?: ApiRequestOptions) => api.get<OrderCustomer[]>('/orders/me', withRequestOptions({}, options)).then(withArrayData),
-    getMinePage: (params?: { page?: number; size?: number }, options?: ApiRequestOptions) => {
+    getMinePage: (params?: { page?: number; size?: number; status?: string; keyword?: string }, options?: ApiRequestOptions) => {
         const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
         const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
+        const status = normalizeTextParam(params?.status, 40).toUpperCase();
+        const keyword = normalizeTextParam(params?.keyword, 120);
         return api.get<CustomerOrderPage | OrderCustomer[]>(
             '/orders/me',
-            withRequestOptions({ params: { page, size } }, options),
+            withRequestOptions({
+                params: {
+                    page,
+                    size,
+                    ...(status ? { status } : {}),
+                    ...(keyword ? { keyword } : {}),
+                },
+            }, options),
         ).then((response) => normalizeCustomerOrderPageResponse(response, page, size));
     },
+    getMySummary: (options?: ApiRequestOptions) =>
+        api.get<OrderMySummary>('/orders/me/summary', withRequestOptions({}, options)),
     getMineByOrderNo: (orderNo: string, options?: ApiRequestOptions) => {
         const normalizedOrderNo = normalizeOrderTrackingNumber(orderNo);
         if (!normalizedOrderNo) {
@@ -863,6 +899,7 @@ export const orderApi = {
         shippingAddress: string;
         paymentMethod: string;
         userCouponId?: number | null;
+        couponCode?: string | null;
         autoSelectCoupon?: boolean;
         recipientName?: string;
         recipientPhone?: string;
@@ -876,6 +913,7 @@ export const orderApi = {
         taxRegime?: string | null;
     }, options?: CheckoutRequestOptions) => {
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
+        const normalizedCouponCode = normalizeTextParam(payload.couponCode, MAX_COUPON_CODE_LENGTH).toUpperCase();
         return api.post<OrderCustomer>('/orders/checkout/me', {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
             shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
@@ -883,7 +921,8 @@ export const orderApi = {
             recipientPhone: normalizeTextParam(payload.recipientPhone, 60),
             contactEmail: normalizeEmailParam(payload.contactEmail),
             paymentMethod: normalizeTextParam(payload.paymentMethod, 40),
-            userCouponId: normalizePositiveInt(payload.userCouponId) || null,
+            userCouponId: normalizedCouponCode ? null : (normalizePositiveInt(payload.userCouponId) || null),
+            ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
             ...(payload.autoSelectCoupon !== undefined ? { autoSelectCoupon: Boolean(payload.autoSelectCoupon) } : {}),
             ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
             ...normalizeOptionalCheckoutInvoiceFields(payload),
@@ -1195,10 +1234,12 @@ export const couponApi = {
     },
     getByUser: (_userId: number, options?: ApiRequestOptions) => cachedGet(userCouponCache, userCouponRequests, `mine:${currentUserCacheKey()}`, COUPON_CACHE_MS, () => api.get<UserCoupon[]>('/coupons/me', withRequestOptions({}, cacheLoaderOptions(options))).then(withArrayData), options),
     getAvailableByUser: (_userId: number, options?: ApiRequestOptions) => cachedGet(userCouponCache, userCouponRequests, `available:${currentUserCacheKey()}`, COUPON_CACHE_MS, () => api.get<UserCoupon[]>('/coupons/me/available', withRequestOptions({}, cacheLoaderOptions(options))).then(withArrayData), options),
-    quote: (payload: { cartItemIds: number[]; userCouponId?: number | null; autoSelectCoupon?: boolean }, options?: ApiRequestOptions) => {
+    quote: (payload: { cartItemIds: number[]; userCouponId?: number | null; couponCode?: string | null; autoSelectCoupon?: boolean }, options?: ApiRequestOptions) => {
+        const normalizedCouponCode = normalizeTextParam(payload.couponCode, MAX_COUPON_CODE_LENGTH).toUpperCase();
         const body = {
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
-            userCouponId: normalizePositiveInt(payload.userCouponId) || null,
+            userCouponId: normalizedCouponCode ? null : (normalizePositiveInt(payload.userCouponId) || null),
+            ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
             ...(payload.autoSelectCoupon !== undefined ? { autoSelectCoupon: Boolean(payload.autoSelectCoupon) } : {}),
         };
         return options
@@ -1483,6 +1524,22 @@ export const reviewApi = {
         clearReviewCache();
         clearProductCache();
     }),
+    report: (reviewId: number, reason?: string, options?: ApiRequestOptions) => {
+        const normalizedReason = normalizeTextParam(reason, 300);
+        const body = normalizedReason ? { reason: normalizedReason } : {};
+        return (options
+            ? api.post<ReviewReportResponse>(`/reviews/${toPathId(reviewId)}/report`, body, withRequestOptions({}, options))
+            : api.post<ReviewReportResponse>(`/reviews/${toPathId(reviewId)}/report`, body)
+        ).finally(() => clearReviewCache());
+    },
+    getMine: (params?: { page?: number; size?: number }, options?: ApiRequestOptions) => {
+        const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
+        const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
+        return api.get<CustomerReviewPage>(
+            '/reviews/me',
+            withRequestOptions({ params: { page, size } }, options),
+        );
+    },
 };
 
 export const stockAlertApi = {
@@ -1513,6 +1570,14 @@ export const questionApi = {
     ask: (productId: number, question: string, options?: ApiRequestOptions) =>
         api.post<ProductQuestionPublic>(`/product-questions/product/${toPathId(productId)}`, { question: normalizeTextParam(question, MAX_PRODUCT_QUESTION_LENGTH) }, withRequestOptions({}, options))
             .finally(() => clearQuestionCache(toPathId(productId))),
+    getMine: (params?: { page?: number; size?: number }, options?: ApiRequestOptions) => {
+        const page = normalizeNonNegativeIntParam(params?.page, 0, 100_000);
+        const size = normalizeBoundedPositiveInt(params?.size, 20, 100);
+        return api.get<CustomerQuestionPage>(
+            '/product-questions/me',
+            withRequestOptions({ params: { page, size } }, options),
+        );
+    },
 };
 
 export const categoryApi = {

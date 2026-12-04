@@ -1,5 +1,6 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicPageResponse;
@@ -71,6 +72,71 @@ public class SearchController {
         validateExplicitBlankSearch(q, keyword, search, resolvedKeyword, categoryId, discount, featured,
                 brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color, collection);
 
+        ProductListQuery query = buildSearchQuery(
+                resolvedKeyword, categoryId, includeChildren, discount, featured, brand,
+                inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
+                petSize, material, color, collection, safePage, safeSize, sort);
+        ProductListQueryValidator.validate(query);
+        Page<Product> result = productService.findPublicProductPage(query);
+        return ResponseEntity.ok(ProductPublicPageResponse.of(
+                toPublicListItems(result.getContent()),
+                result.getTotalElements(),
+                result.getNumber(),
+                result.getSize()));
+    }
+
+    @GetMapping("/search/facets")
+    public ResponseEntity<ProductFacetsResponse> searchProductFacets(
+            @RequestParam(required = false, name = "q") String q,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Boolean includeChildren,
+            @RequestParam(required = false) Boolean discount,
+            @RequestParam(required = false) Boolean featured,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) Boolean inStockOnly,
+            @RequestParam(required = false) BigDecimal minRating,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false, name = "price_min") BigDecimal priceMin,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false, name = "price_max") BigDecimal priceMax,
+            @RequestParam(required = false) List<String> petSize,
+            @RequestParam(required = false) List<String> material,
+            @RequestParam(required = false) List<String> color,
+            @RequestParam(required = false) String collection) {
+        String resolvedKeyword = resolveKeyword(keyword, q, search);
+        validateExplicitBlankSearch(q, keyword, search, resolvedKeyword, categoryId, discount, featured,
+                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color, collection);
+
+        ProductListQuery query = buildSearchQuery(
+                resolvedKeyword, categoryId, includeChildren, discount, featured, brand,
+                inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
+                petSize, material, color, collection, DEFAULT_SEARCH_PAGE, DEFAULT_SEARCH_PAGE_SIZE, null);
+        ProductListQueryValidator.validate(query);
+        return ResponseEntity.ok(productService.getPublicProductFacets(query));
+    }
+
+    private ProductListQuery buildSearchQuery(
+            String resolvedKeyword,
+            Long categoryId,
+            Boolean includeChildren,
+            Boolean discount,
+            Boolean featured,
+            String brand,
+            Boolean inStockOnly,
+            BigDecimal minRating,
+            BigDecimal minPrice,
+            BigDecimal priceMin,
+            BigDecimal maxPrice,
+            BigDecimal priceMax,
+            List<String> petSize,
+            List<String> material,
+            List<String> color,
+            String collection,
+            int page,
+            int size,
+            String sort) {
         ProductListQuery query = new ProductListQuery();
         query.setKeyword(resolvedKeyword);
         query.setCategoryId(categoryId);
@@ -86,16 +152,10 @@ public class SearchController {
         query.setMaterials(material);
         query.setColors(color);
         query.setCollection(collection);
-        query.setPage(safePage);
-        query.setSize(safeSize);
+        query.setPage(page);
+        query.setSize(size);
         query.setSort(sort);
-        ProductListQueryValidator.validate(query);
-        Page<Product> result = productService.findPublicProductPage(query);
-        return ResponseEntity.ok(ProductPublicPageResponse.of(
-                toPublicListItems(result.getContent()),
-                result.getTotalElements(),
-                result.getNumber(),
-                result.getSize()));
+        return query;
     }
 
     private String resolveKeyword(String keyword, String q, String search) {

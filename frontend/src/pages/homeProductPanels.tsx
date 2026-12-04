@@ -26,7 +26,10 @@ export type HomeProductCardCommonProps = Pick<
   | 'openProduct'
   | 'handleQuickAddToCart'
   | 'handleQuickWishlist'
+  | 'handleQuickPreview'
+  | 'handleToggleCompare'
   | 'wishlistedProductIds'
+  | 'comparedProductIds'
 >;
 
 export type HomeRecentlyViewedEntry = {

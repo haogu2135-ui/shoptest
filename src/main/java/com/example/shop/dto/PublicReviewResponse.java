@@ -21,6 +21,7 @@ public class PublicReviewResponse {
     private boolean editableByCurrentUser;
     private int helpfulCount;
     private boolean userHasVoted;
+    private boolean userHasReported;
     private String selectedSpecs;
 
     public static PublicReviewResponse from(Review review, Long currentUserId) {
@@ -47,6 +48,15 @@ public class PublicReviewResponse {
                                             boolean userHasVoted,
                                             boolean editableByCurrentUser,
                                             String selectedSpecs) {
+        return from(review, currentUserId, userHasVoted, false, editableByCurrentUser, selectedSpecs);
+    }
+
+    public static PublicReviewResponse from(Review review,
+                                            Long currentUserId,
+                                            boolean userHasVoted,
+                                            boolean userHasReported,
+                                            boolean editableByCurrentUser,
+                                            String selectedSpecs) {
         PublicReviewResponse response = new PublicReviewResponse();
         if (review == null) {
             return response;
@@ -65,6 +75,7 @@ public class PublicReviewResponse {
         response.setEditableByCurrentUser(editableByCurrentUser);
         response.setHelpfulCount(Math.max(0, review.getHelpfulCount()));
         response.setUserHasVoted(userHasVoted);
+        response.setUserHasReported(userHasReported);
         String trimmedSpecs = selectedSpecs == null ? null : selectedSpecs.trim();
         response.setSelectedSpecs(trimmedSpecs == null || trimmedSpecs.isEmpty() ? null : trimmedSpecs);
         return response;
@@ -191,6 +202,14 @@ public class PublicReviewResponse {
 
     public void setUserHasVoted(boolean userHasVoted) {
         this.userHasVoted = userHasVoted;
+    }
+
+    public boolean isUserHasReported() {
+        return userHasReported;
+    }
+
+    public void setUserHasReported(boolean userHasReported) {
+        this.userHasReported = userHasReported;
     }
 
     public String getSelectedSpecs() {

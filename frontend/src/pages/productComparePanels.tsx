@@ -15,6 +15,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import SkeletonLoader from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   compareImageFallback,
   buildCompareDifferenceSignals,
@@ -335,6 +336,14 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
 
   return (
     <div className="product-compare-page">
+      <ShopBreadcrumb
+        ariaLabel={t('pages.compare.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'products', label: t('pages.productList.title'), path: '/products' },
+          { key: 'compare', label: t('pages.compare.title') },
+        ]}
+      />
       <section className="product-compare-page__shell" aria-label={t('pages.compare.title')}>
         <div className="product-compare__header">
           <div>

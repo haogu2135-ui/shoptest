@@ -12,6 +12,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import { ProductCardSkeleton } from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   buildBrowsingHistoryItemActionLabels,
   fallbackImage,
@@ -138,6 +139,14 @@ export const BrowsingHistoryMainPanels: React.FC<BrowsingHistoryPanelsProps> = (
 
   return (
     <div className={`browsing-history browsing-history--${language}${!hasHistory ? ' browsing-history--empty' : ''}`}>
+      <ShopBreadcrumb
+        ariaLabel={t('pages.browsingHistory.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'products', label: t('pages.productList.title'), path: '/products' },
+          { key: 'browsingHistory', label: t('pages.browsingHistory.title') },
+        ]}
+      />
       <section className="browsing-history__hero">
         <div>
           <span className="browsing-history__eyebrow">

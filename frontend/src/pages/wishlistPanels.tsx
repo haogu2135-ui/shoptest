@@ -20,6 +20,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import { ProductCardSkeleton } from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   WISHLIST_LOGIN_REQUIRED_MESSAGE_KEY,
   getLowStockCount,
@@ -421,6 +422,14 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
 
   return (
   <div className={`wishlist-page wishlist-page--${language} wishlist-page--withMobileAction`}>
+    <ShopBreadcrumb
+      ariaLabel={t('pages.wishlist.pageTitle')}
+      items={[
+        { key: 'home', label: t('nav.ariaHome'), path: '/' },
+        { key: 'products', label: t('pages.productList.title'), path: '/products' },
+        { key: 'wishlist', label: t('pages.wishlist.pageTitle') },
+      ]}
+    />
     {loadError ? (
       <ShopAlert
         className="wishlist-page__loadAlert"

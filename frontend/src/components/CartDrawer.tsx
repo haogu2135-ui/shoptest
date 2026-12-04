@@ -25,12 +25,15 @@ import {
   getActiveSavedForLaterItems,
   getSavedForLaterItems,
   loadSavedForLaterItems,
+  moveSavedItemToCartAccountAware,
+  removeSavedForLaterItem,
   removeSavedItemAccountAware,
   replaceSavedForLaterItems,
   SAVE_FOR_LATER_STORAGE_KEY,
   saveCartItemForLater,
   saveItemForLaterAccountAware,
   syncGuestSavedItemsToAccount,
+  type SavedForLaterItem,
   type SaveForLaterUpdatedEventDetail,
 } from '../utils/saveForLater';
 import { getNearestCartBenefitTarget, isGiftUnlocked } from '../utils/cartBenefits';
@@ -151,7 +154,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const [checkoutPaymentSubmitting, setCheckoutPaymentSubmitting] = useState<string | null>(null);
   const [updatingQuantityIds, setUpdatingQuantityIds] = useState<Record<number, boolean>>({});
   const [savingForLaterIds, setSavingForLaterIds] = useState<Record<number, boolean>>({});
+  const [savedForLaterItems, setSavedForLaterItems] = useState<SavedForLaterItem[]>(() => getActiveSavedForLaterItems());
   const [savedForLaterCount, setSavedForLaterCount] = useState<number>(() => getActiveSavedForLaterItems().length);
+  const [savedPreviewExpanded, setSavedPreviewExpanded] = useState(false);
+  const [restoringSavedIds, setRestoringSavedIds] = useState<Record<number, boolean>>({});
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
   const [walletCoupons, setWalletCoupons] = useState<UserCoupon[]>([]);
   const [promoPanelExpanded, setPromoPanelExpanded] = useState(false);
@@ -189,6 +195,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   const handledOpenRequestRef = useRef<number | null>(null);
   const removingItemIdsRef = useRef(new Set<number>());
   const savingForLaterIdsRef = useRef(new Set<number>());
+  const restoringSavedIdsRef = useRef(new Set<number>());
   const checkoutSubmittingRef = useRef(false);
   const clearingBlockedRef = useRef(false);
   const addingSuggestedProductIdsRef = useRef(new Set<number>());
@@ -352,7 +359,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     savedForLaterAbortRef.current = null;
     if (!hasAuthenticatedCartSession()) {
       if (mountedRef.current) {
-        setSavedForLaterCount(getActiveSavedForLaterItems().length);
+        const localSaved = getActiveSavedForLaterItems();
+        setSavedForLaterItems(localSaved);
+        setSavedForLaterCount(localSaved.length);
       }
       return;
     }
@@ -365,7 +374,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     void syncPromise
       .then((savedItems) => {
         if (mountedRef.current && !abortController.signal.aborted) {
-          setSavedForLaterCount(Array.isArray(savedItems) ? savedItems.length : getActiveSavedForLaterItems().length);
+          const nextSaved = Array.isArray(savedItems) ? savedItems : getActiveSavedForLaterItems();
+          setSavedForLaterItems(nextSaved);
+          setSavedForLaterCount(nextSaved.length);
         }
       })
       .catch((error) => {
@@ -382,7 +393,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
 
   const openCart = useCallback((detailItems?: CartItem[]) => {
     setOpen(true);
-    setSavedForLaterCount(getActiveSavedForLaterItems().length);
+    const activeSaved = getActiveSavedForLaterItems();
+    setSavedForLaterItems(activeSaved);
+    setSavedForLaterCount(activeSaved.length);
     if (hasAuthenticatedCartSession()) {
       syncSavedForLaterForSession();
     }
@@ -432,12 +445,14 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     };
     const refreshSavedForLaterCount = (event?: Event) => {
       if (!mountedRef.current) return;
+      const activeSaved = getActiveSavedForLaterItems();
+      setSavedForLaterItems(activeSaved);
       const detail = (event as CustomEvent<SaveForLaterUpdatedEventDetail | undefined>)?.detail;
       if (typeof detail?.count === 'number' && Number.isFinite(detail.count)) {
         setSavedForLaterCount(Math.max(0, Math.floor(detail.count)));
         return;
       }
-      setSavedForLaterCount(getActiveSavedForLaterItems().length);
+      setSavedForLaterCount(activeSaved.length);
     };
     const handleAuthSessionChanged = (force = false) => {
       if (!mountedRef.current) return;
@@ -1263,7 +1278,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setItems(nextItems);
       }
       if (mountedRef.current) {
-        setSavedForLaterCount(getActiveSavedForLaterItems().length);
+        const activeSaved = getActiveSavedForLaterItems();
+        setSavedForLaterItems(activeSaved);
+        setSavedForLaterCount(activeSaved.length);
       }
       announceAccessibleMessage(t('pages.cart.savedForLater'), 'success');
       if (authenticated) dispatchDomEvent('shop:cart-updated', { items: nextItems || [] });
@@ -1280,7 +1297,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         replaceSavedForLaterItems(previousGuestSavedItems);
       }
       if (!mountedRef.current) return;
-      setSavedForLaterCount(getActiveSavedForLaterItems().length);
+      const activeSaved = getActiveSavedForLaterItems();
+      setSavedForLaterItems(activeSaved);
+      setSavedForLaterCount(activeSaved.length);
       announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
     } finally {
       savingForLaterIdsRef.current.delete(item.id);
@@ -1288,6 +1307,76 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setSavingForLaterIds((current) => {
           const next = { ...current };
           delete next[item.id];
+          return next;
+        });
+      }
+    }
+  };
+
+  const moveSavedItemToCart = async (savedItem: SavedForLaterItem) => {
+    if (hasStaleCartData) {
+      announceAccessibleMessage(t('pages.cart.staleDataWarning'), 'warning');
+      return;
+    }
+    if (restoringSavedIds[savedItem.id] || restoringSavedIdsRef.current.has(savedItem.id)) return;
+    restoringSavedIdsRef.current.add(savedItem.id);
+    setRestoringSavedIds((current) => ({ ...current, [savedItem.id]: true }));
+    const authenticated = hasAuthenticatedCartSession();
+    try {
+      if (authenticated) {
+        const result = await moveSavedItemToCartAccountAware(savedItem.id);
+        if (!mountedRef.current) return;
+        const nextSaved = Array.isArray(result.items) ? result.items : getActiveSavedForLaterItems();
+        setSavedForLaterItems(nextSaved);
+        setSavedForLaterCount(nextSaved.length);
+        let nextCartItems = Array.isArray(result.cartItems) ? result.cartItems : null;
+        if (!nextCartItems) {
+          const response = await cartApi.getItems(0);
+          if (!mountedRef.current) return;
+          nextCartItems = Array.isArray(response.data) ? response.data : [];
+        }
+        itemsRef.current = nextCartItems;
+        setItems(nextCartItems);
+        dispatchDomEvent('shop:cart-updated', { items: nextCartItems });
+      } else {
+        addGuestCartItem(
+          {
+            ...savedItem,
+            id: savedItem.productId,
+            name: getCartItemName(savedItem),
+            status: savedItem.productStatus,
+          },
+          savedItem.quantity,
+          savedItem.selectedSpecs,
+          savedItem.price,
+        );
+        const remaining = removeSavedForLaterItem(savedItem.id);
+        let nextCartItems = getGuestCartItems();
+        if (typeof reconcileGuestCartWithProducts === 'function') {
+          try {
+            const reconciled = await reconcileGuestCartWithProducts({ bypassCache: true });
+            if (Array.isArray(reconciled)) nextCartItems = reconciled;
+          } catch (reconcileError) {
+            reportNonBlockingError('CartDrawer.reconcileMovedSavedGuestItem', reconcileError);
+          }
+        }
+        if (!mountedRef.current) return;
+        setSavedForLaterItems(remaining);
+        setSavedForLaterCount(remaining.length);
+        itemsRef.current = nextCartItems;
+        setItems(nextCartItems);
+        dispatchDomEvent('shop:cart-updated', { items: nextCartItems });
+      }
+      announceAccessibleMessage(t('pages.cart.savedMovedToCart'), 'success');
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+    } finally {
+      restoringSavedIdsRef.current.delete(savedItem.id);
+      if (mountedRef.current) {
+        setRestoringSavedIds((current) => {
+          const next = { ...current };
+          delete next[savedItem.id];
           return next;
         });
       }
@@ -1750,18 +1839,79 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         ) : null}
 
         {savedForLaterCount > 0 ? (
-          <div className="cart-drawer__savedLinkBar" data-cart-drawer-saved-link="true">
-            <ShopButton
-              type="link"
-              className="cart-drawer__savedLinkButton"
-              icon={<ShopIcon path={SI.clock} />}
-              aria-label={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
-              title={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
-              onClick={() => closeAndGo('/cart#saved-for-later')}
-            >
-              {t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
-            </ShopButton>
-          </div>
+          <section className="cart-drawer__savedLinkBar" data-cart-drawer-saved-link="true" aria-label={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}>
+            <div className="cart-drawer__savedHeader">
+              <ShopButton
+                type="link"
+                className="cart-drawer__savedLinkButton"
+                icon={<ShopIcon path={SI.clock} />}
+                aria-expanded={savedForLaterItems.length > 0 ? savedPreviewExpanded : undefined}
+                aria-label={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+                title={t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+                onClick={() => {
+                  if (savedForLaterItems.length > 0) {
+                    setSavedPreviewExpanded((prev) => !prev);
+                  } else {
+                    closeAndGo('/cart#saved-for-later');
+                  }
+                }}
+              >
+                {t('pages.cart.savedForLaterLink', { count: savedForLaterCount })}
+              </ShopButton>
+              <ShopButton
+                type="link"
+                size="small"
+                className="cart-drawer__savedViewAll"
+                onClick={() => closeAndGo('/cart#saved-for-later')}
+              >
+                {t('common.viewAll')}
+              </ShopButton>
+            </div>
+            {savedPreviewExpanded && savedForLaterItems.length > 0 ? (
+              <ul className="cart-drawer__savedPreviewList" data-cart-drawer-saved-preview="true">
+                {savedForLaterItems.slice(0, 4).map((savedItem) => {
+                  const savedTitle = getCartItemName(savedItem);
+                  const savedSpecs = formatSelectedSpecs(savedItem.selectedSpecs);
+                  const restoring = Boolean(restoringSavedIds[savedItem.id]);
+                  const moveActionLabel = `${t('pages.cart.moveToCart')}: ${savedTitle}`;
+                  return (
+                    <li key={savedItem.id} className="cart-drawer__savedPreviewItem">
+                      <img
+                        src={resolveCartImage(savedItem.imageUrl)}
+                        alt={savedTitle}
+                        className="cart-drawer__savedPreviewThumb"
+                        onError={applyCartImageFallback}
+                      />
+                      <div className="cart-drawer__savedPreviewInfo">
+                        <button
+                          type="button"
+                          className="cart-drawer__savedPreviewName"
+                          onClick={() => closeAndGo(`/products/${savedItem.productId}`)}
+                        >
+                          {savedTitle}
+                        </button>
+                        <div className="cart-drawer__savedPreviewMeta">
+                          <span className="cart-drawer__savedPreviewPrice">{formatMoney(savedItem.price)}</span>
+                          {savedSpecs ? <span className="cart-drawer__savedPreviewSpecs">{savedSpecs}</span> : null}
+                        </div>
+                      </div>
+                      <ShopButton
+                        size="small"
+                        className="cart-drawer__savedRestoreBtn"
+                        loading={restoring}
+                        disabled={restoring || hasStaleCartData}
+                        aria-label={moveActionLabel}
+                        title={moveActionLabel}
+                        onClick={() => moveSavedItemToCart(savedItem)}
+                      >
+                        {t('pages.cart.moveToCart')}
+                      </ShopButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </section>
         ) : null}
 
         {checkoutItems.length > 0 && benefitTarget && !hasStaleCartData ? (

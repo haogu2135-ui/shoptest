@@ -12,6 +12,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import SkeletonLoader from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   buildStockAlertItemActionLabels,
   isBackInStock,
@@ -95,6 +96,14 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
 
   return (
     <div className={`stock-alerts stock-alerts-page stock-alerts--${language}`}>
+      <ShopBreadcrumb
+        ariaLabel={t('pages.stockAlerts.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'profile', label: t('pages.profile.title'), path: '/profile' },
+          { key: 'stockAlerts', label: t('pages.stockAlerts.title') },
+        ]}
+      />
       <section className="stock-alerts__shell" aria-label={t('pages.stockAlerts.title')}>
         <div className="stock-alerts__header">
           <div>

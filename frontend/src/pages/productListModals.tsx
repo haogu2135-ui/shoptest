@@ -32,6 +32,7 @@ import {
   resolveProductPrimaryImage,
   type ProductListTranslate,
 } from './productListHelpers';
+import './productPreviewModal.css';
 
 export type ProductListQuickAddModalProps = {
   formatMoney: (value?: number | null) => string;

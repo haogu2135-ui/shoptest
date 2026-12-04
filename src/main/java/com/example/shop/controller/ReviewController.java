@@ -1,9 +1,12 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.MyReviewItemResponse;
 import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.ProductReviewsResponse;
 import com.example.shop.dto.ReviewCreateRequest;
 import com.example.shop.dto.ReviewHelpfulResponse;
+import com.example.shop.dto.ReviewReportRequest;
+import com.example.shop.dto.ReviewReportResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.dto.ReviewImageUploadResponse;
 import com.example.shop.dto.PublicReviewResponse;
@@ -29,6 +32,7 @@ import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Positive;
 import javax.validation.constraints.Size;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -114,11 +118,47 @@ public class ReviewController {
         return ResponseEntity.ok(reviewService.getProductReviewSummary(productId));
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> getMyReviews(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        int safePage = safePublicReviewPage(page);
+        int safeSize = safePublicReviewSize(size);
+        List<MyReviewItemResponse> items = reviewService.getMyReviews(userDetails.getId(), safePage, safeSize);
+        long total = reviewService.countMyReviews(userDetails.getId());
+        int totalPages = total <= 0 ? 0 : (int) Math.ceil((double) total / safeSize);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", items);
+        body.put("content", items);
+        body.put("total", total);
+        body.put("totalElements", total);
+        body.put("page", safePage + 1);
+        body.put("number", safePage);
+        body.put("size", safeSize);
+        body.put("totalPages", totalPages);
+        body.put("hasNext", safePage + 1 < totalPages);
+        return ResponseEntity.ok(body);
+    }
+
     @PostMapping("/{id}/helpful")
     public ResponseEntity<ReviewHelpfulResponse> toggleHelpful(@Positive @PathVariable Long id,
                                                                Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
         return ResponseEntity.ok(reviewService.toggleHelpful(id, userDetails.getId()));
+    }
+
+    @PostMapping("/{id}/report")
+    public ResponseEntity<ReviewReportResponse> reportReview(
+            @Positive @PathVariable Long id,
+            @Valid @RequestBody(required = false) ReviewReportRequest request,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(reviewService.reportReview(
+                id,
+                userDetails.getId(),
+                request == null ? null : request.getReason()));
     }
 
     @PutMapping("/{id}")

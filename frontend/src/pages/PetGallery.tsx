@@ -22,6 +22,7 @@ import { getLocalStorageItem, hasStoredValue, setLocalStorageItem } from '../uti
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import './PetGallery.css';
 
 const PET_GALLERY_MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -496,6 +497,13 @@ const PetGallery: React.FC = () => {
 
   return (
     <div className={`pet-gallery-page pet-gallery-page--${language}`}>
+      <ShopBreadcrumb
+        ariaLabel={t('pages.petGallery.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'petGallery', label: t('pages.petGallery.title') },
+        ]}
+      />
       <section className="pet-gallery-hero">
         <div className="pet-gallery-hero__copy">
           <span className="pet-gallery-page__text pet-gallery-hero__eyebrow">{t('pages.petGallery.eyebrow')}</span>

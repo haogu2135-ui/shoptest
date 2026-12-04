@@ -1105,6 +1105,21 @@
   box-shadow: 0 10px 22px rgba(238, 77, 45, 0.28);
 }
 
+.shopee-product__quickActions .shopee-product__quickAction--preview {
+  color: #124734;
+}
+
+.shopee-product__quickActions .shopee-product__quickAction--compare {
+  color: #1e40af;
+}
+
+.shopee-product__quickActions .shopee-product__quickAction--compareActive,
+.shopee-product__quickActions .shopee-product__quickAction--compareActive:hover {
+  background: #124734;
+  color: #ffffff;
+  box-shadow: 0 10px 22px rgba(18, 71, 52, 0.28);
+}
+
 .shopee-product__quickActions button:active {
   transform: translateY(0) scale(0.96);
   box-shadow: 0 4px 10px rgba(18, 71, 52, 0.16);
@@ -1862,6 +1877,10 @@
     top: auto;
     right: 6px;
     bottom: 6px;
+    max-width: calc(100% - 12px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
     opacity: 1;
     transform: none;
   }
@@ -4856,7 +4875,9 @@ body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__stockBadge,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__original,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__signalRow,
 body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__lastViewed,
-body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions .shopee-product__quickAction--favorite {
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions .shopee-product__quickAction--favorite,
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions .shopee-product__quickAction--preview,
+body.shop-mobile-app .shop-app-shell .shopee-home .shopee-product__quickActions .shopee-product__quickAction--compare {
   display: none !important;
 }
 

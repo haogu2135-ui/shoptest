@@ -30,6 +30,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import './PetFinder.css';
 
 type PetType = 'all' | 'dog' | 'cat' | 'small';
@@ -458,6 +459,13 @@ const PetFinder: React.FC = () => {
 
   return (
     <div className="pet-finder-page">
+      <ShopBreadcrumb
+        ariaLabel={t('pages.petFinder.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'petFinder', label: t('pages.petFinder.title') },
+        ]}
+      />
       <div className="pet-finder-page__layout">
         <section className="pet-finder-page__finderCard" aria-label={t('pages.petFinder.title')}>
           <div className="pet-finder-page__finderShell">

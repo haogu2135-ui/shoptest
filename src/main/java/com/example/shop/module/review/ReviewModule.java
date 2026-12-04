@@ -1,8 +1,10 @@
 package com.example.shop.module.review;
 
+import com.example.shop.dto.MyReviewItemResponse;
 import com.example.shop.dto.ProductReviewSummaryResponse;
 import com.example.shop.dto.PublicReviewResponse;
 import com.example.shop.dto.ReviewHelpfulResponse;
+import com.example.shop.dto.ReviewReportResponse;
 import com.example.shop.dto.ReviewableOrderResponse;
 import com.example.shop.entity.Review;
 
@@ -38,4 +40,16 @@ public interface ReviewModule {
     void deleteOwnReview(Long reviewId, Long userId);
 
     List<ReviewableOrderResponse> getReviewableOrders(Long productId, Long userId);
+
+    default ReviewReportResponse reportReview(Long reviewId, Long userId, String reason) {
+        throw new UnsupportedOperationException("Review reporting is not supported");
+    }
+
+    default List<MyReviewItemResponse> getMyReviews(Long userId, int page, int size) {
+        return List.of();
+    }
+
+    default long countMyReviews(Long userId) {
+        return 0L;
+    }
 }

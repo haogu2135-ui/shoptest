@@ -68,7 +68,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "WHERE (:status IS NULL OR r.status = :status) " +
             "AND (:quick IS NULL " +
             "OR (:quick = 'LOW_RATING' AND r.rating <= 3) " +
-            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '')) " +
+            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '') " +
+            "OR (:quick = 'REPORTED' AND r.reportedCount > 0)) " +
             "AND (:search IS NULL " +
             "OR LOWER(r.comment) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
             "OR LOWER(COALESCE(r.adminReply, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
@@ -96,7 +97,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "WHERE (:status IS NULL OR r.status = :status) " +
             "AND (:quick IS NULL " +
             "OR (:quick = 'LOW_RATING' AND r.rating <= 3) " +
-            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '')) " +
+            "OR (:quick = 'NEEDS_REPLY' AND TRIM(COALESCE(r.adminReply, '')) = '') " +
+            "OR (:quick = 'REPORTED' AND r.reportedCount > 0)) " +
             "AND (:search IS NULL " +
             "OR LOWER(r.comment) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
             "OR LOWER(COALESCE(r.adminReply, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '!' " +
@@ -113,7 +115,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             + " COALESCE(SUM(CASE WHEN r.status = 'HIDDEN' THEN 1 ELSE 0 END), 0),"
             + " COALESCE(SUM(CASE WHEN r.rating <= 3 THEN 1 ELSE 0 END), 0),"
             + " COALESCE(SUM(CASE WHEN TRIM(COALESCE(r.adminReply, '')) = '' THEN 1 ELSE 0 END), 0),"
-            + " COALESCE(AVG(r.rating), 0)"
+            + " COALESCE(AVG(r.rating), 0),"
+            + " COALESCE(SUM(CASE WHEN r.reportedCount > 0 THEN 1 ELSE 0 END), 0)"
             + " FROM Review r"
             + " WHERE (:status IS NULL OR r.status = :status)"
             + " AND (:search IS NULL"
@@ -206,4 +209,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Review r SET r.helpfulCount = r.helpfulCount - 1 WHERE r.id = :reviewId AND r.helpfulCount > 0")
     int decrementHelpfulCount(@Param("reviewId") Long reviewId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Review r SET r.reportedCount = COALESCE(r.reportedCount, 0) + 1 WHERE r.id = :reviewId")
+    int incrementReportedCount(@Param("reviewId") Long reviewId);
+
+    @Query("SELECT r FROM Review r " +
+            "JOIN FETCH r.product p " +
+            "WHERE r.user.id = :userId " +
+            "ORDER BY r.createdAt DESC, r.id DESC")
+    List<Review> findByUserIdOrderByCreatedAtDescIdDesc(@Param("userId") Long userId, Pageable pageable);
+
+    long countByUser_Id(Long userId);
 }

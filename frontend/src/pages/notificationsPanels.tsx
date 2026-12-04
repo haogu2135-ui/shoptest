@@ -12,6 +12,7 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import SkeletonLoader from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   buildNotificationItemActionLabels,
   extractOrderNoFromNotification,
@@ -167,6 +168,14 @@ export const NotificationsMainPanels: React.FC<NotificationsPanelsProps> = ({
   const hasUnreadNotifications = notificationInsights.unread > 0;
   return (
   <div className="notifications-page">
+    <ShopBreadcrumb
+      ariaLabel={t('pages.notifications.title')}
+      items={[
+        { key: 'home', label: t('nav.ariaHome'), path: '/' },
+        { key: 'profile', label: t('pages.profile.title'), path: '/profile' },
+        { key: 'notifications', label: t('pages.notifications.title') },
+      ]}
+    />
     <div className="notifications-page__header">
       <div className="notifications-page__headerTitle">
         <ShopIcon path={SI.bell} />

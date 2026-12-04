@@ -153,6 +153,17 @@ public class CommerceSchemaConfig {
                 + "CONSTRAINT fk_review_helpful_votes_review FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,"
                 + "CONSTRAINT fk_review_helpful_votes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 + ") DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS review_reports ("
+                + "id BIGINT PRIMARY KEY AUTO_INCREMENT,"
+                + "review_id BIGINT NOT NULL,"
+                + "user_id BIGINT NOT NULL,"
+                + "reason VARCHAR(300) NULL,"
+                + "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + "UNIQUE KEY uk_review_reports_review_user (review_id, user_id),"
+                + "INDEX idx_review_reports_user (user_id),"
+                + "CONSTRAINT fk_review_reports_review FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,"
+                + "CONSTRAINT fk_review_reports_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                + ") DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
     private void ensureCartTableCompatibility() {

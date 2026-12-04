@@ -1201,6 +1201,8 @@ export const adminApi = {
         return cachedGet(adminReviewCache, adminReviewRequests, cacheKey, ADMIN_REVIEW_CACHE_MS, () =>
             api.get<AdminReviewPage | Review[]>('/admin/reviews', withRequestOptions({ params: normalizedParams }, cacheLoaderOptions(options))).then(normalizeAdminReviewPageResponse), options);
     },
+    getReviewSummary: (options?: ApiRequestOptions) =>
+        api.get<Record<string, number>>('/admin/reviews/summary', withRequestOptions({}, options)),
     deleteReview: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/reviews/${toPathId(id)}`, options).finally(() => {
         clearReviewCache();
         clearAdminReviewCache();

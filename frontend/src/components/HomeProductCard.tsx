@@ -140,7 +140,10 @@ export type HomeProductCardProps = {
   openProduct: (productId: number) => void;
   handleQuickAddToCart: (event: React.MouseEvent, product: Product, options?: HomeQuickAddOptions) => void;
   handleQuickWishlist: (event: React.MouseEvent, product: Product) => void;
+  handleQuickPreview?: (event: React.MouseEvent, product: Product) => void;
+  handleToggleCompare?: (event: React.MouseEvent, product: Product) => void;
   wishlistedProductIds: Set<number>;
+  comparedProductIds?: Set<number>;
   /** First above-the-fold tile(s) for commercial LCP. */
   priority?: boolean;
 };
@@ -158,7 +161,10 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   openProduct: _openProduct,
   handleQuickAddToCart,
   handleQuickWishlist,
+  handleQuickPreview,
+  handleToggleCompare,
   wishlistedProductIds,
+  comparedProductIds,
   priority = false,
 }) => {
   const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(null);
@@ -176,6 +182,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const productName = (product.name || '').trim() || fallbackName;
   const card = buildHomeProductCardModel(product, index, compact, productName, selectedVariant);
   const isWishlisted = wishlistedProductIds.has(product.id);
+  const isCompared = Boolean(comparedProductIds?.has(product.id));
   const stockBadgeText = card.stockCount !== undefined && card.stockCount > 0
     ? t('home.stockAvailable', { count: card.stockCount })
     : t('home.inStock');
@@ -190,6 +197,8 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
     ? `${t('pages.productList.soldOut')}: ${card.productName}`
     : `${t('pages.productList.addToCart')}: ${card.productName}`;
   const wishlistActionLabel = `${isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}: ${card.productName}`;
+  const previewActionLabel = `${t('pages.productList.quickPreview')}: ${card.productName}`;
+  const compareActionLabel = `${isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}: ${card.productName}`;
   const quickAddProductTarget: Product = selectedVariant
     ? {
         ...product,
@@ -280,6 +289,29 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
           >
             {isWishlisted ? <ShopIcon path={SI.heartFill} /> : <ShopIcon path={SI.heart} />}
           </button>
+          {handleQuickPreview ? (
+            <button
+              type="button"
+              aria-label={previewActionLabel}
+              title={previewActionLabel}
+              className="shopee-product__quickAction--preview"
+              onClick={(event) => handleQuickPreview(event, product)}
+            >
+              <ShopIcon path={SI.eye} />
+            </button>
+          ) : null}
+          {handleToggleCompare ? (
+            <button
+              type="button"
+              aria-label={compareActionLabel}
+              title={compareActionLabel}
+              aria-pressed={isCompared}
+              className={isCompared ? 'shopee-product__quickAction--compare shopee-product__quickAction--compareActive' : 'shopee-product__quickAction--compare'}
+              onClick={(event) => handleToggleCompare(event, product)}
+            >
+              <ShopIcon path={SI.barChart} />
+            </button>
+          ) : null}
         </span>
       </span>
       <span className="shopee-product__body">

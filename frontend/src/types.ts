@@ -1492,7 +1492,19 @@ export interface CouponQuote {
     shippingFee?: number;
     payableAmount: number;
     selectedUserCouponId?: number;
+    appliedCouponCode?: string | null;
+    appliedCouponName?: string | null;
     availableCoupons: UserCoupon[];
+}
+
+export interface OrderMySummary {
+    all: number;
+    pendingPayment: number;
+    pendingShipment: number;
+    shipped: number;
+    completed: number;
+    afterSales: number;
+    cancelled: number;
 }
 
 export interface GuestPromoQuoteItem {
@@ -1644,6 +1656,7 @@ export interface Review {
     repliedAt?: string;
     helpfulCount?: number;
     userHasVoted?: boolean;
+    reportedCount?: number;
     user?: User;
     product?: Product;
 }
@@ -1663,7 +1676,66 @@ export interface PublicReview {
     repliedAt?: string;
     helpfulCount?: number;
     userHasVoted?: boolean;
+    userHasReported?: boolean;
     editableByCurrentUser?: boolean;
+}
+
+export interface ReviewReportResponse {
+    reviewId: number;
+    reportedCount: number;
+    alreadyReported: boolean;
+}
+
+export interface CustomerReviewItem {
+    id: number;
+    productId: number;
+    productName?: string;
+    productImageUrl?: string | null;
+    orderId?: number | null;
+    rating: number;
+    comment: string;
+    imageUrls?: string[];
+    status?: 'APPROVED' | 'PENDING' | 'HIDDEN' | string;
+    adminReply?: string | null;
+    repliedAt?: string | null;
+    helpfulCount?: number;
+    editableByCurrentUser?: boolean;
+    selectedSpecs?: string | null;
+    createdAt: string;
+    updatedAt?: string | null;
+}
+
+export interface CustomerReviewPage {
+    items: CustomerReviewItem[];
+    total: number;
+    page: number;
+    number?: number;
+    size: number;
+    totalPages: number;
+    hasNext: boolean;
+}
+
+export interface CatalogBrandFacet {
+    name: string;
+    count: number;
+}
+
+export interface CatalogValueFacet {
+    value: string;
+    count: number;
+}
+
+export interface CatalogFacetsResponse {
+    totalMatching: number;
+    minPrice?: number | null;
+    maxPrice?: number | null;
+    inStockCount: number;
+    discountCount: number;
+    brands: CatalogBrandFacet[];
+    petSizes: CatalogValueFacet[];
+    materials: CatalogValueFacet[];
+    colors: CatalogValueFacet[];
+    ratingThresholds: Record<string, number>;
 }
 
 export interface ReviewRecentPhoto {
@@ -1754,6 +1826,27 @@ export interface ProductQuestionPublic {
     answer?: string;
     answeredAt?: string;
     createdAt: string;
+}
+
+export interface CustomerQuestionItem {
+    id: number;
+    productId: number;
+    productName?: string;
+    productImageUrl?: string | null;
+    question: string;
+    answer?: string | null;
+    answeredAt?: string | null;
+    createdAt: string;
+}
+
+export interface CustomerQuestionPage {
+    items: CustomerQuestionItem[];
+    total: number;
+    page: number;
+    number?: number;
+    size: number;
+    totalPages: number;
+    hasNext: boolean;
 }
 
 export interface ProductQuestionAdminSummary {
