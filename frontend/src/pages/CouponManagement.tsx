@@ -854,7 +854,8 @@ const CouponManagement: React.FC = () => {
           setCopiedCodeId((current) => (current === couponId ? null : current));
         }
       }, 1800);
-    } catch {
+    } catch (error: unknown) {
+      reportNonBlockingError('CouponManagement.copyPromoCode', error);
       if (mountedRef.current) {
         message.error(t('pages.adminCoupons.codeCopyFailed'));
       }
